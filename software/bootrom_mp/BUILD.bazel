@@ -92,13 +92,19 @@ rv32_firmware(
 
 # The ROM image is never tracked: the repository carries only the source that
 # builds it. rom_rcf.md5 pins the image's md5, currently
-# 57b6a0ddd38bc64e89ef9fe91decf902, and every consumer (this test, the lockstep
+# 4da20230b968877b0e351e4be3b425a8, and every consumer (this test, the lockstep
 # gate checker, the coverage and perf benches) checks a built image against it.
 # software/bootrom_mp/bin/rom.rcf, the copy the behavioural ROM model reads, is
 # built by `make` in this directory and gitignored.
-# The image is 7,532 bytes of 8,192. The cosim boot-mode X pins in xrun_cosim.sh
+# The image is 7,528 bytes of 8,192. The cosim boot-mode X pins in xrun_cosim.sh
 # sit at pc 0x5c and 0x15c, so a cut that moves any word below 0x39C makes them
 # stale and they must be re-measured against the new image.
+# O18 (48 KiB shared RAM, rebased 2026-11-28): RAM_SIZE 0x18000 -> 0x14000 in
+# software/commune/include/myshkin_s.h is the loader's only bound, following
+# the shared bulk RAM from 64 to 48 KiB. It took .text 7,532 -> 7,528 and moved
+# 1,837 of 2,048 words against 57b6a0ddd38bc64e89ef9fe91decf902, THE FIRST
+# CHANGED WORD AT 0x4, so both X pins ARE STALE: mk_inject refuses rather than
+# fabricates on the next COSIM_BOOT=1 run, which is the re-measurement.
 # ~/chips/myshkin/ip/rom2k_hvt_pg IS THREE CUTS BEHIND THIS IMAGE. Recompiling it
 # is a signoff_mp job and the plate is stale until it is done.
 exports_files(["rom_rcf.md5"])
