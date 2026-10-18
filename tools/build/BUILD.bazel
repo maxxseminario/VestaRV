@@ -30,8 +30,12 @@ py_binary(
 # so the recorded divergence is empty. The two sets are allowed to diverge again
 # when the chip map moves; :rom_plate_link_env_test is what makes that visible.
 # The boot image md5 is pinned in software/bootrom_mp/rom_rcf.md5
-# (57b6a0ddd38bc64e89ef9fe91decf902); the physical rom2k_hvt_pg plate is THREE cuts
+# (4da20230b968877b0e351e4be3b425a8); the physical rom2k_hvt_pg plate is FOUR cuts
 # behind them and stays stale until signoff_mp recompiles it.
+# Y45 (2026-10-17, O18; rebased 2026-11-28) re-cut both sides together: memory.x's SHARED_RAM length
+# 0x10000 -> 0xC000 and RAM_SIZE in software/commune/include/myshkin_s.h
+# 0x18000 -> 0x14000, so the frozen copy here and the chip generator's output are
+# still IDENTICAL on memory.x and the recorded divergence is unchanged.
 #
 # A stale script here is not a packaging problem. While memory.x described a
 # 16 KiB TCM against a real 8 KiB one, rv4th.c linked 0x5D70 bytes of .noinit
