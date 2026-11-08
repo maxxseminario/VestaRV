@@ -12,5 +12,5 @@ vunit fabric_formal_witness (fabric_formal_tb(tb)) {
 vunit fabric_formal_witness_m8 (fabric_formal_tb(tb)) {
     default clock is rising_edge(clk);
     W_LOCK_WINDOW    : assert never {resetn='1' and lock_window='1'};
-    W_CONTENDED      : assert never {resetn='1' and lock_window='1' and (ab_req(1)='1' or ab_req(2)='1' or ab_req(3)='1')};
+    W_CONTENDED      : assert never {resetn='1' and lock_window='1' and ab_req(N-1 downto 1) /= (N-1 downto 1 => '0')};
 }

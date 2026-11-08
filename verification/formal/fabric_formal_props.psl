@@ -54,10 +54,10 @@ vunit fabric_formal_props_m8 (fabric_formal_tb(tb)) {
     default clock is rising_edge(clk);
 
     -- No other master may be granted while master 0 owns the locked window,
-    -- and masters 1..3 request throughout it (witness W_CONTENDED).
+    -- and every other master requests throughout it (witness W_CONTENDED).
     P_LOCK_ATOMIC : assert always
         ((resetn = '1' and lock_window = '1') ->
-         (ab_gnt(1) = '0' and ab_gnt(2) = '0' and ab_gnt(3) = '0'));
+         (ab_gnt(N-1 downto 1) = (N-1 downto 1 => '0')));
 
     -- NOT ASSERTED, and the reason is a property bug I made, not an RTL one:
     -- "master 0 holds the grant throughout its own window" is FALSE BY DESIGN.
