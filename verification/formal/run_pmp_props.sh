@@ -18,7 +18,7 @@ case "$MODE" in
 esac
 xrun -V200X -assert_vhdl -top pmp_formal_tb \
      "$HDL/constants.vhd" "$HDL/vesta/pmp_unit.vhd" "$F/pmp_formal_tb.vhd" \
-     -propfile_vhdl "$PF" > run.log 2>&1
+     -propfile_vhdl "$PF" -input "$F/assert_summary.tcl" > run.log 2>&1
 if ! grep -q "Assertions:" run.log; then
     echo "FATAL: the run did not elaborate -- no assertions were compiled"
     echo "  see $WORK/run.log"; exit 2      # rc 2 = INFRASTRUCTURE, not a property failure
