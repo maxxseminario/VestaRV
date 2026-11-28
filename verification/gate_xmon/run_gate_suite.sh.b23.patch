@@ -1,0 +1,32 @@
+127a128
+> echo "xmon     B23 X-collapse monitor bound into MCU (xmon.sv: ARM 50 us, HOLD 1 us); rows graded XCOLLAPSE/WALLTIMEOUT(${ROW_TIMEOUT_S:-10800}s)"
+468c469,473
+<     xmelab -ACCESS +rwc -licqueue "${ELAB_TIMING[@]}" "work.${e}:behavioral" \
+---
+>     # B23 (2026-11-28): the X-collapse monitor is a SystemVerilog `bind` into module
+>     # MCU (bind_xmon.sv), elaborated as a second top.  VHDL-2008 external names into
+>     # a Verilog scope crash xmelab 20.09 (riscv_tb_gate.vhd header, Y12), so the
+>     # monitor cannot live in the VHDL bench itself.
+>     xmelab -ACCESS +rwc -licqueue "${ELAB_TIMING[@]}" "work.${e}:behavioral" work.bind_xmon \
+473a479,485
+>     # B11 (2026-11-28): every row runs under a WALL-CLOCK cap (ROW_TIMEOUT_S, default
+>     # 3 h; the longest chip_c_i SDF row, shpwr at ss, took 5479 s).  A row that
+>     # exceeds it is killed (SIGKILL by PID, inside this harness only) and graded
+>     # WALLTIMEOUT -- the owner's rule that a sim which runs past its healthy budget
+>     # is hung and gets killed, not waited for.  xmsim flushes its log on SIGTERM
+>     # first (-k 60 gives it a minute).
+>     timeout -k 60 "${ROW_TIMEOUT_S:-10800}" \
+477a490
+>     local xrc=$?
+481a495,498
+>     # B23: the monitor ended the run on a persistent global X.  Graded BEFORE
+>     # the wall cap so an X death that also ran long is still named for what it is.
+>     grep -q "XMON COLLAPSE" "$LOG_PATH/${e}.log" 2>/dev/null && r=XCOLLAPSE
+>     [ "$xrc" -eq 124 ] || [ "$xrc" -eq 137 ] && [ "$r" != XCOLLAPSE ] && r=WALLTIMEOUT
+498c515,518
+<     printf "%-12s %-8s %-6s %s\n" "${e#tb_}" "${st:-NORESULT}" "${wall:-?}" "$harts" >> "$RES"
+---
+>     # B23: the monitor's verdict per row -- first-X count and the collapse line, if any.
+>     xmon=$(grep -c "XMON FIRST-X" "$LOG_PATH/${e}.log" 2>/dev/null); xmon="xmon_firstx=${xmon:-0}"
+>     xc=$(grep -m1 -oE "XMON COLLAPSE at [^:]*" "$LOG_PATH/${e}.log" 2>/dev/null); [ -n "$xc" ] && xmon="$xmon $xc"
+>     printf "%-12s %-10s %-6s %s %s\n" "${e#tb_}" "${st:-NORESULT}" "${wall:-?}" "$xmon" "$harts" >> "$RES"
