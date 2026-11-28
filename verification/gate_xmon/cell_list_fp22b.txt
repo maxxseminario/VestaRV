@@ -1,0 +1,76 @@
+# cell_list_pnr_pt_chip.txt -- Y11 (2026-09-23).  The P&R leg of the topology-B
+# gate regression on a CHIP cut.
+#
+# ONE delta from cell_list_pnr_pt_core.txt: the first Verilog netlist is the
+# CHIP cut's `<cut>.xsim.v` instead of the core cut's.  That file defines BOTH
+# `MCU_castalia_penta_pt` (the pad-level wrapper) and `MCU` (its single `mcu0`
+# instance's master).  The harness binds `dut: MCU`, so the wrapper and its pad
+# cells are parsed and never elaborated; `riscv_tb_gate.vhd` and the row
+# wrappers bind unchanged, and the chip SDF is re-scoped onto mcu0 by
+# innovus/common/MCU_castalia_penta_pt/gen_gate_sdfcmd_chip.sh.
+#
+# ORIGINAL CORE HEADER FOLLOWS.
+# cell_list_pnr_pt_core.txt -- Y6 (2026-09-17).  The P&R leg of the topology-B
+# gate regression.  A copy of cell_list_genus_pt.txt with ONE delta, the one
+# RUNBOOK_CORE.md section 1d names: the genus leg has ONE Verilog netlist (a
+# flat hierarchy) and a CORE cut has TWO -- the core's own `<cut>.xsim.v`
+# (module MCU, the four tiles as macro instances) and the tile's
+# `hart_tile_pt.xsim.v`, which defines the module the core instantiates.
+#
+# The core cut's top cell is MCU, the same as the genus netlist's, so
+# riscv_tb_gate.vhd, the row wrappers and run_gate_suite.sh's :uut:dut rescoping
+# all bind unchanged.  Everything else here -- the kit libraries, the SRAM
+# models, the anatop_ch simulation stub, the behavioural POR/DCO/GlitchFilter
+# leaves -- is byte-identical to the genus leg's list.
+# cell_list_genus_pt.txt -- file list for the TOPOLOGY-B (_pt) genus gate
+# flow. A copy of cell_list_genus_d13a.txt with four deltas, all of them the
+# consequence of the per-tile AFE:
+#   * the netlist is genus/MCU_PENTA_pt/out/MCU_PENTA_pt_hier.genus.v;
+#   * MemoryMap.vhd comes from the _pt staging dir (penta_wound_pt_hdl);
+#   * anatop_ch_stub.sv supplies a simulation view for the analog channel macro,
+#     which is a LEF/.lib black box and is UNRESOLVED in the netlist;
+#   * riscv_tb_gate.vhd is the per-tile generated bench + the DMI/JTAG delta.
+# sar_macro_model.vhd is still listed: in this topology its consumer is the
+# stub inside the tile, not the top-level bench.
+#
+# The ROM MODEL IS NOT LISTED HERE (the runner derives it from the netlist).
+/home/mseminario2/lib/TSMC65-IP/tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v
+/opt/design_kits/TSMC65-IP/arm/sc10/hvt/aci/sc-ad10/verilog/tsmc65_hvt_sc_adv10.v
+/opt/design_kits/TSMC65-IP/arm/sc10/hvt/aci/sc-ad10-pmk/verilog/tsmc65_hvt_sc_adv10_pmk.v
+/home/mseminario2/chips/myshkin/ip/sram1p16k_hvt_pg/sram1p16k_hvt_pg.v
+/home/mseminario2/chips/myshkin/ip/sram1p8k_hvt_pg/sram1p8k_hvt_pg.v
+# THE _pt NETLIST. Self-contained in the same sense as topology A's: genus
+# writes module hart_tile_pt (which itself instantiates anatop_ch) and the
+# renamed orch_tile subtree into this one file.
+../../../innovus/common/MCU_castalia_penta_pt_c/out/MCU_castalia_penta_pt_c.sym_top_fp22b.xsim.v
+./hart_tile_pt.pnr_sim.v
+../../../hdl/common/constants.vhd
+../../../hdl/common/macros/macros.vhd
+# The MemoryMap the _pt netlist was SYNTHESIZED from.
+../../../genus/common/in/penta_wound_pt_hdl/MemoryMap.vhd
+../../../hdl/common/tb/serial_flash.vhd
+# Behavioral models for the analog/POR leaves genus leaves unresolved.
+../../../hdl/common/sim/GlitchFilter_behav.vhd
+../../../hdl/common/sim/PowerOnResetCheng_behav.vhd
+# [Y52-CLKGATE] THE BEHAVIOURAL CLOCK GATE THE DCO MODEL INSTANTIATES.
+# OscillatorCurrentStarved_simulation.vhd:48 ends in `CG0: entity work.ClkGate`
+# and the CHIP NETLIST also defines a Verilog `module ClkGate` (the I3C baud
+# gate cg_clk_baud_src) with the SAME three port names.  With no ClkGate.vhd in
+# this list the VHDL direct-entity instantiation had nothing else to bind and
+# took the netlist module, whose CTS path on this cut is a SINGLE inverter -- so
+# the PREICG's CK is the inverse of ClkIn, the latch never opens while the
+# oscillator holds ClkDCO low for its first 8.33 us half period, and its power-up
+# X reaches mclk and then a0.  Y50 read that as 0 / 14 at both SDF views.
+# Listed BEFORE its one caller so the entity is in `work` when the caller is
+# analysed.  This is the harness fix, not a netlist edit (Y51 D85, owner choice).
+../../../hdl/common/sim/ClkGate.vhd
+../../../hdl/common/sim/OscillatorCurrentStarved_simulation.vhd
+../../../hdl/common/tb/tb_defs.vhd
+../../../private/analog/hdl/common/sim/sar_macro_model.vhd
+# TOPOLOGY B: the analog channel macro's simulation stand-in (four
+# sar_macro_model instances, site selected from the hierarchical path).
+./anatop_ch_stub.sv
+# B23 (2026-11-28): the gate-sim X-collapse monitor, bound into module MCU (see xmon.sv).
+./xmon.sv
+./bind_xmon.sv
+./riscv_tb_gate.vhd

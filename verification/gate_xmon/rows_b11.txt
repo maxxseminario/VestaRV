@@ -1,0 +1,34 @@
+# B11 (2026-11-28): fp22b chip gate rows, both SDF views. Long rows first so the
+# MAX_PARALLEL pool has no tail. Image set ../kfq (NHARTS=5, TRAPCSR, TCM=0x2000).
+# -- the 14 topology-B rows of chip_pt_c_y42_pnr/rows_pt_full.txt
+shpwr
+shirq
+shexec
+shmutex
+shamo
+shtimer
+shlrsc
+shtcm
+shwfi
+shboot
+simple
+wdma
+shclint
+shafe2
+# -- the three remaining 2026-07-19 X-collapse casualties (shirq is above)
+shlock
+shuart
+shperiph
+# -- wound / digital-peripheral rows (genus_mp_wound e2_full set)
+wqspi
+wi3c
+wnfc
+wgpio
+wperiph
+# -- fp20 boot proof + the five core-fix scar rows (genus_fp20_pt/rows_fp20.txt)
+wdtboot
+xori80
+jalrb0
+cluix0
+misald
+csrrmw
