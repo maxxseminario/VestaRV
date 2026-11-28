@@ -1,0 +1,5 @@
+# wgpio with the loopback bench (chip_fp22b_b11_wg), shbiasg (kf8 image), one row per view, xrun_one.sh
+wg_ss     TEST PASSED  total: 00:06:45
+wg_ff     TEST PASSED  total: 00:03:27
+biasg_ss  TEST PASSED  total: 00:04:34
+biasg_ff  TEST PASSED  total: 00:02:57
