@@ -1,0 +1,12 @@
+380a381
+>     signal wgpio_test : std_logic := '0'; -- high for the wgpio test, which loops GPIO4/5 outputs back to their inputs (373d12b template line, B11 2026-11-28)
+520,521c521,524
+<     prt5_in <= (others => '0');
+<     prt6_in <= (others => '0');
+---
+>     -- The wgpio test is the exception: it needs a real pin edge, so here the pad reads back what the port drives, as a bonded pad would. prt_dir is the pad OEN, active low.
+>     -- (B11 2026-11-28: ported from platform/common/hdl_templates/riscv_tb.template.vhd:272-274, commit 373d12b; the pmx-aware gate bench copy predates it.)
+>     prt5_in <= (prt5_out and not prt5_dir) when wgpio_test = '1' else (others => '0');
+>     prt6_in <= (prt6_out and not prt6_dir) when wgpio_test = '1' else (others => '0');
+803a807
+>     wgpio_test <= '1' when contains_wgpio(ram_file_name) else '0';
