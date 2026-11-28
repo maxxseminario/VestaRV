@@ -64,15 +64,23 @@ vunit fabric_props (arb_lat_tb(sim)) {
     -- served master until its req has been OBSERVED LOW.  This is the
     -- property whose absence leaked ghosts at N_DELAY>=1 under the old
     -- one-pick mask_last -- and the bench sweeps exactly those depths.
+    -- `until_` (inclusive), not `until`: gnt must still be low IN the
+    -- cycle req is first observed low.  With the weak exclusive form the
+    -- whole check is vacuous at N_DELAY=0 (req is already low in the
+    -- first cycle after done, so gnt is never evaluated; Xcelium 20.09
+    -- reports Finish=0, and a mutant that drops need_release(cur) stays
+    -- silent at d0 while firing 8x at d1).  Inclusive: 146-169 finishes
+    -- at every depth on clean RTL, and the same mutant fires at d0.
+    -- Measured 2026-11-28, B8.
     -- ---------------------------------------------------------------
     P_NOREGRANT_M0 : assert always ((arb_done(0) = '1') ->
-        next ((arb_gnt(0) = '0') until (a_req(0) = '0')));
+        next ((arb_gnt(0) = '0') until_ (a_req(0) = '0')));
     P_NOREGRANT_M1 : assert always ((arb_done(1) = '1') ->
-        next ((arb_gnt(1) = '0') until (a_req(1) = '0')));
+        next ((arb_gnt(1) = '0') until_ (a_req(1) = '0')));
     P_NOREGRANT_M2 : assert always ((arb_done(2) = '1') ->
-        next ((arb_gnt(2) = '0') until (a_req(2) = '0')));
+        next ((arb_gnt(2) = '0') until_ (a_req(2) = '0')));
     P_NOREGRANT_M3 : assert always ((arb_done(3) = '1') ->
-        next ((arb_gnt(3) = '0') until (a_req(3) = '0')));
+        next ((arb_gnt(3) = '0') until_ (a_req(3) = '0')));
 
     -- ---------------------------------------------------------------
     -- M8 GRANT-LOCKING IS DELIBERATELY ABSENT HERE -- DO NOT RE-ADD IT

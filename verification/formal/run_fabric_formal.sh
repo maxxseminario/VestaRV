@@ -24,7 +24,7 @@ xrun -64bit -V200X -licqueue -assert_vhdl -top fabric_formal_tb \
     "$HDL/constants.vhd" "$HDL/periph_regs.vhd" "$HDL/regs/vhdl/mutex_bank_regs_pkg.vhd" \
     "$HDL/mp_arbiter.vhd" "$HDL/resv_unit.vhd" "$HDL/mutex_bank.vhd" \
     "$FORMAL/fabric_formal_tb.vhd" \
-    -propfile_vhdl "$PROPS" > run.log 2>&1
+    -propfile_vhdl "$PROPS" -input "$FORMAL/assert_summary.tcl" > run.log 2>&1
 
 if ! grep -q "Assertions:" run.log; then
     echo "FATAL: no assertions compiled -- see $WORK/run.log"; exit 2
