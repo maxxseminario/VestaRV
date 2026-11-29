@@ -2,14 +2,15 @@
 %% generated). Rewritten 2026-08-22: this is now the whole of the calibration
 %% section's data, the 23-row error-source longtable having been retired.
 %% Every magnitude is transcribed from the table cited in the same row.
-%% Sizing: eight stored gain codes per channel -> under 128 bytes per channel.
+%% Sizing: eight stored gain codes per channel -> under 128 bytes per channel; plus
+%% SAR weights 60 B and one 17-pair K5b window 58 B (CALINT 2026-11-29) -> under 256.
 \begin{table}[htbp]
   \centering
   \caption[{Per-chip calibration constants.}]{Per-chip calibration constants,
   the complete set of digital knobs. \emph{Test} constants need external
   equipment and are written once; \emph{power-up} constants are re-measured
   on-die at every start and overwrite the stored copy. At eight gain codes per
-  channel the whole block is under 128\,bytes per channel, so it is staged from
+  channel the whole block is under 256\,bytes per channel, so it is staged from
   flash with a channel hart's image rather than read back during a measurement.
   LSB is the converter's measured \SI{1.591}{\milli\volt} step
   (Table~\ref{tab:adc-transfer}) unless a row states otherwise. No calibration has been executed, in
@@ -81,6 +82,27 @@
     Drift of the gain constant &
     Same slope against an on-chip reference resistor (\S\ref{ss:tiarprog}) &
     Power-up \\
+    \addlinespace
+    SAR bit weights, 10 \(\times\) Q16 (60\,B) &
+    channel &
+    Capacitor-array mismatch; CA19-9 full-chain peak error 3.57 to 1.03\,\%
+    at \(N = 90\) (\(|\mu| + 3\sigma\), goal 2.44\,\%) &
+    Potential DAC into the converter (ADCSEL 5), codes 700--3400 \(\times\) 16
+    conversions; least-squares fit of the weights and 11 DAC bit corrections, no
+    meter (\texttt{sar\_cal}) &
+    Test or power-up, before a sample is applied (CE follows the sweep);
+    applied to every conversion \\
+    \addlinespace
+    DPV pulse amplitude per scan pair, int16\,\textmu V (58\,B per 17 pairs) &
+    channel &
+    Ladder INL across one 50\,mV pulse, \(\sigma = \SI{0.066}{\milli\volt}\)
+    per pair at 1.733\,\%/mV; HE4 full-chain peak error 0.54 to 0.25\,\%
+    (0.11\,\% with the SAR weights; goal 0.476\,\%) &
+    Tester voltmeter on the test pad (ATPSEL 3), pairs within \(\pm 8\) steps
+    of the marker's peak, read lo-hi-hi-lo (\texttt{dpv\_cal}) &
+    Test only; each pulse difference scaled by \(f(\mathrm{ref})/f(\mathrm{ref}
+    + \delta)\). The ladder is ratiometric to AVDD: 0.1\,\% AVDD change
+    between test and use moves the peak 0.087\,\% \\
     \addlinespace
     Working-electrode switch \(R_{\mathrm{on}}\) &
     channel &
