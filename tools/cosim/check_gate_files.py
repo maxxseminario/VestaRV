@@ -721,7 +721,7 @@ GATE_FILES = [
 # change to it is a silent change to the gate. It is NOT kept as a canonical copy:
 # no ROM image is tracked, only the source that builds it (`make -C
 # software/bootrom_mp`), and its md5 is pinned in software/bootrom_mp/rom_rcf.md5.
-# The boot-mode x pins in cosim_xallow.txt are pc 0x5a and pc 0x1b6; re-measure them
+# The boot-mode x pins in cosim_xallow.txt are pc 0x5a and pc 0x1b4 (ROM 4da20230); re-measure them
 # from a fresh trace after any cut that moves a word below 0x1b8.
 ROM_LIVE = 'software/bootrom_mp/bin/rom.rcf'
 ROM_PIN = 'software/bootrom_mp/rom_rcf.md5'

@@ -87,7 +87,22 @@
 #   trace carries `R 00 000001b6 00c52283 05 000000xx` and
 #   `# XBITS 00 00000a5a data 000000ff 00000000`. Only the FIRST read is
 #   x-tainted: every later `lw t0,12(a0)` at this pc reads a defined word.
-000001b6 0000420c
+#   PC RE-PINNED 0x000001b6 -> 0x000001b4 (2026-11-29, REPIN, ROM of record
+#   4da20230b968877b0e351e4be3b425a8, owner decision 2026-11-29). The O18 cut
+#   (RAM_SIZE 0x18000 -> 0x14000) shortened one encoding ahead of this read, so
+#   the `lw t0,12(a0)` (still 32-bit `00c52283`, still SPI0 RXBUF 0x420c,
+#   bin/flashboot.dump spi0_tx_complete_done) moved two bytes earlier. ENTRY 1
+#   did NOT move: check_boot_mode is still at 0x5a (`4198`), followed by
+#   `and a4,a4,128`. Before the re-pin every COSIM_BOOT=1 cell was
+#   DIVERGE(4-xcorrupt) at record ~2140 = this read (B26fix run 2). MEASURED:
+#   all 107 COSIM_BOOT=1 cells at RUN_KEY=repin_single (COSIM_RCF_LINK=kf8)
+#   applied each entry exactly once (4 applications, 4 idents per cell); the
+#   extzihpm trace carries `R 00 0000005a 4198 0e 000000bx`,
+#   `# XBITS 00 00000a1f data 00000002 000000b1`, `R 00 000001b4 00c52283 05
+#   000000xx`, `# XBITS 00 00000a5f data 000000ff 00000000`; mk_inject
+#   refused nothing (2 substitutions verified, 0 driven bits overwritten), so
+#   BOOT_ALLOW_X_1/2 keep their values.
+000001b4 0000420c
 #
 #
 # ---------------------------------------------------------------------------
