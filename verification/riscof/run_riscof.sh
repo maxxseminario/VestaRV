@@ -8,6 +8,7 @@
 #   JOBS        parallel sims (default 4)      LOAD  preload|flash (default preload)
 #   PRIMARY     spike|sail, whose signature RISCOF compares (default spike)
 #   CORRUPT     word:value, overwrite one word of every DUT signature (negative control)
+#   HANDLERS    stock|tcm: official arch_test.h, or trap handlers patched into TCM (default stock)
 #   SUITE       suite directory (default $ARCH_TEST/riscv-test-suite/rv32i_m)
 set -euo pipefail
 PROFILE="$1"; HART="$2"; WORK="$3"; shift 3
@@ -38,6 +39,7 @@ hart=$HART
 timeout=${SIM_TIMEOUT:-900}
 load=${LOAD:-preload}
 corrupt_signature=${CORRUPT:-}
+handlers=${HANDLERS:-stock}
 
 [refmodel]
 pluginpath=$HERE/ref
