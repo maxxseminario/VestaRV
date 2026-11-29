@@ -150,6 +150,7 @@ declare -A SKIP=(
     [rv32ui/shtimer]="shared timer peripheral MMIO — MCU peripheral absent on bare core"
     [rv32ui/shclint]="CLINT / timer-IRQ window (0x4000/0x71c0) — MCU CLINT absent on bare core"
     [rv32ui/shirq]="inter-hart IRQ + routing table (0x7xxx) — needs MCU IRQ controller + >1 hart"
+    [rv32ui/shrace]="CLINT mtimecmp sweep on every hart — needs the MCU CLINT and >1 hart"
     [rv32ui/irqctx]="IRQ context save/restore driven by the 0x7xxx routing window — MCU IRQ controller absent"
     [rv32ui/shmutex]="HW mutex bank (0x6000) 1-insn acquire — MCU mutex block absent on bare core"
     [rv32ui/shboot]="launches harts 1..N via the mp_boot ROM — needs the boot ROM and >1 hart"
