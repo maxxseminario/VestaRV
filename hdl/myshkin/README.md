@@ -1,6 +1,6 @@
 # hdl/myshkin: frozen single-core snapshot
 
-Myshkin RTL (TSMC 65 nm, November 2025) with five post-tape-out fixes in `periph/UART.vhd`,
+Myshkin RTL (65 nm, November 2025) with five post-tape-out fixes in `periph/UART.vhd`,
 `periph/SYSTEM.vhd`, `periph/NPU.vhd`, `vesta/c_dec.vhd` and `vesta/vesta.vhd`, so it is not
 what was fabricated; the fabricated RTL and netlist are not in this repository. Frozen: do
 not edit; RTL work goes to [`hdl/common/`](../common/README.md). Chip docs:

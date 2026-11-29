@@ -181,10 +181,31 @@ jobs:
       - name: Install LibreLane
         run: python3 -m pip install "librelane==${LIBRELANE_VERSION}"
 
+      # --docker-no-tty: the containerized launcher passes `-t` to `docker run`
+      # by default, and a hosted runner has no TTY, so the flow died right
+      # after the image pull on every scheduled run (the flag is eager and must
+      # precede --dockerized). The log is tee'd and its tail re-emitted as
+      # annotations, which are readable anonymously; raw job logs are not.
       - name: Harden vesta (RTL -> GDSII, DRC, LVS, 9-corner STA)
         run: |
-          python3 -m librelane --dockerized --pdk-root "$HOME/.ciel" \
-            sky130/config.yaml
+          set -o pipefail
+          if ! python3 -m librelane --docker-no-tty --dockerized \
+                 --pdk-root "$HOME/.ciel" sky130/config.yaml 2>&1 | tee harden_ci.log; then
+            echo "librelane FAILED; last 40 lines:"
+            tail -40 harden_ci.log
+            tail -12 harden_ci.log | while IFS= read -r line; do
+              echo "::error::librelane: ${line}"
+            done
+            exit 1
+          fi
+
+      - name: Upload the harden log on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vesta-sky130-harden-log
+          path: harden_ci.log
+          if-no-files-found: ignore
 
       # Signoff is judged from final/metrics.json, never from logs.
       - name: Signoff gate (check_metrics.py)

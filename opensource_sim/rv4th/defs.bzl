@@ -24,7 +24,7 @@ which is what keeps that legal; TestbenchLibrary opens only constants.
 
 NOT in this list, and deliberately:
 
-  * the TSMC pad library. rv4th_tb instantiates PDUW16SDGZ_G on all 33 pads,
+  * the foundry pad library. rv4th_tb instantiates PDUW16SDGZ_G on all 33 pads,
     and the signoff model is Verilog in a directory outside this repository.
     opensource_sim/rv4th/pads_sim.vhd is the tracked VHDL stand-in and is
     prepended at the consumer, the same way the memory macro model is.

@@ -110,6 +110,29 @@ for g in "$@"; do
     echo "--- ${g}-flash (NHARTS=$NH) ---"
     make "${g}-flash" RISCV_GCC_OPTS="$GCC_OPTS"
 done
+
+# Debug Module instruments (B10, 2026-11-28). These images are driven by a DMI
+# harness (xrun_dbg.sh / xrun_dbg_verify.sh + a dbg_*.tcl), and d5sessmp never
+# terminates, so they sit in no Makefrag: a suite run would hang on them. Their
+# code still depends on NHARTS, and until this step nothing rebuilt them, so
+# rcf_kf8 carried the Aug-13 N=4 builds under a stamp saying 5. They are built
+# with the same -D set as the suite (build_one_rcf.sh supplies the base opts and
+# the rv32ua -march; a -march here wins, as it does for the make loop) and land
+# in rcf/, the transit the make loop uses, so the stage-out below takes them.
+# src:basename; a bare name means tests/rv32ua/<name>.S -> rv32ua-p-<name>.
+DBG_ONEOFF="d5sess:d5sessmp dbgabsmp dbgdarkmp dbgdmimp dbgexcmp dbggrpmp dbgirqmp dbgprvmp dbgtrpmp"
+case " $* " in
+    *" rv32ua "*)
+        # shellcheck disable=SC2086  # the define list is word-split on purpose
+        for spec in $DBG_ONEOFF; do
+            src="${spec%%:*}"; name="${spec##*:}"
+            echo "--- debug instrument $name (NHARTS=$NH) ---"
+            ./tools/build_one_rcf.sh "tests/rv32ua/$src.S" "rv32ua-p-$name" \
+                -DNHARTS="$NH" $EXTRA_GCC_DEFINES \
+                ${EXTRA_GCC_MARCH:+-march=$EXTRA_GCC_MARCH}
+        done
+        ;;
+esac
 # Stamp the ELF cache itself, not only the image set. build/ is shared with
 # xrun_cosim.sh's ensure_elf, which rebuilds only what is missing and reuses
 # whatever polarity it finds. build/ was just removed and refilled wholesale at

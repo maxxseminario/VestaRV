@@ -33,7 +33,7 @@
 # tree already makes for ClkGate.
 #
 # THE PADS. rv4th_tb instantiates PDUW16SDGZ_G on all 33 package pins. The
-# signoff model is Verilog, in the TSMC pad library outside this repository,
+# signoff model is Verilog, in the foundry pad library outside this repository,
 # and GHDL reads no Verilog -- that is exactly why //opensource_sim/mcu's
 # source list had to exclude riscv_tb.vhd. pads_sim.vhd in this package is a
 # tracked behavioural VHDL cell transcribed from that Verilog's gate net.
@@ -84,7 +84,7 @@ load(":defs.bzl", "RV4TH_RTL")
 
 package(default_visibility = ["//visibility:public"])
 
-# The behavioural TSMC pad cell, so //opensource_sim/asic_default's boot bench
+# The behavioural foundry pad cell, so //opensource_sim/asic_default's boot bench
 # can name it instead of carrying a second copy.
 exports_files(["pads_sim.vhd"])
 

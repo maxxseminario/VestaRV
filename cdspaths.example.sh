@@ -1,4 +1,4 @@
-# VestaRV: Cadence and Mentor tool environment for the TSMC 65 nm CMN65GP kit.
+# VestaRV: Cadence and Mentor tool environment for the 65 nm process kit.
 # TEMPLATE. Copy to cdspaths.sh (untracked, gitignored) and edit for your site:
 #   cp cdspaths.example.sh cdspaths.sh
 # Scripts source it through tools/source_cdspaths.sh, which also honours

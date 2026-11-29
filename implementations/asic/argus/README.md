@@ -1,6 +1,6 @@
 # Argus
 
-18-hart VestaRV teaching chip in TSMC 65 nm, assembled as a 3 × 3 tile array.
+18-hart VestaRV teaching chip in 65 nm, assembled as a 3 × 3 tile array.
 Generated from [`platform/common/config/argus.json`](../../../platform/common/config/argus.json);
 frozen RTL snapshot in `hdl/argus/`.
 

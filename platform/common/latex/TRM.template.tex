@@ -1011,7 +1011,7 @@ sh tools/get_bazel.sh
 \begin{lstlisting}[language=bash]
 tools/bin/bazel test //...
 \end{lstlisting}
-	That is 337 tests: the generated RTL against the tracked RTL, the register descriptions against both the VHDL and the C headers, every firmware image against its tracked golden, and a license-free simulation regression of the instruction set. The first run fetches about 1 GB of toolchains and builds the VHDL simulator from source, 10 to 20 minutes; every later run is served from the cache.
+	That is 346 tests: the generated RTL against the tracked RTL, the register descriptions against both the VHDL and the C headers, every firmware image against its tracked golden, and a license-free simulation regression of the instruction set. The first run fetches about 1 GB of toolchains and builds the VHDL simulator from source, 10 to 20 minutes; every later run is served from the cache.
 	\item Emit the artifacts of this configuration.
 \begin{lstlisting}[language=bash]
 make -C platform/common generate

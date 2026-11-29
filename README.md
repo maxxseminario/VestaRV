@@ -18,7 +18,7 @@ VestaRV is a 32-bit RISC-V processor core written in VHDL from the official
 instruction-set specification, deriving from no existing implementation. The
 repository around it is a chip generator: one configuration file fixes the hart
 count, the ISA and the peripheral set, and one build emits that chip's RTL, C
-headers, linker scripts, pad ring and Technical Reference Manual together. 337
+headers, linker scripts, pad ring and Technical Reference Manual together. 346
 Bazel tests hold every configuration to its sources, from register-description
 versus RTL comparisons through a license-free GHDL regression of the core.
 
@@ -30,7 +30,7 @@ versus RTL comparisons through a license-free GHDL regression of the core.
 > and its [ISCAS 2026 paper](implementations/asic/myshkin-2025-11/docs/ISCAS2026_paper.pdf) (Best Student Paper Award).
 
 > **Current version: v2.11.0**, the multi-core line. Silicon to date is
-> **v1.0.0** (Myshkin, TSMC 65nm, November 2025); no `2.x` configuration has
+> **v1.0.0** (Myshkin, 65 nm, November 2025); no `2.x` configuration has
 > been fabricated. Full history in the [changelog](CHANGELOG.md).
 
 Named after **Vesta**, Roman goddess of hearth and the eternal flame.

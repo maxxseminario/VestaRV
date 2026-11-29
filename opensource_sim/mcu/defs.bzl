@@ -10,7 +10,7 @@ the shared sequence and this package cannot drift away from it. The MCU half
 is transcribed from tools/cosim/gate/behavioral_mp/cell_list_behavioral.txt,
 which is the xcelium cell list for the same design, minus four entries:
 
-  * the TSMC pad library, which is Verilog and which GHDL cannot read;
+  * the foundry pad library, which is Verilog and which GHDL cannot read;
   * hdl/common/tb/riscv_tb.vhd, the testbench that instantiates those pads;
   * hdl/common/tb/serial_flash.vhd and hdl/common/macros/macros.vhd, which are
     read only by that testbench and by no synthesizable unit;

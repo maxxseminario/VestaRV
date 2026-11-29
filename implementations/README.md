@@ -7,9 +7,9 @@ configurations are produced by the `platform/common/` generator
 
 | Directory | Chip |
 |---|---|
-| [`asic/castalia/`](asic/castalia/README.md) | Five-hart reference MCU, TSMC 65 nm: soft orchestrator hart 0, four hardened `hart_tile` harts |
+| [`asic/castalia/`](asic/castalia/README.md) | Five-hart reference MCU, 65 nm: soft orchestrator hart 0, four hardened `hart_tile` harts |
 | [`asic/argus/`](asic/argus/README.md) | 18-hart teaching chip, 3 × 3 tile array |
-| [`asic/myshkin-2025-11/`](asic/myshkin-2025-11/README.md) | Single-core tape-out, TSMC 65 nm, November 2025; silicon validated |
+| [`asic/myshkin-2025-11/`](asic/myshkin-2025-11/README.md) | Single-core tape-out, 65 nm, November 2025; silicon validated |
 | [`asic/example-chip/`](asic/example-chip/README.md) | Template for a new ASIC |
 | [`fpga/synth/`](fpga/synth/README.md) | Out-of-context Vivado synthesis and constraints |
 | [`fpga/bringup/`](fpga/bringup/README.md) | FPGA boot from SPI flash |

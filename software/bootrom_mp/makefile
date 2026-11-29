@@ -91,22 +91,28 @@ HEADERS     =  $(wildcard $(GCC_INC_DIR)/*.h) $(wildcard $(LIB_INC_DIR)/*.h) $(w
 .PHONY: all
 all: $(BIN_DIR)/$(TARGET).hex $(BIN_DIR)/$(TARGET).lst $(BIN_DIR)/$(TARGET).dump $(BIN_DIR)/rom.rcf
 
+# obj/ and bin/ are gitignored, so a fresh checkout has neither and the first
+# compile dies on "can't create obj/start.S.src.o". Order-only prerequisites
+# create them without making every object depend on the directory mtime.
+$(OBJ_DIR) $(BIN_DIR):
+	$(MKDIR) -p $@
+
 # Project source files to object files.
-$(OBJ_DIR)/%.src.o: $(SRC_DIR)/% $(HEADERS)
+$(OBJ_DIR)/%.src.o: $(SRC_DIR)/% $(HEADERS) | $(OBJ_DIR)
 	@echo ""
 	@echo "> Compiling project source file $<"
 	@echo ""
 	$(CC) -c $(CFLAGS) $< -o $@
-	
+
 # Library source files to object files.
-$(OBJ_DIR)/%.lib.o: $(LIB_SRC_DIR)/% $(HEADERS)
+$(OBJ_DIR)/%.lib.o: $(LIB_SRC_DIR)/% $(HEADERS) | $(OBJ_DIR)
 	@echo ""
 	@echo "> Compiling library source file $<"
 	@echo ""
 	$(CC) -c $(CFLAGS) $< -o $@
 
 # Link the objects into the ELF.
-$(BIN_DIR)/$(TARGET).elf: $(OBJECTS)
+$(BIN_DIR)/$(TARGET).elf: $(OBJECTS) | $(BIN_DIR)
 	@echo ""
 	@echo "> Linking $@"
 	@echo ""
