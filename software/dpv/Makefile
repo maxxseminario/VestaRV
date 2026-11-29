@@ -1,0 +1,51 @@
+# dpv: calibrated DPV for the Castalia AFE2 sites (library, no app image).
+#   dpv_rf   sequencer with the R_F edge switch
+#   dpv_cal  K5b per-channel DAC pulse-amplitude calibration
+#   sar_cal  SAR bit-weight calibration
+#   dpv_seq  integration: power-up/test calibration sequence + calibrated boxcar readout
+# Targets:
+#   make obj   cross-compile all four objects for the tiles (rv32iac, -Werror) and a test link of
+#              dpv_seq against libgcc only (no libc): proves no hardware mul/div and no unresolved symbols
+#   make test  host build and run of every host test (dpv_rf, dpv_cal, sar_cal, dpv_seq)
+#   make all   both
+CROSS   ?= riscv-none-elf-
+MARCH   ?= rv32iac
+HOSTCC  ?= $(firstword $(wildcard $(HOME)/local/mamba/envs/spike13/bin/x86_64-conda-linux-gnu-gcc) cc)
+OBJ_DIR ?= ./obj
+CFLAGS  = -std=c99 -Os -Wall -Wextra -Werror -fno-tree-loop-distribute-patterns
+HOSTFLAGS = -std=c99 -O1 -Wall -Wextra -Werror -DDPV_HOST_TEST -I.
+LIBS    = dpv_rf dpv_cal sar_cal dpv_seq
+OBJS    = $(LIBS:%=$(OBJ_DIR)/%.o)
+TESTS   = $(LIBS:%=$(OBJ_DIR)/%_host_test)
+HDRS    = dpv_rf.h dpv_cal.h sar_cal.h dpv_seq.h
+
+.PHONY: all obj test clean
+all: obj test
+obj: $(OBJS) $(OBJ_DIR)/dpv_seq_link.elf
+$(OBJ_DIR)/%.o: %.c $(HDRS)
+	@mkdir -p $(OBJ_DIR)
+	$(CROSS)gcc -march=$(MARCH) -mabi=ilp32 $(CFLAGS) -c $< -o $@
+	$(CROSS)size $@
+# link check: entry stub calling the public API, -nostdlib + libgcc; fails on any libc/missing symbol
+$(OBJ_DIR)/dpv_seq_link.elf: $(OBJS) test/link_stub.c
+	$(CROSS)gcc -march=$(MARCH) -mabi=ilp32 $(CFLAGS) -nostdlib -nostartfiles -Wl,--gc-sections \
+	  -ffunction-sections test/link_stub.c $(OBJS) -lgcc -o $@
+	@! $(CROSS)objdump -d $@ | grep -qE '\s(mul|mulh|mulhu|mulhsu|div|divu|rem|remu)\s' || \
+	  { echo "hardware mul/div in $@"; exit 1; }
+	$(CROSS)size $@
+test: $(TESTS)
+	@set -e; for t in $(TESTS); do echo "== $$t"; $$t; done
+$(OBJ_DIR)/dpv_rf_host_test: dpv_rf.c test/dpv_rf_host_test.c $(HDRS)
+	@mkdir -p $(OBJ_DIR)
+	$(HOSTCC) $(HOSTFLAGS) dpv_rf.c test/dpv_rf_host_test.c -o $@
+$(OBJ_DIR)/dpv_cal_host_test: dpv_cal.c dpv_rf.c test/dpv_cal_host_test.c $(HDRS)
+	@mkdir -p $(OBJ_DIR)
+	$(HOSTCC) $(HOSTFLAGS) dpv_rf.c dpv_cal.c test/dpv_cal_host_test.c -lm -o $@
+$(OBJ_DIR)/sar_cal_host_test: sar_cal.c test/sar_cal_host_test.c $(HDRS)
+	@mkdir -p $(OBJ_DIR)
+	$(HOSTCC) $(HOSTFLAGS) sar_cal.c test/sar_cal_host_test.c -lm -o $@
+$(OBJ_DIR)/dpv_seq_host_test: dpv_seq.c dpv_cal.c dpv_rf.c sar_cal.c test/dpv_seq_host_test.c $(HDRS)
+	@mkdir -p $(OBJ_DIR)
+	$(HOSTCC) $(HOSTFLAGS) dpv_rf.c dpv_cal.c sar_cal.c dpv_seq.c test/dpv_seq_host_test.c -lm -o $@
+clean:
+	rm -f $(OBJS) $(TESTS) $(OBJ_DIR)/dpv_seq_link.elf

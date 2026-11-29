@@ -1,0 +1,150 @@
+/* VestaRV / Castalia: firmware-sequenced DPV with an R_F edge switch.
+ *
+ * Differential pulse voltammetry on one AFE2 site, with the TIA feedback ladder
+ * switched to a low code around every potential edge (fix 6 of
+ * char_20261126_checks/dpv_residual.md, verified on the real anatop_tia_rprog
+ * ladder in char_20261127_dpvfix/RUNLOG.md).
+ *
+ * Why: each 50 mV edge pushes ~10 nC into C_dl plus the faradaic charge. At the
+ * 560 kOhm sampling code A2 can return only ~2.2 uA, so it rails for 3-17 ms and
+ * the electrode sees the step late; the delay scales with R_F (+/-35 % over
+ * process) and no gain calibration removes it. Holding N = 1 (24 kOhm) from
+ * edge_pre_us before to edge_post_us after each edge lets A2 return ~50 uA, so the
+ * edge settles in < 0.5 ms. Samples are always taken at rf_meas_n, so the K3 gain
+ * constant of that code stays the only gain calibration.
+ *
+ * Register use (afe2.rdl, site base 0x6C00 + 0x100*site):
+ *   +0x0C AFExTIA   THEN[9:6] RESEN[5:0], N = RESEN + 64*popcount(THEN)
+ *   +0x10 AFExDACVP VPEN[12] VP[11:0] (610.35 uV/code)
+ * The converter itself (CR/DATA/MUX) is driven through the sample callback, so
+ * this module does not depend on how the caller triggers and reads the SAR.
+ *
+ * Timing, per period k (t_b = start of base step k, T = t_period_us,
+ * tp = t_pulse_us, ts = t_sample_lead_us, t_p = t_b + T - tp):
+ *   t_p - ts      SAMPLE base     (RF = meas)
+ *   t_p - pre     RF <- edge code
+ *   t_p           DACVP <- base_k + pulse
+ *   t_p + post    RF <- meas code
+ *   t_b + T - ts  SAMPLE pulse    (RF = meas)
+ *   t_b + T - pre RF <- edge code
+ *   t_b + T       DACVP <- base_{k+1}   (last period: back to e_start, see dpv_rf.c)
+ *   t_b + T + post RF <- meas code
+ * Events run strictly in this order. Late service (ISR latency) can only shorten
+ * the pre-edge lead; it cannot put a DAC edge outside the low-code window or a
+ * sample inside it, because each event waits for its predecessor.
+ */
+#ifndef DPV_RF_H
+#define DPV_RF_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define AFE2_SITE_BASE(s)   (0x6C00u + 0x100u * (uint32_t)(s))
+#define AFE2_TIA_OFF        0x0Cu
+#define AFE2_DACVP_OFF      0x10u
+#define AFE2_DACVP_EN       (1u << 12)
+#define AFE2_N_MAX          319u
+
+/* AFExMUX (+0x1C): ATPSEL[7:4] test-port select, ADCSEL[3:0] converter select.
+ * Slot numbers are the anatop_pixel schematic's (every netlist written after
+ * 2026-09-23: ADC_MUX A<5> = V_PATTERN, A<8> = ATP; ATP_MUX A<3> = V_PATTERN).
+ * afe2.rdl carries the same map since 2026-11-29 (CALINT; before, its prose
+ * held the stale 2026-08-24 map "2 = DAC, 4 = test port"). ATPSEL = 0xF parks a site
+ * off the shared ATP pad (sites 0/1 share ATP0, 2/3 share ATP1). */
+#define AFE2_MUX_OFF            0x1Cu
+#define AFE2_MUX(atp, adc)      ((((uint32_t)(atp) & 0xFu) << 4) | ((uint32_t)(adc) & 0xFu))
+#define AFE2_ADCSEL_TIA         0u
+#define AFE2_ADCSEL_VPATTERN    5u
+#define AFE2_ATPSEL_VPATTERN    3u
+#define AFE2_ATPSEL_PARK        0xFu
+#define AFE2_MUX_RESET          AFE2_MUX(AFE2_ATPSEL_PARK, AFE2_ADCSEL_TIA)
+
+/* Defaults = the verified configuration (dpv_residual.md fix 6). */
+#define DPV_RF_MEAS_N_DEFAULT     90u    /* 18k + 6k*90 = 558 kOhm      */
+#define DPV_RF_EDGE_N_DEFAULT      1u    /* 24 kOhm                     */
+#define DPV_EDGE_PRE_US_DEFAULT  1000u
+#define DPV_EDGE_POST_US_DEFAULT 4000u
+
+typedef enum {
+    DPV_EV_RF_EDGE = 0,   /* write the low (edge) code   */
+    DPV_EV_DAC,           /* write the potential code    */
+    DPV_EV_RF_MEAS,       /* write the sampling code     */
+    DPV_EV_SAMPLE_BASE,   /* sample 1 of difference k    */
+    DPV_EV_SAMPLE_PULSE,  /* sample 2 of difference k    */
+    DPV_EV_END
+} dpv_ev_kind_t;
+
+typedef struct {
+    uint32_t t_us;        /* offset from run start        */
+    dpv_ev_kind_t kind;
+    uint16_t k;           /* period index                 */
+    uint16_t code;        /* DAC code or R_F code N       */
+} dpv_event_t;
+
+typedef struct dpv_cfg {
+    uint32_t afe_base;          /* AFE2_SITE_BASE(site)                          */
+    uint16_t e_start;           /* DACVP code of the first base step             */
+    int16_t  e_step;            /* base increment per period, codes (signed)     */
+    int16_t  e_pulse;           /* pulse amplitude, codes (signed)               */
+    uint16_t n_steps;           /* number of periods (= differences)             */
+    uint32_t t_period_us;       /* T, e.g. 200000                                */
+    uint32_t t_pulse_us;        /* tp, e.g. 50000                                */
+    uint32_t t_sample_lead_us;  /* ts: each sample this long before its edge     */
+    uint16_t rf_meas_n;         /* sampling code (K3 calibrated), default 90     */
+    uint16_t rf_edge_n;         /* edge code, default 1                          */
+    uint32_t edge_pre_us;       /* low code starts this long before each edge    */
+    uint32_t edge_post_us;      /* and ends this long after it                   */
+    uint8_t  edge_switch_en;    /* 0 = legacy behaviour (rf_meas_n throughout)   */
+} dpv_cfg_t;
+
+/* Fills cfg with the bench protocol (T 200 ms, tp 50 ms, ts 5 ms) and the
+ * default window; the caller sets afe_base, e_start, e_step, e_pulse, n_steps. */
+void dpv_cfg_defaults(dpv_cfg_t *cfg);
+
+/* 0 = valid. Negative = which constraint failed:
+ *  -1 code out of range, -2 window covers a sample (pre >= ts, or post + ts >
+ *  tp or > T - tp), -3 tp >= T or zero lengths, -4 DAC code leaves 0..4095.   */
+int dpv_cfg_check(const dpv_cfg_t *cfg);
+
+/* DAC code of base step k: e_start + e_step * k (no range check; dpv_cfg_check
+ * guarantees 0..4095 for k < n_steps). Needs libgcc __mulsi3 on rv32iac. */
+int32_t dpv_base_code(const dpv_cfg_t *cfg, uint16_t k);
+
+/* AFExTIA word for ladder code n (0..319): RESEN = n % 64, THEN = n / 64 low bits. */
+uint32_t afe2_tia_word(uint16_t n);
+
+/* Number of events in a run and the i-th one (deterministic, no table). */
+uint32_t dpv_event_count(const dpv_cfg_t *cfg);
+int dpv_event_get(const dpv_cfg_t *cfg, uint32_t i, dpv_event_t *ev);
+
+/* Platform hooks. now_us: free-running microsecond counter (wraps at 2^32).
+ * sample: trigger one conversion on SARADC_SEL = TIA output and store it;
+ * k = difference index, phase 0 = base, 1 = pulse. */
+typedef struct {
+    uint32_t (*now_us)(void *ctx);
+    void (*sample)(void *ctx, uint16_t k, int phase);
+    void *ctx;
+} dpv_hooks_t;
+
+/* Blocking reference sequencer: executes every event at its time, in order.
+ * Returns dpv_cfg_check() status or 0. Leaves RF at rf_meas_n and DACVP at
+ * e_start on exit. */
+int dpv_run(const dpv_cfg_t *cfg, const dpv_hooks_t *hooks);
+
+/* Register write hook. Firmware build: volatile MMIO. Host test: overridden. */
+#ifdef DPV_HOST_TEST
+void dpv_mmio_write(uint32_t addr, uint32_t val);
+#else
+static inline void dpv_mmio_write(uint32_t addr, uint32_t val)
+{
+    *(volatile uint32_t *)(uintptr_t)addr = val;
+}
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* DPV_RF_H */
