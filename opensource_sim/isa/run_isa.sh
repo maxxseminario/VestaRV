@@ -253,6 +253,16 @@ done
 # outside the flat RAM at 0x8000 this TB models — word 128 (_start) is empty
 # and the sim times out. A TB memory map with the shared window would win it
 # back; until then it is out of reach, not broken.
+# B5 (2026-11-28) coverage-gap closers: interrupts landing on atomics / divides,
+# delivered by the MCU CLINT (mtimecmp/msip at 0x5xxx) and, for shirqamo/shmtrap,
+# on mp_boot-launched tiles too. Nothing on this one-hart, CLINT-less TB raises
+# the interrupt: observed here irqdiv -> sim-timeout (spins on its first mtip)
+# and shirqamo/shmtrap -> FAIL (CLINT/tile reads zero, a0=DEADBEEF). Their home
+# is behavioral_mp (castalia full suite, where all three pass).
+SKIP[rv32um/irqdiv]="mtip timer IRQ via the MCU CLINT (legacy + mtvec delivery) — CLINT absent on the bare core (family 3, B5)"
+SKIP[rv32ua/shirqamo]="CLINT msip/mtip IRQs on atomics across mp_boot tiles — CLINT and harts absent on the bare core (family 3/4, B5)"
+SKIP[rv32ua/shmtrap]="standard mtvec trap delivery of CLINT IRQs on mp_boot tiles — CLINT and harts absent on the bare core (family 3/4, B5)"
+
 SKIP[rv32uc/rvc]="linked with link_shared.ld since b1c39da — code sits outside this TB's flat 0x8000 RAM (needs a shared-window TB map)"
 
 GHDL_FLAGS=(--std=08 -fsynopsys --workdir="$WORK")
