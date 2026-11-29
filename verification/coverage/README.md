@@ -53,6 +53,12 @@ IMG_DIR=verification/isa/rcf_kf8k TESTS_FILE=list RUN_TAG=rand \
 verification/coverage/run_coverage.sh merge --tag cov,rand --out merged_rand
 ```
 
+The v1.3.0 streams (`k3*`) run on hart 0 only. The K6 streams (`k6l*` legacy delivery, `k6s*`
+mtvec delivery; `tools/randgen/mp.py`) run on every hart under a timer storm with cross-hart
+IPIs, shared-window and contended AMO/LR-SC traffic, and check interrupt transparency
+themselves. In a worktree, `SIM_MODELS` and `ROM_ABS` point the runner at a ROM model and
+`rom.rcf` built in that tree instead of `~/vestarv`'s.
+
 ## Reading the numbers
 
 The denominators come from the elaborated model, and one model serves both hart classes: a

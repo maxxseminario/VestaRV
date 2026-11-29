@@ -18,7 +18,7 @@
   "group": "rv32uk",
   "streams": [
     {
-      "asm_sha1": "b2df46bf8cfd051672ec61bf9a0d8f6c81fb8a95",
+      "asm_sha1": "6a64d3ead0a28bc387d0b75ebc148b9dc11b7102",
       "irq_observe": true,
       "irq_sites": 0,
       "length_requested": 400,
@@ -29,7 +29,7 @@
       "total_instructions": 384
     },
     {
-      "asm_sha1": "f42465084bf1d63c48d2d8cf853b8cce30e95d17",
+      "asm_sha1": "5f50d2444572a65cab2b1862989a2372085c63c7",
       "irq_observe": true,
       "irq_sites": 0,
       "length_requested": 400,
@@ -40,7 +40,7 @@
       "total_instructions": 383
     },
     {
-      "asm_sha1": "3fbdd3d47625c4e8e68c1d15cf7bfc5a0be52bcd",
+      "asm_sha1": "417e7d6387ca913feb1d54998589205bde1d7a54",
       "irq_observe": true,
       "irq_sites": 0,
       "length_requested": 400,
@@ -51,7 +51,7 @@
       "total_instructions": 392
     },
     {
-      "asm_sha1": "f679c2f465267b2c017aff282fa03af1ffc33a9a",
+      "asm_sha1": "9d45add810ca8fff9351dec3b15b3c683319dc06",
       "irq_observe": true,
       "irq_sites": 0,
       "length_requested": 400,
@@ -62,7 +62,7 @@
       "total_instructions": 399
     },
     {
-      "asm_sha1": "386ac85c2d55087fa97ce92df31ae8a6858b0b6e",
+      "asm_sha1": "e326ab5967dbb1fad9495fbf97027c2d4e4d3079",
       "irq_observe": true,
       "irq_sites": 9,
       "length_requested": 400,
@@ -73,7 +73,7 @@
       "total_instructions": 403
     },
     {
-      "asm_sha1": "aa41d3c5f3b02d1d49f7ed56899790d53adc1923",
+      "asm_sha1": "caf71083f8fcf2eeb36f19b1ac5b7cd4a427354f",
       "irq_observe": false,
       "irq_sites": 13,
       "length_requested": 400,
@@ -82,7 +82,139 @@
       "rcf": "xxxxrv32uk-p-k3i02.rcf",
       "seed": 55,
       "total_instructions": 398
+    },
+    {
+      "asm_sha1": "0c9936badea999998a60ea0e935f8aa9d9153277",
+      "irq_observe": true,
+      "irq_sites": 4,
+      "length_requested": 240,
+      "name": "k6l01",
+      "profile": "mpl",
+      "rcf": "xxxxrv32uk-p-k6l01.rcf",
+      "seed": 101,
+      "total_instructions": 237
+    },
+    {
+      "asm_sha1": "35080dffdf1860cd50bbe6c5a0cbc5ee02d24ea0",
+      "irq_observe": true,
+      "irq_sites": 6,
+      "length_requested": 240,
+      "name": "k6l02",
+      "profile": "mpl",
+      "rcf": "xxxxrv32uk-p-k6l02.rcf",
+      "seed": 102,
+      "total_instructions": 212
+    },
+    {
+      "asm_sha1": "08dd4806ac2b7f38a35666305db68d84bea80f1a",
+      "irq_observe": true,
+      "irq_sites": 7,
+      "length_requested": 240,
+      "name": "k6l03",
+      "profile": "mpl",
+      "rcf": "xxxxrv32uk-p-k6l03.rcf",
+      "seed": 103,
+      "total_instructions": 221
+    },
+    {
+      "asm_sha1": "5c6f44fc6a125a43a94f28d590b8bfc15f38b0c4",
+      "irq_observe": true,
+      "irq_sites": 7,
+      "length_requested": 240,
+      "name": "k6l04",
+      "profile": "mpl",
+      "rcf": "xxxxrv32uk-p-k6l04.rcf",
+      "seed": 104,
+      "total_instructions": 231
+    },
+    {
+      "asm_sha1": "446dc74a4fe431c56056e35f201aea18edaa8083",
+      "irq_observe": true,
+      "irq_sites": 6,
+      "length_requested": 240,
+      "name": "k6l05",
+      "profile": "mpl",
+      "rcf": "xxxxrv32uk-p-k6l05.rcf",
+      "seed": 105,
+      "total_instructions": 222
+    },
+    {
+      "asm_sha1": "2f0c40254a4e3e5dc6145e91a2621aac77d4dc94",
+      "irq_observe": true,
+      "irq_sites": 3,
+      "length_requested": 240,
+      "name": "k6l06",
+      "profile": "mpl",
+      "rcf": "xxxxrv32uk-p-k6l06.rcf",
+      "seed": 106,
+      "total_instructions": 233
+    },
+    {
+      "asm_sha1": "3423d18435b2cf234e58ed5e6b861ff95f24c4fe",
+      "irq_observe": true,
+      "irq_sites": 7,
+      "length_requested": 240,
+      "name": "k6s01",
+      "profile": "mps",
+      "rcf": "xxxxrv32uk-p-k6s01.rcf",
+      "seed": 201,
+      "total_instructions": 232
+    },
+    {
+      "asm_sha1": "eda6cf4e7b6bcd2e6eaeeac95b18d0cfab91d9fb",
+      "irq_observe": true,
+      "irq_sites": 7,
+      "length_requested": 240,
+      "name": "k6s02",
+      "profile": "mps",
+      "rcf": "xxxxrv32uk-p-k6s02.rcf",
+      "seed": 202,
+      "total_instructions": 226
+    },
+    {
+      "asm_sha1": "6eed8232e4eeb4e36b742a6f3cf90c8d07bfc296",
+      "irq_observe": true,
+      "irq_sites": 2,
+      "length_requested": 240,
+      "name": "k6s03",
+      "profile": "mps",
+      "rcf": "xxxxrv32uk-p-k6s03.rcf",
+      "seed": 203,
+      "total_instructions": 213
+    },
+    {
+      "asm_sha1": "9c338e3a9f2cd3b0b9cb52278400ba486bd72fa3",
+      "irq_observe": true,
+      "irq_sites": 8,
+      "length_requested": 240,
+      "name": "k6s04",
+      "profile": "mps",
+      "rcf": "xxxxrv32uk-p-k6s04.rcf",
+      "seed": 204,
+      "total_instructions": 225
+    },
+    {
+      "asm_sha1": "4c532246dc46e765d74ff7b039ecdf743732fc4e",
+      "irq_observe": true,
+      "irq_sites": 5,
+      "length_requested": 240,
+      "name": "k6s05",
+      "profile": "mps",
+      "rcf": "xxxxrv32uk-p-k6s05.rcf",
+      "seed": 205,
+      "total_instructions": 226
+    },
+    {
+      "asm_sha1": "cc524dc0c1cee9545012f141e2e3f751da538f5c",
+      "irq_observe": true,
+      "irq_sites": 7,
+      "length_requested": 240,
+      "name": "k6s06",
+      "profile": "mps",
+      "rcf": "xxxxrv32uk-p-k6s06.rcf",
+      "seed": 206,
+      "total_instructions": 235
     }
   ],
-  "version": "1.3.0"
+  "version": "1.4.0"
 }

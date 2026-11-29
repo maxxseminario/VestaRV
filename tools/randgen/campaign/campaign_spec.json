@@ -35,7 +35,15 @@
     "",
     "Regenerate with:",
     "  /usr/bin/python3.6 tools/randgen/randgen.py campaign --spec <this file>",
-    "and check reproducibility with `randgen.py verify`."
+    "and check reproducibility with `randgen.py verify`.",
+    "",
+    "K6 (randgen v1.4.0, 2026-11-28, backlog B6): twelve MULTI-HART streams appended.",
+    "  k6l01..k6l06  profile 'mpl' -- every hart runs the image, legacy IVT delivery,",
+    "                timer storm + cross-hart IPIs + shared-window and contended",
+    "                AMO/LR-SC templates, interrupt-transparency self-check (two passes).",
+    "  k6s01..k6s06  profile 'mps' -- the same under standard mtvec delivery (trapCsr).",
+    "  Behavioral only (manifest mp.lockstep_eligible = false). The v1.3.0 rows above",
+    "  regenerate with byte-identical bodies under v1.4.0; only the version comments move."
   ],
   "streams": [
     {"name": "k3s01", "seed": 20260803, "profile": "seq",  "length": 400},
@@ -45,6 +53,18 @@
     {"name": "k3i01", "seed": 44,       "profile": "irq",  "length": 400,
      "irq_observe": true},
     {"name": "k3i02", "seed": 55,       "profile": "irq",  "length": 400,
-     "irq_observe": false}
+     "irq_observe": false},
+    {"name": "k6l01", "seed": 101,      "profile": "mpl",  "length": 240},
+    {"name": "k6l02", "seed": 102,      "profile": "mpl",  "length": 240},
+    {"name": "k6l03", "seed": 103,      "profile": "mpl",  "length": 240},
+    {"name": "k6l04", "seed": 104,      "profile": "mpl",  "length": 240},
+    {"name": "k6l05", "seed": 105,      "profile": "mpl",  "length": 240},
+    {"name": "k6l06", "seed": 106,      "profile": "mpl",  "length": 240},
+    {"name": "k6s01", "seed": 201,      "profile": "mps",  "length": 240},
+    {"name": "k6s02", "seed": 202,      "profile": "mps",  "length": 240},
+    {"name": "k6s03", "seed": 203,      "profile": "mps",  "length": 240},
+    {"name": "k6s04", "seed": 204,      "profile": "mps",  "length": 240},
+    {"name": "k6s05", "seed": 205,      "profile": "mps",  "length": 240},
+    {"name": "k6s06", "seed": 206,      "profile": "mps",  "length": 240}
   ]
 }
