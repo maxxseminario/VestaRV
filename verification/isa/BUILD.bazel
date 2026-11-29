@@ -484,7 +484,9 @@ riscv_isa_suite(
     outdir = "pmp/",
 )
 
-# The CI image set: exactly what `./build_mp_images.sh 4 rcf_ci` stages.
+# The CI image set: what `./build_mp_images.sh 4 rcf_ci` stages from the Makefrag
+# suites. The nine Debug Module instruments it also builds one-off through
+# tools/build_one_rcf.sh (d5sessmp, dbg*mp) are not ported here.
 filegroup(
     name = "ci_images",
     srcs = [":%s_flashed" % suite for suite, _, _ in _CI_SUITES],
