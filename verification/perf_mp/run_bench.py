@@ -15,6 +15,7 @@ import os
 import re
 import sys
 
+import layout as L
 import simlib
 from simlib import RUN, HERE, ROOT, MARCH_H0, MARCH_TILE, sh
 
@@ -28,14 +29,30 @@ CM_OPTS = ["-O2", "-std=gnu99", "-fno-common", "-fno-tree-loop-distribute-patter
 DH_OPTS = ["-O2", "-std=gnu99", "-ffast-math", "-fno-common", "-fno-builtin-printf", "-fdata-sections",
            "-fno-tree-loop-distribute-patterns", "-Wno-implicit-int", "-Wno-implicit-function-declaration",
            "-Wno-return-type", "-DPREALLOCATE=1"]
-BASE = ["-mabi=ilp32", "-mcmodel=medany", "-static", "-nostdlib", "-nostartfiles"]
+# CPP_DEFS: the reserved-block addresses crt_mp.S and port.c need (layout.py, from the generated memory map).
+BASE = ["-mabi=ilp32", "-mcmodel=medany", "-static", "-nostdlib", "-nostartfiles"] + L.CPP_DEFS
 
 HOT_CM = ["core_list_join.o", "core_matrix.o", "core_state.o", "core_util.o"]
 
 TEXT_BASE = {"h0": 0x10900, "tile": 0x13A00}     # CoreMark: one shared text copy per hart class
-DH_ARR2 = 0x11800                                # + 0x2800*h, per-hart Arr_2_Glob
-STAGE = 0x18000
+# Per-hart Dhrystone Arr_2_Glob (10,000 B each). Harts 0-2 keep their pre-O18 addresses: the array address is folded
+# into dhrystone.o's code, so moving it changes the TCM text (measured: hart 0 at 0x11400 cost +21 cycles per run with
+# identical instret). Hart 3's old 0x19000 now crosses the reserved block, so it moves to the NPU staging RAM at the
+# same low 12 bits (0xC000; same arbiter slave class, lw_npu = lw_sh = 8.0 cycles in results/mpcpi.json), and hart 4's
+# old 0x1B800 is gone, so it packs right after hart 2. check_layout() proves the fit for every image.
+DH_ARR2 = 0x11800
+DH_ARR2_STEP = 0x2800
+DH_ARR2_BYTES = 10000
+STAGE = 0x18000             # one staged tile image (CoreMark, par); several stack down from the reserved block
 STAGE_STEP = 0x1800
+
+
+def dh_arr2(h):
+    if h == 3:
+        return L.NPU_BASE
+    if h == 4:
+        return DH_ARR2 + DH_ARR2_STEP * 2 + DH_ARR2_BYTES
+    return DH_ARR2 + DH_ARR2_STEP * h
 
 
 def ldscript(path, hot, rodata_hot_only, text_base, shbss=None, data_shared=None):
@@ -81,7 +98,7 @@ SECTIONS
     __text_end = .;
   }}
 }}
-""".format(hot_t=hot_t, ro_tcm="" if rodata_hot_only else cold_ro, shb=hex(shbss) if shbss else "0x1E800",
+""".format(hot_t=hot_t, ro_tcm="" if rodata_hot_only else cold_ro, shb=hex(shbss) if shbss else hex(L.SHBSS),
            tb=text_base, ro_sh=cold_ro if rodata_hot_only else "")
     open(path, "w").write(s)
 
@@ -163,7 +180,7 @@ def build_dhrystone(tag, variant, stackfill, mask):
         hot = ["/port.o", "/dhry_port.o", "/dhrystone.o", "/dhrystone_main.o", "libgcc.a:"] if variant == "tcmtext" else []
         if variant == "tcmtext":
             # crt_mp.S names this hart's .shbss, so the cold text differs per hart and each needs its own copy.
-            ldscript(ld, hot, True, 0x10900 if h == 0 else 0x10C00 + 0x1A0 * (h - 1), shbss=DH_ARR2 + 0x2800 * h)
+            ldscript(ld, hot, True, 0x10900 if h == 0 else 0x10C00 + 0x1A0 * (h - 1), shbss=dh_arr2(h))
         else:   # single-hart only: one Arr_2_Glob, text per class in shared
             ldscript(ld, hot, False, {"h0": 0x14800, "tile": 0x16800}[cls], shbss=DH_ARR2)
         elf = os.path.join(d, "h%d.elf" % h)
@@ -181,23 +198,62 @@ def compose_image(tag, h0_elf, tile_elfs, mask):
     words.append("--word=0x10640=%#x" % s0["_start"])
     words.append("--word=0x108F0=%#x" % mask)
     stage_of = {}
+    distinct = sorted({tile_elfs[h] for h in (1, 2, 3, 4) if mask & (1 << h)})
+    # Several staged images stack down from the reserved block; they may sit on .shbss (zeroed only after GO, when
+    # every tile's ROM loader has copied its image) but never on text, and check_layout() asserts that.
+    stage0 = STAGE if len(distinct) <= 1 else L.RSV - STAGE_STEP * len(distinct)
+    stages = []
     for h in (1, 2, 3, 4):
         if not mask & (1 << h):
             continue
         e = tile_elfs[h]
-        if e not in stage_of:
-            stage_of[e] = STAGE + STAGE_STEP * len(stage_of)
-            specs.append("%s@%#x:0x8000" % (e, stage_of[e]))
         s = syms(e)
         ln = (s["__tcm_load_end"] - 0x8000) // 4
+        if e not in stage_of:
+            stage_of[e] = stage0 + STAGE_STEP * len(stage_of)
+            specs.append("%s@%#x:0x8000" % (e, stage_of[e]))
+            stages.append((stage_of[e], stage_of[e] + ln * 4, "stage h%d" % h))
         if len(stage_of) > 1:
             assert ln * 4 <= STAGE_STEP, "staged TCM image overflows its slot"
         row = 0x10500 + 0x10 * h
         words += ["--word=%#x=%#x" % (row, stage_of[e]), "--word=%#x=%#x" % (row + 4, ln),
                   "--word=%#x=%#x" % (row + 8, s["_start"])]
+    check_layout([(h0_elf, bool(mask & 1))] + [(tile_elfs[h], True) for h in (1, 2, 3, 4) if mask & (1 << h)], stages)
     rcf = os.path.join(d, "image.rcf")
     print(simlib.compose(rcf, *(specs + words)).strip())
     return rcf
+
+
+def sections(elf):
+    """Allocated sections outside the TCM window: (lo, hi, name, loaded)."""
+    out = []
+    for ln in sh(["riscv-none-elf-readelf", "-S", "-W", elf]).splitlines():
+        m = re.match(r"\s*\[\s*\d+\]\s+(\S+)\s+(\S+)\s+([0-9a-f]{8})\s+[0-9a-f]+\s+([0-9a-f]+)\s+\S+\s+(\S*)", ln)
+        if not m or "A" not in m.group(5):
+            continue
+        lo, n = int(m.group(3), 16), int(m.group(4), 16)
+        if n and not 0x8000 <= lo < 0xA000:
+            out.append((lo, lo + n, "%s:%s" % (os.path.basename(elf), m.group(1)), m.group(2) != "NOBITS"))
+    return out
+
+
+def check_layout(elfs, stages):
+    """Property check on every image: shared text, .shbss and staged tile images lie in mapped RAM below the reserved
+    block (or in the NPU staging RAM), and nothing that is live at run time overlaps anything else.
+    elfs: (elf, runs); hart 0's ELF is always loaded, but its NOBITS are live only when hart 0 runs the benchmark."""
+    regs = []
+    for e in sorted({e for e, _ in elfs}):
+        runs = any(r for x, r in elfs if x == e)
+        regs += [x for x in sections(e) if runs or x[3]]
+    for lo, hi, name, _ in regs + [(a, b, n, True) for a, b, n in stages]:
+        ok = (L.IMG_LO <= lo and hi <= L.RSV) or (L.NPU_BASE <= lo and hi <= L.NPU_BASE + L.NPU_SIZE)
+        assert ok, "%s [%#x, %#x) is outside the mapped image area (shared RAM below %#x, or NPU RAM)" % (name, lo, hi, L.RSV)
+    for i, (a0, a1, n0, l0) in enumerate(regs):
+        for b0, b1, n1, l1 in regs[i + 1:]:
+            assert a1 <= b0 or b1 <= a0, "%s overlaps %s" % (n0, n1)
+    for a0, a1, n0 in stages:
+        for b0, b1, n1, loaded in regs:
+            assert not loaded or a1 <= b0 or b1 <= a0, "%s overlaps %s" % (n0, n1)
 
 
 def harts(mask):
@@ -205,7 +261,7 @@ def harts(mask):
 
 
 def text_log(w, h):
-    return "".join(chr(v & 0xFF) for _, _, v in w.get(0x1F000 + 0x100 * h + 0x40, []))
+    return "".join(chr(v & 0xFF) for _, _, v in w.get(L.print_base(h) + 0x40, []))
 
 
 def parse(log, mask, tagcode):
@@ -221,7 +277,7 @@ def parse(log, mask, tagcode):
                 stats.append(cur)
                 cur = {}
     for h in harts(mask):
-        b = 0x1F000 + 0x100 * h
+        b = L.print_base(h)
         rows = [(a[2], c[2], i[2]) for a, c, i in zip(w.get(b, []), w.get(b + 4, []), w.get(b + 8, []))]
         r = [x for x in rows if x[0] == tagcode]
         e = {"log": text_log(w, h)}

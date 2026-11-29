@@ -3,7 +3,8 @@
 
 Stream format (software/bootrom_mp/src/start.S): any number of segments
     0x10adbeef, start, end(not inclusive), words...
-then 0xcafebabe to execute. The ROM accepts 0x8000 <= addr and end <= 0x1FFFC.
+then 0xcafebabe to execute. The ROM accepts 0x8000 <= addr and end <= RAM0_BASE + RAM_SIZE - 4 (myshkin_s.h), i.e. the
+shared bulk RAM top minus one word: layout.SH_END - 4 (0x1BFFC at 48 KiB).
 
 Usage: compose.py out.rcf a.elf [b.elf@0x18000:0x8000 ...]
   a.elf                        load every PT_LOAD at its own address
@@ -13,6 +14,8 @@ Extra raw words: --word ADDR=VALUE (loaded after everything else).
 """
 import struct
 import sys
+
+import layout
 
 CMD = 0x10ADBEEF
 EXEC = 0xCAFEBABE
@@ -70,7 +73,7 @@ def main(argv):
             regions.append([w, w + 4])
     stream = []
     for lo, hi in regions:
-        assert lo >= 0x8000 and hi <= 0x1FFFC, hex(hi)
+        assert lo >= 0x8000 and hi <= layout.SH_END - 4, hex(hi)
         stream += [CMD, lo, hi]
         for a in range(lo, hi, 4):
             stream.append(sum(mem.get(a + i, 0) << (8 * i) for i in range(4)))

@@ -29,7 +29,8 @@ the md5 in `software/bootrom_mp/rom_rcf.md5`) and the pad Verilog named in `cell
 
 | File | Role |
 |---|---|
-| `perf_mon.vhd` | Observer beside the testbench (external names): print window, per-hart arbiter wait, interrupt timing, heartbeat, and the `STALL_D` injected delay |
+| `layout.py` | Every fixed harness address in the shared bulk RAM (run-protocol words, stacks, print window, stats word), derived from `ChipConfig.resolved.json` and cross-checked against `memory.x` |
+| `perf_mon.vhd` | Observer beside the testbench (external names): print window (`PRINT_LO`/`PRINT_HI` generics from `layout.py`), per-hart arbiter wait, interrupt timing, heartbeat, and the `STALL_D` injected delay |
 | `perf_top.vhd` | Top: `riscv_tb` plus `perf_mon`; one snapshot serves all images, each run's cwd supplies `../rcf/` |
 | `gen_mpcpi.py`, `run_mpcpi.py` | Per-class kernels on one hart while others hammer the shared window |
 | `gen_irqlat.py`, `run_irqlat.py` | mtimecmp phase sweep over victim instructions, both delivery modes |
@@ -39,6 +40,23 @@ the md5 in `software/bootrom_mp/rom_rcf.md5`) and the pad Verilog named in `cell
 | `check_results.py`, `expected_mp.json` | Exact gate on uncontended rows |
 
 The testbench copy changes two things only, both in `simlib.setup()`: the 100 ms watchdog and the flash model's size.
+
+## Memory layout
+
+The harness's own words live in a 2.25 KiB block at the TOP of the shared bulk RAM (`layout.py`), so they follow
+`memory.sharedBulkRamSize`: at 48 KiB (O18) that is `0x1B700`-`0x1BFFF` (READY/GO/DONE, COMMON, PRIVW, IRQ stacks,
+the default `.shbss`, then the print window `0x1BB00` + `0x100`*hart and the stats-dump word `0x1BFFC`). Before O18 the
+same words sat at `0x1E000`/`0x1F000`, which became unmapped (reads zero) and made every run spin on READY.
+`crt_mp.S` and `port.c` take them as `-D` and refuse to build without; `perf_top` has no default for the window.
+`run_bench.check_layout()` asserts, per image, that shared text, `.shbss` and staged tile images lie below the block (or
+in the NPU staging RAM) and that nothing live overlaps. Several staged tile images stack down from the block.
+
+Code identity is part of the method: an address constant can change an instruction's size, and a 2-byte change ahead
+of a hot loop re-aligns it and moves the score. Dhrystone's `Arr_2_Glob` for harts 0-2 keeps its pre-O18 address
+(`0x11800` + `0x2800`*h), hart 3's moves to the NPU staging RAM at the same low 12 bits (`0xC000`; `lw_npu` = `lw_sh` =
+8.0 cycles uncontended) and hart 4's packs after hart 2's (`0x18F10`). `perf_stats_dump` forces a 4-byte `lui` as the
+old `0x1FFFC` needed. Against bf32098 the Dhrystone TCM text is instruction-for-instruction identical and the CoreMark
+shared text after `crt_mp.S` is identical, shifted by +12 bytes (word alignment kept).
 
 ## Method rules
 
