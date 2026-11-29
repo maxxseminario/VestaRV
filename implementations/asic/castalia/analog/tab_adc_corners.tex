@@ -5,10 +5,16 @@
 %% corner definitions already imported into tb_anatop_pixel_adc's maestro view.
 %% 20-point staircase 0.30-2.20 V in 0.1 V steps, fit over 0.55-1.95 V (15
 %% points, 63 codes apart), design-rate burst stimulus (adcchar_stim.py
-%% --mode burst).  Power is averaged over one whole conversion, NOT sampled.
+%% --mode burst).
+%% 2026-11-29 (backlog A8/SARCV): the three power rows (analog current
+%% 6.360/4.787/5.453/8.437/15.429 uA, total power 18.09/16.77/15.77/23.74/
+%% 43.06 uW, energy 20.8/19.3/18.1/27.3/49.5 pJ) are REMOVED: they were 2 ns
+%% tran-strobe samples (adcchar_engine.py --strobe 2n), not whole-conversion
+%% integrals.  Replacement corner energies (different corner set, c15
+%% netlists) are in tab_adc_power.tex.
 \begin{table}[htbp]
   \centering
-  \caption[{Transfer, timing and power of the extracted converter at five process corners.}]{Transfer, timing and power of the extracted converter at five process corners: typical at \SI{37}{\celsius} and the four skew corners at \SI{25}{\celsius}, on a 20-point staircase at \SI{0.1}{\volt} (63 codes apart) fitted over \SIrange{0.55}{1.95}{\volt}. The transfer is invariant to \SI{0.10}{\percent} because it is a ratio of extracted fixed capacitances, which the corner rows do not move; the residuals are departures from that fit at 63 codes per step, not an INL. Supply current is averaged over one whole conversion at the design-rate protocol of Section~\ref{sss:adc-power}, and depends on the sweep step because the switching term dominates.}
+  \caption[{Transfer and timing of the extracted converter at five process corners.}]{Transfer and timing of the extracted converter at five process corners: typical at \SI{37}{\celsius} and the four skew corners at \SI{25}{\celsius}, on a 20-point staircase at \SI{0.1}{\volt} (63 codes apart) fitted over \SIrange{0.55}{1.95}{\volt}. The transfer is invariant to \SI{0.10}{\percent} because it is a ratio of extracted fixed capacitances, which the corner rows do not move; the residuals are departures from that fit at 63 codes per step, not an INL. Power and conversion energy over corners are in Table~\ref{tab:adc-power}; the power rows this table carried were strobe-sampled and are withdrawn.}
   \label{tab:adc-corners}
   \begin{tabular}{lrrrrrr}
     \toprule
@@ -23,9 +29,6 @@
     Monotonic points   &     & 20/20 & 20/20 & 20/20 & 20/20 & 20/20 \\
     \midrule
     Conversion period  & \si{\micro\second} & 1.150 & 1.150 & 1.150 & 1.150 & 1.150 \\
-    Analog supply current & \si{\micro\ampere} & 6.360 & 4.787 & 5.453 & 8.437 & 15.429 \\
-    Total power        & \si{\micro\watt} & 18.09 & 16.77 & 15.77 & 23.74 & 43.06 \\
-    Energy per conversion & \si{\pico\joule} & 20.8 & 19.3 & 18.1 & 27.3 & 49.5 \\
     \bottomrule
   \end{tabular}
 \end{table}
