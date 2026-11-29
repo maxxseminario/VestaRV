@@ -361,6 +361,11 @@ BOOT_ENTRY=0x00000000
 # the value below is unchanged and mk_inject refused nothing.
 # THE RUN: 2026-09-13 19:37, RUN_KEY=w8_boot8b, COSIM_RCF_LINK=w80, the same
 # eight tests, 8 PASS / 0 DIVERGE / 0 INFRA-FAIL.
+# REPIN (2026-11-29, ROM of record 4da20230): the SPI0 RXBUF drain moved
+# 0x1b6 -> 0x1b4 (cosim_xallow.txt entry 2); the PxIN read stayed at 0x5a. Both
+# substitutions below are address-keyed and held: 107 of 107 COSIM_BOOT=1 cells
+# (RUN_KEY=repin_single) carry `# XBITS ... data 00000002 000000b1` and
+# `data 000000ff 00000000`, and mk_inject refused nothing.
 BOOT_ALLOW_X_1=${BOOT_ALLOW_X_1:-'*:00004000:000000b1'}
 BOOT_ALLOW_X_2=${BOOT_ALLOW_X_2:-'*:0000420c:00000000'}
 XALLOW="${XALLOW:-$HERE/cosim_xallow.txt}"
