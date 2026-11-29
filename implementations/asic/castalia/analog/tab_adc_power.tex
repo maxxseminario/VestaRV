@@ -1,51 +1,48 @@
 %% VestaRV: hand-written TRM table fragment, in the maestro2tex house style.
 %%
-%% REPLACED 2026-08-25.  The previous table (I_AVDD 11.84/13.85/15.37 uA,
-%% I_DVDD25 2.225/2.304/2.385 uA, I_DVDD10 3.249/3.448/3.698 uA, total power
-%% 38.53/43.84/48.07 uW, energy 44.31/50.42/55.27 pJ, 23 clocks / 1.150 us /
-%% 869.6 kSa/s) is superseded in full.  Source for the replacement:
-%% ~/chips/castalia/simruns/adcchar_20260825/README.md S3 and S5.
-%% Why it was replaced rather than corrected:
-%%   - the conversion period was wrong by 4x on the stimulus it was measured
-%%     with (README S3: READY every 4.600 us), so every energy entry was 4x low;
-%%   - the supply currents are reproduced by NO window of that stimulus.  The
-%%     ADE XL outputs that produced them evaluate to `error' at every sweep
-%%     point -- a wrapping parenthesis pair around average(clip(abs(IT(...))))
-%%     (README S6.1) -- and the published row came from a psf post-processor
-%%     averaging a window that was not a conversion;
-%%   - I_DVDD25 over a whole conversion is 2.0 nA (leakage only), against the
-%%     2.30 uA published.
-%% Replacement numbers: as-delivered protocol from corners/c_tt_rtl and the
-%% maestro_char headless run (maestro/summary_adc_dc.txt, 9 points, all within
-%% 0.02 uA of each other); design-rate protocol from corners/corner_table.txt
-%% tt row; corner range from the same corner table (cf. tab_adc_corners).
-%% RELABELLED 2026-10-14 (CAMPAIGN_LOG "SAR-CLK"): the "As delivered" column
-%% is the rev-1 Myshkin SARADC.vhd bench stimulus (simstim/adc/adc_clk_gated.pwl),
-%% not the chip; Castalia's AFE2.vhd gives 521.7 kSa/s at 24 MHz MCLK (unsimulated
-%% on the extracted macro). Data unchanged.
-%% Step dependence: the same nominal point reads 6.36 uA on a 63-code sweep
-%% step and 12.56 uA on a 220-code step.
+%% REPLACED 2026-11-29 (backlog A8/SARCV).  The 2026-08-25 table (rev-1
+%% 4.737 uA / 2.0 nA / 1.09 uA, 12.95 uW, 59.6 pJ; design rate 6.360 uA,
+%% 18.09 uW, 20.8 pJ; corner range 4.79-15.43 uA, 15.77-43.06 uW,
+%% 18.1-49.5 pJ) is withdrawn: every adcchar_20260825 power figure was a
+%% tran strobe average (adcchar_engine.py --strobe 2n default; maestro_char
+%% strobeperiod=5n), which samples the supply current every 2-5 ns and misses
+%% the switching charge.  Cross-check on the 08-25 tt netlist
+%% (char_20261128_sar_energy/xcheck, logs/xcheck.log): the same design-rate
+%% statistic reads 20.80 pJ with the 2 ns strobe and 46.33 pJ at full
+%% resolution (51.67 pJ mean of the later frames).
+%% Source of the replacement: ~/chips/castalia/simruns/char_20261128_sar_energy/
+%% {sar_energy.csv, corner_energy.csv}: standalone spectre (Maestro options, no
+%% APS, no strobe) on the c15 point netlists (adc_dc_c + av_extracted_c,
+%% C-only extracted SAR), char_1127_c15_corners pts 464/439/489 and
+%% char_1124_cext_corners pts 294/253; P = (I_AVDD + I_DVDD25) x VDD25 +
+%% I_DVDD10 x VDD10 integrated over whole conversions, mean over the static
+%% frame of each unclipped level of a 0:0.25:2.5 V staircase.
+%% Nominal = tt, 2.5 V / 1.0 V, 37 C (pt 464).  Corner range = the five
+%% corners within 2.25-2.75 V and 0-85 C (tt/Rss 2.25 V 0 C, ff 2.75 V 85 C,
+%% ss/Rss 2.25 V 85 C, ff/Rff 2.75 V 0 C, nominal); the 2.875 V stress point
+%% (268.3 / 111.9 pJ) is excluded.  Rail currents = rail energy / (V x t_conv).
+%% Fit: E = 36 pJ + 12.9 uW x t_conv at tt.
 \begin{table}[htbp]
   \centering
-  \caption[{Conversion timing, supply current and conversion energy on the rev-1 bench stimulus and the design-rate clock protocol.}]{Conversion timing, supply current and conversion energy of the extracted converter on the rev-1 bench stimulus and the design-rate protocol of Section~\ref{ss:adc}, nominal corner, \SI{37}{\celsius}; neither column is the chip's \SI{521.7}{kSa/s} at a \SI{24}{\mega\hertz} MCLK, which is not simulated. Currents are averaged over one whole conversion rather than sampled, and on a 63-code sweep step: the switching term dominates, so the same point reads \SI{12.56}{\micro\ampere} on a 220-code step, and any quoted current must name its step. The corner range is the design-rate protocol across the five corners of Table~\ref{tab:adc-corners}. Over a whole conversion the digital \SI{2.5}{\volt} rail carries leakage only.}
+  \caption[{Conversion timing, supply current and conversion energy on the rev-1 bench stimulus and the design-rate clock protocol.}]{Conversion timing, supply current and conversion energy of the extracted converter on the rev-1 bench stimulus and the design-rate protocol of Section~\ref{ss:adc}, nominal point (tt, \SI{2.5}{\volt}, \SI{37}{\celsius}); neither column is the chip's \SI{521.7}{kSa/s} at a \SI{24}{\mega\hertz} MCLK, which is not simulated. Supply current is integrated over whole conversions at full simulator resolution. The corner range spans process, \SIrange{2.25}{2.75}{\volt} and \SIrange{0}{85}{\celsius} over five corners. These figures replace the 2026-08-25 table, whose power entries were sampled on a \SI{2}{\nano\second} output strobe and read \(2.2\times\) low at the design rate.}
   \label{tab:adc-power}
-  \begin{tabular}{llrrr}
+  \begin{tabular}{llrrrr}
     \toprule
-    Parameter & Unit & Rev-1 stimulus & Design rate & Corner range \\
+    Parameter & Unit & Rev-1 stimulus & Design rate & \multicolumn{2}{c}{Corner range} \\
+    & & & & Rev-1 & Design rate \\
     \midrule
-    Trigger clock                & \si{\mega\hertz}   & 20 & 20 & 20 \\
-    Falling edges per conversion &                    & 10 & 10 & 10 \\
-    Conversion period            & \si{\micro\second} & 4.600 & 1.150 & 1.150 \\
-    Conversion rate              & kSa/s              & 217.4 & 869.6 & 869.6 \\
+    Trigger clock                & \si{\mega\hertz}   & 20 & 20 & 20 & 20 \\
+    Falling edges per conversion &                    & 10 & 10 & 10 & 10 \\
+    Conversion period            & \si{\micro\second} & 4.600 & 1.150 & 4.600 & 1.150 \\
+    Conversion rate              & kSa/s              & 217.4 & 869.6 & 217.4 & 869.6 \\
     \midrule
-    Analog supply current, \SI{2.5}{\volt}  & \si{\micro\ampere} & 4.737 & 6.360 & 4.79--15.43 \\
-    Digital supply current, \SI{2.5}{\volt} & \si{\nano\ampere}  & 2.0 & --- & --- \\
-    Digital supply current, \SI{1.0}{\volt} & \si{\micro\ampere} & 1.09 & --- & --- \\
-    Total power                             & \si{\micro\watt}   & 12.95 & 18.09 & 15.77--43.06 \\
-    Energy per conversion                   & \si{\pico\joule}   & 59.6 & 20.8 & 18.1--49.5 \\
+    Analog supply current, \SI{2.5}{\volt}  & \si{\micro\ampere} & 7.06 & 14.04 & 5.02--10.78 & 10.62--19.86 \\
+    Digital supply current, \SI{2.5}{\volt} & \si{\micro\ampere} & 0.568 & 2.265 & 0.484--0.773 & 1.93--2.82 \\
+    Digital supply current, \SI{1.0}{\volt} & \si{\micro\ampere} & 1.68 & 3.43 & 1.03--20.2 & 2.57--22.3 \\
+    Total power                             & \si{\micro\watt}   & 20.74 & 44.18 & 13.36--49.83 & 30.56--84.54 \\
+    Energy per conversion                   & \si{\pico\joule}   & 95.4 & 50.8 & 61.5--229.2 & 35.1--97.2 \\
     \midrule
-    Fitted slope                            & codes/V    & 628.85 & 628.59 & 628.13--628.73 \\
-    Input at code 0                         & \si{\volt} & 0.4410 & 0.4408 & 0.4399--0.4408 \\
+    Output codes vs.\ rev-1 stimulus        &                    & --- & identical & --- & identical \\
     \bottomrule
   \end{tabular}
 \end{table}

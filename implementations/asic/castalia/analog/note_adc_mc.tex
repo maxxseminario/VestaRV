@@ -51,8 +51,10 @@ flag cleared, which multiplies the model's mismatch terms to zero.
 unmeasured, not small.} Nothing below should be read as a matching result. What
 the run does establish is the analog bias spread, which is process and is real:
 \SI{11.4}{\percent} on the analog supply current and \SI{10.5}{\percent} on
-total power, \SIrange{10.5}{16.4}{\micro\watt}, with conversion timing identical
-in every sample.
+total power, with conversion timing identical in every sample. Those currents
+were sampled on a \SI{2}{\nano\second} output strobe, so the absolute power
+(\SIrange{10.5}{16.4}{\micro\watt}) reads low and the spread is indicative only;
+Section~\ref{sss:adc-power} gives whole-conversion figures.
 
 Forcing the reference divider's mismatch on bounds the one contribution the
 netlist can express: \SI{0.821}{\milli\volt}, \(0.52\) LSB of \(1\sigma\) on the
