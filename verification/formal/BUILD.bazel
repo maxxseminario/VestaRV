@@ -373,3 +373,118 @@ test_suite(
         ":pmp_grant_witness",
     ],
 )
+
+# The fabric contracts at the master counts Castalia actually has.
+#
+# N=5 is the hart count. N=7 is what hdl/common/MCU.vhd's mp_arb0 instantiates:
+# the harts plus the non-hart masters. fabric_props.psl above is fixed at 4, so
+# gen_fabric_psl restates it per master; a property must not go missing for the
+# masters the N=4 text cannot name.
+py_binary(
+    name = "gen_fabric_psl",
+    srcs = ["gen_fabric_psl.py"],
+)
+
+[
+    genrule(
+        name = "gen_fabric_%s_psl_n%d" % (mode, n),
+        outs = ["generated/fabric_%s_n%d.psl" % (mode, n)],
+        cmd = "$(execpath :gen_fabric_psl) --n %d --mode %s --out $@" % (n, mode),
+        tools = [":gen_fabric_psl"],
+    )
+    for n in [5, 7]
+    for mode in ["props", "witness"]
+]
+
+[
+    genrule(
+        name = "gen_fabric_%s_tb_n%d" % (mode, n),
+        srcs = [
+            ":arb_lat_tb_src",
+            ":gen_fabric_%s_psl_n%d" % (mode, n),
+        ],
+        outs = ["generated/fabric_%s_tb_n%d.vhd" % (mode, n)],
+        cmd = "$(execpath :psl_inline) --vhdl $(execpath :arb_lat_tb_src) " +
+              "--psl $(execpath :gen_fabric_%s_psl_n%d) --out $@%s" % (
+                  mode,
+                  n,
+                  " --tally" if mode == "witness" else "",
+              ),
+        tools = [":psl_inline"],
+    )
+    for n in [5, 7]
+    for mode in ["props", "witness"]
+]
+
+[
+    ghdl_test(
+        name = "fabric_props_n%d_d%d" % (n, d),
+        size = "small",
+        srcs = [
+            ":fabric_rtl",
+            ":gen_fabric_props_tb_n%d" % n,
+        ],
+        entity = "arb_lat_tb",
+        flags = _PSL_FLAGS,
+        generics = {
+            "N_DELAY": str(d),
+            "BREAK_MODE": "0",
+            "N_MASTERS": str(n),
+        },
+        pass_pattern = "ALL CHECKS PASSED",
+        run_options = ["--assert-level=error"],
+        sim_timeout_s = 300,
+        tags = ["ghdl"],
+    )
+    for n in [5, 7]
+    for d in [0, 1, 2]
+]
+
+[
+    ghdl_test(
+        name = "fabric_witness_n%d" % n,
+        size = "small",
+        srcs = [
+            ":fabric_rtl",
+            ":gen_fabric_witness_tb_n%d" % n,
+        ],
+        entity = "arb_lat_tb",
+        flags = _PSL_FLAGS,
+        generics = {
+            "N_DELAY": "0",
+            "BREAK_MODE": "0",
+            "N_MASTERS": str(n),
+        },
+        pass_pattern = "ALL %d WITNESSES HIT" % (3 * n + 4),
+        sim_timeout_s = 300,
+        tags = ["ghdl"],
+    )
+    for n in [5, 7]
+]
+
+[
+    ghdl_test(
+        name = "fabric_formal_props_n%d" % n,
+        size = "small",
+        srcs = [
+            ":fabric_rtl",
+            ":gen_fabric_formal_props_tb",
+        ],
+        entity = "fabric_formal_tb",
+        flags = _PSL_FLAGS,
+        generics = {"N": str(n)},
+        pass_pattern = "fabric_formal_tb: stimulus complete",
+        run_options = ["--assert-level=error"],
+        sim_timeout_s = 90,
+        tags = ["ghdl"],
+    )
+    for n in [5, 7]
+]
+
+test_suite(
+    name = "psl_props_castalia",
+    tags = ["ghdl"],
+    tests = [":fabric_props_n%d_d%d" % (n, d) for n in [5, 7] for d in [0, 1, 2]] +
+            [":fabric_witness_n%d" % n for n in [5, 7]] +
+            [":fabric_formal_props_n%d" % n for n in [5, 7]],
+)

@@ -2,11 +2,28 @@
 -- Covers mutex_bank claim atomicity, resv_unit foreign-write reservation break, and the arbiter's locked RMW window.
 library ieee; use ieee.std_logic_1164.all; use ieee.numeric_std.all;
 
-entity fabric_formal_tb is end entity;
+entity fabric_formal_tb is
+    generic (N : natural := 4);   -- arbiter master count; the mutex and resv shapes below use masters 0..3 at every N
+end entity;
 
 architecture tb of fabric_formal_tb is
-    constant N  : natural := 4;
+    function clog2(v : natural) return natural is
+        variable w : natural := 0;
+    begin
+        while 2**w < v loop w := w + 1; end loop;
+        return w;
+    end function;
+    constant MW : natural := clog2(N);   -- s_master and mutex master width; every N here is at least 4
     constant AW : natural := 8;
+    -- Master index and one-hot grant at this N, so the stimulus text does not fix a width.
+    function mid(i : natural) return std_logic_vector is
+    begin return std_logic_vector(to_unsigned(i, MW)); end function;
+    function oh(i : natural) return std_logic_vector is
+        variable v : std_logic_vector(N-1 downto 0) := (others => '0');
+    begin v(i) := '1'; return v; end function;
+    function lr0(code : std_logic_vector(1 downto 0)) return std_logic_vector is
+        variable v : std_logic_vector(N*2-1 downto 0) := (others => '0');
+    begin v(1 downto 0) := code; return v; end function;
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
     signal stopc  : boolean   := false;
@@ -16,7 +33,7 @@ architecture tb of fabric_formal_tb is
     signal mx_we    : std_logic_vector(3 downto 0) := "0000";
     signal mx_addr  : std_logic_vector(3 downto 0) := (others => '0');
     signal mx_wdata : std_logic_vector(31 downto 0) := (others => '0');
-    signal mx_master: std_logic_vector(1 downto 0) := "00";
+    signal mx_master: std_logic_vector(MW-1 downto 0) := (others => '0');
     signal mx_rdata : std_logic_vector(31 downto 0);
     -- reference model: what rdata MUST be on the cycle after a claim
     signal mx_exp        : std_logic_vector(31 downto 0) := (others => '0');
@@ -44,7 +61,7 @@ architecture tb of fabric_formal_tb is
     signal ab_gnt, ab_done : std_logic_vector(N-1 downto 0);
     signal ab_rdata : std_logic_vector(31 downto 0);
     signal ab_sen   : std_logic;
-    signal ab_smst  : std_logic_vector(1 downto 0);
+    signal ab_smst  : std_logic_vector(MW-1 downto 0);
     signal ab_swe   : std_logic_vector(3 downto 0);
     signal ab_saddr : std_logic_vector(11 downto 0);
     signal ab_swdat : std_logic_vector(31 downto 0);
@@ -58,7 +75,7 @@ begin
     -- along: the bench stopped analyzing altogether, which is how a formal
     -- harness rots silently while its runner still exists.
     mtx : entity work.mutex_bank
-        generic map (NMUTEX => 16, AW => 4, MW => 2)
+        generic map (NMUTEX => 16, AW => 4, MW => MW)
         port map (
             clk    => clk,
             resetn => resetn,
@@ -70,7 +87,7 @@ begin
             rdata  => mx_rdata);
 
     arb : entity work.mp_arbiter
-        generic map (N => N, ADDR_WIDTH => 12, DATA_WIDTH => 32, MW => 2)
+        generic map (N => N, ADDR_WIDTH => 12, DATA_WIDTH => 32, MW => MW)
         port map (
             clk      => clk,
             resetn   => resetn,
@@ -111,44 +128,44 @@ begin
 
         -- mutex_bank: claim atomicity, steal-proof.
         -- 1. master 1 claims a FREE mutex 0: rdata must be the OLD value (free = 0).
-        mx_addr <= "0000"; mx_master <= "01"; mx_we <= "0000"; mx_en <= '1';
+        mx_addr <= "0000"; mx_master <= mid(1); mx_we <= "0000"; mx_en <= '1';
         mx_exp <= (others => '0'); mx_exp_valid <= '1'; mx_claim_held <= '0';
         tick; mx_en <= '0'; tick; mx_exp_valid <= '0'; tick;
 
         -- 2. master 2 claims the SAME, now-HELD mutex: must return the holder as id+1 = 2.
         -- Ownership must NOT move; this is the steal-proof shape.
-        mx_master <= "10"; mx_we <= "0000"; mx_en <= '1';
+        mx_master <= mid(2); mx_we <= "0000"; mx_en <= '1';
         mx_exp <= x"00000002"; mx_exp_valid <= '1'; mx_claim_held <= '1';
         tick; mx_en <= '0'; tick; mx_exp_valid <= '0'; mx_claim_held <= '0'; tick;
 
         -- 3. master 2 claims again: still master 1's, since a stolen mutex would read back as 3.
-        mx_master <= "10"; mx_we <= "0000"; mx_en <= '1';
+        mx_master <= mid(2); mx_we <= "0000"; mx_en <= '1';
         mx_exp <= x"00000002"; mx_exp_valid <= '1'; mx_claim_held <= '1';
         tick; mx_en <= '0'; tick; mx_exp_valid <= '0'; mx_claim_held <= '0'; tick;
 
         -- 4. owner releases (write 0), then a claim must see FREE again
-        mx_master <= "01"; mx_we <= "1111"; mx_wdata <= (others => '0'); mx_en <= '1';
+        mx_master <= mid(1); mx_we <= "1111"; mx_wdata <= (others => '0'); mx_en <= '1';
         tick; mx_en <= '0'; tick;
-        mx_master <= "11"; mx_we <= "0000"; mx_en <= '1';
+        mx_master <= mid(3); mx_we <= "0000"; mx_en <= '1';
         mx_exp <= (others => '0'); mx_exp_valid <= '1';
         tick; mx_en <= '0'; tick; mx_exp_valid <= '0'; tick;
 
         -- resv_unit: the foreign-write rule.
         -- master 0 takes a reservation at address 0x20.
-        rv_addr <= x"20"; rv_gnt <= "0001"; rv_lrsc <= "00000001";  -- m0 = LR
+        rv_addr <= x"20"; rv_gnt <= oh(0); rv_lrsc <= lr0("01");  -- m0 = LR
         rv_sen <= '1'; rv_we <= "0000"; tick;
-        rv_sen <= '0'; rv_lrsc <= (others => '0'); rv_gnt <= "0000"; tick;
+        rv_sen <= '0'; rv_lrsc <= (others => '0'); rv_gnt <= (others => '0'); tick;
 
         -- master 1 WRITES the same address: this must break m0's reservation.
-        rv_addr <= x"20"; rv_gnt <= "0010"; rv_lrsc <= (others => '0');
+        rv_addr <= x"20"; rv_gnt <= oh(1); rv_lrsc <= (others => '0');
         rv_sen <= '1'; rv_we <= "1111"; tick;
         foreign_write_done <= '1';
-        rv_sen <= '0'; rv_we <= "0000"; rv_gnt <= "0000"; tick; tick;
+        rv_sen <= '0'; rv_we <= "0000"; rv_gnt <= (others => '0'); tick; tick;
 
         -- master 0 now attempts its SC at the same address: it MUST FAIL.
-        rv_addr <= x"20"; rv_gnt <= "0001"; rv_lrsc <= "00000010";  -- m0 = SC
+        rv_addr <= x"20"; rv_gnt <= oh(0); rv_lrsc <= lr0("10");  -- m0 = SC
         rv_sen <= '1'; rv_we <= "1111"; tick;
-        rv_sen <= '0'; rv_we <= "0000"; rv_gnt <= "0000"; rv_lrsc <= (others=>'0');
+        rv_sen <= '0'; rv_we <= "0000"; rv_gnt <= (others => '0'); rv_lrsc <= (others=>'0');
         tick; tick;
 
         /* mp_arbiter: grant-locked RMW window.
