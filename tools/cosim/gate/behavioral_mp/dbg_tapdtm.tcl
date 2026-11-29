@@ -125,8 +125,13 @@ if {$PRESENT} {
     set r [tap_dmi_scan 0 0 0]
     d2_chk [expr {[lindex $r 2] == $::DM_HARTINFO}] \
         "D3a: Capture-DR PRESERVES the address -- read back [format 0x%02X [lindex $r 2]], armed [format 0x%02X $::DM_HARTINFO]"
-    d2_chk [expr {[lindex $r 0] == $::TAPRSP_SUCCESS && [d2_fld [lindex $r 1] 11 0] == 0x680}] \
-        "D3b: ...with hartinfo's own data ([format 0x%08X [lindex $r 1]], dataaddr [format 0x%03X [d2_fld [lindex $r 1] 11 0]] = 0x680)"
+    # hartinfo has been THE NULL CLAIM (all four fields zero) since D5 C2: no shadowed
+    # data region, every memory access through the program buffer. The D3-era value
+    # 0x680 was dataaddr before that decision; a harness still wanting it fails a
+    # correct DM. Hartinfo's own data is now 0, so the data leg is "op SUCCESS and the
+    # word is zero", and D20 below still proves the proxy path exists at 0x10680.
+    d2_chk [expr {[lindex $r 0] == $::TAPRSP_SUCCESS && [lindex $r 1] == 0}] \
+        "D3b: ...with hartinfo's own data ([format 0x%08X [lindex $r 1]], the all-zeros null claim of D5 C2)"
 
     tap_dmi_scan 1 0 $::DM_DMSTATUS
     tap_idle $::TAP_IDLE_DWELL
