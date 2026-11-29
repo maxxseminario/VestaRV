@@ -1,34 +1,42 @@
-% VestaRV: hand-written TRM fragment, placed by Adc.tex. Numbers from tab_adc_power.tex
-% and tab_adc_corners.tex.
+% VestaRV: hand-written TRM fragment, placed by Adc.tex. Numbers from tab_adc_power.tex.
 %
-% REWRITTEN 2026-08-25 together with tab_adc_power.tex; see that file's header
-% for why the previous numbers were withdrawn.  Source:
-% ~/chips/castalia/simruns/adcchar_20260825/README.md S2 (corner power) and S3
-% (the two protocols), with S5 (the maestro_char headless run, 9 points, which
-% reproduces the as-delivered row to 0.02 uA).  2026-10-14: "as delivered" is the
-% rev-1 bench stimulus, not the chip (CAMPAIGN_LOG "SAR-CLK").
+% REWRITTEN 2026-11-29 (backlog A8/SARCV) together with tab_adc_power.tex; see
+% that file's header.  Source: ~/chips/castalia/simruns/char_20261128_sar_energy/
+% {sar_energy.csv, corner_energy.csv, logs/xcheck.log}.  The 2026-08-25 text
+% (12.95 uW / 59.6 pJ rev-1, 18.09 uW / 20.8 pJ design rate, 15.8-43.1 uW over
+% five corners, 6.36 vs 12.56 uA step dependence) rested on 2-5 ns strobe-sampled
+% supply currents and is withdrawn.  Bench frame flat: four 1.15 us groups
+% 23.7/24.9/23.2/23.6 pJ at tt.  ff 85 C: 1.0 V rail = 102 of 229 pJ (rev-1).
 
 \subsubsection{Supply Current and Conversion Energy}\label{sss:adc-power}
 
 Power depends on which clock protocol the converter is driven with, so both are
-reported (Table~\ref{tab:adc-power}). On the rev-1 bench stimulus
-(Section~\ref{ss:adc}) a conversion takes \SI{4.600}{\micro\second} and costs \SI{12.95}{\micro\watt},
-\SI{59.6}{\pico\joule} per conversion; at the design rate the same converter
-draws \SI{18.09}{\micro\watt} and \SI{20.8}{\pico\joule}. Four times the
-throughput for \SI{40}{\percent} more power is the expected trade (the static
-term is carried four times longer in the slow case), and the energy per
-conversion is the figure that changes, by \(2.9\times\). The chip's
-\SI{521.7}{kSa/s} at a \SI{24}{\mega\hertz} MCLK lies between the two
+reported (Table~\ref{tab:adc-power}). At the design rate a conversion takes
+\SI{1.150}{\micro\second} and costs \SI{44.18}{\micro\watt}, \SI{50.8}{\pico\joule}
+per conversion; on the rev-1 bench stimulus (Section~\ref{ss:adc}) the same
+converter takes \SI{4.600}{\micro\second} at \SI{20.74}{\micro\watt}, \SI{95.4}{\pico\joule}.
+The two points fit \(E \approx \SI{36}{\pico\joule} + \SI{12.9}{\micro\watt}\cdot t_\mathrm{conv}\):
+a fixed switching charge per conversion plus a static term that the slow
+protocol carries four times longer, which is why the faster protocol is
+the cheaper one per conversion. Power over the bench frame is flat (the four
+\SI{1.15}{\micro\second} groups of a frame each take 23.2 to \SI{24.9}{\pico\joule}),
+so no window shorter than a whole conversion measures conversion energy. The
+chip's \SI{521.7}{kSa/s} at a \SI{24}{\mega\hertz} MCLK lies between the two
 protocols and is not simulated.
 
-Power corners by \(2.7\times\) where the transfer does not
-(Table~\ref{tab:adc-corners}): \SIrange{15.8}{43.1}{\micro\watt} across the five
-process points, the slow corner alone a factor of two above the other four. That
-signature is leakage and bias rather than switching, consistent with the
-\SI{1.0}{\volt} core logic slowing down.
+Over process, \SIrange{2.25}{2.75}{\volt} and \SIrange{0}{85}{\celsius} the energy
+spans \SIrange{35.1}{97.2}{\pico\joule} at the design rate and
+\SIrange{61.5}{229.2}{\pico\joule} on the bench stimulus, both maxima at ff,
+\SI{2.75}{\volt}, \SI{85}{\celsius}, where leakage on the \SI{1.0}{\volt} logic rail
+alone is \SI{102}{\pico\joule} of the bench frame's \SI{229}{\pico\joule}. The
+\SI{2.5}{\volt} digital rail carries about \SI{6.5}{\pico\joule} per conversion at
+the nominal point on both protocols. Energy varies by about \SI{7}{\percent} with
+the input level.
 
-Currents are averaged over one whole conversion, and they depend on the sweep
-step: the nominal point reads \SI{6.36}{\micro\ampere} on a 63-code step and
-\SI{12.56}{\micro\ampere} on a 220-code step, because the switching term
-dominates. A converter current quoted without its code step is not a comparable
-number.
+\textbf{Correction.} An earlier revision of this section quoted \SI{20.8}{\pico\joule}
+at the design rate and \SI{59.6}{\pico\joule} on the bench stimulus. Those figures
+came from supply currents sampled on the simulator's \SI{2}{\nano\second} and
+\SI{5}{\nano\second} output strobes, which miss most of the switching charge: on
+the same netlist, the same statistic reads \SI{20.8}{\pico\joule} with the strobe
+and \SI{46.3}{\pico\joule} at full resolution. The supply-current spread of the
+Monte Carlo run (Section~\ref{sss:adc-mc}) was sampled the same way.

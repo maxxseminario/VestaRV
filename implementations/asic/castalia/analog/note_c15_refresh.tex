@@ -1,0 +1,121 @@
+% VestaRV: hand-written TRM fragment (backlog A12/B13, 2026-11-28). Input directly from
+% AnalogChapter.tex, not placed by a maestro2tex config.
+%
+% Every number here is transcribed from the owner's post-edit characterisation run
+%   ~/chips/castalia/simruns/char_20261127_c15/  (RUNLOG.md sections 1 to 4,
+%   passfail_diff.csv for the pre-edit/post-edit pairs, ctrl_amp_ab.csv,
+%   tia_amp_ab.csv, support.csv, channel.csv, eis.csv for the post-edit rows),
+% Maestro histories char_1127_c15_corners and char_1127_c15_mc. The pre-edit column is
+% that file's "old" value: the same bench on the 2026-11-24 +-10 % corner run of the
+% pre-V3 cell, which is also what the generated amplifier tables of this chapter printed
+% at their tt point before 2026-11-28 (tab_ampab_openloop tt = 82.77 dB / 73.52 deg).
+%
+% 2026-11-28 (TRMV3): the maestro2tex corner masters (AmpAB, TiaAmpAB, Pixel and its
+% grid/HG/HG1M/crossover/step companions) were regenerated on the V3 cell from new
+% Maestro histories char_1128_trm_corners / char_1128_trm_aux2 (psf kept). Their tt
+% point reproduces this table's post-edit Typ exactly: tab_ampab_openloop 83.78 dB /
+% 65.65 deg / 22.452 MHz, tab_ampab_unity 83.78 dB / 66.11 deg / 22.087 MHz. The Monte
+% Carlo tables and the CV figure of those sections were not re-run and stay pre-edit.
+%
+% Device dimensions are proprietary and are not stated.
+
+\FloatBarrier
+\subsection{Post-edit characterisation refresh (c15 corner scheme)}\label{ss:c15-refresh}
+
+Two cells were edited on 2026-11-27 after the characterisation that the preceding
+sections record: the class-AB amplifier (Section~\ref{ss:ampab}) received its V3
+device sizing, and the \SIrange{1.0}{2.5}{\volt} level shifter had its NMOS widened.
+Every deck bench except DPV was then re-run on a wider corner scheme, called c15:
+MOS tt, ff, ss, fs and sf; supply at \num{0.9}, \num{1.0} and \num{1.1} of nominal
+as the pass/fail basis, with \num{0.85} and \num{1.15} as stress points; \num{0},
+\num{37} and \SI{85}{\celsius}; and, on every bench that instantiates them, the
+poly-resistor and MIM-capacitor model sections at tt, ff and ss as independent axes.
+The amplifier benches therefore have 405 basis points (675 with stress), the level
+shifter 45 (75), and the assembled-channel noise and impedance benches run reduced
+worst-case sets of 55 to 57 points. Monte Carlo is 200 samples, process and mismatch
+together, at the nominal point. All of it is schematic level, as elsewhere in this
+chapter.
+
+Table~\ref{tab:c15-refresh} sets the post-edit figures beside the pre-edit ones from
+the same benches. For the amplifier the post-edit typical values are the ones the
+generated corner tables of Section~\ref{ss:ampab} print at their tt point, which run the
+same nominal condition; that section's Monte Carlo tables are still the pre-edit run,
+so the MC column here is the post-edit record; the channel rows are the assembled-channel
+bench, which Section~\ref{sss:pixel-noise} covers only through its electrode grid. Worst values are over the
+basis points; the corner named is the one that sets them.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \caption[{Pre-edit and post-edit (c15) figures for the re-sized amplifier, the level shifter and the assembled channel.}]{Pre-edit and post-edit (c15) figures for the re-sized amplifier, the level shifter and the assembled channel. Typical is the tt, nominal-supply, \SI{37}{\celsius} point; worst is over the basis points (nominal and $\pm 10$\,\% supply, three temperatures, every model corner); MC is mean\,$\pm$\,$\sigma$ of 200 process-and-mismatch samples. The specification column is the derived-specification limit the run was graded against; a verdict is given only where one was recorded. Noise is on the assembled channel with $C_{\mathrm{dl}} = \SI{200}{\nano\farad}$, $R_f = \SI{560}{\kilo\ohm}$, $R_{\mathrm{ct}} = \SI{1}{\mega\ohm}$ and ideal reference sources, so the reference DAC's noise is not included. Impedance error is through the complete channel to \SI{5.05}{\kilo\hertz}, calibrated.}
+  \label{tab:c15-refresh}
+  \begin{tabular}{llrrrrlr}
+    \toprule
+    & & \multicolumn{2}{c}{Pre-edit} & \multicolumn{3}{c}{Post-edit, c15} & \\
+    \cmidrule(lr){3-4} \cmidrule(lr){5-7}
+    Quantity & Unit & Typ & Worst & Typ & Worst & MC & Spec \\
+    \midrule
+    \multicolumn{8}{l}{\emph{Class-AB amplifier as control amplifier A1 (unity-feedback and open-loop benches)}} \\
+    Open-loop gain $A_{\mathrm{OL}}$ & \si{\decibel} & 82.77 & 69.56 & 83.78 & 64.09 & 82.76\,$\pm$\,1.71 & $\geq 63$, pass \\
+    Phase margin & \si{\degree} & 73.52 & 61.36 & 65.65 & 47.15 & 66.38\,$\pm$\,1.83 & $\geq 45$, pass \\
+    Gain-bandwidth product & \si{\mega\hertz} & 22.78 & 15.39 & 22.45 & 15.28 & 22.43\,$\pm$\,3.17 & -- \\
+    Input offset, $\sigma$ (MC) & \si{\milli\volt} & -- & 5.32 & -- & 3.13 & 0.50\,$\pm$\,3.13 & $\pm 20$, pass \\
+    Quiescent current & \si{\micro\ampere} & 121.0 & 213.4 & 118.2 & 215.8 & -- & -- \\
+    \midrule
+    \multicolumn{8}{l}{\emph{Class-AB amplifier as transimpedance amplifier A2}} \\
+    Open-loop gain $A_{\mathrm{OL}}$ & \si{\decibel} & 82.75 & 76.07 & 83.78 & 76.51 & 84.07\,$\pm$\,1.55 & $\geq 67$, pass \\
+    Phase margin & \si{\degree} & 73.42 & 66.11 & 66.11 & 57.82 & 66.25\,$\pm$\,1.68 & $\geq 60$, \textbf{fail} \\
+    Gain-bandwidth product & \si{\mega\hertz} & 22.49 & 15.37 & 22.09 & 15.20 & 22.35\,$\pm$\,3.20 & $\geq 12$, pass \\
+    Input offset, $\sigma$ (MC) & \si{\milli\volt} & -- & 5.27 & -- & 3.12 & 0.48\,$\pm$\,3.12 & $\pm 40$, pass \\
+    Quiescent current & \si{\micro\ampere} & 119.1 & 205.0 & 120.4 & 209.1 & -- & -- \\
+    \midrule
+    \multicolumn{8}{l}{\emph{Level shifter, \SI{1.0}{\volt} edge to \SI{2.5}{\volt} output crossing mid-supply, \SI{23.4}{\femto\farad} load}} \\
+    Delay, rising & \si{\nano\second} & 1.43 & 134.2 & 1.00 & 1.22 & 1.000\,$\pm$\,0.033 & -- \\
+    Delay, falling & \si{\nano\second} & 2.11 & 50.4 & 1.88 & 2.17 & 1.884\,$\pm$\,0.011 & -- \\
+    \midrule
+    \multicolumn{8}{l}{\emph{Assembled channel}} \\
+    Input-referred noise, \SIrange{0.1}{100}{\hertz} & \si{\pico\ampere} & 942.5 & 1113.1 & 538.1 & 631.3 & 540.7\,$\pm$\,16.7 & -- \\
+    Input-referred noise, \SI{0.1}{\hertz} to \SI{1}{\kilo\hertz} & \si{\nano\ampere} & 6.562 & 7.761 & 3.827 & 4.513 & 3.845\,$\pm$\,0.121 & -- \\
+    Control-loop phase margin & \si{\degree} & 77.64 & 74.89 & 70.41 & 65.90 & -- & $\geq 60$, pass \\
+    Transimpedance-loop phase margin & \si{\degree} & 92.30 & 91.21 & 92.01 & 90.87 & 92.08\,$\pm$\,0.38 & $\geq 60$, pass \\
+    Impedance magnitude error & \si{\percent} & 0.330 & 0.457 & 0.294 & 0.743 & 0.305\,$\pm$\,0.076 & $\pm 0.7$, \textbf{fail} \\
+    Impedance phase error & \si{\degree} & 0.300 & 0.756 & 0.294 & 0.805 & 0.289\,$\pm$\,0.068 & $\pm 0.8$, \textbf{fail} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Three things changed materially. The level shifter's worst-case delay fell from
+\SI{134}{\nano\second} to \SI{1.22}{\nano\second}: the pre-edit maximum was a
+corner tail two orders of magnitude above typical, and the widened device removes it
+entirely. The assembled channel's input-referred noise
+roughly halved in both bands, \SI{942.5}{\pico\ampere} to \SI{538.1}{\pico\ampere} in
+\SIrange{0.1}{100}{\hertz}, with the on-die mismatch spread of the channel falling
+from \SI{4.47}{\percent} to \SI{2.56}{\percent} and the amplifier's Monte Carlo
+offset $\sigma$ from \SI{5.3}{\milli\volt} to \SI{3.1}{\milli\volt}. The price is
+phase margin: the stand-alone amplifier lost about \SI{7}{\degree} of typical margin
+in both roles, and in the transimpedance role the basis minimum,
+\SI{57.8}{\degree} at ss MOS, ff poly, \SI{2.25}{\volt}, \SI{85}{\celsius}, falls
+below the \SI{60}{\degree} derived specification at 60 of the 405 basis points
+(199 of 200 Monte Carlo samples pass). The loops that matter in the assembled
+channel still clear the same \SI{60}{\degree} limit with margin, \SI{65.9}{\degree}
+for the control loop and \SI{90.9}{\degree} for the transimpedance loop, so the
+stand-alone shortfall is a unity-gain-buffer figure, not a channel instability.
+
+The two impedance verdicts need the same care. At typical both errors improved, and
+both worst cases sit on corners the earlier, reduced corner set never ran: MOS ff with
+ss poly at \SI{2.25}{\volt} and \SI{85}{\celsius} on the fouled load for magnitude,
+all-ss at \SI{2.25}{\volt} and \SI{85}{\celsius} on the fresh load for phase. The run
+does not separate the effect of the edit from that of the wider corner set, so these
+are recorded as open rather than as a regression. The $\pm 15$\,\% stress points add a
+further \SI{0.03}{\percent} and \SI{0.02}{\degree} to the two worst impedance errors,
+take the control amplifier's open-loop gain to \SI{60.6}{\decibel} and the channel's
+quiescent current to \SI{436}{\micro\ampere}, and are otherwise uneventful.
+
+Quantities not listed are unchanged: the programmable feedback resistor, the analog
+multiplexer, the reference DAC and the converter were re-run on the new corner scheme
+and reproduce their earlier basis values, and the local bias generator's reference
+current, temperature coefficient and supply sensitivity are unchanged (its supply
+rejection moved by \SI{0.3}{\decibel} with the amplifier it contains), so their
+sections above stand as published.
+\FloatBarrier

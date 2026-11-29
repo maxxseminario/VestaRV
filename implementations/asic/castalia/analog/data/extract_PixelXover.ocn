@@ -16,15 +16,15 @@ procedure(mtxDump(fname wv)
     close(p)
     t))
 
-;; ---- corner 1 (tt) / test px_xover_dc
-when(isDir("/home/mseminario2/chips/castalia/simruns/tb_anatop_pixel_iacc2/castalia/tb_anatop_pixel/maestro/results/maestro/Ocean.0/1/ps_iacc/psf")
-  openResults("/home/mseminario2/chips/castalia/simruns/tb_anatop_pixel_iacc2/castalia/tb_anatop_pixel/maestro/results/maestro/Ocean.0/1/ps_iacc/psf")
+;; ---- corner 81 (tt) / test px_xover_dc
+when(isDir("/home/mseminario2/simulation/castalia/tb_anatop_pixel/maestro/results/maestro/char_1128_trm_corners/81/ps_iacc/psf")
+  openResults("/home/mseminario2/simulation/castalia/tb_anatop_pixel/maestro/results/maestro/char_1128_trm_corners/81/ps_iacc/psf")
   when(member('dc results())
     selectResult('dc)
-    mtxP = outfile("/home/mseminario2/vestarv/implementations/asic/castalia/analog/data/raw/px_xover_dc__tt.meta" "w")
+    mtxP = outfile("/home/mseminario2/worktrees/vestarv-trm-b13/implementations/asic/castalia/analog/data/raw/px_xover_dc__tt.meta" "w")
     fprintf(mtxP "sweep %%L\n" car(errset(sweepNames())))
     close(mtxP)
-    errset(mtxDump("/home/mseminario2/vestarv/implementations/asic/castalia/analog/data/raw/px_xover_dc__tt__ierr_lsb.csv" ((((VS("/V_OUT") - VAR("V_CM")) / VAR("rf")) - xval(((VS("/V_OUT") - VAR("V_CM")) / VAR("rf")))) * VAR("rf") / 0.002441)))
+    errset(mtxDump("/home/mseminario2/worktrees/vestarv-trm-b13/implementations/asic/castalia/analog/data/raw/px_xover_dc__tt__ierr_lsb.csv" ((((VS("/V_OUT") - VAR("V_CM")) / VAR("rf")) - xval(((VS("/V_OUT") - VAR("V_CM")) / VAR("rf")))) * VAR("rf") / 0.002441)))
   )
 )
 
