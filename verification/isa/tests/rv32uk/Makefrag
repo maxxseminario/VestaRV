@@ -40,11 +40,6 @@
 # AMO/LR-SC templates, interrupt-transparency self-check). Behavioral only.
 # k6nc1 (isr-clobber) and k6nc2 (gctr-unaccounted) are their EXPECTED-FAIL
 # negative controls, under the same rule as k3nc* below.
-# k6l06 (seed 106, mpl) is a KNOWN-FAIL reproducer, quarantined: it fails
-# deterministically on the irq_handler phantom interrupt to address 0 (B6
-# finding; fix on branch fix/irq-phantom-latch-20261128). Same rule as the
-# negative controls: never in TEST_FILES, CATALOG or a cosim list until the
-# RTL fix lands, after which it must pass.
 #
 # k3nc* ARE NEGATIVE CONTROLS AND ARE EXPECTED TO **FAIL**.
 # They exist so the streams' epilogue discipline checks can be SEEN TO FAIL
