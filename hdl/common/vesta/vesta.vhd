@@ -697,7 +697,9 @@ architecture struct of vesta is
     signal write_data_dp          : std_logic_vector(XLEN-1 downto 0);  -- Write data from datapath
 
     -- Interrupt handling signals.
-    signal irq_save               : std_logic;
+    signal irq_save               : std_logic;                      -- irq_save_raw held off during a stall (B26-F2 stall mask)
+    signal irq_save_raw           : std_logic;                      -- the irq_handler's own request
+    signal stall_r                : std_logic := '0';               -- mem_ready of the previous free-clock cycle, inverted (B26-F2)
     signal irq_save_int           : std_logic;
     signal irq_save_ack           : std_logic;
     signal irq_restore            : std_logic;
@@ -1591,7 +1593,8 @@ architecture struct of vesta is
 
     -- Standard-mode interrupt take: csr_unit exports STATE only and the pending decision is made here, as mstatus.MIE and ((meip and MEIE) or (msip and MSIE) or (mtip and MTIE)), with mie_bits packed {MEIE(2), MTIE(1), MSIE(0)}.
     -- dbg_irq_block suppresses standard delivery in debug mode at this single source rather than on each recognition arm, because an arm-by-arm suppression can be half-applied; the interrupt stays LEVEL-pending and is delivered after the dret.
-    std_irq_take <= '1' when (std_mode = '1' and dbg_irq_block = '0' and
+    -- stall_r = '0': never recognised in the middle of a mem_ready stall; see the stall mask beside dbg_haltreq_eff (B26-F2).
+    std_irq_take <= '1' when (std_mode = '1' and dbg_irq_block = '0' and stall_r = '0' and
                               trap_mstatus_mie = '1' and
                               ((trap_irq_meip = '1' and trap_mie_bits(2) = '1') or
                                (trap_irq_msip = '1' and trap_mie_bits(0) = '1') or
@@ -1711,7 +1714,34 @@ architecture struct of vesta is
     /* THE HALT TAKE is qualified by NEITHER mstatus.MIE NOR mtrapctl.LEGACY, only by `not debug_mode`: a halt request is unmaskable, but a hart already in debug mode must not re-enter and overwrite its own dpc. Three sources share one signal; the CAUSE mux below tells them apart.
        WAIT-FOR-RELEASE gives ONE ENTRY PER ASSERTION: dbg_haltreq is a LEVEL that a debugger cannot drop until it has seen dbg_halted, so without the mask the hart re-enters debug the instant each `dret` retires, walks forward one instruction per round trip, rewrites its own dpc and makes single-step impossible.
        One flop, on the FREE-RUNNING clk so a hart whose clk_cpu is gated cannot miss the release, and RELEASE WINS over set so dropping and re-raising the line gets a second halt immediately. The other two sources need no mask: each is cleared by the entry it causes. */
-    dbg_haltreq_eff <= dbg_haltreq and not dbg_req_mask;
+    /* THE STALL MASK (B26-F2, 2026-11-28). The three asynchronous diverts, dbg_haltreq, the legacy irq_handler's irq_save and the
+       standard std_irq_take, run on the FREE clock and used to be recognised in any cycle, including the middle of a mem_ready stall.
+       A divert changes next_state and takes pc_en away, and data_addr follows next_state in two places: the fetch-ahead arm (if_ahead_req,
+       hence fetch_addr) and the legacy iret's early pop (stack_pointer when next_state = IRQ_REST). So a divert landing mid-stall SWUNG
+       THE ADDRESS UNDER AN OUTSTANDING SHARED REQUEST. The tile holds that request, with its word address, until the arbiter's done lands;
+       in the cycle the done is captured the tile records the completed word while the frozen core already names another, the
+       address-qualified ack never matches, mem_ready stays low, sh_req never drops, and the arbiter's wait-for-release masks the hart for
+       as long as the request stands. A Debug Module holds dbg_haltreq until it sees halted, so on silicon that hart is gone until reset;
+       a pending interrupt is a permanent hang outright. Measured on the fp20 Genus netlist as well as at RTL.
+       stall_r is mem_ready of the PREVIOUS free-clock cycle, inverted: a divert is recognised only in a cycle that follows an unstalled
+       one. In the first cycle of a stall the address is consistent from the start, because the divert was already in next_state when
+       data_addr was decoded and the tile's boundary stage samples it at the end of that cycle; in every later cycle of the stall, and in
+       the ack-capture cycle itself, the divert is held off, the address stays what the tile requested, the ack matches and the core takes
+       its edge. The divert then lands one cycle later, at the next recognition site, between two instructions as before. Costs one flop.
+       NOT masked: dbg_rsthalt_r (sampled once at reset release, constant across the boot fetch) and dbg_step_armed (set on clk_cpu at the
+       dret, constant across the stepped instruction's stall; masking it would let a second instruction retire before a step halts). */
+    stall_mask: process(clk, resetn)
+    begin
+        if resetn = '0' then
+            stall_r <= '0';
+        elsif rising_edge(clk) then
+            stall_r <= not mem_ready;
+        end if;
+    end process;
+
+    irq_save <= irq_save_raw and not stall_r;
+
+    dbg_haltreq_eff <= dbg_haltreq and not dbg_req_mask and not stall_r;
 
     dbg_halt_take <= '1' when (ENABLE_DEBUG and debug_mode = '0' and
                                (dbg_haltreq_eff = '1' or dbg_rsthalt_r = '1' or
@@ -3434,7 +3464,7 @@ architecture struct of vesta is
             irq_recursion_en => irq_recursion_en,
             irq_active      => irq_active,
             isr_ret         => isr_ret_eff,   -- gated by the trap-entry squash
-            irq_save        => irq_save,
+            irq_save        => irq_save_raw,   -- masked into irq_save by the stall mask (B26-F2)
             irq_save_ack    => irq_save_ack,
             irq_restore     => irq_restore,
             irq_restore_ack => irq_restore_ack,
