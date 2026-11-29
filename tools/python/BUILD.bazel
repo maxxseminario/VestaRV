@@ -7,6 +7,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "check_doc_links.py",
     "check_entity_defaults.py",
+    "check_tile_boundary_generics.py",
     "npu_vector_regen_diff.py",
     "run_shell_check.py",
 ])
@@ -84,6 +85,71 @@ py_test(
         "//platform/common/python:generator_srcs",
     ],
     main = "check_entity_defaults.py",
+)
+
+# THE HARDENED-TILE BOUNDARY GATE (B26, 2026-11-28). The two tests above police
+# boolean knobs against their CORE_* constants; this one compares EVERY generic
+# of every hart_tile/orch_tile instance in MCU.vhd against the value the
+# hardening flow actually bakes into the macro: the Genus `elaborate -parameters`
+# override when the flow names the generic, else the wrapper entity default. The
+# fp22b silicon shipped with DEBUG_ENTRY_ADDR = 0xBE00 in every tile because the
+# flow never named it and the default disagreed with the x"00010780" MCU.vhd
+# passes -- a vector literal, invisible to check_entity_defaults. The --override
+# list below is the list of record from genus/{hart_tile_pt,orch_tile}/tcl/
+# *.genus.tcl (genus/ is gitignored, so CI states it by hand; a flow change to
+# that list must be mirrored here, and the checker fails CLOSED on a generic the
+# list leaves at a default that differs from the assembly). SIM_CHANNEL is the
+# documented exception (simulation model vs macro) and is ignored by default.
+py_test(
+    name = "check_tile_boundary_generics_test",
+    size = "small",
+    srcs = ["check_tile_boundary_generics.py"],
+    args = [
+        "--override",
+        "SH_AW=16",
+        "--override",
+        "ENABLE_DEBUG=true",
+        "--override",
+        "DEBUG_ENTRY_ADDR=0x00010780",
+        "--override",
+        "hart_tile:ENABLE_MUL=false",
+        "--override",
+        "hart_tile:ENABLE_DIV=false",
+        "--override",
+        "hart_tile:ENABLE_BITMANIP=false",
+    ],
+    data = [
+        "//hdl:vhdl_sources",
+    ],
+    main = "check_tile_boundary_generics.py",
+)
+
+# THE SAME CHECK WITHOUT THE DEBUG_ENTRY_ADDR OVERRIDE: proves the wrapper
+# DEFAULTS alone already agree with MCU.vhd (the fix option A of B26 flipped the
+# four declaration defaults to x"00010780"), so even a flow that forgets to name
+# the generic hardens the assembly's value. Fails on the pre-fix tree (5
+# MISMATCH, measured 2026-11-28); passes on the fixed one. The override list is
+# otherwise the list of record, as above.
+py_test(
+    name = "check_tile_boundary_defaults_test",
+    size = "small",
+    srcs = ["check_tile_boundary_generics.py"],
+    args = [
+        "--override",
+        "SH_AW=16",
+        "--override",
+        "ENABLE_DEBUG=true",
+        "--override",
+        "hart_tile:ENABLE_MUL=false",
+        "--override",
+        "hart_tile:ENABLE_DIV=false",
+        "--override",
+        "hart_tile:ENABLE_BITMANIP=false",
+    ],
+    data = [
+        "//hdl:vhdl_sources",
+    ],
+    main = "check_tile_boundary_generics.py",
 )
 
 # THE SAME GATE, SECOND GENERIC: the C-extension fetch-ahead, shipped ON
