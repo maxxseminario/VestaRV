@@ -217,6 +217,13 @@ CATALOG = [
     T('rv32ua-p-shspin', 'tiles atomics', True),
     T('rv32ua-p-shlock', 'tiles atomics uart1', True),
     T('rv32ua-p-shamo', 'tiles atomics', True),
+    # B5 coverage-gap closers (2026-11-28): interrupts taken at the atomics' own check
+    # points (AMO_WRITE, AMO_COMPLETE, LR_READ, SC_CHECK) on hart 0 AND on running tiles.
+    # shirqamo is legacy (IVT) delivery and runs on every build; shmtrap is the same body
+    # under standard mtvec delivery plus exceptions and both WFI exits on the tiles, so it
+    # is ON-only and carries trapCsr (its #else arm fails loudly, rocsrw-style).
+    T('rv32ua-p-shirqamo', 'tiles atomics'),
+    T('rv32ua-p-shmtrap', 'tiles atomics trapCsr'),
     # K2: the X2/X3 both-polarity sh* block, in the standing runner's order.
     # Each has an ON arm (#ifdef CORE_ENABLE_<K>) and an OFF arm, so NO knob tag
     # -- see the population note above. shcboz/shcmp/shcmppush/shcmt are hart-0
@@ -407,6 +414,9 @@ CATALOG = [
     T('rv32ua-p-fk51mp', 'atomics tilebitmanip nozkn', True),
     T('rv32um-p-dvintmin', 'div', True),
     T('rv32um-p-dvbubble', 'div compressed', True),
+    # B5 (2026-11-28): interrupts landing on DIV_DONE, legacy half on every build and a
+    # standard-delivery half under #ifdef CORE_ENABLE_TRAPCSR; a self-re-arming mtip.
+    T('rv32um-p-irqdiv', 'div'),
 
     # The on-polarity-only suites. Every test here emits an encoding that takes an
     # illegal-instruction trap on a build without its knob, so each row is tagged with that

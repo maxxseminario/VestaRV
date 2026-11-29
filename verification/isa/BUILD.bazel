@@ -130,6 +130,7 @@ _RV32UM_TESTS = [
     "remu",
     "dvintmin",
     "dvbubble",
+    "irqdiv",
 ]
 
 # rv32ua_sc_tests, tests/rv32ua/Makefrag.  -march=rv32imac (Makefile:290).
@@ -254,6 +255,8 @@ _RV32UA_TESTS = [
     "dbghaltmp",
     "dbgstepmp",
     "rdtimemp",
+    "shirqamo",
+    "shmtrap",
 ]
 
 # rv32uc_sc_tests, tests/rv32uc/Makefrag.  -march=rv32imc (Makefile:279).
