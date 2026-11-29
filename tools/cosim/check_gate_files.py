@@ -301,6 +301,12 @@ GATE_FILES = [
      'instrument I4 -- halt entry/exit against three victims (SLEEPING, '
      'TRAP_STATE, EXECUTE), waiting on each victim\'s own cpu_state rather '
      'than on a calibrated delay'),
+    ('behavioral_mp/dbg_shfetch.tcl',
+     'xcelium/riscv_test/behavioral_mp/dbg_shfetch.tcl',
+     'B26-F2 detector -- halt requests swept over, and aimed at, the '
+     'fetch-ahead stall of harts executing from the shared window '
+     '(rv32ua-p-dbgshfmp via xrun_dbg_verify.sh); a request that never '
+     'produces dbg_halted is the finding'),
     ('behavioral_mp/dbg_step.tcl',
      'xcelium/riscv_test/behavioral_mp/dbg_step.tcl',
      'instrument I5 -- single-step, whose fine checks (STEP_ERR, '
