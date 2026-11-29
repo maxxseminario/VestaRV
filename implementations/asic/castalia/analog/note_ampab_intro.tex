@@ -4,10 +4,12 @@
 % Every number here comes from the generated tables of this section. Re-read them
 % from those tables if either run is repeated.
 %
-% Source runs: Interactive.168 (corners) and Plan.1.Run.0 (Monte Carlo) of the
-% control bench, archived under
-% simarchive/tb_anatop_ctrl_amp_ab/ctrl_ab_2026-08-16/; Interactive.14 (corners)
-% and Plan.1.Run.1 (Monte Carlo) of the transimpedance bench, archived under
+% Source runs: corners = history char_1128_trm_corners of tb_anatop_ctrl_amp_ab and of
+% tb_anatop_tia_amp_ab (2026-11-28, V3 cell, same five points as before; psf kept under
+% ~/simulation/castalia/<bench>/maestro/results/maestro/). Monte Carlo (NOT re-run,
+% pre-V3): Plan.1.Run.0 of the control bench, archived under
+% simarchive/tb_anatop_ctrl_amp_ab/ctrl_ab_2026-08-16/ (with the pre-V3 corner run
+% Interactive.168); Plan.1.Run.1 of the transimpedance bench (pre-V3 corners Interactive.14), archived under
 % simarchive/tb_anatop_tia_amp_ab/tia_ab_2026-08-16/.
 %
 % Device dimensions are proprietary: no W/L is stated here or in any figure or
@@ -41,3 +43,8 @@ measurement, and a swept-load drive bench. Coverage is five corner points (the
 typical statistical point at nominal and \SI{37}{\celsius}, and the ff, fs, sf and ss
 skew corners at \SI{25}{\celsius}, uniform across every test of this bench) and a
 200-sample Monte Carlo run varying process and mismatch together at \SI{37}{\celsius}.
+The cell was re-sized on 2026-11-27 (V3 sizing, four devices). The corner tables and
+figures of this section are simulated on the re-sized cell; its Monte Carlo tables and
+figures (process and mismatch) are still the pre-edit record, and
+Section~\ref{ss:c15-refresh} carries the post-edit
+Monte Carlo figures and the full corner scheme.

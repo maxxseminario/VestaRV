@@ -674,16 +674,21 @@ class LatexUserGuide():
 		if self.Gen.NumHarts > 1:
 			bullets.append(str(self.Gen.NumHarts) + '$\\times$ VestaRV harts (cores), each with private RAM; hart ID readable via the \\register{mhartid} CSR')
 			parts = []
-			sharedRamBytes = 0
+			# The bulk RAM and the NPU staging RAM are stated separately: one is arbitrated
+			# general storage, the other is handed to the NPU for the whole of a THINK, and
+			# their sum (80 KiB on the default chip) matches neither macro set.
+			ramParts = []
 			if self.Gen.SharedWindowSections is not None:
 				for sec in self.Gen.SharedWindowSections:
-					if 'RAM' in sec[0].upper():
-						sharedRamBytes += sec[2] - sec[1] + 1
-			if sharedRamBytes > 0:
-				if sharedRamBytes % 1024 == 0:
-					parts.append(str(sharedRamBytes // 1024) + ' KiB of shared RAM')
-				else:
-					parts.append(str(sharedRamBytes) + ' bytes of shared RAM')
+					if 'RAM' not in sec[0].upper():
+						continue
+					size = sec[2] - sec[1] + 1
+					sizeText = (str(size // 1024) + ' KiB') if size % 1024 == 0 else (str(size) + ' bytes')
+					if 'NPU' in sec[0].upper():
+						ramParts.append('a ' + sizeText + ' NPU staging RAM')
+					else:
+						ramParts.insert(0, sizeText + ' of shared bulk RAM')
+			parts.extend(ramParts)
 			clint = None
 			mutex = None
 			irqRouter = None
@@ -6408,8 +6413,27 @@ class LatexUserGuide():
 			return None
 		m = re.match(r'(.+?)(?:\.\s|\.$|$)', d)
 		first = m.group(1).strip() if m else d
-		if len(first) > 72 or '\n' in first:
+		if '\n' in first:
 			return None
+		if len(first) > 72:
+			# A first sentence too long for a heading loses its parenthesised asides, then,
+			# if still too long, everything from its first colon or after its last clause
+			# boundary inside the limit. A register whose description opens with one long
+			# qualified sentence then still gets a title in the overview table and in its
+			# subsection heading instead of a blank (HnENX, PENDX, INSVCX, NPUOVSAR, the DMA
+			# channel registers and a dozen others were blank).
+			head = re.sub(r'\s*\([^()]*\)', '', first).strip()
+			if len(head) > 72:
+				if ': ' in head:
+					head = head.split(': ', 1)[0].strip()
+				else:
+					cut = max(head.rfind(', ', 0, 72), head.rfind('; ', 0, 72))
+					if cut < 1:
+						return None
+					head = head[:cut].strip()
+			if len(head) < 1 or len(head) > 72:
+				return None
+			return head
 		return first
 
 	def _AccessSummary(self, fields):

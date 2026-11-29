@@ -222,6 +222,12 @@ device that makes that matter.
 \input{include/analog/note_meas_ampab.tex}
 \input{include/analog/Pixel.tex}
 \input{include/analog/note_meas_pixel.tex}
+% Post-edit characterisation refresh, hand-written: the 2026-11-27 c15 corner run
+% (~/chips/castalia/simruns/char_20261127_c15, histories char_1127_c15_corners /
+% char_1127_c15_mc) after the amplifier V3 sizing and the level-shifter widening. The
+% maestro2tex masters above were not regenerated (their waveform psf was pruned; the
+% run is rdb-extracted), so this fragment carries the refreshed numbers as a table.
+\input{include/analog/note_c15_refresh.tex}
 
 % Assembled channel, hand-written throughout (no maestro2tex config; the numbers come
 % from the pre-tapeout verification of the assembled cell,
