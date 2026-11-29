@@ -288,6 +288,13 @@ class StreamBuildError(Exception):
 
 class StreamBuilder(object):
 
+    # Label namespace and register pool.  Class attributes so that a subclass
+    # (mp.py, K6) can put two bodies in one file and reserve x4 without
+    # touching a single byte a v1.3.0 profile emits: for this class they are
+    # exactly the literals the emitters used to spell out.
+    LP = '.Lk3_'
+    pool = POOL
+
     # Deliberate discipline violations, used ONLY to make the epilogue's guard
     # checks fire, a detector never seen to fail proving
     # nothing.  These are NOT the spec's acceptance mutants --
@@ -349,18 +356,18 @@ class StreamBuilder(object):
 
     # -- small helpers
     def _r(self):
-        return self.rng.choice(POOL)
+        return self.rng.choice(self.pool)
 
     def _r_not(self, *excl):
         for _ in range(64):
-            r = self.rng.choice(POOL)
+            r = self.rng.choice(self.pool)
             if r not in excl:
                 return r
         raise StreamBuildError('could not draw a distinct pool register')
 
     def _label(self, kind='L'):
         self._nlab += 1
-        return '.Lk3_%s%d' % (kind, self._nlab)
+        return '%s%s%d' % (self.LP, kind, self._nlab)
 
     def _emit(self, cls, text):
         self.items.append(Insn(cls, text))
@@ -414,7 +421,7 @@ class StreamBuilder(object):
         """A forward call into a subroutine that returns.  Emits `jal` here and
         parks the body (ending in `jalr x0, 0(ra)`) in the subroutine block."""
         self._nsub += 1
-        lab = '.Lk3_sub%d' % self._nsub
+        lab = '%ssub%d' % (self.LP, self._nsub)
         self._emit('jal', '%-8s x%d, %s' % ('jal', R_RA, lab))
         body = []
         for _ in range(self.rng.between(2, 4)):
@@ -585,7 +592,7 @@ class StreamBuilder(object):
         self._emit('zcmp', '.short 0x%04X   # cm.push %s, -%d'
                    % (zcmp_push_pop_word(True, rlist, spimm),
                       zcmp_rlist_text(rlist), zcmp_stack_adj(rlist, spimm)))
-        pushed = [r for r in zcmp_pushed_regs(rlist) if r in POOL]
+        pushed = [r for r in zcmp_pushed_regs(rlist) if r in self.pool]
         for _ in range(self.rng.between(1, 2)):
             if not pushed:
                 break
@@ -608,14 +615,14 @@ class StreamBuilder(object):
             # linking jump, changing the instruction the manifest claims.
             idx = self._njt
             self._njt += 1
-            lab = '.Lk3_jt%d' % idx
+            lab = '%sjt%d' % (self.LP, idx)
             self.jt_entries.append((idx, lab))
             self._emit('zcmt', '.short 0x%04X   # cm.jt %d -> %s'
                        % (zcmt_word(idx), idx, lab))
             self.items.append(Label(lab))     # NOT in self.labels: unbranchable
         else:
             self._nsub += 1
-            sub = '.Lk3_jsub%d' % self._nsub
+            sub = '%sjsub%d' % (self.LP, self._nsub)
             idx = ZCMT_JT_LINK_BASE + self._njalt
             if idx > 255:
                 raise StreamBuildError(
@@ -689,7 +696,7 @@ class StreamBuilder(object):
         elif self.negctrl == 'clobber-base':
             self._emit('alu_imm', '%-8s x%d, x%d, 4'
                        % ('addi', R_BASE_A, R_BASE_A))
-        end = '.Lk3_body_end'
+        end = self.LP + 'body_end'
         self.labels.append((len(self.items), end))
         self.items.append(Label(end))
         # Branch targets are resolved BEFORE the subroutine block is appended,
@@ -703,11 +710,11 @@ class StreamBuilder(object):
             # of its own, and the census read 67 where the manifest claimed 66
             # -- a one-instruction disagreement caused by having two places
             # that knew what a stream contains.  Now there is one.
-            self._emit('jal', '%-8s x%d, .Lk3_subs_end' % ('jal', R_ZERO))
+            self._emit('jal', '%-8s x%d, %ssubs_end' % ('jal', R_ZERO, self.LP))
             for lab, body in self.subs:
                 self.items.append(Label(lab))
                 self.items.extend(body)
-            self.items.append(Label('.Lk3_subs_end'))
+            self.items.append(Label(self.LP + 'subs_end'))
         return self
 
     def _resolve_branches(self, end_label):

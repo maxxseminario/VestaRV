@@ -39,8 +39,8 @@ LINK="x""xxxxxxxxxxxxxxxxx.rcf"     # 18 x + .rcf, see gen_cov_mon.py
 
 # The gitignored ARM memory models are not in a worktree; they are read in place, and the
 # ROM model opens this absolute path, so its identity is checked against the pinned md5.
-SIM_MODELS="$HOME/vestarv/hdl/common/sim"
-ROM_ABS="$HOME/vestarv/software/bootrom_mp/bin/rom.rcf"
+SIM_MODELS="${SIM_MODELS:-$HOME/vestarv/hdl/common/sim}"
+ROM_ABS="${ROM_ABS:-$HOME/vestarv/software/bootrom_mp/bin/rom.rcf}"
 ROM_PIN="$ROOT/software/bootrom_mp/rom_rcf.md5"
 
 die() { echo "run_coverage: $*" >&2; exit 1; }

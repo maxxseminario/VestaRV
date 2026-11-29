@@ -53,6 +53,18 @@ IMG_DIR=verification/isa/rcf_kf8k TESTS_FILE=list RUN_TAG=rand \
 verification/coverage/run_coverage.sh merge --tag cov,rand --out merged_rand
 ```
 
+The v1.3.0 streams (`k3*`) run on hart 0 only. The K6 streams (`k6l*` legacy delivery, `k6s*`
+mtvec delivery; `tools/randgen/mp.py`) run on every hart under a timer storm with cross-hart
+IPIs, shared-window and contended AMO/LR-SC traffic, and check interrupt transparency
+themselves. In a worktree, `SIM_MODELS` and `ROM_ABS` point the runner at a ROM model and
+`rom.rcf` built in that tree instead of `~/vestarv`'s.
+
+`k6l06` is EXPECTED TO FAIL until the irq_handler phantom-interrupt fix lands (branch
+`fix/irq-phantom-latch-20261128`; B6 finding: IDLE leaves on the registered `irq_found_reg` but latches
+the live `highest_priority_irq_comb`, so a level dropped in between jumps the hart to 0). It is the
+reproducer and is quarantined: it is in no standing gate (not in `verify_stage.py`'s CATALOG, the
+Bazel ISA lists or `xrun_parallel.sh`), and its FAIL in a random-campaign `run` is not a regression.
+
 ## Tests the runner cannot pass
 
 `riscv_tb` keys two pin fixtures on the IMAGE NAME (`contains_uart`, `contains_wgpio` on

@@ -1,0 +1,206 @@
+{
+  "asm_sha1": "9c338e3a9f2cd3b0b9cb52278400ba486bd72fa3",
+  "blocked_classes": [
+    [
+      "zfinx",
+      "config knob(s) off: zfinx"
+    ],
+    [
+      "zicboz",
+      "config knob(s) off: zicboz"
+    ],
+    [
+      "zawrs",
+      "config knob(s) off: zawrs"
+    ],
+    [
+      "zihint",
+      "config knob(s) off: zihint"
+    ],
+    [
+      "zcmp",
+      "config knob(s) off: zcmp"
+    ],
+    [
+      "zcmt",
+      "config knob(s) off: zcmt"
+    ]
+  ],
+  "census_opaque_classes": [
+    "clint_irq"
+  ],
+  "class_counts": {
+    "alu_imm": 63,
+    "alu_reg": 28,
+    "amo": 28,
+    "auipc": 2,
+    "branch": 16,
+    "div": 11,
+    "fence": 1,
+    "jal": 4,
+    "jalr": 3,
+    "load": 11,
+    "lrsc": 16,
+    "lui": 9,
+    "mul": 8,
+    "store": 18,
+    "wfi": 2,
+    "zba": 3,
+    "zbb": 1,
+    "zbs": 1
+  },
+  "config": {
+    "chip": "Castalia",
+    "digest": "1ffadbaf4c85",
+    "identity": "Castalia [isa=atomics+bitmanip+compressed+div+mul priv=trapCsr harts=5] cfg=1ffadbaf4c85",
+    "image_defines": [
+      "-DCORE_ENABLE_TRAPCSR"
+    ],
+    "knobs": "isa=atomics+bitmanip+compressed+div+mul priv=trapCsr harts=5",
+    "numHarts": 5,
+    "reference": {
+      "isa": "rv32imac_zicsr_zba_zbb_zbs_zbc_zicntr",
+      "pmpregions": 0,
+      "priv": "m"
+    }
+  },
+  "generator": "k3-randgen",
+  "group": "rv32uk",
+  "irq_observe": true,
+  "irq_sites": 8,
+  "knobs_on_without_emitter": [
+    [
+      "compressed",
+      "A",
+      "k0 \u00a71.2: `c`, WITNESS c.addi4spn"
+    ],
+    [
+      "trapCsr",
+      "B",
+      "k0 \u00a71.3i/n + K2b F-K2b-2: mret/T record shapes are reconciled by `mret-csr` + `mtrap-t`, but standard delivery needs a write to the CUSTOM CSR mtrapctl (0x7C0), which the reference traps on -- so the knob is NOT judgeable end to end"
+    ]
+  ],
+  "length_requested": 240,
+  "march": "rv32imac_zba_zbb_zbc_zbs",
+  "mp": {
+    "delivery": "std",
+    "h0_templates": {
+      "gctr": 4,
+      "gls": 1,
+      "ipi": 4,
+      "lrsc_retry": 4,
+      "shamo": 8,
+      "shlrsc": 3,
+      "shmem": 8,
+      "wfi": 2
+    },
+    "harts": 5,
+    "ledger": 83968,
+    "lockstep_eligible": false,
+    "ranges": [
+      [
+        "k3_stream_begin",
+        "k3_stream_end",
+        "hart 0"
+      ],
+      [
+        "k3t_stream_begin",
+        "k3t_stream_end",
+        "harts 1..4"
+      ]
+    ],
+    "shared_window": [
+      81920,
+      256,
+      128
+    ],
+    "tile_blocked_classes": [
+      [
+        "mul",
+        "config knob(s) off: mul"
+      ],
+      [
+        "div",
+        "config knob(s) off: mul, div"
+      ],
+      [
+        "zba",
+        "config knob(s) off: bitmanip"
+      ],
+      [
+        "zbb",
+        "config knob(s) off: bitmanip"
+      ],
+      [
+        "zbs",
+        "config knob(s) off: bitmanip"
+      ],
+      [
+        "zbc",
+        "config knob(s) off: bitmanip"
+      ],
+      [
+        "zfinx",
+        "config knob(s) off: zfinx"
+      ],
+      [
+        "zicboz",
+        "config knob(s) off: zicboz"
+      ],
+      [
+        "zawrs",
+        "config knob(s) off: zawrs"
+      ],
+      [
+        "zihint",
+        "config knob(s) off: zihint"
+      ],
+      [
+        "zcmp",
+        "config knob(s) off: zcmp"
+      ],
+      [
+        "zcmt",
+        "config knob(s) off: zcmt"
+      ]
+    ],
+    "tile_class_counts": {
+      "alu_imm": 62,
+      "alu_reg": 42,
+      "amo": 23,
+      "auipc": 2,
+      "branch": 21,
+      "jal": 5,
+      "jalr": 4,
+      "load": 12,
+      "lrsc": 32,
+      "lui": 12,
+      "store": 20,
+      "wfi": 3
+    },
+    "tile_templates": {
+      "gctr": 3,
+      "gls": 2,
+      "ipi": 4,
+      "lrsc_retry": 9,
+      "shamo": 9,
+      "shlrsc": 5,
+      "shmem": 7,
+      "wfi": 3
+    },
+    "timer": {
+      "dmask": 63,
+      "dmin": 64,
+      "mtime": 20512,
+      "mtimecmp0": 20528
+    }
+  },
+  "name": "k6s04",
+  "negctrl": null,
+  "profile": "mps",
+  "rcf": "xxxxrv32uk-p-k6s04.rcf",
+  "required_amendments": [],
+  "seed": 204,
+  "total_instructions": 225,
+  "version": "1.4.0"
+}
