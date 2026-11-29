@@ -361,6 +361,11 @@ BOOT_ENTRY=0x00000000
 # the value below is unchanged and mk_inject refused nothing.
 # THE RUN: 2026-09-13 19:37, RUN_KEY=w8_boot8b, COSIM_RCF_LINK=w80, the same
 # eight tests, 8 PASS / 0 DIVERGE / 0 INFRA-FAIL.
+# REPIN (2026-11-29, ROM of record 4da20230): the SPI0 RXBUF drain moved
+# 0x1b6 -> 0x1b4 (cosim_xallow.txt entry 2); the PxIN read stayed at 0x5a. Both
+# substitutions below are address-keyed and held: 107 of 107 COSIM_BOOT=1 cells
+# (RUN_KEY=repin_single) carry `# XBITS ... data 00000002 000000b1` and
+# `data 000000ff 00000000`, and mk_inject refused nothing.
 BOOT_ALLOW_X_1=${BOOT_ALLOW_X_1:-'*:00004000:000000b1'}
 BOOT_ALLOW_X_2=${BOOT_ALLOW_X_2:-'*:0000420c:00000000'}
 XALLOW="${XALLOW:-$HERE/cosim_xallow.txt}"
@@ -379,6 +384,16 @@ ALLOWX_DIR="${ALLOWX_DIR:-$HERE/cosim_allowx}"
 # NOTE what this does NOT verify: the ISR BODY. See v3_report.md §1.
 # ---------------------------------------------------------------------------
 BRACKET_ISR=${BRACKET_ISR:-0}
+
+# ---------------------------------------------------------------------------
+# B4 (2026-11-28): ISR_EXEC=1 -- the reference EXECUTES the body of every
+# eligible bracketed ISR window (compare.py/mk_inject.py --isr-exec), so the
+# ISR body is COMPARED and the window's MMIO loads (the meip dispatcher's CLAIM
+# read of 0x7800 first) are a per-bracket inject SEGMENT the reference consumes.
+# Only the legacy hardware entry (T) and exit (iret) stay bracketed. Applies to
+# every hart where bracket_on holds. Default 0: both standing gates unchanged.
+# ---------------------------------------------------------------------------
+ISR_EXEC=${ISR_EXEC:-0}
 
 # ---------------------------------------------------------------------------
 # V4: BRACKETS ARE NOT OPTIONAL ON A TILE — and the asymmetry is structural.
@@ -1205,6 +1220,7 @@ run_compare() {
     # V4: forced on for a tile (see bracket_on) — Amendment A11's sleep window is
     # in a tile's stream by construction, not by configuration.
     bracket_on "$hh" && xa+=(--bracket-isr)
+    [ "$ISR_EXEC" = 1 ] && bracket_on "$hh" && xa+=(--isr-exec)
     # V4 per-hart flags. BOTH passes must get them: --count is what bounds the
     # second pass, so a --count over a differently-truncated stream would ask for
     # more records than the second pass is willing to compare.
@@ -1739,6 +1755,7 @@ compare_hart() {
         # the default single-hart invocation is byte-identical to V3's.
         if realign_on "$HH"; then
             mkargs+=(--bracket-out "$brk")
+            [ "$ISR_EXEC" = 1 ] && bracket_on "$HH" && mkargs+=(--isr-exec)
             if [ "$PLANT_WIN" != off ]; then
                 mkargs+=(--plant "$PLANT_WIN")
                 [ "$PLANT_WIN" = auto ] && mkargs+=(--hdl-root "$HDL_ROOT")
@@ -2131,7 +2148,7 @@ fi
 # Only when a SELECTED hart actually brackets — so the default single-hart
 # invocation's banner shape is untouched.
 if [ "$MULTI" = 1 ] || [ "$BRACKET_ISR" = 1 ]; then
-echo "  brackets  : hart 0 BRACKET_ISR=$BRACKET_ISR; harts != 0 forced ON (A11)"
+echo "  brackets  : hart 0 BRACKET_ISR=$BRACKET_ISR; harts != 0 forced ON (A11); ISR_EXEC=$ISR_EXEC (B4)"
 echo "              plant win: PLANT_WIN=$PLANT_WIN$( [ "$PLANT_WIN" = auto ] && echo "  (derived from $HDL_ROOT/MemoryMap.vhd)")"
 echo "              flags: compare.py --amend $( [ "$CAP_CMP_AMEND" = 1 ] && echo ok || echo MISSING)" \
      "compare.py --bracket-isr $( [ "$CAP_CMP_BRACKET" = 1 ] && echo ok || echo MISSING)" \

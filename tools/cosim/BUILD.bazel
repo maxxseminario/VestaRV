@@ -41,6 +41,17 @@ py_test(
     deps = [":cosim"],
 )
 
+# B4: the ISR bracket and --isr-exec (meip CLAIM segment, ignite step, iret
+# sp+4), at three layers: compare.py fixtures, mk_inject.py output, and
+# vesta_ref execution (self-skips without a built reference).
+py_test(
+    name = "test_isr_bracket",
+    size = "medium",
+    srcs = ["test_isr_bracket.py", "test_compare.py"],
+    main = "test_isr_bracket.py",
+    deps = [":cosim"],
+)
+
 # The K2 oracle derivation. Reads the real RTL constants out of hdl/common,
 # so the derived Spike ISA / memory windows are measured against the tree
 # rather than against the test's own helper.

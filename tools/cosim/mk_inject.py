@@ -24,6 +24,9 @@ DROP_LIST_CAP = 16
 # sc.w: funct5=00011, funct3=010, opcode=0101111. aq/rl (bits 26:25) are
 # deliberately OUTSIDE the mask -- sc.w.aq/.rl are the same instruction.
 SC_W_MASK, SC_W_MATCH = 0xf800707f, 0x1800202f
+# B4: `ignite` (.insn r 0x0b,1,1), stepped over inside an --isr-exec body. Same
+# constant as compare.py IGNITE_INSN.
+IGNITE_INSN = "0200100b"
 
 
 def parse_window(text):
@@ -221,6 +224,21 @@ def main(argv=None):
                          "the reference read STALE RAM, which is the phase's "
                          "central soundness risk -- this is how it is proven "
                          "detectable. Loudly stamped into the output and stderr.")
+    ap.add_argument("--isr-exec", action="store_true",
+                    help="B4: the reference EXECUTES the body of every eligible "
+                         "ISR window (eligibility = compare.isr_exec_plan, the "
+                         "comparator's own rule). Only the legacy hardware entry "
+                         "and the iret are realigned (two B points per bracket); "
+                         "the window's MMIO loads stay in the ordered list as a "
+                         "per-bracket SEGMENT the reference consumes, its plant "
+                         "loads become P records and its sc.w get F records. "
+                         "Requires --bracket-out; must match compare.py "
+                         "--isr-exec.")
+    ap.add_argument("--no-iret-sp", action="store_true",
+                    help="B4 NEGATIVE CONTROL: replay x2 as the ISR's last "
+                         "explicit write (the pre-B4 A12 behaviour) instead of "
+                         "the '# IRETPOP' address + 4 that the iret's hidden "
+                         "sp+4 pop leaves (IRQ_REST, vesta.vhd:590)")
     a = ap.parse_args(argv)
 
     try:
@@ -258,6 +276,27 @@ def main(argv=None):
         sys.stderr.write("mk_inject: plant window %08x..%08x (%s)\n"
                          % (pbase, pbase + psize - 1, pderiv))
     entry = int(a.entry, 16) if a.entry else None
+
+    # B4: the ISR-execution plan, from the COMPARATOR's own function so the two
+    # tools cannot disagree about which windows the reference executes.
+    exec_open = set()
+    exec_plan = {}
+    if a.isr_exec:
+        if a.bracket_out is None:
+            sys.stderr.write("mk_inject: --isr-exec requires --bracket-out\n")
+            return EXIT_USAGE
+        try:
+            import compare as _cmp
+            exec_plan = _cmp.isr_exec_plan(
+                a.rtl, None if entry is None else "%08x" % entry)
+        except Exception as e:      # ParseError / IOError: refuse, never guess
+            sys.stderr.write("mk_inject: --isr-exec plan failed: %s\n" % e)
+            return EXIT_USAGE
+        exec_open = set(ln_ for ln_, why in exec_plan.items() if why is None)
+        for ln_ in sorted(exec_plan):
+            sys.stderr.write("mk_inject: isr-exec plan: window at line %d -> %s\n"
+                             % (ln_, "EXECUTE" if exec_plan[ln_] is None
+                                else "skip (%s)" % exec_plan[ln_]))
 
     try:
         lines = open(a.rtl).read().splitlines()
@@ -315,10 +354,19 @@ def main(argv=None):
             "dropped": [],                      # verbatim `DROPPED` annotations
             "absorbed": False,                   # a SLEEP that has taken its trap
             "rtl_end": None, "wake": 0,
+            # B4 --isr-exec
+            "exec": ln_ in exec_open, "entry_index": None, "exit_index": None,
+            "sp_last": None, "steps": [], "step_pending": False,
+            "ignites": 0,
         }
         if tfields is not None:
             b["cause"], b["epc"], b["ivt"], b["priv"] = tfields
         return b
+
+    def _in_body():
+        """B4: inside an EXECUTED window's body (after its trap was taken)."""
+        return (depth > 0 and cur is not None and cur["exec"]
+                and (cur["kind"] == "TRAP" or cur["absorbed"]))
 
     def _resolve_sc():
         """Decide the pending sc.w's verdict from `rd`, 0 success and 1 failure, and cross-check it. A
@@ -512,7 +560,17 @@ def main(argv=None):
                 insn = None
             is_scw = (insn is not None and len(f[4]) == 8
                       and (insn & SC_W_MASK) == SC_W_MATCH)
-            if depth == 0:
+            body = _in_body()
+            if body and f[4].lower() == IGNITE_INSN:
+                # B4: the reference STEPS OVER `ignite` -- no retire of its own,
+                # a realignment to the next RTL retire's pc instead.
+                cur["step_pending"] = True
+                cur["ignites"] += 1
+                continue
+            if body and cur["step_pending"]:
+                cur["steps"].append((n_ref_retire, f[3].lower()))
+                cur["step_pending"] = False
+            if depth == 0 or body:
                 n_ref_retire += 1
                 if is_scw:
                     n_sc += 1
@@ -520,11 +578,14 @@ def main(argv=None):
                 n_sc_interior += 1
             if is_scw and len(f) >= 7:
                 sc_pend = {"ref": n_ref_retire - 1, "rtl": n_retire,
-                           "ln": ln, "rd": f[5].lower(), "depth": depth,
+                           "ln": ln, "rd": f[5].lower(),
+                           "depth": 0 if body else depth,
                            "rdval": f[6].lower(), "store": False,
                            "scfailrd": scfailrd_here,
                            "scghost": scghost_here}
-            if depth > 0:
+            if depth > 0 and len(f) >= 7 and f[5].lower() == "02":
+                cur["sp_last"] = f[6].lower()
+            if depth > 0 and not body:
                 # V4/A12: the ISR's committed register writes
                 # rd == "00" is x0, i.e. no architectural write.
                 if len(f) >= 7 and f[5].lower() != "00":
@@ -552,6 +613,7 @@ def main(argv=None):
             tf = (f[3].lower(), f[4].lower(), f[5].lower(), f[6].lower())
             if depth == 0:
                 cur = _new_bracket(ln, "TRAP", push_here, tf)
+                cur["entry_index"] = n_ref_retire
                 depth += 1
             elif cur["kind"] == "SLEEP" and not cur["absorbed"]:
                 # V4/A11: the wake trap of a park window is ABSORBED, not nested.
@@ -559,6 +621,7 @@ def main(argv=None):
                 # needs exactly ONE realignment point; pushing depth here would
                 # leave the sleep bracket permanently open once that iret fired.
                 cur["absorbed"] = True
+                cur["entry_index"] = n_ref_retire
                 cur["cause"], cur["epc"], cur["ivt"], cur["priv"] = tf
                 if cur["push"] is None:
                     cur["push"] = push_here
@@ -589,6 +652,7 @@ def main(argv=None):
                 if depth == 0:
                     cur["pop"] = pop_here
                     cur["rtl_end"] = n_retire
+                    cur["exit_index"] = n_ref_retire
                     brackets.append(cur)
                     cur = None
             continue
@@ -633,7 +697,7 @@ def main(argv=None):
             if not started:
                 plant_pre += 1
                 continue
-            if depth > 0:
+            if depth > 0 and not _in_body():
                 # THE INJECT PARTITION: the reference never executes the
                 # interior, so it never asks for this value -- and the
                 # interior's memory effects reach it through the S replay
@@ -662,7 +726,7 @@ def main(argv=None):
         if not started:
             n_skipped_pre += 1
             continue
-        if depth > 0:
+        if depth > 0 and not _in_body():
             # V4/A13, THE INJECT PARTITION -- this is V3's structural hole, and
             # the fix is a DROP, not a deferral. V3 emitted the record and warned
             # (the reference then died with exit 7 INJECT-MISMATCH, because it
@@ -870,6 +934,7 @@ def write_brackets(a, brackets, depth, cur, diag_bad, base, size,
         entries.append((idx, prio, len(entries), text))
 
     n_S = 0
+    n_exec = [0]
     for i, b in enumerate(brackets):
         pop = b["pop"]
         hits = [s for s in b["stores"] if pop is not None and s[0] == pop]
@@ -930,6 +995,58 @@ def write_brackets(a, brackets, depth, cur, diag_bad, base, size,
                    len(b["regs"]), b["nreg_raw"],
                    b["mmio_loads"], b["plant_loads"],
                    pop if pop is not None else "none"))
+        # B4: x2 across the hidden hardware pop. IRQ_SV's sp-4 and IRQ_REST's
+        # sp+4 are NOT R records (vesta_tracer.vhd:484 -- they belong to T and
+        # X), so the ISR's last explicit x2 write is 4 short of the RTL's
+        # post-iret sp. The pop address IS stack_pointer at IRQ_REST (the
+        # tracer makes any other pop LOUD), so the true value is pop + 4.
+        sp_after = None
+        if pop is not None and not _tainted(pop):
+            sp_after = "%08x" % ((int(pop, 16) + 4) & 0xffffffff)
+            if b["sp_last"] is not None and b["sp_last"] != pop:
+                sys.stderr.write(
+                    "mk_inject: WARNING bracket %d: the ISR's last x2 write %s "
+                    "!= the '# IRETPOP' address %s -- the pop did not read the "
+                    "stack top\n" % (i, b["sp_last"], pop))
+        if b["exec"]:
+            push = b["push"]
+            if (push is None or _tainted(*push) or sp_after is None
+                    or _tainted(b["ivt"]) or b["entry_index"] is None
+                    or b["exit_index"] is None):
+                sys.stderr.write("mk_inject: INTERNAL ERROR bracket %d was "
+                                 "planned EXECUTE but lacks push/pop/vector\n" % i)
+                return EXIT_USAGE
+            ei, xi = b["entry_index"], b["exit_index"]
+            prov = ("# bracket %d kind=%s ISR-EXEC entry_ref=%d exit_ref=%d "
+                    "body_retires=%d rtl_retires=%d..%s epc=%s ivt=%s src=%d "
+                    "case=%s expected_resume=%s sp_entry=%s sp_exit=%s "
+                    "isr_stores=%d (executed, not replayed) pop=%s"
+                    % (i, b["kind"], ei, xi, xi - ei, b["rtl_start"],
+                       b["rtl_end"], b["epc"], b["ivt"], src, case, expected,
+                       push[0], sp_after, len(b["stores"]), pop))
+            _emit(ei, P_COMMENT, prov)
+            sys.stderr.write("mk_inject: %s\n" % prov[2:])
+            if not a.no_replay_push:
+                _emit(ei, P_STORE, "S %d %s %s %s   # A7 trap-entry return-PC "
+                      "push" % (ei, push[0], push[1], push[2]))
+                n_S += 1
+            _emit(ei, P_REG, "G %d 02 %s   # hardware sp-4 (IRQ_SV)"
+                  % (ei, push[0]))
+            _emit(ei, P_PC, "B %d %s   # ISR-EXEC entry: vector, rtl_retire=%d"
+                  % (ei, b["ivt"], b["rtl_start"]))
+            for si, spc in b["steps"]:
+                _emit(si, P_PC, "B %d %s   # ISR-EXEC step over ignite"
+                      % (si, spc))
+            _emit(xi, P_COMMENT, "# bracket %d ISR-EXEC exit (%d ignite "
+                  "step(s))" % (i, b["ignites"]))
+            _emit(xi, P_REG, "G %d 02 %s   # hardware pop sp+4 (IRQ_REST)"
+                  % (xi, sp_after))
+            _emit(xi, P_PC, "B %d %s   # ISR-EXEC exit: resume, rtl_retire=%s"
+                  % (xi, expected, b["rtl_end"]))
+            n_exec[0] += 1
+            continue
+        if sp_after is not None and not a.no_iret_sp:
+            b["regs"]["02"] = sp_after
         _emit(b["ref_index"], P_COMMENT, prov)
         sys.stderr.write("mk_inject: %s\n" % prov[2:])
         # V4/A13: the DROPPED interior loads, verbatim up to the cap, then the
@@ -1029,7 +1146,8 @@ def write_brackets(a, brackets, depth, cur, diag_bad, base, size,
         sys.stderr.write("mk_inject: WARNING amendment-A7 equality FAILED at "
                          "line %d: %s\n" % (ln, text))
 
-    n_G = sum(0 if a.no_reg_replay else len(b["regs"]) for b in brackets)
+    n_G = sum(0 if a.no_reg_replay else len(b["regs"]) for b in brackets) \
+        + 2 * n_exec[0]
     try:
         with open(a.bracket_out, "w") as fh:
             fh.write("# mk_inject.py reference REALIGNMENT script "
@@ -1066,6 +1184,12 @@ def write_brackets(a, brackets, depth, cur, diag_bad, base, size,
                          "bracket (negative control)\n")
             if a.no_reg_replay:
                 fh.write("# --no-reg-replay: NO G records (negative control)\n")
+            if a.no_iret_sp:
+                fh.write("# --no-iret-sp: x2 replayed WITHOUT the iret's sp+4 "
+                         "(negative control)\n")
+            if a.isr_exec:
+                fh.write("# --isr-exec: %d bracket(s) EXECUTED -- their body "
+                         "retires COUNT in <retire_index>\n" % n_exec[0])
             if a.no_force_sc:
                 fh.write("# --no-force-sc: NO F records, the reference's sc.w "
                          "always succeeds (negative control)\n")
@@ -1099,6 +1223,9 @@ def write_brackets(a, brackets, depth, cur, diag_bad, base, size,
                      "%d P, %d F -> %s\n"
                      % (len(brackets), n_S, n_G, n_P, len(sc_fails),
                         a.bracket_out))
+    if a.isr_exec:
+        sys.stderr.write("mk_inject: isr-exec: %d of %d bracket(s) EXECUTED by "
+                         "the reference\n" % (n_exec[0], len(brackets)))
     return EXIT_OK
 
 
