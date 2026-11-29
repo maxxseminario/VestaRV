@@ -139,9 +139,16 @@ class vesta_castalia_hart(targets.Hart):
     link_script_path = "vesta_castalia.lds"
 
 
+# Hart count. Castalia has been the five-hart orchestrator-plus-four-tiles chip
+# (config/castalia.json numHarts = 5, image set kf8) since the Penta rework; the
+# D5-era value was 4. VESTA_NHARTS overrides it, and vesta_castalia.cfg reads the
+# same variable, so the two halves of the harness cannot disagree. The staged
+# tree's own stamp (../kf8/.nharts) is what the bridge grades against.
+_NHARTS = int(os.environ.get("VESTA_NHARTS", "5"))
+
+
 class vesta_castalia(targets.Target):
-    harts = [vesta_castalia_hart(), vesta_castalia_hart(),
-             vesta_castalia_hart(), vesta_castalia_hart()]
+    harts = [vesta_castalia_hart() for _ in range(_NHARTS)]
     openocd_config_path = "vesta_castalia.cfg"
 
     # See the module docstring: this is HALF of the timeout requirement.
@@ -158,9 +165,16 @@ class vesta_castalia(targets.Target):
     invalid_memory_returns_zero = False
 
     def create(self):
-        verify_dir = os.environ.get("VESTA_VERIFY_DIR", "verify_castaliadebug")
+        # Defaults follow `make verify CONFIG=config/castalia.json`: the stage
+        # dir is verify_castalia and its image set is kf8 (NHARTS=5,
+        # -DCORE_ENABLE_TRAPCSR, TCM 0x2000). The D5-era pair was
+        # verify_castaliadebug + kba (NHARTS=4). The session image must be
+        # built at the same NHARTS and TCM as the staged RTL:
+        #   verification/isa/tools/build_one_rcf.sh tests/rv32ua/d5sess.S \
+        #       rv32ua-p-d5sessmp -DNHARTS=5 -DCORE_ENABLE_TRAPCSR
+        verify_dir = os.environ.get("VESTA_VERIFY_DIR", "verify_castalia")
         image = os.environ.get("VESTA_IMAGE",
-                               "../kba/xrv32ua-p-d5sessmp.rcf")
+                               "../kf8/xrv32ua-p-d5sessmp.rcf")
         return VestaBridge(verify_dir, image,
                            harness=os.environ.get("VESTA_HARNESS",
                                                   "dbg_sessrun.tcl"))
