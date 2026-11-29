@@ -3109,13 +3109,15 @@ class McuVhdEmitter():
 		lines.append('            ' + 'PMP_ENTRIES'.ljust(17) + ' => ' + pfx + 'PMP_ENTRIES,')
 		# Core-side debug mode.
 		#   Knob off: DEBUG_ENTRY_ADDR is not named, so the hart_tile and vesta entity default
-		#     0xBE00 stands, and the three dbg_* ports are left unconnected at their '0' entity
+		#     stands, and the three dbg_* ports are left unconnected at their '0' entity
 		#     defaults. check_mcu_vhd.py STRICT pins that shape.
 		#   Knob on: DEBUG_ENTRY_ADDR is passed explicitly as 0x00010780, the shared-window debug
 		#     entry page, because a tile's TCM is unreachable from the shared bus and the Debug
-		#     Module cannot place code at 0xBE00. The VHDL declaration defaults stay 0xBE00 as the
-		#     fail-safe. The override is emitted by all three hart emitters, which is why they
-		#     share this one list.
+		#     Module cannot place code in a TCM. Since B26 (2026-11-28) the VHDL declaration
+		#     defaults are ALSO 0x00010780: the hardened tiles are elaborated bare (no MCU.vhd), so
+		#     whatever the default says is what the silicon does, and fp22b vectored to the old
+		#     0xBE00 default. tools/python/check_tile_boundary_generics.py gates the two apart.
+		#     The override is emitted by all three hart emitters, which is why they share this list.
 		if self.debug:
 			lines.append('            ENABLE_DEBUG      => CORE_ENABLE_DEBUG,')
 			lines.append('            DEBUG_ENTRY_ADDR  => x"00010780"')

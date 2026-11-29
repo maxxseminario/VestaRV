@@ -61,8 +61,8 @@ entity hart_tile is
         -- THE OLD `false` WAS MEASURED WRONG HERE, not merely stale: with MCU.vhd passing ENABLE_DEBUG => CORE_ENABLE_DEBUG (true) while a bare elaborate took this default, genus/hart_tile produced a netlist BYTE-FOR-BYTE identical to the pre-flip tile (15,096 cells, 2,464 sequential -- verified by comparing area/gates reports before and after the flip). The hardened macro would have been debug-OFF while the assembly wired it as debug-ON: the M14 hw_clint_en VHDL-default-lost-at-netlist-boundary silicon bug, exactly.
         -- The prior rationale (a debug interface silently present is an area and attack-surface surprise) is NOT discarded -- it now belongs to the knob-OFF row config/castalia_nodbgnfc.json, which is where a debug-free chip is built and proven.
         ENABLE_DEBUG      : boolean := true;   -- debug mode; requires TRAPCSR
-        -- Debug entry vector, passed through unchanged; see the vesta entity for the memory-map argument for 0xBE00.
-        DEBUG_ENTRY_ADDR  : std_logic_vector(31 downto 0) := x"0000BE00"
+        -- Debug entry vector, passed through unchanged. Default = the DM trampoline page MCU.vhd passes (B26: a bare tile elaborate hardens this default, so it must match).
+        DEBUG_ENTRY_ADDR  : std_logic_vector(31 downto 0) := x"00010780"
     );
     port (
         clk       : in  std_logic;   -- free-running mclk
@@ -180,7 +180,7 @@ architecture behav of hart_tile is
             ENABLE_PMP        : boolean := false;
             PMP_ENTRIES       : integer := 16;
             ENABLE_DEBUG      : boolean := false;
-            DEBUG_ENTRY_ADDR  : std_logic_vector(31 downto 0) := x"0000BE00"
+            DEBUG_ENTRY_ADDR  : std_logic_vector(31 downto 0) := x"00010780"
         );
         port (
             clk              : in  std_logic;
