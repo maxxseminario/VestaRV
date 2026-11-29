@@ -205,6 +205,10 @@ def decode(w):
         # the census range other than these two, so an unnamed one appearing
         # there is a real finding and must surface as a census failure.
         if f3 == 0 and rd == 0 and ((w >> 15) & 0x1F) == 0:
+            # K6 (v1.4.0): `wfi` (funct12 0x105) is now named too -- the mp streams emit it,
+            # woken by their timer storm.  Still nothing else in SYSTEM.
+            if (w >> 20) & 0xFFF == 0x105:
+                return 'wfi'
             return _WRS_F12.get((w >> 20) & 0xFFF)
         return None
     if op in _FMA_OP:
@@ -301,6 +305,7 @@ for _cls, _ms in (
     ('zihint', ['pause'] + list(_NTL_RS2.values())),
     ('zcmp', ['cm.push', 'cm.pop']),
     ('zcmt', ['cm.jt', 'cm.jalt']),
+    ('wfi', ['wfi']),
 ):
     for _m in _ms:
         MNEMONIC_CLASS[_m] = _cls
@@ -505,6 +510,15 @@ def main(argv):
         with open(a.manifest) as f:
             man = json.load(f)
         bad = check_against_manifest(cen, man)
+        # K6 (v1.4.0): a multi-hart stream carries a second census range, the tile body, with
+        # its own claimed counts. Validated by the same decode, against its own symbols.
+        mpm = man.get('mp')
+        if mpm:
+            tcen = census(a.elf, begin='k3t_stream_begin', end='k3t_stream_end')
+            tbad = check_against_manifest(tcen, {'class_counts': mpm['tile_class_counts']})
+            bad += ['tile range: ' + x for x in tbad]
+            if not a.json:
+                print('  tile range instructions: %d' % tcen['total'])
         if bad:
             print('CENSUS vs MANIFEST: %d MISMATCH(es)' % len(bad))
             for line in bad:
