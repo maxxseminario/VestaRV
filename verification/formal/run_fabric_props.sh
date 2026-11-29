@@ -26,9 +26,10 @@ for d in $DELAYS; do
     RD="$WORK/d$d"; rm -rf "$RD"; mkdir -p "$RD"; cd "$RD"
     xrun -64bit -V200X -licqueue -assert_vhdl -top arb_lat_tb \
         -generic "N_DELAY => $d" -generic "BREAK_MODE => 0" -generic "N_MASTERS => 4" \
+        "$HDL/constants.vhd" "$HDL/periph_regs.vhd" "$HDL/regs/vhdl/mutex_bank_regs_pkg.vhd" \
         "$HDL/mp_arbiter.vhd" "$HDL/resv_unit.vhd" "$HDL/mutex_bank.vhd" \
         "$HDL/tb/arb_lat_tb.vhd" \
-        -propfile_vhdl "$PROPS" > run.log 2>&1
+        -propfile_vhdl "$PROPS" -input "$FORMAL/assert_summary.tcl" > run.log 2>&1
     if ! grep -q "Assertions:" run.log; then
         echo "FATAL: no assertions compiled at N_DELAY=$d -- see $RD/run.log"; exit 2
     fi
