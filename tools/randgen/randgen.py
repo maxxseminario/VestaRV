@@ -20,6 +20,7 @@ if _HERE not in sys.path:
 import config as k3config                                    # noqa: E402
 import emit                                                  # noqa: E402
 import isa_model                                             # noqa: E402
+import mp as k3mp                                            # noqa: E402
 import rng as k3rng                                          # noqa: E402
 import stream as k3stream                                    # noqa: E402
 
@@ -51,11 +52,16 @@ def rcf_basename(name):
 
 
 NEGCTRL_KINDS = tuple(sorted(k3stream.StreamBuilder.NEGCTRL))
+MP_NEGCTRL_KINDS = tuple(sorted(k3mp.MP_NEGCTRL))      # K6: valid with the mp profiles only
 
 
 def build_stream(cfg, name, seed, profile, length, irq_observe,
                  allow_unmodelled=False, negctrl=None):
     rng = k3rng.Rng(seed)
+    if profile in k3mp.MP_PROFILES:
+        # K6 (v1.4.0): a multi-hart stream with its own renderer and its own negative-control
+        # kinds; no irq_observe switch, its checks are always on.
+        return k3mp.build(cfg, name, seed, profile, length, rng, negctrl=negctrl)
     b = k3stream.StreamBuilder(cfg, seed, profile, length, rng,
                                allow_unmodelled=allow_unmodelled,
                                negctrl=negctrl)
@@ -72,7 +78,7 @@ def build_stream(cfg, name, seed, profile, length, irq_observe,
 
 def manifest_for(b, cfg, name, seed, profile, length, irq_observe, text):
     counts = b.class_counts()
-    return {
+    man = {
         'generator': emit.GENERATOR,
         'version': emit.VERSION,
         'name': name,
@@ -110,6 +116,9 @@ def manifest_for(b, cfg, name, seed, profile, length, irq_observe, text):
         'census_opaque_classes': list(isa_model.CENSUS_OPAQUE_CLASSES),
         'asm_sha1': hashlib.sha1(text.encode('utf-8')).hexdigest(),
     }
+    if hasattr(b, 'mp_manifest'):
+        man['mp'] = b.mp_manifest()
+    return man
 
 
 def _write(path, text):
@@ -286,7 +295,7 @@ def main(argv):
     g.add_argument('--name', required=True)
     g.add_argument('--seed', type=int, required=True)
     g.add_argument('--profile', default='seq',
-                   choices=list(k3stream.PROFILE_ORDER))
+                   choices=list(k3stream.PROFILE_ORDER) + list(k3mp.MP_PROFILE_ORDER))
     g.add_argument('--length', type=int, default=320)
     g.add_argument('--no-irq-observe', action='store_true',
                    help='do NOT assert the handler count in the epilogue. '
@@ -295,7 +304,7 @@ def main(argv):
                         'never sees the count) at the cost of a weaker '
                         'behavioral verdict.')
     g.add_argument('--allow-unmodelled', action='store_true')
-    g.add_argument('--negctrl', default=None, choices=list(NEGCTRL_KINDS),
+    g.add_argument('--negctrl', default=None, choices=list(NEGCTRL_KINDS) + list(MP_NEGCTRL_KINDS),
                    help='emit a stream that VIOLATES the discipline on purpose '
                         'so the epilogue guard checks can be seen to fail. '
                         'Never put the result in a standing list.')

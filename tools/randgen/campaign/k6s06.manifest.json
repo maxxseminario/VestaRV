@@ -1,0 +1,203 @@
+{
+  "asm_sha1": "cc524dc0c1cee9545012f141e2e3f751da538f5c",
+  "blocked_classes": [
+    [
+      "zfinx",
+      "config knob(s) off: zfinx"
+    ],
+    [
+      "zicboz",
+      "config knob(s) off: zicboz"
+    ],
+    [
+      "zawrs",
+      "config knob(s) off: zawrs"
+    ],
+    [
+      "zihint",
+      "config knob(s) off: zihint"
+    ],
+    [
+      "zcmp",
+      "config knob(s) off: zcmp"
+    ],
+    [
+      "zcmt",
+      "config knob(s) off: zcmt"
+    ]
+  ],
+  "census_opaque_classes": [
+    "clint_irq"
+  ],
+  "class_counts": {
+    "alu_imm": 56,
+    "alu_reg": 37,
+    "amo": 24,
+    "branch": 20,
+    "div": 7,
+    "fence": 1,
+    "jal": 7,
+    "jalr": 6,
+    "load": 13,
+    "lrsc": 28,
+    "lui": 10,
+    "mul": 5,
+    "store": 14,
+    "zba": 2,
+    "zbb": 4,
+    "zbc": 1
+  },
+  "config": {
+    "chip": "Castalia",
+    "digest": "1ffadbaf4c85",
+    "identity": "Castalia [isa=atomics+bitmanip+compressed+div+mul priv=trapCsr harts=5] cfg=1ffadbaf4c85",
+    "image_defines": [
+      "-DCORE_ENABLE_TRAPCSR"
+    ],
+    "knobs": "isa=atomics+bitmanip+compressed+div+mul priv=trapCsr harts=5",
+    "numHarts": 5,
+    "reference": {
+      "isa": "rv32imac_zicsr_zba_zbb_zbs_zbc_zicntr",
+      "pmpregions": 0,
+      "priv": "m"
+    }
+  },
+  "generator": "k3-randgen",
+  "group": "rv32uk",
+  "irq_observe": true,
+  "irq_sites": 7,
+  "knobs_on_without_emitter": [
+    [
+      "compressed",
+      "A",
+      "k0 \u00a71.2: `c`, WITNESS c.addi4spn"
+    ],
+    [
+      "trapCsr",
+      "B",
+      "k0 \u00a71.3i/n + K2b F-K2b-2: mret/T record shapes are reconciled by `mret-csr` + `mtrap-t`, but standard delivery needs a write to the CUSTOM CSR mtrapctl (0x7C0), which the reference traps on -- so the knob is NOT judgeable end to end"
+    ]
+  ],
+  "length_requested": 240,
+  "march": "rv32imac_zba_zbb_zbc_zbs",
+  "mp": {
+    "delivery": "std",
+    "h0_templates": {
+      "gctr": 2,
+      "ipi": 2,
+      "lrsc_retry": 10,
+      "shamo": 9,
+      "shlrsc": 4,
+      "shmem": 9
+    },
+    "harts": 5,
+    "ledger": 83968,
+    "lockstep_eligible": false,
+    "ranges": [
+      [
+        "k3_stream_begin",
+        "k3_stream_end",
+        "hart 0"
+      ],
+      [
+        "k3t_stream_begin",
+        "k3t_stream_end",
+        "harts 1..4"
+      ]
+    ],
+    "shared_window": [
+      81920,
+      256,
+      128
+    ],
+    "tile_blocked_classes": [
+      [
+        "mul",
+        "config knob(s) off: mul"
+      ],
+      [
+        "div",
+        "config knob(s) off: mul, div"
+      ],
+      [
+        "zba",
+        "config knob(s) off: bitmanip"
+      ],
+      [
+        "zbb",
+        "config knob(s) off: bitmanip"
+      ],
+      [
+        "zbs",
+        "config knob(s) off: bitmanip"
+      ],
+      [
+        "zbc",
+        "config knob(s) off: bitmanip"
+      ],
+      [
+        "zfinx",
+        "config knob(s) off: zfinx"
+      ],
+      [
+        "zicboz",
+        "config knob(s) off: zicboz"
+      ],
+      [
+        "zawrs",
+        "config knob(s) off: zawrs"
+      ],
+      [
+        "zihint",
+        "config knob(s) off: zihint"
+      ],
+      [
+        "zcmp",
+        "config knob(s) off: zcmp"
+      ],
+      [
+        "zcmt",
+        "config knob(s) off: zcmt"
+      ]
+    ],
+    "tile_class_counts": {
+      "alu_imm": 73,
+      "alu_reg": 41,
+      "amo": 23,
+      "auipc": 3,
+      "branch": 14,
+      "fence": 2,
+      "jal": 6,
+      "jalr": 5,
+      "load": 16,
+      "lrsc": 22,
+      "lui": 13,
+      "store": 20,
+      "wfi": 2
+    },
+    "tile_templates": {
+      "gctr": 4,
+      "gls": 4,
+      "ipi": 5,
+      "lrsc_retry": 4,
+      "shamo": 8,
+      "shlrsc": 3,
+      "shmem": 5,
+      "wfi": 2
+    },
+    "timer": {
+      "dmask": 63,
+      "dmin": 64,
+      "mtime": 20512,
+      "mtimecmp0": 20528
+    }
+  },
+  "name": "k6s06",
+  "negctrl": null,
+  "profile": "mps",
+  "rcf": "xxxxrv32uk-p-k6s06.rcf",
+  "required_amendments": [],
+  "seed": 206,
+  "total_instructions": 235,
+  "version": "1.4.0"
+}

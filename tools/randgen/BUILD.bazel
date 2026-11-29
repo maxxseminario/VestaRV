@@ -14,6 +14,7 @@ py_library(
         "config.py",
         "emit.py",
         "isa_model.py",
+        "mp.py",
         "randgen.py",
         "rng.py",
         "stream.py",

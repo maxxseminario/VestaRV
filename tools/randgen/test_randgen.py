@@ -39,6 +39,7 @@ import isa_model                                             # noqa: E402
 import randgen                                               # noqa: E402
 import rng as k3rng                                          # noqa: E402
 import stream as k3stream                                    # noqa: E402
+import mp as k3mp                                            # noqa: E402
 
 PREFIX = census.PREFIX
 _RESULTS = []
@@ -153,6 +154,7 @@ def _one_of_each():
         rows.append((m, '%s x10, x11, x12' % m))
     for m in isa_model.M_ZBS_IMM:
         rows.append((m, '%s x10, x11, 5' % m))
+    rows.append(('wfi', 'wfi'))                     # K6
     return rows
 
 
@@ -374,8 +376,8 @@ def _rd_of(text):
     """Destination register number, or None for stores/branches/fence."""
     parts = text.split(None, 1)
     m = parts[0]
-    if m in isa_model.M_STORE or m in isa_model.M_BRANCH or m == 'fence':
-        return None
+    if m in isa_model.M_STORE or m in isa_model.M_BRANCH or m == 'fence' or len(parts) < 2:
+        return None                                 # len < 2: K6's operand-less `wfi`
     first = parts[1].split(',')[0].strip()
     mm = re.match(r'^x(\d+)$', first)
     return int(mm.group(1)) if mm else None
@@ -1139,6 +1141,181 @@ def test_default_config_streams_are_unmoved_by_the_new_classes():
         ok(c not in avail, '%s is not emittable on the default config' % c)
         ok(any(n == c and 'knob(s) off' in w for n, w in blocked),
            '%s is blocked for the CONFIG reason, not the oracle one' % c)
+
+
+# ---------------------------------------------------------------- K6 (v1.4.0) multi-hart streams
+def _mp(seed=301, profile='mpl', length=240, negctrl=None):
+    cfg = _cfg()
+    return randgen.build_stream(cfg, 'k6u', seed, profile, length, True, negctrl=negctrl)
+
+
+def _mp_bodies(st):
+    return (('hart0', st.h0), ('tile', st.tl))
+
+
+@test
+def test_mp_reserved_registers_are_never_written():
+    """x2/x3/x4/x8/x9/x10 survive both bodies; x1 only by jal. x3 is the pass index and x4 the
+    shared-window base, so a write to either would corrupt the harness, not just the body."""
+    for seed in (301, 302, 303):
+        for prof in k3mp.MP_PROFILE_ORDER:
+            st, _t = _mp(seed=seed, profile=prof)
+            for _n, b in _mp_bodies(st):
+                for it in b.items:
+                    if isinstance(it, k3stream.Label):
+                        continue
+                    rd = _rd_of(it.text)
+                    if rd is None:
+                        continue
+                    if it.cls == 'jal':
+                        ok(rd in (0, 1), 'jal writes only x0/ra: %r' % it.text)
+                        continue
+                    ok(rd not in (1, 2, 3, 4, 8, 9, 10),
+                       'reserved x%d written by %r' % (rd, it.text))
+
+
+@test
+def test_mp_every_memory_access_is_in_a_known_window():
+    """Every load/store in a body is one of: x8/x9 scratch window, x8+ACC sums, x4 shared window,
+    or a store through a register the template just set to the CLINT page (`ipi`)."""
+    widths = {'lb': 1, 'lbu': 1, 'lh': 2, 'lhu': 2, 'lw': 4, 'sb': 1, 'sh': 2, 'sw': 4}
+    n = {'scratch': 0, 'acc': 0, 'win': 0, 'ipi': 0}
+    for seed in (304, 305, 306):
+        st, _t = _mp(seed=seed)
+        for _nm, b in _mp_bodies(st):
+            last_lui = {}
+            for it in b.items:
+                if isinstance(it, k3stream.Label):
+                    continue
+                txt = ' '.join(it.text.split())
+                lm = re.match(r'^lui x(\d+), (\d+)$', txt)
+                if lm:
+                    last_lui[int(lm.group(1))] = int(lm.group(2))
+                if it.cls not in ('load', 'store'):
+                    continue
+                m = txt.split(None, 1)[0]
+                mo = re.search(r'(-?\d+)\(x(\d+)\)$', txt)
+                off, base, w = int(mo.group(1)), int(mo.group(2)), widths[m]
+                eq(off % w, 0, 'aligned: %r' % txt)
+                if base == k3stream.R_BASE_A and off in (k3mp.ACC_CTR_OFF, k3mp.ACC_GLS_OFF):
+                    eq(m in ('lw', 'sw'), True, 'running sums are words: %r' % txt)
+                    n['acc'] += 1
+                elif base in (k3stream.R_BASE_A, k3stream.R_BASE_B):
+                    lo = 0 if base == k3stream.R_BASE_A else -k3stream.BASE_B_OFF
+                    ok(lo <= off and off + w <= lo + k3stream.USABLE_BYTES,
+                       'scratch window: %r' % txt)
+                    n['scratch'] += 1
+                elif base == k3mp.R_TP:
+                    ok(0 <= off and off + w <= k3mp.SH_WIN_BYTES, 'shared window: %r' % txt)
+                    n['win'] += 1
+                else:
+                    ok(m == 'sw' and last_lui.get(base) == k3mp.CLINT >> 12
+                       and 0 <= off < 4 * st.cfg.nharts,
+                       'the only other store is an msip IPI: %r' % txt)
+                    n['ipi'] += 1
+    ok(all(v > 3 for v in n.values()), 'every access kind exercised: %r' % n)
+
+
+@test
+def test_mp_retry_loops_are_unbranchable_and_well_formed():
+    """A random branch never targets a retry label, and every backward branch is exactly the
+    `bne rf, x0, L` that closes an lr/op/sc retry loop on the same address register."""
+    for seed in (307, 308):
+        st, _t = _mp(seed=seed)
+        for _nm, b in _mp_bodies(st):
+            retry = set()
+            pos = {}
+            for i, it in enumerate(b.items):
+                if isinstance(it, k3stream.Label):
+                    pos[it.name] = i
+                    if it.name.startswith(b.LP + 'r'):
+                        retry.add(it.name)
+            ok(retry, 'the body has retry loops')
+            for i, it in enumerate(b.items):
+                if isinstance(it, k3stream.Label) or it.cls != 'branch':
+                    continue
+                tgt = it.text.rsplit(',', 1)[1].strip()
+                if pos[tgt] > i:
+                    ok(tgt not in retry, 'forward branch into a retry loop: %r' % it.text)
+                    continue
+                ok(tgt in retry, 'a backward branch closes a retry loop: %r' % it.text)
+                lr, op, sc = b.items[pos[tgt] + 1], b.items[pos[tgt] + 2], b.items[pos[tgt] + 3]
+                ok(lr.text.startswith('lr.w') and sc.text.startswith('sc.w')
+                   and b.items[pos[tgt] + 4] is it, 'loop shape lr/op/sc/bne: %r' % tgt)
+                rt = lr.text.split('(')[1].rstrip(')')
+                eq(sc.text.split('(')[1].rstrip(')'), rt, 'lr and sc share the address')
+                rf = sc.text.split()[1].rstrip(',')
+                eq(it.text.split()[1].rstrip(','), rf, 'the bne tests the sc result')
+
+
+@test
+def test_mp_tile_body_obeys_the_tile_isa():
+    st, _t = _mp(seed=309, length=400)
+    cc = st.tl.class_counts()
+    for c in ('mul', 'div', 'zba', 'zbb', 'zbs', 'zbc'):
+        eq(cc.get(c, 0), 0, 'tile body has no %s (isa.minimalTiles)' % c)
+    h0 = st.h0.class_counts()
+    ok(h0.get('div', 0) > 0 and h0.get('mul', 0) > 0, 'hart 0 body keeps M: %r' % h0)
+    for nm in ('shmem', 'shamo', 'shlrsc', 'gctr', 'ipi', 'lrsc_retry'):
+        ok(st.h0.templates.get(nm, 0) > 0 and st.tl.templates.get(nm, 0) > 0,
+           'template %s present in both bodies' % nm)
+
+
+@test
+def test_mp_reproducible_and_seed_sensitive():
+    a = _mp(seed=310)[1]
+    b = _mp(seed=310)[1]
+    eq(a, b, 'identical inputs, byte-identical .S')
+    ok(a != _mp(seed=311)[1], 'a different seed gives a different stream')
+    ok(a != _mp(seed=310, profile='mps')[1], 'delivery mode reaches the bytes')
+
+
+@test
+def test_mp_census_matches_manifest_on_both_ranges():
+    cfg = _cfg()
+    for prof in k3mp.MP_PROFILE_ORDER:
+        st, text = randgen.build_stream(cfg, 'k6u', 312, prof, 240, True)
+        man = randgen.manifest_for(st, cfg, 'k6u', 312, prof, 240, True, text)
+        elf = _compile_stream(text)
+        bad = census.check_against_manifest(census.census(elf), man)
+        ok(not bad, 'hart-0 range:\n  ' + '\n  '.join(bad))
+        tcen = census.census(elf, begin='k3t_stream_begin', end='k3t_stream_end')
+        bad = census.check_against_manifest(tcen, {'class_counts': man['mp']['tile_class_counts']})
+        ok(not bad, 'tile range:\n  ' + '\n  '.join(bad))
+        ok(tcen['total'] > 150, 'tile range non-trivial (%d)' % tcen['total'])
+        eq(man['mp']['lockstep_eligible'], False, 'never a lockstep candidate')
+
+
+@test
+def test_mp_negative_controls_are_constructible_and_differ_where_claimed():
+    base = _mp(seed=101)[1].splitlines()
+    nc1 = _mp(seed=101, negctrl='isr-clobber')[1].splitlines()
+    nc2 = _mp(seed=101, negctrl='gctr-unaccounted')[1].splitlines()
+    ok(any('NEGATIVE CONTROL isr-clobber' in x for x in nc1), 'isr-clobber line present')
+    ok(not any('NEGATIVE CONTROL' in x for x in base), 'no control in the real stream')
+    # gctr-unaccounted: an unrecorded amoadd on GCTR in k3_post (harness, after both bodies),
+    # bodies byte-identical to the real stream's
+    i = nc2.index('k3_post:')
+    ok(any('NEGATIVE CONTROL gctr-unaccounted' in x for x in nc2[i:i + 40]),
+       'the unrecorded amoadd sits in k3_post')
+    rng_lo = lambda t: t[t.index('k3_stream_begin:'):t.index('k3t_stream_end:')]
+    eq(rng_lo(nc2), rng_lo(base), 'both bodies unchanged by the control')
+
+
+@test
+def test_mp_refuses_what_it_cannot_build():
+    for kw, what in (({'atomics': False}, 'atomics'), ({'numHarts': 1}, 'harts')):
+        cfg = _fake_cfg(**kw)
+        try:
+            randgen.build_stream(cfg, 'k6u', 1, 'mpl', 100, True)
+        except k3stream.StreamBuildError:
+            continue
+        raise AssertionError('an mp stream was built without %s' % what)
+    try:
+        randgen.build_stream(_fake_cfg(trapCsr=False), 'k6u', 1, 'mps', 100, True)
+        raise AssertionError('mps built without trapCsr')
+    except k3stream.StreamBuildError:
+        pass
 
 
 def main():

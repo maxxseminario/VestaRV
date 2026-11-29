@@ -35,6 +35,17 @@
 # group march below to change, which is deliberate: the group march cannot
 # follow a config and a per-config march here would be a second place to drift.
 #
+# K6 (randgen v1.4.0, backlog B6): k6l* / k6s* are MULTI-HART streams (every
+# hart runs the image; timer storm, cross-hart IPIs, shared-window and contended
+# AMO/LR-SC templates, interrupt-transparency self-check). Behavioral only.
+# k6nc1 (isr-clobber) and k6nc2 (gctr-unaccounted) are their EXPECTED-FAIL
+# negative controls, under the same rule as k3nc* below.
+# k6l06 (seed 106, mpl) is a KNOWN-FAIL reproducer, quarantined: it fails
+# deterministically on the irq_handler phantom interrupt to address 0 (B6
+# finding; fix on branch fix/irq-phantom-latch-20261128). Same rule as the
+# negative controls: never in TEST_FILES, CATALOG or a cosim list until the
+# RTL fix lands, after which it must pass.
+#
 # k3nc* ARE NEGATIVE CONTROLS AND ARE EXPECTED TO **FAIL**.
 # They exist so the streams' epilogue discipline checks can be SEEN TO FAIL
 # (method rule 1).  They must never appear in xrun_parallel.sh's TEST_FILES,
@@ -55,6 +66,20 @@ rv32uk_sc_tests = \
 	k5cmt \
 	k5wrs \
 	k5hnt \
+	k6l01 \
+	k6l02 \
+	k6l03 \
+	k6l04 \
+	k6l05 \
+	k6l06 \
+	k6s01 \
+	k6s02 \
+	k6s03 \
+	k6s04 \
+	k6s05 \
+	k6s06 \
+	k6nc1 \
+	k6nc2 \
 
 rv32uk_p_tests = $(addprefix rv32uk-p-, $(rv32uk_sc_tests))
 rv32uk_v_tests = $(addprefix rv32uk-v-, $(rv32uk_sc_tests))

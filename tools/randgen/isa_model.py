@@ -310,6 +310,11 @@ CLASSES = (
     ('zcmt', ('zcmt',), A, 'Zcmt cm.jt/cm.jalt table jump (ZCM_JT_LD)'),
     ('clint_irq', (), C, 'CLINT msip self-injection (legacy IVT delivery; '
                          'lockstep needs BRACKET_ISR=1)'),
+    # K6 (v1.4.0).  Appended, so CLASS_ORDER's earlier entries and every v1.3.0 profile's
+    # weight list are untouched; no v1.3.0 profile names it.  Verdict C: a sleep that ends on
+    # a timer interrupt is not something the reference can be asked about.  Emitted only by
+    # the mp profiles, whose timer storm runs through both passes, so a wfi always wakes.
+    ('wfi', (), C, 'wfi (K6 mp streams only; woken by the timer storm)'),
 )
 
 # Classes whose streams this generator declines to hand to the LOCKSTEP gate
@@ -380,6 +385,7 @@ CLASS_MNEMONICS = (
     ('zihint', M_ZIHINT),
     ('zcmp', M_ZCMP),
     ('zcmt', M_ZCMT),
+    ('wfi', ('wfi',)),
 )
 
 MNEMONIC_CLASS = {}
