@@ -281,6 +281,7 @@ end component;
 
     signal gpio2_test : std_logic := '0'; -- high if the current test is a gpio test
     signal gpio1_test : std_logic := '0'; -- high if the current test is a gpio1 test
+    signal wgpio_test : std_logic := '0'; -- high for the wgpio test, which loops GPIO4/5 outputs back to their inputs
     signal spi_test : std_logic := '0'; -- high if the current test is a spi test
     signal uart_test : std_logic := '0'; -- high if the current test is a uart test
     signal timer_test : std_logic := '0'; -- high if the current test is a timer test
@@ -355,8 +356,10 @@ end component;
 
     -- Mission B: GPIO4/GPIO5 pad inputs benign-idle (matches the generated
     -- behavioral riscv_tb.vhd; nothing in the gate smoke drives P5/P6).
-    prt5_in <= (others => '0');
-    prt6_in <= (others => '0');
+    -- The wgpio test is the exception: it needs a real pin edge, so the pad reads back what the port drives, as a bonded pad would. prt_dir is the pad OEN, active low.
+    -- (B11/HK 2026-11-28: ported from platform/common/hdl_templates/riscv_tb.template.vhd, commit 373d12b)
+    prt5_in <= (prt5_out and not prt5_dir) when wgpio_test = '1' else (others => '0');
+    prt6_in <= (prt6_out and not prt6_dir) when wgpio_test = '1' else (others => '0');
 
     -- ROOT-3 (X-collapse root cause, 2026-07-20): weak idle-HIGH pulls on
     -- every UART-RX-capable pad — a real board never floats an enabled
@@ -580,6 +583,7 @@ end component;
     timer_test <= '1' when contains_timer(ram_file_name) else '0';
     gpio2_test <= '1' when contains_gpio2(ram_file_name) else '0';
     gpio1_test <= '1' when contains_gpio1(ram_file_name) else '0';
+    wgpio_test <= '1' when contains_wgpio(ram_file_name) else '0';
     spifem_test <= '1' when contains_spifem(ram_file_name) else '0';
     
     -- M9b GATE-SIM FIX: 'Z' here reads back as X through the pad input buffer;

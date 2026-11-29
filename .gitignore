@@ -42,7 +42,7 @@ ic_bad/
 # logo/ held *.gds.
 logo/
 
-# Foundry and PDK IP. Never commit it: TSMC and every other foundry's PDK data is
+# Foundry and PDK IP. Never commit it: every foundry's PDK data is
 # under NDA, and layout, timing, netlist and tech files embed foundry-proprietary
 # information.
 *.gds
@@ -364,3 +364,15 @@ private/
 # tracked template is cdspaths.example.sh; copy it to cdspaths.sh and edit it.
 # Scripts find it through tools/source_cdspaths.sh.
 /cdspaths.sh
+
+# Local sidecars that must never reach a commit (B21, 2026-11-28). The two
+# `.pre_<tag>` suffixes are the pre-edit copies the CW1 and USEEXT doc passes
+# left beside docs/afe_rev2_firmware_contract.html and
+# implementations/asic/castalia/docs/afe_summary_2026-09-06.md; they belong in
+# ~/backups, not here. signoff_mp_backups/ holds the 2026-10-25 pre-cleanup
+# tarballs of signoff_mp/ (1.3 GB). tools/rdl/READY is a provisioning stamp
+# the SystemRDL bring-up wrote on this host.
+*.pre_cw1
+*.pre_useext
+/signoff_mp_backups/
+/tools/rdl/READY

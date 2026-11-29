@@ -1,6 +1,6 @@
 # Castalia
 
-Five-hart VestaRV MCU in TSMC 65 nm, and the default (golden-master)
+Five-hart VestaRV MCU in 65 nm, and the default (golden-master)
 configuration of the `platform/common/` generator. Hart 0 is a soft
 orchestrator (`orch_tile`); harts 1–4 are four instances of one hardened
 `hart_tile` macro, identical to each other and individually power-gateable.

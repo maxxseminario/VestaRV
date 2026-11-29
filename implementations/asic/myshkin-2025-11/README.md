@@ -1,6 +1,6 @@
 # Myshkin
 
-First VestaRV tape-out: single-core mixed-signal MCU, TSMC 65 nm, November 2025.
+First VestaRV tape-out: single-core mixed-signal MCU, 65 nm, November 2025.
 Silicon received and validated March 2026. RTL is the frozen
 [`hdl/myshkin/`](../../../hdl/myshkin/README.md) tree.
 
