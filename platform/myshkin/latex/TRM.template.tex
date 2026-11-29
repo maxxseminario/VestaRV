@@ -886,6 +886,92 @@ Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten a
 
 \end{itemize}
 
+% B16 2026-11-28 + IRQFIX 2026-11-29: approved by the owner 2026-11-29.
+\subsection*{Core defects found by co-simulation of the successor core}
+The first seven core defects below were found by lockstep co-simulation of the
+successor multi-core design against a reference model, and each was then confirmed to be present
+in the {\AsicNameForUserGuide} tape-out RTL by reading it; none has been simulated on the tape-out
+netlist. The eighth was found by constrained-random simulation of the successor design and
+reproduced in a zero-delay simulation of the {\AsicNameForUserGuide} tape-out netlist. None has been
+tested on silicon. All are corrected in the
+RTL for subsequent chips.
+
+\begin{itemize}
+	\item \textbf{After an illegal instruction the halted core can keep writing memory.}
+	The core halts on an illegal instruction (for example \asminline{c.lui x0}, above), but it
+	keeps decoding the word at the next sequential address. If that word encodes a store, the
+	core writes the store's \asminline{rs2} value to that next address, ignoring the store's own
+	address, and repeats the write on every clock for as long as the word still decodes as a
+	store. Code in ROM is not damaged. Code running
+	from RAM can lose the word that follows the faulting instruction. The halt itself is
+	unchanged: no handler runs and, because the watchdog never fires, only an external reset
+	recovers. Treat every reachable illegal instruction as a bug, and in hand-written code that
+	may trap, follow the instruction with a \asminline{nop}.
+
+	\item \textbf{\asminline{sc.w} does not work.}
+	In its first cycle \asminline{sc.w} stores \asminline{rs2} to address
+	\asminline{rs1}\,+\,\asminline{rs2}, whether or not a reservation is held. It then never
+	stores to \asminline{rs1}, and it writes 0 (success) to \asminline{rd} whenever any
+	reservation is held, whatever its address. A failing \asminline{sc.w} also issues an extra
+	read of address \texttt{0x1}, which lands in ROM and is harmless. Do not use LR/SC: the
+	recommended \bashinline{-march} omits the A extension. On this single-core MCU, disable
+	interrupts (\bitfield{IRQGEN}) around a read-modify-write that an ISR also touches.
+
+	\item \textbf{\asminline{csrrw rd, csr, rd} can leave the CSR unchanged.}
+	When a CSR instruction uses the same register as source and destination and the next
+	instruction is a 32-bit instruction at an address that is not a multiple of 4, the extra
+	fetch cycle for that instruction repeats the CSR write with the value just read
+	out, so the CSR returns to its old value while \asminline{rd} correctly receives it. This
+	needs compressed code, so the recommended build without the C extension avoids it. Otherwise
+	keep \asminline{rd} distinct from \asminline{rs1}, or read with \asminline{csrr} and write
+	with a separate \asminline{csrw}. Only \register{mcycle} and \register{minstret} are
+	writable.
+
+	\item \textbf{Interrupt entry performs a CSR write that belongs to the interrupted code.}
+	If the instruction at the return address of an interrupt writes a CSR, the write is also
+	performed when the interrupt is entered, before the instruction runs; the instruction then
+	writes again after \asminline{retirq}. An ISR that reads \register{mcycle} or
+	\register{minstret}, or changes the source register, sees or causes a value the program did
+	not intend. Clear \bitfield{IRQGEN} around counter writes in interrupt-enabled code.
+
+	\item \textbf{Interrupt entry can act on a \asminline{sleep} or \asminline{wake} that has not executed.}
+	By the same mechanism, a \asminline{sleep} or \asminline{wake} instruction at the return
+	address of an interrupt changes the sleep state when the interrupt is entered. A
+	\asminline{wake} placed directly after \asminline{sleep} wakes the CPU after any interrupt,
+	so it no longer returns to sleep; a \asminline{sleep} that is next to execute can make the CPU
+	return to sleep after \asminline{retirq} instead of resuming. Do not place \asminline{wake}
+	directly after \asminline{sleep}. Where a missed wake-up matters, keep a periodic timer
+	interrupt whose ISR executes \asminline{wake}, which bounds the delay to one timer period.
+
+	\item \textbf{\register{minstret} over-counts.}
+	The counter advances once per clock cycle for the whole of a clock stall that ends in an
+	instruction fetch, such as a fetch from flash extended memory, and twice for a 32-bit
+	instruction at an address that is not a multiple of 4. The error grows with stall time, so
+	no correction factor exists. Results computed by the program are not affected. Use \register{mcycle}, which is correct, and do not derive instructions per cycle
+	from \register{minstret}.
+
+	\item \textbf{\asminline{retirq} issues an extra data read.}
+	Each \asminline{retirq} also reads the address \asminline{rs1}\,+\,\asminline{rs2} from its
+	register fields. The standard encoding, \texttt{0x0000000B}, has both fields 0, so the read
+	lands in ROM at address 0 and has no effect. Use only the standard encoding; a hand-assembled
+	variant with non-zero register fields can read a peripheral and trigger its read side effects.
+
+	\item \textbf{An interrupt that is withdrawn on the cycle it is recognised restarts the CPU through the boot ROM.}
+	The interrupt controller decides to take an interrupt one clock after it sees the request, but it
+	reads which source to service from the live request lines at that moment. If, on that one clock,
+	the request has disappeared, it commits to interrupt entry with no source selected. The CPU saves the
+	return address and jumps to address \texttt{0x0000}, the ROM reset vector, so the boot ROM runs
+	again without a reset. Peripherals keep their state. The interrupt controller then waits for an
+	\asminline{retirq} that never comes, so no further interrupt is taken until a hardware reset.
+	The window is one clock. It opens when software masks a source that has just become pending: clearing
+	\bitfield{IRQGEN} or an \register{SYS\_IRQ\_EN} bit, or clearing the peripheral's own flag, on the
+	clock after the flag rose. A source whose level lasts a single clock triggers it every time.
+	There is no full workaround. Keep
+	interrupt sources level until their ISR clears them, prefer clearing a peripheral's own enable while
+	\bitfield{IRQGEN} is still set, and have the boot path detect an unexpected re-entry (a RAM signature
+	not cleared by the ROM) and request an external reset (the watchdog cannot, see above).
+\end{itemize}
+
 
 \end{document}
 
