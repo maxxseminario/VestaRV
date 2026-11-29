@@ -1,5 +1,5 @@
 -- VestaRV: glitch-free clock mux, behavioural cell models
--- Behavioural stand-ins for the three ARM tsmc65_hvt_sc_adv10 cells the mux instantiates by name.
+-- Behavioural stand-ins for the three standard cells the mux instantiates by name.
 -- Simulation only; synthesis binds the real library cells.
 
 library ieee;
@@ -95,7 +95,7 @@ use ieee.std_logic_misc.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
--- For the TSMC cmn65gp process using the ARM standard cell library tsmc65_hvt_sc_adv10
+-- For the 65 nm process, using its HVT standard-cell library
 
 -- Port widths come from generics rather than being unconstrained: unconstrained ports leave the bit order of ClkIn and Sel ambiguous, which is not acceptable in a clocking block.
 entity ClockMuxGlitchFree is

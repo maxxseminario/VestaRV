@@ -1,5 +1,5 @@
--- VestaRV: tracked behavioural model of the one TSMC pad cell the MCU-level testbenches instantiate
--- The signoff model is PDUW16SDGZ_G in tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v, which lives in the shared IP tree outside this repository and is Verilog, so GHDL can neither reach it nor read it. This is the substitution hdl/common/sim/ClkGate.vhd makes for the technology clock gate.
+-- VestaRV: tracked behavioural model of the one foundry pad cell the MCU-level testbenches instantiate
+-- The signoff model is PDUW16SDGZ_G in the foundry pad library's Verilog model, which lives in the shared IP tree outside this repository and is Verilog, so GHDL can neither reach it nor read it. This is the substitution hdl/common/sim/ClkGate.vhd makes for the technology clock gate.
 -- It deliberately does NOT live under hdl/common/sim: that directory is globbed into //hdl:vhdl_sources and every xcelium cell list reads the real .v, so keeping it here means no cell list can pick up both and declare the cell twice.
 
 library IEEE;

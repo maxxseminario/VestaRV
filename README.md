@@ -30,7 +30,7 @@ versus RTL comparisons through a license-free GHDL regression of the core.
 > and its [ISCAS 2026 paper](implementations/asic/myshkin-2025-11/docs/ISCAS2026_paper.pdf) (Best Student Paper Award).
 
 > **Current version: v2.11.0**, the multi-core line. Silicon to date is
-> **v1.0.0** (Myshkin, TSMC 65nm, November 2025); no `2.x` configuration has
+> **v1.0.0** (Myshkin, 65 nm, November 2025); no `2.x` configuration has
 > been fabricated. Full history in the [changelog](CHANGELOG.md).
 
 Named after **Vesta**, Roman goddess of hearth and the eternal flame.

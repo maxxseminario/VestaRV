@@ -42,7 +42,7 @@ ic_bad/
 # logo/ held *.gds.
 logo/
 
-# Foundry and PDK IP. Never commit it: TSMC and every other foundry's PDK data is
+# Foundry and PDK IP. Never commit it: every foundry's PDK data is
 # under NDA, and layout, timing, netlist and tech files embed foundry-proprietary
 # information.
 *.gds
