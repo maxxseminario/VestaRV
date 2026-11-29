@@ -49,7 +49,7 @@ entity orch_tile is
         PMP_ENTRIES       : integer := 16;
         -- The wrapper default tracks the shipped chip, as in hart_tile; the core-side default in vesta.vhd stays FALSE, so an omitted association still inherits an inert core there.
         ENABLE_DEBUG      : boolean := true;   -- Tracks hart_tile's default (flipped 2026-08-16 with the debug.enable shipped-default flip; a bare `elaborate orch_tile` must harden the same debug-ON core the assembly wires).
-        DEBUG_ENTRY_ADDR  : std_logic_vector(31 downto 0) := x"0000BE00"
+        DEBUG_ENTRY_ADDR  : std_logic_vector(31 downto 0) := x"00010780"
     );
     port (
         clk       : in  std_logic;   -- Free-running mclk.
