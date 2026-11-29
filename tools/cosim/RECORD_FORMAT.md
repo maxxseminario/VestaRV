@@ -977,3 +977,37 @@ somewhere, which is the one failure mode of the whole design (`v4_design.md`
   and measuring it is the point — a disagreement surfaces as an ordinary
   divergence and is a FINDING (D5), never a reason to widen the K2b
   `zfinx-fflags` amendment.
+
+* **A18 (2026-11-28, backlog B4) — ISR-BODY EXECUTION (`--isr-exec`), and the
+  iret's hidden `sp+4`.** §7. Two changes to the bracket channel, no new record
+  type, no `vesta_ref` change (identity md5 unchanged).
+  **(a) `x2` across `iret`.** `IRQ_SV`'s `sp-4` and `IRQ_REST`'s `sp+4` are not
+  `R` records (`vesta_tracer.vhd:484`); they belong to `T` and `X`. A12 replayed
+  the ISR's last explicit `x2` write, which is 4 short of the post-`iret` sp
+  whenever the ISR moves sp itself — measured on `rv32ui-p-irqctx` hart 0:
+  `G 104 02 0000bfec` against an RTL sp of `0000bff0`, DIVERGE at compared
+  record #200, so the V3 msip gate (`BRACKET_ISR=1 irqctx`) had been silently
+  broken since A12. The pop address IS `stack_pointer` at `IRQ_REST` (the tracer
+  makes any other pop loud), so `G 02 = <# IRETPOP addr> + 4`. `mk_inject
+  --no-iret-sp` restores the old value (negative control: #200 again).
+  **(b) `--isr-exec` (opt-in, `ISR_EXEC=1` in the runner).** For an ELIGIBLE
+  window the reference EXECUTES the ISR body and the comparator COMPARES it;
+  only the hardware entry and exit stay bracketed, as two realignment points:
+  ```
+  entry  S <i> <push addr> 4 <epc>   G <i> 02 <push addr>   B <i> <T.tval>
+  step   B <k> <pc of the retire after an `ignite`>     (ignite is not executed)
+  exit   G <j> 02 <pop addr + 4>                       B <j> <resume pc>
+  ```
+  `<retire_index>` then COUNTS the executed body retires. The window's
+  unmodelled-region loads stay in the ordered inject list as a per-bracket
+  SEGMENT the reference consumes in order (the meip dispatcher's CLAIM read of
+  `0x7800` first); its plant-window loads become ordinary `P` records and its
+  `sc.w` ordinary `F` records. Eligibility is ONE function
+  (`compare.isr_exec_reason`), imported by `mk_inject`: closed window with a
+  `T`, no nesting, no x, `# IRQPUSH` and `# IRETPOP` present, a landing retire
+  (for it and its predecessor, so two `B` never share an index), first ISR retire
+  at the vector, and no custom opcode except `ignite` (`0200100b`, rd=00, no
+  M/C). An ineligible window keeps the skip bracket and the reason is printed.
+  The landing check is unchanged. ASSERTED, not verified: the vector, the
+  hardware push, the iret pop and every MMIO value (the CLAIM id included) —
+  what is now COMPARED is everything the core does with them.

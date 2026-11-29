@@ -377,7 +377,8 @@ class Bracket(object):
                  "pop_addr", "push", "stores", "loads", "csrs", "nested",
                  "nested_sleep", "x_other", "x_tainted", "rtl_start", "rtl_end",
                  "expected", "case", "landing", "landing_pc", "landing_via",
-                 "checked", "n_skipped", "swallowed", "given_back")
+                 "checked", "n_skipped", "swallowed", "given_back",
+                 "exec", "exec_reason", "exec_records")
 
     def __init__(self, n, index, opener, rtl_start, push, kind="TRAP"):
         self.n = n                  # bracket ordinal
@@ -408,6 +409,9 @@ class Bracket(object):
         self.n_skipped = 0          # RTL records removed from the comparison
         self.swallowed = []         # those records, in order (A11 PARKED giveback)
         self.given_back = 0         # A11 PARKED: records handed back to the walk
+        self.exec = False           # B4 --isr-exec: the ISR BODY is compared
+        self.exec_reason = None     # why it is NOT (None = eligible / not asked)
+        self.exec_records = 0       # interior records handed to the walk
         if kind == "TRAP":
             self._set_trap(opener)
 
@@ -678,6 +682,150 @@ def bracket_partition(recs, diags):
     return out, brackets, notes, n_x_dropped
 
 
+# B4 (2026-11-28) -- ISR-BODY EXECUTION (--isr-exec)
+#
+# The bracket above removes the WHOLE window, so the ISR body is compared
+# against nothing, and V3's meip hole (the dispatcher's CLAIM read of 0x7800)
+# was "closed" in V4/A13 only by DROPPING the read.  --isr-exec instead
+# brackets out exactly the two things the reference cannot model -- the legacy
+# hardware ENTRY (T: sp-4, return-PC push, IVT vector) and the hardware EXIT
+# (`iret`: pop, sp+4) -- and lets the reference EXECUTE the body in between.
+# The bracket's inject list is thereby PARTITIONED: main-line entries plus a
+# per-bracket segment that the reference CONSUMES in order, CLAIM read first.
+#
+# The reference is realigned TWICE per bracket (mk_inject --isr-exec):
+#   entry  S <push>, G 02 <push addr>, B <T.tval>   (hardware sp-4 + vector)
+#   exit   G 02 <pop addr + 4>,       B <resume>    (hardware pop, sp+4)
+# Both values come from the A7 diagnostics, i.e. from the trace, never from a
+# model of the instruction.  The landing check is unchanged.
+#
+# ELIGIBILITY is decided HERE, once, from the trace alone, and mk_inject
+# imports this function -- the injector and the comparator can therefore not
+# disagree about which brackets are executed.  A bracket the reference could
+# not execute falls back to the ordinary skip bracket, and says why.
+CUSTOM_OPCODES = (0x0b, 0x2b, 0x5b, 0x7b)
+# `ignite` (.insn r 0x0b,1,1 -- riscv_test.h:31), the one custom instruction an
+# executable ISR body may contain: a slept hart's handler re-arms itself with it
+# before `iret`. It writes no GPR, no memory and no CSR (its only effect is the
+# sleep state, which the landing check already covers), so the reference STEPS
+# OVER it: one more realignment point, `B <index> <pc of the next RTL retire>`,
+# taken from the trace. Any other custom opcode makes the window ineligible.
+IGNITE_INSN = "0200100b"
+
+
+def _custom_insn(insn_hex):
+    """True for a 32-bit encoding in a RISC-V custom-0..3 major opcode."""
+    if len(insn_hex) != 8 or "x" in insn_hex:
+        return False
+    return (int(insn_hex, 16) & 0x7f) in CUSTOM_OPCODES
+
+
+def isr_exec_reason(b, prev):
+    """None when bracket `b` can have its body executed by the reference, else the reason it cannot.
+    `prev` is the bracket before it (or None): two realignment points may never share a retire index.
+    """
+    if b.parked or b.x is None:
+        return "unterminated"
+    if b.t is None:
+        return "no trap record"
+    if b.nested or b.nested_sleep:
+        return "nested window"
+    if b.x_tainted:
+        return "x-tainted interior"
+    if b.push is None or "x" in b.push.f[0]:
+        return "no usable '# IRQPUSH'"
+    if b.pop_addr is None or "x" in b.pop_addr:
+        return "no usable '# IRETPOP'"
+    if b.expected is None or "x" in b.expected:
+        return "no resume pc"
+    if b.landing_via != "R":
+        return "no landing retire (next trap taken first)"
+    if prev is not None and prev.landing_via != "R":
+        return "previous bracket has no landing retire"
+    seen_t = b.kind == "TRAP"       # a TRAP window's opener IS the T
+    first = True
+    after_ignite = False
+    prev_pc = None
+    for s in b.swallowed:
+        if s is b.t:
+            seen_t = True
+            continue
+        if s.kind == "X":
+            if s.f[0] in ("iret", "wfi_wake"):
+                continue
+            return "X %s inside the window" % s.f[0]
+        if not seen_t:
+            if s.kind == "R" and s.f[1] == EXTINGUISH_INSN:
+                continue
+            return "%s record before the trap" % s.kind
+        if s.kind == "R":
+            if first and s.f[0] != b.ivt:
+                return "first ISR retire pc %s != vector %s" % (s.f[0], b.ivt)
+            first = False
+            after_ignite = s.f[1] == IGNITE_INSN
+            if after_ignite and s.f[2] != "00":
+                return "ignite at pc %s writes x%s" % (s.f[0], s.f[2])
+            if _custom_insn(s.f[1]) and not after_ignite:
+                return "custom opcode %s at pc %s" % (s.f[1], s.f[0])
+        elif s.kind in ("M", "C") and after_ignite:
+            return "ignite at pc %s carries an %s record" % (prev_pc, s.kind)
+        if s.kind == "R":
+            prev_pc = s.f[0]
+    if first:
+        return "empty ISR body"
+    return None
+
+
+def isr_exec_apply(out, brackets):
+    """Splice each eligible bracket's body back into the compared stream `out` at its own position, and
+    return the number of records handed back. Ineligible brackets keep the skip behaviour.
+    """
+    prev = None
+    for b in brackets:
+        b.exec_reason = isr_exec_reason(b, prev)
+        b.exec = b.exec_reason is None
+        prev = b
+    n = 0
+    for b in reversed(brackets):        # reverse: earlier b.index stays valid
+        if not b.exec:
+            continue
+        seen_t = b.kind == "TRAP"
+        body = []
+        for s in b.swallowed:
+            if s is b.t:
+                seen_t = True
+                continue
+            if seen_t and s.kind in ("R", "M", "C"):
+                if s.kind == "R" and s.f[1] == IGNITE_INSN:
+                    continue            # stepped over, never compared
+                body.append(s)
+        out[b.index:b.index] = body
+        b.exec_records = len(body)
+        b.n_skipped -= len(body)
+        n += len(body)
+    return n
+
+
+def isr_exec_plan(path, entry=None, hart=None):
+    """{opener lineno: reason or None} for every bracket in an RTL trace, computed exactly as the
+    comparator computes it (mk_inject --isr-exec's single source of truth).
+    """
+    recs, _, _ = parse_rtl_trace(path)
+    diags = parse_rtl_diags(path)
+    if hart is not None:
+        recs = [r for r in recs if r.hart == hart]
+        diags = [d for d in diags if d.hart == hart]
+    if entry is not None:
+        i = align_entry(recs, entry)
+        recs = recs[i:] if i >= 0 else []
+    _, brackets, _, _ = bracket_partition(recs, diags)
+    prev, plan = None, {}
+    for b in brackets:
+        plan[b.opener.lineno] = isr_exec_reason(b, prev)
+        prev = b
+    return plan
+
+
 def parse_window(text):
     """'0x4000:0x4000' -> (base, size)."""
     b, s = text.split(":")
@@ -760,6 +908,13 @@ def build_parser():
                         "and a hart parked forever leaves a window that never "
                         "closes -- which is CORRECT, not an error. Off by "
                         "default, and with it off behaviour is unchanged.")
+    p.add_argument("--isr-exec", action="store_true",
+                   help="B4: with --bracket-isr, let the reference EXECUTE the "
+                        "body of every eligible ISR window and COMPARE it; only "
+                        "the legacy hardware entry (T) and exit (iret) stay "
+                        "bracketed. Must match mk_inject.py --isr-exec. "
+                        "Ineligible windows keep the skip bracket, each with "
+                        "its reason printed.")
     p.add_argument("--no-a15", action="store_true",
                    help="Amendment A15 NEGATIVE CONTROL: do NOT drop the "
                         "never-committed 'M ... S' record that a FAILED sc.w "
@@ -840,6 +995,11 @@ def summarise_brackets(err, info):
               "record(s) skipped\n"
               % ("bracket census", len(brs), info["bracket_skipped"],
                  info["bracket_x_dropped"]))
+    if info.get("isr_exec"):
+        ne = sum(1 for b in brs if b.exec)
+        err.write("  %-22s %d of %d bracket(s) EXECUTED by the reference, %d "
+                  "body record(s) compared [B4]\n"
+                  % ("isr-exec", ne, len(brs), info.get("isr_exec_n", 0)))
     if not brs:
         err.write("      (no T record and no 'X wfi_enter' in the compared "
                   "window -- the mechanism was armed but never fired)\n")
@@ -898,6 +1058,14 @@ def summarise_brackets(err, info):
                   % (len(b.stores), repl, len(excl),
                      (" (" + " ".join(excl) + ")") if excl else "",
                      len(b.loads), len(b.csrs), b.nested, b.nested_sleep))
+        if info.get("isr_exec"):
+            if b.exec:
+                err.write("               isr-exec=YES  %d body record(s) "
+                          "COMPARED (entry + iret bracketed only)\n"
+                          % b.exec_records)
+            else:
+                err.write("               isr-exec=no   (%s) -- body "
+                          "bracketed out as before\n" % b.exec_reason)
         if b.x_tainted:
             err.write("               WARNING %d Amendment-A5 x-tainted "
                       "record(s) were inside this window and left the "
@@ -1101,6 +1269,9 @@ def main(argv):
     except amend.AmendError as exc:
         err.write("compare.py: usage error: --amend: %s\n" % exc)
         return EXIT_USAGE
+    if args.isr_exec and not args.bracket_isr:
+        err.write("compare.py: usage error: --isr-exec requires --bracket-isr\n")
+        return EXIT_USAGE
     hart = args.hart.lower() if args.hart else None
     if hart is not None and (len(hart) != 2 or
                              any(c not in "0123456789abcdef" for c in hart)):
@@ -1161,7 +1332,7 @@ def main(argv):
         "x_allow_file": args.x_allow, "x_allow_pairs": [], "x_wild": {},
         "bracket_isr": args.bracket_isr, "bracket_mmio": bracket_mmio,
         "brackets": [], "bracket_notes": [], "bracket_skipped": 0,
-        "bracket_x_dropped": 0,
+        "bracket_x_dropped": 0, "isr_exec": args.isr_exec, "isr_exec_n": 0,
         # V4: None when --stop-before-sleep is off, so the summary block --
         # including its NO-OP form -- appears if and only if the option is on.
         "sleep_cut": None,
@@ -1242,6 +1413,8 @@ def main(argv):
     if args.bracket_isr:
         rtl_cmp, brackets, bnotes, n_x = bracket_partition(rtl_window,
                                                            rtl_diags)
+        if args.isr_exec:
+            info["isr_exec_n"] = isr_exec_apply(rtl_cmp, brackets)
         info["brackets"] = brackets
         info["bracket_notes"] = bnotes
         info["bracket_skipped"] = sum(b.n_skipped for b in brackets)
