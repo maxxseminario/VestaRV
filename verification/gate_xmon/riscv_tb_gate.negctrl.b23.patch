@@ -1,0 +1,8 @@
+972,973c972,975
+<     prt2(pnum_gpio1_rx0) <= 'H';
+<     prt2(pnum_gpio1_rx1) <= 'H';
+---
+>     -- B23 NEGATIVE CONTROL (2026-11-28): RX pulls removed so the UART RX pads float X
+>     -- again (the 2026-07-20 ROOT-3 origin, B1's riscv_tb_gate.negctrl.patch).
+>     -- prt2(pnum_gpio1_rx0) <= 'H';
+>     -- prt2(pnum_gpio1_rx1) <= 'H';
