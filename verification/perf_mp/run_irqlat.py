@@ -4,6 +4,7 @@ import json
 import os
 import sys
 
+import layout as L
 import simlib
 from simlib import RUN, HERE, PY, MARCH_H0, sh
 
@@ -25,7 +26,7 @@ def build(tag, **kw):
 
 def analyse(log, tb):
     meas = tb["meas"]
-    base = 0x1F000 + 0x100 * meas
+    base = L.print_base(meas)
     marks = [(c, v) for c, _, v in simlib.parse_w(log).get(base, [])]
     groups = {}
     for ln in open(log):

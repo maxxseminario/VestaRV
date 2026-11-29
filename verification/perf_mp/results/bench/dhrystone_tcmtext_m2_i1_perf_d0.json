@@ -2,13 +2,13 @@
 "arb": [
 {
 "0": [
-252997,
-1014671,
+258784,
+1037818,
 12
 ],
 "1": [
-23327,
-93403,
+24622,
+98583,
 16
 ],
 "2": [
@@ -74,11 +74,11 @@
 "passed": true,
 "run": "perf",
 "sizes": {
-"h0": "xcelium/riscv_test/perf_mp/bimg/dhrystone_tcmtext_m2_i1_perf_d0/h0.elf  :\nsection              size    addr\n.tcm_text            4956   32768\n.tcm_ro                 0   37724\n.data                   0   37724\n.shbss              10000   71680\n.bss                  256   37724\n.text                 376   67840\n.comment               51       0\n.riscv.attributes      93       0\nTotal               15732\n\n\n",
-"tile": "xcelium/riscv_test/perf_mp/bimg/dhrystone_tcmtext_m2_i1_perf_d0/h1.elf  :\nsection              size    addr\n.tcm_text            5180   32768\n.tcm_ro                 0   37948\n.data                   0   37948\n.shbss              10000   81920\n.bss                  256   37948\n.text                 376   68608\n.comment               51       0\n.riscv.attributes      51       0\nTotal               15914\n\n\n"
+"h0": "xcelium/riscv_test/perf_mp/bimg/dhrystone_tcmtext_m2_i1_perf_d0/h0.elf  :\nsection              size    addr\n.tcm_text            4956   32768\n.tcm_ro                 0   37724\n.data                   0   37724\n.shbss              10000   71680\n.bss                  256   37724\n.text                 388   67840\n.comment               51       0\n.riscv.attributes      93       0\nTotal               15744\n\n\n",
+"tile": "xcelium/riscv_test/perf_mp/bimg/dhrystone_tcmtext_m2_i1_perf_d0/h1.elf  :\nsection              size    addr\n.tcm_text            5180   32768\n.tcm_ro                 0   37948\n.data                   0   37948\n.shbss              10000   81920\n.bss                  256   37948\n.text                 388   68608\n.comment               51       0\n.riscv.attributes      51       0\nTotal               15926\n\n\n"
 },
 "stall": 0,
 "tag": "dhrystone_tcmtext_m2_i1_perf_d0",
 "variant": "tcmtext",
-"wall_s": 110.1
+"wall_s": 135.1
 }

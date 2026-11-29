@@ -17,6 +17,7 @@ xmvlog -WORK work "${V[@]}" > log/vlog.log 2>&1 || { tail log/vlog.log; exit 1; 
 xmvhdl -V200X -WORK work -CONTROLRELAX nlstex -RELAX "${H[@]}" > log/vhdl.log 2>&1 || { grep -n "\*E\|\*F" log/vhdl.log | head; exit 1; }
 xmvhdl -V200X -WORK work -CONTROLRELAX nlstex -RELAX ../../../verification/perf_mp/perf_mon.vhd ../../../verification/perf_mp/perf_top.vhd > log/mon.log 2>&1 || { grep -n "\*E\|\*F" log/mon.log | head; exit 1; }
 for d in ${SNAP_D:-0}; do
-    xmelab -ACCESS +rw -GENERIC "perf_top:STALL_D=>$d" -SNAPSHOT work.perf_d$d work.perf_top:behavioral > log/elab$d.log 2>&1 || { grep -n "\*E\|\*F" log/elab$d.log | head; exit 1; }
+    # PRINT_LO/PRINT_HI (decimal byte addresses) come from layout.py through simlib.setup(); no default on purpose.
+    xmelab -ACCESS +rw -GENERIC "perf_top:STALL_D=>$d" -GENERIC "perf_top:PRINT_LO=>${PRINT_LO:?}" -GENERIC "perf_top:PRINT_HI=>${PRINT_HI:?}" -SNAPSHOT work.perf_d$d work.perf_top:behavioral > log/elab$d.log 2>&1 || { grep -n "\*E\|\*F" log/elab$d.log | head; exit 1; }
 done
 echo BUILD OK

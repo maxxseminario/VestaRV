@@ -2,13 +2,13 @@
 "arb": [
 {
 "0": [
-422140,
-1691312,
+427969,
+1714626,
 12
 ],
 "1": [
-8257,
-33123,
+9590,
+38455,
 16
 ],
 "2": [
@@ -78,11 +78,11 @@
 "passed": true,
 "run": "perf",
 "sizes": {
-"h0": "xcelium/riscv_test/perf_mp/bimg/coremark_hot_m2_i10_perf_d0/h0.elf  :\nsection             size     addr\n.tcm_text           4672    32768\n.tcm_ro                0    37440\n.data                 24    37440\n.shbss                 0   124928\n.bss                  28    37464\n.text               4492    67840\n.comment              51        0\n.riscv.attributes     93        0\nTotal               9360\n\n\n",
-"tile": "xcelium/riscv_test/perf_mp/bimg/coremark_hot_m2_i10_perf_d0/tile.elf  :\nsection              size     addr\n.tcm_text            5292    32768\n.tcm_ro                 0    38060\n.data                  24    38060\n.shbss                  0   124928\n.bss                   28    38084\n.text                4596    80384\n.comment               51        0\n.riscv.attributes      51        0\nTotal               10042\n\n\n"
+"h0": "xcelium/riscv_test/perf_mp/bimg/coremark_hot_m2_i10_perf_d0/h0.elf  :\nsection             size     addr\n.tcm_text           4672    32768\n.tcm_ro                0    37440\n.data                 24    37440\n.shbss                 0   113280\n.bss                  28    37464\n.text               4504    67840\n.comment              51        0\n.riscv.attributes     93        0\nTotal               9372\n\n\n",
+"tile": "xcelium/riscv_test/perf_mp/bimg/coremark_hot_m2_i10_perf_d0/tile.elf  :\nsection              size     addr\n.tcm_text            5292    32768\n.tcm_ro                 0    38060\n.data                  24    38060\n.shbss                  0   113280\n.bss                   28    38084\n.text                4608    80384\n.comment               51        0\n.riscv.attributes      51        0\nTotal               10054\n\n\n"
 },
 "stall": 0,
 "tag": "coremark_hot_m2_i10_perf_d0",
 "variant": "hot",
-"wall_s": 595.6
+"wall_s": 730.6
 }
