@@ -13,6 +13,7 @@ rv32ui_sc_tests = \
 	irqctx \
 	shuart \
 	shirq \
+	shrace \
 	shtimer \
 	shperiph \
 	shi2c \
