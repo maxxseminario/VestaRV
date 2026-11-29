@@ -21,6 +21,8 @@ rv32ua_sc_tests = \
 	shcmp \
 	shcmppush \
 	shcmt \
+	shirqamo \
+	shmtrap \
 	extzcmp \
 	extzcmt \
 	extjvt \
