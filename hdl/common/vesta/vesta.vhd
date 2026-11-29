@@ -57,9 +57,9 @@ entity vesta is
            The hart_tile and orch_tile WRAPPERS are the deliberate exception and default TRUE: they must carry whatever CORE_ENABLE_DEBUG in MemoryMap.vhd ships, so a bare elaboration of a tile hardens the same core the generated assembly wires. */
         -- Requires ENABLE_TRAPCSR, see the concurrent assert below.
         ENABLE_DEBUG      : boolean := false;
-        -- Where a debug entry lands: the first free 256-byte slot in the TCM ISR bank, above .isr_eis at 0xBD00 and below the 0xBF00-0xBFEF headroom and the 0xBFF0 stack top, inside the staged-image window so a tile gets its stub from the ordinary image copy.
-        -- 0xBB00 must not be used: it is the parking target of every unused IVT slot, so a stray interrupt would enter the stub too. A generic rather than a constant so a bench can re-aim it.
-        DEBUG_ENTRY_ADDR  : std_logic_vector(XLEN-1 downto 0) := x"0000BE00";
+        -- Where a debug entry lands: the Debug Module's trampoline page in the shared window (debug_module.vhd streams the trampoline to 0x10780), the value MCU.vhd passes to every hart.
+        -- The default MUST equal that value (B26, 2026-11-28): the hardened tiles are elaborated without MCU.vhd, so a bare elaborate hardens this default, and the fp22b silicon vectored to the old 0xBE00 TCM slot instead. A generic rather than a constant so a bench can re-aim it.
+        DEBUG_ENTRY_ADDR  : std_logic_vector(XLEN-1 downto 0) := x"00010780";
         -- Spike lockstep co-simulation: instantiate the read-only vesta_tracer. Default FALSE, so gen_trace elaborates nothing and the netlist, cell lists and regression are untouched.
         -- The tracer has no output ports and drives no signal; its only effect is a text file <TRACE_FILE>_h<hart>.trace, the hart suffix appended at runtime because a generic cannot depend on the hart_id PORT.
         TRACE_ENABLE      : boolean := false;
