@@ -13,11 +13,23 @@ tool wrapper (Calibre ships one) that strips quotes.
 | `amend.py`, `oracle_isa.py` | Config-gated comparator amendments and their derivation from the resolved config |
 | `disasm.py` | Disassembler for context output only; never affects a verdict |
 | `test_compare.py` | Self-tests; every exit code exercised |
+| `test_isr_bracket.py` | ISR-bracket and `--isr-exec` tests: compare.py fixtures, mk_inject output, vesta_ref execution |
 | `check_gate_files.py`, `gate/` | Tracked copies of the gitignored gate infrastructure + drift checker |
 
 Self-tests: `/usr/bin/python3.6 tools/cosim/test_compare.py`. Setting
 `COSIM_REAL_SPIKE_LOG=<Spike log for rv32ui-p-add at 0x8200>` adds whole-window cases against
 `xcelium/riscv_test/behavioral_mp/vesta_trace_h00.trace`; skipped when absent.
+
+## ISR bodies (`--isr-exec`, RECORD_FORMAT A18)
+
+`BRACKET_ISR=1` brackets a legacy ISR window out whole. Adding `ISR_EXEC=1` makes the
+reference execute and the comparator compare the body of every eligible window; only the
+hardware entry and the `iret` stay bracketed, and the window's MMIO loads (the meip CLAIM read)
+become an inject segment the reference consumes. Off by default; the standing gates do not use it.
+
+```sh
+MULTIHART=1 COSIM_BOOT=1 BRACKET_ISR=1 ISR_EXEC=1 TESTS_FILE=cosim_sh_tests.txt ./xrun_cosim.sh
+```
 
 ## Bazel (comparator tests only)
 
@@ -30,6 +42,7 @@ tools/bin/bazel test //tools/cosim/...
 |---|---|
 | `//tools/cosim:compare` | Comparator as a tool (`bazel run //tools/cosim:compare -- --rtl … --spike … --entry …`) |
 | `//tools/cosim:test_compare` | Self-tests; cases needing `xcelium/` artifacts or `vesta_ref` self-skip |
+| `//tools/cosim:test_isr_bracket` | Skip bracket shapes, `--isr-exec` (meip CLAIM segment, `ignite` step, iret sp+4); vesta_ref cases self-skip |
 | `//tools/cosim:test_oracle_isa` | Amendment derivation against the RTL constants in `hdl/common/` |
 | `//tools/cosim:check_dbg_trampoline_test` | Trampoline table in `hdl/common/debug_module.vhd` matches `//software/dbg_trampoline:dbg_trampoline_words` |
 | `//tools/cosim:check_knob_classes_test` | Knob classification matches what tests dispatch on |
