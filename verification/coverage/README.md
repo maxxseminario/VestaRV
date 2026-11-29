@@ -53,6 +53,14 @@ IMG_DIR=verification/isa/rcf_kf8k TESTS_FILE=list RUN_TAG=rand \
 verification/coverage/run_coverage.sh merge --tag cov,rand --out merged_rand
 ```
 
+## Tests the runner cannot pass
+
+`riscv_tb` keys two pin fixtures on the IMAGE NAME (`contains_uart`, `contains_wgpio` on
+`ram_file_name`): the UART pin short for `*UART*` and the GPIO4/5 loopback for `*wgpio*`. This
+runner presents every image under the one fixed link name the shared snapshot needs, so
+`rv32uscar-p-UARTov` times out and `rv32ui-p-wgpio` fails here by construction, not by RTL.
+Their verdicts are expected noise in a `run cov`; their partial coverage still merges.
+
 ## Reading the numbers
 
 The denominators come from the elaborated model, and one model serves both hart classes: a

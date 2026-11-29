@@ -13,6 +13,7 @@ rv32um_sc_tests = \
 	mul mulh mulhsu mulhu \
 	rem remu \
 	dvintmin dvbubble \
+	irqdiv \
 
 rv32um_p_tests = $(addprefix rv32um-p-, $(rv32um_sc_tests))
 rv32um_v_tests = $(addprefix rv32um-v-, $(rv32um_sc_tests))
