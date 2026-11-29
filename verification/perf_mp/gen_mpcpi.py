@@ -15,11 +15,15 @@ hart 0, in `extinguish`: an idle hart issues zero shared traffic, so "0 others" 
 import argparse
 import json
 
+import layout as L
+
 COPIES = 32
-PRINT = 0x1F000
-READY = 0x1E000       # + 4*h
-COMMON = 0x1E080      # the one word every hart fights over in the same-word kernels
-PRIVW = 0x1E100       # + 0x40*h, this hart's own shared word
+# Reserved block at the top of the shared bulk RAM, derived from the generated memory map (layout.py).
+PRINT = L.PRINT       # + 0x100*h
+READY = L.READY       # + 4*h
+COMMON = L.COMMON     # the one word every hart fights over in the same-word kernels
+PRIVW = L.PRIVW       # + 0x40*h, this hart's own shared word
+STATS = L.STATS       # a store here dumps and clears perf_mon's arbiter stats
 TCMW = 0x9F00         # TCM scratch
 NPUW = 0xC100         # NPU staging RAM (shared window, fifth slave)
 ROMW = 0x0100         # boot ROM (shared window)
@@ -215,7 +219,7 @@ antagonist:
 measure:
 {wait_ready}
 {tcm}
- li t0, 0x1FFFC
+ li t0, {stats}
  sw zero, 0(t0)
 {finish}
 report:
@@ -227,7 +231,7 @@ report:
  sw t2, 4(t0)
  sub t2, s7, s5
  sw t2, 8(t0)
- li t0, 0x1FFFC
+ li t0, {stats}
  sw zero, 0(t0)
  ret
 msip_isr:
@@ -245,7 +249,7 @@ ham_fetch:
            launch="\n".join(launch), tcmw=TCMW, privw=PRIVW, npuw=NPUW, common=COMMON, romw=ROMW, mtime=MTIME,
            antcheck="\n".join(" li t0, %d\n beq s10, t0, antagonist" % h for h in ants),
            hammer=HAMMERS[a.ham], wait_ready="\n".join(wait_ready), tcm="\n".join(tcm), finish=finish,
-           print=PRINT, sh="\n".join(sh))
+           print=PRINT, stats=STATS, sh="\n".join(sh))
     src = src.replace(" mul_free_placeholder:\n", "")
     open(a.o, "w").write(src)
     json.dump({"meas": a.meas, "nant": a.nant, "ants": ants, "ham": a.ham, "iters": a.iters, "copies": COPIES,

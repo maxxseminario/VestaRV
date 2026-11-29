@@ -4,7 +4,11 @@
 #include <stdarg.h>
 #include <stddef.h>
 
-#define PRINT_BASE 0x1F000u
+/* Print window and stats-dump word: top of the shared bulk RAM, from layout.py via -D (run_bench.BASE). */
+#if !defined(PERF_PRINT) || !defined(PERF_STATS)
+#error "build through run_bench.py: PERF_PRINT and PERF_STATS come from layout.py"
+#endif
+#define PRINT_BASE ((unsigned)PERF_PRINT)
 
 static inline unsigned hartid(void) { unsigned h; __asm__ volatile("csrr %0, mhartid" : "=r"(h)); return h; }
 unsigned rd_mcycle(void)   { unsigned v; __asm__ volatile("csrr %0, mcycle" : "=r"(v)); return v; }
@@ -15,7 +19,14 @@ void perf_report(unsigned tag, unsigned a, unsigned b)
     volatile unsigned *p = (volatile unsigned *)(PRINT_BASE + 0x100u * hartid());
     p[0] = tag; p[1] = a; p[2] = b;
 }
-void perf_stats_dump(void) { *(volatile unsigned *)0x1FFFCu = 0; }
+/* A 4-byte lui on purpose: the pre-O18 stats word 0x1FFFC needed lui 0x20, which has no compressed form, and the new one
+   (0x1BFFC) would compress to c.lui. port.o leads Dhrystone's TCM image, so 2 bytes less here re-aligns every hot
+   instruction after it and moves the measured cycles (measured +-21 cycles per run). Same size as before = same code. */
+void perf_stats_dump(void)
+{
+    __asm__ volatile(".option push\n.option norvc\nlui a5, %%hi(%0)\n.option pop\nsw zero, %%lo(%0)(a5)"
+                     :: "i"(PERF_STATS) : "a5", "memory");
+}
 
 static void putch(char c) { *(volatile unsigned *)(PRINT_BASE + 0x100u * hartid() + 0x40u) = (unsigned char)c; }
 

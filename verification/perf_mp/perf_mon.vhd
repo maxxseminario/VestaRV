@@ -6,7 +6,7 @@
 -- and delta-races between the gated clocks and this process cannot matter. "cycle n" = the n-th mclk cycle since time 0.
 --
 -- Output file perf_mon.log, one record per line:
---   W <cyc> <master> <byteaddr-hex> <data-hex>                    store to the print window 0x1F000-0x1FFFF
+--   W <cyc> <master> <byteaddr-hex> <data-hex>                    store to the print window [PRINT_LO, PRINT_HI)
 --   S <hart> <txn> <wait_sum> <wait_max>                          per-hart arbiter stats since last dump (req rise -> done)
 --   L <hart> <t_level> <t_entry> <t_isr> <pc_at_level-hex> <src>  one interrupt
 -- Interrupt record: t_level = first cycle the level is high at the hart's port (clint_msip/clint_mtip/meip, the tile
@@ -20,12 +20,18 @@ entity perf_mon is
     generic (
         ISR_ADDR : std_logic_vector(31 downto 0) := x"00009100";
         STALL_D  : natural := 0;                         -- extra LATCH cycles per shared-RAM transaction (negative control)
-        LOGNAME  : string := "perf_mon.log"
+        LOGNAME  : string := "perf_mon.log";
+        -- Print window, byte addresses, no defaults: layout.py derives them from the generated memory map (the top of
+        -- the shared bulk RAM) and build.sh elaborates perf_top with them. A store to PRINT_HI-4 dumps the arbiter stats.
+        PRINT_LO : natural;
+        PRINT_HI : natural
     );
 end entity;
 
 architecture sim of perf_mon is
     constant NH : natural := 5;
+    constant PW_LO : natural := PRINT_LO / 4;          -- sh_addr is the word address
+    constant PW_HI : natural := PRINT_HI / 4;
     type slv32_arr is array (0 to NH-1) of std_logic_vector(31 downto 0);
 
 
@@ -145,7 +151,7 @@ begin
             tr := tr4 & tr3 & tr2 & tr1 & tr0;
 
             -- Negative control: hold the arbiter in LATCH for STALL_D extra rising edges on each shared-RAM access.
-            -- sh_addr word index 0x4000-0x7FFF = bytes 0x10000-0x1FFFF, the shared bulk RAM.
+            -- sh_addr word index 0x4000-0x7FFF = bytes 0x10000-0x1FFFF, the shared bulk RAM page set (banks + unmapped tail).
             if STALL_D > 0 then
                 if sh_en = '1' and sh_addr(15 downto 14) = "01" then
                     stall_left := STALL_D;
@@ -158,14 +164,15 @@ begin
                 end if;
             end if;
 
-            -- print window 0x1F000-0x1FFFF = word 0x7C00-0x7FFF
-            if sh_en = '1' and sh_we /= "0000" and sh_addr(15 downto 10) = "011111" then
+            -- print window [PRINT_LO, PRINT_HI) = words [PW_LO, PW_HI)
+            if sh_en = '1' and sh_we /= "0000" and not is_x(sh_addr)
+               and to_integer(unsigned(sh_addr)) >= PW_LO and to_integer(unsigned(sh_addr)) < PW_HI then
                 write(l, string'("W ")); write(l, cyc); write(l, string'(" "));
                 write(l, to_integer(unsigned(sh_master))); write(l, string'(" "));
                 write(l, hex(sh_addr & "00")); write(l, string'(" ")); write(l, hex(sh_wdata));
                 writeline(logf, l);
-                -- word 0x7FFF (0x1FFFC): dump and clear the arbiter stats
-                if sh_addr = x"7FFF" then
+                -- last word of the window (PRINT_HI-4): dump and clear the arbiter stats
+                if to_integer(unsigned(sh_addr)) = PW_HI - 1 then
                     for h in 0 to NH-1 loop
                         write(l, string'("S ")); write(l, h); write(l, string'(" ")); write(l, txn(h));
                         write(l, string'(" ")); write(l, wsum(h)); write(l, string'(" ")); write(l, wmax(h));

@@ -58,7 +58,8 @@ def setup(stalls=(0, 3)):
     open(os.path.join(RUN, "hdl", "riscv_tb_perf.vhd"), "w").write(tb)
     shutil.copy(os.path.join(HERE, "cell_list.txt"), RUN)
     shutil.copy(os.path.join(ROOT, "tools/cosim/gate/disable_x_warnings.tcl"), os.path.join(ROOT, "xcelium"))
-    env = dict(os.environ, SNAP_D=" ".join(str(s) for s in stalls))
+    import layout
+    env = dict(os.environ, SNAP_D=" ".join(str(s) for s in stalls), **{k: str(v) for k, v in layout.GENERICS.items()})
     print(sh(["bash", os.path.join(HERE, "build.sh"), RUN], env=env))
 
 
