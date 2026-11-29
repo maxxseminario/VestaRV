@@ -20,6 +20,7 @@ import json
 import os
 import random
 
+import layout as L
 import simlib
 from simlib import HERE, MARCH_H0, MARCH_TILE
 import run_bench as rb
@@ -144,7 +145,7 @@ def parse(log, mask):
     w = simlib.parse_w(log)
     out, final = {}, None
     for h in rb.harts(mask):
-        b = 0x1F000 + 0x100 * h
+        b = L.print_base(h)
         rows = [(t[0], t[2], a[2], c[2]) for t, a, c in zip(w.get(b, []), w.get(b + 4, []), w.get(b + 8, []))]
         e = {}
         for cyc, tag, a, c in rows:

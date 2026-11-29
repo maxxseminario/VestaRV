@@ -6,10 +6,15 @@
    each hart raises READY[h]; hart 0 waits for all, then raises GO, so concurrent runs start within a few cycles.
    A finished hart writes DONE[h] = 1 + (main != 0) and pokes msip[0]; hart 0 waits in WFI with MIE clear, so waiting
    costs ZERO arbiter traffic. A tile then parks in extinguish for the same reason. */
+    /* READY/GO/DONE sit in the reserved block at the top of the shared bulk RAM; layout.py derives them from the
+       generated memory map and passes them as -D (run_bench.BASE), so they follow memory.sharedBulkRamSize. */
+#if !defined(PERF_READY) || !defined(PERF_GO) || !defined(PERF_DONE)
+#error "build through run_bench.py / run_par.py: PERF_READY, PERF_GO, PERF_DONE come from layout.py"
+#endif
     .equ RUNMASK, 0x108F0
-    .equ READY,   0x1E000
-    .equ GO,      0x1E040
-    .equ DONE,    0x1E060
+    .equ READY,   PERF_READY
+    .equ GO,      PERF_GO
+    .equ DONE,    PERF_DONE
     .equ MSIP,    0x5000
 
     .section .text.init, "ax"

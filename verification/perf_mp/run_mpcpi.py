@@ -9,6 +9,7 @@ import json
 import os
 import sys
 
+import layout as L
 import simlib
 from simlib import RUN, HERE, PY, MARCH_H0, sh
 
@@ -31,7 +32,7 @@ def build(tag, **kw):
 def analyse(log, table):
     """-> {kernel: {cyc, ins, marg_cpo, marg_cpi, arb_txn, arb_wait_mean, arb_wait_max}}"""
     meas = table["meas"]
-    base = 0x1F000 + 0x100 * meas
+    base = L.print_base(meas)
     w = simlib.parse_w(log)
     tags = [v for _, _, v in w.get(base, [])]
     cyc = [v for _, _, v in w.get(base + 4, [])]
