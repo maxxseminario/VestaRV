@@ -169,3 +169,20 @@ against a 2016 help only.
 Untracked, regenerable leftovers in the worktree (all gitignored): `xcelium/`,
 `private` (symlink to the main checkout's overlay), `hdl/common/sim/ARM_IP_{ROM,RAM}.vhd`
 (symlinks), `verification/isa/rcf_k74/`, `platform/common/out/`.
+
+## JasperGold scripts (backlog B9, 2026-11-28)
+
+`jasper/` holds ready-to-run FPV for the three PSL sets, **still unexecuted**: Jasper
+is not installed (owner action D11). `tclsh jasper/dryrun.tcl` (or
+`jasper/run_jg.sh --dryrun`) runs every script in 7 modes against stub commands and
+checks every property's signal names, every generic and every analyzed file against
+the VHDL; it is clean, and a planted bad name is caught (negative control).
+
+| Script | DUT / top | Restates | Environment |
+|---|---|---|---|
+| `fabric_props.tcl` | `fv/fabric_fv` (mp_arbiter+resv_unit+mutex_bank), N=7 | fabric_props.psl, all 12, generalised to N; harness viol bits = fabric_formal_props.psl contracts; liveness | `JG_ENV=free` (no assumption) and `tile` (hart_tile depth-1 boundary: hold, stable, release <= 4 cycles, MCU ties, asm_ok; fairness for liveness) |
+| `pmp_props.tcl` | `fv/pmp_fv` (16/8/off pmp_unit + reference) | pmp_grant_props.psl except P_NO_META_* (two-valued engine), NAPOT/TOR generalised to every base/hi/address | none needed (pure function) |
+| `core_d5.tcl` | `vesta` with TRAPCSR+UMODE+PMP | core_pmp_props.psl, both properties | free instruction stream; `JG_ABSTRACT_PMP=1` stopats the grants (sound over-approximation); `tile` adds the hart_id/IRQ strap facts |
+
+`run_jg.sh` runs the clean set and four fail-first mutants (arb_norel, resv_widen,
+pmp_tor, core_d5), each of which must produce a CEX on its named property.
