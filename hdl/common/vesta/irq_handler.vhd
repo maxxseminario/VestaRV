@@ -238,11 +238,18 @@ begin
             -- State-specific actions
             case current_state is
                 when IDLE =>
-                    -- Starting new interrupt service
+                    -- Starting new interrupt service. Latch the REGISTERED winner, never the live encoder:
+                    -- IDLE leaves on irq_found_reg, and highest_priority_irq_reg is registered from the same
+                    -- encoder output on the same edge, so the id and the decision always agree. The live
+                    -- highest_priority_irq_comb can already read NUM_IRQS here (a level that was high for a
+                    -- single cycle, retracted by software as it rose; or, with recursion, the source DECIDE_NEXT
+                    -- has just marked in service), and latching it committed a context save with ivt_entry = 0,
+                    -- a vector to the reset address, with the FSM then stuck in WAIT_EOI (backlog B6, k6l06).
+                    -- Same cycle count as before: only which copy of the id is taken changes.
                     if next_state = ISR_TRIGGERED then
-                        latched_irq <= highest_priority_irq_comb;
-                        if highest_priority_irq_comb < NUM_IRQS then
-                            irqs_in_service(highest_priority_irq_comb) <= '1';
+                        latched_irq <= highest_priority_irq_reg;
+                        if highest_priority_irq_reg < NUM_IRQS then
+                            irqs_in_service(highest_priority_irq_reg) <= '1';
                         end if;
                         context_saved <= '0';
                         nesting_count <= 1;
