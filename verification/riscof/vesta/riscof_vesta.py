@@ -47,20 +47,31 @@ class vesta(pluginTemplate):
         # Negative-control hook: "word_index:hexvalue", applied to the
         # DUT signature after the sim, so the failure path can be shown end to end.
         self.corrupt = config.get('corrupt_signature', '')
+        # Where the arch-test trap handlers live. 'stock' compiles against the
+        # official arch_test.h, handlers in shared RAM with the test body. 'tcm'
+        # is the pre-2026-11-04 workaround for the CSR-stall defect (handlers
+        # moved to the running hart's TCM by sim/patch_arch_test.py), kept so the
+        # old record can be reproduced.
+        self.handlers = config.get('handlers', 'stock')
+        if self.handlers not in ('stock', 'tcm'):
+            raise SystemExit('vesta: handlers must be stock or tcm, not ' + self.handlers)
 
     def initialise(self, suite, work_dir, archtest_env):
         self.work_dir = work_dir
         self.suite_dir = suite
-        patched = os.path.join(work_dir, 'vesta_env')
-        os.makedirs(patched, exist_ok=True)
-        subprocess.check_call(['/usr/bin/python3.6', os.path.join(self.simdir, 'patch_arch_test.py'),
-                               os.path.join(archtest_env, 'arch_test.h'),
-                               os.path.join(patched, 'arch_test.h')])
+        inc = ''
+        if self.handlers == 'tcm':
+            patched = os.path.join(work_dir, 'vesta_env')
+            os.makedirs(patched, exist_ok=True)
+            subprocess.check_call(['/usr/bin/python3.6', os.path.join(self.simdir, 'patch_arch_test.py'),
+                                   os.path.join(archtest_env, 'arch_test.h'),
+                                   os.path.join(patched, 'arch_test.h')])
+            inc = '-I ' + patched + ' '
         self.compile_cmd = (
             'riscv-none-elf-gcc -march={march} -mabi=ilp32 -static -mcmodel=medany '
             '-fvisibility=hidden -nostdlib -nostartfiles -g '
             '-T ' + self.pluginpath + '/env/link.ld '
-            '-I ' + patched + ' -I ' + self.pluginpath + '/env -I ' + archtest_env + ' {macros} '
+            + inc + '-I ' + self.pluginpath + '/env -I ' + archtest_env + ' {macros} '
             + self.pluginpath + '/env/vesta_stub.S {test} -o dut.elf')
 
     def build(self, isa_yaml, platform_yaml):
