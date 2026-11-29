@@ -6,10 +6,17 @@
 % tab_tiaab_stability and tab_tiaab_noise. Re-read them from those tables if the
 % run is repeated.
 %
-% Source run: Interactive.14, archived under
+% Source run: history char_1128_trm_corners of tb_anatop_tia_amp_ab (2026-11-28, V3 cell;
+% TiaFbTB test-local rf/cf/rct_we set to the 560k/22p/1M of this text for the run and
+% restored). Pre-V3: Interactive.14, archived under
 % simarchive/tb_anatop_tia_amp_ab/tia_ab_2026-08-16/.
 %
 % Device dimensions are proprietary and are not stated.
+%
+% 2026-11-28 (backlog B13/A12): the R_f sentence now describes the 320-code ladder of
+% anatop_tia_rprog (Section ss:tiarprog; the old 16-tap 35-560 kOhm string no longer
+% exists). 2026-11-28 (TRMV3): the corner tables of this part are regenerated on the
+% V3 cell; its Monte Carlo tables are still pre-V3 (note_c15_refresh.tex has the post-edit MC).
 
 \subsubsection{As the Transimpedance Amplifier (A2)}\label{sss:ampab-tia}
 
@@ -17,9 +24,12 @@ As A2 the amplifier holds the working electrode at $v_{\mathrm{cm}}$ on its inve
 input and converts the electrode current across the feedback resistor,
 \(V_{\mathrm{OUT}} = v_{\mathrm{cm}} - I_{\mathrm{WE}} R_f\). Both current polarities
 pass through $R_f$, so the ADC sees offset binary about the $v_{\mathrm{cm}}$ code.
-$R_f$ is a 16-tap string spanning \SIrange{35}{560}{\kilo\ohm}.
+$R_f$ is the programmable poly ladder of Section~\ref{ss:tiarprog}: 320 monotonic
+codes, $R_f = \SI{18}{\kilo\ohm} + \SI{6}{\kilo\ohm}\cdot N$ for $N = 0 \ldots 319$,
+\SIrange{18}{1932}{\kilo\ohm} nominal (\SI{19.6}{\kilo\ohm} typical at $N = 0$).
 
-The bench is Figure~\ref{fig:tb-tiafb}: $R_f = \SI{560}{\kilo\ohm}$, the only tap
+The bench is Figure~\ref{fig:tb-tiafb}: $R_f = \SI{560}{\kilo\ohm}$ as an ideal
+element (the ladder's nearest code is $N = 90$, \SI{558}{\kilo\ohm}), the only gain
 characterised here and the only one to which the figures of this part apply, with
 $C_f = \SI{22}{\pico\farad}$, a \SI{5}{\pico\farad} load and the Randles electrode of
 Figure~\ref{fig:randles-cell} at $R_s = \SI{100}{\ohm}$,

@@ -1,19 +1,21 @@
 % VestaRV: hand-written TRM fragment, placed via configs/anatop_tb_pixel_corners.json
 % `order`. Numbers from tab_px_grid_noise.tex and independently verified from
 % every one of the 60 extracted px_grid_noise__*__vn_out.csv /
-% __in_rma.csv files: vn_out full-grid range 0.129-11.97 mV; in_rma at
-% rf=560k over all 30 (cdl x rct x corner) points in that block:
-% 3.561-21.367 nA.
+% __in_rma.csv files: vn_out full-grid range 0.0763-6.867 mV (35k block max 0.443 mV,
+% 560k block 1.182-6.867 mV); in_rma at rf=560k over all 30 (cdl x rct x corner)
+% points in that block: 2.110-12.262 nA.
 %
-% Source: Interactive.20 points 1-60, same grid as note_pixel_grid.tex.
+% Source: tb_anatop_pixel history char_1128_trm_corners points 1-60 (V3 amplifier,
+% 2026-11-28), same grid as note_pixel_grid.tex. Pre-V3 (Interactive.20): 0.129-11.97 mV,
+% 3.561-21.367 nA.
 
 \subsubsection{System Noise}\label{sss:pixel-noise}
 
 Table~\ref{tab:px-grid-noise} gives output and input-referred noise over the
-same electrode grid. Output noise spans \SIrange{0.129}{11.97}{\milli\volt}
+same electrode grid. Output noise spans \SIrange{0.076}{6.87}{\milli\volt}
 across the full twelve-cell grid; at $R_f = \SI{35}{\kilo\ohm}$ it stays under
-\SI{0.75}{\milli\volt} everywhere, but at $R_f = \SI{560}{\kilo\ohm}$ it grows
-to \SIrange{2.0}{12}{\milli\volt} -- \numrange{1.3}{7.5} ADC LSB on the
+\SI{0.45}{\milli\volt} everywhere, but at $R_f = \SI{560}{\kilo\ohm}$ it grows
+to \SIrange{1.18}{6.87}{\milli\volt} -- \numrange{0.74}{4.3} ADC LSB on the
 converter's measured \SI{1.591}{\milli\volt} step
 (Table~\ref{tab:adc-transfer}). The growth
 tracks $C_{\mathrm{dl}}$, not $R_{\mathrm{ct}}$: the closed-loop noise gain is
@@ -21,9 +23,13 @@ $e_n\cdot(1 + R_f/Z_{\mathrm{electrode}})$, and $\lvert Z_{\mathrm{electrode}}
 \rvert$ falls with $C_{\mathrm{dl}}$ over the integration band, so a larger
 double-layer capacitance raises the noise gain even though it does not change
 $R_{\mathrm{ct}}$. Input-referred current noise at $R_f =
-\SI{560}{\kilo\ohm}$ reaches \SIrange{3.6}{21}{\nano\ampere} across the grid
-against a \SI{2}{\nano\ampere} design budget -- exceeded by a factor of two to
-ten at the maximum gain tap. This mechanism is invisible to the standalone TIA
+\SI{560}{\kilo\ohm}$ reaches \SIrange{2.1}{12.3}{\nano\ampere} across the grid
+against a \SI{2}{\nano\ampere} design budget -- exceeded in every cell, by a
+factor of 1.05 to 6.1, at the maximum gain tap. This mechanism is invisible to the standalone TIA
 bench of Section~\ref{sss:ampab-tia}, which uses an ideal feedback resistor
 with no electrode network in the loop; publishing it here, with the
-mechanism, is why the pixel-system noise grid exists.
+mechanism, is why the pixel-system noise grid exists. The assembled channel's
+post-edit noise over the c15 corner scheme, \SI{538}{\pico\ampere} in
+\SIrange{0.1}{100}{\hertz} and \SI{3.83}{\nano\ampere} in \SI{0.1}{\hertz} to
+\SI{1}{\kilo\hertz} at $C_{\mathrm{dl}} = \SI{200}{\nano\farad}$ and
+$R_f = \SI{560}{\kilo\ohm}$, is in Section~\ref{ss:c15-refresh}.
