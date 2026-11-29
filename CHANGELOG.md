@@ -13,8 +13,8 @@ VestaRV uses [semantic versioning](https://semver.org/) read against **silicon**
 | **Minor** | A substantial capability added to an existing chip: new ISA extensions, new peripherals, a new verification methodology, a physical-design close | `x.1.0`, `x.2.0`, … |
 | **Patch** | Documentation, tooling, repository hygiene, and self-contained bug fixes | `x.y.1`, `x.y.2`, … |
 
-**`1.x` is the single-core Myshkin line.** `1.0.0` is the taped-out chip (TSMC
-65nm, November 2025); the `1.0.x` / `1.1.x` releases are post-tape-out bring-up,
+**`1.x` is the single-core Myshkin line.** `1.0.0` is the taped-out chip (65 nm,
+November 2025); the `1.0.x` / `1.1.x` releases are post-tape-out bring-up,
 characterisation and verification on the same silicon.
 
 **`2.x` is the multi-core line and targets the next tape-out.** It is a different
@@ -308,7 +308,7 @@ Anchor: `4602ccc`
 
 ## [1.0.0] — Nov. 2025 — Myshkin Tape-out
 
-First complete VestaRV SoC tape-out, TSMC 65nm GP, November 2025.
+First complete VestaRV SoC tape-out, 65 nm, November 2025.
 
 ### Added
 - **VestaRV core**: RV32IMAC + Zba/Zbb/Zbc/Zbs multicycle processor
@@ -344,7 +344,7 @@ First complete VestaRV SoC tape-out, TSMC 65nm GP, November 2025.
 ### Implementation Details (Myshkin)
 - **Die size**: 1.0 mm × 1.5 mm
 - **Package**: QFN-44
-- **Process**: TSMC 65nm GP CMOS
+- **Process**: 65 nm CMOS
 - **Supplies**: 1.0 V core / 2.5 V analog / 3.3 V I/O
 - **Clock**: up to 24 MHz
 - **AFE power**: < 325 µW at 2.5 V

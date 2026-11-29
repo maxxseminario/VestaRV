@@ -116,7 +116,7 @@ ghdl_test(
         "//opensource_sim/mcu:mem_macros_sim.vhd",
     ] + _RTL + [
         ":asic_default_tb_srcs",
-        # The behavioural TSMC pad cell. The bench puts one on every package
+        # The behavioural foundry pad cell. The bench puts one on every package
         # pin, UART0 TX/RX and both crystals included, and the receiver's
         # pull-up is what makes an undriven pin read as a defined level.
         "//opensource_sim/rv4th:pads_sim.vhd",

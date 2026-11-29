@@ -349,7 +349,7 @@ SPREAD_SIG = {
 # A function name in the menu file with no row here is an error, which is the check that the
 # config and the RTL spellings cannot drift apart.
 # The I/O PAD TERMINAL POLARITIES. They are properties of the tphn PDUW16SDGZ_G cell, not of
-# any register: the signoff model (tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v,
+# any register: the signoff model (the foundry pad library's Verilog model,
 # transcribed in opensource_sim/rv4th/pads_sim.vhd) drives the pad with `PAD <= I when
 # OEN = '0'` and pulls the receiver with `C <= '1' when (REN = '0' and PAD = 'Z')` -- so I is
 # positive logic and OEN and REN are ACTIVE LOW.

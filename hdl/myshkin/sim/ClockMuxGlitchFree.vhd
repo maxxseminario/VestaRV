@@ -87,7 +87,7 @@ use ieee.std_logic_misc.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
--- For the TSMC cmn65gp process using the ARM standard cell library tsmc65_hvt_sc_adv10
+-- For the 65 nm process, using its HVT standard-cell library
 
 -- This was originally set up with unconstrained ports, but NCVHDL assumed the
 -- inputs were in ascending bit order while Sel was in descending bit order.
