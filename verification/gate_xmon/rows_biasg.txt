@@ -1,0 +1,2 @@
+# shbiasg: image exists only in ../kf8 (USEEXT, 2026-11-06)
+shbiasg

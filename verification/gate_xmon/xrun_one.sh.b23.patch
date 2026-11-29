@@ -1,0 +1,4 @@
+188c188
+<     -top riscv_tb \
+---
+>     -top riscv_tb -top bind_xmon \

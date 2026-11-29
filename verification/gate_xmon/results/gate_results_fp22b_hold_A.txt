@@ -1,0 +1,7 @@
+shpwr        PASS       4647s  xmon_firstx=0 HART1 (tile) pass=true fail=false HART2 (tile) pass=false fail=false HART3 (tile) pass=false fail=false HART4 (tile) pass=true fail=false 
+shirq        PASS       1805s  xmon_firstx=0 HART1 (tile) pass=true fail=false HART2 (tile) pass=true fail=false HART3 (tile) pass=true fail=false HART4 (tile) pass=true fail=false 
+shexec       PASS       1588s  xmon_firstx=0 HART1 (tile) pass=true fail=false HART2 (tile) pass=true fail=false HART3 (tile) pass=true fail=false HART4 (tile) pass=true fail=false 
+shmutex      PASS       1735s  xmon_firstx=0 HART1 (tile) pass=true fail=false HART2 (tile) pass=true fail=false HART3 (tile) pass=true fail=false HART4 (tile) pass=true fail=false 
+shamo        PASS       1756s  xmon_firstx=0 HART1 (tile) pass=true fail=false HART2 (tile) pass=true fail=false HART3 (tile) pass=true fail=false HART4 (tile) pass=true fail=false 
+shtimer      PASS       1549s  xmon_firstx=0 HART1 (tile) pass=true fail=false HART2 (tile) pass=true fail=false HART3 (tile) pass=true fail=false HART4 (tile) pass=true fail=false 
+shlrsc       PASS       1483s  xmon_firstx=0 HART1 (tile) pass=true fail=false HART2 (tile) pass=true fail=false HART3 (tile) pass=true fail=false HART4 (tile) pass=true fail=false 
