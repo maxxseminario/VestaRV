@@ -18,7 +18,7 @@ VestaRV is a 32-bit RISC-V processor core written in VHDL from the official
 instruction-set specification, deriving from no existing implementation. The
 repository around it is a chip generator: one configuration file fixes the hart
 count, the ISA and the peripheral set, and one build emits that chip's RTL, C
-headers, linker scripts, pad ring and Technical Reference Manual together. 337
+headers, linker scripts, pad ring and Technical Reference Manual together. 346
 Bazel tests hold every configuration to its sources, from register-description
 versus RTL comparisons through a license-free GHDL regression of the core.
 
