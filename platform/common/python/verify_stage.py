@@ -103,6 +103,8 @@ CATALOG = [
     T('rv32ui-p-irqctx', ''),
     T('rv32ui-p-shuart', 'tiles', True),
     T('rv32ui-p-shirq', 'tiles', True),
+    # IRQFIX: every hart sweeps its mtimecmp disarm store against the mtip rise; legacy delivery.
+    T('rv32ui-p-shrace', 'tiles'),
     T('rv32ui-p-shtimer', 'tiles timer1', True),
     T('rv32ui-p-shperiph', 'tiles spi1 uart1', True),
     T('rv32ui-p-shi2c', 'tiles i2c1', True),
