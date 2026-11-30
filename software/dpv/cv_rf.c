@@ -67,6 +67,7 @@ void cv_rf_cfg_defaults(cv_rf_cfg_t *c)
     c->n_codes = CV_RF_NCODES_DEF;
     for (i = 0; i < CV_RF_MAX_CODES; i++) c->codes[i] = codes[i];
     c->m = CV_RF_M_DEF;
+    c->m_code[0] = CV_RF_M0_DEF;              /* codes[0] = N = 0 */
     c->d_steps = CV_RF_D_DEF;
     c->lg = CV_RF_LG_DEF;
     c->avdd_test_mv = 2500u;
@@ -249,7 +250,13 @@ int cv_rf_calibrate(uint32_t base, const cv_rf_cfg_t *c, const cv_rf_hw_t *hw,
     t->avdd_test_mv = c->avdd_test_mv;
     for (i = 0; i < c->n_codes; i++) {
         uint32_t ifs = c->ifs_pa[i] ? c->ifs_pa[i] : cv_rf_ifs_default_pa(c->codes[i]);
-        if (cv_rf_measure(base, c->codes[i], ifs, c->m, c->d_steps, c->lg, sc, hw, &e) != 0) {
+        uint8_t m = c->m_code[i] ? c->m_code[i] : c->m;
+        int r = cv_rf_measure(base, c->codes[i], ifs, m, c->d_steps, c->lg, sc, hw, &e);
+        if (r == CV_RF_E_CLIP) {
+            r = cv_rf_measure(base, c->codes[i], ifs - (ifs >> 2), m, c->d_steps, c->lg, sc, hw, &e);
+            e.flags |= CV_RF_F_REDUCED;
+        }
+        if (r != 0) {
             st |= CV_RF_W_CODE;
             continue;
         }
@@ -264,8 +271,9 @@ int cv_rf_calibrate(uint32_t base, const cv_rf_cfg_t *c, const cv_rf_hw_t *hw,
 /* Chord form. Point j of one polarity (j = 1..m) has |dy_j| = x_j and current I_j = j*step, so
  * its chord resistance is R_j = x_j / I_j. R is interpolated linearly in |dy| between the
  * bracketing points (below x_1 and above x_m through the first/last two points) and
- * I = |dy| / R(|dy|). The chord, unlike V(I) itself, is nearly linear in V_OUT, so m = 4
- * points leave < 0.3 % (char_20261129_cv_rfcal). Multiplied out (no fraction):
+ * I = |dy| / R(|dy|). The chord, unlike V(I) itself, is nearly linear in V_OUT: the R_F
+ * term left is <= 0.23 % at N >= 4 (m = 4) and <= 0.47 % at N = 0 (m = 6), char_20261129_cv_rfcal.
+ * Multiplied out (no fraction):
  *   I = step a jk jl dx / (x_k jl dx + (a - x_k)(x_l jk - x_k jl)),  l = k + 1, dx = x_l - x_k. */
 int cv_rf_apply(const cv_rf_t *t, uint16_t code, int32_t y_q8, int32_t *i_pa)
 {

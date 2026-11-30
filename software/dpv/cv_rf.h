@@ -23,8 +23,8 @@
  * SAR alone has no absolute current scale. The SAR's gain and INL cancel because
  * the same converter reads the calibration and the measurement.
  *
- * Storage: 8-byte header + per code (10 + 4 m) bytes; default 3 codes x m = 4:
- * 86 bytes per channel. Test time per code: (2m + 2) x d levels of 2^lg
+ * Storage: 8-byte header + per code (10 + 4 m) bytes; default N = 0 at m = 6, N = 12 and
+ * 42 at m = 4: 94 bytes per channel. Test time per code: (2m + 2) x d levels of 2^lg
  * conversions (1.917 us) plus the SMU settling per level (hook).
  *
  * Integer only, no divide instruction (rv32iac; multiplies need libgcc __mulsi3/__muldi3). */
@@ -44,6 +44,7 @@ extern "C" {
 #define CV_RF_MAX_CODES    4u
 #define CV_RF_MAX_M        6u
 #define CV_RF_M_DEF        4u        /* points per polarity */
+#define CV_RF_M0_DEF       6u        /* at N = 0: the chord peaks between points at m = 4 (1.04 % at ss, 2.25 V) */
 #define CV_RF_D_DEF        8u        /* dither sub-levels per point */
 #define CV_RF_LG_DEF       9u        /* 512 conversions per sub-level */
 #define CV_RF_R0_OHM       19650u    /* nominal in-channel R_F(0), switch stack included */
@@ -59,7 +60,7 @@ extern "C" {
 typedef struct {
     uint16_t code;                       /* ladder code N, 0..319                       */
     uint8_t  m;                          /* points per polarity, 1..CV_RF_MAX_M         */
-    uint8_t  flags;                      /* reserved, 0                                 */
+    uint8_t  flags;                      /* CV_RF_F_* (record only)                     */
     uint32_t ifs_pa;                     /* forced full scale I_FS, pA                  */
     uint16_t y0_q6;                      /* forced-zero reading, Q6 SAR LSB             */
     int16_t  dy_q5[2 * CV_RF_MAX_M];     /* j = 1..m, then -1..-m: y_j - y0, Q5 LSB     */
@@ -87,6 +88,7 @@ typedef struct {
     uint8_t  n_codes;                    /* 1..CV_RF_MAX_CODES                          */
     uint16_t codes[CV_RF_MAX_CODES];
     uint32_t ifs_pa[CV_RF_MAX_CODES];    /* 0 = cv_rf_ifs_default_pa(code)              */
+    uint8_t  m_code[CV_RF_MAX_CODES];    /* points per polarity per code; 0 = m          */
     uint8_t  m, d_steps, lg;             /* points per polarity, dither sub-levels, log2 conversions */
     uint8_t  no_sample;                  /* caller asserts: no sample on the electrodes */
     uint16_t avdd_test_mv;
@@ -101,6 +103,7 @@ typedef struct {
 #define CV_RF_E_GAIN     -6   /* full-scale swing outside 0.4..1.6 x nominal  */
 #define CV_RF_E_DRIFT    -7   /* zero moved more than 1 LSB during the code   */
 #define CV_RF_E_RANGE    -8   /* a difference does not fit int16 Q5           */
+#define CV_RF_F_REDUCED  0x01 /* entry flag: measured at 3/4 of the requested I_FS (window clip) */
 #define CV_RF_W_CODE     0x01 /* cv_rf_calibrate: a code failed (left out)     */
 #define CV_RF_W_TABLE    0x02 /* cv_rf_calibrate: table check failed (emptied) */
 
@@ -120,7 +123,9 @@ int cv_rf_measure(uint32_t afe_base, uint16_t code, uint32_t ifs_pa, uint8_t m, 
                   uint8_t lg, const sar_cal_t *sc, const cv_rf_hw_t *hw, cv_rf_ent_t *e);
 
 /* Calibration step for one site (after dpv_seq_calibrate, which supplies sc): every
- * code of c; failed codes are left out (CV_RF_W_CODE). Returns 0, a CV_RF_W_* mask
+ * code of c. A code whose full scale leaves the SAR window (CV_RF_E_CLIP: low AVDD with a
+ * high R_F) is re-measured once at 3/4 of I_FS (entry flag CV_RF_F_REDUCED); codes that
+ * still fail are left out (CV_RF_W_CODE). Returns 0, a CV_RF_W_* mask
  * or CV_RF_E_*. t is always left valid (sealed). */
 int cv_rf_calibrate(uint32_t afe_base, const cv_rf_cfg_t *c, const cv_rf_hw_t *hw,
                     const sar_cal_t *sc, cv_rf_t *t);
