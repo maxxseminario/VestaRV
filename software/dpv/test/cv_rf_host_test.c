@@ -126,10 +126,11 @@ int main(void)
     CHECK(st == 0, "calibrate st=%d", st);
     CHECK(t.n == 3 && t.e[0].code == 0 && t.e[1].code == 12 && t.e[2].code == 42, "codes");
     CHECK(cv_rf_check(&t) == 0, "check");
-    CHECK(cv_rf_packed_bytes(&t) == 86u, "storage %u B", cv_rf_packed_bytes(&t));
+    CHECK(cv_rf_packed_bytes(&t) == 94u, "storage %u B", cv_rf_packed_bytes(&t));
+    CHECK(t.e[0].m == 6 && t.e[1].m == 4 && t.e[2].m == 4, "m per code");
     CHECK(mux == AFE2_MUX_RESET && i_now == 0.0 && n_bad == 0, "exit state mux %x i %g bad %u", mux, i_now, n_bad);
     CHECK(tia_word == afe2_tia_word(42), "TIA left at the last code");
-    CHECK(n_conv == 3u * (2u * 4u + 2u) * 8u * 512u, "conversions %u", n_conv);
+    CHECK(n_conv == ((2u * 6u + 2u) + 2u * (2u * 4u + 2u)) * 8u * 512u, "conversions %u", n_conv);
 
     /* stored differences vs the exact model (+-0.25 LSB: dither residue + noise) */
     for (k = 0; k < t.n; k++) {
@@ -151,14 +152,14 @@ int main(void)
         double ifs = 25e-6, h = 0.25e-6;
         double g_ss = ((vout_of(-h, 0) - vout_of(h, 0)) / (2 * h)) / LSB;   /* LSB per A */
         int32_t y0_q8 = 4 * (int32_t)t.e[0].y0_q6;
-        double g_k3 = (t.e[0].dy_q5[7] - t.e[0].dy_q5[3]) / 32.0 / (2 * ifs);
+        double g_k3 = (t.e[0].dy_q5[11] - t.e[0].dy_q5[5]) / 32.0 / (2 * ifs);
         double e4 = worst_err(&t, 0, ifs, 0, 0, 0);
         double ess = worst_err(&t, 0, ifs, 1, g_ss, y0_q8);
         double ek3 = worst_err(&t, 0, ifs, 1, g_k3, y0_q8);
         cv_rf_t t1;
         double e1;
-        printf("N=0 worst error 10..100 %% FS: small-signal %.2f %%, K3 %.2f %%, cv_rf m=4 %.3f %%\n", ess, ek3, e4);
-        CHECK(fabs(e4) < 0.5, "m=4 error %.3f %%", e4);
+        printf("N=0 worst error 10..100 %% FS: small-signal %.2f %%, K3 %.2f %%, cv_rf m=6 %.3f %%\n", ess, ek3, e4);
+        CHECK(fabs(e4) < 0.5, "m=6 error %.3f %%", e4);
         CHECK(fabs(ess) > 5.0, "negative control: small-signal gain must fail (%.2f %%)", ess);
         CHECK(fabs(ek3) > 2.0, "negative control: K3 must fail (%.2f %%)", ek3);
         cv_rf_init(&t1);
@@ -175,7 +176,7 @@ int main(void)
     /* apply vs the chord formula in double precision (every segment, both sides, past FS) */
     {
         const cv_rf_ent_t *q = &t.e[0];
-        double worst = 0, step = q->ifs_pa / (double)q->m;
+        double worst = 0, step = (double)((q->ifs_pa + q->m / 2u) / q->m);   /* the firmware's integer step */
         int32_t y;
         for (y = -140000; y <= 140000; y += 997) {
             int32_t ip, yq = 4 * (int32_t)q->y0_q6 + y;
@@ -226,6 +227,17 @@ int main(void)
     force_fail_at = (int)n_force + 3;
     CHECK(cv_rf_measure(base, 0, 25000000u, 4, 8, 9, 0, &hw, &e) == CV_RF_E_FORCE, "SMU failure");
     force_fail_at = -1;
+    /* window clip at full scale: one retry at 3/4 I_FS, flagged */
+    {
+        cv_rf_cfg_t c2 = c;
+        c2.n_codes = 1; c2.codes[0] = 0; c2.ifs_pa[0] = 34000000u;   /* 34 uA x 19.65 k = 0.67 V + curvature */
+        st = cv_rf_calibrate(base, &c2, &hw, 0, &t);
+        CHECK(st == 0 && t.n == 1 && (t.e[0].flags & CV_RF_F_REDUCED) && t.e[0].ifs_pa == 25500000u,
+              "clip retry (st %d n %u flags %u ifs %u)", st, t.n, t.e[0].flags, t.e[0].ifs_pa);
+        c2.ifs_pa[0] = 60000000u;                                  /* 3/4 still clips: left out */
+        st = cv_rf_calibrate(base, &c2, &hw, 0, &t);
+        CHECK(st == CV_RF_W_CODE && t.n == 0, "clip twice -> code left out (st %d)", st);
+    }
     /* a failed code is left out, the rest kept */
     c.codes[1] = 400; /* > N_max */
     st = cv_rf_calibrate(base, &c, &hw, 0, &t);
