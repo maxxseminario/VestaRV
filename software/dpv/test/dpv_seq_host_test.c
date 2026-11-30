@@ -190,7 +190,8 @@ int main(void)
     CHECK(fabs(p_sar / ideal_cal - 1) > 0.003, "negctrl SAR-only must miss (K5b term): %.4f %%", 100 * (p_sar / ideal_cal - 1));
     CHECK(fabs(p_k5b / ideal - 1) > 0.002, "negctrl K5b-only must miss (SAR term): %.4f %%", 100 * (p_k5b / ideal - 1));
     CHECK(nu == 41u - 17u, "uncovered %u", nu);
-    CHECK(cfg.t_window_us == 30000u && last_n_min >= 5990u && last_n_min <= 6000u, "window: %u conversions", last_n_min);
+    CHECK(cfg.t_window_us == 30000u && last_n_min >= 5990u && last_n_min <= 6000u && last_n_min >= DPV_WINDOW_N_MIN_30MS,
+          "window: %u conversions", last_n_min);
     {   /* legacy point mode (W = 0) gives the same peak on this time-invariant mock */
         uint32_t n_w = last_n_min;
         double p_pt = run_peak_mode(&sc, &dc_dmm, 0, 1);

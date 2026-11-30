@@ -40,7 +40,10 @@ change (4 + 5 + 30 = 39 ms <= 50 ms pulse; 11 ms between the end of the low code
 pulse window). Reason: the noise of a DPV difference is set by the window. On the V3
 channel, sigma_dI = 209 pA typ / 243 pA ss at W = 30 ms against the 273 pA budget (B-CH-4),
 965 / 1123 pA at 5 ms, and 17 nA for a point sample (`~/work/chip_docs/backlog_out/A7/`).
-`W = 0` restores the legacy point sample. The close time is fixed to the edge, so late
+The conversions must run back to back at an interval of at most 14 us (>= 2143 per
+30 ms window, `DPV_WINDOW_N_MIN_30MS`): sigma_dI is 211 / 231 / 254 pA typ at 4.6 / 14 /
+20 us and 269 pA at 14 us in the worst corner (ss/ss, 2.125 V, 85 C); `r.n_min` reports
+the fewest per window. `W = 0` restores the legacy point sample. The close time is fixed to the edge, so late
 service only shortens a window; the conversion count reaches the caller. Events execute in order, so a late
 service can only shorten the pre-edge lead. Keep the measured interrupt latency well below
 `edge_pre_us`. Hardware edges from the swap engine (`CR.SWAPEN`) are not covered: the
