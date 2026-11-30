@@ -10,6 +10,17 @@ static uint32_t nw(void *c) { (void)c; return 0; }
 static int fz(void *c, int32_t i) { (void)c; (void)i; return 0; }
 static dpv_seq_work_t wk;
 static cv_rf_t rft;
+static volatile int32_t k3b_sink;
+/* K3b: R_F DC calibration after the DPV sequence, then one CV reading */
+static void k3b_link(const sar_cal_t *sc, const dpv_seq_hw_t *hw)
+{
+    cv_rf_cfg_t rc; cv_rf_hw_t rh = { cv, fz, 0 }; int32_t ip;
+    cv_rf_cfg_defaults(&rc); rc.no_sample = 1;
+    (void)cv_rf_calibrate(AFE2_SITE_BASE(0), &rc, &rh, sc, &rft);
+    (void)cv_rf_set_zero(&rft, 0, 32000u);
+    (void)cv_rf_apply(&rft, 0, dpv_seq_boxcar_q8(hw, sc, 4) >> 4, &ip);
+    k3b_sink = ip;
+}
 static int32_t di[4];
 void _start(void)
 {
@@ -20,16 +31,9 @@ void _start(void)
     dpv_cfg_defaults(&cfg); dpv_seq_cfg_defaults(&c);
     m.cfg = &cfg; m.peak_code = 2214u; m.tag = 0;
     (void)dpv_seq_calibrate(AFE2_SITE_BASE(0), &c, &hw, &m, 1, &wk, &sc, corr, &dc);
+    k3b_link(&sc, &hw);
     r.cfg = &cfg; r.sc = &sc; r.dc = &dc; r.hw = &hw; r.now_us = nw; r.lg_box = 4; r.di_q8 = di;
     h.now_us = dpv_seq_now_us; h.sample = dpv_seq_sample; h.ctx = &r;
     (void)dpv_run(&cfg, &h);
-    {   /* K3b: R_F DC calibration after the DPV sequence, then one CV reading */
-        cv_rf_cfg_t rc; cv_rf_hw_t rh = { cv, fz, 0 }; int32_t ip;
-        cv_rf_cfg_defaults(&rc); rc.no_sample = 1;
-        (void)cv_rf_calibrate(AFE2_SITE_BASE(0), &rc, &rh, &sc, &rft);
-        (void)cv_rf_set_zero(&rft, 0, 32000u);
-        (void)cv_rf_apply(&rft, 0, dpv_seq_boxcar_q8(&hw, &sc, 4) >> 4, &ip);
-        di[0] = ip;
-    }
     for (;;) { }
 }
