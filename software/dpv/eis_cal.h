@@ -13,10 +13,10 @@
  * A single reference cannot: the loop term scales with the noise gain
  * 1 + Zf/|Z|, so one reference over- or under-corrects loads of other |Z|.
  *
- * What. At test, with references RA (1 kOhm) and RB (11 kOhm, 0.1 %) on the
- * site's electrode pins (CE and RE tied to one end, WE to the other), measure
+ * What. At test, with references RA (1 kOhm) and RB (11 kOhm) on the site's
+ * electrode pins (RE to WE, CE to RE through the cell model's 1 kOhm), measure
  * both through the normal EIS acquisition at each calibration frequency
- * (default 100 Hz, 5 kHz, 20 kHz) at TIA code 0 and store (g, o) per node.
+ * (default 1 kHz, 5 kHz, 20 kHz) at TIA code 0 and store (g, o) per node.
  * In use, eis_cal_apply() interpolates g and o linearly in f between nodes
  * and returns g Zm - o. Below the first node the real parts are held and the
  * imaginary parts scale with f to 0 at dc (the channel has real coefficients:
@@ -26,12 +26,24 @@
  * Only the calibrated code (0) is corrected: gain ranging selects higher codes
  * below 16 Hz only, where the uncorrected error is < 0.01 deg (c15).
  *
+ * Test-jig conditions (each is a measured sensitivity, RUNLOG section 5):
+ *   - zero dc current through the references while measuring: code-0 Rf (switch
+ *     Ron) moves with the V_OUT dc level, 0.08 deg and 0.25 % per uA in RA.
+ *     Put >= 470 uF in series with each reference (0.34 Ohm at 1 kHz, in ZA/ZB
+ *     at its nominal value), or null the cell current with the zero trim first.
+ *   - reference values known to 0.01 % (0.1 % opposite errors cost 0.076 deg);
+ *     RB parallel capacitance known to 1 pF (3 pF unknown costs 0.05 deg).
+ *   - a fixed V_RE/V_OUT sampling skew is a per-frequency factor on Zm and is
+ *     absorbed by a.
+ *
  * Evidence (~/chips/castalia/simruns/char_20261129_eis_cal/RUNLOG.md), c15 corner
- * set, 5 loads, gain-ranged, Rf at dc in situ (eis.csv method):
- *     uncorrected      0.774 %  0.825 deg (<= 5.05 kHz)   1.21 %  3.16 deg (<= 20 kHz)
- *     cal at test      0.208 %  0.074 deg                  0.225 % 0.219 deg
- *       (2.5 V 37 C, 3 nodes, applied over 2.125..2.875 V and 0..85 C)
- *     cal in situ      0.058 %  0.019 deg                  0.107 % 0.019 deg
+ * set, 5 loads, gain-ranged, Rf at dc in situ (eis.csv method), worst |Z| / phase:
+ *                     <= 5.05 kHz           <= 20 kHz
+ *   uncorrected       0.774 %  0.825 deg    1.21 %  3.16 deg
+ *   cal at test       0.208 %  0.074 deg    0.225 % 0.219 deg
+ *     (2.5 V 37 C on each process point, applied over 2.125..2.875 V, 0..85 C)
+ *   cal in situ       0.056 %  0.015 deg    0.107 % 0.015 deg
+ * At the span low end (340 Ohm) cal at test leaves 0.76 % / 0.17 deg to 5.05 kHz.
  *
  * Formats: impedance in mOhm, complex int32 (code-0 span 236 Ohm..151 kOhm;
  * |Z| < 2.1 MOhm); g in Q30; o in mOhm; f in mHz. Apply path is integer only,
@@ -51,7 +63,7 @@ extern "C" {
 #define EIS_CAL_VERSION      1u
 #define EIS_CAL_MAX_NODES    4u
 #define EIS_CAL_NODES_DEF    3u
-#define EIS_CAL_F0_MHZ_DEF   100000u    /* 100 Hz  */
+#define EIS_CAL_F0_MHZ_DEF   1000000u   /* 1 kHz   */
 #define EIS_CAL_F1_MHZ_DEF   5000000u   /* 5 kHz   */
 #define EIS_CAL_F2_MHZ_DEF   20000000u  /* 20 kHz  */
 #define EIS_CAL_RA_MOHM_DEF  1000000    /* 1 kOhm  */
@@ -113,7 +125,7 @@ typedef struct {
     uint8_t  n;                          /* nodes, default 3                      */
     uint8_t  lg_rep;                     /* 2^lg_rep ABBA cycles per node          */
     uint16_t code;                       /* default 0                              */
-    uint32_t f_mhz[EIS_CAL_MAX_NODES];   /* default 100 Hz, 5 kHz, 20 kHz          */
+    uint32_t f_mhz[EIS_CAL_MAX_NODES];   /* default 1 kHz, 5 kHz, 20 kHz           */
     eis_z_t  za, zb;                     /* reference values (calibrated), mOhm    */
     uint16_t avdd_test_mv;
     int16_t  temp_test_dc;
