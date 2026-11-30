@@ -87,10 +87,41 @@ Readout: `dpv_run(cfg, {dpv_seq_now_us, dpv_seq_sample, &r})`. Each sample is a 
 `r.n_uncov` and left raw. CALINT full chain (|m|+3sd, N=90, DMM): CA-125 0.13, HE4 0.11,
 CA19-9 1.00, CEA 0.21 %; on-chip K5b: HE4 0.44 % (goal 0.476), so the DMM stays at test.
 
+## CV-mode R_F DC calibration (`cv_rf.h`, `cv_rf.c`, K3b)
+
+Evidence: `~/chips/castalia/simruns/char_20261129_cv_rfcal/RUNLOG.md`. Owner decision 2026-11-29:
+close the CV chord error in firmware, no silicon change.
+
+At low ladder codes the ten closed bypass T-gates are 1.65 kOhm of R_F(0) = 19.65 kOhm, and their
+R_on rises with V_OUT. At N = 0 the +-25 uA chord departs +9 % (typ, +16 % worst corner) from the
+small-signal R_F(0); one gain per code (K3) leaves several %.
+
+- **Measurement.** Test only, no sample on the electrodes (`no_sample`). The tester SMU forces
+  I_j = j I_FS / m (j = -m..m, default m = 4) into the WE pad, the channel reads V_OUT on
+  ADCSEL 0 through `sar_cal_apply_q8`. Each level is 8 dither sub-levels (+-1 LSB of current,
+  nominal R) x 512 conversions; the zero is read first and last (drift check, 1 LSB).
+  No on-chip element gives an absolute current: the ladder and the internal reference resistor
+  are +-35 % poly, so the SMU is the reference. The SAR's gain and INL cancel because the same
+  converter reads the calibration and the measurement.
+- **Codes.** CV ranges N = 0 (I_FS 25 uA), 12 (5.36 uA), 42 (1.81 uA) by default
+  (`CV_RF_CODES_DEF`); I_FS(N) = 25 uA x 19.65 k / R_nom(N) unless given. Up to 4 codes.
+- **Readout.** `cv_rf_apply(t, code, y_q8, &i_pa)`: chord form. Point j has chord
+  R_j = |dy_j| / I_j; R is interpolated linearly in |dy| and I = |dy| / R. The chord is nearly
+  linear in V_OUT where V(I) is not, so 4 points per polarity suffice. m = 1 is the K3 two-point
+  constant with one gain per polarity. Returns 2 past +-I_FS (end segment extrapolated), 1 for a
+  code not in the table. `cv_rf_set_zero()` takes a power-up forced-zero reading.
+- **Storage.** 8-byte header (magic "K3", version, n, AVDD, Fletcher-16) + (10 + 4 m) bytes per
+  code: 86 bytes per channel for 3 codes x m = 4.
+- **Test time.** Per code (2 m + 2) x 8 sub-levels: 80 SMU settles + 0.33 M conversions
+  (78.5 ms at 1.917 us). At 1 ms SMU settling, 0.16 s per code, 0.48 s per channel.
+- **Sequence.** After `dpv_seq_calibrate()` (which supplies the SAR weights `sc`):
+  `cv_rf_calibrate(base, &cfg, &hw, &sc, &tab)`; failed codes are left out (`CV_RF_W_CODE`).
+  Leaves the SMU at 0, AFExMUX at reset, AFExTIA at the last code.
+
 ## Build
 
 - `make all` (= `make obj test`): rv32iac objects with -Werror, a `-nostdlib` link of the
   whole API against libgcc (fails on hardware mul/div or an unresolved symbol; `memcpy`/
   `memset` come from the tile runtime, stubbed in `test/link_stub.c`), then every host test
-  (dpv_rf, dpv_cal, sar_cal, dpv_seq). HOSTCC defaults to the conda gcc if present.
+  (dpv_rf, dpv_cal, sar_cal, dpv_seq, cv_rf). HOSTCC defaults to the conda gcc if present.
 - `sar_cal.mk` is retired (folded into the Makefile).
