@@ -168,6 +168,25 @@ void dpv_seq_sample(void *ctx, uint16_t k, int phase)
     }
 }
 
+int32_t dpv_seq_convert(void *ctx)
+{
+    dpv_seq_read_t *r = ctx;
+    uint16_t code = (uint16_t)(r->hw->convert(r->hw->ctx) & 0x3FFu);
+    return r->sc ? sar_cal_apply_q8(r->sc, code) : (int32_t)code << 8;
+}
+
+void dpv_seq_window_done(void *ctx, uint16_t k, int phase, int32_t mean_q8, uint32_t n)
+{
+    dpv_seq_read_t *r = ctx;
+    if (n < r->n_min) r->n_min = n;
+    if (phase == 0) { r->base_sum = mean_q8; return; }
+    {
+        int32_t di = r->base_sum - mean_q8;
+        if (r->dc && dpv_cal_correct_k(r->dc, r->cfg, k, &di) != 0) r->n_uncov++;
+        if (r->di_q8 && k < r->cfg->n_steps) r->di_q8[k] = di;
+    }
+}
+
 uint32_t dpv_seq_now_us(void *ctx)
 {
     dpv_seq_read_t *r = ctx;
