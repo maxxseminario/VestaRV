@@ -86,6 +86,12 @@ extern "C" {
 #define DPV_EDGE_POST_US_DEFAULT 4000u
 #define DPV_SAMPLE_LEAD_US_DEFAULT 5000u
 #define DPV_WINDOW_US_DEFAULT   30000u   /* sampling window, B-CH-4 basis   */
+/* Conversions must be spread evenly over the window, back to back, at an interval
+ * of at most 14 us: sigma_dI (V3, 30 ms) is 211 / 231 / 254 pA typ at 4.6 / 14 / 20 us
+ * and 269 pA at 14 us in the worst c15 corner (ss/ss, 2.125 V, 85 C), against 273 pA
+ * (char_20261129_dpv_w30/noise). A window with fewer conversions than this did not
+ * meet it; dpv_seq_read_t.n_min reports the fewest per window.                     */
+#define DPV_WINDOW_N_MIN_30MS    2143u   /* 30 ms / 14 us                    */
 
 typedef enum {
     DPV_EV_RF_EDGE = 0,   /* write the low (edge) code   */
