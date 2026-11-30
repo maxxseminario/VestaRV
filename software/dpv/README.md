@@ -27,9 +27,21 @@ peak still moves -2.4/+3.6 % over the corners. With the edge switch, the residua
 
 ## Timing and constraints
 
-Per period (T, pulse tp, sample lead ts), the event order is fixed (diagram in `dpv_rf.h`).
-`dpv_cfg_check()` rejects a window that could reach a sample:
-`pre < ts`, `post + ts <= tp`, `post + ts <= T - tp`. Events execute in order, so a late
+Per period (T, pulse tp, sample lead ts, sampling window W), the event order is fixed
+(diagram in `dpv_rf.h`). `dpv_cfg_check()` rejects an edge window that could reach a
+sampling window: `pre < ts`, `post + ts + W <= tp`, `post + ts + W <= T - tp`.
+
+## Sampling window (`t_window_us`, default 30 ms)
+
+Each DPV sample (base and pulse) is the mean of every SAR conversion taken back to back
+over a 30 ms window that closes `ts` = 5 ms before its edge: pulse window t_p + 15 ms ..
+t_p + 45 ms, base window t_p - 35 ms .. t_p - 5 ms. The defaults fit without a timing
+change (4 + 5 + 30 = 39 ms <= 50 ms pulse; 11 ms between the end of the low code and the
+pulse window). Reason: the noise of a DPV difference is set by the window. On the V3
+channel, sigma_dI = 209 pA typ / 243 pA ss at W = 30 ms against the 273 pA budget (B-CH-4),
+965 / 1123 pA at 5 ms, and 17 nA for a point sample (`~/work/chip_docs/backlog_out/A7/`).
+`W = 0` restores the legacy point sample. The close time is fixed to the edge, so late
+service only shortens a window; the conversion count reaches the caller. Events execute in order, so a late
 service can only shorten the pre-edge lead. Keep the measured interrupt latency well below
 `edge_pre_us`. Hardware edges from the swap engine (`CR.SWAPEN`) are not covered: the
 engine toggles VP/VP2 at conversion boundaries that firmware does not see. If it is used,
@@ -38,12 +50,15 @@ schedule the TIA writes from the same conversion count.
 ## Files
 
 - `dpv_rf.h`, `dpv_rf.c`: configuration, event generator (`dpv_event_get`, no table),
-  blocking reference runner `dpv_run(cfg, hooks)`. Hooks: `now_us` and `sample`
-  (conversion on SARADC_SEL = 0). Builds for rv32iac with no divide. Multiplies need
-  libgcc `__mulsi3` at link time.
+  blocking reference runner `dpv_run(cfg, hooks)`. Hooks: `now_us`; window mode
+  `convert` (one conversion on SARADC_SEL = 0) and `window_done(k, phase, mean, n)`;
+  point mode (W = 0) `sample`. The window mean is a rounded shift-subtract divide
+  (`dpv_mean_round`). Builds for rv32iac with no divide. Multiplies need libgcc
+  `__mulsi3` at link time.
 - `test/dpv_rf_host_test.c`: host test against a mock clock and mock MMIO. It checks that
-  every DAC write falls inside the edge code, that every sample is at the measurement code,
-  the minimum lead, tail and sample gap, legacy mode, and that invalid windows are rejected.
+  every DAC write falls inside the edge code, that every sample or window conversion is at
+  the measurement code, the minimum lead, tail and sample gap, the window span, count and
+  mean (against a time ramp), point and legacy modes, and that invalid windows are rejected.
 - `make obj`, `make test HOSTCC=<host cc>`.
 
 ## Pulse-amplitude calibration (`dpv_cal.h`, `dpv_cal.c`, K5b)
@@ -81,9 +96,12 @@ the potential program and CONTROLAMP has no enable):
    with the two K5 anchors (fallback; skipped if step 1 failed).
 3. Seal + `dpv_cal_check`. Exit: MUX at reset, DACVP at `park_code`.
 
-Readout: `dpv_run(cfg, {dpv_seq_now_us, dpv_seq_sample, &r})`. Each sample is a boxcar of
-2^`lg_box` conversions, each through `sar_cal_apply_q8`; difference k = base - pulse
-(Q8 SAR LSB), then `dpv_cal_correct_k`. Pairs outside every K5b window are counted in
+Readout: `dpv_run(cfg, {.now_us = dpv_seq_now_us, .convert = dpv_seq_convert,
+.window_done = dpv_seq_window_done, .ctx = &r})`. Each sample is the mean of the
+conversions in its 30 ms window, each through `sar_cal_apply_q8`; difference k = base -
+pulse (Q8 SAR LSB), then `dpv_cal_correct_k`; `r.n_min` reports the fewest conversions in
+any window. Point mode (`t_window_us = 0`, `.sample = dpv_seq_sample`) keeps the 2^`lg_box`
+back-to-back burst. Pairs outside every K5b window are counted in
 `r.n_uncov` and left raw. CALINT full chain (|m|+3sd, N=90, DMM): CA-125 0.13, HE4 0.11,
 CA19-9 1.00, CEA 0.21 %; on-chip K5b: HE4 0.44 % (goal 0.476), so the DMM stays at test.
 

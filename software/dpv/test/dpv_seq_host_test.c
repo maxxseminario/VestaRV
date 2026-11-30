@@ -79,8 +79,8 @@ static int32_t mock_dmm(void *ctx, uint16_t code)
     if (n_dmm++ == 0) conv_at_first_dmm = n_conv_sweep;
     return (int32_t)lround(dac_v(code) * 1e6);
 }
-static uint32_t t_now;
-static uint32_t hw_now(void *ctx) { (void)ctx; return t_now += 250u; }
+static uint32_t t_now, t_tick = 250u;
+static uint32_t hw_now(void *ctx) { (void)ctx; return t_now += t_tick; }
 
 static void reset_chip(void)
 {
@@ -100,18 +100,30 @@ static void scan_cfg(void)
     cfg.afe_base = base; cfg.e_start = 2214u - 20u * 7u; cfg.e_step = 7; cfg.e_pulse = 82; cfg.n_steps = 41;
 }
 
-/* peak (k = 20) of a run, Q8 SAR LSB, through dpv_run + dpv_seq_sample */
-static int32_t run_peak(const sar_cal_t *sc, const dpv_cal_t *dc, uint16_t *n_uncov)
+/* peak (k = 20) of a run, Q8 SAR LSB, through dpv_run. Default: the 30 ms sampling
+ * window (dpv_seq_convert + dpv_seq_window_done, 5 us per loop -> 6000 conversions
+ * per window). point = 1: legacy W = 0, dpv_seq_sample, 2^12 back-to-back conversions. */
+static uint32_t last_n_min;
+static int32_t run_peak_mode(const sar_cal_t *sc, const dpv_cal_t *dc, uint16_t *n_uncov, int point)
 {
     static int32_t di[64];
     dpv_seq_hw_t hw = { hw_convert, 0, 0, 0 };
     dpv_seq_read_t r = { 0 };
-    dpv_hooks_t h;
-    r.cfg = &cfg; r.sc = sc; r.dc = dc; r.hw = &hw; r.now_us = hw_now; r.lg_box = 12; r.di_q8 = di;
-    h.now_us = dpv_seq_now_us; h.sample = dpv_seq_sample; h.ctx = &r;
-    CHECK(dpv_run(&cfg, &h) == 0, "dpv_run");
+    dpv_hooks_t h = { 0 };
+    dpv_cfg_t c = cfg;
+    r.cfg = &c; r.sc = sc; r.dc = dc; r.hw = &hw; r.now_us = hw_now; r.lg_box = 12; r.di_q8 = di;
+    r.n_min = 0xFFFFFFFFu;
+    h.now_us = dpv_seq_now_us; h.ctx = &r;
+    if (point) { c.t_window_us = 0; h.sample = dpv_seq_sample; t_tick = 250u; }
+    else { h.convert = dpv_seq_convert; h.window_done = dpv_seq_window_done; t_tick = 5u; }
+    CHECK(dpv_run(&c, &h) == 0, "dpv_run");
     if (n_uncov) *n_uncov = r.n_uncov;
+    last_n_min = r.n_min;
     return di[20];
+}
+static int32_t run_peak(const sar_cal_t *sc, const dpv_cal_t *dc, uint16_t *n_uncov)
+{
+    return run_peak_mode(sc, dc, n_uncov, 0);
 }
 
 int main(void)
@@ -178,6 +190,14 @@ int main(void)
     CHECK(fabs(p_sar / ideal_cal - 1) > 0.003, "negctrl SAR-only must miss (K5b term): %.4f %%", 100 * (p_sar / ideal_cal - 1));
     CHECK(fabs(p_k5b / ideal - 1) > 0.002, "negctrl K5b-only must miss (SAR term): %.4f %%", 100 * (p_k5b / ideal - 1));
     CHECK(nu == 41u - 17u, "uncovered %u", nu);
+    CHECK(cfg.t_window_us == 30000u && last_n_min >= 5990u && last_n_min <= 6000u, "window: %u conversions", last_n_min);
+    {   /* legacy point mode (W = 0) gives the same peak on this time-invariant mock */
+        uint32_t n_w = last_n_min;
+        double p_pt = run_peak_mode(&sc, &dc_dmm, 0, 1);
+        printf("window 30 ms: %u conversions/window, peak %+.3f %%; point mode (W = 0) %+.3f %%\n", n_w,
+               100 * (p_both / ideal_cal - 1), 100 * (p_pt / ideal_cal - 1));
+        CHECK(fabs(p_pt / ideal_cal - 1) < 0.001, "point mode both: %.4f %%", 100 * (p_pt / ideal_cal - 1));
+    }
 
     /* on-chip K5b (no meter): anchors from K5 (here the true DAC) */
     sc_cfg.anchor_uv[0] = (int32_t)lround(dac_v(DPV_SEQ_ANCHOR_LO) * 1e6);
