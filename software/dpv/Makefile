@@ -3,6 +3,7 @@
 #   dpv_cal  K5b per-channel DAC pulse-amplitude calibration
 #   sar_cal  SAR bit-weight calibration
 #   dpv_seq  integration: power-up/test calibration sequence + calibrated boxcar readout
+#   cv_rf    K3b CV-mode R_F DC calibration per ladder code (tester-forced currents)
 # Targets:
 #   make obj   cross-compile all four objects for the tiles (rv32iac, -Werror) and a test link of
 #              dpv_seq against libgcc only (no libc): proves no hardware mul/div and no unresolved symbols
@@ -14,10 +15,10 @@ HOSTCC  ?= $(firstword $(wildcard $(HOME)/local/mamba/envs/spike13/bin/x86_64-co
 OBJ_DIR ?= ./obj
 CFLAGS  = -std=c99 -Os -Wall -Wextra -Werror -fno-tree-loop-distribute-patterns
 HOSTFLAGS = -std=c99 -O1 -Wall -Wextra -Werror -DDPV_HOST_TEST -I.
-LIBS    = dpv_rf dpv_cal sar_cal dpv_seq
+LIBS    = dpv_rf dpv_cal sar_cal dpv_seq cv_rf
 OBJS    = $(LIBS:%=$(OBJ_DIR)/%.o)
 TESTS   = $(LIBS:%=$(OBJ_DIR)/%_host_test)
-HDRS    = dpv_rf.h dpv_cal.h sar_cal.h dpv_seq.h
+HDRS    = dpv_rf.h dpv_cal.h sar_cal.h dpv_seq.h cv_rf.h
 
 .PHONY: all obj test clean
 all: obj test
@@ -47,5 +48,8 @@ $(OBJ_DIR)/sar_cal_host_test: sar_cal.c test/sar_cal_host_test.c $(HDRS)
 $(OBJ_DIR)/dpv_seq_host_test: dpv_seq.c dpv_cal.c dpv_rf.c sar_cal.c test/dpv_seq_host_test.c $(HDRS)
 	@mkdir -p $(OBJ_DIR)
 	$(HOSTCC) $(HOSTFLAGS) dpv_rf.c dpv_cal.c sar_cal.c dpv_seq.c test/dpv_seq_host_test.c -lm -o $@
+$(OBJ_DIR)/cv_rf_host_test: cv_rf.c dpv_rf.c sar_cal.c test/cv_rf_host_test.c $(HDRS)
+	@mkdir -p $(OBJ_DIR)
+	$(HOSTCC) $(HOSTFLAGS) dpv_rf.c sar_cal.c cv_rf.c test/cv_rf_host_test.c -lm -o $@
 clean:
 	rm -f $(OBJS) $(TESTS) $(OBJ_DIR)/dpv_seq_link.elf
