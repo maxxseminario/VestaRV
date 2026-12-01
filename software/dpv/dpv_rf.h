@@ -20,18 +20,35 @@
  * this module does not depend on how the caller triggers and reads the SAR.
  *
  * Timing, per period k (t_b = start of base step k, T = t_period_us,
- * tp = t_pulse_us, ts = t_sample_lead_us, t_p = t_b + T - tp):
- *   t_p - ts      SAMPLE base     (RF = meas)
- *   t_p - pre     RF <- edge code
- *   t_p           DACVP <- base_k + pulse
- *   t_p + post    RF <- meas code
- *   t_b + T - ts  SAMPLE pulse    (RF = meas)
- *   t_b + T - pre RF <- edge code
- *   t_b + T       DACVP <- base_{k+1}   (last period: back to e_start, see dpv_rf.c)
- *   t_b + T + post RF <- meas code
+ * tp = t_pulse_us, ts = t_sample_lead_us, W = t_window_us, t_p = t_b + T - tp):
+ *   t_p - ts - W      SAMPLE base opens  (RF = meas)
+ *   t_p - ts          SAMPLE base closes
+ *   t_p - pre         RF <- edge code
+ *   t_p               DACVP <- base_k + pulse
+ *   t_p + post        RF <- meas code
+ *   t_b + T - ts - W  SAMPLE pulse opens (RF = meas)
+ *   t_b + T - ts      SAMPLE pulse closes
+ *   t_b + T - pre     RF <- edge code
+ *   t_b + T           DACVP <- base_{k+1}   (last period: back to e_start, see dpv_rf.c)
+ *   t_b + T + post    RF <- meas code
+ * Defaults: T 200 ms, tp 50 ms, ts 5 ms, W 30 ms, pre 1 ms, post 4 ms, so the
+ * pulse window is t_p + 15 ms .. t_p + 45 ms (11 ms after the low code ends) and
+ * the base window t_p - 35 ms .. t_p - 5 ms.
+ *
+ * Sampling window (W > 0, the default 30 ms): each sample is the mean of every
+ * SAR conversion taken back to back from window open to window close
+ * (hooks.convert, as fast as the loop runs: at most ~6500 at the 4.6 us
+ * conversion time).
+ * The difference of two W-long windows tp apart is what sets the noise:
+ * sigma_dI = 209 pA typ / 243 pA ss on the V3 channel at W = 30 ms, against
+ * 965 / 1123 pA at 5 ms and 17 nA for a point sample (A7 study,
+ * ~/work/chip_docs/backlog_out/A7). The close is anchored to the edge, so a
+ * late open only shortens the window; the count n goes to hooks.window_done.
+ * W = 0 keeps the legacy point sample (hooks.sample at the close time).
+ *
  * Events run strictly in this order. Late service (ISR latency) can only shorten
- * the pre-edge lead; it cannot put a DAC edge outside the low-code window or a
- * sample inside it, because each event waits for its predecessor.
+ * the pre-edge lead or the window; it cannot put a DAC edge outside the low-code
+ * window or a conversion inside it, because each event waits for its predecessor.
  */
 #ifndef DPV_RF_H
 #define DPV_RF_H
@@ -67,6 +84,14 @@ extern "C" {
 #define DPV_RF_EDGE_N_DEFAULT      1u    /* 24 kOhm                     */
 #define DPV_EDGE_PRE_US_DEFAULT  1000u
 #define DPV_EDGE_POST_US_DEFAULT 4000u
+#define DPV_SAMPLE_LEAD_US_DEFAULT 5000u
+#define DPV_WINDOW_US_DEFAULT   30000u   /* sampling window, B-CH-4 basis   */
+/* Conversions must be spread evenly over the window, back to back, at an interval
+ * of at most 14 us: sigma_dI (V3, 30 ms) is 211 / 231 / 254 pA typ at 4.6 / 14 / 20 us
+ * and 269 pA at 14 us in the worst c15 corner (ss/ss, 2.125 V, 85 C), against 273 pA
+ * (char_20261129_dpv_w30/noise). A window with fewer conversions than this did not
+ * meet it; dpv_seq_read_t.n_min reports the fewest per window.                     */
+#define DPV_WINDOW_N_MIN_30MS    2143u   /* 30 ms / 14 us                    */
 
 typedef enum {
     DPV_EV_RF_EDGE = 0,   /* write the low (edge) code   */
@@ -78,7 +103,8 @@ typedef enum {
 } dpv_ev_kind_t;
 
 typedef struct {
-    uint32_t t_us;        /* offset from run start        */
+    uint32_t t_us;        /* offset from run start (SAMPLE: window open) */
+    uint32_t t_end_us;    /* SAMPLE: window close (= t_us for W = 0); others = t_us */
     dpv_ev_kind_t kind;
     uint16_t k;           /* period index                 */
     uint16_t code;        /* DAC code or R_F code N       */
@@ -92,7 +118,8 @@ typedef struct dpv_cfg {
     uint16_t n_steps;           /* number of periods (= differences)             */
     uint32_t t_period_us;       /* T, e.g. 200000                                */
     uint32_t t_pulse_us;        /* tp, e.g. 50000                                */
-    uint32_t t_sample_lead_us;  /* ts: each sample this long before its edge     */
+    uint32_t t_sample_lead_us;  /* ts: each sample window closes this long before its edge */
+    uint32_t t_window_us;       /* W: sampling window length, 0 = point sample   */
     uint16_t rf_meas_n;         /* sampling code (K3 calibrated), default 90     */
     uint16_t rf_edge_n;         /* edge code, default 1                          */
     uint32_t edge_pre_us;       /* low code starts this long before each edge    */
@@ -100,13 +127,16 @@ typedef struct dpv_cfg {
     uint8_t  edge_switch_en;    /* 0 = legacy behaviour (rf_meas_n throughout)   */
 } dpv_cfg_t;
 
-/* Fills cfg with the bench protocol (T 200 ms, tp 50 ms, ts 5 ms) and the
- * default window; the caller sets afe_base, e_start, e_step, e_pulse, n_steps. */
+/* Fills cfg with the bench protocol (T 200 ms, tp 50 ms, ts 5 ms, W 30 ms) and
+ * the default edge window; the caller sets afe_base, e_start, e_step, e_pulse,
+ * n_steps. */
 void dpv_cfg_defaults(dpv_cfg_t *cfg);
 
 /* 0 = valid. Negative = which constraint failed:
- *  -1 code out of range, -2 window covers a sample (pre >= ts, or post + ts >
- *  tp or > T - tp), -3 tp >= T or zero lengths, -4 DAC code leaves 0..4095.   */
+ *  -1 code out of range, -2 the low-code window reaches a sampling window
+ *  (pre >= ts, or post + ts + W > tp or > T - tp; without the edge switch
+ *  ts + W >= tp or >= T - tp), -3 tp >= T or zero lengths, -4 DAC code
+ *  leaves 0..4095.                                                            */
 int dpv_cfg_check(const dpv_cfg_t *cfg);
 
 /* DAC code of base step k: e_start + e_step * k (no range check; dpv_cfg_check
@@ -121,18 +151,28 @@ uint32_t dpv_event_count(const dpv_cfg_t *cfg);
 int dpv_event_get(const dpv_cfg_t *cfg, uint32_t i, dpv_event_t *ev);
 
 /* Platform hooks. now_us: free-running microsecond counter (wraps at 2^32).
- * sample: trigger one conversion on SARADC_SEL = TIA output and store it;
- * k = difference index, phase 0 = base, 1 = pulse. */
+ * k = difference index, phase 0 = base, 1 = pulse.
+ * Window mode (cfg W > 0), both required:
+ *   convert: one conversion on SARADC_SEL = TIA output, returned in the
+ *            caller's units (e.g. Q8 SAR LSB after sar_cal_apply_q8);
+ *   window_done: the window's mean of those values, rounded to the nearest
+ *            unit, and the number of conversions n (>= 1).
+ * Point mode (W = 0): sample: trigger one conversion and store it. */
 typedef struct {
     uint32_t (*now_us)(void *ctx);
     void (*sample)(void *ctx, uint16_t k, int phase);
     void *ctx;
+    int32_t (*convert)(void *ctx);
+    void (*window_done)(void *ctx, uint16_t k, int phase, int32_t mean, uint32_t n);
 } dpv_hooks_t;
 
 /* Blocking reference sequencer: executes every event at its time, in order.
- * Returns dpv_cfg_check() status or 0. Leaves RF at rf_meas_n and DACVP at
- * e_start on exit. */
+ * Returns dpv_cfg_check() status, -5 if a hook the mode needs is NULL, or 0.
+ * Leaves RF at rf_meas_n and DACVP at e_start on exit. */
 int dpv_run(const dpv_cfg_t *cfg, const dpv_hooks_t *hooks);
+
+/* round(sum / n), shift-subtract (rv32iac has no divide); n = 0 returns 0. */
+int32_t dpv_mean_round(int64_t sum, uint32_t n);
 
 /* Register write hook. Firmware build: volatile MMIO. Host test: overridden. */
 #ifdef DPV_HOST_TEST
