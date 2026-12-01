@@ -119,7 +119,7 @@ LIB
         work.cov_top:behavioral > log/elab_cov.log 2>&1 \
         || die "coverage elaboration failed, see log/elab_cov.log"
     echo "build complete: $(grep -c 'FSM extracted' log/elab_cov.log) FSM extraction lines"
-    du -sh cov_work xcelium.d
+    du -sh xcelium.d; if [ -d cov_work ]; then du -sh cov_work; fi
 }
 
 test_list() {
