@@ -11,7 +11,8 @@ void dpv_cfg_defaults(dpv_cfg_t *cfg)
     cfg->n_steps = 1;
     cfg->t_period_us = 200000u;
     cfg->t_pulse_us = 50000u;
-    cfg->t_sample_lead_us = 5000u;
+    cfg->t_sample_lead_us = DPV_SAMPLE_LEAD_US_DEFAULT;
+    cfg->t_window_us = DPV_WINDOW_US_DEFAULT;
     cfg->rf_meas_n = DPV_RF_MEAS_N_DEFAULT;
     cfg->rf_edge_n = DPV_RF_EDGE_N_DEFAULT;
     cfg->edge_pre_us = DPV_EDGE_PRE_US_DEFAULT;
@@ -34,15 +35,18 @@ uint32_t afe2_tia_word(uint16_t n)
 int dpv_cfg_check(const dpv_cfg_t *c)
 {
     int32_t lo, hi, b_last;
+    uint32_t sw;
     if (c->rf_meas_n > AFE2_N_MAX || c->rf_edge_n > AFE2_N_MAX) return -1;
     if (c->n_steps == 0 || c->t_pulse_us == 0 || c->t_pulse_us >= c->t_period_us) return -3;
+    /* the sampling window spans ts .. ts + W before its edge */
+    sw = c->t_sample_lead_us + c->t_window_us;
+    if (sw < c->t_sample_lead_us) return -2;   /* wrapped */
     if (c->edge_switch_en) {
-        /* the low-code window must not reach either sample of a difference */
+        /* the low-code window must not reach either sampling window of a difference */
         if (c->edge_pre_us >= c->t_sample_lead_us) return -2;
-        if (c->edge_post_us + c->t_sample_lead_us > c->t_pulse_us) return -2;
-        if (c->edge_post_us + c->t_sample_lead_us > c->t_period_us - c->t_pulse_us) return -2;
-    } else if (c->t_sample_lead_us >= c->t_pulse_us ||
-               c->t_sample_lead_us >= c->t_period_us - c->t_pulse_us) {
+        if (c->edge_post_us + sw > c->t_pulse_us) return -2;
+        if (c->edge_post_us + sw > c->t_period_us - c->t_pulse_us) return -2;
+    } else if (sw >= c->t_pulse_us || sw >= c->t_period_us - c->t_pulse_us) {
         return -2;
     }
     b_last = (int32_t)c->e_start + (int32_t)c->e_step * (int32_t)(c->n_steps - 1u);
@@ -69,11 +73,13 @@ int dpv_event_get(const dpv_cfg_t *c, uint32_t i, dpv_event_t *ev)
     const uint32_t pre = c->edge_switch_en ? c->edge_pre_us : 0u;
     const uint32_t post = c->edge_post_us, T = c->t_period_us;
     const uint32_t tp = c->t_pulse_us, ts = c->t_sample_lead_us;
+    const uint32_t W = c->t_window_us;
     uint32_t j, k, r, tb, tpe, tend;
     int32_t base, next;
 
     if (i >= dpv_event_count(c)) return -1;
     ev->k = 0;
+    ev->t_end_us = 0;
     if (i < n_pro(c)) {
         static const dpv_ev_kind_t on[3] = { DPV_EV_RF_EDGE, DPV_EV_DAC, DPV_EV_RF_MEAS };
         static const dpv_ev_kind_t off[2] = { DPV_EV_RF_MEAS, DPV_EV_DAC };
@@ -82,6 +88,7 @@ int dpv_event_get(const dpv_cfg_t *c, uint32_t i, dpv_event_t *ev)
                    (ev->kind == DPV_EV_RF_EDGE || !c->edge_switch_en) ? 0u : pre + post;
         ev->code = (ev->kind == DPV_EV_DAC) ? c->e_start :
                    (ev->kind == DPV_EV_RF_EDGE) ? c->rf_edge_n : c->rf_meas_n;
+        ev->t_end_us = ev->t_us;
         return 0;
     }
     j = i - n_pro(c);
@@ -93,6 +100,7 @@ int dpv_event_get(const dpv_cfg_t *c, uint32_t i, dpv_event_t *ev)
     if (k >= c->n_steps) {       /* END                               */
         ev->kind = DPV_EV_END; ev->k = (uint16_t)k; ev->code = c->rf_meas_n;
         ev->t_us = tb + (c->edge_switch_en ? post : 0u);
+        ev->t_end_us = ev->t_us;
         return 0;
     }
     base = (int32_t)c->e_start + (int32_t)c->e_step * (int32_t)k;
@@ -100,19 +108,46 @@ int dpv_event_get(const dpv_cfg_t *c, uint32_t i, dpv_event_t *ev)
     ev->k = (uint16_t)k;
     if (!c->edge_switch_en) r <<= 1;   /* legacy: events 0, 2, 4, 6 only */
     switch (r) {
-    case 0: ev->kind = DPV_EV_SAMPLE_BASE;  ev->t_us = tpe - ts;   ev->code = c->rf_meas_n; break;
+    case 0: ev->kind = DPV_EV_SAMPLE_BASE;  ev->t_us = tpe - ts - W; ev->code = c->rf_meas_n; break;
     case 1: ev->kind = DPV_EV_RF_EDGE;      ev->t_us = tpe - pre;  ev->code = c->rf_edge_n; break;
     case 2: ev->kind = DPV_EV_DAC;          ev->t_us = tpe;        ev->code = (uint16_t)(base + c->e_pulse); break;
     case 3: ev->kind = DPV_EV_RF_MEAS;      ev->t_us = tpe + post; ev->code = c->rf_meas_n; break;
-    case 4: ev->kind = DPV_EV_SAMPLE_PULSE; ev->t_us = tend - ts;  ev->code = c->rf_meas_n; break;
+    case 4: ev->kind = DPV_EV_SAMPLE_PULSE; ev->t_us = tend - ts - W; ev->code = c->rf_meas_n; break;
     case 5: ev->kind = DPV_EV_RF_EDGE;      ev->t_us = tend - pre; ev->code = c->rf_edge_n; break;
     case 6: ev->kind = DPV_EV_DAC;          ev->t_us = tend;       ev->code = (uint16_t)next; break;
     default: ev->kind = DPV_EV_RF_MEAS;     ev->t_us = tend + post; ev->code = c->rf_meas_n; break;
     }
+    ev->t_end_us = (ev->kind == DPV_EV_SAMPLE_BASE || ev->kind == DPV_EV_SAMPLE_PULSE) ? ev->t_us + W : ev->t_us;
     return 0;
 }
 
-static void apply(const dpv_cfg_t *c, const dpv_hooks_t *h, const dpv_event_t *ev)
+int32_t dpv_mean_round(int64_t sum, uint32_t n)
+{
+    uint64_t u = sum < 0 ? 0u - (uint64_t)sum : (uint64_t)sum, q = 0, rem = 0;
+    int b;
+    if (n == 0) return 0;
+    u += n >> 1;                                  /* round half away from zero */
+    for (b = 63; b >= 0; b--) {
+        rem = (rem << 1) | ((u >> b) & 1u);
+        if (rem >= n) { rem -= n; q |= (uint64_t)1 << b; }
+    }
+    return sum < 0 ? -(int32_t)q : (int32_t)q;
+}
+
+/* Window: convert back to back from now (>= open) until t_end, at least once.
+ * The close is fixed to the edge, so a late open only shortens the window. */
+static void window(const dpv_hooks_t *h, uint32_t t0, const dpv_event_t *ev)
+{
+    int64_t sum = 0;
+    uint32_t n = 0;
+    do {
+        sum += h->convert(h->ctx);
+        n++;
+    } while ((uint32_t)(h->now_us(h->ctx) - t0) < ev->t_end_us);
+    h->window_done(h->ctx, ev->k, ev->kind == DPV_EV_SAMPLE_PULSE, dpv_mean_round(sum, n), n);
+}
+
+static void apply(const dpv_cfg_t *c, const dpv_hooks_t *h, uint32_t t0, const dpv_event_t *ev)
 {
     switch (ev->kind) {
     case DPV_EV_RF_EDGE:
@@ -124,7 +159,8 @@ static void apply(const dpv_cfg_t *c, const dpv_hooks_t *h, const dpv_event_t *e
         break;
     case DPV_EV_SAMPLE_BASE:
     case DPV_EV_SAMPLE_PULSE:
-        if (h->sample) h->sample(h->ctx, ev->k, ev->kind == DPV_EV_SAMPLE_PULSE);
+        if (c->t_window_us) window(h, t0, ev);
+        else if (h->sample) h->sample(h->ctx, ev->k, ev->kind == DPV_EV_SAMPLE_PULSE);
         break;
     default:
         break;
@@ -137,12 +173,13 @@ int dpv_run(const dpv_cfg_t *c, const dpv_hooks_t *h)
     uint32_t i, n, t0;
     int st = dpv_cfg_check(c);
     if (st) return st;
+    if (!h->now_us || (c->t_window_us && (!h->convert || !h->window_done))) return -5;
     n = dpv_event_count(c);
     t0 = h->now_us(h->ctx);
     for (i = 0; i < n; i++) {
         dpv_event_get(c, i, &ev);
         while ((uint32_t)(h->now_us(h->ctx) - t0) < ev.t_us) { }
-        apply(c, h, &ev);
+        apply(c, h, t0, &ev);
     }
     /* leave the ladder at the sampling code (END already waited out post) */
     dpv_mmio_write(c->afe_base + AFE2_TIA_OFF, afe2_tia_word(c->rf_meas_n));
