@@ -23,11 +23,15 @@
  *   3. dpv_cal_check() of the sealed table.
  * Exit state: AFExMUX at reset (ATP parked, ADC on the TIA), DACVP at park.
  *
- * Readout, dpv_seq_sample() as the dpv_hooks_t.sample of dpv_run(): each
- * sample is a boxcar of 2^lg_box conversions on the TIA, each code replaced
- * by sar_cal_apply_q8(code); difference k = base - pulse in Q8 SAR LSB
- * (= (I_pulse - I_base) Rf / LSB, since vout = vcm - I Rf), then K5b-corrected
- * by dpv_cal_correct_k(). K3 (gain) and K6 (assay curve) apply after.
+ * Readout (default, cfg->t_window_us = 30 ms): dpv_seq_convert() and
+ * dpv_seq_window_done() as the dpv_hooks_t.convert / .window_done of
+ * dpv_run(): each sample is the mean of every conversion on the TIA in its
+ * 30 ms sampling window, each code replaced by sar_cal_apply_q8(code);
+ * difference k = base - pulse in Q8 SAR LSB (= (I_pulse - I_base) Rf / LSB,
+ * since vout = vcm - I Rf), then K5b-corrected by dpv_cal_correct_k(). K3
+ * (gain) and K6 (assay curve) apply after. Legacy point mode (t_window_us = 0):
+ * dpv_seq_sample() as .sample, a burst of 2^lg_box back-to-back conversions
+ * (a point sample in time: sigma_dI 17 nA on V3, A7 study).
  *
  * Integer only; no hardware multiply/divide (libgcc __mulsi3/__muldi3;
  * sar_cal_solve also needs soft-float). */
@@ -110,20 +114,27 @@ typedef struct {
 } dpv_seq_onchip_t;
 int32_t dpv_seq_onchip_raw_uv(dpv_seq_onchip_t *o);
 
-/* Readout context for dpv_run(): set hooks.sample = dpv_seq_sample, hooks.ctx = &r. */
+/* Readout context for dpv_run(): hooks.ctx = &r, hooks.now_us = dpv_seq_now_us and
+ * window mode: hooks.convert = dpv_seq_convert, hooks.window_done = dpv_seq_window_done;
+ * point mode:  hooks.sample = dpv_seq_sample. */
 typedef struct {
     const dpv_cfg_t *cfg;
     const sar_cal_t *sc;      /* NULL = raw codes (x256) */
     const dpv_cal_t *dc;      /* NULL = no K5b correction */
     const dpv_seq_hw_t *hw;
     uint32_t (*now_us)(void *ctx);  /* passed through to dpv_run's hooks by the caller */
-    uint8_t  lg_box;          /* conversions per sample = 2^lg_box */
-    int32_t  base_sum;        /* internal: pending base boxcar */
+    uint8_t  lg_box;          /* point mode: conversions per sample = 2^lg_box */
+    int32_t  base_sum;        /* internal: pending base boxcar (point) or base mean (window) */
     int32_t *di_q8;           /* out, n_steps entries: base - pulse, Q8 SAR LSB, K5b-corrected */
     uint16_t n_uncov;         /* out: differences outside every K5b window (left uncorrected) */
+    uint32_t n_min;           /* out, window mode: fewest conversions in any window (set 0xFFFFFFFF before the run) */
 } dpv_seq_read_t;
 
 void dpv_seq_sample(void *ctx, uint16_t k, int phase);
+/* window mode: one TIA conversion, Q8 SAR LSB (sar_cal_apply_q8, or 256*code if sc is NULL) */
+int32_t dpv_seq_convert(void *ctx);
+/* window mode: mean of the window (Q8); the pulse window closes difference k */
+void dpv_seq_window_done(void *ctx, uint16_t k, int phase, int32_t mean_q8, uint32_t n);
 /* dpv_hooks_t.now_us for the same ctx: calls r->now_us(r->hw->ctx). */
 uint32_t dpv_seq_now_us(void *ctx);
 
