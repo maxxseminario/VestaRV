@@ -43,7 +43,13 @@
     "                AMO/LR-SC templates, interrupt-transparency self-check (two passes).",
     "  k6s01..k6s06  profile 'mps' -- the same under standard mtvec delivery (trapCsr).",
     "  Behavioral only (manifest mp.lockstep_eligible = false). The v1.3.0 rows above",
-    "  regenerate with byte-identical bodies under v1.4.0; only the version comments move."
+    "  regenerate with byte-identical bodies under v1.4.0; only the version comments move.",
+    "",
+    "v1.4.1 (2026-12-01, B26-F2 merge): the mps mtvec handler polls mip.MTIP right after the",
+    "  disarm store and BEFORE the re-arm; the old post-re-arm poll is gone. Polled after the",
+    "  re-arm, a short compare interval could expire inside the poll and fail F_MIP on a",
+    "  healthy core (k6s01). k6s01..06 bodies change by that move only; every other stream",
+    "  (k3*, k6l*, k6nc1/2) regenerates byte-identical apart from the version comments."
   ],
   "streams": [
     {"name": "k3s01", "seed": 20260803, "profile": "seq",  "length": 400},

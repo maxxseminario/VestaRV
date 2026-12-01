@@ -443,7 +443,7 @@ F_GUARD_LO = 0x33
 F_GUARD_HI = 0x34
 F_TMR0 = 0x35           # pass 0 took no timer interrupt (vacuous)
 F_TMR1 = 0x36           # pass 1 took no timer interrupt (vacuous)
-F_MIP = 0x37            # the level did not drop before mret
+F_MIP = 0x37            # the level did not drop after the disarm (mps)
 F_EXC = 0x38            # standard delivery: a synchronous exception
 F_DONE_WAIT = 0x40      # hart 0: a tile never reported
 F_TILE = 0x41           # hart 0: a tile reported a failure (code in its DIAG row)
@@ -840,6 +840,22 @@ def render(st, cfg, name, seed, profile, length):
         L.append('    lw   t1, 0(t1)')
         L.append('    li   t0, -1')
         L.append('    sw   t0, 4(t1)                # disarm: the level drops')
+        if std:
+            # v1.4.1: the mip.MTIP poll sits between the disarm and the re-arm. Polled after
+            # the re-arm (v1.4.0) it raced the next compare: a short DMIN+(rng&DMASK) interval
+            # can expire inside the poll window, the level rises again legitimately and the
+            # handler failed F_MIP on a healthy core (k6s01, B26-F2 merge campaign).
+            L.append('    li   t2, 0x80')
+            L.append('    li   t3, %d                 # wait for MTIP to drop before the re-arm'
+                     % WAIT_MIP)
+            L.append('7:  csrr t0, 0x344')
+            L.append('    and  t0, t0, t2')
+            L.append('    beqz t0, 8f')
+            L.append('    addi t3, t3, -1')
+            L.append('    bnez t3, 7b')
+            L.append('    li   a0, 0x%X' % F_MIP)
+            L.append('    j    k3_fail')
+            L.append('8:')
         L.append('    la   t2, k3_cnt_mtip')
         L.append('    lw   t0, 0(t2)')
         L.append('    addi t0, t0, 1')
@@ -905,15 +921,7 @@ def render(st, cfg, name, seed, profile, length):
         L.append('    j    6f')
         L.append('2:')
         mtip_part(L, '4f')
-        L.append('4:  li   t2, 0x80')
-        L.append('    li   t1, %d                 # wait for MTIP to drop before mret' % WAIT_MIP)
-        L.append('5:  csrr t0, 0x344')
-        L.append('    and  t0, t0, t2')
-        L.append('    beqz t0, 6f')
-        L.append('    addi t1, t1, -1')
-        L.append('    bnez t1, 5b')
-        L.append('    li   a0, 0x%X' % F_MIP)
-        L.append('    j    k3_fail')
+        L.append('4:')
         L.append('6:')
         L.append('    .option pop')
         restore(L)
