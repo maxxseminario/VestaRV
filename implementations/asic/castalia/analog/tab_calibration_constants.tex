@@ -91,7 +91,8 @@
     conversions; least-squares fit of the weights and 11 DAC bit corrections, no
     meter (\texttt{sar\_cal}) &
     Test or power-up, before a sample is applied (CE follows the sweep);
-    applied to every conversion \\
+    applied to every conversion, in the DPV window through a 2\,KiB RAM table
+    rebuilt from the weights (\texttt{dpv\_seq\_lut\_build}) \\
     \addlinespace
     DPV pulse amplitude per scan pair, int16\,\textmu V (58\,B per 17 pairs) &
     channel &

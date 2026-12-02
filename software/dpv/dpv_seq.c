@@ -168,10 +168,36 @@ void dpv_seq_sample(void *ctx, uint16_t k, int phase)
     }
 }
 
+static int32_t lut_ref(const sar_cal_t *sc, uint32_t c)
+{
+    return sc ? sar_cal_apply_q8(sc, (uint16_t)c) : (int32_t)(c << 8);
+}
+
+int dpv_seq_lut_build(const sar_cal_t *sc, int16_t *lut)
+{
+    uint32_t c;
+    int st = 0;
+    for (c = 0; c < DPV_SEQ_LUT_N; c++) {
+        int32_t d = lut_ref(sc, c) - (int32_t)(c << 8);
+        if (d > 32767 || d < -32768) { st = -1; d = 0; }
+        lut[c] = (int16_t)d;
+    }
+    return st;
+}
+
+int32_t dpv_seq_lut_check(const sar_cal_t *sc, const int16_t *lut)
+{
+    uint32_t c;
+    for (c = 0; c < DPV_SEQ_LUT_N; c++)
+        if ((int32_t)(c << 8) + lut[c] != lut_ref(sc, c)) return (int32_t)c;
+    return -1;
+}
+
 int32_t dpv_seq_convert(void *ctx)
 {
     dpv_seq_read_t *r = ctx;
     uint16_t code = (uint16_t)(r->hw->convert(r->hw->ctx) & 0x3FFu);
+    if (r->lut_d) return ((int32_t)code << 8) + r->lut_d[code];
     return r->sc ? sar_cal_apply_q8(r->sc, code) : (int32_t)code << 8;
 }
 

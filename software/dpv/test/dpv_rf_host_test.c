@@ -14,6 +14,8 @@ static uint32_t last_dac_t;
 /* window mode */
 static uint32_t conv_us, n_conv, n_win, win_n_min, win_n_max, last_conv_t, conv_to_rf_min, win_first_t;
 static int32_t mean_err_max;
+/* window close: run start, last clock read, the last 16 conversion starts, stalls */
+static uint32_t run_t0, need_t0, last_read, starts[16], over_max, stall_every, stall_us, n_exit_late;
 
 #define CHECK(c, ...) do { if (!(c)) { fails++; if (fails < 20) { printf("FAIL t=%u: ", clk); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
@@ -45,7 +47,14 @@ void dpv_mmio_write(uint32_t addr, uint32_t val)
     }
 }
 
-static uint32_t mock_now(void *ctx) { (void)ctx; clk += clk_step; return clk; }
+static uint32_t mock_now(void *ctx)
+{
+    (void)ctx;
+    clk += clk_step;
+    if (need_t0) { run_t0 = clk; need_t0 = 0; }
+    last_read = clk;
+    return clk;
+}
 
 static void mock_sample(void *ctx, uint16_t k, int phase)
 {
@@ -63,8 +72,10 @@ static int32_t mock_convert(void *ctx)
     CHECK(tia_word == afe2_tia_word(cur->rf_meas_n), "conversion at the wrong code");
     if (clk - last_rf_change < sample_gap_min) sample_gap_min = clk - last_rf_change;
     if (n_conv == 0 || clk - last_conv_t > 1000u) win_first_t = clk;   /* a new window started */
+    starts[n_conv & 15u] = clk;
     n_conv++; last_conv_t = clk;
     clk += conv_us;
+    if (stall_every && n_conv % stall_every == 0u) clk += stall_us;
     return (int32_t)(clk - conv_us / 2u - last_dac_t);
 }
 
@@ -79,11 +90,25 @@ static void mock_window_done(void *ctx, uint16_t k, int phase, int32_t mean, uin
     (void)ctx;
     n_win++;
     CHECK(k < c->n_steps, "window k=%u", k);
+    {   /* stopping rule: the exit read is at or past the close and no conversion started at or
+         * after it (the per-conversion rule exactly); with stalls, at most DPV_WIN_POLL_N - 1 did */
+        dpv_event_t ev;
+        uint32_t i, ne = dpv_event_count(c), close = 0, over = 0;
+        for (i = 0; i < ne; i++) {
+            dpv_event_get(c, i, &ev);
+            if (ev.k == k && ev.kind == (phase ? DPV_EV_SAMPLE_PULSE : DPV_EV_SAMPLE_BASE)) { close = run_t0 + ev.t_end_us; break; }
+        }
+        CHECK(i < ne, "window k=%u ph=%d: no event", k, phase);
+        for (i = 0; i < 16u; i++) if (i < n_conv && starts[i] >= close) over++;
+        if (over > over_max) over_max = over;
+        if (last_read < close) n_exit_late++;
+    }
     if (n < win_n_min) win_n_min = n;
     if (n > win_n_max) win_n_max = n;
     if (e < 0) e = -e;
     if (e > mean_err_max) mean_err_max = e;
-    CHECK(span + 2u * (clk_step + conv_us) >= c->t_window_us && span <= c->t_window_us + clk_step + conv_us,
+    CHECK(span + 2u * (clk_step + conv_us) + stall_us >= c->t_window_us &&
+          span <= c->t_window_us + clk_step + conv_us + (stall_us + conv_us) * (DPV_WIN_POLL_N - 1u) * (stall_every != 0u),
           "window k=%u ph=%d spans %u us", k, phase, span);
 }
 
@@ -104,6 +129,7 @@ static int run_case_w(const char *name, uint32_t pre, uint32_t post, int en, uin
     edge_lead_min = edge_tail_min = sample_gap_min = 0xFFFFFFFFu;
     conv_us = conv; n_conv = n_win = 0; win_n_min = 0xFFFFFFFFu; win_n_max = 0; last_conv_t = 0;
     conv_to_rf_min = 0xFFFFFFFFu; mean_err_max = 0; win_first_t = 0;
+    need_t0 = 1; over_max = 0; n_exit_late = 0;
     st = dpv_run(&c, &h);
     if (expect) {
         CHECK(st == expect, "%s: dpv_run returned %d, expected %d", name, st, expect);
@@ -114,17 +140,25 @@ static int run_case_w(const char *name, uint32_t pre, uint32_t post, int en, uin
     if (win) {
         uint32_t per = step + conv, gap = c.t_pulse_us - c.t_sample_lead_us - win - post;
         CHECK(n_samp == 0 && n_win == 2u * c.n_steps, "%s: %u point samples, %u windows", name, n_samp, n_win);
-        CHECK(win_n_min + 2u >= win / per && win_n_max <= win / per + 2u, "%s: %u..%u conversions per window",
-              name, win_n_min, win_n_max);
-        CHECK(mean_err_max <= (int32_t)(per + conv), "%s: window mean off its midpoint by %d us", name, mean_err_max);
+        /* one clock read per DPV_WIN_POLL_N conversions away from the close */
+        CHECK(win_n_min + 2u >= win / (per + stall_us / (stall_every ? stall_every : 1u)) &&
+              win_n_max <= win / conv + 2u, "%s: %u..%u conversions per window", name, win_n_min, win_n_max);
+        CHECK(n_exit_late == 0u, "%s: %u windows exited before the close", name, n_exit_late);
+        CHECK(over_max <= (stall_every ? DPV_WIN_POLL_N - 1u : 0u), "%s: up to %u conversions started after the close",
+              name, over_max);
+        /* the tail (clock read after every conversion over ~2 blocks) is sparser than the body,
+         * which moves the centroid earlier by up to about one block (DPV_WIN_POLL_N conv + read) */
+        CHECK(mean_err_max <= (int32_t)(per + conv + DPV_WIN_POLL_N * conv + step + stall_us),
+              "%s: window mean off its midpoint by %d us", name, mean_err_max);
         if (en) {
             CHECK(sample_gap_min + step >= gap, "%s: conversion %u us after an RF change", name, sample_gap_min);
-            CHECK(conv_to_rf_min + per >= c.t_sample_lead_us - pre, "%s: conversion %u us before an RF change",
+            CHECK(conv_to_rf_min + per + (stall_us + conv) * (DPV_WIN_POLL_N - 1u) * (stall_every != 0u) >=
+                  c.t_sample_lead_us - pre, "%s: conversion %u us before an RF change",
                   name, conv_to_rf_min);
         }
-        printf("%-30s writes %5u  lead_min %5u us  tail_min %5u us  conv %u..%u/window  gap %5u/%5u us  mean err %d us  %s\n",
+        printf("%-30s writes %5u  lead_min %5u us  tail_min %5u us  conv %u..%u/window  gap %5u/%5u us  mean err %d us  over %u  %s\n",
                name, n_writes, en ? edge_lead_min : 0, en ? edge_tail_min : 0, win_n_min, win_n_max,
-               en ? sample_gap_min : 0, en ? conv_to_rf_min : 0, mean_err_max, fails == f0 ? "PASS" : "FAIL");
+               en ? sample_gap_min : 0, en ? conv_to_rf_min : 0, mean_err_max, over_max, fails == f0 ? "PASS" : "FAIL");
         return fails == f0;
     }
     CHECK(n_samp == 2u * c.n_steps, "%s: %u samples", name, n_samp);
@@ -173,6 +207,12 @@ int main(void)
     run_case_w("W 41 ms: post + ts + W = tp", 1000, 4000, 1, 1, 41000, 5, 0);
     run_case_w("W 42 ms: post + ts + W > tp", 1000, 4000, 1, 1, 42000, 5, -2);
     run_case_w("W 30 ms, no convert hook", 1000, 4000, 1, 1, 30000, 5, -5);
+    /* tile-like costs: read 9 us (mtime / 24), conversion 7 us */
+    run_case_w("W 30 ms, read 9 us, conv 7 us", 1000, 4000, 1, 9, 30000, 7, 0);
+    /* a 400 us stall every 499 conversions (ISR): the close may overrun, by < DPV_WIN_POLL_N */
+    stall_every = 499u; stall_us = 400u;
+    run_case_w("W 30 ms, 400 us stall / 499 conv", 1000, 4000, 1, 9, 30000, 7, 0);
+    stall_every = 0u; stall_us = 0u;
     /* legacy point sample */
     run_case("window 0.5/2 ms", 500, 2000, 1, 7, 0);
     run_case("window 0.2/1 ms", 200, 1000, 1, 7, 0);
