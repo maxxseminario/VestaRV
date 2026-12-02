@@ -135,15 +135,34 @@ int32_t dpv_mean_round(int64_t sum, uint32_t n)
 }
 
 /* Window: convert back to back from now (>= open) until t_end, at least once.
- * The close is fixed to the edge, so a late open only shortens the window. */
+ * The close is fixed to the edge, so a late open only shortens the window.
+ * Stopping rule: the window ends with the first conversion after which the
+ * clock reads >= t_end (no conversion starts after a read at or past the close).
+ * Rate (owner decision 2026-12-02): now_us costs about as much as a conversion
+ * on the tiles (mtime / 24 through __udivsi3), so the clock is read once per
+ * DPV_WIN_POLL_N conversions while the last block's duration, doubled, still
+ * fits before the close, and after every conversion in the tail. The close is
+ * then the per-conversion rule exactly, unless one block of DPV_WIN_POLL_N
+ * conversions takes more than twice the previous one (a stall longer than the
+ * tail, e.g. an ISR); the overrun is then at most DPV_WIN_POLL_N - 1
+ * conversions, inside the t_sample_lead_us guard. */
 static void window(const dpv_hooks_t *h, uint32_t t0, const dpv_event_t *ev)
 {
     int64_t sum = 0;
-    uint32_t n = 0;
-    do {
+    uint32_t n = 0, left = 1u, blk = 0u, el, el_prev = 0u, span = 0u;
+    for (;;) {
         sum += h->convert(h->ctx);
         n++;
-    } while ((uint32_t)(h->now_us(h->ctx) - t0) < ev->t_end_us);
+        if (--left != 0u) continue;
+        el = (uint32_t)(h->now_us(h->ctx) - t0);
+        if (el >= ev->t_end_us) break;
+        /* span = estimated time of the next DPV_WIN_POLL_N conversions */
+        if (blk == 1u) span = (el - el_prev) * DPV_WIN_POLL_N;
+        else if (blk) span = el - el_prev;
+        el_prev = el;
+        left = (blk && ((ev->t_end_us - el) >> 1) > span) ? DPV_WIN_POLL_N : 1u;
+        blk = left;
+    }
     h->window_done(h->ctx, ev->k, ev->kind == DPV_EV_SAMPLE_PULSE, dpv_mean_round(sum, n), n);
 }
 

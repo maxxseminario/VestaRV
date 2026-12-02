@@ -128,10 +128,27 @@ typedef struct {
     int32_t *di_q8;           /* out, n_steps entries: base - pulse, Q8 SAR LSB, K5b-corrected */
     uint16_t n_uncov;         /* out: differences outside every K5b window (left uncorrected) */
     uint32_t n_min;           /* out, window mode: fewest conversions in any window (set 0xFFFFFFFF before the run) */
+    const int16_t *lut_d;     /* window mode: NULL = sar_cal_apply_q8 per conversion; else the
+                                 dpv_seq_lut_build() table of sc (must be rebuilt if sc changes) */
 } dpv_seq_read_t;
 
+/* Rate (owner decision 2026-12-02): sar_cal_apply_q8 costs ~115 mclk per conversion on the
+ * tiles, so the window loop reads a 2 KiB table instead, built once per sar_cal_t:
+ *   lut[c] = sar_cal_apply_q8(sc, c) - 256 c   (c = 0..1023, int16; sc NULL = identity, all 0)
+ * dpv_seq_convert then returns 256 code + lut[code], bit-identical to sar_cal_apply_q8 for
+ * every code. Build: 1024 apply_q8 calls (140 836 mclk = 5.9 ms at 24 MHz on RTL); RAM 2048 B,
+ * caller-owned. Returns 0, or -1 if a delta does not fit int16 (|delta| >= 128 LSB, only
+ * for weights far outside sar_cal_check's tolerance); the table is then unusable and
+ * r->lut_d must stay NULL. */
+#define DPV_SEQ_LUT_N 1024u
+int dpv_seq_lut_build(const sar_cal_t *sc, int16_t *lut);
+/* Proof of the table against sc: -1 if lut[c] + 256 c == sar_cal_apply_q8(sc, c) for every
+ * c, else the first code that differs. Same cost as the build. */
+int32_t dpv_seq_lut_check(const sar_cal_t *sc, const int16_t *lut);
+
 void dpv_seq_sample(void *ctx, uint16_t k, int phase);
-/* window mode: one TIA conversion, Q8 SAR LSB (sar_cal_apply_q8, or 256*code if sc is NULL) */
+/* window mode: one TIA conversion, Q8 SAR LSB (r->lut_d table if set, else sar_cal_apply_q8,
+ * or 256*code if sc is NULL) */
 int32_t dpv_seq_convert(void *ctx);
 /* window mode: mean of the window (Q8); the pulse window closes difference k */
 void dpv_seq_window_done(void *ctx, uint16_t k, int phase, int32_t mean_q8, uint32_t n);

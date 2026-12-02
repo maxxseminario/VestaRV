@@ -40,10 +40,36 @@ change (4 + 5 + 30 = 39 ms <= 50 ms pulse; 11 ms between the end of the low code
 pulse window). Reason: the noise of a DPV difference is set by the window. On the V3
 channel, sigma_dI = 209 pA typ / 243 pA ss at W = 30 ms against the 273 pA budget (B-CH-4),
 965 / 1123 pA at 5 ms, and 17 nA for a point sample (`~/work/chip_docs/backlog_out/A7/`).
-The conversions must run back to back at an interval of at most 14 us (>= 2143 per
+The conversions must run back to back at an interval of at most 12 us (>= 2500 per
 30 ms window, `DPV_WINDOW_N_MIN_30MS`): sigma_dI is 211 / 231 / 254 pA typ at 4.6 / 14 /
-20 us and 269 pA at 14 us in the worst corner (ss/ss, 2.125 V, 85 C); `r.n_min` reports
-the fewest per window. `W = 0` restores the legacy point sample. The close time is fixed to the edge, so late
+20 us and 269 pA at 14 us in the worst corner (ss/ss, 2.125 V, 85 C); with mismatch
+(char_20261202_gaps, 100 MC samples) 14 us puts 12 % of worst-corner samples over 273 pA
+and 12 us none. `r.n_min` reports the fewest per window.
+
+Conversion rate (fix of 2026-12-02, owner decision; RTL measurement `rv32ui-p-dpvrat`,
+`verification/isa/tests/dpvrate/`). The first loop ran 19.2 / 21.7 / 23.8 us per conversion
+at AFExCR.CLKDIV 0 / 1 / 2 on a tile (468 mclk at CLKDIV 0: now_us 218 = mtime / 24
+through `__udivsi3`, `sar_cal_apply_q8` + indirect calls ~152, SAR 46, bus ~51). Two
+changes, both bit-exact in what they compute:
+- `window()` reads the clock once per `DPV_WIN_POLL_N` (8) conversions while twice the last
+  block's duration still fits before the close, and after every conversion in the tail, so
+  the close is the per-conversion rule exactly (no conversion starts after a read at or past
+  t_end). Only a stall longer than the tail inside one block (an ISR) can overrun, by at most
+  7 conversions, inside the 5 ms lead. The sparser tail moves the window's time centroid by
+  about one block (~65 us of 30 ms on a tile).
+- `dpv_seq_convert` reads a 2 KiB int16 table, `lut[c] = sar_cal_apply_q8(sc, c) - 256 c`,
+  built once per `sar_cal_t` with `dpv_seq_lut_build()` and passed in `r.lut_d` (NULL keeps
+  the per-conversion call). Cost: 2048 B RAM (caller-owned) and 5.9 ms at mclk 24 MHz
+  (140 836 mclk on RTL; `dpv_seq_lut_check()`, the on-target proof, 139 807 mclk). Proof: the host
+  test compares the table path with `sar_cal_apply_q8` for all 65536 convert values (every
+  12-bit code, 64 aliases of each 10-bit code) under 505 weight sets (identity, none, a fit,
+  500 random and 4 all-edge sets inside sar_cal's tolerance): 0 differ; one corrupted entry
+  is caught at 6 codes x 2 corruptions; a 30 ms window run is bit-identical with and without
+  the table. On RTL the table is checked against `sar_cal_apply_q8` for all 1024 codes and a
+  one-entry corruption is named.
+Result (RTL, CastaliaBPt tile hart 1, mclk 24 MHz, W = 2 ms so the tail is included: an upper
+bound for 30 ms): 7.35 / 9.57 / 11.30 us per conversion at CLKDIV 0 / 1 / 2, >= 4080 / 3135 /
+2655 per 30 ms window (was 19.2 / 21.7 / 23.8 us); dpv_seq_convert 133 mclk (was 249). `W = 0` restores the legacy point sample. The close time is fixed to the edge, so late
 service only shortens a window; the conversion count reaches the caller. Events execute in order, so a late
 service can only shorten the pre-edge lead. Keep the measured interrupt latency well below
 `edge_pre_us`. Hardware edges from the swap engine (`CR.SWAPEN`) are not covered: the
@@ -101,7 +127,8 @@ the potential program and CONTROLAMP has no enable):
 
 Readout: `dpv_run(cfg, {.now_us = dpv_seq_now_us, .convert = dpv_seq_convert,
 .window_done = dpv_seq_window_done, .ctx = &r})`. Each sample is the mean of the
-conversions in its 30 ms window, each through `sar_cal_apply_q8`; difference k = base -
+conversions in its 30 ms window, each through `sar_cal_apply_q8` (or the same values from the
+`dpv_seq_lut_build` table in `r.lut_d`, the production path); difference k = base -
 pulse (Q8 SAR LSB), then `dpv_cal_correct_k`; `r.n_min` reports the fewest conversions in
 any window. Point mode (`t_window_us = 0`, `.sample = dpv_seq_sample`) keeps the 2^`lg_box`
 back-to-back burst. Pairs outside every K5b window are counted in
