@@ -182,6 +182,12 @@ _CONFIG_SCHEMA = {
 	# anything a tile executes must be built without M and B.
 	'isa.minimalTiles':     ('bool: harts 1..N-1 drop M and B (rv32iac); hart 0 keeps the full ISA',
 	                         _isBool),
+	# B24 / fp23b (2026-12-02, owner): minimal tiles KEEP the single-cycle multiplier
+	# (Zmmul: MUL/MULH/MULHSU/MULHU), still without the divider, so the tile class is
+	# rv32iac_zmmul and tile firmware may be built -march=rv32iac_zmmul. Inert unless
+	# isa.minimalTiles and isa.mul are both on.
+	'isa.tileMul':          ('bool: minimal tiles keep the multiplier (Zmmul, rv32iac_zmmul); needs isa.mul',
+	                         _isBool),
 	# cycle/instret and their high halves are always present; this knob gates only the
 	# _zicntr march suffix and the legacy constants. The suffix over-promises: time and
 	# timeh (0xC01/0xC81) are unimplemented in every build, because no time source is wired
@@ -479,6 +485,7 @@ _CONFIG_META = {
 	# Schema default; the operative one is the _cfg() fallback in _isa below, and
 	# check_config_defaults.py gates the pair.
 	'isa.minimalTiles':     {'type': 'bool', 'default': True},
+	'isa.tileMul':          {'type': 'bool', 'default': True},
 	'isa.counters':         {'type': 'bool', 'default': False},
 	'isa.counters64':       {'type': 'bool', 'default': False},
 	# X-series ISA extensions, all implemented, default false
@@ -983,6 +990,7 @@ _isa = {
 	'compressed': _cfg('isa.compressed', True),
 	'bitmanip':   _cfg('isa.bitmanip', True),
 	'minimalTiles': _cfg('isa.minimalTiles', True),
+	'tileMul':    _cfg('isa.tileMul', True),
 	'counters':   _cfg('isa.counters', False),
 	'counters64': _cfg('isa.counters64', False),
 	# Scaffolded extensions, default false, plumbed to the vesta ENABLE_* generics
@@ -1127,12 +1135,15 @@ def _isaString():
 	'''The march string this configuration implements (mirrors the misa CSR
 	   advertisement).'''
 	s = 'rv32i'
-	if _isa['mul'] or _isa['div']:
+	if _isa['div']:
 		s += 'm'
 	if _isa['atomics']:
 		s += 'a'
 	if _isa['compressed']:
 		s += 'c'
+	# MUL without DIV: Zmmul (misa.M stays 0 on a split build). Keep identical to web_export.py.
+	if _isa['mul'] and not _isa['div']:
+		s += '_zmmul'
 	if _isa['bitmanip']:
 		s += '_zba_zbb_zbs_zbc'
 	if _isa['counters']:
@@ -1325,6 +1336,7 @@ m = ChipGenerator(
 	# Disabling ENABLE_ATOMICS on a multi-hart chip breaks the LR/SC and AMO lock
 	# infrastructure the shared-fabric tests rely on.
 	COMPRESSED_ISA=_isa['compressed'],
+	TILE_MUL=_isa['tileMul'],	# B24: minimal tiles keep MUL (Zmmul)
 	MINIMAL_TILES=_isa['minimalTiles'],	# asymmetric ISA: harts 1..N-1 built rv32iac (TILE_ENABLE_*), hart 0 keeps the full ISA
 	ENABLE_MUL=_isa['mul'],
 	ENABLE_FAST_MUL=_isa['fastMul'],
