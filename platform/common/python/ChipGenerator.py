@@ -141,6 +141,7 @@ class ChipGenerator():
 	# constants, which are what MCU.vhd hands the tile instances; hart 0 still gets
 	# CORE_ENABLE_*. The knob-by-knob policy is at the emission site below.
 	MINIMAL_TILES = None
+	TILE_MUL = None				# B24: minimal tiles keep the multiplier (Zmmul); inert unless MINIMAL_TILES
 	ENABLE_IRQ_QREGS = None		# Enables/disables the four IRQ registers, which help speed IRQ calls
 	ENABLE_IRQ_TIMER = None		# the "timer" custom instruction
 	MASKED_IRQ = None			# Any '1' bit corresponds to a permenantely disabled IRQ
@@ -224,6 +225,7 @@ class ChipGenerator():
 		# behaviour it had before the knob existed.
 		ENABLE_IF_AHEAD:bool=False,
 		MINIMAL_TILES:bool=False,
+		TILE_MUL:bool=False,
 		outputRootDirectory:str=None):
 		# Initialize lists
 		self.PeripheralTemplates = []
@@ -507,6 +509,7 @@ class ChipGenerator():
 		self.ENABLE_DEBUG = ENABLE_DEBUG
 		self.ENABLE_IF_AHEAD = ENABLE_IF_AHEAD
 		self.MINIMAL_TILES = MINIMAL_TILES
+		self.TILE_MUL = TILE_MUL
 		self.ENABLE_TRAPCSR = ENABLE_TRAPCSR
 		self.ENABLE_UMODE = ENABLE_UMODE
 		self.ENABLE_PMP = ENABLE_PMP
@@ -2458,7 +2461,7 @@ class ChipGenerator():
 		t.AddLine('-- them by name -- see genus/hart_tile/tcl/hart_tile.genus.tcl.', prefixTabs=1)
 		# (knob name, chip value, kept-on-a-minimal-tile?, trailing comment)
 		_tileKnobs = [
-			('MUL',        self.ENABLE_MUL,        False, 'M: MUL/MULH/MULHU/MULHSU'),
+			('MUL',        self.ENABLE_MUL,        bool(self.TILE_MUL), 'M: MUL/MULH/MULHU/MULHSU' + (' -- KEPT (isa.tileMul, Zmmul)' if self.TILE_MUL else '')),
 			('DIV',        self.ENABLE_DIV,        False, 'M: DIV/DIVU/REM/REMU + the iterative divider'),
 			('ATOMICS',    self.ENABLE_ATOMICS,    True,  "A: KEPT -- the 'a' of rv32iac, and the shared-fabric LR/SC + AMO locking"),
 			('COMPRESSED', self.COMPRESSED_ISA,    True,  "C: KEPT -- the 'c' of rv32iac, decode-only and it shrinks code"),

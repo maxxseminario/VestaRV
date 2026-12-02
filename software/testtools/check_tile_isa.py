@@ -127,6 +127,7 @@ bclr bclri bext bexti binv binvi bset bseti
 EXT_MNEMONICS = {
     "i": BASE,
     "m": EXT_M,
+    "zmmul": frozenset("mul mulh mulhsu mulhu".split()),
     "a": EXT_A,
     "c": EXT_C,
     "zba": EXT_ZB,
@@ -260,7 +261,8 @@ def main(argv=None):
     denied = {}
     for t in sorted(fullTokens - tileTokens):
         for m in EXT_MNEMONICS.get(t, frozenset()):
-            denied[m] = t
+            if m not in allowed:    # zmmul re-allows mul* out of a dropped m
+                denied[m] = t
 
     elves = {}
     for spec in args.elf:
