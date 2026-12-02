@@ -5,7 +5,9 @@
  * Checks: refusal without no_sample; SAR sweep before any K5b read; mux/DAC
  * exit state; DMM and on-chip K5b deltas; the calibrated peak against the
  * ideal-chip peak, with negative controls (raw, SAR-only, K5b-only);
- * SAR-failure fallback.
+ * SAR-failure fallback; the 2 KiB rate table (dpv_seq_lut_build) against
+ * sar_cal_apply_q8 for every code and every 16-bit convert value, with
+ * corrupted-entry negative controls, and LUT vs no-LUT runs bit-identical.
  * build: cc -std=c99 -DDPV_HOST_TEST -I.. ../dpv_rf.c ../dpv_cal.c ../sar_cal.c ../dpv_seq.c dpv_seq_host_test.c -lm */
 #include <stdio.h>
 #include <math.h>
@@ -65,9 +67,11 @@ void dpv_mmio_write(uint32_t addr, uint32_t val)
     else if (addr == base + AFE2_TIA_OFF) { }
     else n_bad++;
 }
+static uint32_t t_now, t_tick = 250u, t_conv;
 static uint16_t hw_convert(void *ctx)
 {
     (void)ctx;
+    t_now += t_conv;
     if ((mux & 0xFu) == AFE2_ADCSEL_VPATTERN && !sweep_done) n_conv_sweep++;
     return sar_conv(adc_in());
 }
@@ -79,7 +83,6 @@ static int32_t mock_dmm(void *ctx, uint16_t code)
     if (n_dmm++ == 0) conv_at_first_dmm = n_conv_sweep;
     return (int32_t)lround(dac_v(code) * 1e6);
 }
-static uint32_t t_now, t_tick = 250u;
 static uint32_t hw_now(void *ctx) { (void)ctx; return t_now += t_tick; }
 
 static void reset_chip(void)
@@ -101,21 +104,24 @@ static void scan_cfg(void)
 }
 
 /* peak (k = 20) of a run, Q8 SAR LSB, through dpv_run. Default: the 30 ms sampling
- * window (dpv_seq_convert + dpv_seq_window_done, 5 us per loop -> 6000 conversions
- * per window). point = 1: legacy W = 0, dpv_seq_sample, 2^12 back-to-back conversions. */
+ * window (dpv_seq_convert + dpv_seq_window_done, 4 us per conversion + 1 us per clock
+ * read -> 6000 conversions per window with a read after every conversion, ~7200 with
+ * DPV_WIN_POLL_N). point = 1: legacy W = 0, dpv_seq_sample, 2^12 back-to-back conversions.
+ * run_lut: table for the window readout (NULL = sar_cal_apply_q8 per conversion). */
 static uint32_t last_n_min;
+static const int16_t *run_lut;
+static int32_t di[64];
 static int32_t run_peak_mode(const sar_cal_t *sc, const dpv_cal_t *dc, uint16_t *n_uncov, int point)
 {
-    static int32_t di[64];
     dpv_seq_hw_t hw = { hw_convert, 0, 0, 0 };
     dpv_seq_read_t r = { 0 };
     dpv_hooks_t h = { 0 };
     dpv_cfg_t c = cfg;
     r.cfg = &c; r.sc = sc; r.dc = dc; r.hw = &hw; r.now_us = hw_now; r.lg_box = 12; r.di_q8 = di;
-    r.n_min = 0xFFFFFFFFu;
+    r.n_min = 0xFFFFFFFFu; r.lut_d = run_lut;
     h.now_us = dpv_seq_now_us; h.ctx = &r;
-    if (point) { c.t_window_us = 0; h.sample = dpv_seq_sample; t_tick = 250u; }
-    else { h.convert = dpv_seq_convert; h.window_done = dpv_seq_window_done; t_tick = 5u; }
+    if (point) { c.t_window_us = 0; h.sample = dpv_seq_sample; t_tick = 250u; t_conv = 0u; }
+    else { h.convert = dpv_seq_convert; h.window_done = dpv_seq_window_done; t_tick = 1u; t_conv = 4u; }
     CHECK(dpv_run(&c, &h) == 0, "dpv_run");
     if (n_uncov) *n_uncov = r.n_uncov;
     last_n_min = r.n_min;
@@ -124,6 +130,100 @@ static int32_t run_peak_mode(const sar_cal_t *sc, const dpv_cal_t *dc, uint16_t 
 static int32_t run_peak(const sar_cal_t *sc, const dpv_cal_t *dc, uint16_t *n_uncov)
 {
     return run_peak_mode(sc, dc, n_uncov, 0);
+}
+
+/* ---- rate table ------------------------------------------------------------ */
+static uint16_t code_feed;
+static uint16_t feed_convert(void *ctx) { (void)ctx; return code_feed; }
+
+/* every 16-bit value the convert hook can return (all 12-bit codes included) through
+ * dpv_seq_convert with and without the table; returns the number that differ */
+static uint32_t lut_mismatches(const sar_cal_t *sc, const int16_t *lut)
+{
+    dpv_seq_hw_t hw = { feed_convert, 0, 0, 0 };
+    dpv_seq_read_t a = { 0 }, b;
+    uint32_t v, n = 0;
+    a.hw = &hw; a.sc = sc; b = a; b.lut_d = lut;
+    for (v = 0; v < 65536u; v++) {
+        int32_t ya, yb;
+        code_feed = (uint16_t)v;
+        ya = dpv_seq_convert(&a);
+        yb = dpv_seq_convert(&b);
+        if (ya != yb) n++;
+    }
+    return n;
+}
+
+static void lut_tests(const sar_cal_t *fit, const dpv_cal_t *dc)
+{
+    static int16_t lut[DPV_SEQ_LUT_N];
+    sar_cal_t sc;
+    uint32_t i, j, n_sets = 0, bad = 0;
+    int32_t dmax = 0;
+
+    /* equivalence: identity, NULL, the fitted weights, 500 random sets inside sar_cal's
+     * weight tolerance (0.5 LSB + 2.9 %), and the four all-edge sets */
+    for (i = 0; i < 505u; i++) {
+        const sar_cal_t *p = &sc;
+        sar_cal_identity(&sc);
+        if (i == 1) p = 0;
+        else if (i == 2) p = fit;
+        else if (i >= 3) {
+            for (j = 0; j < 10u; j++) {
+                int32_t nom = (int32_t)(1u << j) << 16;
+                int32_t tol = (SAR_CAL_ONE >> 1) + (nom >> 5) - (nom >> 9);
+                double u = (i < 7u) ? ((((i - 3u) >> (j & 1u)) & 1u) ? 1.0 : -1.0) : 2.0 * urand() - 1.0;
+                sc.w_q16[j] = nom + (int32_t)(u * tol);
+            }
+        }
+        CHECK(dpv_seq_lut_build(p, lut) == 0, "set %u: build", i);
+        CHECK(dpv_seq_lut_check(p, lut) == -1, "set %u: check", i);
+        bad += lut_mismatches(p, lut);
+        for (j = 0; j < DPV_SEQ_LUT_N; j++) if (abs(lut[j]) > dmax) dmax = abs(lut[j]);
+        n_sets++;
+    }
+    CHECK(bad == 0, "table differs from sar_cal_apply_q8 at %u inputs", bad);
+    printf("rate table: %u weight sets x 65536 convert values (1024 codes x 64 aliases): %u differ; max |delta| %d (int16)\n",
+           n_sets, bad, dmax);
+
+    /* negative controls: one corrupted entry is caught by the check and by the exhaustive compare */
+    {
+        static const uint16_t at[] = { 0u, 1u, 511u, 512u, 767u, 1023u };
+        uint32_t caught = 0;
+        CHECK(dpv_seq_lut_build(fit, lut) == 0, "fit build");
+        for (i = 0; i < sizeof at / sizeof at[0]; i++) {
+            int16_t keep = lut[at[i]];
+            int k;
+            for (k = 0; k < 2; k++) {
+                lut[at[i]] = (int16_t)(k ? keep ^ (int16_t)0x4000 : keep + 1);
+                if (dpv_seq_lut_check(fit, lut) == (int32_t)at[i] && lut_mismatches(fit, lut) == 64u) caught++;
+            }
+            lut[at[i]] = keep;
+        }
+        CHECK(caught == 12u && dpv_seq_lut_check(fit, lut) == -1, "negctrl: %u of 12 corruptions caught", caught);
+        printf("rate table negative control: %u of 12 corrupted entries caught (check + 64 aliases each)\n", caught);
+    }
+    /* weights far outside tolerance: a delta leaves int16, the build refuses */
+    sar_cal_identity(&sc);
+    sc.w_q16[9] += 200 << 16;
+    CHECK(dpv_seq_lut_build(&sc, lut) == -1, "out-of-range weights must be refused");
+
+    /* end to end: the 30 ms window run with and without the table, same noise sequence */
+    {
+        static int32_t d0[64];
+        uint32_t lcg0 = lcg, n0;
+        int k, same = 1;
+        CHECK(dpv_seq_lut_build(fit, lut) == 0, "fit build");
+        run_lut = 0; (void)run_peak(fit, dc, 0); n0 = last_n_min;
+        for (k = 0; k < 41; k++) d0[k] = di[k];
+        lcg = lcg0;
+        run_lut = lut; (void)run_peak(fit, dc, 0);
+        run_lut = 0;
+        for (k = 0; k < 41; k++) if (di[k] != d0[k]) same = 0;
+        CHECK(same && n0 == last_n_min, "LUT run differs from the apply_q8 run");
+        printf("window run with table vs sar_cal_apply_q8: 41 differences %s, n_min %u / %u\n",
+               same ? "bit-identical" : "DIFFER", n0, last_n_min);
+    }
 }
 
 int main(void)
@@ -190,8 +290,9 @@ int main(void)
     CHECK(fabs(p_sar / ideal_cal - 1) > 0.003, "negctrl SAR-only must miss (K5b term): %.4f %%", 100 * (p_sar / ideal_cal - 1));
     CHECK(fabs(p_k5b / ideal - 1) > 0.002, "negctrl K5b-only must miss (SAR term): %.4f %%", 100 * (p_k5b / ideal - 1));
     CHECK(nu == 41u - 17u, "uncovered %u", nu);
-    CHECK(cfg.t_window_us == 30000u && last_n_min >= 5990u && last_n_min <= 6000u && last_n_min >= DPV_WINDOW_N_MIN_30MS,
+    CHECK(cfg.t_window_us == 30000u && last_n_min >= 7000u && last_n_min <= 7500u && last_n_min >= DPV_WINDOW_N_MIN_30MS,
           "window: %u conversions", last_n_min);
+    lut_tests(&sc, &dc_dmm);
     {   /* legacy point mode (W = 0) gives the same peak on this time-invariant mock */
         uint32_t n_w = last_n_min;
         double p_pt = run_peak_mode(&sc, &dc_dmm, 0, 1);

@@ -1,0 +1,54 @@
+# VestaRV: software/dpv host tests under bazel (hermetic zig cc toolchain).
+# The firmware itself is built by the Makefile (`make obj`, rv32iac cross build); these two
+# targets run the host tests of the files the DPV conversion-rate fix (2026-12-02) touched:
+#   dpv_rf_host_test  : sequencer protocol, window close exactness with one clock read per
+#                       DPV_WIN_POLL_N conversions (and the documented overrun bound under stalls)
+#   dpv_seq_host_test : calibration sequence + readout, and the 2 KiB rate table proved equal
+#                       to sar_cal_apply_q8 for every code under 505 weight sets, with
+#                       corrupted-entry negative controls
+# `make test` runs the same sources plus the other host tests with the native gcc.
+
+load("@rules_cc//cc:defs.bzl", "cc_test")
+
+DPV_HDRS = [
+    "cv_rf.h",
+    "dpv_cal.h",
+    "dpv_rf.h",
+    "dpv_seq.h",
+    "sar_cal.h",
+]
+
+DPV_COPTS = [
+    "-std=c99",
+    "-O1",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-DDPV_HOST_TEST",
+]
+
+cc_test(
+    name = "dpv_rf_host_test",
+    size = "small",
+    srcs = DPV_HDRS + [
+        "dpv_rf.c",
+        "test/dpv_rf_host_test.c",
+    ],
+    copts = DPV_COPTS,
+    includes = ["."],
+)
+
+cc_test(
+    name = "dpv_seq_host_test",
+    size = "small",
+    srcs = DPV_HDRS + [
+        "dpv_cal.c",
+        "dpv_rf.c",
+        "dpv_seq.c",
+        "sar_cal.c",
+        "test/dpv_seq_host_test.c",
+    ],
+    copts = DPV_COPTS,
+    includes = ["."],
+    linkopts = ["-lm"],
+)

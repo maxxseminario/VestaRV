@@ -37,8 +37,9 @@
  *
  * Sampling window (W > 0, the default 30 ms): each sample is the mean of every
  * SAR conversion taken back to back from window open to window close
- * (hooks.convert, as fast as the loop runs: at most ~6500 at the 4.6 us
- * conversion time).
+ * (hooks.convert, as fast as the loop runs: ~2700-4100 on a tile, see
+ * DPV_WINDOW_N_MIN_30MS; the clock is read once per DPV_WIN_POLL_N conversions
+ * away from the close, see dpv_rf.c window()).
  * The difference of two W-long windows tp apart is what sets the noise:
  * sigma_dI = 209 pA typ / 243 pA ss on the V3 channel at W = 30 ms, against
  * 965 / 1123 pA at 5 ms and 17 nA for a point sample (A7 study,
@@ -87,11 +88,17 @@ extern "C" {
 #define DPV_SAMPLE_LEAD_US_DEFAULT 5000u
 #define DPV_WINDOW_US_DEFAULT   30000u   /* sampling window, B-CH-4 basis   */
 /* Conversions must be spread evenly over the window, back to back, at an interval
- * of at most 14 us: sigma_dI (V3, 30 ms) is 211 / 231 / 254 pA typ at 4.6 / 14 / 20 us
+ * of at most 12 us: sigma_dI (V3, 30 ms) is 211 / 231 / 254 pA typ at 4.6 / 14 / 20 us
  * and 269 pA at 14 us in the worst c15 corner (ss/ss, 2.125 V, 85 C), against 273 pA
- * (char_20261129_dpv_w30/noise). A window with fewer conversions than this did not
- * meet it; dpv_seq_read_t.n_min reports the fewest per window.                     */
-#define DPV_WINDOW_N_MIN_30MS    2143u   /* 30 ms / 14 us                    */
+ * (char_20261129_dpv_w30/noise); with mismatch (char_20261202_gaps, MC n = 100) 14 us
+ * puts 12 % of worst-corner samples over 273 pA and 12 us none (max 272.0 pA), so the
+ * limit is 12 us. A window with fewer conversions than this did not meet it;
+ * dpv_seq_read_t.n_min reports the fewest per window. On the tiles the window loop
+ * runs 7.35 / 9.57 / 11.30 us per conversion at AFExCR.CLKDIV 0 / 1 / 2 (mclk 24 MHz,
+ * dpv_seq rate table, DPV_WIN_POLL_N; RTL rv32ui-p-dpvrat, 2 ms window = upper bound). */
+#define DPV_WINDOW_N_MIN_30MS    2500u   /* 30 ms / 12 us                    */
+/* window(): conversions per clock read away from the close (power of two). */
+#define DPV_WIN_POLL_N           8u
 
 typedef enum {
     DPV_EV_RF_EDGE = 0,   /* write the low (edge) code   */
