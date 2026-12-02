@@ -30,7 +30,10 @@ SECTIONS
   . = ALIGN(4);
   .data : { *(.data .data.* .sdata .sdata.*) }
   .bss : { *(.bss .bss.* .sbss .sbss.* COMMON) }
-  ASSERT(. <= 0x9100, "dpvrat image reaches the ISR bank")
+  /* dpvrat uses no ISR and no MEIP_DISPATCHER: the image may use the empty meip and
+   * uart1_rc slots (0x9100-0x92FF); the rate table lives at 0x9300-0x9AFF (dpvrat_main.c
+   * LUT_ADDR) over unused ISR slots, the stack below 0x9FF0 (1.2 KiB to 0x9B00). */
+  ASSERT(. <= 0x9300, "dpvrat image reaches the rate table")
 
 
 
@@ -83,17 +86,8 @@ SECTIONS
 
   /* M19: the meip (IVT slot 85) claim/complete dispatcher -- riscv_test.h
    * MEIP_DISPATCHER(). Empty unless the test invokes the macro. */
-  . = 0x09100;
-  .isr_meip : {
-    KEEP(*(.isr_meip))
-    . = ALIGN(4);
-  }
+  /* .isr_meip (0x9100) and .isr_uart1_rc (0x9200) dropped: dpvrat has neither, the image may reach 0x9300 */
 
-  . = 0x09200;  /* IRQ 52 - UART1_RC */
-  .isr_uart1_rc : {
-    KEEP(*(.isr_uart1_rc))
-    . = ALIGN(4);
-  }
 
   . = 0x09300;  /* IRQ 53 - UART1_TE */
   .isr_uart1_te : {

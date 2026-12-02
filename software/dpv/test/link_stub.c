@@ -22,6 +22,7 @@ static void k3b_link(const sar_cal_t *sc, const dpv_seq_hw_t *hw)
     k3b_sink = ip;
 }
 static int32_t di[4];
+static int16_t lut[DPV_SEQ_LUT_N];
 void _start(void)
 {
     dpv_cfg_t cfg; dpv_seq_cfg_t c; dpv_seq_marker_t m; sar_cal_t sc; dpv_cal_t dc; int32_t corr[11];
@@ -33,6 +34,7 @@ void _start(void)
     (void)dpv_seq_calibrate(AFE2_SITE_BASE(0), &c, &hw, &m, 1, &wk, &sc, corr, &dc);
     k3b_link(&sc, &hw);
     r.cfg = &cfg; r.sc = &sc; r.dc = &dc; r.hw = &hw; r.now_us = nw; r.lg_box = 4; r.di_q8 = di;
+    if (dpv_seq_lut_build(&sc, lut) == 0 && dpv_seq_lut_check(&sc, lut) < 0) r.lut_d = lut;   /* rate table */
     h.now_us = dpv_seq_now_us; h.convert = dpv_seq_convert; h.window_done = dpv_seq_window_done; h.ctx = &r;
     (void)dpv_run(&cfg, &h);                 /* default: 30 ms sampling window */
     cfg.t_window_us = 0; h.sample = dpv_seq_sample;

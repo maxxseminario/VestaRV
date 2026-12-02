@@ -10,12 +10,11 @@ M="-march=rv32iac_zicsr -mabi=ilp32"
 CF="$M -Os -std=c99 -Wall -Werror -ffunction-sections -fdata-sections -mno-relax -I$SW $*"
 riscv-none-elf-gcc $M -static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -DNHARTS=5 -mno-relax \
   -I../env/p -I./macros/scalar -I../../platform/myshkin/gcc/lib/include -c tests/dpvrate/dpvrat.S -o $D/dpvrat.o
-RF=${RF_SRC:-$SW/dpv_rf.c}; SEQ=${SEQ_SRC:-$SW/dpv_seq.c}
-for f in tests/dpvrate/dpvrat_main.c $RF $SEQ $SW/sar_cal.c $SW/dpv_cal.c; do
+for f in tests/dpvrate/dpvrat_main.c $SW/dpv_rf.c $SW/dpv_seq.c $SW/sar_cal.c $SW/dpv_cal.c; do
   riscv-none-elf-gcc $CF -c $f -o $D/$(basename $f .c).o
 done
 riscv-none-elf-gcc $M -static -nostdlib -nostartfiles -mno-relax -Wl,--gc-sections -T tests/dpvrate/link_dpvrat.ld \
-  $D/dpvrat.o $D/dpvrat_main.o $D/$(basename $RF .c).o $D/$(basename $SEQ .c).o $D/sar_cal.o $D/dpv_cal.o -lgcc -o $D/$NAME
+  $D/dpvrat.o $D/dpvrat_main.o $D/dpv_rf.o $D/dpv_seq.o $D/sar_cal.o $D/dpv_cal.o -lgcc -o $D/$NAME
 riscv-none-elf-objdump -d $D/$NAME > $D/$NAME.dump
 ! grep -qE '\s(mul|mulh|mulhu|mulhsu|div|divu|rem|remu)\s' $D/$NAME.dump || { echo "hw mul/div"; exit 1; }
 riscv-none-elf-size $D/$NAME
