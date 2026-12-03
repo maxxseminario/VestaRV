@@ -1371,7 +1371,7 @@ class LatexUserGuide():
 		keyOrder = ['chipName', 'numHarts', 'orchestrator', 'numMutexes', 'registerFileDualPort',
 			'core.fetchAhead',
 			'isa.mul', 'isa.fastMul', 'isa.div', 'isa.atomics', 'isa.compressed',
-			'isa.bitmanip', 'isa.minimalTiles', 'isa.counters', 'isa.counters64',
+			'isa.bitmanip', 'isa.minimalTiles', 'isa.tileMul', 'isa.counters', 'isa.counters64',
 			'isa.zicond', 'isa.zcb', 'isa.zimop', 'isa.zihint', 'isa.zihpm',
 			'isa.zawrs', 'isa.zabha', 'isa.zacas', 'isa.zicboz', 'isa.zcmp',
 			'isa.zcmt', 'isa.zbkb', 'isa.zbkc', 'isa.zbkx', 'isa.zkn', 'isa.zfinx',

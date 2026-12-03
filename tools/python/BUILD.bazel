@@ -112,7 +112,7 @@ py_test(
         "--override",
         "DEBUG_ENTRY_ADDR=0x00010780",
         "--override",
-        "hart_tile:ENABLE_MUL=false",
+        "hart_tile:ENABLE_MUL=true",  # fp23b (B24, isa.tileMul): the tile keeps the multiplier
         "--override",
         "hart_tile:ENABLE_DIV=false",
         "--override",
@@ -140,7 +140,7 @@ py_test(
         "--override",
         "ENABLE_DEBUG=true",
         "--override",
-        "hart_tile:ENABLE_MUL=false",
+        "hart_tile:ENABLE_MUL=true",  # fp23b (B24, isa.tileMul): the tile keeps the multiplier
         "--override",
         "hart_tile:ENABLE_DIV=false",
         "--override",

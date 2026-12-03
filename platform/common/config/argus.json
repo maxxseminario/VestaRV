@@ -18,7 +18,7 @@
     "fastMul": true,
     "div": true,
     "atomics": true,
-    "bitmanip": true,
+    "bitmanip": true, "tileMul": false,
     "counters": false,
     "counters64": false
   },

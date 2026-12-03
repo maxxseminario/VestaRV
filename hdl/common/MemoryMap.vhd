@@ -2027,7 +2027,7 @@ package MemoryMap is
 	-- LR/SC + AMO locking, and ENABLE_DEBUG requires ENABLE_TRAPCSR); M, B, every Z extension, U-mode and PMP are DROPPED.
 	-- hart_tile's own generics still default to the FULL ISA, so a tile-only `elaborate hart_tile` must override
 	-- them by name -- see genus/hart_tile/tcl/hart_tile.genus.tcl.
-	constant TILE_ENABLE_MUL					: boolean := false;						-- M: MUL/MULH/MULHU/MULHSU
+	constant TILE_ENABLE_MUL					: boolean := true;						-- M: MUL/MULH/MULHU/MULHSU -- KEPT (isa.tileMul, Zmmul)
 	constant TILE_ENABLE_DIV					: boolean := false;						-- M: DIV/DIVU/REM/REMU + the iterative divider
 	constant TILE_ENABLE_ATOMICS				: boolean := true;						-- A: KEPT -- the 'a' of rv32iac, and the shared-fabric LR/SC + AMO locking
 	constant TILE_ENABLE_COMPRESSED				: boolean := true;						-- C: KEPT -- the 'c' of rv32iac, decode-only and it shrinks code

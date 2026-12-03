@@ -23,12 +23,15 @@ def _clog2(n):
 
 def _isaString(isa):
 	s = 'rv32i'
-	if isa.get('mul') or isa.get('div'):
+	if isa.get('div'):
 		s += 'm'
 	if isa.get('atomics'):
 		s += 'a'
 	if isa.get('compressed'):
 		s += 'c'
+	# MUL without DIV: Zmmul. Keep identical to generate.py._isaString().
+	if isa.get('mul') and not isa.get('div'):
+		s += '_zmmul'
 	if isa.get('bitmanip'):
 		s += '_zba_zbb_zbs_zbc'
 	if isa.get('counters'):
@@ -179,6 +182,9 @@ def _tileIsa(isa):
 	out = dict(isa)
 	for k in _TILE_DROPPED_ISA:
 		out[k] = False
+	# B24 / fp23b: isa.tileMul keeps the multiplier (Zmmul) on the minimal tiles.
+	if isa.get('tileMul'):
+		out['mul'] = bool(isa.get('mul'))
 	return out
 
 
@@ -219,7 +225,7 @@ def hartClasses(cfg):
 			'isaString': _isaString(_tileIsa(isa)),
 			'priv': _privFeatures(cfg, tile=True),
 			'implementation': 'Hardened hart_tile macro',
-			'note': 'Every selectable extension dropped, plus U-mode and PMP (TILE_ENABLE_*); A, C and the trap CSRs kept',
+			'note': ('Every selectable extension but the multiplier (Zmmul, isa.tileMul) dropped' if _tileIsa(isa).get('mul') else 'Every selectable extension dropped') + ', plus U-mode and PMP (TILE_ENABLE_*); A, C and the trap CSRs kept',
 		},
 	]
 
