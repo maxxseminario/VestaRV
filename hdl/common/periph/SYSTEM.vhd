@@ -627,9 +627,8 @@ begin
         end if;
     end process;
 
-    -- Unlock and counter-clear requests
-    unlock  <= '1' when (wr_str(RegSlotSYS_WDT_PASS) = '1' and write_data = WDT_UNLCK_PASSWD)
-                     or (lvl_now(LVL_UNLOCK) or lvl_pipe0(LVL_UNLOCK) or lvl_pipe1(LVL_UNLOCK)) = '1' else '0';
+    -- Unlock and counter-clear requests; unlock loads a timer asynchronously, so only flops may drive it
+    unlock  <= lvl_pipe0(LVL_UNLOCK) or lvl_pipe1(LVL_UNLOCK);
     clr_wdt <= '1' when (wr_str(RegSlotSYS_WDT_PASS) = '1' and write_data = WDT_CLR_PASSWD)
                      or (lvl_now(LVL_CLRWDT) or lvl_pipe0(LVL_CLRWDT) or lvl_pipe1(LVL_CLRWDT)) = '1' else '0';
 
