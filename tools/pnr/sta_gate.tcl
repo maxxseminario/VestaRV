@@ -10,7 +10,8 @@
 # NOTHING into the flow tree (the copy and every report live under STA_GATE_OUT).
 #   env: STA_GATE_DB   (<copy>.innovus.dat)   STA_GATE_OUT (report dir)   STA_GATE_QMAP (Quantus layer map)
 #        STA_GATE_DESIGN (top cell)            STA_GATE_TAG (report prefix)
-# Result: $STA_GATE_OUT/<tag>.sta_gate.txt, one line per view x check ("<view> <check> WNS <ns> violating <n>"),
+# Result: $STA_GATE_OUT/<tag>.sta_gate.txt, one line per method x view x check ("<method> <view> <check> WNS <ns>
+# violating <n>"; method harness = extractRC + report_timing, flow = timeDesign -signoff),
 # then "VERDICT PASS|FAIL" -- FAIL when any view has a violating setup or hold endpoint; "VERDICT ERROR <why>" when
 # the measurement itself did not complete (an unmeasured cut must never read as clean).
 ################################################################################
@@ -49,23 +50,33 @@ if {$lf ne ""} {
 }
 sg "extraction [expr {[clock seconds]-$t0}] s: log $lf ok $ok exit $ec quantus_nets $qn"
 if {!$ok || $ec != 0 || $qn < int(0.9*$nx)} { sg_err "signoff Quantus extraction not verified (ok $ok exit $ec nets $qn of $nx)" }
-set fh [open $RES w]
-set fail 0 ; set measured 0
-foreach v [all_analysis_views] {
-	foreach {chk flag} {setup -late hold -early} {
-		set wns NA ; set nv 0
-		if {![catch {set pc [report_timing -collection -view $v $flag -max_paths 1 -nworst 1]}]} { foreach_in_collection p $pc { set wns [get_property $p slack] } }
-		if {![catch {set pc [report_timing -collection -view $v $flag -max_slack 0 -max_paths 200000 -nworst 1]}]} {
-			foreach_in_collection p $pc { set s [get_property $p slack] ; if {$s ne "" && $s ne "INFINITY" && $s < 0} { incr nv } }
+# MEASURED TWICE (fp23b, diagnostic d1): `extractRC` (this harness's method) runs Quantus at the default
+# max_fracture_length 100, `timeDesign -signoff` (the flow's method) at 50, and on long, weakly driven tile-boundary
+# nets the two RC networks give SI hold deltas up to 28 ps apart.  The gate reports both and FAILS on either.
+proc measure {meth fh} {
+	set fail 0 ; set measured 0
+	foreach v [all_analysis_views] {
+		foreach {chk flag} {setup -late hold -early} {
+			set wns NA ; set nv 0
+			if {![catch {set pc [report_timing -collection -view $v $flag -max_paths 1 -nworst 1]}]} { foreach_in_collection p $pc { set wns [get_property $p slack] } }
+			if {![catch {set pc [report_timing -collection -view $v $flag -max_slack 0 -max_paths 200000 -nworst 1]}]} {
+				foreach_in_collection p $pc { set s [get_property $p slack] ; if {$s ne "" && $s ne "INFINITY" && $s < 0} { incr nv } }
+			}
+			catch {report_timing -view $v $flag -max_paths 20 -nworst 1 -path_type full_clock -net > $::OUT/$::TAG.$meth.$v.$chk.top20.rpt}
+			if {[string is double -strict $wns]} { incr measured }
+			if {$nv > 0} { set fail 1 }
+			set line [format "%-8s %-22s %-5s WNS %8s violating %d" $meth $v $chk $wns $nv]
+			puts $fh $line ; sg $line
 		}
-		catch {report_timing -view $v $flag -max_paths 20 -nworst 1 -path_type full_clock -net > $OUT/$TAG.$v.$chk.top20.rpt}
-		if {[string is double -strict $wns]} { incr measured }
-		if {$nv > 0} { set fail 1 }
-		set line [format "%-22s %-5s WNS %8s violating %d" $v $chk $wns $nv]
-		puts $fh $line ; sg $line
 	}
+	return [list $fail $measured]
 }
-if {$measured == 0} { close $fh ; sg_err "no view produced a slack" }
+set fh [open $RES w]
+lassign [measure harness $fh] f1 m1
+if {[catch {timeDesign -signoff -outdir $OUT/$TAG.td.setup} e] || [catch {timeDesign -signoff -hold -outdir $OUT/$TAG.td.hold} e]} { close $fh ; sg_err "timeDesign -signoff failed: $e" }
+lassign [measure flow $fh] f2 m2
+if {$m1 == 0 || $m2 == 0} { close $fh ; sg_err "a method produced no slack (harness $m1, flow $m2)" }
+set fail [expr {$f1 || $f2}]
 puts $fh "VERDICT [expr {$fail ? {FAIL} : {PASS}}]"
 close $fh
 sg "VERDICT [expr {$fail ? {FAIL} : {PASS}}]"
