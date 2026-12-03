@@ -12,6 +12,7 @@ DB=${1:?final .innovus.dat} ; W=${2:?work dir} ; DES=${3:?design} ; QMAP=${4:?qr
 [ -e "$W" ] && { echo "STA GATE ERROR: work dir $W exists (refusing to reuse a measurement)"; exit 2; }
 QMAP=$(readlink -f "$QMAP") ; HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$W/run" "$W/out" || exit 2
+W=$(cd "$W" && pwd) ; DB=$(cd "$DB" && pwd)     # absolute: the run below cds into $W/run
 cp -a "$DB" "$W/db.dat" || { echo "STA GATE ERROR: copy failed"; exit 2; }
 TAG=$(basename "$DB" .innovus.dat)
 cd "$W/run" || exit 2
