@@ -168,6 +168,7 @@ architecture rtl of SYSTEM is
     signal unlock             : std_logic;
     signal unlocked           : std_logic;
     signal unlock_timer       : std_logic_vector(5 downto 0);
+    signal clken1_unused      : std_logic;   -- ClkEn(1) of the MCLK mux: not used (was `open` on one element)
 
     signal clr_wdt_rf         : std_logic;
     signal clr_wdt_if         : std_logic;
@@ -528,7 +529,7 @@ begin
         ClkIn(3)   => clk_dco1,
 
         ClkEn(0)   => sel_hfxt_as_mclk,
-        ClkEn(1)   => open,
+        ClkEn(1)   => clken1_unused,
         ClkEn(2)   => sel_dco0_as_mclk,
         ClkEn(3)   => sel_dco1_as_mclk,
 
