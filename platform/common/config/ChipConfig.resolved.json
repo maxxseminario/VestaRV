@@ -17,6 +17,7 @@
     "compressed": true,
     "bitmanip": true,
     "minimalTiles": true,
+    "tileMul": true,
     "counters": false,
     "counters64": false,
     "zicond": false,
@@ -122,6 +123,7 @@
       "core.fetchAhead",
       "debug.enable",
       "isa.minimalTiles",
+      "isa.tileMul",
       "isa.zabha",
       "isa.zacas",
       "isa.zawrs",
@@ -167,14 +169,14 @@
         "name": "Tile",
         "harts": "1-4",
         "hartCount": 4,
-        "isaString": "rv32iac",
+        "isaString": "rv32iac_zmmul",
         "priv": [
           "M-mode",
           "trap CSRs",
           "debug"
         ],
         "implementation": "Hardened hart_tile macro",
-        "note": "Every selectable extension dropped, plus U-mode and PMP (TILE_ENABLE_*); A, C and the trap CSRs kept"
+        "note": "Every selectable extension but the multiplier (Zmmul, isa.tileMul) dropped, plus U-mode and PMP (TILE_ENABLE_*); A, C and the trap CSRs kept"
       }
     ],
     "sharedWindowAddrWidth": 16,

@@ -5,12 +5,15 @@
 #   dpv_seq  integration: power-up/test calibration sequence + calibrated boxcar readout
 #   cv_rf    K3b CV-mode R_F DC calibration per ladder code (tester-forced currents)
 # Targets:
-#   make obj   cross-compile all four objects for the tiles (rv32iac, -Werror) and a test link of
+#   make obj   cross-compile all four objects for the tiles (rv32iac_zmmul, -Werror) and a test link of
 #              dpv_seq against libgcc only (no libc): proves no hardware mul/div and no unresolved symbols
 #   make test  host build and run of every host test (dpv_rf, dpv_cal, sar_cal, dpv_seq)
 #   make all   both
 CROSS   ?= riscv-none-elf-
-MARCH   ?= rv32iac
+MARCH   ?= rv32iac_zmmul
+# fp23b (2026-12-02, owner B24): the tiles keep the multiplier (Zmmul); the divider stays off. The link
+# check forbids div/rem always and mul* only when MARCH has no Zmmul (MARCH=rv32iac = pre-fp23b silicon).
+NOHW_RE := $(if $(findstring zmmul,$(MARCH)),div|divu|rem|remu,mul|mulh|mulhu|mulhsu|div|divu|rem|remu)
 HOSTCC  ?= $(firstword $(wildcard $(HOME)/local/mamba/envs/spike13/bin/x86_64-conda-linux-gnu-gcc) cc)
 OBJ_DIR ?= ./obj
 CFLAGS  = -std=c99 -Os -Wall -Wextra -Werror -fno-tree-loop-distribute-patterns
@@ -31,8 +34,8 @@ $(OBJ_DIR)/%.o: %.c $(HDRS)
 $(OBJ_DIR)/dpv_seq_link.elf: $(OBJS) test/link_stub.c
 	$(CROSS)gcc -march=$(MARCH) -mabi=ilp32 $(CFLAGS) -nostdlib -nostartfiles -Wl,--gc-sections \
 	  -ffunction-sections test/link_stub.c $(OBJS) -lgcc -o $@
-	@! $(CROSS)objdump -d $@ | grep -qE '\s(mul|mulh|mulhu|mulhsu|div|divu|rem|remu)\s' || \
-	  { echo "hardware mul/div in $@"; exit 1; }
+	@! $(CROSS)objdump -d $@ | grep -qE '\s($(NOHW_RE))\s' || \
+	  { echo "forbidden hardware op ($(NOHW_RE)) in $@"; exit 1; }
 	$(CROSS)size $@
 test: $(TESTS)
 	@set -e; for t in $(TESTS); do echo "== $$t"; $$t; done

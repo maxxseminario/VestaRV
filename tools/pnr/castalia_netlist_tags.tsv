@@ -1,0 +1,9 @@
+# castalia_netlist_tags.tsv -- [FP23C 2026-12-03] the Castalia chip_c flow's PENTA_C_NETLIST_TAG table of record.
+# Read IN PLACE from the repo by innovus/common/MCU_castalia_penta_pt_c/run_chip_c.sh (the runner itself is gitignored),
+# so a new Genus side cut is one tracked line here and no runner edit.  One row per tag, TAB-separated:
+#   tag   Genus hierarchical netlist (repo-relative)   md5 of that netlist   provenance
+# The runner derives the rest by convention: in/MCU_PENTA_pt_hier.<tag>.pnr.v (staged by prep_top_netlist_penta_pt_c.sh,
+# must be newer than the netlist) and in/MCU_castalia_penta_pt_c.<tag>.bgreal.sdc (from that cut's Genus SDC).
+fp20	genus/MCU_PENTA_pt/out.fp20_20261109/MCU_PENTA_pt_hier.genus.v	daae5c5f6da99a8d01997a727bae7df3	fp20 Genus side cut: origin/main bf32098 (five core fixes in all five harts + SYSTEM watchdog IE=0 reset)
+fp23a	genus/MCU_PENTA_pt/out.fp23a_20261128/MCU_PENTA_pt_hier.genus.v	20d077f727b871cfe40742bcabd90b68	B26 fix: fp20 read list + DEBUG_ENTRY_ADDR x"00010780" in the tile/orch defaults and named in both elaborates (fp23_frozen)
+fp23b	genus/MCU_PENTA_pt/out.fp23b_20261202/MCU_PENTA_pt_hier.genus.v	fc75a02dad3f120d2063e6c883bef19f	main d95af8d (debug entry, B26-F2 halt hang, phantom IRQ) + TILE_ENABLE_MUL (isa.tileMul, fp23b_frozen)
