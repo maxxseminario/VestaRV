@@ -281,7 +281,7 @@ CATALOG = [
     #             It stays out of xrun_parallel.sh's TEST_FILES array, as its own header asks,
     #             so the 136-test floor does not move; this catalog is a different list.
     T('rv32ua-p-rocsrw', 'atomics trapCsr', True),
-    T('rv32ua-p-rocsrwmp', 'atomics', True),
+    T('rv32ua-p-rocsrwmp', 'atomics tiles', True),
     # idcsrmp is the detector for the identity-CSR hole: mvendorid, marchid, mimpid and
     # mconfigptr were absent from csr_addr_valid, so reading a required read-only M-mode CSR
     # wedged the hart in the terminal TrapState. It joins both standing lists,
@@ -292,7 +292,7 @@ CATALOG = [
     # `atomics` here is a group tag, not a claim that the test executes an AMO: on an rv32ua-p-*
     # row the tag says the row's image comes from the rv32ua group, since test_groups() derives
     # the build set from the selected names.
-    T('rv32ua-p-idcsrmp', 'atomics', True),
+    T('rv32ua-p-idcsrmp', 'atomics tiles', True),
     # rdtimemp is the detector for the `time` CSR hole: 0xC01 and 0xC81 were admitted by
     # csr_addr_valid with no read arm behind them, so rdtime retired a constant zero, a stopped
     # clock software could not detect. Both are now out of the map and raise
@@ -306,7 +306,7 @@ CATALOG = [
     # read traps, so "tile hart(s) silent/parked" is the expected note. Deliberately not in
     # either cosim list: trap-poison class, and the oracle --isa always carries _zicntr, so
     # Spike retires what must trap.
-    T('rv32ua-p-rdtimemp', 'atomics', True),
+    T('rv32ua-p-rdtimemp', 'atomics tiles', True),
     T('rv32ui-p-add', '', True),
     T('rv32ui-p-lb'), T('rv32ui-p-lh'),
     T('rv32ui-p-lw', '', True),
@@ -406,7 +406,7 @@ CATALOG = [
     #             also `compressed`, because the bubble exists only at a divide sitting at
     #             pc = 2 (mod 4), which a no-C build cannot construct. Measured: it failed on
     #             the C3 row, 144 of 146, before this tag existed.
-    T('rv32ua-p-trapstor', 'atomics', True),
+    T('rv32ua-p-trapstor', 'atomics tiles', True),
     T('rv32ua-p-packalias', 'atomics bitmanip', True),
     # RETAGGED bitmanip -> tilebitmanip: this is the MP variant, and
     # its tile arm executes the reserved-shamt encodings on harts 1..N-1. Those

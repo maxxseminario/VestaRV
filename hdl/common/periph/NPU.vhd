@@ -752,7 +752,7 @@ begin
 	-- The AEN=1 arm: the zero-extended sigmoid word.
 	sig_word	<= (31 downto (N_BITS+1) => '0') & Decision;
 	-- ReLU: sign mux on the accumulator, full Q(Y_M).(N) passthrough shape.
-	relu_word	<= (31 downto (Y_M_BITS+N_BITS+1) => '0') & AccOutLtchd
+	relu_word	<= std_logic_vector(resize(unsigned(AccOutLtchd), 32))	-- zero-extended; no empty range when it is already 32 bits
 					when (AccOutLtchd(Y_M_BITS+N_BITS) = '0') else
 				   (others => '0');
 	-- tanh = 2*sigma(2x) - 1: exact double then subtract 1.0, sign-extended.
@@ -784,7 +784,7 @@ begin
 	-- At actf_run=0 act_out is sig_word, i.e. the plain Decision arm.
 	with NPUAEN	select																	-- NPU SRAM D (Data Input) Selection (MLP/CONV/GEMM)
 		mlp_conv_sramd	<= 	act_out												when '1', 	-- Activation Function Enabled (ACTF-selected)
-						(31 downto (Y_M_BITS+N_BITS+1) => '0') & AccOutLtchd	when '0', 	-- Pass Through
+						std_logic_vector(resize(unsigned(AccOutLtchd), 32))	when '0', 	-- Pass Through (zero-extended)
 						act_out												when others;-- Assumed Activation Function Enabled
 	-- In XNOR mode the write data is the +-1.0 decision word; the other modes take the NPUAEN select.
 	NpuSramD	<= xnor_outword when (mode_run = MODE_XNOR) else mlp_conv_sramd;
