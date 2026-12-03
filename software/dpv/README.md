@@ -46,6 +46,14 @@ The conversions must run back to back at an interval of at most 12 us (>= 2500 p
 (char_20261202_gaps, 100 MC samples) 14 us puts 12 % of worst-corner samples over 273 pA
 and 12 us none. `r.n_min` reports the fewest per window.
 
+SAR clock divider: DPV runs with `AFExCR.CLKDIV = 0` (`DPV_SAR_CLKDIV`, owner decision
+2026-12-02): 7.35 us per conversion on a tile, >= 4080 per 30 ms window. There sigma_dI is
+215 pA typ / 249 pA ss / 251 pA worst c15 corner, and every mismatch MC sample (200 typ, 100
+per corner) stays below 261 pA (interpolated between the 6 and 8 us kernels,
+`char_20261202_gaps/x/noisemc.json`). The library never writes `AFExCR`: the caller that
+enables the site and supplies `hw->convert` must set `CLKDIV = DPV_SAR_CLKDIV` before
+`dpv_run`. CLKDIV 1 / 2 (below) are measured for margin only.
+
 Conversion rate (fix of 2026-12-02, owner decision; RTL measurement `rv32ui-p-dpvrat`,
 `verification/isa/tests/dpvrate/`). The first loop ran 19.2 / 21.7 / 23.8 us per conversion
 at AFExCR.CLKDIV 0 / 1 / 2 on a tile (468 mclk at CLKDIV 0: now_us 218 = mtime / 24

@@ -32,6 +32,9 @@
  * (gain) and K6 (assay curve) apply after. Legacy point mode (t_window_us = 0):
  * dpv_seq_sample() as .sample, a burst of 2^lg_box back-to-back conversions
  * (a point sample in time: sigma_dI 17 nA on V3, A7 study).
+ * Before the readout the caller programs the site's AFExCR with CLKDIV =
+ * DPV_SAR_CLKDIV (0, the DPV operating point, see dpv_rf.h); hw->convert only
+ * starts and reads conversions and never changes CR.
  *
  * Integer only; no hardware multiply/divide (libgcc __mulsi3/__muldi3;
  * sar_cal_solve also needs soft-float). */
