@@ -97,6 +97,15 @@ extern "C" {
  * runs 7.35 / 9.57 / 11.30 us per conversion at AFExCR.CLKDIV 0 / 1 / 2 (mclk 24 MHz,
  * dpv_seq rate table, DPV_WIN_POLL_N; RTL rv32ui-p-dpvrat, 2 ms window = upper bound). */
 #define DPV_WINDOW_N_MIN_30MS    2500u   /* 30 ms / 12 us                    */
+/* DPV operating point (owner decision 2026-12-02): AFExCR.CLKDIV = 0, i.e. f_sar = mclk / 2
+ * = 12 MHz and 7.35 us per window conversion on a tile (>= 4080 per 30 ms). At that
+ * interval sigma_dI (V3, 30 ms) is 215 pA typ, 249 pA ss and 251 pA in the worst c15
+ * corner, and mismatch MC (n = 200 / 100) keeps every sample below 261 pA (interpolated
+ * between the 6 and 8 us kernels of char_20261202_gaps/x/noisemc.json). This library does
+ * not write AFExCR (the convert hook owns the converter): the caller must program
+ * AFExCR.CLKDIV = DPV_SAR_CLKDIV on the site before dpv_run() in window mode. CLKDIV 1 / 2
+ * still meet the 12 us limit but are characterisation settings, not the operating point. */
+#define DPV_SAR_CLKDIV           0u
 /* window(): conversions per clock read away from the close (power of two). */
 #define DPV_WIN_POLL_N           8u
 
