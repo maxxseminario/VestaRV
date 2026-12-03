@@ -690,10 +690,10 @@ begin
     -- kept and the clk_mem level is ADDED: nothing the held strobe did is taken away,
     -- and the result is about two and a half clk_mem periods wide whatever the fabric
     -- does with the select.
-    unlock  <= '1' when (wr_str(RegSlotSYS_WDT_PASS) = '1'
-                         and write_data = WDT_UNLCK_PASSWD)
-                     or lvl_now(LVL_UNLOCK)   = '1'
-                     or lvl_pipe0(LVL_UNLOCK) = '1'
+    -- Only the two registered stages reach the asynchronous load: the strobe-and-compare term and lvl_now are
+    -- combinational (a password compare on the bus), and a pulse on an asynchronous load opens the window.
+    -- The load still works with clk_unlock gated off; it starts one clk_mem edge later and lasts two periods.
+    unlock  <= '1' when lvl_pipe0(LVL_UNLOCK) = '1'
                      or lvl_pipe1(LVL_UNLOCK) = '1' else '0';
     clr_wdt <= '1' when (wr_str(RegSlotSYS_WDT_PASS) = '1'
                          and write_data = WDT_CLR_PASSWD)
