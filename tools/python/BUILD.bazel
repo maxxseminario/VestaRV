@@ -112,11 +112,11 @@ py_test(
         "--override",
         "DEBUG_ENTRY_ADDR=0x00010780",
         "--override",
-        "hart_tile:ENABLE_MUL=true",  # fp23b (B24, isa.tileMul): the tile keeps the multiplier
+        "hart_tile:ENABLE_MUL=@TILE_ENABLE_MUL",  # FP23C: the tile Genus flow reads MemoryMap (tools/pnr/memmap_const.tcl)
         "--override",
-        "hart_tile:ENABLE_DIV=false",
+        "hart_tile:ENABLE_DIV=@TILE_ENABLE_DIV",
         "--override",
-        "hart_tile:ENABLE_BITMANIP=false",
+        "hart_tile:ENABLE_BITMANIP=@TILE_ENABLE_BITMANIP",
     ],
     data = [
         "//hdl:vhdl_sources",
@@ -140,11 +140,11 @@ py_test(
         "--override",
         "ENABLE_DEBUG=true",
         "--override",
-        "hart_tile:ENABLE_MUL=true",  # fp23b (B24, isa.tileMul): the tile keeps the multiplier
+        "hart_tile:ENABLE_MUL=@TILE_ENABLE_MUL",  # FP23C: the tile Genus flow reads MemoryMap (tools/pnr/memmap_const.tcl)
         "--override",
-        "hart_tile:ENABLE_DIV=false",
+        "hart_tile:ENABLE_DIV=@TILE_ENABLE_DIV",
         "--override",
-        "hart_tile:ENABLE_BITMANIP=false",
+        "hart_tile:ENABLE_BITMANIP=@TILE_ENABLE_BITMANIP",
     ],
     data = [
         "//hdl:vhdl_sources",
