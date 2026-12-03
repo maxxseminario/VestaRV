@@ -237,118 +237,6 @@ begin
         wait;
     end process;
 
-    -- Entry: the PC of hart 0 reaches PROG_BASE_ADDR, where the ROM hands over to the image
-    ProcEntry: process
-        alias core_pc is << signal .fpga_flash_boot_tb.dut.hart0.core.pc : std_logic_vector(31 downto 0) >>;
-    begin
-        wait until reset_released;
-        wait until core_pc = x"00008200";
-        report "TIMELINE image entered at 0x8200";
-        Entered <= true;
-        wait until core_pc /= x"00008200" or TrapSeen;
-        Progressed <= core_pc /= x"00008200" and not TrapSeen;
-        wait;
-    end process;
-
-    -- === Verdict ===
-    -- The verdict, per EXPECT
-    ProcVerdict: process
-        alias core_pc is << signal .fpga_flash_boot_tb.dut.hart0.core.pc : std_logic_vector(31 downto 0) >>;
-        variable ok : boolean := false;
-
-        -- Reports the failure and stops
-        procedure fail(msg : string) is
-        begin
-            report "Error: " & msg severity error;
-            report "===== FPGA FLASH BOOT FAILED =====" severity failure;
-        end procedure;
-
-        -- The program reports its pass code
-        procedure check_a0 is
-        begin
-            wait until a0 = x"CAFEBABE" or TrapSeen or MonitorSeen;
-            ok := a0 = x"CAFEBABE";
-            if ok then
-                report "TIMELINE payload passed: a0 = 0xCAFEBABE";
-            end if;
-        end procedure;
-
-        -- P3.0 becomes an output
-        procedure check_gpio is
-        begin
-            wait until P3_0_DIR = '0' or TrapSeen or MonitorSeen;
-            ok := P3_0_DIR = '0';
-            if ok then
-                report "TIMELINE P3.0 switched to output";
-            end if;
-        end procedure;
-
-        -- P3.0 toggles twice
-        procedure check_toggle is
-        begin
-            wait until P3_0_OUT'event or TrapSeen for 1 ms;
-            wait until P3_0_OUT'event or TrapSeen for 1 ms;
-            ok := P3_0_OUT'event and not TrapSeen;
-            if ok then
-                report "TIMELINE P3.0 toggling";
-            end if;
-        end procedure;
-
-        -- The core stays in the image
-        procedure check_loop is
-        begin
-            wait until TrapSeen or MonitorSeen for 100 us;
-            ok := not (TrapSeen or MonitorSeen) and
-                  unsigned(core_pc) >= 16#8200# and unsigned(core_pc) < 16#8400#;
-            if ok then
-                report "TIMELINE still in the image after 100 us, pc = 0x" & to_hstring(core_pc);
-            end if;
-        end procedure;
-
-        -- The core traps, but not at the entry instruction
-        procedure check_trap is
-        begin
-            wait until TrapSeen or MonitorSeen for 100 us;
-            ok := TrapSeen and Progressed and not MonitorSeen;
-            if TrapSeen and not Progressed then
-                report "Error: trapped at the entry instruction itself, not in the image's code" severity error;
-            end if;
-        end procedure;
-    begin
-        assert FLASH_IMAGE'length = 29
-            report "FLASH_IMAGE must be 29 characters (serial_flash.vhd)"
-            severity failure;
-        wait until reset_released;
-        if EXPECT = "a0" then
-            check_a0;
-        else
-            wait until Entered or TrapSeen or MonitorSeen;
-            if not Entered then
-                fail("the image was never entered");
-            end if;
-            if EXPECT = "gpio" then
-                check_gpio;
-            elsif EXPECT = "toggle" then
-                check_gpio;
-                if ok then
-                    check_toggle;
-                end if;
-            elsif EXPECT = "loop" then
-                check_loop;
-            elsif EXPECT = "trap" then
-                check_trap;
-            else
-                fail("unknown EXPECT value: " & EXPECT);
-            end if;
-        end if;
-        wait for 10 * clk_hfxt_period;
-        if not ok or MonitorSeen or (TrapSeen and EXPECT /= "trap") then
-            fail("expected behaviour not observed: " & EXPECT);
-        end if;
-        report "===== FPGA FLASH BOOT PASSED =====";
-        wait;
-    end process;
-
     -- === Reset ===
     -- Reset sequence, identical to the one of asic_default_boot_tb
     ProcMainTest: process
@@ -464,5 +352,118 @@ begin
             C   => prt4_in(i)
         );
     end generate;
+
+    -- === Entry and verdict ===
+    -- Both read a signal inside dut, so they must stay below it
+    -- Entry: the PC of hart 0 reaches PROG_BASE_ADDR, where the ROM hands over to the image
+    ProcEntry: process
+        alias core_pc is << signal .fpga_flash_boot_tb.dut.hart0.core.pc : std_logic_vector(31 downto 0) >>;
+    begin
+        wait until reset_released;
+        wait until core_pc = x"00008200";
+        report "TIMELINE image entered at 0x8200";
+        Entered <= true;
+        wait until core_pc /= x"00008200" or TrapSeen;
+        Progressed <= core_pc /= x"00008200" and not TrapSeen;
+        wait;
+    end process;
+
+    -- The verdict, per EXPECT
+    ProcVerdict: process
+        alias core_pc is << signal .fpga_flash_boot_tb.dut.hart0.core.pc : std_logic_vector(31 downto 0) >>;
+        variable ok : boolean := false;
+
+        -- Reports the failure and stops
+        procedure fail(msg : string) is
+        begin
+            report "Error: " & msg severity error;
+            report "===== FPGA FLASH BOOT FAILED =====" severity failure;
+        end procedure;
+
+        -- The program reports its pass code
+        procedure check_a0 is
+        begin
+            wait until a0 = x"CAFEBABE" or TrapSeen or MonitorSeen;
+            ok := a0 = x"CAFEBABE";
+            if ok then
+                report "TIMELINE payload passed: a0 = 0xCAFEBABE";
+            end if;
+        end procedure;
+
+        -- P3.0 becomes an output
+        procedure check_gpio is
+        begin
+            wait until P3_0_DIR = '0' or TrapSeen or MonitorSeen;
+            ok := P3_0_DIR = '0';
+            if ok then
+                report "TIMELINE P3.0 switched to output";
+            end if;
+        end procedure;
+
+        -- P3.0 toggles twice
+        procedure check_toggle is
+        begin
+            wait until P3_0_OUT'event or TrapSeen for 1 ms;
+            wait until P3_0_OUT'event or TrapSeen for 1 ms;
+            ok := P3_0_OUT'event and not TrapSeen;
+            if ok then
+                report "TIMELINE P3.0 toggling";
+            end if;
+        end procedure;
+
+        -- The core stays in the image
+        procedure check_loop is
+        begin
+            wait until TrapSeen or MonitorSeen for 100 us;
+            ok := not (TrapSeen or MonitorSeen) and
+                  unsigned(core_pc) >= 16#8200# and unsigned(core_pc) < 16#8400#;
+            if ok then
+                report "TIMELINE still in the image after 100 us, pc = 0x" & to_hstring(core_pc);
+            end if;
+        end procedure;
+
+        -- The core traps, but not at the entry instruction
+        procedure check_trap is
+        begin
+            wait until TrapSeen or MonitorSeen for 100 us;
+            ok := TrapSeen and Progressed and not MonitorSeen;
+            if TrapSeen and not Progressed then
+                report "Error: trapped at the entry instruction itself, not in the image's code" severity error;
+            end if;
+        end procedure;
+    begin
+        assert FLASH_IMAGE'length = 29
+            report "FLASH_IMAGE must be 29 characters (serial_flash.vhd)"
+            severity failure;
+        wait until reset_released;
+        if EXPECT = "a0" then
+            check_a0;
+        else
+            wait until Entered or TrapSeen or MonitorSeen;
+            if not Entered then
+                fail("the image was never entered");
+            end if;
+            if EXPECT = "gpio" then
+                check_gpio;
+            elsif EXPECT = "toggle" then
+                check_gpio;
+                if ok then
+                    check_toggle;
+                end if;
+            elsif EXPECT = "loop" then
+                check_loop;
+            elsif EXPECT = "trap" then
+                check_trap;
+            else
+                fail("unknown EXPECT value: " & EXPECT);
+            end if;
+        end if;
+        wait for 10 * clk_hfxt_period;
+        if not ok or MonitorSeen or (TrapSeen and EXPECT /= "trap") then
+            fail("expected behaviour not observed: " & EXPECT);
+        end if;
+        report "===== FPGA FLASH BOOT PASSED =====";
+        wait;
+    end process;
 
 end behavior;
