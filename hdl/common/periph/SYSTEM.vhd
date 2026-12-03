@@ -128,6 +128,7 @@ architecture rtl of SYSTEM is
     signal sel_hfxt_as_mclk  : std_logic;
     signal sel_dco0_as_mclk  : std_logic;
     signal sel_dco1_as_mclk  : std_logic;
+    signal sel_smclk_unused  : std_logic;
     signal sel_hfxt_as_smclk : std_logic;
     signal sel_lfxt_as_smclk : std_logic;
     signal sel_dco0_as_smclk : std_logic;
@@ -510,7 +511,7 @@ begin
             ClkIn(2) => clk_dco0,
             ClkIn(3) => clk_dco1,
             ClkEn(0) => sel_hfxt_as_mclk,
-            ClkEn(1) => open,
+            ClkEn(1) => sel_smclk_unused,
             ClkEn(2) => sel_dco0_as_mclk,
             ClkEn(3) => sel_dco1_as_mclk,
             ClkOut   => mclk_undiv
