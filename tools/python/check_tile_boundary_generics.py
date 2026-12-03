@@ -188,13 +188,19 @@ def parse_instances(mcu_path, entity_names):
 
 # ---------------------------------------------------------------- Genus parsing
 
-def parse_genus_overrides(tcl_path):
-    """Return {GENERIC: value} from `set VAR value` + `elaborate ... -parameters [list [list NAME $VAR] ...]`."""
+def parse_genus_overrides(tcl_path, consts=None):
+    """Return {GENERIC: value} from `set VAR value` + `elaborate ... -parameters [list [list NAME $VAR] ...]`.
+
+    FP23C (2026-12-03): `set VAR [memmap_const NAME]` (tools/pnr/memmap_const.tcl -- the tile Genus flow reads its
+    ISA generics from the MemoryMap.vhd it elaborates) resolves to MemoryMap's NAME from `consts`; an unknown NAME
+    stays unresolved, which the comparison reports instead of skipping."""
     text = read(tcl_path)
     code = re.sub(r"(?m)^\s*#.*$", "", text)
     sets = {}
     for sm in re.finditer(r"(?m)^\s*set\s+(\w+)\s+(\S+)\s*$", code):
         sets[sm.group(1)] = sm.group(2)
+    for sm in re.finditer(r"(?m)^\s*set\s+(\w+)\s+\[\s*memmap_const\s+(\w+)\s*\]\s*$", code):
+        sets[sm.group(1)] = (consts or {}).get(sm.group(2).lower(), "<memmap_const %s: not in MemoryMap>" % sm.group(2))
     em = re.search(r"elaborate\s+\S+\s+-parameters\s+\[list(.*?)\]\s*\n(?![\s\\])", code, re.S)
     if not em:
         em = re.search(r"elaborate\s+\S+\s+-parameters\s+\[list(.*)", code, re.S)
@@ -299,8 +305,11 @@ def main():
     args = ap.parse_args()
     ignore = set(g.upper() for g in (args.ignore if args.ignore is not None else ["SIM_CHANNEL"]))
     manual, manual_per = {}, {}
+    overrides_raw = []
     for o in args.override:
         k, v = o.split("=", 1)
+        overrides_raw.append((k, v))
+    for k, v in overrides_raw:
         if ":" in k:  # WRAPPER:NAME=VALUE applies to that hardened wrapper only
             w, k = k.split(":", 1)
             manual_per.setdefault(w, {})[k.upper()] = v
@@ -327,6 +336,15 @@ def main():
         genus[w] = p
 
     consts = parse_constants([memmap, mcu])
+    # FP23C: an --override value @NAME is MemoryMap's constant NAME (the tile Genus flow derives those generics from
+    # MemoryMap.vhd through tools/pnr/memmap_const.tcl, so the list of record names the constant, not a literal)
+    for table in [manual] + list(manual_per.values()):
+        for k, v in list(table.items()):
+            if v.startswith("@"):
+                if v[1:].lower() not in consts:
+                    print("UNKNOWN CONSTANT in --override %s=%s" % (k, v))
+                    return 2
+                table[k] = consts[v[1:].lower()]
     instances = parse_instances(mcu, wrappers)
     if not instances:
         print("NO INSTANCES of %s in %s" % (wrappers, mcu))
@@ -348,7 +366,7 @@ def main():
             ov = dict(manual)
             ov.update(manual_per.get(hardened_name, {}))
             if hardened_name in genus:
-                tcl_ov, _ = parse_genus_overrides(genus[hardened_name])
+                tcl_ov, _ = parse_genus_overrides(genus[hardened_name], consts)
                 ov.update(tcl_ov)
             entities[hardened_name] = (path, ent, ov)
         path, ent, ov = entities[hardened_name]
