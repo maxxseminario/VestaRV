@@ -38,3 +38,40 @@
   working amplifier on a die whose generator did not start.
 \end{enumerate}
 This test fabric is design intent; it is not yet in the schematics.
+
+% Operating mode of the shared generator and the bias-DAC MSB carry: owner decisions
+% 2026-12-03.  Sources ~/chips/castalia/simruns/char_20261203_biasfix/RUNLOG.md
+% (135 = MOS 5 x res 3 x 2.25/2.5/2.75 V x 0/37/85 C; c0_baseline.txt, gen.txt,
+% runs/tran/, dac_results.txt, r2r_model.py) and char_20261202_pex/RUNLOG.md s4
+% (RC DNL -5.16 LSB at ff/Rff 2.75 V 0 C).
+\subsubsection{Operating mode of the shared generator}\label{sss:biasgen-dacmode}
+
+The shared generator that biases all four channels through unity-gain rail
+buffers has two rail sources. Generator mode (\texttt{USEDAC}~=~0) is the
+supported operating mode: the four buffered rails regulate at all 135 corners
+(five MOS corners, three resistor corners, \SIlist{2.25;2.5;2.75}{\volt},
+\SIlist{0;37;85}{\celsius}), worst error \SI{1.21}{\milli\volt}. DAC mode
+(\texttt{USEDAC}~=~1) is a debug and trim override, not supported with fixed
+codes. Each DAC rail is code \(\times\,V_{\mathrm{DDDAC}}\), and
+\(V_{\mathrm{DDDAC}}\) spans \SIrange{1.77}{2.39}{\volt} over PVT, so the rails
+neither hold to ground nor track the supply, while the rail buffers take their
+own bias from the rails they drive. With the tt codes (4728, 5986, 13951 and
+12160 for \(V_{\mathrm{BN}}\), \(V_{\mathrm{BNC}}\), \(V_{\mathrm{BP}}\) and
+\(V_{\mathrm{BPC}}\)) the buffers lose regulation at 82 of 135 corners, most of
+them railed (\SIrange{0.4}{2.2}{\volt} of error), and the channel amplifiers
+they bias are then unbiased. A DC operating point at ff, resistor ss,
+\SI{2.25}{\volt}, \SI{0}{\celsius} reports \SI{44}{\milli\volt} of error; from
+power-up the same corner settles at \SI{1653}{\milli\volt} on
+\(V_{\mathrm{BN}}\), so DAC-mode results need a power-up transient, not a DC
+solution.
+
+The 14-bit bias DAC is non-monotonic at its MSB carry: DNL is \(-3.9\) to \(-4.5\)~LSB
+at code 8191\(\to\)8192 over three corners in schematic (\(-5.16\)~LSB
+RC-extracted at ff) and \(-1.96\)~LSB at 4095\(\to\)4096. Every R-2R leg carries
+the \(\approx\)\SI{287}{\ohm} output resistance of its AND2 bit driver, and the
+error compounds at carries as
+\(\mathrm{DNL}(2^k-1) \approx -2^k R_{\mathrm{on}}/(6R_0)\), with
+\(R_0 = \SI{100}{\kilo\ohm}\). The step is \(\approx\)\SI{0.6}{\milli\volt} on a
+rail, about \SI{1}{\percent} of bias current, and the four codes lie away from
+both carries, so the cell is kept as is. Firmware must not search these codes in
+closed loop across 8191 or 4095.
