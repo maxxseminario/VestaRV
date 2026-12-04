@@ -91,90 +91,70 @@ worst deviation reads 1.24 LSB where Table~\ref{tab:tiarprog-lin} reported
 % In-loop noise, hand-written and appended here rather than given its own fragment
 % because TiaRprog.tex is maestro2tex output and its input list cannot be hand-extended.
 %
-% Source: ~/chips/castalia/simruns/bgladder_20260825/README.md Task B2, with
-% tables/rprog_noise.tsv, rprog_noise/summary_rp_noise.txt and the A/B decks
-% under rprog_noise/ab_idealRf/.  Bench castalia/tb_anatop_tia_rprog_noise/
-% maestro test rp_noise; design pointer on castalia/tb_anatop_tia_amp_ab/
-% TiaFbRprogTB, i.e. the real ladder inside the real TIA loop.  stb + ac +
-% noise at 37 C, C_dl = 100 nF, R_u = 100 ohm, R_ct = 1 Mohm, C_f = 22 pF,
-% section castalia_typ_25, noise 0.1 Hz - 1 MHz at 20 pts/dec.  Six corners =
-% six gain codes.
-%
-% i_n is DERIVED, not asked of spectre: noise and ac share the frequency axis
-% and I_WE carries mag=1, so i_n(f) = v_n(f)/|Z_T(f)| is exact.  The analysis's
-% inType/inIsrc fields netlist to nothing in this state schema and getData("in")
-% then errors, silently dropping the output.
-%
-%   N     R_f      i_n 0.1-10 Hz  i_n 0.1-1 kHz  ladder Johnson  ladder share
-%   0     19.63k   1060.5 pA      3303.5 pA      934 fA/rtHz     0.0008 %
-%   63    394.8k     81.4 pA      3005.2 pA      208             0.0065 %
-%   127   777.1k     60.0 pA      3004.0 pA      148             0.0061 %
-%   191   1.159M     53.6 pA      3003.6 pA      122             0.0051 %
-%   255   1.542M     50.6 pA      3003.5 pA      105             0.0043 %
-%   319   1.924M     48.9 pA      3003.4 pA       94             0.0037 %
-%   i_n at 1 kHz is 132-133 fA/rtHz at EVERY code; 0.1-10 kHz is 26.7 nA at
-%   every code.  PM 74.94 deg (N=63) - 92.86 deg (N=319), GM 21.65-21.79 dB,
-%   Zt peaking <= 1.098 dB -- identical to the V-1x grid, so the noise run did
-%   not perturb the operating point.
-%   A/B against a single ideal resistor of the MEASURED value, standalone
-%   spectre decks: N=0 1060.509 vs 1060.508 pA (-0.0001 %), N=63 81.372 vs
-%   81.374 (+0.0020 %), N=319 48.845 vs 48.854 (+0.0179 %).
-%   "Amplifier" here means everything that is not the feedback resistor: the
-%   class-AB amplifier, the bias generator through it, and the electrode's own
-%   R_u/R_ct.  noiseSummary() could not be driven headlessly, so the split is
-%   not finer than that.
-% One electrode and one process corner only (see note_tiarprog_scope).
+% Source (2026-12-03, replaces the pre-V3 per-code table): ~/chips/castalia/simruns/
+% char_20261203_noiseexact/RUNLOG.md Task 2, x/maxgain.json, x/maxgain_table.txt.
+% V3 chdac bench (w30 noise/base/chdac_{typ,ss}.scs = the 559 pA bench): A1 + A2 V3,
+% both anatop_pixel_dacR2R12, local biasgen, Randles R_u 1 k / R_ct 1 M / C_dl 200 nF,
+% C_F mim 4 x 52.09 um, I_far mag=1, ac + noise 0.01 Hz - 1 MHz.  lad319 = R_F replaced
+% by the real anatop_tia_rprog ladder, all ResEn/ThEn = 1 (N = 319).  Referred by the
+% low-frequency transimpedance R (as the 559 pA figure):
+%   case          R        0.1-10 Hz  0.1-100 Hz  0.1 Hz-1 kHz (R / |Z_T(f)|)  TIA/A1 PM
+%   ctl560_typ    560 k     70.50 pA   558.9 pA   4.135 / 4.172 nA            62.2 / 68.5
+%   ctl560_ss     560 k     82.58      650.2      4.815 / 4.851               68.5 / 71.1
+%   ideal319_typ  1.924 M   65.06      557.3      3.972 / 4.170               62.2 / 68.5
+%   lad319_typ    1.924 M   65.08      557.4      3.973 / 4.170               62.2 / 68.5
+%   lad319_ss     2.561 M   75.71      648.0      4.484 / 4.847               68.6 / 71.1
+% typ = tt 2.5 V 37 C; ss = ss/ss/ss 2.25 V 85 C.  0.1-10 Hz shares (lad319_typ):
+% A2 50 %, A1 46 %, DACs 4 %, R_F 0.0 %.  No other code was run on the V3 bench.
+% Superseded basis (kept for history): simruns/bgladder_20260825 Task B2, pre-V3 amp,
+% A2-only TiaFbRprogTB, C_dl 100 nF, R_u 100, ideal V_CM, no DAC, referred through
+% |Z_T(f)|: N=0..319 gave 1060.5..48.9 pA (0.1-10 Hz) and 3.00 nA (0.1 Hz-1 kHz) at
+% every code; ladder Johnson share 0.0008-0.0065 %; PM 74.9-92.9 deg.
 
 \subsubsection{In-loop noise}\label{sss:tiarprog-noise}
 
-Inside the transimpedance loop the ladder is not a noise contributor. Its own
-Johnson noise is \SIrange{0.0008}{0.0065}{\percent} of the input-referred noise
-power in the dc-amperometric band, four to five orders below the amplifier
-(Table~\ref{tab:tiarprog-noise}), and replacing the whole switched ladder by a
-single ideal resistor of the measured value changes the answer by
-\SI{0.02}{\percent} at the worst code. The roughly three hundred open bypass
-switches contribute nothing measurable. Loop stability is unchanged by the noise
-run (phase margin \SIrange{74.9}{92.9}{\degree}, gain margin
-\SIrange{21.65}{21.79}{\decibel}), so these are the operating points the
-stability grid already reports.
+Inside the transimpedance loop the ladder is not a noise contributor. At
+\(N=319\) the real switched ladder gives the same input-referred noise as an
+ideal \SI{1.924}{\mega\ohm} resistor to \SI{0.03}{\percent}
+(\SI{65.08}{\pico\ampere} against \SI{65.06}{\pico\ampere}), and its share of
+the \SIrange{0.1}{10}{\hertz} noise power rounds to zero: \(A_2\)
+\SI{50}{\percent}, \(A_1\) \SI{46}{\percent}, the two DACs \SI{4}{\percent}.
+The roughly three hundred open bypass switches contribute nothing measurable.
 
-\textbf{No noise figure for this block is meaningful without its band.} Over
-\SIrange{0.1}{10}{\hertz} the input-referred current noise is
-\SIrange{48.9}{1060}{\pico\ampere} depending on gain code. Over
-\SI{0.1}{\hertz}--\SI{1}{\kilo\hertz} it is \SI{3.00}{\nano\ampere} at
-\emph{every} code, and over \SI{0.1}{\hertz}--\SI{10}{\kilo\hertz}
-\SI{26.7}{\nano\ampere} at every code. That is not a ladder defect: above the frequency at which the feedback
-impedance exceeds the electrode impedance the noise gain is set by the electrode
-capacitance, so the input-referred noise becomes independent of \(R_f\), which
-is what the identical \(\SI{132}{\femto\ampere}/\sqrt{\si{\hertz}}\) spot
-noise at \SI{1}{\kilo\hertz} across six decades of \(R_f\) shows. The same design is
-\SI{49}{\pico\ampere} or \SI{27}{\nano\ampere} according to where the integral
-stops, so the band edges are fixed design variables rather than tracked to each
-code's own bandwidth: letting them follow would make the slow, high-gain
-codes report less noise merely for being slower.
+\textbf{No noise figure for this block is meaningful without its band.} At
+maximum gain the input-referred current noise is \SI{65.1}{\pico\ampere} over
+\SIrange{0.1}{10}{\hertz}, \SI{557}{\pico\ampere} over
+\SIrange{0.1}{100}{\hertz} and \SI{3.97}{\nano\ampere} over
+\SI{0.1}{\hertz}--\SI{1}{\kilo\hertz} (Table~\ref{tab:tiarprog-noise}).
+Above the frequency at which the feedback impedance exceeds the electrode
+impedance the noise gain is set by the double-layer capacitance, so the
+wide-band figure barely depends on \(R_f\): \SI{4.14}{\nano\ampere} at
+\SI{560}{\kilo\ohm} against \SI{3.97}{\nano\ampere} at
+\SI{1.924}{\mega\ohm}. The band edges are therefore fixed design variables
+rather than tracked to each code's own bandwidth: letting them follow would
+make the slow, high-gain codes report less noise merely for being slower.
 
-Against the \SI{2}{\nano\ampere} input-referred budget in the amperometric band,
-codes \(N \ge 63\) sit \(25\times\) to \(40\times\) under it and the bottom code
-\(1.9\times\) under. At the top code the measured \SI{48.9}{\pico\ampere} is
-\(17\times\) below the \SI{0.824}{\nano\ampere} current quantum, so the
-resolution floor at maximum gain is quantisation, not noise.
+Against the \SI{2}{\nano\ampere} input-referred budget in the
+\SIrange{0.1}{10}{\hertz} amperometric band the top code sits \(31\times\)
+under it (\(26\times\) at ss, \SI{2.25}{\volt}, \SI{85}{\celsius}). Its
+\SI{65.1}{\pico\ampere} is \(13\times\) below the \SI{0.824}{\nano\ampere}
+current quantum, so the resolution floor at maximum gain is quantisation, not
+noise; over \SI{0.1}{\hertz}--\SI{1}{\kilo\hertz} the noise is 4.8 quanta.
 
 \begin{table}[htbp]
   \centering
-  \caption[{Input-referred current noise of the assembled transimpedance loop against gain code.}]{Input-referred current noise of the assembled transimpedance loop against gain code, \SI{37}{\celsius}, nominal process, at a \SI{100}{\nano\farad} double-layer capacitance and the \SI{22}{\pico\farad} compensation capacitor. Noise is referred through the measured transimpedance rather than by an input-referral option, which does not reach the netlist from this setup. The last column is the feedback resistor's own Johnson noise as a fraction of the noise power in the \SIrange{0.1}{10}{\hertz} band. The two bands differ because the noise gain above the feedback/electrode impedance crossover is set by the electrode, not by \(R_f\).}
+  \caption[{Input-referred current noise of the assembled channel at maximum gain and at 560\,k\(\Omega\).}]{Input-referred current noise of the assembled channel at maximum gain (\(N=319\), real ladder) and with an ideal \SI{560}{\kilo\ohm} feedback resistor, on the V3 channel bench: both amplifiers, both reference DACs and the local bias generator, Randles electrode with \(R_u = \SI{1}{\kilo\ohm}\), \(R_{\mathrm{ct}} = \SI{1}{\mega\ohm}\), \(C_{\mathrm{dl}} = \SI{200}{\nano\farad}\). Noise is referred through the low-frequency transimpedance \(R\); referred through \(|Z_T(f)|\) instead, the \SI{0.1}{\hertz}--\SI{1}{\kilo\hertz} column reads \SIrange{4.17}{4.85}{\nano\ampere}. typ = tt, \SI{2.5}{\volt}, \SI{37}{\celsius}; ss = ss, \SI{2.25}{\volt}, \SI{85}{\celsius}, where the ladder reads \SI{2.561}{\mega\ohm}. No other code was simulated on this bench.}
   \label{tab:tiarprog-noise}
-  \begin{tabular}{rrrrr}
+  \begin{tabular}{llrrrr}
     \toprule
-    $N$ & $R_f$ & \multicolumn{2}{c}{Input-referred noise, rms} & Ladder share \\
-    \cmidrule(lr){3-4}
-     & & \SIrange{0.1}{10}{\hertz} & \SI{0.1}{\hertz}--\SI{1}{\kilo\hertz} & of noise power \\
+    Feedback & Corner & $R$ & \multicolumn{3}{c}{Input-referred noise, rms} \\
+    \cmidrule(lr){4-6}
+     & & & \SIrange{0.1}{10}{\hertz} & \SIrange{0.1}{100}{\hertz} & \SI{0.1}{\hertz}--\SI{1}{\kilo\hertz} \\
     \midrule
-    0   & \SI{19.63}{\kilo\ohm} & \SI{1060.5}{\pico\ampere} & \SI{3.304}{\nano\ampere} & \SI{0.0008}{\percent} \\
-    63  & \SI{394.8}{\kilo\ohm} & \SI{81.4}{\pico\ampere}   & \SI{3.005}{\nano\ampere} & \SI{0.0065}{\percent} \\
-    127 & \SI{777.1}{\kilo\ohm} & \SI{60.0}{\pico\ampere}   & \SI{3.004}{\nano\ampere} & \SI{0.0061}{\percent} \\
-    191 & \SI{1.159}{\mega\ohm} & \SI{53.6}{\pico\ampere}   & \SI{3.004}{\nano\ampere} & \SI{0.0051}{\percent} \\
-    255 & \SI{1.542}{\mega\ohm} & \SI{50.6}{\pico\ampere}   & \SI{3.003}{\nano\ampere} & \SI{0.0043}{\percent} \\
-    319 & \SI{1.924}{\mega\ohm} & \SI{48.9}{\pico\ampere}   & \SI{3.003}{\nano\ampere} & \SI{0.0037}{\percent} \\
+    Ladder, \(N=319\) & typ & \SI{1.924}{\mega\ohm} & \SI{65.1}{\pico\ampere} & \SI{557}{\pico\ampere} & \SI{3.97}{\nano\ampere} \\
+                      & ss  & \SI{2.561}{\mega\ohm} & \SI{75.7}{\pico\ampere} & \SI{648}{\pico\ampere} & \SI{4.48}{\nano\ampere} \\
+    Ideal resistor    & typ & \SI{560}{\kilo\ohm}   & \SI{70.5}{\pico\ampere} & \SI{559}{\pico\ampere} & \SI{4.14}{\nano\ampere} \\
+                      & ss  & \SI{560}{\kilo\ohm}   & \SI{82.6}{\pico\ampere} & \SI{650}{\pico\ampere} & \SI{4.82}{\nano\ampere} \\
     \bottomrule
   \end{tabular}
 \end{table}
