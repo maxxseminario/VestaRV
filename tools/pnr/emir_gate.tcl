@@ -134,12 +134,17 @@ foreach c [lsort [glob -nocomplain $PGV/macros/*.cl]] { lappend cls $c }
 if {$ncl != 1 || [llength $cls] != $ncl + [llength $masters]} { eg_err "PG views: [expr {[llength $cls]-$ncl}] macro view(s) for [llength $masters] master(s), $ncl tech view(s)" }
 
 set WORK $OUT/work ; file mkdir $WORK
+# Per-layer resistance factors for one solve: the rc_worst deck (corner rcworst) times the negative-control factor.
+# One scale_what_if_resistance per layer with the PRODUCT -- a later "-layer all" call REPLACES the per-layer factors
+# instead of multiplying them (measured: rcworst x NEG 4 solved as plain x 4).
 proc eg_scale {net corner} {
 	catch {scale_what_if_resistance -reset}
-	if {$corner eq "rcworst"} {
-		foreach {L f} $::RSC { scale_what_if_resistance -net $net -global -layer $L -scale $f -auto_scale_adjacent_via_layers false }
+	set neg [expr {$::NEG_R ne "" ? $::NEG_R : 1.0}]
+	foreach L {M1 M2 M3 M4 M5 M6 M7 M8 VIA1 VIA2 VIA3 VIA4 VIA5 VIA6 VIA7} {
+		set f [expr {($corner eq "rcworst" ? [dict get $::RSC $L] : 1.0) * $neg}]
+		if {$f != 1.0} { scale_what_if_resistance -net $net -global -layer $L -scale $f -auto_scale_adjacent_via_layers false }
 	}
-	if {$::NEG_R ne ""} { scale_what_if_resistance -net $net -global -layer all -scale $::NEG_R ; eg "NEGATIVE CONTROL: $net resistance x $::NEG_R" }
+	if {$::NEG_R ne ""} { eg "NEGATIVE CONTROL: $net resistance x $::NEG_R (on top of corner $corner)" }
 }
 proc eg_mode {deck tj args} {
 	set_rail_analysis_mode {*}$args -method era_static -accuracy hd -em_models $deck -em_temperature $tj \
