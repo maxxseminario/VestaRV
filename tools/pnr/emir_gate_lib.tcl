@@ -298,3 +298,58 @@ proc emirg::report_total_mw {rtxt} {
 	if {$v eq "" || ![string is double -strict $v] || $v <= 0.0} { return -code error "no positive 'Total Power:' line" }
 	return $v
 }
+
+# ---- [GLSACT 2026-12-05] vector-based activity for the tile gate (TEMIR_ACTIVITY_FILE) -------------------------------
+# Activity file name -> read_activity_file -format (SAIF / TCF / VCD, a trailing .gz allowed); anything else refuses.
+proc emirg::activity_format {path} {
+	set f [string tolower [file tail $path]]
+	regsub {\.gz$} $f "" f
+	switch -- [file extension $f] {
+		.saif { return SAIF }
+		.tcf  { return TCF }
+		.vcd  { return VCD }
+	}
+	return -code error "activity file '$path': cannot tell its format from the name (.saif/.tcf/.vcd, optionally .gz)"
+}
+# The Voltus "Activity annotation summary" block of the LAST power run in <logtxt> -> dict flop_n flop_tot net_n net_tot
+# (the counts the tool printed; the gate refuses an activity file that does not cover the flops).
+#   "Flop outputs : 2285/2285 = 100%"   "Total Nets : 14520/14520 = 100%"
+proc emirg::activity_coverage {logtxt} {
+	set i [string last "Activity annotation summary:" $logtxt]
+	if {$i < 0} { return -code error "no 'Activity annotation summary' in the log (the activity file was never applied)" }
+	set t [string range $logtxt $i end]
+	if {![regexp {Flop outputs\s*:\s*(\d+)/(\d+)} $t -> fn ft]} { return -code error "annotation summary has no 'Flop outputs' line" }
+	if {![regexp {Total Nets\s*:\s*(\d+)/(\d+)} $t -> nn nt]} { return -code error "annotation summary has no 'Total Nets' line" }
+	if {$ft == 0 || $nt == 0} { return -code error "annotation summary counts zero flops or nets" }
+	return [list flop_n $fn flop_tot $ft net_n $nn net_tot $nt]
+}
+# The load case whose DC EM gates: the vector case VEC when the gate was given an activity file, else ON (the
+# vectorless signoff activity).  The other cases record their EM.  HDR gates only under TEMIR_HDR_EM_GATE=1.
+proc emirg::em_gates {case cases hdr_gate} {
+	if {$case eq "HDR"} { return [expr {$hdr_gate ? 1 : 0}] }
+	if {"VEC" in $cases} { return [expr {$case eq "VEC"}] }
+	return [expr {$case eq "ON"}]
+}
+# Voltus rj.avg.rpt (DC EM per resistor, sorted by I/Ilimit, threshold set by -em_threshold) -> the worst row as
+# {ratio I_mA Ilimit_mA layer x1 y1 x2 y2 cuts} (cuts "-" on a wire), or {} when the report lists no resistor.
+#   0.780621  1.768668e-01  2.265720e-01  VIA2  {109.2500  53.5000  109.2500  53.5000}  N/A  N/A  10000  1  N/A ...
+proc emirg::em_worst_segment {rtxt} {
+	set best {}
+	foreach l [split $rtxt \n] {
+		if {[string index [string trimleft $l] 0] in {"#" ""}} { continue }
+		if {![regexp {^\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\{\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*\}\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)} $l -> r i il lay x1 y1 x2 y2 sl w va cu]} {
+			return -code error "unparsed EM report row '$l'"
+		}
+		foreach v [list $r $i $il $x1 $y1 $x2 $y2] { if {![string is double -strict $v]} { return -code error "non-numeric field in EM report row '$l'" } }
+		if {$best eq {} || $r > [lindex $best 0]} {
+			set best [list $r [expr {$i * 1.0}] [expr {$il * 1.0}] $lay $x1 $y1 $x2 $y2 [expr {[string is integer -strict $cu] ? $cu : "-"}]]
+		}
+	}
+	return $best
+}
+proc emirg::seg_text {s} {
+	if {$s eq {}} { return "worst segment: none above the report threshold" }
+	lassign $s r i il lay x1 y1 x2 y2 cu
+	set at [expr {$x1 == $x2 && $y1 == $y2 ? [format "(%.2f, %.2f)" $x1 $y1] : [format "(%.2f, %.2f)-(%.2f, %.2f)" $x1 $y1 $x2 $y2]}]
+	return [format "worst segment %s %s%s J/Jmax %.3f I %.4f mA limit %.4f mA" $lay $at [expr {$cu eq "-" ? "" : " cuts $cu"}] $r $i $il]
+}

@@ -12,6 +12,42 @@ foundry-free parts of the chip flow that are under version control:
 - **The cut launcher.** `launch_cut.sh` reads its knobs from `cuts/<tag>.conf`. Its helpers are `sdc_resolve.py`,
   `tile_boundary_followup.tcl` and `cut_trace.*`.
 
+## Vector-based activity for the tile EMIR gate
+
+The tile power-grid gate (`tile_emir_gate.*`) gates DC EM on the vectorless signoff activity (case ON) unless it is
+given the switching activity of a real workload. DC EM is a lifetime-average limit, so the measured activity of a
+realistic worst-case workload is the right input. The activity comes from a gate-level simulation of the signed-off
+netlist with the setup-view SDF.
+
+- **Knobs.** `TEMIR_ACTIVITY_FILE` is the activity of ONE tile instance (SAIF, TCF or VCD, optionally `.gz`).
+  `TEMIR_ACTIVITY_SCOPE` is that instance's path inside the file (`hart1` for an xmsim dump of `:uut:dut:hart1`), and
+  the gate strips it so the names match the tile DB. `TEMIR_ACTIVITY_SCALE` is passed as `read_activity_file
+  -scale_duration`: the harness clocks the chip from the 24 MHz HFXT, so `0.96` brings the toggle rates to the SDC's
+  25 MHz. `TEMIR_ACTIVITY_MIN_COV` defaults to 0.99.
+- **What changes.** The gate adds case VEC, which runs last with the default activity reset first. DC EM then gates
+  on VEC at both RC corners, and ON records its EM. IR, the header path and I/Idsat still gate in every case. The
+  file must annotate at least `TEMIR_ACTIVITY_MIN_COV` of the flop outputs and of all nets, or the verdict is ERROR.
+  The tool's own "Activity annotation summary" is read back from the log. A wrong scope or another cut's netlist
+  falls below the threshold. Every rail line is followed by its worst DC EM resistor and its location, read from
+  Voltus's `rj.avg.rpt`. `TEMIR_EM_REPORT_THRESHOLD` (0.3) sets the reporting threshold.
+- **Producing the file.** In a copy of the chip gate harness (`xcelium/riscv_test/chip_<cut>`), add a row-tcl that
+  dumps back-to-back windows of the tile instance in steady state. Steady state means after boot and after the
+  workload's start barrier.
+  ```tcl
+  run <t0>
+  dumpsaif -scope :uut:dut:hart1 -internal -hierarchy -overwrite -output saif/w00.saif ; run 1 ms ; dumpsaif -end
+  ...                                   ;# xmsim allows a fresh dumpsaif after -end
+  ```
+  `saif_merge.py merge OUT W0 W1 ...` sums the windows into one file, which gives the average over the run.
+  `saif_merge.py rank W...` gives a toggle-rate proxy per window. The gate's own power per window is the exact
+  ranking. `saif_merge.py scale OUT IN K` multiplies every toggle count by K, which makes the gate's negative control.
+- **Launcher.** `launch_cut.sh` does not pass these knobs yet. To use them, export `TEMIR_ACTIVITY_*` into stage
+  E's `tile_emir_gate.sh` call, or run the gate by hand on the cut's final tile DB. The file must come from this cut's
+  tile netlist, because the coverage check refuses another netlist's file. Stage E runs before the chip SDF sims of
+  stage J, so a new cut's own file means a second gate run after J.
+- **Offline suites.** `emir_gate_test.tcl` covers the format, coverage, EM-case and worst-segment parsers.
+  `saif_merge_test.py` covers the merge, scale and rank tools.
+
 ## Launching a chip cut: `launch_cut.sh`
 
 One command runs a cut from RTL to signed-off GDS. Every knob comes from a checked-in config, and every stage leaves a
@@ -130,3 +166,4 @@ file kills its shell if that happens.
 - **Busy Innovus.** `run_chip_c.sh` refuses while any Innovus job of the user runs, so G first waits (`pgrep -x`, never
   `pgrep -f`, which matches its own command line).
 - **Logs.** No `tee /dev/stderr` into the log being written: that truncated fp23d's staging log.
+

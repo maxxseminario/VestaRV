@@ -11,6 +11,9 @@
 #       2 = the measurement did not complete.  The DB copy is deleted after a PASS; kept otherwise.
 # Optional env passes through: TEMIR_TJ TEMIR_TJ_EXTRA TEMIR_RON TEMIR_IDSAT TEMIR_HDR_ACT TEMIR_CASES TEMIR_CORNERS
 # TEMIR_NEG_RSCALE TEMIR_NEG_ISCALE (negative controls).  Rail analysis checks out one Voltus_Power_Integrity_XL seat.
+# [GLSACT 2026-12-05] vector activity: TEMIR_ACTIVITY_FILE (SAIF/TCF/VCD of one tile instance from a gate-level sim)
+# TEMIR_ACTIVITY_SCOPE (that instance's path in the file) TEMIR_ACTIVITY_SCALE (-scale_duration) TEMIR_ACTIVITY_MIN_COV:
+# adds case VEC and DC EM then gates on VEC (see tile_emir_gate.tcl).  A relative file path is taken from the caller's cwd.
 set -u
 DB=${1:?final .innovus.dat} ; W=${2:?work dir} ; DES=${3:?design} ; SH=${4:?shared dir} ; QT=${5:?qrc tech file}
 LEF=${6:?tile LEF} ; TR=${7:?tile report_power} ; TMO=${8:-90}
@@ -18,6 +21,10 @@ LEF=${6:?tile LEF} ; TR=${7:?tile report_power} ; TMO=${8:-90}
 [ -e "$W" ] && { echo "TILE EMIR ERROR: work dir $W exists (refusing to reuse a measurement)"; exit 2; }
 for f in "$SH/constants.tcl" "$SH/era_lib.tcl" "$QT" "$LEF" "$TR"; do [ -r "$f" ] || { echo "TILE EMIR ERROR: $f not readable"; exit 2; }; done
 HERE=$(cd "$(dirname "$0")" && pwd)
+if [ -n "${TEMIR_ACTIVITY_FILE:-}" ]; then
+    [ -r "$TEMIR_ACTIVITY_FILE" ] || { echo "TILE EMIR ERROR: activity file $TEMIR_ACTIVITY_FILE not readable"; exit 2; }
+    export TEMIR_ACTIVITY_FILE=$(readlink -f "$TEMIR_ACTIVITY_FILE")
+fi
 mkdir -p "$W/run" "$W/out" || exit 2
 W=$(cd "$W" && pwd) ; DB=$(cd "$DB" && pwd) ; SH=$(cd "$SH" && pwd) ; QT=$(readlink -f "$QT") ; LEF=$(readlink -f "$LEF") ; TR=$(readlink -f "$TR")
 cp -a "$DB" "$W/db.dat" || { echo "TILE EMIR ERROR: copy failed"; exit 2; }
