@@ -17,6 +17,12 @@ for f in "$SH/constants.tcl" "$SH/era_lib.tcl" "$QT" "$TR"; do [ -r "$f" ] || { 
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$W/run" "$W/out" || exit 2
 W=$(cd "$W" && pwd) ; DB=$(cd "$DB" && pwd) ; SH=$(cd "$SH" && pwd) ; QT=$(readlink -f "$QT") ; TR=$(readlink -f "$TR")
+# [TILEPG 2026-12-04] optional env: EMIR_GATE_TILE_RESULT (the tile gate's result: composed with this chip's drop),
+# EMIR_GATE_CORNERS ("nominal rcworst"), EMIR_GATE_NEG_RSCALE / EMIR_GATE_NEG_ISCALE (negative controls only).
+if [ -n "${EMIR_GATE_TILE_RESULT:-}" ]; then
+    [ -r "$EMIR_GATE_TILE_RESULT" ] || { echo "EMIR GATE ERROR: tile EMIR result $EMIR_GATE_TILE_RESULT not readable (run the tile gate and stage its result)"; exit 2; }
+    export EMIR_GATE_TILE_RESULT=$(readlink -f "$EMIR_GATE_TILE_RESULT")
+fi
 cp -a "$DB" "$W/db.dat" || { echo "EMIR GATE ERROR: copy failed"; exit 2; }
 TAG=$(basename "$DB" .innovus.dat)
 cd "$W/run" || exit 2

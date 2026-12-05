@@ -29,6 +29,21 @@
 #        optional EMIR_GATE_VDD_V (0.9)  EMIR_GATE_AVDD_V (2.5, any other power pin)  EMIR_GATE_CPU (8)
 #        EMIR_GATE_TJ (105, the gating junction temperature)  EMIR_GATE_TJ_EXTRA ("" ; e.g. "85 110 125": re-solve the
 #        same load at those Tj for the record -- reported, never gating)
+#        EMIR_GATE_CORNERS ("nominal rcworst")  EMIR_GATE_TILE_RESULT ("" = not composed; else the tile gate's result)
+#        negative controls only: EMIR_GATE_NEG_RSCALE (<f>: every layer x f)  EMIR_GATE_NEG_ISCALE (<f>: load x f)
+#
+# [TILEPG 2026-12-04] TWO MORE MEASUREMENTS.
+#   * WORST-RC: the kit ships only the typical extraction tech file, so the rc_worst corner is applied to it per layer
+#     (scale_what_if_resistance; factors = foundry rc_worst / typical sheet resistance, shared/rc_scale_rc_worst.txt
+#     from shared/gen_rc_scale.py, PDK-derived and not in git).  rc_worst raises PG resistance 1.20..1.29x; c_worst
+#     LOWERS it (0.80..0.89x) and is the wrong bound.  The rcworst solve gates exactly like the nominal one (EM at Tj,
+#     IR against the budget): the verdict is the worse of the two.
+#   * THE TILE GRID: the tile master is a lumped load here (its PG view comes from its LEF).  tile_emir_gate.sh
+#     analyses its internal grid (straps, M2 fabric, follow-pins, power-gating headers) in the tile flow and writes
+#     TILE_IR <corner> VDD/VSS (its worst path drop, mV) + the M7 ports it was fed at.  This gate (a) refuses a tile
+#     result whose verdict is not PASS, (b) checks that every one of those ports is landed on by chip metal of its net
+#     on EVERY tile instance (the tile measurement assumed it), and (c) gates chip worst drop + tile worst drop, corner
+#     by corner, against the same budget (the macro datasheets' supply noise limit, 90 mV per rail).
 ################################################################################
 set DB     $::env(EMIR_GATE_DB)
 set OUT    $::env(EMIR_GATE_OUT)
@@ -43,6 +58,10 @@ set AVDD_V [expr {[info exists ::env(EMIR_GATE_AVDD_V)] ? $::env(EMIR_GATE_AVDD_
 set NCPU   [expr {[info exists ::env(EMIR_GATE_CPU)]    ? $::env(EMIR_GATE_CPU)    : 8}]
 set TJ     [expr {[info exists ::env(EMIR_GATE_TJ)]     ? $::env(EMIR_GATE_TJ)     : 105}]
 set TJX    [expr {[info exists ::env(EMIR_GATE_TJ_EXTRA)] ? $::env(EMIR_GATE_TJ_EXTRA) : ""}]
+set CORNERS [expr {[info exists ::env(EMIR_GATE_CORNERS)] && $::env(EMIR_GATE_CORNERS) ne "" ? $::env(EMIR_GATE_CORNERS) : "nominal rcworst"}]
+set TRES   [expr {[info exists ::env(EMIR_GATE_TILE_RESULT)] ? $::env(EMIR_GATE_TILE_RESULT) : ""}]
+set NEG_R  [expr {[info exists ::env(EMIR_GATE_NEG_RSCALE)] ? $::env(EMIR_GATE_NEG_RSCALE) : ""}]
+set NEG_I  [expr {[info exists ::env(EMIR_GATE_NEG_ISCALE)] ? $::env(EMIR_GATE_NEG_ISCALE) : ""}]
 file mkdir $OUT
 set RES $OUT/$TAG.emir_gate.txt
 proc eg {s} { puts "### EMIR GATE ### $s" ; flush stdout }
@@ -60,6 +79,24 @@ proc eg_deck {tj} {
 }
 set PG_EM_MODELS [eg_deck $TJ]
 foreach t $TJX { eg_deck $t }
+foreach c $CORNERS { if {$c ni {nominal rcworst}} { eg_err "unknown RC corner $c (nominal rcworst)" } }
+if {"nominal" ni $CORNERS} { eg_err "the nominal corner cannot be dropped" }
+set RSC {}
+if {"rcworst" in $CORNERS} {
+	set rf [file join $SHARED rc_scale_rc_worst.txt]
+	if {![file readable $rf]} { eg_err "worst-RC deck missing: $rf (python3 shared/gen_rc_scale.py $rf rc_worst)" }
+	set fh [open $rf] ; set t [read $fh] ; close $fh
+	if {[catch {lassign [emirg::read_rscale $t {M1 M2 M3 M4 M5 M6 M7 M8 VIA1 VIA2 VIA3 VIA4 VIA5 VIA6 VIA7}] rcn RSC} e]} { eg_err "$rf: $e" }
+	if {$rcn ne "rc_worst"} { eg_err "$rf is corner $rcn, not rc_worst" }
+	eg "worst-RC deck $rf: $RSC"
+}
+set TILE {}
+if {$TRES ne ""} {
+	if {![file readable $TRES]} { eg_err "tile EMIR result $TRES not readable (run the tile gate, stage its result)" }
+	set fh [open $TRES] ; set t [read $fh] ; close $fh
+	if {[catch {set TILE [emirg::read_tile_result $t]} e]} { eg_err "tile EMIR result $TRES: $e" }
+	eg "tile EMIR result $TRES: verdict [dict get $TILE verdict], TILE_IR [dict get $TILE ir]"
+}
 
 # ---- the tile load, read from the tile's own report (every rail at the core voltage) --------------------------------
 set fh [open $TRPT] ; set rtxt [read $fh] ; close $fh
@@ -97,8 +134,15 @@ foreach c [lsort [glob -nocomplain $PGV/macros/*.cl]] { lappend cls $c }
 if {$ncl != 1 || [llength $cls] != $ncl + [llength $masters]} { eg_err "PG views: [expr {[llength $cls]-$ncl}] macro view(s) for [llength $masters] master(s), $ncl tech view(s)" }
 
 set WORK $OUT/work ; file mkdir $WORK
-proc eg_mode {deck tj} {
-	set_rail_analysis_mode -method era_static -accuracy hd -em_models $deck -em_temperature $tj \
+proc eg_scale {net corner} {
+	catch {scale_what_if_resistance -reset}
+	if {$corner eq "rcworst"} {
+		foreach {L f} $::RSC { scale_what_if_resistance -net $net -global -layer $L -scale $f -auto_scale_adjacent_via_layers false }
+	}
+	if {$::NEG_R ne ""} { scale_what_if_resistance -net $net -global -layer all -scale $::NEG_R ; eg "NEGATIVE CONTROL: $net resistance x $::NEG_R" }
+}
+proc eg_mode {deck tj args} {
+	set_rail_analysis_mode {*}$args -method era_static -accuracy hd -em_models $deck -em_temperature $tj \
 		-temp_directory_name $::WORK/tmp -work_directory_name $::WORK/wk -power_grid_library $::cls
 }
 eg_mode $PG_EM_MODELS $TJ
@@ -136,7 +180,7 @@ proc era_write_current {tag rows net voltage outfile {scale_cells {}} {scale_to 
 		lassign $r nm p cell
 		if {![info exists ::EG_BC($cell)]} { set ::EG_BC($cell) [dbGet [dbGet -p head.allCells.name $cell].baseClass -e] }
 		if {$::EG_BC($cell) in {pad corner}} { incr npad ; set padmw [expr {$padmw + $p}] ; continue }
-		set i [expr {$p * 1e-3 / $voltage}]
+		set i [expr {$p * 1e-3 / $voltage * ($::NEG_I ne "" ? $::NEG_I : 1.0)}]
 		set pin [expr {[info exists ::ERA_PINMAP($net,$cell)] ? $::ERA_PINMAP($net,$cell) : $net}]
 		puts $fh [format "%s %.6e %s" $nm $i $pin]
 		set tot [expr {$tot + $i}] ; incr n
@@ -183,14 +227,35 @@ era_write_current $T $rows VSS $VDD_V $curS
 set srcV $OUT/vsrc_VDD.txt ; set srcS $OUT/vsrc_VSS.txt
 set npV [era_pad_xy_file $T VDD $srcV]
 set npS [era_pad_xy_file $T VSS $srcS]
-set res {}
+if {$NEG_I ne ""} { eg "NEGATIVE CONTROL: every load current x $NEG_I" }
+set res {} ; set CHIPIR [dict create]
 foreach {net cur src np volt budget} [list VDD $curV $srcV $npV $VDD_V $PG_BUDGET_SUPPLY_NOISE_V VSS $curS $srcS $npS 0.0 $PG_BUDGET_GROUND_NOISE_V] {
+	eg_scale $net nominal
 	era_solve $T $net $cur $src $OUT/A_$net $volt
 	set r [era_validate $T $net $OUT/A_$net $volt $totA $np $budget 1]
 	lappend res $net $r $budget
+	dict set CHIPIR nominal $net [dict get $r worst]
+}
+# the worst-RC corner: same load, same sources, rc_worst resistance; gates like the nominal solve
+set resW {}
+if {"rcworst" in $CORNERS} {
+	# rc_worst geometry AND the metal at the junction temperature (-temperature Tj: the tech file's TC1/TC2; the
+	# nominal solve keeps the 25 C resistance it has always used -- measured on fp23d: VDD 10.25 mV at 25 C,
+	# 12.68 mV at 105 C typical)
+	eg_mode $PG_EM_MODELS $TJ -temperature $TJ
+	foreach {net cur src np volt budget} [list VDD $curV $srcV $npV $VDD_V $PG_BUDGET_SUPPLY_NOISE_V VSS $curS $srcS $npS 0.0 $PG_BUDGET_GROUND_NOISE_V] {
+		eg_scale $net rcworst
+		era_solve $T $net $cur $src $OUT/W_$net $volt
+		set r [era_validate $T $net $OUT/W_$net $volt $totA $np $budget 1]
+		lappend resW $net $r $budget
+		dict set CHIPIR rcworst $net [dict get $r worst]
+	}
+	eg_scale VDD nominal ; eg_scale VSS nominal
+	eg_mode $PG_EM_MODELS $TJ
 }
 set fh [open $RES w]
-puts $fh "# emir_gate case A (average activity, DC EM at Tj $TJ C = DRM 110 C limits x rating) on $DB"
+puts $fh "# emir_gate case A (average activity, DC EM at Tj $TJ C = DRM 110 C limits x rating) on $DB ; RC corners $CORNERS"
+if {$NEG_R ne "" || $NEG_I ne ""} { puts $fh "# NEGATIVE CONTROL: rscale '$NEG_R' iscale '$NEG_I'" }
 puts $fh [format "load %.4f mA ; tile %s %.5f mW ; sources VDD %d VSS %d" [expr {$totA*1e3}] $ETMC $ETM_MW $npV $npS]
 set fail 0
 foreach {net r budget} $res {
@@ -199,11 +264,45 @@ foreach {net r budget} $res {
 	if {[emirg::rail_fails $r $budget]} { set fail 1 }
 	foreach pl [emirg::pad_shares [dict get $r srcs]] { puts $fh "  $net $pl" ; eg "  $net $pl" }
 }
+foreach {net r budget} $resW {
+	set line "rcworst [emirg::rail_line $net $r $budget]"
+	puts $fh $line ; eg $line
+	if {[emirg::rail_fails $r $budget]} { set fail 1 }
+}
+# the tile grid: verdict, landing of every port the tile was fed at, and chip + tile against the budget
+if {$TILE ne ""} {
+	if {[dict get $TILE verdict] ne "PASS"} { set fail 1 ; puts $fh "TILE verdict [dict get $TILE verdict] ($TRES)" ; eg "TILE verdict [dict get $TILE verdict]" }
+	set tw [dbGet [dbGet -p head.allCells.name $ETMC].size_x] ; set th [dbGet [dbGet -p head.allCells.name $ETMC].size_y]
+	foreach net {VDD VSS} {
+		set wires {}
+		foreach w [dbGet -e [dbGet -p top.nets.name $net].sWires] {
+			set b [dbGet $w.box] ; if {[llength $b] == 1} { set b [lindex $b 0] }
+			lappend wires [concat [dbGet $w.layer.name] $b]
+		}
+		foreach ip [dbGet -p2 top.insts.cell.name $ETMC] {
+			set b [dbGet $ip.box] ; if {[llength $b] == 1} { set b [lindex $b 0] }
+			set miss [emirg::uncontacted [dict get $TILE srcs $net] [dbGet $ip.orient] $tw $th [lindex $b 0] [lindex $b 1] $wires]
+			set line [format "TILE ports %s %-12s %s %d/%d landed%s" $net [dbGet $ip.name] [dbGet $ip.orient] \
+				[expr {[llength [dict get $TILE srcs $net]] - [llength $miss]}] [llength [dict get $TILE srcs $net]] \
+				[expr {[llength $miss] ? " -- NOT LANDED: $miss" : ""}]]
+			puts $fh $line ; eg $line
+			if {[llength $miss]} { set fail 1 }
+		}
+	}
+	lassign [emirg::compose $CHIPIR $TILE $PG_BUDGET_SUPPLY_NOISE_V] lines cfail
+	if {$PG_BUDGET_GROUND_NOISE_V != $PG_BUDGET_SUPPLY_NOISE_V} { eg_err "compose assumes one budget for both rails" }
+	foreach l $lines { puts $fh $l ; eg $l }
+	if {$cfail} { set fail 1 }
+} else {
+	puts $fh "TILE grid NOT composed (no EMIR_GATE_TILE_RESULT): the tiles are lumped loads only"
+	eg "TILE grid NOT composed"
+}
 # the record at other junction temperatures (same load, same sources; never gating)
 foreach t $TJX {
 	set ::PG_EM_MODELS [eg_deck $t]
 	eg_mode $::PG_EM_MODELS $t
 	foreach {net cur src np volt budget} [list VDD $curV $srcV $npV $VDD_V $PG_BUDGET_SUPPLY_NOISE_V VSS $curS $srcS $npS 0.0 $PG_BUDGET_GROUND_NOISE_V] {
+		eg_scale $net nominal
 		era_solve $T $net $cur $src $OUT/A_${net}_Tj$t $volt
 		set r [era_validate $T $net $OUT/A_${net}_Tj$t $volt $totA $np $budget 1]
 		set line [format "record Tj %3s C %-3s EM_DC_violations %s worst J/Jmax %s" $t $net [dict get $r em_violations] [emirg::worst_ratio [dict get $r em_bind]]]
