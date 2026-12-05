@@ -17,7 +17,8 @@
 #   B  orch Genus        genus/orch_tile     out.$GENUS_TAG + rename_orch_modules.sh
 #   D  hier Genus        genus/MCU_PENTA_pt  out.$GENUS_TAG (needs A + B)
 #   C  tile P&R          innovus/common/hart_tile_pt_$TAG (workspace set up from the live tile block)
-#   E  tile signoff      .../signoff (workspace set up from TILE_SIGNOFF_TEMPLATE, every helper incl. ingest_layout.sh):
+#   E  tile signoff      .../signoff (workspace set up from TILE_SIGNOFF_TEMPLATE, every helper incl. ingest_layout.sh)
+#                        + the tile EMIR gate (TILE_EMIR=1, gen/tile_emir_gate.sh):
 #                        ingest + blockdrc + ant25, LVS netlist, LVS MATCH + negative control MISMATCH, STA measure
 #   F  staging           tile products + post-route power report (EMIR gate input) + LVS sidecars, tileobs/halo LEF,
 #                        ring knobs/padlists/wrappers, pnr netlist (prep checks A1-A10/I1-I4/P0-P4), chip SDC + bgreal
@@ -93,7 +94,7 @@ done
 # ------------------------------------------------------------------------------------------------------ config
 GENUS_HIER_KNOBS=() TILE_KNOBS=() RING_KNOBS=() RING_APRIME_KNOBS=() CHIP_KNOBS=() CHIP_PINNED_DEFAULTS=()
 CHIP_GATES_REQUIRED=() FPLAN_GATES_REQUIRED=() SIGNOFF_COLLATERAL_KNOBS=() CHIPDRC_BASELINES=()
-CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90
+CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=1
 TILE_FLOW_FROM=hart_tile_pt J_WORKERS=3 J_IMAGES=../kfm
 # shellcheck disable=SC1090
 source "$CONF" || { echo "launch_cut.sh: $CONF did not source"; exit 2; }
@@ -395,6 +396,19 @@ stage_E() {
     chk [ "${v:-x}" -le "$TILE_ANT25_MAX" ] -- "tile ant25 ${v:-unreadable} > $TILE_ANT25_MAX"
     lc_ledger "$SO/pvs/hart_tile_pt.lvs.v.$TILE_SRC_TAG" "$SO/pvs/hart_tile_pt.lvslabels.$TILE_SRC_TAG" "$SO/pvs/hart_tile_pt.NEGCTRL.lvs.v.$TILE_SRC_TAG" \
         "$R/blockdrc.rpt" "$R/ant25.rpt" "$SO/log/lvs.out" "$SO/log/lvs_negctrl.out"
+    # [TILEPG 2026-12-04] the tile power-grid gate (gen/tile_emir_gate.sh = tools/pnr/tile_emir_gate.*): static IR + PG DC EM
+    # of the tile's own grid incl. the power-gating headers, Tj 105 C, cases ON/HDR x corners nominal/rcworst, on a copy
+    # of the final DB; stage F stages its result beside the abstract, where the chip EMIR gate composes it.  TILE_EMIR=0 skips.
+    if [ "$TILE_EMIR" = 1 ]; then
+        lc_run -C "$SO" -- rm -rf "emir/$TILE_LIB"
+        lc_run -C "$SO" -- mkdir -p emir
+        lc_run -C "$SO" -o log/tile_emir.out -- TEMIR_TJ_EXTRA="85 110 125" timeout 150m "$BLK/gen/tile_emir_gate.sh" \
+            "$TW/dbs/hart_tile_pt.final.innovus.dat" "emir/$TILE_LIB" hart_tile_pt "$IC/shared" /opt/design_kits/TSMC65-PDK/kit/PVS/QRC/qrcTechFile \
+            "$TW/out/hart_tile_pt.lef" "$TW/rpt/hart_tile_pt_postRoute_full.power" 140
+        chk grep -qx "VERDICT PASS" "$SO/emir/$TILE_LIB/out/hart_tile_pt.final.tile_emir.txt" -- "tile EMIR gate not PASS (log/tile_emir.out)"
+        lc_ledger "$SO/emir/$TILE_LIB/out/hart_tile_pt.final.tile_emir.txt"
+        [ $DRY = 1 ] || note "E tile EMIR: $(grep -E '^TILE_IR' "$SO/emir/$TILE_LIB/out/hart_tile_pt.final.tile_emir.txt" | tr '\n' ' ')"
+    fi
     [ $DRY = 1 ] || note "E tile signoff: blockdrc $(grep 'TOTAL DRC Results' "$R/blockdrc.rpt" | head -1) ; ant25 $v ; $(grep -m1 'LVS VERDICT' "$SO/log/lvs.out") ; negctrl $(grep -m1 'LVS VERDICT' "$SO/log/lvs_negctrl.out")"
 }
 
@@ -409,6 +423,8 @@ stage_F() {
     lc_run -C "$IC" -- mkdir -p "$R/lvs"
     lc_run -C "$IC" -- cp -a "$S/." "$R/"
     lc_run -C "$IC" -- cp -p "hart_tile_pt_$TILE_SRC_TAG/rpt/hart_tile_pt_postRoute_full.power" "$R/"
+    # [TILEPG 2026-12-04] the tile EMIR gate's result (chip EMIR gate input: $TILE_OUT/hart_tile_pt.tile_emir.txt)
+    [ "$TILE_EMIR" = 1 ] && lc_run -C "$IC" -- cp -p "hart_tile_pt_$TILE_SRC_TAG/signoff/emir/$TILE_LIB/out/hart_tile_pt.final.tile_emir.txt" "$R/hart_tile_pt.tile_emir.txt"
     for f in hart_tile_pt.lvs.v hart_tile_pt.lvslabels hart_tile_pt.NEGCTRL.lvs.v; do
         lc_run -C "$IC" -- cp -p "hart_tile_pt_$TILE_SRC_TAG/signoff/pvs/$f.$TILE_SRC_TAG" "$SM/pvs/$f.$TILE_TAG"
     done
