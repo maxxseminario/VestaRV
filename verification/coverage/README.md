@@ -59,6 +59,24 @@ IPIs, shared-window and contended AMO/LR-SC traffic, and check interrupt transpa
 themselves. In a worktree, `SIM_MODELS` and `ROM_ABS` point the runner at a ROM model and
 `rom.rcf` built in that tree instead of `~/vestarv`'s.
 
+## Current numbers (2026-12-05)
+
+Catalog (194 rows) plus the `dbgcovmp` harness row, `merge --tag cov,dbg`, 195 databases, 0 shape
+mismatches. Reachable = 42 minus the config-dead states (orch 18, tile 20) minus INITIALIZE (dead in
+every config; the tool's own count includes its time-zero hit).
+
+| `cpu_state` | hart 0 (orch) | harts 1-4 (tile) |
+|---|---|---|
+| reachable states reached | 23 / 23 | 21 / 21 |
+| transitions reached (of 118), catalog alone -> with the harness row | 46 -> 56 | 41 -> 49 |
+
+Unreached transitions outside the config-dead set (12 per class): INITIALIZE -> EXECUTE and
+EXECUTE -> IRQ_REST are dead by construction; a halt landing on an atomic's (or divide's) one-cycle
+check point, on IRQ_REST or on SLEEPING (`* -> DBG_SV`), a second interrupt at iret (IRQ_REST -> IRQ_SV),
+hart 0 SLEEPING -> MTRAP_SV and tile IRQ_REST -> SLEEPING are reachable but untested; IRQ_REST -> MTRAP_SV
+needs an ISR that leaves legacy delivery before iret; the tile SLEEPING hold is never sampled because a
+sleeping tile's clk_cpu is gated.
+
 ## Harness rows (debug states)
 
 No catalog row can reach the debug states: entering debug mode needs a debugger. `run dbg` runs
