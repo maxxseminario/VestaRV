@@ -783,6 +783,23 @@ lc_main() {
         echo "REFUSING: $CONF is a cut of record (CUT_PROTECTED=1); its products are never re-written. Use --dry-run, or a new tag."
         exit 3
     fi
+    # [fp23e 2026-12-05] stage H inputs that live outside the cut (baselines of earlier cuts) are checked before anything
+    # runs: the 2026-12-04 disk cleanup pruned the fp19/fp20 chipdrc.db baselines and fp23e's first chain only failed at
+    # the H class step, after G.  (A dry run still lists them; it never refuses.)
+    if [[ " ${TODO[*]} " == *" H "* ]]; then
+        for c in "${CHIPDRC_BASELINES[@]}" "-:$ANT25_BASELINE"; do
+            f=$(abspath "${c#*:}")
+            [ -s "$f" ] || { echo "REFUSING: stage H baseline $f is missing ($CONF CHIPDRC_BASELINES / ANT25_BASELINE)"; exit 3; }
+        done
+    fi
+    # [fp23e 2026-12-05] the stage J image set (J_IMAGES, relative to the harness xcelium/riscv_test/chip_<tag>): ../kfm was a
+    # link into a worktree the same cleanup removed, and fp23e's J died on "FATAL: ../kfm missing" after I.
+    if [[ " ${TODO[*]} " == *" J "* ]]; then
+        case "$J_IMAGES" in /*) f=$J_IMAGES ;; ../*) f=$FLOW/xcelium/riscv_test/${J_IMAGES#../} ;; *) f=$FLOW/xcelium/riscv_test/chip_$TAG/$J_IMAGES ;; esac
+        [ -s "$f/.nharts" ] || { echo "REFUSING: stage J image set $J_IMAGES (= $f) is missing or has no .nharts ($CONF J_IMAGES)"; exit 3; }
+        # the harness passes "<J_IMAGES>/xxxxrv32ui-p-<row>.rcf" as the 29-char TEST_FILE: J_IMAGES must be 6 chars (../xyz)
+        [ ${#J_IMAGES} = 6 ] || { echo "REFUSING: stage J image set '$J_IMAGES' is not 6 characters (the harness TEST_FILE is 29)"; exit 3; }
+    fi
     mkdir -p "$RUN_DIR" || exit 2
     set +u; source "$FLOW/cdspaths.sh" >/dev/null 2>&1; set -u
     {

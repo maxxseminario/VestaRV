@@ -8,3 +8,4 @@ fp20	genus/MCU_PENTA_pt/out.fp20_20261109/MCU_PENTA_pt_hier.genus.v	daae5c5f6da9
 fp23a	genus/MCU_PENTA_pt/out.fp23a_20261128/MCU_PENTA_pt_hier.genus.v	20d077f727b871cfe40742bcabd90b68	B26 fix: fp20 read list + DEBUG_ENTRY_ADDR x"00010780" in the tile/orch defaults and named in both elaborates (fp23_frozen)
 fp23b	genus/MCU_PENTA_pt/out.fp23b_20261202/MCU_PENTA_pt_hier.genus.v	fc75a02dad3f120d2063e6c883bef19f	main d95af8d (debug entry, B26-F2 halt hang, phantom IRQ) + TILE_ENABLE_MUL (isa.tileMul, fp23b_frozen)
 fp23d	genus/MCU_PENTA_pt/out.fp23d_20261203/MCU_PENTA_pt_hier.genus.v	a1fd17a9de35a08dcd84c85dc8bfd5cd	fp23d full re-cut from RTL: main 6feb3d4 (= fp23b RTL, fp23d_frozen) + PADBUS/APTOP pad hookup + EMIR gate
+fp23e	genus/MCU_PENTA_pt/out.fp23d_20261203/MCU_PENTA_pt_hier.genus.v	a1fd17a9de35a08dcd84c85dc8bfd5cd	fp23e: fp23d netlists (main 6feb3d4 RTL, fp23d_frozen) + tile re-hardened with multi-cut PG4 strap links (VIA2FIX)

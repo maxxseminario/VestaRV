@@ -212,4 +212,11 @@ Genus into them. Without the flag, a full run would overwrite the other cut's ne
 - **Busy Innovus.** `run_chip_c.sh` refuses while any Innovus job of the user runs, so G first waits (`pgrep -x`, never
   `pgrep -f`, which matches its own command line).
 - **Logs.** No `tee /dev/stderr` into the log being written: that truncated fp23d's staging log.
+- **Stage H baselines.** A real run that includes H refuses to start (exit 3) when a `CHIPDRC_BASELINES` database or the
+  `ANT25_BASELINE` report is missing. The 2026-12-04 disk cleanup pruned the fp19 and fp20 `chipdrc.db` files, and
+  fp23e's first chain failed only at H's class step, four hours in. The baseline only adds `(was N)` to each rulecheck;
+  `UNCLASSIFIED` does not depend on it. `cuts/fp23e.conf` now annotates against fp22b and fp23d.
+- **Stage J image set.** The same cleanup removed the worktree that `xcelium/riscv_test/kfm` linked to. A real run with J
+  refuses when `J_IMAGES` has no `.nharts`, or is not 6 characters long (`../xyz`: the harness passes a 29-character
+  `TEST_FILE`). fp23e runs on `../kfr`, a real-directory rebuild of the same recipe (`kfr/README.kfr`).
 
