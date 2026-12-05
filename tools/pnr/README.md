@@ -6,7 +6,7 @@ foundry-free parts of the chip flow that are under version control:
 - **Mirrored flow code.** The live chip flow in `innovus/common/MCU_castalia_penta_pt_c` runs byte copies of these
   files. `gen/check_flow_mirrors.sh` (run first by `run_chip_c.sh`) refuses a launch when a live copy has drifted. The
   mirrored files are `samenet_cc`, `wq27_antdrop`, `ant25_baseline_gate`, `via1r4_lib`, `sta_gate`, `wq26c_*`,
-  `padbus_lib`, `setupsize_lib` and `emir_gate*`, each with its offline suite.
+  `padbus_lib`, `setupsize_lib`, `emir_gate*` and `sigem_gate*`, each with its offline suite.
 - **`castalia_netlist_tags.tsv`.** The `PENTA_C_NETLIST_TAG` table, read in place by `run_chip_c.sh`.
 - **The cut launcher.** `launch_cut.sh` reads its knobs from `cuts/<tag>.conf`. Its helpers are `sdc_resolve.py`,
   `tile_boundary_followup.tcl` and `cut_trace.*`.
@@ -105,8 +105,9 @@ file kills its shell if that happens.
 
 ### Adding a stage or a gate
 
-- **A gate inside `run_chip_c.sh`** needs no launcher change. Stage G records every `=== <NAME> GATE <VERDICT>` line and
-  requires PASS for each name in the config's `CHIP_GATES_REQUIRED`.
+- **A gate inside `run_chip_c.sh`** needs no launcher change. Stage G records every `=== <NAME> GATE [(part)] <VERDICT>`
+  line and requires `=== <NAME> GATE PASS` for each name in the config's `CHIP_GATES_REQUIRED`, for example
+  `STA EMIR SIGEM`. fp23d predates the SIGEM gate, so `cuts/fp23d.conf` lists `STA EMIR`; a new cut adds `SIGEM`.
 - **A launcher stage** needs four things:
   - a `stage_<X>()` function;
   - every command that changes anything goes through `lc_run`, so `--dry-run` shows it;

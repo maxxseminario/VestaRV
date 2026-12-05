@@ -35,8 +35,8 @@
 #
 # ADDING A STAGE / GATE: write stage_<X>() (use lc_run for every command that changes anything so --dry-run shows
 #   it, chk/die for verdicts, lc_ledger for products), then add X to LC_ORDER and LC_DESC/LC_EXIT below.  A new gate
-#   INSIDE run_chip_c.sh needs no launcher edit: G records every '=== <NAME> GATE <VERDICT>' line and requires PASS
-#   for each name in the config's CHIP_GATES_REQUIRED.
+#   INSIDE run_chip_c.sh needs no launcher edit: G records every '=== <NAME> GATE [(part)] <VERDICT>' line and
+#   requires '=== <NAME> GATE PASS' for each name in the config's CHIP_GATES_REQUIRED (e.g. STA EMIR SIGEM).
 #
 # The flow tree (genus/, innovus/, signoff_mp/, xcelium/ -- gitignored) is $FLOW_ROOT or $HOME/vestarv.  The repo that
 # holds this script is FLOW_MIRROR_REPO for the chip cut (mirror gate + netlist tag table) and receives the tag row.
@@ -497,7 +497,7 @@ stage_G() {
     lc_run -C "$BLK" -- "${env[@]}" ./run_chip_c.sh "$CUT"
     rc=$?
     [ $DRY = 1 ] && return 0
-    grep -E '^=== .* GATE (PASS|FAIL|ERROR|SKIPPED)' "$RUN_DIR/stage_G.out" | sed "s/^/G gate: /" | while IFS= read -r g; do note "$g"; done
+    grep -E '^=== [A-Z0-9 -]*GATE( \([a-z]+\))? (PASS|FAIL|ERROR|SKIPPED)' "$RUN_DIR/stage_G.out" | sed "s/^/G gate: /" | while IFS= read -r g; do note "$g"; done
     chk [ $rc = 0 ] -- "run_chip_c.sh rc=$rc"
     if [ $FPLAN_PROBE = 1 ]; then
         for g in "${FPLAN_GATES_REQUIRED[@]}"; do chk grep -qE "$g" "$RUN_DIR/stage_G.out" -- "FPLAN probe: no '$g'"; done
