@@ -116,6 +116,7 @@ rv32ua_sc_tests = \
 	dbgdenymp \
 	dbghaltmp \
 	dbgshfmp \
+	dbgcovmp \
 	dbgstepmp \
 	rdtimemp \
 

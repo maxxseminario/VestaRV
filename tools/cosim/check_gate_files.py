@@ -307,6 +307,13 @@ GATE_FILES = [
      'fetch-ahead stall of harts executing from the shared window '
      '(rv32ua-p-dbgshfmp via xrun_dbg_verify.sh); a request that never '
      'produces dbg_halted is the finding'),
+    ('behavioral_mp/dbg_cov.tcl',
+     'xcelium/riscv_test/behavioral_mp/dbg_cov.tcl',
+     'debug-mode state coverage on both hart classes through dm0\'s DMI '
+     'port (rv32ua-p-dbgcovmp): resethaltreq out of the boot gate, haltreq, '
+     'abstract commands (DBG_JUMP), ebreak with ebreakm, rescue out of '
+     'TRAP_STATE, entry address 0x10780 checked per entry; also a harness '
+     'row of verification/coverage/run_coverage.sh'),
     ('behavioral_mp/dbg_step.tcl',
      'xcelium/riscv_test/behavioral_mp/dbg_step.tcl',
      'instrument I5 -- single-step, whose fine checks (STEP_ERR, '
