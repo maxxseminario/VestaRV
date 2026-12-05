@@ -1,5 +1,5 @@
 {
-  "asm_sha1": "4ce72fd22928a6ccb42634550c8cc59898d63098",
+  "asm_sha1": "531581e3ce5effa1c92d914bc6070891083d53ad",
   "blocked_classes": [
     [
       "zfinx",
@@ -200,5 +200,5 @@
   "required_amendments": [],
   "seed": 102,
   "total_instructions": 212,
-  "version": "1.4.1"
+  "version": "1.4.2"
 }

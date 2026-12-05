@@ -49,7 +49,15 @@
     "  disarm store and BEFORE the re-arm; the old post-re-arm poll is gone. Polled after the",
     "  re-arm, a short compare interval could expire inside the poll and fail F_MIP on a",
     "  healthy core (k6s01). k6s01..06 bodies change by that move only; every other stream",
-    "  (k3*, k6l*, k6nc1/2) regenerates byte-identical apart from the version comments."
+    "  (k3*, k6l*, k6nc1/2) regenerates byte-identical apart from the version comments.",
+    "",
+    "v1.4.2 (2026-12-04, fp23d gate proof): every hart zeroes its private state words",
+    "  (k3_acc_ctr .. k3_cnt0) at k3_entry. They are a run of 8+ zero words, which",
+    "  flash_prepend.sh drops as an inter-section gap, so a gate or silicon TCM held X /",
+    "  garbage there (the RTL TCM resets to zero and hid it); at gate the ISR's",
+    "  k3_cnt_mtip += 1 kept the X and the pass check branched on it. Every k6* stream",
+    "  gains the 6-instruction prologue; k3* regenerate byte-identical apart from the",
+    "  version comments."
   ],
   "streams": [
     {"name": "k3s01", "seed": 20260803, "profile": "seq",  "length": 400},
