@@ -2,6 +2,9 @@
 %% generated). Rewritten 2026-08-22: this is now the whole of the calibration
 %% section's data, the 23-row error-source longtable having been retired.
 %% Every magnitude is transcribed from the table cited in the same row.
+%% 2026-12-04: SAR bit-weight row restated on the 30 ms sampling-window full chain (castalia simruns
+%% char_20261129_dpv_w30/calint/w30/results.txt, N = 90, CA19-9 "neither" 2.819 -> "SAR cal only" 0.811 %);
+%% was the pre-window CALINT run, 3.57 -> 1.03 %.
 %% Sizing: eight stored gain codes per channel -> under 128 bytes per channel; plus
 %% SAR weights 60 B and one 17-pair K5b window 58 B (CALINT 2026-11-29) -> under 256.
 \begin{table}[htbp]
@@ -85,7 +88,7 @@
     \addlinespace
     SAR bit weights, 10 \(\times\) Q16 (60\,B) &
     channel &
-    Capacitor-array mismatch; CA19-9 full-chain peak error 3.57 to 1.03\,\%
+    Capacitor-array mismatch; CA19-9 full-chain peak error 2.82 to 0.81\,\%
     at \(N = 90\) (\(|\mu| + 3\sigma\), goal 2.44\,\%) &
     Potential DAC into the converter (ADCSEL 5), codes 700--3400 \(\times\) 16
     conversions; least-squares fit of the weights and 11 DAC bit corrections, no
