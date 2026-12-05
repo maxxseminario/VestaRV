@@ -6,8 +6,11 @@ foundry-free parts of the chip flow that are under version control:
 - **Mirrored flow code.** The live chip flow in `innovus/common/MCU_castalia_penta_pt_c` runs byte copies of these
   files. `gen/check_flow_mirrors.sh` (run first by `run_chip_c.sh`) refuses a launch when a live copy has drifted. The
   mirrored files are `samenet_cc`, `wq27_antdrop`, `ant25_baseline_gate`, `via1r4_lib`, `sta_gate`, `wq26c_*`,
-  `padbus_lib`, `setupsize_lib`, `emir_gate*`, `tile_emir_gate*` and `sigem_gate*`, each with its offline suite
-  (`tile_emir_gate*`'s pure pieces live in `emir_gate_lib.tcl` and are covered by `emir_gate_test.tcl`).
+  `padbus_lib`, `setupsize_lib`, `emir_gate*`, `tile_emir_gate*`, `sigem_gate*`, `pg4via_lib` and `tile_pgvia_gate*`,
+  each with its offline suite (`tile_emir_gate*`'s pure pieces live in `emir_gate_lib.tcl` and are covered by
+  `emir_gate_test.tcl`; `pg4via_lib`'s by `pg4via_test.tcl`).
+- **Mirrored into the tile flow.** `pg4via_lib.tcl` is also run by the tile flow as
+  `innovus/common/hart_tile_pt/tcl/pg4via_lib.tcl`; the same mirror gate checks that copy.
 - **`castalia_netlist_tags.tsv`.** The `PENTA_C_NETLIST_TAG` table, read in place by `run_chip_c.sh`.
 - **The cut launcher.** `launch_cut.sh` reads its knobs from `cuts/<tag>.conf`. Its helpers are `sdc_resolve.py`,
   `tile_boundary_followup.tcl` and `cut_trace.*`.
@@ -153,6 +156,40 @@ file kills its shell if that happens.
 - **A new phase of an existing stage**, such as a tile EMIR phase in E with its result staged in F, goes into that
   stage's function in the same style.
 
+### Multi-cut PG4 strap-to-grid links (`pg4via_lib.tcl`, `tile_pgvia_gate.*`)
+
+The tile flow (`hart_tile_pt.innovus.tcl`, post-route stage "PG4 v22: STRAP->GRID LINK REPAIR") links every PG4 M2
+VDD strap up to the grid stack that crosses it: it lays an M3 pad where the stack's via3 lands on the strap and lets
+`editPowerVia M2->M3` via the overlap.
+
+- **The defect (fp23d tile and earlier).** The pad was a fixed 0.2 x 0.08 um rect, so every link was ONE VIA2 cut under
+  an 11-cut via3..via6 column: 617 single cuts. The worst one, at tile (109.25, 53.5), reached J/Jmax 0.78 at Tj 105 C
+  (vectorless), 0.94 under the GLS FIR load, and about 2.1x at the HDR stress case.
+- **The fix (default; tile knob `TILE_PT_PG4_MULTICUT=1`).**
+  - *Tall* crossings (M8 rows): the pad is the whole strap/landing overlap. That is 0.3 x 2.0 to 8.0 um, the same M3
+    the via3 already draws, so it adds no new M3 area. It takes 8 to 35 cuts.
+  - *Thin* crossings (the 2-cut via3 stacks under the M7 VDD stripes, landing 0.3 x 0.10 over the strap): the pad is
+    0.3 um wide and 4 to 2 cuts long along the strap. Before placement, `pg4via::reserve` puts an M3 route blockage
+    (pad + 0.15 um) on every thin crossing, so routing leaves the pad room. `deleteAllRouteBlks` removes the blockages
+    before the link pass.
+  - Every pad is checked by the PGCLEAR deck probe. A crossing with no clear pad is declined, never single-cut, and
+    the pass is FATAL when a strap loses all of its links.
+  - A single-cut VIA2 left by an earlier engine pass is deleted and re-made multi-cut.
+  - `TILE_PT_PG4_MULTICUT=0` replays the old pad, for A/B only.
+- **Gates.** The flow runs the census (`pg4via::census`) after the link pass and again on the signoff database, and
+  is FATAL on any single-cut link. It writes `rpt/hart_tile_pt.pg4via.rpt`.
+- **Signoff gate.** `launch_cut.sh` stage E runs `gen/tile_pgvia_gate.sh` on a copy of the final DB (`TILE_PGVIA`,
+  default 1). It FAILs on any VIA2 between a strap and its landing, or any landing via3, with one cut.
+- **Negative control.** The fp23d tile FAILs the gate with exactly 617 single-cut crossings. `cuts/fp23d.conf` sets
+  `TILE_PGVIA=0`, which keeps its dry run identical.
+
+### Re-using another cut's Genus products (`GENUS_REUSE=1`)
+
+A cut that changes only the physical flow keeps an earlier cut's netlists: `GENUS_TAG` names that cut's
+`out.<tag>`, and `GENUS_REUSE=1` makes stages A, B and D verify and ledger those products instead of re-running
+Genus into them. Without the flag, a full run would overwrite the other cut's netlists. fp23e uses it with
+`GENUS_TAG=fp23d_20261203`.
+
 ### Traps the launcher handles
 
 - **Tile signoff workspace.** The workspace copies every helper of the template workspace. fp23d's hand-made copy
@@ -162,7 +199,7 @@ file kills its shell if that happens.
 - **Tile EMIR result.** Stage E runs the tile power-grid gate when the cut config sets `TILE_EMIR=1` (default 0) and stage F stages its
   result as `$TILE_OUT/hart_tile_pt.tile_emir.txt`. The chip EMIR gate composes it with the chip drop (nominal and
   worst-RC) and ERRORs (exit 42) when it is missing; `PENTA_C_EMIR_TILE=0` leaves the tiles lumped. fp23d ran its tile
-  gate outside the chain; `cuts/fp23d.conf` carries a commented fp23e template.
+  gate outside the chain; `cuts/fp23e.conf` is the first cut to run it (and the PG4 strap-link via gate) in the chain.
 - **Busy Innovus.** `run_chip_c.sh` refuses while any Innovus job of the user runs, so G first waits (`pgrep -x`, never
   `pgrep -f`, which matches its own command line).
 - **Logs.** No `tee /dev/stderr` into the log being written: that truncated fp23d's staging log.

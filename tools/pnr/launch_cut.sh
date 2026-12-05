@@ -18,7 +18,8 @@
 #   D  hier Genus        genus/MCU_PENTA_pt  out.$GENUS_TAG (needs A + B)
 #   C  tile P&R          innovus/common/hart_tile_pt_$TAG (workspace set up from the live tile block)
 #   E  tile signoff      .../signoff (workspace set up from TILE_SIGNOFF_TEMPLATE, every helper incl. ingest_layout.sh)
-#                        + the tile EMIR gate (TILE_EMIR=1 in the cut config, gen/tile_emir_gate.sh):
+#                        + the tile EMIR gate (TILE_EMIR=1 in the cut config, gen/tile_emir_gate.sh)
+#                        + the PG4 strap-link via gate (TILE_PGVIA, default 1, gen/tile_pgvia_gate.sh):
 #                        ingest + blockdrc + ant25, LVS netlist, LVS MATCH + negative control MISMATCH, STA measure
 #   F  staging           tile products + post-route power report (EMIR gate input) + LVS sidecars, tileobs/halo LEF,
 #                        ring knobs/padlists/wrappers, pnr netlist (prep checks A1-A10/I1-I4/P0-P4), chip SDC + bgreal
@@ -94,7 +95,7 @@ done
 # ------------------------------------------------------------------------------------------------------ config
 GENUS_HIER_KNOBS=() TILE_KNOBS=() RING_KNOBS=() RING_APRIME_KNOBS=() CHIP_KNOBS=() CHIP_PINNED_DEFAULTS=()
 CHIP_GATES_REQUIRED=() FPLAN_GATES_REQUIRED=() SIGNOFF_COLLATERAL_KNOBS=() CHIPDRC_BASELINES=()
-CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=0
+CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=0 TILE_PGVIA=1
 TILE_FLOW_FROM=hart_tile_pt J_WORKERS=3 J_IMAGES=../kfm
 # shellcheck disable=SC1090
 source "$CONF" || { echo "launch_cut.sh: $CONF did not source"; exit 2; }
@@ -275,11 +276,22 @@ stage_R() {     # RTL freeze: $FZ = `hdl/` of RTL_COMMIT + gitignored ARM IP + p
     note "R frozen $FROZEN built from $RTL_COMMIT (+ $FREEZE_FROM ARM IP / penta_wound_pt_hdl / private_common)"
 }
 
+# [VIA2FIX 2026-12-05] GENUS_REUSE=1 (cut config): the cut re-uses an earlier cut's Genus products out.$GENUS_TAG (e.g.
+# fp23e = fp23d's netlists + a re-hardened tile).  Stages A/B/D then only verify and ledger them -- they NEVER re-run
+# Genus into another cut's out.$GENUS_TAG (that would overwrite a cut of record's netlists).
+genus_reused() {    # genus_reused <stage> <block dir> <product> : 0 (and the stage returns) when GENUS_REUSE=1
+    [ "${GENUS_REUSE:-0}" = 1 ] || return 1
+    chk [ -s "$2/out.$GENUS_TAG/$3" ] -- "GENUS_REUSE=1 but $2/out.$GENUS_TAG/$3 is missing"
+    lc_ledger "$2/out.$GENUS_TAG/$3"
+    note "$1 Genus REUSED (GENUS_REUSE=1): $2/out.$GENUS_TAG/$3 $(md5of "$2/out.$GENUS_TAG/$3")"
+    return 0
+}
 genus_ok() {    # genus_ok <log> : no tcl processing errors
     ! grep -qE "Encountered problems processing file" "$1" 2>/dev/null
 }
 stage_A() {
     local B=$GEN/hart_tile_pt rc
+    genus_reused A "$B" hart_tile_pt.genus.v && return 0
     lc_run -C "$B" -- "${GENUS_ENV[@]}" timeout "$GENUS_TIMEOUT" genus -no_gui -overwrite -log "log/hart_tile_pt.$GENUS_TAG" -files "$GENUS_TILE_TCL"
     rc=$?
     chk [ $rc = 0 ] -- "tile genus rc=$rc"
@@ -290,6 +302,7 @@ stage_A() {
 }
 stage_B() {
     local B=$GEN/orch_tile rc
+    genus_reused B "$B" orch_tile.renamed.v && return 0
     lc_run -C "$B" -o "log/orch_tile.$GENUS_TAG.stdout" -- "${GENUS_ENV[@]}" timeout "$GENUS_TIMEOUT" genus -no_gui -overwrite -log "log/orch_tile.$GENUS_TAG" -files "$GENUS_ORCH_TCL"
     rc=$?
     chk [ $rc = 0 ] -- "orch genus rc=$rc"
@@ -302,6 +315,7 @@ stage_B() {
 }
 stage_D() {
     local B=$GEN/MCU_PENTA_pt rc
+    genus_reused D "$B" MCU_PENTA_pt_hier.genus.v && return 0
     lc_run -C "$B" -o "log/MCU_PENTA_pt_hier.$TAG.stdout" -- "${GENUS_ENV[@]}" GENUS_PENTA_HDL="../common/in/$FROZEN/penta_wound_pt_hdl" \
         GENUS_TILE_NETLIST="../hart_tile_pt/out.$GENUS_TAG/hart_tile_pt.genus.v" GENUS_ORCH_NETLIST="../orch_tile/out.$GENUS_TAG/orch_tile.renamed.v" \
         "${GENUS_HIER_KNOBS[@]}" timeout "$GENUS_TIMEOUT" genus -no_gui -overwrite -log "log/MCU_PENTA_pt_hier.$TAG.genus" -files "$GENUS_HIER_TCL"
@@ -396,6 +410,18 @@ stage_E() {
     chk [ "${v:-x}" -le "$TILE_ANT25_MAX" ] -- "tile ant25 ${v:-unreadable} > $TILE_ANT25_MAX"
     lc_ledger "$SO/pvs/hart_tile_pt.lvs.v.$TILE_SRC_TAG" "$SO/pvs/hart_tile_pt.lvslabels.$TILE_SRC_TAG" "$SO/pvs/hart_tile_pt.NEGCTRL.lvs.v.$TILE_SRC_TAG" \
         "$R/blockdrc.rpt" "$R/ant25.rpt" "$SO/log/lvs.out" "$SO/log/lvs_negctrl.out"
+    # [VIA2FIX 2026-12-05] the PG4 strap->grid link gate (gen/tile_pgvia_gate.sh = tools/pnr/tile_pgvia_gate.*, detector
+    # pg4via::census): every VIA2 between a PG4 M2 strap and its grid stack's M3 landing, and the landing via3, must have
+    # >= 2 cuts.  On a copy of the final DB.  Default on; fp23d.conf sets TILE_PGVIA=0 (its tile is the negative control).
+    if [ "$TILE_PGVIA" = 1 ]; then
+        lc_run -C "$SO" -- rm -rf "pgvia/$TILE_LIB"
+        lc_run -C "$SO" -- mkdir -p pgvia
+        lc_run -C "$SO" -o log/tile_pgvia.out -- timeout 40m "$BLK/gen/tile_pgvia_gate.sh" "$TW/dbs/hart_tile_pt.final.innovus.dat" \
+            "pgvia/$TILE_LIB" hart_tile_pt 30
+        chk grep -qx "VERDICT PASS" "$SO/pgvia/$TILE_LIB/out/hart_tile_pt.final.pgvia.txt" -- "tile PG4 strap-link via gate not PASS (log/tile_pgvia.out)"
+        lc_ledger "$SO/pgvia/$TILE_LIB/out/hart_tile_pt.final.pgvia.txt"
+        [ $DRY = 1 ] || note "E tile PGVIA: $(grep -E '^PGVIA' "$SO/pgvia/$TILE_LIB/out/hart_tile_pt.final.pgvia.txt" | tr '\n' ' ')"
+    fi
     # [TILEPG 2026-12-04] the tile power-grid gate (gen/tile_emir_gate.sh = tools/pnr/tile_emir_gate.*): static IR + PG DC EM
     # of the tile's own grid incl. the power-gating headers, Tj 105 C, cases ON/HDR x corners nominal/rcworst, on a copy
     # of the final DB; stage F stages its result beside the abstract ($TILE_OUT/hart_tile_pt.tile_emir.txt), which is
