@@ -80,6 +80,16 @@ if {$SARDCO_ASYNC_GROUPS} {
 	catch {set_false_path -from [get_cells sdco/own_n_reg] -to [get_pins tile_pt/gen_macro_channel.chan/afe_sar_clk]}
 }
 
+# ---- macro clock combine ------------------------------------------------------------------------------------
+# macro_clk = (afe_sar_clk AND NOT own_n) OR lvl_r OR gck. afe_sar_clk is AFE2's mclk-launched legacy pattern and
+# lvl_r the fast sequencer's clear/sample level: both are clock WAVEFORMS for the macro, not data, and only ever
+# one of the three is active (OWN handshake). No clock-gating or data check on the combine.
+set_false_path -from [get_ports {afe_sar_clk afe_sar_rst}]
+set_false_path -from [get_cells {sdco/own_n_reg sdco/lvl_r_reg}]
+# sdco_own lands on own_n_reg, a FALLING-edge mclk flop: the half-period split would leave it no time inside the
+# tile (Genus standalone: -26 ps). Give the outside 10 ns of the 20 ns half period instead.
+set_input_delay -clock [get_clocks mclk] 10.0 [get_ports sdco_own]
+
 # ---- resets --------------------------------------------------------------------------------------------------
 # The tile resetn asserts asynchronously in every domain and is released into the SAR and DCO domains through
 # u_sync_rst_s / u_sync_rst_d; the synchroniser chains themselves take resetn directly (a synchroniser is the one
