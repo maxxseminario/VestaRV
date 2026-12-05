@@ -1,0 +1,182 @@
+# fp23d.ref.tsv -- what the fp23d chain (2026-12-03/04, scratch scripts) actually ran, one canonical record per command:
+#   stage <TAB> cwd <TAB> knob environment <TAB> argv (+ '> file' / '>> file' stdout redirection) <TAB> stdin md5
+# Recorded (never executed) with tools/pnr/cut_trace.sh from the scripts the chain ran (genus/run_genus_{tile,orch,hier}.sh,
+# hart_tile_pt_fp23d/run_fp23d.sh, its signoff/run_fp23d_signoff.sh PHASE=drc|lvs, stage_chip_fp23d.sh, launch_chip_fp23d.sh,
+# run_signoff_cut.sh, run_sta_cut.sh, mk_harness_fp23d.sh, chip_fp23d/run_both.sh), and cross-checked against the logs:
+# the chip-cut environment = the run's logged `env | grep ^PENTA\|^PT_C` dump (38 knobs), Genus and tile Innovus argv =
+# the logs' "Options:" lines, the 19 non-default tile knobs = the tile log's UNL KNOB echo, Genus HDL/OUT/RPT/PENTA_HDL =
+# the UNL KNOBS echo.  Stage I traced with a fresh STA scratch dir (run-time state: the DB copy did not exist yet);
+# stage_chip_fp23d.sh and run_fp23d_signoff.sh traced AS RUN (a later tile-EMIR edit of the scratch copies excluded).
+# Paths: <RUN> = the fp23d run dir, <SCRATCH> = its scratch root, <REPO> = the fp23d worktree, <FLOW> = ~/vestarv.
+# launch_cut.sh --dry-run fp23d diffs its own records against this file (cut_trace.py diff).
+A	<FLOW>/genus/hart_tile_pt		source <FLOW>/cdspaths.sh	
+A	<FLOW>/genus/hart_tile_pt	GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203	echo 'start $(date)'	
+A	<FLOW>/genus/hart_tile_pt	GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203	timeout 3h genus -no_gui -overwrite -log log/hart_tile_pt.fp23d_20261203 -files tcl/hart_tile_pt.genus.tcl	
+A	<FLOW>/genus/hart_tile_pt	GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203	echo 'genus rc=0 $(date)'	
+B	<FLOW>/genus/orch_tile		source <FLOW>/cdspaths.sh	
+B	<FLOW>/genus/orch_tile	GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203	echo 'start $(date)'	
+B	<FLOW>/genus/orch_tile	GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203	timeout 3h genus -no_gui -overwrite -log log/orch_tile.fp23d_20261203 -files tcl/orch_tile.genus.tcl > log/orch_tile.fp23d_20261203.stdout	
+B	<FLOW>/genus/orch_tile	GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203	echo 'genus rc=0 $(date)'	
+B	<FLOW>/genus/orch_tile	GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203 ORCH_OUT_DIR=out.fp23d_20261203 TILE_NETLIST=../hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.v	./rename_orch_modules.sh > log/rename_orch_modules.fp23d.log	
+B	<FLOW>/genus/orch_tile	GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203	echo 'rename rc=$? $(date)'	
+D	<FLOW>/genus/MCU_PENTA_pt		source <FLOW>/cdspaths.sh	
+D	<FLOW>/genus/MCU_PENTA_pt	GENUS_CDC_STRICT=1 GENUS_GATE_STRICT=1 GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_ORCH_NETLIST=../orch_tile/out.fp23d_20261203/orch_tile.renamed.v GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PENTA_HDL=../common/in/fp23d_frozen/penta_wound_pt_hdl GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203 GENUS_TILE_NETLIST=../hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.v	echo 'start $(date)'	
+D	<FLOW>/genus/MCU_PENTA_pt	GENUS_CDC_STRICT=1 GENUS_GATE_STRICT=1 GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_ORCH_NETLIST=../orch_tile/out.fp23d_20261203/orch_tile.renamed.v GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PENTA_HDL=../common/in/fp23d_frozen/penta_wound_pt_hdl GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203 GENUS_TILE_NETLIST=../hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.v	timeout 3h genus -no_gui -overwrite -log log/MCU_PENTA_pt_hier.fp23d.genus -files tcl/MCU_PENTA_pt_hier.y45.genus.tcl > log/MCU_PENTA_pt_hier.fp23d.stdout	
+D	<FLOW>/genus/MCU_PENTA_pt	GENUS_CDC_STRICT=1 GENUS_GATE_STRICT=1 GENUS_HDL_DIR=<FLOW>/genus/common/in/fp23d_frozen/hdl GENUS_ORCH_NETLIST=../orch_tile/out.fp23d_20261203/orch_tile.renamed.v GENUS_OUT_DIR=out.fp23d_20261203 GENUS_PENTA_HDL=../common/in/fp23d_frozen/penta_wound_pt_hdl GENUS_PRIV_DIR=<FLOW>/genus/common/in/fp23d_frozen/private_common GENUS_RPT_DIR=rpt.fp23d_20261203 GENUS_TILE_NETLIST=../hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.v	echo 'genus rc=0 $(date)'	
+C	<FLOW>/innovus/common/hart_tile_pt_fp23d		source <FLOW>/cdspaths.sh	
+C	<FLOW>/innovus/common/hart_tile_pt_fp23d	CUT=fp23d PENTA_HOLD_MARGIN=0.10 TILE_PT_ANACH_H=240 TILE_PT_ANACH_LEF=../shared/anatop_ch_fp20/anatop_ch.lef TILE_PT_ANACH_LIB=../shared/anatop_ch_fp20/anatop_ch.lib TILE_PT_DRV_ALLOW=75 TILE_PT_FLOORPLAN=v3k TILE_PT_HOLDDRV_PASSES=1 TILE_PT_HOLD_FIXPAD=0.02 TILE_PT_IN_MIN_DELAY=-0.05 TILE_PT_M7RING_SCRUB=fix TILE_PT_NETLIST=<FLOW>/genus/hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.v TILE_PT_PGVIA_SCRUB=fix TILE_PT_PGVIA_SHORT_FIX=spacing TILE_PT_PREDRV=0.40 TILE_PT_SDC_SRC=<FLOW>/genus/hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.sdc TILE_PT_STOP_AFTER=none TILE_PT_TW_NOTCH_RULE=anach TILE_PT_WIDTH=360 TILE_PT_Y32_PINGUARD=refeed	innovus -no_gui -batch -overwrite -log log/hart_tile_pt.fp23d -files tcl/hart_tile_pt.innovus.tcl	
+C	<FLOW>/innovus/common/hart_tile_pt_fp23d	CUT=fp23d PENTA_HOLD_MARGIN=0.10 TILE_PT_ANACH_H=240 TILE_PT_ANACH_LEF=../shared/anatop_ch_fp20/anatop_ch.lef TILE_PT_ANACH_LIB=../shared/anatop_ch_fp20/anatop_ch.lib TILE_PT_DRV_ALLOW=75 TILE_PT_FLOORPLAN=v3k TILE_PT_HOLDDRV_PASSES=1 TILE_PT_HOLD_FIXPAD=0.02 TILE_PT_IN_MIN_DELAY=-0.05 TILE_PT_M7RING_SCRUB=fix TILE_PT_NETLIST=<FLOW>/genus/hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.v TILE_PT_PGVIA_SCRUB=fix TILE_PT_PGVIA_SHORT_FIX=spacing TILE_PT_PREDRV=0.40 TILE_PT_SDC_SRC=<FLOW>/genus/hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.sdc TILE_PT_STOP_AFTER=none TILE_PT_TW_NOTCH_RULE=anach TILE_PT_WIDTH=360 TILE_PT_Y32_PINGUARD=refeed	echo 'innovus rc=$?'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		source <FLOW>/cdspaths.sh	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') ingest'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		timeout 60m ./ingest_layout.sh hart_tile_pt_fp23d hart_tile_pt <FLOW>/innovus/common/hart_tile_pt_fp23d/out/hart_tile_pt.gds2 > log/ingest.out	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo 'ingest rc=$?'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') blockdrc'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		timeout 90m ./drc.sh hart_tile_pt_fp23d hart_tile_pt blockdrc > log/blockdrc.out	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo 'blockdrc rc=$?'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') ant25'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		timeout 90m ./drc.sh hart_tile_pt_fp23d hart_tile_pt ant25 > log/ant25.out	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo 'ant25 rc=$?'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') drc phase done'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		source <FLOW>/cdspaths.sh	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') LVS netlist + labels (innovus, final DB)'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff/log		timeout 60m innovus -no_gui -batch -overwrite -log lvsnl -files ../tcl/hart_tile_pt_lvs_netlist.tcl > <FLOW>/innovus/common/hart_tile_pt_fp23d/signoff/log/lvsnl.out	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo 'lvsnl rc=$?'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') lvs'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff	LVSLABELS=pvs/hart_tile_pt.lvslabels.fp23d	timeout 120m ./lvs.sh hart_tile_pt_fp23d hart_tile_pt pvs/hart_tile_pt.lvs.v.fp23d lvs_include_tile_pt pvs/lvs_tile_pt_ctl > log/lvs.out	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo 'lvs rc=$?'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') lvs negative control'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		python3 - pvs/hart_tile_pt.lvs.v.fp23d pvs/hart_tile_pt.NEGCTRL.lvs.v.fp23d	b236d1fafed7
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff	LVSLABELS=pvs/hart_tile_pt.lvslabels.fp23d LVS_ALLOW_STALE_LABELS=1 LVS_PUB_DIR=pvs/negctrl_fp23d	timeout 120m ./lvs.sh hart_tile_pt_fp23d hart_tile_pt pvs/hart_tile_pt.NEGCTRL.lvs.v.fp23d lvs_include_tile_pt pvs/lvs_tile_pt_ctl > log/lvs_negctrl.out	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo 'negctrl rc=$?'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') STA measure (scratch DB copy)'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		rm -rf measure/db.dat	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		cp -a <FLOW>/innovus/common/hart_tile_pt_fp23d/dbs/hart_tile_pt.final.innovus.dat measure/db.dat	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff/measure	M_DB=db.dat M_OUT=out M_TAG=fp23d	timeout 60m innovus -no_gui -batch -overwrite -log measure -files tile_measure.tcl > <FLOW>/innovus/common/hart_tile_pt_fp23d/signoff/measure/measure.out	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo 'measure rc=$?'	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		rm -rf measure/db.dat	
+E	<FLOW>/innovus/common/hart_tile_pt_fp23d/signoff		echo '=== $(date '"'"'+%T'"'"') lvs phase done'	
+F	<FLOW>/innovus/common		rm -rf hart_tile_pt/out.fp23d_ref	
+F	<FLOW>/innovus/common		mkdir -p hart_tile_pt/out.fp23d_ref/lvs	
+F	<FLOW>/innovus/common		cp -a hart_tile_pt_fp23d/out/. hart_tile_pt/out.fp23d_ref/	
+F	<FLOW>/innovus/common		cp -p hart_tile_pt_fp23d/rpt/hart_tile_pt_postRoute_full.power hart_tile_pt/out.fp23d_ref/	
+F	<FLOW>/innovus/common		cp -p hart_tile_pt_fp23d/signoff/pvs/hart_tile_pt.lvs.v.fp23d <FLOW>/signoff_mp/pvs/hart_tile_pt.lvs.v.fp23d	
+F	<FLOW>/innovus/common		cp -p hart_tile_pt_fp23d/signoff/pvs/hart_tile_pt.lvslabels.fp23d <FLOW>/signoff_mp/pvs/hart_tile_pt.lvslabels.fp23d	
+F	<FLOW>/innovus/common		cp -p hart_tile_pt_fp23d/signoff/pvs/hart_tile_pt.NEGCTRL.lvs.v.fp23d <FLOW>/signoff_mp/pvs/hart_tile_pt.NEGCTRL.lvs.v.fp23d	
+F	<FLOW>/innovus/common		echo 'staged hart_tile_pt/out.fp23d_ref: $(ls $R | wc -l) entries; gds md5 $(md5sum < $R/hart_tile_pt.gds2 | cut -c1-32)'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo '=== tileobs + halo LEF'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		python3 gen/tileobs_census.py --lef ../hart_tile_pt/out.fp23d_ref/hart_tile_pt.lef --macro hart_tile_pt --gds ../hart_tile_pt/out.fp23d_ref/hart_tile_pt.gds2 --layers M2,M4,M5,M6 --grow '*=0.0' --emit in/tileobs.hart_tile_pt.fp23d.boxes	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		mkdir -p in/tile_fp23d_haloobs	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		python3 gen/tile_lef_halo.py --lef ../hart_tile_pt/out.fp23d_ref/hart_tile_pt.lef --macro hart_tile_pt --boxes in/tileobs.hart_tile_pt.fp23d.boxes --gds-md5 ce1cadc8faba72220cabd38900f4ff85 --out in/tile_fp23d_haloobs/hart_tile_pt.lef	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo '=== ring products .fp23d and .fp23d.aprime (PT_C_M8_INSET=30.9, core 1770, = fp20'"'"'s)'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	PT_C_CORE_W=1770 PT_C_M8_INSET=30.9 PT_C_TILE_SRC=../hart_tile_pt/out.fp23d_ref PT_C_TILE_TAG=fp23d	python3 gen_padring_pt2mm_c.py	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	PENTA_C_BIASG_TOP=1 PENTA_C_RING_APRIME=1 PT_C_CORE_W=1770 PT_C_M8_INSET=30.9 PT_C_TILE_SRC=../hart_tile_pt/out.fp23d_ref PT_C_TILE_TAG=fp23d	python3 gen_padring_pt2mm_c.py	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	PT_C_CORE_W=1770 PT_C_M8_INSET=30.9 PT_C_TILE_SRC=../hart_tile_pt/out.fp23d_ref PT_C_TILE_TAG=fp23d	python3 gen_padring_pt2mm_c.py --check	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	PENTA_C_BIASG_TOP=1 PENTA_C_RING_APRIME=1 PT_C_CORE_W=1770 PT_C_M8_INSET=30.9 PT_C_TILE_SRC=../hart_tile_pt/out.fp23d_ref PT_C_TILE_TAG=fp23d	python3 gen_padring_pt2mm_c.py --check	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo '--- ring knob diff vs fp20 (expect: only the tile LEF comment line):'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo 'aprime padlist identical to fp20'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo 'aprime wrapper identical to fp20'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo '=== pnr netlist'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	GENUS_ORCH_NETLIST=../../../genus/orch_tile/out.fp23d_20261203/orch_tile.renamed.v GENUS_PENTA_NETLIST=../../../genus/MCU_PENTA_pt/out.fp23d_20261203/MCU_PENTA_pt_hier.genus.v GENUS_TILE_NETLIST=../../../genus/hart_tile_pt/out.fp23d_20261203/hart_tile_pt.genus.v PREP_DST=in/MCU_PENTA_pt_hier.fp23d.pnr.v TILE_LEF=../hart_tile_pt/out.fp23d_ref/hart_tile_pt.lef	./prep_top_netlist_penta_pt_c.sh > ../../../innovus/common/MCU_castalia_penta_pt_c/log/prep_fp23d.out	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo 'prep rc=$?'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo '=== SDC'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	PENTA_C_SDC_DST=<FLOW>/innovus/common/MCU_castalia_penta_pt_c/in/MCU_castalia_penta_pt_c.fp23d.sdc	./gen_MCU_castalia_penta_pt_c_sdc.sh ../../../genus/MCU_PENTA_pt/out.fp23d_20261203/MCU_PENTA_pt_hier.genus.sdc	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	BGREAL_SDC_DST=in/MCU_castalia_penta_pt_c.fp23d.bgreal.sdc BGREAL_SDC_SRC=in/MCU_castalia_penta_pt_c.fp23d.sdc	python3 gen/bgreal_sdc.py	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo '=== static SDC resolver (every get_pins path of the chip SDC exists in the fp23d hier netlist)'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		python3 <SCRATCH>/fp23b/sdc_resolve.py in/MCU_castalia_penta_pt_c.fp23d.bgreal.sdc ../../../genus/MCU_PENTA_pt/out.fp23d_20261203/MCU_PENTA_pt_hier.genus.v	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		tee -a /dev/null	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo 'FATAL: SDC resolver'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		exit 1	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo '=== tag row fp23d in the worktree'"'"'s tools/pnr/castalia_netlist_tags.tsv'	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		grep -v '^fp23d\t' <REPO>/tools/pnr/castalia_netlist_tags.tsv > <REPO>/tools/pnr/castalia_netlist_tags.tsv.tmp	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		mv <REPO>/tools/pnr/castalia_netlist_tags.tsv.tmp <REPO>/tools/pnr/castalia_netlist_tags.tsv	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		printf 'fp23d\\tgenus/MCU_PENTA_pt/out.fp23d_20261203/MCU_PENTA_pt_hier.genus.v\\t%s\\tfp23d full re-cut from RTL: main 6feb3d4 (= fp23b RTL, fp23d_frozen) + PADBUS/APTOP pad hookup + EMIR gate\\n' a1fd17a9de35a08dcd84c85dc8bfd5cd >> <REPO>/tools/pnr/castalia_netlist_tags.tsv	
+F	<FLOW>/innovus/common/MCU_castalia_penta_pt_c		echo 'STAGING DONE'	
+G	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	FLOW_MIRROR_REPO=<REPO> PENTA_CORE_STRIPE_INSET=30.9 PENTA_CORE_WQ27_MINCUT_MAX=8 PENTA_C_BGT_PGCLEAN=1 PENTA_C_BIASG_EXTB=newpads PENTA_C_BIASG_HTREE=1 PENTA_C_BIASG_HTREE_EXTB=1 PENTA_C_BIASG_HTREE_PAD=1 PENTA_C_BIASG_HTREE_TRIM_SH=1 PENTA_C_BIASG_M7S4=1 PENTA_C_BIASG_REAL=1 PENTA_C_BIASG_TOP=1 PENTA_C_BIASG_WRAP=505.15x148.865:east PENTA_C_CLAMP_B=0 PENTA_C_DRV_REPEATER=1 PENTA_C_ECO_DRCMARGIN=0.05 PENTA_C_EMIR_GATE=1 PENTA_C_FINAL_HOLDFIX_PASSES=2 PENTA_C_FINAL_RETIME=1 PENTA_C_M7S3_PADCLASS=1 PENTA_C_NETLIST_CW1=1 PENTA_C_NETLIST_TAG=fp23d PENTA_C_PADBUS=1 PENTA_C_PADBUS_APTOP=1 PENTA_C_RING_APRIME=1 PENTA_C_ROM_LEF_DRW=1 PENTA_C_SAMENET_GRID=0.005 PENTA_C_SAMENET_PEEL=cc PENTA_C_STA_GATE=1 PENTA_C_TILE_CUT=fp23d PENTA_C_VIA1R4=fix PENTA_C_VIAENC=0 PENTA_C_VIAR4_LAYERS='1 2 3' PENTA_C_VIAR4_PINPLATE=wide PENTA_C_WC4_ECO=0 PENTA_C_WQ26S=1 PENTA_C_WQ26_HOLD_ARM=0.002 PENTA_C_WQ27_ANTDEGEN=1 PT_C_M8_INSET=30.9	echo 'launch $(date) cut=sym_top_fp23d'	
+G	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	FLOW_MIRROR_REPO=<REPO> PENTA_CORE_STRIPE_INSET=30.9 PENTA_CORE_WQ27_MINCUT_MAX=8 PENTA_C_BGT_PGCLEAN=1 PENTA_C_BIASG_EXTB=newpads PENTA_C_BIASG_HTREE=1 PENTA_C_BIASG_HTREE_EXTB=1 PENTA_C_BIASG_HTREE_PAD=1 PENTA_C_BIASG_HTREE_TRIM_SH=1 PENTA_C_BIASG_M7S4=1 PENTA_C_BIASG_REAL=1 PENTA_C_BIASG_TOP=1 PENTA_C_BIASG_WRAP=505.15x148.865:east PENTA_C_CLAMP_B=0 PENTA_C_DRV_REPEATER=1 PENTA_C_ECO_DRCMARGIN=0.05 PENTA_C_EMIR_GATE=1 PENTA_C_FINAL_HOLDFIX_PASSES=2 PENTA_C_FINAL_RETIME=1 PENTA_C_M7S3_PADCLASS=1 PENTA_C_NETLIST_CW1=1 PENTA_C_NETLIST_TAG=fp23d PENTA_C_PADBUS=1 PENTA_C_PADBUS_APTOP=1 PENTA_C_RING_APRIME=1 PENTA_C_ROM_LEF_DRW=1 PENTA_C_SAMENET_GRID=0.005 PENTA_C_SAMENET_PEEL=cc PENTA_C_STA_GATE=1 PENTA_C_TILE_CUT=fp23d PENTA_C_VIA1R4=fix PENTA_C_VIAENC=0 PENTA_C_VIAR4_LAYERS='1 2 3' PENTA_C_VIAR4_PINPLATE=wide PENTA_C_WC4_ECO=0 PENTA_C_WQ26S=1 PENTA_C_WQ26_HOLD_ARM=0.002 PENTA_C_WQ27_ANTDEGEN=1 PT_C_M8_INSET=30.9	env	
+G	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	FLOW_MIRROR_REPO=<REPO> PENTA_CORE_STRIPE_INSET=30.9 PENTA_CORE_WQ27_MINCUT_MAX=8 PENTA_C_BGT_PGCLEAN=1 PENTA_C_BIASG_EXTB=newpads PENTA_C_BIASG_HTREE=1 PENTA_C_BIASG_HTREE_EXTB=1 PENTA_C_BIASG_HTREE_PAD=1 PENTA_C_BIASG_HTREE_TRIM_SH=1 PENTA_C_BIASG_M7S4=1 PENTA_C_BIASG_REAL=1 PENTA_C_BIASG_TOP=1 PENTA_C_BIASG_WRAP=505.15x148.865:east PENTA_C_CLAMP_B=0 PENTA_C_DRV_REPEATER=1 PENTA_C_ECO_DRCMARGIN=0.05 PENTA_C_EMIR_GATE=1 PENTA_C_FINAL_HOLDFIX_PASSES=2 PENTA_C_FINAL_RETIME=1 PENTA_C_M7S3_PADCLASS=1 PENTA_C_NETLIST_CW1=1 PENTA_C_NETLIST_TAG=fp23d PENTA_C_PADBUS=1 PENTA_C_PADBUS_APTOP=1 PENTA_C_RING_APRIME=1 PENTA_C_ROM_LEF_DRW=1 PENTA_C_SAMENET_GRID=0.005 PENTA_C_SAMENET_PEEL=cc PENTA_C_STA_GATE=1 PENTA_C_TILE_CUT=fp23d PENTA_C_VIA1R4=fix PENTA_C_VIAENC=0 PENTA_C_VIAR4_LAYERS='1 2 3' PENTA_C_VIAR4_PINPLATE=wide PENTA_C_WC4_ECO=0 PENTA_C_WQ26S=1 PENTA_C_WQ26_HOLD_ARM=0.002 PENTA_C_WQ27_ANTDEGEN=1 PT_C_M8_INSET=30.9	./run_chip_c.sh sym_top_fp23d	
+G	<FLOW>/innovus/common/MCU_castalia_penta_pt_c	FLOW_MIRROR_REPO=<REPO> PENTA_CORE_STRIPE_INSET=30.9 PENTA_CORE_WQ27_MINCUT_MAX=8 PENTA_C_BGT_PGCLEAN=1 PENTA_C_BIASG_EXTB=newpads PENTA_C_BIASG_HTREE=1 PENTA_C_BIASG_HTREE_EXTB=1 PENTA_C_BIASG_HTREE_PAD=1 PENTA_C_BIASG_HTREE_TRIM_SH=1 PENTA_C_BIASG_M7S4=1 PENTA_C_BIASG_REAL=1 PENTA_C_BIASG_TOP=1 PENTA_C_BIASG_WRAP=505.15x148.865:east PENTA_C_CLAMP_B=0 PENTA_C_DRV_REPEATER=1 PENTA_C_ECO_DRCMARGIN=0.05 PENTA_C_EMIR_GATE=1 PENTA_C_FINAL_HOLDFIX_PASSES=2 PENTA_C_FINAL_RETIME=1 PENTA_C_M7S3_PADCLASS=1 PENTA_C_NETLIST_CW1=1 PENTA_C_NETLIST_TAG=fp23d PENTA_C_PADBUS=1 PENTA_C_PADBUS_APTOP=1 PENTA_C_RING_APRIME=1 PENTA_C_ROM_LEF_DRW=1 PENTA_C_SAMENET_GRID=0.005 PENTA_C_SAMENET_PEEL=cc PENTA_C_STA_GATE=1 PENTA_C_TILE_CUT=fp23d PENTA_C_VIA1R4=fix PENTA_C_VIAENC=0 PENTA_C_VIAR4_LAYERS='1 2 3' PENTA_C_VIAR4_PINPLATE=wide PENTA_C_WC4_ECO=0 PENTA_C_WQ26S=1 PENTA_C_WQ26_HOLD_ARM=0.002 PENTA_C_WQ27_ANTDEGEN=1 PT_C_M8_INSET=30.9	echo 'run_chip_c.sh rc=$? $(date)'	
+H	/tmp		source <FLOW>/cdspaths.sh	
+H	<FLOW>/signoff_mp		cp -p <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/MCU_castalia_penta_pt_c_full.lvs.v <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/MCU_castalia_penta_pt_c_full.lvs.v.pre_fp23d	
+H	<FLOW>/signoff_mp		cp -p <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/MCU_castalia_penta_pt_c.lvslabels <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/MCU_castalia_penta_pt_c.lvslabels.pre_fp23d	
+H	<FLOW>/signoff_mp		cp -p <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/MCU_castalia_penta_pt_c.lvs.v <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/MCU_castalia_penta_pt_c.lvs.v.pre_fp23d	
+H	<FLOW>/signoff_mp		cp -p <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/MCU_castalia_penta_pt_c_full.NEGCTRL.lvs.v <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/MCU_castalia_penta_pt_c_full.NEGCTRL.lvs.v.pre_fp23d	
+H	<FLOW>/signoff_mp		mkdir -p <FLOW>/signoff_mp/probe_sym_top_fp23b/pvs/negctrl/published.pre_fp23d	
+H	<FLOW>/signoff_mp		echo '=== collateral $(date)'	
+H	<FLOW>/signoff_mp		timeout 60m env CUTSEL=sym_top_fp23d.signoff XSIMSEL=sym_top_fp23d PENTA_C_TILE_CUT=fp23d BIASG_LEF=<FLOW>/innovus/common/shared/anatop_biasgen/anatop_biasgen.lef PENTA_C_OUT_PVS=<FLOW>/signoff_mp/probe_sym_top_fp23b/pvs PENTA_C_PAD_APRIME=1 ./gen_MCU_castalia_penta_pt_c_lvs_collateral.sh > <FLOW>/signoff_mp/probe_sym_top_fp23b/collateral_fp23d.log	
+H	<FLOW>/signoff_mp		wait 25161	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== ingest $(date)'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		timeout 60m ./ingest_layout.sh probe_fp23d_signoff MCU_castalia_penta_pt_c <FLOW>/innovus/common/MCU_castalia_penta_pt_c/out/MCU_castalia_penta_pt_c.sym_top_fp23d.gds2 > ingest_fp23d.log	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		wait 25165	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== chipdrc + ant25 $(date)'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		timeout 90m ./drc.sh probe_fp23d_signoff MCU_castalia_penta_pt_c chipdrc > drc_chipdrc_fp23d.log	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		wait 25178	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		timeout 90m ./drc.sh probe_fp23d_signoff MCU_castalia_penta_pt_c ant25 > drc_ant25_fp23d.log	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		wait 25182	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== LVS $(date)'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		timeout 120m env LVSLABELS=pvs/MCU_castalia_penta_pt_c.lvslabels ./lvs.sh probe_fp23d_signoff MCU_castalia_penta_pt_c pvs/MCU_castalia_penta_pt_c_full.lvs.v lvs_include_chip_penta_pt_c_fp23b lvs_MCU_castalia_penta_pt_c_aprime_ctl > lvs_fp23d.log	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		wait 25185	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo 'LVS rc=$? ; $(grep -m1 -E '"'"'LVS VERDICT'"'"' lvs_$T.log)'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== LVS negative control $(date)'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		rm -f pvs/MCU_castalia_penta_pt_c_full.NEGCTRL.lvs.v	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		python3 <FLOW>/signoff_mp/cp5_lvs_negctrl.py pvs/MCU_castalia_penta_pt_c_full.lvs.v pvs/MCU_castalia_penta_pt_c_full.NEGCTRL.lvs.v orch_vesta	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		timeout 120m env LVS_PUB_DIR=pvs/negctrl LVS_ALLOW_STALE_LABELS=1 LVSLABELS=pvs/MCU_castalia_penta_pt_c.lvslabels ./lvs.sh probe_fp23d_signoff MCU_castalia_penta_pt_c pvs/MCU_castalia_penta_pt_c_full.NEGCTRL.lvs.v lvs_include_chip_penta_pt_c_fp23b lvs_MCU_castalia_penta_pt_c_aprime_ctl > lvs_negctrl_fp23d.log	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		wait 25191	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo 'negctrl rc=$? ; $(grep -m1 -E '"'"'LVS VERDICT'"'"' lvs_negctrl_$T.log)'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		wait 25176 25180	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== DRC done $(date)'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== WQ27 degenerate-antenna drop: ant25 baseline gate (owner decision 2026-11-29)'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		env -u PYTHONHOME -u PYTHONPATH python3 <FLOW>/innovus/common/MCU_castalia_penta_pt_c/gen/ant25_baseline_gate.py --antdrop <FLOW>/innovus/common/MCU_castalia_penta_pt_c/rpt/MCU_castalia_penta_pt_c.sym_top_fp23d.verifyGeometry.signoff.rpt.antdrop --report calibre/probe_fp23d_signoff/MCU_castalia_penta_pt_c/results/ant25.rpt --baseline <FLOW>/signoff_mp/probe_sym_top_fp20/calibre/probe_fp22b_signoff/MCU_castalia_penta_pt_c/results/ant25.rpt	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo 'ant25 gate rc=$?'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		python3 <FLOW>/innovus/common/MCU_castalia_penta_pt_c/gen/chipdrc_classes.py --baseline <FLOW>/signoff_mp/probe_sym_top_fp15/calibre/probe_fp19_signoff/MCU_castalia_penta_pt_c/results/chipdrc.db calibre/probe_fp23d_signoff/MCU_castalia_penta_pt_c/results/chipdrc.db > chipdrc_classes_fp23d.txt	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		python3 <FLOW>/innovus/common/MCU_castalia_penta_pt_c/gen/chipdrc_classes.py --baseline <FLOW>/signoff_mp/probe_sym_top_fp20/calibre/probe_fp20_signoff/MCU_castalia_penta_pt_c/results/chipdrc.db calibre/probe_fp23d_signoff/MCU_castalia_penta_pt_c/results/chipdrc.db > chipdrc_classes_fp23d_vs_fp20.txt	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== classes vs fp20'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		python3 <FLOW>/innovus/common/MCU_castalia_penta_pt_c/gen/chipdrc_classes.py --baseline <FLOW>/signoff_mp/probe_sym_top_fp20/calibre/probe_fp22b_signoff/MCU_castalia_penta_pt_c/results/chipdrc.db calibre/probe_fp23d_signoff/MCU_castalia_penta_pt_c/results/chipdrc.db > chipdrc_classes_fp23d_vs_fp22b.txt	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== classes vs fp22b'	
+H	<FLOW>/signoff_mp/probe_sym_top_fp23b		echo '=== ALL DONE $(date)'	
+I	/tmp		mkdir -p <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/run <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/out <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/run/queue	
+I	/tmp		cp -a <FLOW>/innovus/common/MCU_castalia_penta_pt_c/dbs/MCU_castalia_penta_pt_c.sym_top_fp23d.final.innovus.dat <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/db.dat	
+I	/tmp		<HOME>/chips/castalia/tapeout_review/reports/STA_sym_top_fp10_20261106/scripts/run_sta.sh sym_top_fp23d <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/db.dat <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/run <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/out 0 > <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/sta.launch.out	
+I	/tmp		cp <SCRATCH>/signoff/tile_boundary_followup.tcl <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/run/queue/01_tile_boundary.tcl	
+I	/tmp		sleep 5	
+I	/tmp		touch <SCRATCH>/reftrace_fresh/sta_sym_top_fp23d/run/queue/QUIT	
+I	/tmp		wait 25284	
+I	/tmp		echo 'STA done'	
+J	/tmp		echo 'FATAL: <FLOW>/xcelium/riscv_test/chip_fp23d exists'	
+J	/tmp		exit 1	
+J	/tmp		mkdir -p <FLOW>/xcelium/riscv_test/chip_fp23d/log	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/anatop_ch_stub.sv <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/bind_xmon.sv <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/cell_list_fp23c.txt <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/dbg_halt_gate.tcl <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/dbg_shfetch_gate.tcl <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/harness.conf <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/make_ram_deposit.py <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/riscv_tb_gate.vhd <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/rom2k_hvt_pg_verilog.rcf <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/rows_b11.txt <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/rows_biasg.txt <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/rows_dbghalt.txt <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/rows_dbgshf.txt <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/rows_extra.txt <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/rows_fp23b.txt <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/rows_fp23c.txt <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/run_b11.sh <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/run_both.sh <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/run_dbg.sh <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/run_extra.sh <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/run_gate_suite.sh <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/wrappers <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/xmon.sv <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/xrun_one.sh <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		cp -a <FLOW>/xcelium/riscv_test/chip_fp23c/cds.lib <FLOW>/xcelium/riscv_test/chip_fp23d/	
+J	/tmp		mv <FLOW>/xcelium/riscv_test/chip_fp23d/cell_list_fp23c.txt <FLOW>/xcelium/riscv_test/chip_fp23d/cell_list_fp23d.txt	
+J	/tmp		mv <FLOW>/xcelium/riscv_test/chip_fp23d/rows_fp23c.txt <FLOW>/xcelium/riscv_test/chip_fp23d/rows_fp23d.txt	
+J	<FLOW>/xcelium/riscv_test/chip_fp23d		grep -l -E 'fp23c|out\\.fp23b_ref|fp23b_frozen' '*'	
+J	/tmp		sed -E -e 's/^module ClkGate_1 \\(/module ClkGate_1__tile (/' -e 's/^module ClkGate \\(/module ClkGate__tile (/' -e 's/^(\\s+)ClkGate_1 /\\1ClkGate_1__tile /' -e 's/^(\\s+)ClkGate /\\1ClkGate__tile /' <FLOW>/innovus/common/hart_tile_pt/out.fp23d_ref/hart_tile_pt.xsim.v > <FLOW>/xcelium/riscv_test/chip_fp23d/hart_tile_pt.pnr_sim.v	
+J	/tmp		echo 'tile sim netlist: 4 line(s) de-collided (fp23b: 4)'	
+J	/tmp		grep -rn 'fp23c\\|fp23b_ref' '<FLOW>/xcelium/riscv_test/chip_fp23d/*.sh' '<FLOW>/xcelium/riscv_test/chip_fp23d/*.txt' <FLOW>/xcelium/riscv_test/chip_fp23d/harness.conf	
+J	<FLOW>/innovus/common/MCU_castalia_penta_pt	PENTA_SDF_BASE=MCU_castalia_penta_pt_c PENTA_SDF_DIR=../MCU_castalia_penta_pt_c	./gen_gate_sdfcmd_chip.sh sym_top_fp23d ../hart_tile_pt/out.fp23d_ref setup_analysis_view <FLOW>/xcelium/riscv_test/chip_fp23d	
+J	<FLOW>/innovus/common/MCU_castalia_penta_pt	PENTA_SDF_BASE=MCU_castalia_penta_pt_c PENTA_SDF_DIR=../MCU_castalia_penta_pt_c	./gen_gate_sdfcmd_chip.sh sym_top_fp23d ../hart_tile_pt/out.fp23d_ref hold_analysis_view <FLOW>/xcelium/riscv_test/chip_fp23d	
+J	<FLOW>/xcelium/riscv_test/chip_fp23d		./run_b11.sh setup 3 rows_fp23d.txt ../kfm	
+J	<FLOW>/xcelium/riscv_test/chip_fp23d		./run_b11.sh hold 3 rows_fp23d.txt ../kfm	
+J	<FLOW>/xcelium/riscv_test/chip_fp23d		echo 'BOTH DONE $(date)'	
