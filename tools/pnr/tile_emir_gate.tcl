@@ -28,10 +28,17 @@
 #        ceiling; = PG2's 5x stress point), so every header carries the most it can in steady state.  HDR gates IR, the
 #        path drop and I/Idsat; its DC EM is RECORDED (EM is a lifetime-average check, gated at the signoff activity of
 #        case ON) unless TEMIR_HDR_EM_GATE=1.
+#   VEC  [GLSACT 2026-12-05] the switching activity of a gate-level simulation of a real workload (TEMIR_ACTIVITY_FILE,
+#        SAIF/TCF/VCD of ONE tile instance; TEMIR_ACTIVITY_SCOPE = that instance's path inside the file, stripped so the
+#        names match the tile DB; TEMIR_ACTIVITY_SCALE = read_activity_file -scale_duration, e.g. 0.96 to bring a 24 MHz
+#        simulation to the SDC's 25 MHz).  Given an activity file the gate adds case VEC (run last, defaults reset first)
+#        and DC EM GATES ON VEC (both corners) instead of ON, which then records its EM: DC EM is a lifetime-average
+#        check and a workload's measured activity is that average.  The file must annotate >= TEMIR_ACTIVITY_MIN_COV
+#        (0.99) of the flop outputs AND of all nets, else VERDICT ERROR.  IR / path / I/Idsat still gate in every case.
 # RC CORNERS: nominal (typical extraction) and rcworst (the foundry rc_worst sheet resistance applied per layer with
 #   scale_what_if_resistance; deck shared/rc_scale_rc_worst.txt from shared/gen_rc_scale.py -- PDK-derived, not in
 #   git).  EM DC at Tj = TEMIR_TJ (105 C) gates in every case/corner; TEMIR_TJ_EXTRA (85 110 125) recorded (ON, nominal).
-# VERDICT FAIL on any EM DC violation at Tj in case ON (either corner), any header above Idsat, or a tile path drop above the budget
+# VERDICT FAIL on any EM DC violation at Tj in case ON (VEC when an activity file is given; either corner), any header above Idsat, or a tile path drop above the budget
 # (PG_BUDGET_SUPPLY_NOISE_V / PG_BUDGET_GROUND_NOISE_V); the CHIP gate then gates tile + chip against the same budget.
 #   env: TEMIR_DB TEMIR_OUT TEMIR_DESIGN TEMIR_TAG TEMIR_SHARED TEMIR_QRCTECH TEMIR_LEF (the tile's own LEF)
 #        TEMIR_PWR_RPT (the tile's post-route report_power: the in-session per-instance table is scaled to its total)
@@ -39,6 +46,8 @@
 #        TEMIR_RON (173.2) TEMIR_IDSAT (1.92e-3 A) TEMIR_HDR_ACT (1.0) TEMIR_HDR_EM_GATE (0) TEMIR_CASES ("ON HDR") TEMIR_CORNERS
 #        ("nominal rcworst") TEMIR_SWNET (VDD_SW) TEMIR_HDR_CELL (HEADBUF16*)
 #        negative controls only: TEMIR_NEG_RSCALE (<f>: every layer of every net x f) TEMIR_NEG_ISCALE (<f>: load x f)
+#        TEMIR_EM_REPORT_THRESHOLD (0.3: EM report lists resistors above this J/Jmax; the worst segment is printed per rail)
+#        vector activity: TEMIR_ACTIVITY_FILE TEMIR_ACTIVITY_SCOPE ("") TEMIR_ACTIVITY_SCALE (1.0) TEMIR_ACTIVITY_MIN_COV (0.99)
 ################################################################################
 set DB     $::env(TEMIR_DB)
 set OUT    $::env(TEMIR_OUT)
@@ -65,6 +74,7 @@ if {[lindex $CASES 0] ne "ON"} { puts "TEMIR_CASES must start with ON (its load 
 set HCELL  [envd TEMIR_HDR_CELL HEADBUF16*]
 set NEG_R  [envd TEMIR_NEG_RSCALE ""]
 set NEG_I  [envd TEMIR_NEG_ISCALE ""]
+set EMRPT  [envd TEMIR_EM_REPORT_THRESHOLD 0.3]
 file mkdir $OUT
 set RES $OUT/$TAG.tile_emir.txt
 proc eg {s} { puts "### TILE EMIR ### $s" ; flush stdout }
@@ -75,6 +85,20 @@ source [file join [file dirname [file normalize [info script]]] emir_gate_lib.tc
 foreach f [list $SHARED/constants.tcl $SHARED/era_lib.tcl $QRCT $TLEF $TRPT] { if {![file readable $f]} { eg_err "$f not readable" } }
 source $SHARED/constants.tcl
 source $SHARED/era_lib.tcl
+set AFILE  [envd TEMIR_ACTIVITY_FILE ""]
+set ASCOPE [envd TEMIR_ACTIVITY_SCOPE ""]
+set ASCALE [envd TEMIR_ACTIVITY_SCALE 1.0]
+set AMINC  [envd TEMIR_ACTIVITY_MIN_COV 0.99]
+set ACOV   ""
+if {$AFILE ne ""} {
+	if {![file readable $AFILE]} { eg_err "activity file $AFILE not readable" }
+	set AFILE [file normalize $AFILE]
+	if {[catch {set AFMT [emirg::activity_format $AFILE]} e]} { eg_err $e }
+	if {![string is double -strict $ASCALE] || $ASCALE <= 0.0} { eg_err "TEMIR_ACTIVITY_SCALE '$ASCALE' is not a positive number" }
+	if {![string is double -strict $AMINC] || $AMINC <= 0.0 || $AMINC > 1.0} { eg_err "TEMIR_ACTIVITY_MIN_COV '$AMINC' is not in (0, 1]" }
+	if {"VEC" ni $CASES} { lappend CASES VEC }
+	eg "activity file $AFILE ($AFMT, scope '$ASCOPE', scale_duration $ASCALE): case VEC added, DC EM gates on VEC"
+} elseif {"VEC" in $CASES} { eg_err "case VEC needs TEMIR_ACTIVITY_FILE" }
 proc eg_deck {tj} {
 	set d [file join $::SHARED em_models_tsmc65_dc_T$tj.txt]
 	if {![file readable $d]} { eg_err "EM deck for Tj $tj C missing: $d (python3 shared/gen_em_models.py $d $tj)" }
@@ -135,8 +159,11 @@ set ncl [llength $cls]
 foreach c [lsort [glob -nocomplain $PGV/macros/*.cl]] { lappend cls $c }
 if {$ncl != 1 || [llength $cls] != $ncl + [llength $masters]} { eg_err "PG views: [expr {[llength $cls]-$ncl}] macro view(s) for [llength $masters] master(s), $ncl tech view(s)" }
 set WORK $OUT/work ; file mkdir $WORK
+# -em_threshold: the rj.avg.rpt lists every resistor above this fraction of its limit (tool default 0.9), so the worst
+# segment's location is on record even when it passes; reporting only, the violation count is the tool's own (> 1.0)
 proc eg_mode {deck tj args} {
 	set_rail_analysis_mode {*}$args -method era_static -accuracy hd -em_models $deck -em_temperature $tj \
+		-em_threshold $::EMRPT -em_report_line_threshold 400 \
 		-temp_directory_name $::WORK/tmp -work_directory_name $::WORK/wk -power_grid_library $::cls
 }
 # Per-layer resistance factors for one solve: the rc_worst deck (corner rcworst) times the negative-control factor.
@@ -241,7 +268,16 @@ proc solve {case corner net cur src np volt budget tj} {
 	eg_scale $net $corner
 	era_solve $::T $net $cur $src $dir $volt
 	lassign [era_assert_current_net $::T $cur $net] nr tot
-	return [era_validate $::T $net $dir $volt $tot $np $budget 1]
+	set r [era_validate $::T $net $dir $volt $tot $np $budget 1]
+	# the worst DC EM resistor and where it is (Voltus rj.avg.rpt, sorted, threshold TEMIR_EM_REPORT_THRESHOLD)
+	set rj [lindex [glob -nocomplain $dir/*/Reports/$net/$net.rj.avg.rpt] 0]
+	set seg "worst segment: no EM report"
+	if {$rj ne ""} {
+		set fh [open $rj] ; set t [read $fh] ; close $fh
+		if {[catch {set seg [emirg::seg_text [emirg::em_worst_segment $t]]} e]} { set seg "worst segment: $e" }
+	}
+	dict set r seg $seg
+	return $r
 }
 set ISC [expr {$NEG_I ne "" ? $NEG_I : 1.0}]
 if {$NEG_I ne ""} { eg "NEGATIVE CONTROL: every load current x $NEG_I" }
@@ -249,8 +285,29 @@ foreach case $CASES {
 	if {$case eq "HDR"} {
 		set_default_switching_activity -seq_activity $HACT -input_activity $HACT
 		eg "case HDR: sequential + input activity $HACT"
+	} elseif {$case eq "VEC"} {
+		# defaults back to the tool's (HDR raised them), then the file; report_power applies it and prints the
+		# annotation summary, which is read back from the log and gated on
+		set_default_switching_activity -reset
+		set cmd [list read_activity_file -reset -format $AFMT]
+		if {$ASCOPE ne ""} { lappend cmd -scope $ASCOPE }
+		if {$ASCALE != 1.0} { lappend cmd -scale_duration $ASCALE }
+		lappend cmd $AFILE
+		if {[catch $cmd e]} { eg_err "read_activity_file failed: $e" }
+		eg "case VEC: $cmd"
+		era_log_mark
 	} elseif {$case ne "ON"} { eg_err "unknown case $case" }
 	set vs [era_power_table $T $OUT/$case]
+	if {$case eq "VEC"} {
+		if {[catch {set cv [emirg::activity_coverage [era_log_since_mark "Total Nets"]]} e]} { eg_err "activity file $AFILE: $e" }
+		set fc [expr {double([dict get $cv flop_n]) / [dict get $cv flop_tot]}]
+		set nc [expr {double([dict get $cv net_n]) / [dict get $cv net_tot]}]
+		set ACOV [format "flops %d/%d (%.2f%%) nets %d/%d (%.2f%%)" [dict get $cv flop_n] [dict get $cv flop_tot] [expr {$fc*100}] \
+			[dict get $cv net_n] [dict get $cv net_tot] [expr {$nc*100}]]
+		eg "case VEC annotation: $ACOV"
+		lappend out_lines "VEC activity $AFILE scope '$ASCOPE' scale_duration $ASCALE annotation $ACOV"
+		if {$fc < $AMINC || $nc < $AMINC} { eg_err "activity file $AFILE annotates $ACOV, below TEMIR_ACTIVITY_MIN_COV $AMINC (wrong scope or not this tile's netlist)" }
+	}
 	array unset P ; array set P [era_parse_power $T $vs "" 0.0]
 	# the in-session table is scaled to the tile's own signoff report (the number the chip gate loads each tile with);
 	# the HDR case keeps the ON factor, so its rise over ON is the activity's alone
@@ -295,11 +352,13 @@ foreach case $CASES {
 		set vddw [expr {max($path, [dict get $rvd worst])}]
 		foreach {net r budget} [list VDD $rvd $PG_BUDGET_SUPPLY_NOISE_V $SW $rsw $PG_BUDGET_SUPPLY_NOISE_V VSS $rvs $PG_BUDGET_GROUND_NOISE_V] {
 			set l "$k [emirg::rail_line $net $r $budget]" ; lappend out_lines $l ; eg $l
+			set l "$k $net [dict get $r seg]" ; lappend out_lines $l ; eg $l
 			# DC EM is a lifetime (average-current) check: it gates at the signoff activity (case ON); the HDR stress
 			# case records it (TEMIR_HDR_EM_GATE=1 makes it gate too)
 			if {[dict get $r em_violations] > 0} {
-				if {$case eq "ON" || $HEMG} { set fail 1 } else {
-					set l "$k $net EM record only (HDR activity $HACT is a stress point, not the signoff activity): [dict get $r em_violations] segment(s) over at Tj $TJ"
+				if {[emirg::em_gates $case $CASES $HEMG]} { set fail 1 } else {
+					set why [expr {$case eq "HDR" ? "HDR activity $HACT is a stress point, not the signoff activity" : "case $case is not the EM case (VEC, the measured workload activity, gates)"}]
+					set l "$k $net EM record only ($why): [dict get $r em_violations] segment(s) over at Tj $TJ"
 					lappend out_lines $l ; eg $l
 				}
 			}
@@ -318,14 +377,15 @@ foreach case $CASES {
 			dict set TIR $corner $net [expr {max($o, $v*1e3)}]
 		}
 		# the record at other junction temperatures (ON, nominal only; never gating)
-		if {$case eq "ON" && $corner eq "nominal"} {
+		if {$case in {ON VEC} && $corner eq "nominal"} {
 			foreach t $TJX {
 				foreach {net cur src np volt budget} [list $SW $OUT/cur_${k}_$SW.txt $srcSW [llength $HDRS] $VDD_V $PG_BUDGET_SUPPLY_NOISE_V \
 					VDD $OUT/cur_${k}_VDD.txt [dict get $srcF VDD] [llength [dict get $PORTS VDD]] $VDD_V $PG_BUDGET_SUPPLY_NOISE_V \
 					VSS $OUT/cur_${k}_VSS.txt [dict get $srcF VSS] [llength [dict get $PORTS VSS]] 0.0 $PG_BUDGET_GROUND_NOISE_V] {
 					set r [solve $case $corner $net $cur $src $np $volt $budget $t]
-					set l [format "record Tj %3s C %-6s EM_DC_violations %s worst J/Jmax %s" $t $net [dict get $r em_violations] [emirg::worst_ratio [dict get $r em_bind]]]
+					set l [format "record %sTj %3s C %-6s EM_DC_violations %s worst J/Jmax %s" [expr {$case eq "ON" ? "" : "$case "}] $t $net [dict get $r em_violations] [emirg::worst_ratio [dict get $r em_bind]]]
 					lappend out_lines $l ; eg $l
+					if {$net eq "VDD"} { set l "record [expr {$case eq "ON" ? "" : "$case "}]Tj [format %3s $t] C VDD    [dict get $r seg]" ; lappend out_lines $l ; eg $l }
 				}
 			}
 		}
@@ -333,6 +393,7 @@ foreach case $CASES {
 }
 set fh [open $RES w]
 puts $fh "# tile_emir_gate (static, DC EM at Tj $TJ C) on $DB ; cases $CASES ; corners $CORNERS ; Ron $RON ohm Idsat [expr {$IDSAT*1e3}] mA"
+if {$AFILE ne ""} { puts $fh "# activity $AFILE ($AFMT) scope '$ASCOPE' scale_duration $ASCALE ; annotation $ACOV ; DC EM gates on case VEC" }
 if {$NEG_R ne "" || $NEG_I ne ""} { puts $fh "# NEGATIVE CONTROL: rscale '$NEG_R' iscale '$NEG_I'" }
 foreach l $out_lines { puts $fh $l }
 foreach c [dict keys $TIR] { puts $fh [format "TILE_IR %s VDD %.3f VSS %.3f" $c [dict get $TIR $c VDD] [dict get $TIR $c VSS]] }

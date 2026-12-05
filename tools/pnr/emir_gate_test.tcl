@@ -140,4 +140,28 @@ ok "missing tile corner uses the tile's worst" {[string match "*tile   1.500 mV*
 ok "report total" {[emirg::report_total_mw $rpt] == 2.38935723}
 err "report without total" { emirg::report_total_mw "nothing" }
 
+# --- [GLSACT] vector activity: format from the name, the annotation-coverage parse, which case gates EM
+ok "saif format" {[emirg::activity_format /a/b/cm_w03.saif] eq "SAIF"}
+ok "saif.gz format" {[emirg::activity_format x.SAIF.gz] eq "SAIF"}
+ok "tcf / vcd format" {[emirg::activity_format t.tcf] eq "TCF" && [emirg::activity_format v.vcd.gz] eq "VCD"}
+err "unknown activity format" { emirg::activity_format act.fsdb }
+set alog "junk\nActivity annotation summary:\n        Primary Inputs : 192/192 = 100%\n          Flop outputs : 2285/2285 = 100%\n  Memory/Macro outputs : 43/43 = 100%\n            Total Nets : 14520/14520 = 100%\n"
+set cv [emirg::activity_coverage $alog]
+ok "coverage parse" {[dict get $cv flop_n] == 2285 && [dict get $cv flop_tot] == 2285 && [dict get $cv net_tot] == 14520}
+set cv [emirg::activity_coverage "Activity annotation summary:\n Flop outputs : 1/2 = 50%\n Total Nets : 3/4 = 75%\n$alog[string map {2285/2285 100/2285} $alog]"]
+ok "coverage parse reads the LAST summary" {[dict get $cv flop_n] == 100}
+err "coverage without a summary" { emirg::activity_coverage "no power run here" }
+err "coverage without flop line" { emirg::activity_coverage "Activity annotation summary:\n Total Nets : 3/4 = 75%\n" }
+ok "EM gates on ON without vectors" {[emirg::em_gates ON {ON HDR} 0] && ![emirg::em_gates HDR {ON HDR} 0]}
+ok "EM gates on VEC with vectors, ON recorded" {[emirg::em_gates VEC {ON HDR VEC} 0] && ![emirg::em_gates ON {ON HDR VEC} 0]}
+ok "HDR gates only on request" {[emirg::em_gates HDR {ON HDR VEC} 1] && ![emirg::em_gates HDR {ON HDR VEC} 0]}
+
+set rj "# Total Violations: 0\n#\n0.780621  1.768668e-01  2.265720e-01  VIA2      {109.2500  53.5000  109.2500  53.5000}  N/A    N/A    10000  1   N/A    N/A    1.00  1.768668e-04  2.265720e-04   33862  \n0.317127  2.233298e-01  7.042273e-01  metal2    {113.3150  53.5000  109.4100  53.5000}  N/A    0.3  N/A    N/A  N/A    N/A    1.00  3.383784e+05  1.067011e+06   37402  \n"
+set ws [emirg::em_worst_segment $rj]
+ok "EM worst segment" {[lindex $ws 0] == 0.780621 && [lindex $ws 3] eq "VIA2" && [lindex $ws 4] == 109.25 && [lindex $ws 8] == 1}
+ok "EM worst segment text" {[emirg::seg_text $ws] eq "worst segment VIA2 (109.25, 53.50) cuts 1 J/Jmax 0.781 I 0.1769 mA limit 0.2266 mA"}
+ok "EM worst wire text" {[string match "*metal2 (113.3?, 53.50)-(109.41, 53.50) J/Jmax 0.317*" [emirg::seg_text [emirg::em_worst_segment [lindex [split $rj \n] 3]]]]}
+ok "EM report without rows" {[emirg::em_worst_segment "# header only\n"] eq {} && [string match "*none above*" [emirg::seg_text {}]]}
+err "EM report garbage row" { emirg::em_worst_segment "0.5 x\n" }
+
 puts "emir_gate_test: $np passed, $nf failed"
