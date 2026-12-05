@@ -516,6 +516,18 @@ def render(st, cfg, name, seed, profile, length):
     L.append('    .option arch, +zicsr')
     L.append('    csrr t0, mhartid')
     L.append('    .option pop')
+    # v1.4.2: every hart zeroes its private state words (k3_acc_ctr .. k3_cnt0) at run time.
+    # They are `.word 0` runs of 8+ zero words, which flash_prepend.sh treats as an
+    # inter-section gap and never loads, and the tiles receive hart 0's unloaded copy
+    # through the stage. An RTL TCM resets to zero and hides that; a gate or silicon TCM
+    # powers up X / garbage, the ISR's k3_cnt_mtip += 1 kept the X and the pass check
+    # branched on it (fp23d gate sim, 2026-12-04: global clock X-collapse).
+    L.append('    la   t1, k3_acc_ctr               # private state: zero it, it is not loaded')
+    L.append('    la   t2, k3_seed_tab')
+    L.append('k3_zero_state:')
+    L.append('    sw   x0, 0(t1)')
+    L.append('    addi t1, t1, 4')
+    L.append('    bltu t1, t2, k3_zero_state')
     L.append('    li   sp, 0x%X' % S.SP_INIT)
     L.append('    la   t1, k3_hartid')
     L.append('    sw   t0, 0(t1)')
