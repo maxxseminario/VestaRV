@@ -3,6 +3,7 @@
 #
 #   verification/coverage/run_coverage.sh build            compile, elaborate both snapshots
 #   verification/coverage/run_coverage.sh run  base|cov    simulate the test list
+#   verification/coverage/run_coverage.sh run  dbg         harness rows: "<image> <harness.tcl>" per line
 #   verification/coverage/run_coverage.sh merge            merge cov results into report data
 #
 # Prerequisite, once per tree (README.md here has the exact commands): `make generate`,
@@ -29,7 +30,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 PY="env -u LD_LIBRARY_PATH /usr/bin/python3.6"   # cdspaths.sh puts a Cadence libpython on that path
 set +u; source ~/chips/castalia/cdspaths.sh; set -u
 
-STAGE="$ROOT/xcelium/riscv_test/verify_castalia"
+STAGE="${STAGE:-$ROOT/xcelium/riscv_test/verify_castalia}"   # a mutant stage (negative control) may stand in
 COV_WORK="${COV_WORK:-$ROOT/xcelium/riscv_test/cov_castalia}"
 IMG_DIR="${IMG_DIR:-$ROOT/verification/isa/rcf_kf8}"
 MAX_PARALLEL="${MAX_PARALLEL:-4}"
@@ -118,6 +119,15 @@ LIB
         -MESSAGES -COVERAGE all -COVFILE "$HERE/castalia.ccf" \
         work.cov_top:behavioral > log/elab_cov.log 2>&1 \
         || die "coverage elaboration failed, see log/elab_cov.log"
+    # The debug snapshot: the SAME cov_top and coverage model, elaborated with write access
+    # everywhere, because a debug harness (tools/cosim/gate/behavioral_mp/dbg_*.tcl) forces
+    # the DMI port, shared-RAM cells and pads. A separate snapshot keeps the cov snapshot,
+    # and with it the instrumented-vs-base identity of every catalog row, unchanged; the
+    # coverage keys are hierarchical paths, so both snapshots merge by key (merge --tag cov,dbg).
+    xmelab -CDSLIB cds.lib -HDLVAR hdl.var -ACCESS +rwc -SNAPSHOT work.cov_dbg:behavioral \
+        -MESSAGES -COVERAGE all -COVFILE "$HERE/castalia.ccf" \
+        work.cov_top:behavioral > log/elab_dbg.log 2>&1 \
+        || die "debug coverage elaboration failed, see log/elab_dbg.log"
     echo "build complete: $(grep -c 'FSM extracted' log/elab_cov.log) FSM extraction lines"
     du -sh xcelium.d; if [ -d cov_work ]; then du -sh cov_work; fi
 }
@@ -132,8 +142,31 @@ test_list() {
 
 test_name() { basename "$1" .rcf | sed 's/^x*//'; }
 
+# A harness row runs a dbg_*.tcl from tools/cosim/gate/behavioral_mp against the debug
+# snapshot. The harness addresses the riscv_tb top (:dut:..., :a0, :prt6_in); here riscv_tb
+# is cov_top's `uut`, so its copy, and the copies of the libraries it sources, are re-rooted.
+# Its `exit` is wrapped so the monitor still dumps.
+stage_harness() {
+    local tcl="$1" gate="$ROOT/tools/cosim/gate/behavioral_mp"
+    [ -f "$gate/$tcl" ] || { echo "no harness $gate/$tcl" >&2; return 1; }
+    for f in "$gate"/dbg_*.tcl; do
+        sed -e 's#:dut:#:uut:dut:#g' -e 's#\([" ]\):a0\b#\1:uut:a0#g' -e 's#":prt6_in#":uut:prt6_in#g' \
+            -e "s#source \.\./\.\./disable_x_warnings\.tcl#source $ROOT/xcelium/disable_x_warnings.tcl#" \
+            "$f" > "$(basename "$f")"
+    done
+    cat >> go.tcl <<TCL
+rename exit __cov_exit
+proc exit {args} {
+    catch {deposit :mon_dump {'1'}}
+    if {[info commands __run] ne ""} { __run 1 ns } else { run 1 ns }
+    __cov_exit
+}
+source $tcl
+TCL
+}
+
 run_one() {
-    local mode="$1" rcf="$2" res="$3"
+    local mode="$1" rcf="$2" res="$3" tcl="${4:-}"
     local name; name=$(test_name "$rcf")
     local dir="$COV_WORK/run/$RUN_TAG/$name"
     local img="$IMG_DIR/$(basename "$rcf")"
@@ -146,10 +179,16 @@ set severity_pack_assert_off {warning}
 set pack_assert_off {std_logic_arith numeric_std}
 set rangecnst_severity_level {warning}
 set intovf_severity_level {warning}
-run
 TCL
     local snap=work.base_top:behavioral
     local args=()
+    if [ "$mode" = dbg ]; then
+        snap=work.cov_dbg:behavioral
+        args=(-COVWORKDIR "$COV_WORK/cov_work" -COVTEST "${RUN_TAG}_$name" -COVOVERWRITE)
+        stage_harness "$tcl" || return
+    else
+        echo run >> go.tcl
+    fi
     if [ "$mode" = cov ]; then
         snap=work.cov_top:behavioral
         args=(-COVWORKDIR "$COV_WORK/cov_work" -COVTEST "${RUN_TAG}_$name" -COVOVERWRITE)
@@ -158,7 +197,7 @@ deposit :mon_dump {'1'}
 run 1 ns
 TCL
     fi
-    echo exit >> go.tcl
+    [ "$mode" = dbg ] || echo exit >> go.tcl
 
     local t0=$SECONDS
     timeout "$SIM_TIMEOUT" xmsim -CDSLIB "$COV_WORK/cds.lib" -HDLVAR "$COV_WORK/hdl.var" \
@@ -166,12 +205,16 @@ TCL
     local rc=$?
     local verdict=FAIL
     grep -aq 'TEST PASSED' sim.log 2>/dev/null && verdict=PASS
+    # A harness row passes only if the harness also passed every check it ran.
+    if [ "$mode" = dbg ] && ! { grep -aq 'ALL CHECKS PASSED' sim.log && ! grep -aq 'CHECK FAILED' sim.log; }; then
+        verdict=FAIL
+    fi
     [ $rc -eq 124 ] && verdict=HUNG
     local end; end=$(grep -aoE '\(time [0-9]+ FS\)' sim.log | tail -n 1 | tr -dc '0-9')
     local tiles; tiles=$(grep -a -c 'pass=true' sim.log)
     echo "$name $verdict ${end:-none} tiles_pass=$tiles wall=$((SECONDS - t0))" > "$res/$name.verdict"
 
-    if [ "$mode" = cov ]; then
+    if [ "$mode" != base ]; then
         grep -aq 'E,EMIRR' sim.log && echo "$name: xm_mirror errors, see its log" | tee "$res/$name.mirrorerr"
         local ucd; ucd=$(ls "$COV_WORK/cov_work/scope/${RUN_TAG}_$name"/*.ucd 2>/dev/null | head -1)
         if [ -n "$ucd" ]; then
@@ -197,11 +240,14 @@ do_run() {
     mkdir -p "$res"
     mapfile -t TESTS < <(test_list)
     echo "run $mode: ${#TESTS[@]} tests, MAX_PARALLEL=$MAX_PARALLEL, results in $res"
-    for rcf in "${TESTS[@]}"; do
+    for row in "${TESTS[@]}"; do
+        local rcf tcl
+        read -r rcf tcl <<< "$row"
         [ -f "$IMG_DIR/$(basename "$rcf")" ] || die "no image for $rcf in $IMG_DIR"
+        [ "$mode" = dbg ] && [ -z "$tcl" ] && die "harness row without a harness: $row"
         [ -f "$res/$(test_name "$rcf").verdict" ] && [ -z "${FORCE:-}" ] && continue
         while [ "$(jobs -r -p | wc -l)" -ge "$MAX_PARALLEL" ]; do sleep 0.5; done
-        run_one "$mode" "$rcf" "$res" &
+        run_one "$mode" "$rcf" "$res" "$tcl" &
     done
     wait
     echo "run $mode complete: $(cat "$res"/*.verdict | awk '{print $2}' | sort | uniq -c | tr '\n' ' ')"
@@ -209,7 +255,7 @@ do_run() {
 
 case "${1:-}" in
     build) do_build ;;
-    run)   do_run "${2:?base or cov}" ;;
+    run)   do_run "${2:?base, cov or dbg}" ;;
     merge) shift; $PY "$HERE/merge_cov.py" "$COV_WORK" "$@" ;;
     *)     sed -n 2,6p "$0"; exit 2 ;;
 esac

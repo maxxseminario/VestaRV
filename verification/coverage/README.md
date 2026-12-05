@@ -59,6 +59,29 @@ IPIs, shared-window and contended AMO/LR-SC traffic, and check interrupt transpa
 themselves. In a worktree, `SIM_MODELS` and `ROM_ABS` point the runner at a ROM model and
 `rom.rcf` built in that tree instead of `~/vestarv`'s.
 
+## Harness rows (debug states)
+
+No catalog row can reach the debug states: entering debug mode needs a debugger. `run dbg` runs
+rows of the form `<image> <harness.tcl>` against a third snapshot, `cov_dbg`: the same `cov_top`
+and coverage model elaborated with `-ACCESS +rwc`, so a `tools/cosim/gate/behavioral_mp/dbg_*.tcl`
+harness can force the DMI port, shared-RAM cells and pads. Each harness and the libraries it sources
+are copied into the run directory re-rooted under `uut` (`:dut:` becomes `:uut:dut:`), and `exit` is
+wrapped so the monitor still dumps. A harness row passes only on `TEST PASSED` plus the harness's own
+`ALL CHECKS PASSED` with no `CHECK FAILED`. Coverage keys are hierarchical paths, so the two snapshots
+merge by key:
+
+```sh
+echo "xrv32ua-p-dbgcovmp.rcf dbg_cov.tcl" > dbg_rows.txt
+IMG_DIR=$PWD/verification/isa/rcf_kf8 TESTS_FILE=dbg_rows.txt RUN_TAG=dbg \
+    verification/coverage/run_coverage.sh run dbg
+verification/coverage/run_coverage.sh merge --tag cov,dbg --out merged_dbg
+```
+
+`dbgcovmp` + `dbg_cov.tcl` drives DBG_SV, DBG_JUMP and DBG_RET on hart 0 and tiles 1 and 2, and
+TRAP_STATE on hart 0 (see the image header). Its negative controls are `DBGCOV_NC=rsthalt|ebreakm|trap`
+(a force in the harness) and `DBGCOV_NC=entry` against a mutant stage whose hart 0 and tile 1 carry the
+0xBE00 entry default: `STAGE=<mutant stage> COV_WORK=<scratch>` runs the same script on it.
+
 ## Tests the runner cannot pass
 
 `riscv_tb` keys two pin fixtures on the IMAGE NAME (`contains_uart`, `contains_wgpio` on
