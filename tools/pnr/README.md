@@ -6,7 +6,8 @@ foundry-free parts of the chip flow that are under version control:
 - **Mirrored flow code.** The live chip flow in `innovus/common/MCU_castalia_penta_pt_c` runs byte copies of these
   files. `gen/check_flow_mirrors.sh` (run first by `run_chip_c.sh`) refuses a launch when a live copy has drifted. The
   mirrored files are `samenet_cc`, `wq27_antdrop`, `ant25_baseline_gate`, `via1r4_lib`, `sta_gate`, `wq26c_*`,
-  `padbus_lib`, `setupsize_lib`, `emir_gate*` and `sigem_gate*`, each with its offline suite.
+  `padbus_lib`, `setupsize_lib`, `emir_gate*`, `tile_emir_gate*` and `sigem_gate*`, each with its offline suite
+  (`tile_emir_gate*`'s pure pieces live in `emir_gate_lib.tcl` and are covered by `emir_gate_test.tcl`).
 - **`castalia_netlist_tags.tsv`.** The `PENTA_C_NETLIST_TAG` table, read in place by `run_chip_c.sh`.
 - **The cut launcher.** `launch_cut.sh` reads its knobs from `cuts/<tag>.conf`. Its helpers are `sdc_resolve.py`,
   `tile_boundary_followup.tcl` and `cut_trace.*`.
@@ -122,6 +123,10 @@ file kills its shell if that happens.
   missed `ingest_layout.sh`, which cost a restart. The copy is then compared file by file.
 - **Tile power report.** The tile's post-route `report_power` is staged next to its abstract, where the chip EMIR gate
   reads it.
+- **Tile EMIR result.** Stage E runs the tile power-grid gate when the cut config sets `TILE_EMIR=1` (default 0) and stage F stages its
+  result as `$TILE_OUT/hart_tile_pt.tile_emir.txt`. The chip EMIR gate composes it with the chip drop (nominal and
+  worst-RC) and ERRORs (exit 42) when it is missing; `PENTA_C_EMIR_TILE=0` leaves the tiles lumped. fp23d ran its tile
+  gate outside the chain; `cuts/fp23d.conf` carries a commented fp23e template.
 - **Busy Innovus.** `run_chip_c.sh` refuses while any Innovus job of the user runs, so G first waits (`pgrep -x`, never
   `pgrep -f`, which matches its own command line).
 - **Logs.** No `tee /dev/stderr` into the log being written: that truncated fp23d's staging log.

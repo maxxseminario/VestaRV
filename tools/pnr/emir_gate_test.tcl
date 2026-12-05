@@ -58,4 +58,86 @@ set sh [emirg::pad_shares $srcs]
 ok "pad share order + numbers" {[llength $sh] == 3 && [string match "pad PAD_VDD_0 *6.0000 mA  75.0 % fingers  2 max_finger 4.0000 mA" [lindex $sh 0]]}
 ok "pad share empty" {[emirg::pad_shares {}] eq {}}
 
+
+# --- [TILEPG] worst-RC deck
+set rsc "# CORNER rc_worst\nM1 1.2689\nM2 1.2920 # comment\nVIA1 1.2920\n"
+lassign [emirg::read_rscale $rsc {M1 M2 VIA1}] c d
+ok "rscale corner + factors" {$c eq "rc_worst" && [dict get $d M2] == 1.292 && [dict size $d] == 3}
+err "rscale missing layer" { emirg::read_rscale $rsc {M1 M2 M3} }
+err "rscale factor below 1 (a best corner)" { emirg::read_rscale "# CORNER c_worst\nM1 0.82\n" {M1} }
+err "rscale no corner line" { emirg::read_rscale "M1 1.2\n" {M1} }
+err "rscale duplicate layer" { emirg::read_rscale "# CORNER rc_worst\nM1 1.2\nM1 1.3\n" {M1} }
+err "rscale non-number" { emirg::read_rscale "# CORNER rc_worst\nM1 x\n" {M1} }
+
+# --- tile edge ports: the fp23d LEF form (5x5 edge port + a touching pin sliver = one column; other edge ignored)
+set lef {
+  PIN VDD
+    USE POWER ;
+    PORT
+      LAYER M7 ;
+        RECT 51.000000 0.000000 56.000000 5.000000 ;
+        RECT 51.000000 355.000000 56.000000 360.000000 ;
+        RECT 101.000000 0.000000 106.000000 360.000000 ;
+        RECT 151.000000 0.000000 156.000000 5.000000 ;
+        RECT 155.800000 0.000000 157.150000 140.000000 ;
+        RECT 201.000000 0.000000 206.000000 5.000000 ;
+      LAYER M8 ;
+        RECT 4.000000 0.000000 831.000000 14.000000 ;
+    END
+  END VDD
+  PIN VSS
+    PORT
+      LAYER M7 ;
+        RECT 60.000000 0.000000 65.000000 5.000000 ;
+    END
+  END VSS
+}
+set pv [emirg::lef_edge_ports $lef VDD M7 0.0 0]
+ok "edge ports: 4 columns, sliver merged" {[llength $pv] == 4 && [lrange [lindex $pv 2] 4 7] eq {151.0 0.0 157.15 5.0}}
+ok "edge port source point" {[lindex $pv 0 0] eq "VDD_T00" && abs([lindex $pv 0 1]-53.5) < 1e-9 && abs([lindex $pv 0 2]-2.5) < 1e-9 && [lindex $pv 0 3] eq "M7"}
+set pd [emirg::lef_edge_ports $lef VDD M7 0.0 1]
+ok "drop_ends keeps the interior columns" {[llength $pd] == 2 && abs([lindex $pd 0 1]-103.5) < 1e-9}
+err "too few ports to drop ends" { emirg::lef_edge_ports $lef VSS M7 0.0 1 }
+err "no port on the edge" { emirg::lef_edge_ports $lef VSS M7 7.0 0 }
+
+# --- placement transform (fp23d tiles: 835 x 360 master; the y = 0 edge faces the core on every instance)
+ok "R90 (hart1)"  {[emirg::xform_pt R90 835 360 2.5 845 53.5 2.5] eq {360.0 898.5}}
+ok "MX90 (hart2)" {[emirg::xform_pt MX90 835 360 1407.5 845 53.5 2.5] eq {1410.0 898.5}}
+ok "MY90 (hart3)" {[emirg::xform_pt MY90 835 360 2.5 10 53.5 2.5] eq {360.0 791.5}}
+ok "R270 (hart4)" {[emirg::xform_pt R270 835 360 1407.5 10 53.5 2.5] eq {1410.0 791.5}}
+ok "R0 identity + offset" {[emirg::xform_pt R0 10 20 5 6 1 2] eq {6 8}}
+ok "box maps onto the placed box" {[lmap v [emirg::xform_rect R90 835 360 2.5 845 {0 0 835 360}] {expr {double($v)}}] eq {2.5 845.0 362.5 1680.0}}
+err "unknown orientation" { emirg::xform_pt FN 1 1 0 0 0 0 }
+set port {{VDD_T00 53.5 2.5 M7 51.0 0.0 56.0 5.0} {VDD_T01 103.5 2.5 M7 101.0 0.0 106.0 5.0}}
+# hart1: port VDD_T00 at chip x 357.5..362.5, y 895..900 ; a chip M7 wire reaching it from the core side
+set wires {{M7 360.0 894.0 400.0 901.0} {M8 300.0 940.0 400.0 950.0}}
+ok "landed port found, missing port named" {[emirg::uncontacted $port R90 835 360 2.5 845 $wires] eq {VDD_T01}}
+ok "wrong layer does not land" {[emirg::uncontacted [lrange $port 0 0] R90 835 360 2.5 845 {{M8 360.0 894.0 400.0 901.0}}] eq {VDD_T00}}
+ok "abutting (zero-area) does not land" {[emirg::uncontacted [lrange $port 0 0] R90 835 360 2.5 845 {{M7 362.5 894.0 400.0 901.0}}] eq {VDD_T00}}
+
+# --- header figures
+set hs [emirg::header_stats {{h1 1.0e-5 0 0 metal1} {h2 4.0e-5 0 0 metal1} {h3 0.0 0 0 metal1}} 173.2 1.92e-3]
+ok "header stats" {[dict get $hs n] == 3 && [dict get $hs nloaded] == 2 && abs([dict get $hs drop] - 6.928e-3) < 1e-9 && abs([dict get $hs ratio] - 4e-5/1.92e-3) < 1e-12}
+err "no header source" { emirg::header_stats {} 173.2 1.92e-3 }
+
+# --- tile result + chip/tile composition
+set tres "TILE_IR nominal VDD 1.500 VSS 0.800\nTILE_IR rcworst VDD 2.000 VSS 1.000\nTILE_SRC VDD_T00 103.5 2.5 M7 101.0 0.0 106.0 5.0\nTILE_SRC VSS_T00 112.5 2.5 M7 110.0 0.0 115.0 5.0\nVERDICT PASS\n"
+set tr [emirg::read_tile_result $tres]
+ok "tile result parse" {[dict get $tr verdict] eq "PASS" && [dict get $tr ir rcworst VDD] == 2.0 && [llength [dict get $tr srcs VSS]] == 1}
+err "tile result without verdict" { emirg::read_tile_result [string map {"VERDICT PASS" ""} $tres] }
+err "tile result without nominal" { emirg::read_tile_result [string map {"TILE_IR nominal VDD 1.500 VSS 0.800" ""} $tres] }
+err "tile result without VSS sources" { emirg::read_tile_result [string map {"TILE_SRC VSS_T00 112.5 2.5 M7 110.0 0.0 115.0 5.0" ""} $tres] }
+err "tile result bad IR line" { emirg::read_tile_result "TILE_IR nominal VDD x VSS 1\n$tres" }
+set chip [dict create nominal {VDD 0.01025 VSS 0.01161} rcworst {VDD 0.0158 VSS 0.0179}]
+lassign [emirg::compose $chip $tr 0.090] cl cf
+ok "compose passes, corner by corner" {!$cf && [llength $cl] == 4 && [string match "*rcworst  VDD chip  15.800 mV + tile   2.000 mV =  17.800 mV*" [lindex $cl 1]]}
+lassign [emirg::compose [dict create nominal {VDD 0.089 VSS 0.01}] $tr 0.090] cl cf
+ok "compose fails over budget (89 + 1.5 > 90)" {$cf && [string match "*OVER" [lindex $cl 0]]}
+lassign [emirg::compose [dict create nominal {VDD 0.01 VSS 0.01} rcworst {VDD 0.02 VSS 0.02}] [emirg::read_tile_result [string map {"TILE_IR rcworst VDD 2.000 VSS 1.000\n" ""} $tres]] 0.090] cl cf
+ok "missing tile corner uses the tile's worst" {[string match "*tile   1.500 mV*" [lindex $cl 1]]}
+
+# --- report total
+ok "report total" {[emirg::report_total_mw $rpt] == 2.38935723}
+err "report without total" { emirg::report_total_mw "nothing" }
+
 puts "emir_gate_test: $np passed, $nf failed"
