@@ -46,13 +46,17 @@ if {[info exists ::env(DBGCOV_NC)]} { set NC $::env(DBGCOV_NC) }
 set GATE 0
 if {[info exists ::env(DBGCOV_GATE)] && $::env(DBGCOV_GATE) eq "1"} { set GATE 1 }
 puts "DMILOG DBGCOV nc=$NC gate=$GATE"
-if {$GATE} {
-    # The gate bench drives MCU's DMI port from VHDL signals; force those (string literals work there).
-    set ::DMI_RQV  ":tb_dmi_req_valid" ; set ::DMI_RQOP ":tb_dmi_req_op"
-    set ::DMI_RQA  ":tb_dmi_req_addr"  ; set ::DMI_RQD  ":tb_dmi_req_data"
-    set ::DMI_RQR  ":tb_dmi_req_ready" ; set ::DMI_RSV  ":tb_dmi_rsp_valid"
-    set ::DMI_RSD  ":tb_dmi_rsp_data"  ; set ::DMI_RSOP ":tb_dmi_rsp_op"
+# TRANSPORT. RTL default: the MCU's direct DMI port (fast). DBGCOV_TAP=1, and always at gate level, runs
+# every DMI transaction through the JTAG pins and the shipped DTM (dbg_tap.tcl's backend): the signed-off
+# netlist ties the direct DMI port off (MCU's dmi_req_* reach no logic there; only the DTM feeds dm0), so
+# JTAG is the only way in on the chip, as on silicon. The gate bench names the pins tb_tck..tb_trstn.
+set TAP 0
+if {$GATE || ([info exists ::env(DBGCOV_TAP)] && $::env(DBGCOV_TAP) eq "1")} { set TAP 1 }
+if {$TAP} {
+    if {$GATE} { set ::TAP_PFX ":tb_" }
+    if {[file exists dbg_tap.tcl]} { source dbg_tap.tcl } else { source ../behavioral_mp/dbg_tap.tcl }
 }
+puts "DMILOG DBGCOV transport=[expr {$TAP ? "jtag" : "dmi-port"}]"
 
 set SH_RUN2PC 0x14C90
 set TRAMP_W0 0x7B241073          ;# csrw dscratch0, s0 -- the DM trampoline's first word
@@ -170,16 +174,21 @@ proc mem_rd {addr} {
     return [ac_read_reg $::R_T5]
 }
 
-set PRESENT [dmi_present]
-if {!$PRESENT} { d2_summary dbgcov ; exit }
-
 # ===================================================================== boot, and the arming run
 # dmactive rises early (a debugger attached from power-up); the bootrom then zeroes the entry page,
 # which is why the plant is repeated below once every hart is held.
 run 50 us
+if {$TAP} {
+    if {![tap_present]} { puts "DMILOG TAP pins absent" ; d2_summary dbgcov ; exit }
+    tap_init
+    tap_calibrate_idle 8
+    tap_install_dmi_backend
+}
+set PRESENT [dmi_present]
+if {!$PRESENT} { d2_summary dbgcov ; exit }
 dmi_write $::DM_DMCONTROL [dm_dmcontrol 0]
 set s [dmi_read $::DM_DMSTATUS]
-d2_chk [expr {[dms_hasresethaltreq $s] == 1}] "R0: dmstatus.hasresethaltreq = 1"
+d2_chk [expr {$s >= 0 && [dms_hasresethaltreq $s] == 1}] "R0: dmstatus.hasresethaltreq = 1 (dmstatus [hx $s])"
 set held 0
 for {set i 0} {$i < 800} {incr i} {
     run 50 us
