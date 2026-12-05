@@ -659,7 +659,7 @@ lc_main() {
     }
     run_stage() {               # run_stage X : one stage, output to RUN_DIR/stage_X.out, status + exit code on failure
         LC_CUR=$1
-        if [ $DRY = 1 ]; then echo "--- stage $1: ${LC_DESC[$1]}" >&2; "stage_$1"; return 0; fi
+        if [ $DRY = 1 ]; then echo "--- stage $1: ${LC_DESC[$1]}" >&2; "stage_$1" >&2; return 0; fi
         disk_ok
         note "$1 ${LC_DESC[$1]} start"
         ( "stage_$1" ) > "$RUN_DIR/stage_$1.out" 2>&1
