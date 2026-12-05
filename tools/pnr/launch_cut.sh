@@ -96,6 +96,7 @@ done
 GENUS_HIER_KNOBS=() TILE_KNOBS=() RING_KNOBS=() RING_APRIME_KNOBS=() CHIP_KNOBS=() CHIP_PINNED_DEFAULTS=()
 CHIP_GATES_REQUIRED=() FPLAN_GATES_REQUIRED=() SIGNOFF_COLLATERAL_KNOBS=() CHIPDRC_BASELINES=()
 CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=0 TILE_PGVIA=1
+TILE_EMIR_ACTIVITY="" TILE_EMIR_ACTIVITY_SCOPE=hart1 TILE_EMIR_ACTIVITY_SCALE=0.96 TILE_EMIR_ACTIVITY_MIN_COV=""
 TILE_FLOW_FROM=hart_tile_pt J_WORKERS=3 J_IMAGES=../kfm
 # shellcheck disable=SC1090
 source "$CONF" || { echo "launch_cut.sh: $CONF did not source"; exit 2; }
@@ -427,10 +428,18 @@ stage_E() {
     # of the final DB; stage F stages its result beside the abstract ($TILE_OUT/hart_tile_pt.tile_emir.txt), which is
     # run_chip_c.sh's default EMIR_GATE_TILE_RESULT.  Off by default (fp23d predates it); a new cut sets TILE_EMIR=1 --
     # without it the chip EMIR gate finds no tile result and ERRORs (exit 42) unless PENTA_C_EMIR_TILE=0.
+    # [GLSACT/VIA2FIX 2026-12-05] TILE_EMIR_ACTIVITY=<SAIF/TCF/VCD of one tile instance, absolute path> adds the gate's
+    # vector case VEC (TEMIR_ACTIVITY_FILE/SCOPE/SCALE/MIN_COV; DC EM then gates on it).  The file must come from THIS
+    # tile netlist (the gate refuses coverage under TILE_EMIR_ACTIVITY_MIN_COV, default the gate's 0.99) -- so a cut
+    # whose own GLS runs only in stage J leaves it empty here and runs VEC by hand afterwards.
+    local -a tea=()
+    [ -n "$TILE_EMIR_ACTIVITY" ] && tea=(TEMIR_ACTIVITY_FILE="$TILE_EMIR_ACTIVITY" TEMIR_ACTIVITY_SCOPE="$TILE_EMIR_ACTIVITY_SCOPE" \
+        TEMIR_ACTIVITY_SCALE="$TILE_EMIR_ACTIVITY_SCALE")
+    [ -n "$TILE_EMIR_ACTIVITY" ] && [ -n "$TILE_EMIR_ACTIVITY_MIN_COV" ] && tea+=(TEMIR_ACTIVITY_MIN_COV="$TILE_EMIR_ACTIVITY_MIN_COV")
     if [ "$TILE_EMIR" = 1 ]; then
         lc_run -C "$SO" -- rm -rf "emir/$TILE_LIB"
         lc_run -C "$SO" -- mkdir -p emir
-        lc_run -C "$SO" -o log/tile_emir.out -- TEMIR_TJ_EXTRA="85 110 125" timeout 150m "$BLK/gen/tile_emir_gate.sh" \
+        lc_run -C "$SO" -o log/tile_emir.out -- TEMIR_TJ_EXTRA="85 110 125" "${tea[@]}" timeout 150m "$BLK/gen/tile_emir_gate.sh" \
             "$TW/dbs/hart_tile_pt.final.innovus.dat" "emir/$TILE_LIB" hart_tile_pt "$IC/shared" /opt/design_kits/TSMC65-PDK/kit/PVS/QRC/qrcTechFile \
             "$TW/out/hart_tile_pt.lef" "$TW/rpt/hart_tile_pt_postRoute_full.power" 140
         chk grep -qx "VERDICT PASS" "$SO/emir/$TILE_LIB/out/hart_tile_pt.final.tile_emir.txt" -- "tile EMIR gate not PASS (log/tile_emir.out)"

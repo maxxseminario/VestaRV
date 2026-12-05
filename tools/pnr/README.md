@@ -44,8 +44,9 @@ netlist with the setup-view SDF.
   `saif_merge.py merge OUT W0 W1 ...` sums the windows into one file, which gives the average over the run.
   `saif_merge.py rank W...` gives a toggle-rate proxy per window. The gate's own power per window is the exact
   ranking. `saif_merge.py scale OUT IN K` multiplies every toggle count by K, which makes the gate's negative control.
-- **Launcher.** `launch_cut.sh` does not pass these knobs yet. To use them, export `TEMIR_ACTIVITY_*` into stage
-  E's `tile_emir_gate.sh` call, or run the gate by hand on the cut's final tile DB. The file must come from this cut's
+- **Launcher.** A cut config passes them with `TILE_EMIR_ACTIVITY` (absolute path; empty = no VEC case),
+  `TILE_EMIR_ACTIVITY_SCOPE` (default `hart1`), `TILE_EMIR_ACTIVITY_SCALE` (default 0.96) and
+  `TILE_EMIR_ACTIVITY_MIN_COV` (empty = the gate's 0.99); stage E hands them to `tile_emir_gate.sh`. The file must come from this cut's
   tile netlist, because the coverage check refuses another netlist's file. Stage E runs before the chip SDF sims of
   stage J, so a new cut's own file means a second gate run after J.
 - **Offline suites.** `emir_gate_test.tcl` covers the format, coverage, EM-case and worst-segment parsers.
