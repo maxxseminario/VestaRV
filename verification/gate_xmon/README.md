@@ -46,3 +46,26 @@ entry while it waits on the first), transition ring, final summary. Message toke
     RUN_KEY=fp22b_setup_biasg ./run_b11.sh setup 1 rows_biasg.txt ../kf8   # shbiasg lives in kf8 only
 
 Results and the run record: `~/work/chip_docs/backlog_out/B11/REPORT.md`.
+
+## gateproof (2026-12-04): fix-proof rows, per-row harness tcl, the unloaded-zero-data X class
+
+`rows_gate.txt` is the chip gate regression list from sym_top_fp23d on: the 29 fp23d rows plus four fix-proof rows,
+`k6l06` (B6 phantom IRQ, irq_handler 9de735f), `k6s01` (B26-F2 interrupt-mid-stall, mps) and `dbgshfmp` under its debugger
+harness `dbg_shfetch_gate.tcl` (B26-F2 halt-hang sweep, 1094ed2), and `shrace` (the directed B6 sweep). 33 rows.
+
+| file | purpose |
+|---|---|
+| `rows_gate.txt` | the 33-row list. A row is `<test> [<per-row harness tcl>]`. |
+| `run_gate_suite.sh.rowtcl.patch` | diff on top of the B23 runner: the optional second field is sourced by that row's driver after the preload (as `EXTRA_TCL` does for a whole run), and a row whose log carries `F2LOG VERDICT=` is graded on it (PASS needs `VERDICT=PASS` and `IMAGE=PASSED`). The image's own a0 is NOT enough for dbgshfmp: on the pre-fix tile netlist the image still reports PASSED while the harness has three tiles deadlocked. |
+| `dbg_shfetch_gate.tcl` | gate port of `tools/cosim/gate/behavioral_mp/dbg_shfetch.tcl` (hart paths `:uut:dut:hartN`, aimed phase off: it reads RTL-only nets). `sval` keeps the declared width: a 1-bit Verilog net prints `1'h1`, whose nibble expansion `0001` never equalled `"1"`, so the first port never saw a halt. |
+
+**Why k6l06 and dbgshfmp X-collapsed at gate (bench/image side, not the netlist).** `verification/isa/flash_prepend.sh`
+loads only non-zero regions: a run of 8+ zero words is treated as an inter-section gap. dbgshfmp's `mon_last`/`mon_stall`
+and every K6 stream's private state block (`k3_acc_ctr .. k3_cnt0`) are such runs, so they are never loaded. The RTL TCM
+resets to zero and hides it; the SRAM model (like silicon) powers up X. Hart 0 branched on the X (dbgshfmp: `beq` on
+last[h]; k6l06: the ISR's `k3_cnt_mtip += 1`), its bus wrote X into SYSTEM0's clock and WDT registers, and the clocks
+collapsed with the B1 signature (clk_hfxt=x, mclk_sel=xx) at 18.999 ms / 55.529 ms, identically on fp22b, fp23b and fp23d.
+Fixed in the tests: dbgshfmp zeroes its monitor arrays, randgen v1.4.2 zeroes the K6 state block at `k3_entry`. 56 images
+in the 5-hart set carry ALLOC+PROGBITS words the flash header never loads (mostly 4 padding words). Making the
+formatter ELF-aware would close the class, but it re-pins lockstep (more loaded words = more ROM-loader retirements); owner
+decision.
