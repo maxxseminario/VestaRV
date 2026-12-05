@@ -255,6 +255,7 @@ _RV32UA_TESTS = [
     "dbgdenymp",
     "dbghaltmp",
     "dbgstepmp",
+    "dbgcovmp",
     "rdtimemp",
     "shirqamo",
     "shmtrap",
