@@ -469,7 +469,9 @@ stage_F() {
         "$BLK/tcl/chip_top_wound_padlists_penta_pt_c.$TILE_TAG.tcl" "$BLK/tcl/chip_top_wound_padlists_penta_pt_c.$TILE_TAG.aprime.tcl" \
         "$BLK/in/MCU_castalia_penta_pt_c.$TILE_TAG.v" "$BLK/in/MCU_castalia_penta_pt_c.$TILE_TAG.aprime.v" \
         "$BLK/in/MCU_PENTA_pt_hier.$NETLIST_TAG.pnr.v" "$BLK/in/MCU_castalia_penta_pt_c.$NETLIST_TAG.sdc" \
-        "$BLK/in/MCU_castalia_penta_pt_c.$NETLIST_TAG.bgreal.sdc" "$TSV"
+        "$BLK/in/MCU_castalia_penta_pt_c.$NETLIST_TAG.bgreal.sdc" "$TSV" \
+        "$FLOW/private/analog/platform/common/config/padring_pt2mm_c.$TILE_TAG.json" "$FLOW/private/analog/platform/common/config/padring_pt2mm_c.$TILE_TAG.aprime.json" \
+        "$FLOW/private/analog/platform/common/config/pmx_pads_c.$TILE_TAG.json" "$FLOW/private/analog/platform/common/config/pmx_pads_c.$TILE_TAG.aprime.json"
     [ $DRY = 1 ] || note "F staging done: prep $(grep -c 'PASS' "$PL") PASS lines, SDC resolver '${SDCR:-}', tag row $NETLIST_TAG $M"
 }
 
