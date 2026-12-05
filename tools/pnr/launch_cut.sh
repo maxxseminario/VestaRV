@@ -636,104 +636,109 @@ stage_J() {
 }
 
 # ====================================================================================================== driver
-idx() { local i; for i in "${!LC_ORDER[@]}"; do [ "${LC_ORDER[$i]}" = "$1" ] && { echo "$i"; return; }; done; echo -1; }
-if [ $RESUME = 1 ]; then
-    [ -s "$RUN_DIR/status.tsv" ] || { echo "launch_cut.sh: --resume but no $RUN_DIR/status.tsv"; exit 2; }
-    for s in "${LC_ORDER[@]}"; do
-        [ "$(awk -F'\t' -v s="$s" '$1 == s {v = $2} END {print v}' "$RUN_DIR/status.tsv")" = OK ] || { SKIP_TO=$s; break; }
-    done
-    echo "launch_cut.sh --resume: first stage without OK = ${SKIP_TO:-none}"
-fi
-selected() {
-    local i
-    i=$(idx "$1")
-    [ -n "$SKIP_TO" ] && [ "$i" -lt "$(idx "$SKIP_TO")" ] && return 1
-    [ -n "$STOP_AFTER" ] && [ "$i" -gt "$(idx "$STOP_AFTER")" ] && return 1
-    [ -n "$ONLY" ] && [[ ",$ONLY," != *",$1,"* ]] && return 1
-    return 0
-}
-run_stage() {               # run_stage X : one stage, output to RUN_DIR/stage_X.out, status + exit code on failure
-    LC_CUR=$1
-    if [ $DRY = 1 ]; then echo "--- stage $1: ${LC_DESC[$1]}" >&2; "stage_$1"; return 0; fi
-    disk_ok
-    note "$1 ${LC_DESC[$1]} start"
-    ( "stage_$1" ) > "$RUN_DIR/stage_$1.out" 2>&1
-    local rc=$?
-    if [ $rc != 0 ]; then
-        [ "$(awk -F'\t' -v s="$1" '$1 == s {v = $2} END {print v}' "$RUN_DIR/status.tsv" 2>/dev/null)" = FAIL ] || lc_status "$1" FAIL
-        note "$1 FAILED rc=$rc (see $RUN_DIR/stage_$1.out)"
-        return $rc
-    fi
-    lc_status "$1" OK
-    note "$1 OK"
-}
-
-TODO=()
-for s in "${LC_ORDER[@]}"; do selected "$s" && TODO+=("$s"); done
-[ ${#TODO[@]} -gt 0 ] || { echo "launch_cut.sh: no stage selected"; exit 2; }
-
-if [ $DRY = 1 ]; then
-    LC_RAW=$(mktemp "${TMPDIR:-/tmp}/launch_cut.$TAG.XXXXXX")
-    OUT=${LC_DRY_OUT:-${LC_RAW}.tsv}
-    echo "=== launch_cut.sh --dry-run $TAG: conf $CONF, flow $FLOW, repo $REPO, run dir $RUN_DIR, stages ${TODO[*]}" >&2
-    for s in "${TODO[@]}"; do run_stage "$s"; done
-    python3 "$LC_HERE/cut_trace.py" canon "$LC_RAW" > "$OUT"
-    [ -n "${LC_KEEP_RAW:-}" ] || rm -f "$LC_RAW"
-    echo "=== resolved commands (stage, cwd, knob environment, argv, stdin md5): $OUT" >&2
-    cat "$OUT"
-    [ -z "$DIFFREF" ] && [ -s "$LC_HERE/cuts/$TAG.ref.tsv" ] && DIFFREF=$LC_HERE/cuts/$TAG.ref.tsv
-    if [ $NODIFF = 0 ] && [ -n "$DIFFREF" ]; then
-        echo "=== diff against $DIFFREF" >&2
-        python3 "$LC_HERE/cut_trace.py" diff "$DIFFREF" "$OUT" --map-new "$RUN_DIR=<RUN>" --map-new "$REPO=<REPO>" \
-            --map-new "$FLOW=<FLOW>" --map-new "$HOME=<HOME>" --stages "$(IFS=,; echo "${TODO[*]}")"
-        exit $?
-    fi
-    exit 0
-fi
-
-# ---- a real run
-bad=$(env | grep -E "$LC_KNOB_RE" | grep -v '^GENUS_HOME=' | cut -d= -f1 | tr '\n' ' ')
-if [ -n "$bad" ] && [ "${LC_ALLOW_ENV:-0}" != 1 ]; then
-    echo "REFUSING: the calling shell exports flow knobs ($bad); every knob of a cut lives in $CONF."
-    exit 3
-fi
-if [ "$CUT_PROTECTED" = 1 ]; then
-    echo "REFUSING: $CONF is a cut of record (CUT_PROTECTED=1); its products are never re-written. Use --dry-run, or a new tag."
-    exit 3
-fi
-mkdir -p "$RUN_DIR" || exit 2
-set +u; source "$FLOW/cdspaths.sh" >/dev/null 2>&1; set -u
-{
-    printf '# launch_cut.sh ledger -- %s\n' "$TAG"
-    printf '# %s launcher md5 %s conf %s md5 %s repo %s HEAD %s flow %s\n' "$(date '+%F %T')" "$(md5of "$LC_SELF")" "$CONF" \
-        "$(md5of "$CONF")" "$REPO" "$(git -C "$REPO" rev-parse --short HEAD)" "$FLOW"
-} >> "$RUN_DIR/ledger.tsv"
-note "=== launch_cut.sh $TAG: stages ${TODO[*]}$([ $FPLAN_PROBE = 1 ] && echo ' (FPLAN probe)') conf $CONF (md5 $(md5of "$CONF")) repo $REPO @ $(git -C "$REPO" rev-parse --short HEAD) run dir $RUN_DIR"
-cp -p "$CONF" "$RUN_DIR/$(basename "$CONF").$(date +%Y%m%d_%H%M%S)"
-
-i=0
-while [ $i -lt ${#TODO[@]} ]; do
-    s=${TODO[$i]}
-    if [[ " $LC_PAR_LEFT $LC_PAR_RIGHT " == *" $s "* ]]; then
-        # the parallel block: every selected stage of the two chains, each chain in order, chains concurrently
-        L=() Rt=()
-        while [ $i -lt ${#TODO[@]} ] && [[ " $LC_PAR_LEFT $LC_PAR_RIGHT " == *" ${TODO[$i]} "* ]]; do
-            if [[ " $LC_PAR_LEFT " == *" ${TODO[$i]} "* ]]; then L+=("${TODO[$i]}"); else Rt+=("${TODO[$i]}"); fi
-            i=$((i + 1))
+# The whole driver is one function, parsed before it runs: editing this file while a cut is in flight (bash reads a
+# script incrementally) can no longer derail the running chain.
+lc_main() {
+    idx() { local i; for i in "${!LC_ORDER[@]}"; do [ "${LC_ORDER[$i]}" = "$1" ] && { echo "$i"; return; }; done; echo -1; }
+    if [ $RESUME = 1 ]; then
+        [ -s "$RUN_DIR/status.tsv" ] || { echo "launch_cut.sh: --resume but no $RUN_DIR/status.tsv"; exit 2; }
+        for s in "${LC_ORDER[@]}"; do
+            [ "$(awk -F'\t' -v s="$s" '$1 == s {v = $2} END {print v}' "$RUN_DIR/status.tsv")" = OK ] || { SKIP_TO=$s; break; }
         done
-        note "parallel: (${L[*]:-}) || (${Rt[*]:-})"
-        ( for x in "${L[@]}"; do run_stage "$x" || exit $?; done ) &
-        PL=$!
-        ( for x in "${Rt[@]}"; do run_stage "$x" || exit $?; done ) &
-        PR=$!
-        wait $PL; rl=$?
-        wait $PR; rr=$?
-        [ $rl = 0 ] || { note "CHAIN STOPPED (${L[*]})"; exit $rl; }
-        [ $rr = 0 ] || { note "CHAIN STOPPED (${Rt[*]})"; exit $rr; }
-        continue
+        echo "launch_cut.sh --resume: first stage without OK = ${SKIP_TO:-none}"
     fi
-    run_stage "$s" || { note "CHAIN STOPPED at $s"; exit "${LC_EXIT[$s]}"; }
-    i=$((i + 1))
-done
-note "=== launch_cut.sh $TAG: ${TODO[*]} COMPLETE"
-exit 0
+    selected() {
+        local i
+        i=$(idx "$1")
+        [ -n "$SKIP_TO" ] && [ "$i" -lt "$(idx "$SKIP_TO")" ] && return 1
+        [ -n "$STOP_AFTER" ] && [ "$i" -gt "$(idx "$STOP_AFTER")" ] && return 1
+        [ -n "$ONLY" ] && [[ ",$ONLY," != *",$1,"* ]] && return 1
+        return 0
+    }
+    run_stage() {               # run_stage X : one stage, output to RUN_DIR/stage_X.out, status + exit code on failure
+        LC_CUR=$1
+        if [ $DRY = 1 ]; then echo "--- stage $1: ${LC_DESC[$1]}" >&2; "stage_$1"; return 0; fi
+        disk_ok
+        note "$1 ${LC_DESC[$1]} start"
+        ( "stage_$1" ) > "$RUN_DIR/stage_$1.out" 2>&1
+        local rc=$?
+        if [ $rc != 0 ]; then
+            [ "$(awk -F'\t' -v s="$1" '$1 == s {v = $2} END {print v}' "$RUN_DIR/status.tsv" 2>/dev/null)" = FAIL ] || lc_status "$1" FAIL
+            note "$1 FAILED rc=$rc (see $RUN_DIR/stage_$1.out)"
+            return $rc
+        fi
+        lc_status "$1" OK
+        note "$1 OK"
+    }
+
+    TODO=()
+    for s in "${LC_ORDER[@]}"; do selected "$s" && TODO+=("$s"); done
+    [ ${#TODO[@]} -gt 0 ] || { echo "launch_cut.sh: no stage selected"; exit 2; }
+
+    if [ $DRY = 1 ]; then
+        LC_RAW=$(mktemp "${TMPDIR:-/tmp}/launch_cut.$TAG.XXXXXX")
+        OUT=${LC_DRY_OUT:-${LC_RAW}.tsv}
+        echo "=== launch_cut.sh --dry-run $TAG: conf $CONF, flow $FLOW, repo $REPO, run dir $RUN_DIR, stages ${TODO[*]}" >&2
+        for s in "${TODO[@]}"; do run_stage "$s"; done
+        python3 "$LC_HERE/cut_trace.py" canon "$LC_RAW" > "$OUT"
+        [ -n "${LC_KEEP_RAW:-}" ] || rm -f "$LC_RAW"
+        echo "=== resolved commands (stage, cwd, knob environment, argv, stdin md5): $OUT" >&2
+        cat "$OUT"
+        [ -z "$DIFFREF" ] && [ -s "$LC_HERE/cuts/$TAG.ref.tsv" ] && DIFFREF=$LC_HERE/cuts/$TAG.ref.tsv
+        if [ $NODIFF = 0 ] && [ -n "$DIFFREF" ]; then
+            echo "=== diff against $DIFFREF" >&2
+            python3 "$LC_HERE/cut_trace.py" diff "$DIFFREF" "$OUT" --map-new "$RUN_DIR=<RUN>" --map-new "$REPO=<REPO>" \
+                --map-new "$FLOW=<FLOW>" --map-new "$HOME=<HOME>" --stages "$(IFS=,; echo "${TODO[*]}")"
+            exit $?
+        fi
+        exit 0
+    fi
+
+    # ---- a real run
+    bad=$(env | grep -E "$LC_KNOB_RE" | grep -v '^GENUS_HOME=' | cut -d= -f1 | tr '\n' ' ')
+    if [ -n "$bad" ] && [ "${LC_ALLOW_ENV:-0}" != 1 ]; then
+        echo "REFUSING: the calling shell exports flow knobs ($bad); every knob of a cut lives in $CONF."
+        exit 3
+    fi
+    if [ "$CUT_PROTECTED" = 1 ]; then
+        echo "REFUSING: $CONF is a cut of record (CUT_PROTECTED=1); its products are never re-written. Use --dry-run, or a new tag."
+        exit 3
+    fi
+    mkdir -p "$RUN_DIR" || exit 2
+    set +u; source "$FLOW/cdspaths.sh" >/dev/null 2>&1; set -u
+    {
+        printf '# launch_cut.sh ledger -- %s\n' "$TAG"
+        printf '# %s launcher md5 %s conf %s md5 %s repo %s HEAD %s flow %s\n' "$(date '+%F %T')" "$(md5of "$LC_SELF")" "$CONF" \
+            "$(md5of "$CONF")" "$REPO" "$(git -C "$REPO" rev-parse --short HEAD)" "$FLOW"
+    } >> "$RUN_DIR/ledger.tsv"
+    note "=== launch_cut.sh $TAG: stages ${TODO[*]}$([ $FPLAN_PROBE = 1 ] && echo ' (FPLAN probe)') conf $CONF (md5 $(md5of "$CONF")) repo $REPO @ $(git -C "$REPO" rev-parse --short HEAD) run dir $RUN_DIR"
+    cp -p "$CONF" "$RUN_DIR/$(basename "$CONF").$(date +%Y%m%d_%H%M%S)"
+
+    i=0
+    while [ $i -lt ${#TODO[@]} ]; do
+        s=${TODO[$i]}
+        if [[ " $LC_PAR_LEFT $LC_PAR_RIGHT " == *" $s "* ]]; then
+            # the parallel block: every selected stage of the two chains, each chain in order, chains concurrently
+            L=() Rt=()
+            while [ $i -lt ${#TODO[@]} ] && [[ " $LC_PAR_LEFT $LC_PAR_RIGHT " == *" ${TODO[$i]} "* ]]; do
+                if [[ " $LC_PAR_LEFT " == *" ${TODO[$i]} "* ]]; then L+=("${TODO[$i]}"); else Rt+=("${TODO[$i]}"); fi
+                i=$((i + 1))
+            done
+            note "parallel: (${L[*]:-}) || (${Rt[*]:-})"
+            ( for x in "${L[@]}"; do run_stage "$x" || exit $?; done ) &
+            PL=$!
+            ( for x in "${Rt[@]}"; do run_stage "$x" || exit $?; done ) &
+            PR=$!
+            wait $PL; rl=$?
+            wait $PR; rr=$?
+            [ $rl = 0 ] || { note "CHAIN STOPPED (${L[*]})"; exit $rl; }
+            [ $rr = 0 ] || { note "CHAIN STOPPED (${Rt[*]})"; exit $rr; }
+            continue
+        fi
+        run_stage "$s" || { note "CHAIN STOPPED at $s"; exit "${LC_EXIT[$s]}"; }
+        i=$((i + 1))
+    done
+    note "=== launch_cut.sh $TAG: ${TODO[*]} COMPLETE"
+    exit 0
+}
+lc_main "$@"; exit $?
