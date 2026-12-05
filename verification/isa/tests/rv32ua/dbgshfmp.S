@@ -119,6 +119,17 @@ sf_copy:
     li   s4, SH_ALIVE
     la   s6, mon_last
     la   s7, mon_stall
+    # Zero last[] and stall[] (contiguous, 2*NHARTS words) at run time. Their .fill 0 is a run of
+    # 8+ zero words, which flash_prepend.sh treats as an inter-section gap and never loads: an RTL
+    # TCM resets to zero and hides that, a gate or silicon TCM powers up X / garbage, and the first
+    # `beq t4, t6` on last[h] branched on X (fp23d gate sim, 2026-12-04: global clock X-collapse).
+    mv   t3, s6
+    li   t2, 2*NHARTS
+sf_mon_zero:
+    sw   x0, 0(t3)
+    addi t3, t3, 4
+    addi t2, t2, -1
+    bnez t2, sf_mon_zero
     li   s8, 0                      # heartbeat
 sf_mon:
     addi s8, s8, 1

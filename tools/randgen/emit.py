@@ -9,7 +9,7 @@ The bounds are symbols, so the census reads them from the ELF symbol table. Pyth
 
 import stream as _stream
 
-VERSION = '1.4.1'
+VERSION = '1.4.2'
 GENERATOR = 'k3-randgen'
 
 _HDR = '''\

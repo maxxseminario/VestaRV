@@ -1,0 +1,38 @@
+# gateproof (2026-12-04): the fp23d 29-row chip gate regression (rows_fp23d.txt = B11 28 + shbiasg)
+# + four fix-proof rows: k6l06 (B6 phantom IRQ, randgen 1.4.2) and shrace (the directed B6 sweep), both TIMEOUT on
+# the pre-fix tile netlist; dbgshfmp under its debugger harness dbg_shfetch_gate.tcl (B26-F2 halt-hang sweep, 3
+# deadlocks pre-fix); k6s01 (mps stream, randgen 1.4.2; regression row, passes pre-fix too).
+# Row syntax: <test> [<per-row harness tcl>].  Long rows first.
+k6l06
+shrace
+k6s01
+dbgshfmp dbg_shfetch_gate.tcl
+shpwr
+shirq
+shexec
+shmutex
+shamo
+shtimer
+shlrsc
+shtcm
+shwfi
+shboot
+simple
+wdma
+shclint
+shafe2
+shlock
+shuart
+shperiph
+wqspi
+wi3c
+wnfc
+wgpio
+wperiph
+wdtboot
+xori80
+jalrb0
+cluix0
+misald
+csrrmw
+shbiasg

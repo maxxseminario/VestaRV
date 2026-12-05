@@ -1,0 +1,25 @@
+114,115c114,121
+< TEST_FILES=(); ENTITIES=()
+< for pat in "${PATS[@]}"; do
+---
+> TEST_FILES=(); ENTITIES=(); ROWTCL=()
+> for line in "${PATS[@]}"; do
+>     # gateproof (2026-12-04): a row is `<test> [<harness.tcl>]`.  The optional second
+>     # field names a per-row harness tcl (in this directory) that the row's driver
+>     # sources after the preload, as EXTRA_TCL does for a whole run: dbgshfmp needs
+>     # dbg_shfetch_gate.tcl (it is the debugger), plain rows need nothing.
+>     read -r pat rtcl _ <<< "$line"
+>     if [ -n "$rtcl" ] && [ ! -f "$RUN_DIR/$rtcl" ]; then echo "FATAL: row '$pat' names $rtcl, not in $RUN_DIR"; exit 1; fi
+125c131
+<     TEST_FILES+=("$rcf"); ENTITIES+=("tb_$(echo "$pat" | tr '-' '_')")
+---
+>     TEST_FILES+=("$rcf"); ENTITIES+=("tb_$(echo "$pat" | tr '-' '_')"); ROWTCL+=("$rtcl")
+349a356
+>       [ -n "${ROWTCL[$i]}" ] && echo "source $RUN_DIR/${ROWTCL[$i]}"
+493a501,506
+>     # gateproof: a row harness that prints a verdict line (dbg_shfetch_gate.tcl: F2LOG VERDICT=)
+>     # must say PASS as well; the image's own a0 alone does not cover a harness-side timeout.
+>     if grep -q "^F2LOG VERDICT=" "$LOG_PATH/${e}.log" 2>/dev/null; then
+>         grep -q "^F2LOG VERDICT=PASS" "$LOG_PATH/${e}.log" || r=FAIL
+>         grep -q "^F2LOG VERDICT=PASS" "$LOG_PATH/${e}.log" && grep -q "F2LOG IMAGE=PASSED" "$LOG_PATH/${e}.log" && r=PASS
+>     fi
