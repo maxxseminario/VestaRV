@@ -123,10 +123,10 @@ file kills its shell if that happens.
   missed `ingest_layout.sh`, which cost a restart. The copy is then compared file by file.
 - **Tile power report.** The tile's post-route `report_power` is staged next to its abstract, where the chip EMIR gate
   reads it.
-- **Tile EMIR result.** Stage E runs the tile power-grid gate (`TILE_EMIR=1`, the default) and stage F stages its
+- **Tile EMIR result.** Stage E runs the tile power-grid gate when the cut config sets `TILE_EMIR=1` (default 0) and stage F stages its
   result as `$TILE_OUT/hart_tile_pt.tile_emir.txt`. The chip EMIR gate composes it with the chip drop (nominal and
   worst-RC) and ERRORs (exit 42) when it is missing; `PENTA_C_EMIR_TILE=0` leaves the tiles lumped. fp23d ran its tile
-  gate outside the chain, so `cuts/fp23d.conf` sets `TILE_EMIR=0`.
+  gate outside the chain; `cuts/fp23d.conf` carries a commented fp23e template.
 - **Busy Innovus.** `run_chip_c.sh` refuses while any Innovus job of the user runs, so G first waits (`pgrep -x`, never
   `pgrep -f`, which matches its own command line).
 - **Logs.** No `tee /dev/stderr` into the log being written: that truncated fp23d's staging log.

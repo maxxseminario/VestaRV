@@ -18,7 +18,7 @@
 #   D  hier Genus        genus/MCU_PENTA_pt  out.$GENUS_TAG (needs A + B)
 #   C  tile P&R          innovus/common/hart_tile_pt_$TAG (workspace set up from the live tile block)
 #   E  tile signoff      .../signoff (workspace set up from TILE_SIGNOFF_TEMPLATE, every helper incl. ingest_layout.sh)
-#                        + the tile EMIR gate (TILE_EMIR=1, gen/tile_emir_gate.sh):
+#                        + the tile EMIR gate (TILE_EMIR=1 in the cut config, gen/tile_emir_gate.sh):
 #                        ingest + blockdrc + ant25, LVS netlist, LVS MATCH + negative control MISMATCH, STA measure
 #   F  staging           tile products + post-route power report (EMIR gate input) + LVS sidecars, tileobs/halo LEF,
 #                        ring knobs/padlists/wrappers, pnr netlist (prep checks A1-A10/I1-I4/P0-P4), chip SDC + bgreal
@@ -94,7 +94,7 @@ done
 # ------------------------------------------------------------------------------------------------------ config
 GENUS_HIER_KNOBS=() TILE_KNOBS=() RING_KNOBS=() RING_APRIME_KNOBS=() CHIP_KNOBS=() CHIP_PINNED_DEFAULTS=()
 CHIP_GATES_REQUIRED=() FPLAN_GATES_REQUIRED=() SIGNOFF_COLLATERAL_KNOBS=() CHIPDRC_BASELINES=()
-CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=1
+CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=0
 TILE_FLOW_FROM=hart_tile_pt J_WORKERS=3 J_IMAGES=../kfm
 # shellcheck disable=SC1090
 source "$CONF" || { echo "launch_cut.sh: $CONF did not source"; exit 2; }
@@ -398,7 +398,9 @@ stage_E() {
         "$R/blockdrc.rpt" "$R/ant25.rpt" "$SO/log/lvs.out" "$SO/log/lvs_negctrl.out"
     # [TILEPG 2026-12-04] the tile power-grid gate (gen/tile_emir_gate.sh = tools/pnr/tile_emir_gate.*): static IR + PG DC EM
     # of the tile's own grid incl. the power-gating headers, Tj 105 C, cases ON/HDR x corners nominal/rcworst, on a copy
-    # of the final DB; stage F stages its result beside the abstract, where the chip EMIR gate composes it.  TILE_EMIR=0 skips.
+    # of the final DB; stage F stages its result beside the abstract ($TILE_OUT/hart_tile_pt.tile_emir.txt), which is
+    # run_chip_c.sh's default EMIR_GATE_TILE_RESULT.  Off by default (fp23d predates it); a new cut sets TILE_EMIR=1 --
+    # without it the chip EMIR gate finds no tile result and ERRORs (exit 42) unless PENTA_C_EMIR_TILE=0.
     if [ "$TILE_EMIR" = 1 ]; then
         lc_run -C "$SO" -- rm -rf "emir/$TILE_LIB"
         lc_run -C "$SO" -- mkdir -p emir
