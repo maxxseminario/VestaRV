@@ -689,8 +689,10 @@ lc_main() {
         [ -z "$DIFFREF" ] && [ -s "$LC_HERE/cuts/$TAG.ref.tsv" ] && DIFFREF=$LC_HERE/cuts/$TAG.ref.tsv
         if [ $NODIFF = 0 ] && [ -n "$DIFFREF" ]; then
             echo "=== diff against $DIFFREF" >&2
-            python3 "$LC_HERE/cut_trace.py" diff "$DIFFREF" "$OUT" --map-new "$RUN_DIR=<RUN>" --map-new "$REPO=<REPO>" \
-                --map-new "$FLOW=<FLOW>" --map-new "$HOME=<HOME>" --stages "$(IFS=,; echo "${TODO[*]}")"
+            # the repo appears only as tools/pnr and FLOW_MIRROR_REPO (and may BE the flow tree, $HOME/vestarv)
+            python3 "$LC_HERE/cut_trace.py" diff "$DIFFREF" "$OUT" --map-new "$RUN_DIR::<RUN>" \
+                --map-new "FLOW_MIRROR_REPO=$REPO::FLOW_MIRROR_REPO=<REPO>" --map-new "$REPO/tools/pnr::<REPO>/tools/pnr" \
+                --map-new "$FLOW::<FLOW>" --map-new "$HOME::<HOME>" --stages "$(IFS=,; echo "${TODO[*]}")"
             exit $?
         fi
         exit 0

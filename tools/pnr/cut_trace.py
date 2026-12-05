@@ -14,7 +14,8 @@ Two producers write RAW records (fields separated by \\x1f, records terminated b
 
 Subcommands
   canon RAW > TSV           raw records -> canonical TSV: stage, cwd, env (knob variables only), argv, stdin md5
-  diff REF.tsv NEW.tsv [--map-ref OLD=NEW]... [--map-new OLD=NEW]...
+  diff REF.tsv NEW.tsv [--map-ref OLD=NEW]... [--map-new OLD=NEW]...   (OLD::NEW when OLD contains '=';
+                            the maps apply in the order given)
                             per-stage diff of the ACTION commands (read-only checks and logging dropped); prints the
                             exact diff (after the path maps) and the path-insensitive diff (every path -> its basename).
                             Exit 0 when the path-insensitive diff is empty, 1 otherwise.
@@ -474,8 +475,9 @@ def cmd_diff(argv):
     ap.add_argument('--map-new', action='append', default=[])
     ap.add_argument('--stages', default='')
     a = ap.parse_args(argv)
-    mr = [tuple(m.split('=', 1)) for m in a.map_ref]
-    mn = [tuple(m.split('=', 1)) for m in a.map_new]
+    split = lambda m: tuple(m.split('::', 1) if '::' in m else m.split('=', 1))    # noqa: E731
+    mr = [split(m) for m in a.map_ref]
+    mn = [split(m) for m in a.map_new]
     ref_rows, new_rows = load_tsv(a.ref), load_tsv(a.new)
     rc = 0
     for title, pathfree in (('EXACT (after the path maps)', False), ('PATH-INSENSITIVE (every path -> <P:basename>)', True)):
