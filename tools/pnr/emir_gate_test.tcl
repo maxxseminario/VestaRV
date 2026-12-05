@@ -36,6 +36,10 @@ err "pin both power and ground" { emirg::pin_classes {{X VDD} {X VSS}} 0.9 2.5 }
 err "pin at two voltages" { emirg::pin_classes {{X VDD} {X AVDD_0}} 0.9 2.5 }
 lassign [emirg::pin_classes {{GNDX {}}} 0.9 2.5] p g
 ok "unconnected ground by name" {$p eq {} && $g eq {GNDX}}
+# [SARDCO] a block VDD pin on the header-switched VDD_SW (the per-tile DCO) is core voltage, not the analog supply,
+# and agrees with the other masters' VDD at 0.9 (fp23f trial 4 died "pin VDD is at 0.9 V on one master and 2.5 V").
+lassign [emirg::pin_classes {{VDD VDD} {VDD VDD_SW} {VSS VSS}} 0.9 2.5] p g
+ok "VDD_SW is core voltage" {$p eq {VDD 0.9} && $g eq {VSS}}
 
 # --- rail verdicts (negative control = fp23c case A numbers, positive = a clean rail)
 set fp23c_vdd [dict create worst 0.0159 avg 0.011607 loaded 0.0230242 em_violations 26 em_ok 1 srcs {}]

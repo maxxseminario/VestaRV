@@ -11,6 +11,14 @@ foundry-free parts of the chip flow that are under version control:
   `emir_gate_test.tcl`; `pg4via_lib`'s by `pg4via_test.tcl`).
 - **Mirrored into the tile flow.** `pg4via_lib.tcl` is also run by the tile flow as
   `innovus/common/hart_tile_pt/tcl/pg4via_lib.tcl`; the same mirror gate checks that copy.
+- **The per-tile SAR DCO (`TILE_PT_SARDCO=1`, default 0).** `sardco_lib.tcl` is the tile flow's DCO recipe (placement
+  in the notch jog band, the two M6 supply straps, the analog keep-out gate, the CDC bounds of the RTL fragment
+  `sar_dco_tile.sdc` re-applied as `-ignore_clock_latency`, the converter-output bound, the post-route ClkOut gate),
+  run as `innovus/common/hart_tile_pt/tcl/sardco_lib.tcl`; `sardco_dco.lib` is the macro's timing view (pins, no
+  arcs, ClkOut max_capacitance, the oscillator current as leakage), run as
+  `innovus/common/shared/sardco/sardco_dco.lib`. Both are mirror-gated; the offline suite is `sardco_test.tcl`.
+  `sardco_sta.tcl` is the per-clock signoff STA of a SARDCO tile DB copy (120 MHz plus a period sweep). Record:
+  `~/work/chip_docs/castalia/sar_dco_pd_20261205.md`.
 - **`castalia_netlist_tags.tsv`.** The `PENTA_C_NETLIST_TAG` table, read in place by `run_chip_c.sh`.
 - **The cut launcher.** `launch_cut.sh` reads its knobs from `cuts/<tag>.conf`. Its helpers are `sdc_resolve.py`,
   `tile_boundary_followup.tcl` and `cut_trace.*`.

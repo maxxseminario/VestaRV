@@ -1,0 +1,44 @@
+/* tools/pnr/sardco_dco.lib -- timing view of OscillatorCurrentStarved for the per-tile SAR DCO (TILE_PT_SARDCO=1).
+ *
+ * [SARDCO 2026-12-05] The macro has no characterised liberty.  Like innovus/common/shared/analog_abstracts_dummy.lib
+ * this declares pins and NO arcs: the clock is not derived through the cell, it is DECLARED at ClkOut by
+ * create_clock (tools/pnr/sar_dco_tile.sdc, sar_dco, 8.333 ns).  What this file adds over the dummy:
+ *   - ClkOut max_capacitance 0.010 pF.  ClkOut is the output of the ring's own ICG (PREICGX1P4BA10TH) and the
+ *     ring closes through it (stage1 gate + the En resync DFF hang on the same node), so external load on it
+ *     lowers the oscillation frequency.  The cap limit makes the implementation buffer it at the pin: the
+ *     clock tree's root buffer sits next to the macro and nothing else loads the ring node.
+ *   - input caps 0.002 pF (hvt INV/DFF/R2R switch gates, not characterised -- an estimate, written as one).
+ *   - dont_touch / dont_use on the cell.
+ *   - cell_leakage_power 60000 nW: the oscillator's supply current modelled as a constant (bias mirror + ring +
+ *     R2R DAC draw it whenever En is high).  Simulated 36.6 uA at tt 1.0 V 37 C, code 4095 (142 MHz); 60 uA at 1.0 V
+ *     is the ~1.6x margin for ff / 1.1 V.  This is what puts the DCO into report_power and so into the tile EMIR
+ *     gate's ON and HDR cases (on VDD_SW the current crosses the header switches).
+ * Hand-written, no foundry data.  Byte copy used by the flows: innovus/common/shared/sardco/sardco_dco.lib. */
+library(sardco_dco) {
+  delay_model : table_lookup;
+  time_unit : "1ns"; voltage_unit : "1V"; current_unit : "1mA";
+  capacitive_load_unit (1,pf);
+  pulling_resistance_unit : "1kohm"; leakage_power_unit : "1nW";
+  nom_process : 1; nom_temperature : 25; nom_voltage : 1.0;
+  cell(OscillatorCurrentStarved) {
+    area : 2160.7;
+    dont_touch : true;
+    dont_use : true;
+    cell_leakage_power : 60000;
+    pin(Freq[0]) { direction : input; capacitance : 0.002; }
+    pin(Freq[1]) { direction : input; capacitance : 0.002; }
+    pin(Freq[2]) { direction : input; capacitance : 0.002; }
+    pin(Freq[3]) { direction : input; capacitance : 0.002; }
+    pin(Freq[4]) { direction : input; capacitance : 0.002; }
+    pin(Freq[5]) { direction : input; capacitance : 0.002; }
+    pin(Freq[6]) { direction : input; capacitance : 0.002; }
+    pin(Freq[7]) { direction : input; capacitance : 0.002; }
+    pin(Freq[8]) { direction : input; capacitance : 0.002; }
+    pin(Freq[9]) { direction : input; capacitance : 0.002; }
+    pin(Freq[10]) { direction : input; capacitance : 0.002; }
+    pin(Freq[11]) { direction : input; capacitance : 0.002; }
+    pin(En) { direction : input; capacitance : 0.002; }
+    pin(Reset) { direction : input; capacitance : 0.002; }
+    pin(ClkOut) { direction : output; max_capacitance : 0.010; }
+  }
+}

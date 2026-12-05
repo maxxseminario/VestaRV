@@ -29,12 +29,13 @@ proc emirg::tile_core_mw {rtxt vdd_v} {
 
 # {pin net} pairs of every block instance's PG terms -> {PWR GND} for set_pg_library_mode: PWR = {pin volt ...},
 # GND = {pin ...}.  Net VDD -> power at vdd_v, VSS -> ground; any other net (or none) by name: *VSS* / *GND*
-# (case-insensitive) ground, else power -- at vdd_v when unconnected or on VDD, at avdd_v on another supply.
+# (case-insensitive) ground, else power -- at vdd_v when unconnected or on VDD or VDD_SW (the tile's header-switched
+# core supply: [SARDCO 2026-12-05] the per-tile DCO macro's VDD pin sits on it), at avdd_v on another supply.
 proc emirg::pin_classes {pins vdd_v avdd_v} {
 	set pw [dict create] ; set gn {}
 	foreach pn $pins {
 		lassign $pn pin net
-		if {$net eq "VSS"} { set g 1 } elseif {$net eq "VDD"} { set g 0 } else {
+		if {$net eq "VSS"} { set g 1 } elseif {$net eq "VDD" || $net eq "VDD_SW"} { set g 0 } else {
 			set key [expr {$net ne "" ? $net : $pin}]
 			set g [regexp -nocase {vss|gnd} $key]
 		}
@@ -44,7 +45,7 @@ proc emirg::pin_classes {pins vdd_v avdd_v} {
 			continue
 		}
 		if {$pin in $gn} { return -code error "pin $pin is ground on one master and power on another" }
-		set v [expr {($net eq "" || $net eq "VDD") ? $vdd_v : $avdd_v}]
+		set v [expr {($net eq "" || $net eq "VDD" || $net eq "VDD_SW") ? $vdd_v : $avdd_v}]
 		if {[dict exists $pw $pin] && abs([dict get $pw $pin] - $v) > 1e-9} {
 			return -code error "pin $pin is at [dict get $pw $pin] V on one master and $v V on another"
 		}

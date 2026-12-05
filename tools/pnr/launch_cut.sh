@@ -93,11 +93,12 @@ for s in $SKIP_TO $STOP_AFTER ${ONLY//,/ }; do
 done
 
 # ------------------------------------------------------------------------------------------------------ config
-GENUS_HIER_KNOBS=() TILE_KNOBS=() RING_KNOBS=() RING_APRIME_KNOBS=() CHIP_KNOBS=() CHIP_PINNED_DEFAULTS=()
+GENUS_HIER_KNOBS=() GENUS_TILE_KNOBS=() TILE_LVS_INCLUDE_EXTRA=() TILE_ANT25_WAIVE_RULES=() TILE_KNOBS=() RING_KNOBS=() RING_APRIME_KNOBS=() CHIP_KNOBS=() CHIP_PINNED_DEFAULTS=()
 CHIP_GATES_REQUIRED=() FPLAN_GATES_REQUIRED=() SIGNOFF_COLLATERAL_KNOBS=() CHIPDRC_BASELINES=()
 CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=0 TILE_PGVIA=1
 TILE_EMIR_ACTIVITY="" TILE_EMIR_ACTIVITY_SCOPE=hart1 TILE_EMIR_ACTIVITY_SCALE=0.96 TILE_EMIR_ACTIVITY_MIN_COV=""
 TILE_FLOW_FROM=hart_tile_pt J_WORKERS=3 J_IMAGES=../kfm
+FREEZE_PRIVATE=""   # [SARDCO 2026-12-05] when set: private_common/ of a NEW freeze comes from this dir, not FREEZE_FROM's
 # shellcheck disable=SC1090
 source "$CONF" || { echo "launch_cut.sh: $CONF did not source"; exit 2; }
 [ "$CUT_TAG" = "$TAG" ] || { echo "launch_cut.sh: $CONF has CUT_TAG=$CUT_TAG, launched as $TAG"; exit 2; }
@@ -272,6 +273,11 @@ stage_R() {     # RTL freeze: $FZ = `hdl/` of RTL_COMMIT + gitignored ARM IP + p
         lc_run -- cp -p "$FF/$f" "$FZ/$f"
     done
     lc_run -- cp -a "$FF/penta_wound_pt_hdl" "$FF/private_common" "$FZ/"
+    if [ -n "$FREEZE_PRIVATE" ]; then           # [SARDCO] e.g. the SAR-DCO RTL (hart_tile_ptd.vhd, sar_dco.vhd)
+        chk [ -d "$FREEZE_PRIVATE" ] -- "FREEZE_PRIVATE $FREEZE_PRIVATE missing"
+        lc_run -- rm -rf "$FZ/private_common"
+        lc_run -- cp -a "$FREEZE_PRIVATE" "$FZ/private_common"
+    fi
     lc_run -o "$FZ/README.$TAG" -- printf '%s\n' "$TAG (launch_cut.sh $(date +%F)): hdl/ = git archive $RTL_COMMIT hdl of $REPO + the gitignored hdl sources of $FREEZE_FROM; penta_wound_pt_hdl/ and private_common/ = $FREEZE_FROM's."
     lc_run -- rm -f "$tmp"
     note "R frozen $FROZEN built from $RTL_COMMIT (+ $FREEZE_FROM ARM IP / penta_wound_pt_hdl / private_common)"
@@ -293,7 +299,7 @@ genus_ok() {    # genus_ok <log> : no tcl processing errors
 stage_A() {
     local B=$GEN/hart_tile_pt rc
     genus_reused A "$B" hart_tile_pt.genus.v && return 0
-    lc_run -C "$B" -- "${GENUS_ENV[@]}" timeout "$GENUS_TIMEOUT" genus -no_gui -overwrite -log "log/hart_tile_pt.$GENUS_TAG" -files "$GENUS_TILE_TCL"
+    lc_run -C "$B" -- "${GENUS_ENV[@]}" "${GENUS_TILE_KNOBS[@]}" timeout "$GENUS_TIMEOUT" genus -no_gui -overwrite -log "log/hart_tile_pt.$GENUS_TAG" -files "$GENUS_TILE_TCL"
     rc=$?
     chk [ $rc = 0 ] -- "tile genus rc=$rc"
     chk genus_ok "$B/log/hart_tile_pt.$GENUS_TAG.log" -- "tile genus: tcl errors (Encountered problems processing file)"
@@ -352,6 +358,14 @@ m = re.search(r'"'"'^   BUFX16BA10TH drc_bufs \(\n(?:.*\n){3}.*\);\n'"'"', s, re
 assert m, '"'"'no BUFX16BA10TH drc_bufs block'"'"'
 open(sys.argv[2], '"'"'w'"'"').write(s[:m.start()] + s[m.end():])
 print('"'"'negctrl: deleted'"'"', m.group(0).count('"'"'\n'"'"'), '"'"'lines (BUFX16BA10TH drc_bufs)'"'"')'
+stage_E_lvs_extra() {   # [SARDCO 2026-12-05] TILE_LVS_INCLUDE_EXTRA: CDLs appended to the copied lvs_include_tile_pt
+    local f                 # (e.g. the DCO macro's signoff_mp/component_cdls/OscillatorCurrentStarved.cdl)
+    for f in "${TILE_LVS_INCLUDE_EXTRA[@]}"; do
+        chk [ -s "$f" ] -- "TILE_LVS_INCLUDE_EXTRA $f missing"
+        lc_run -o "$SO/lvs_include_tile_pt.extra" -- printf '.include_cdl "%s"\n' "$f"
+        lc_run -- sh -c "cat '$SO/lvs_include_tile_pt.extra' >> '$SO/lvs_include_tile_pt' && rm -f '$SO/lvs_include_tile_pt.extra'"
+    done
+}
 stage_E_setup() {   # tile signoff workspace = the template's every helper (a fixed list once missed ingest_layout.sh)
     local TPL=$IC/$TILE_SIGNOFF_TEMPLATE/signoff FT=${TILE_SIGNOFF_TEMPLATE#hart_tile_pt_} f b miss=0
     LC_REC_STAGE=E.setup
@@ -371,7 +385,7 @@ stage_E_setup() {   # tile signoff workspace = the template's every helper (a fi
     lc_run -o "$SO/cds.lib" -- awk -v lib="hart_tile_pt_$FT" -v nl="DEFINE $TILE_LIB $SO/$TILE_LIB" \
         '$1 == "DEFINE" && $2 == lib {next} !seen[$0]++ {print} END {print nl}' "$TPL/cds.lib"
     LC_REC_STAGE=""
-    [ $DRY = 1 ] && return 0
+    [ $DRY = 1 ] && { stage_E_lvs_extra; return 0; }
     for f in "$TPL"/*; do
         b=$(basename "$f")
         [ -f "$f" ] || continue
@@ -381,6 +395,7 @@ stage_E_setup() {   # tile signoff workspace = the template's every helper (a fi
     for b in ingest_layout.sh drc.sh lvs.sh; do [ -x "$SO/$b" ] || { echo "setup: $b not executable"; miss=$((miss + 1)); }; done
     grep -q "$FT" "$SO/tcl/hart_tile_pt_lvs_netlist.tcl" && { echo "setup: lvs netlist tcl still names $FT"; miss=$((miss + 1)); }
     chk [ $miss = 0 ] -- "tile signoff workspace setup: $miss problem(s)"
+    stage_E_lvs_extra
 }
 stage_E() {
     local GDS=$TW/out/hart_tile_pt.gds2 rc v
@@ -408,6 +423,13 @@ stage_E() {
     chk eval '[[ "$v" != *MISMATCH* ]]' -- "tile LVS MISMATCH"
     chk eval 'grep -m1 "LVS VERDICT" "$SO/log/lvs_negctrl.out" 2>/dev/null | grep -q MISMATCH' -- "tile LVS negative control NOT caught"
     v=$(grep -m1 'TOTAL DRC Results' "$R/ant25.rpt" 2>/dev/null | awk '{print $5}')
+    # [SARDCO 2026-12-05] TILE_ANT25_WAIVE_RULES: rule names whose result count is subtracted before the MAX check (each
+    # waived count is printed), e.g. MIM_SWITCH.WARN.1 inside the DCO macro's own mimcap (chip-level class A).
+    local wr wc
+    for wr in "${TILE_ANT25_WAIVE_RULES[@]}"; do
+        wc=$(grep -E "^RULECHECK ${wr//./\\.} " "$R/ant25.rpt" 2>/dev/null | sed -E 's/.*Result Count = *([0-9]+).*/\1/' | head -1)
+        [ -n "$wc" ] && [ -n "$v" ] && { note "E tile ant25: $wc result(s) of waived rule $wr subtracted"; v=$((v - wc)); }
+    done
     chk [ "${v:-x}" -le "$TILE_ANT25_MAX" ] -- "tile ant25 ${v:-unreadable} > $TILE_ANT25_MAX"
     lc_ledger "$SO/pvs/hart_tile_pt.lvs.v.$TILE_SRC_TAG" "$SO/pvs/hart_tile_pt.lvslabels.$TILE_SRC_TAG" "$SO/pvs/hart_tile_pt.NEGCTRL.lvs.v.$TILE_SRC_TAG" \
         "$R/blockdrc.rpt" "$R/ant25.rpt" "$SO/log/lvs.out" "$SO/log/lvs_negctrl.out"
