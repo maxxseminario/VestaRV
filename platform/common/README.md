@@ -39,6 +39,7 @@ Make, from `platform/common/` (`make help` lists everything):
 | `make publish` / `make check-publish` | Copy TRM.pdf to `implementations/asic/castalia/docs/` / verify it is current |
 | `make verify [CONFIG=…] [SUITE=full]` | Stage generated RTL into Xcelium and run the ISA smoke suite; `SUITE=full` is the tape-out regression |
 | `make verify-lps [LPS_MODE=monitor\|plain\|nolps\|block]` | CPF-aware power-gate bench: gates tiles 1 and 4, checks clamps, relaunches |
+| `make iso-clamp-pertile` | Isolation-clamp audit on every per-tile (`afeTopology: per_tile`) overlay configuration, with negative controls; needs `private/analog/`. The Bazel row `//hdl/common/power:iso_clamp_pertile_test` runs the same check and reports SKIPPED without the overlay |
 
 `make verify` and `verify-lps` need licensed Cadence tools and a host `riscv-none-elf-`
 toolchain. `make verify` is the only check that a configuration boots; only `verify-lps`

@@ -57,3 +57,66 @@ py_test(
     ],
     main = "iso_clamp_audit.py",
 )
+
+# PROVES the audit above can fail. The tracked tree passes; the same tree with one
+# gated-output clamp deleted from hdl/common/MCU.vhd must fail naming that output; and a
+# synthetic per-tile fixture (an entity named hart_tile_pt, written by the script, carrying
+# only the port names this package's allowlist already names) passes with its
+# always_on_outputs unclamped, fails with a switched output's clamp deleted, and fails with
+# the converter returns clamped again (a stale exemption). Hermetic; runs in public CI.
+py_test(
+    name = "iso_clamp_negctrl_test",
+    size = "small",
+    srcs = ["iso_clamp_selftest.py"],
+    args = [
+        "--mode",
+        "public",
+        "--files-from",
+        "$(rootpath :iso_clamp_source_manifest)",
+        "--entity",
+        "$(rootpath //hdl:hart_tile_vhd)",
+        "--allowlist",
+        "$(rootpath iso_clamp_allowlist.json)",
+    ],
+    data = [
+        "iso_clamp_allowlist.json",
+        # imported from its runfile, not compiled a second time: a py src shared by
+        # two py_tests with different deps is a conflicting precompile action.
+        "iso_clamp_audit.py",
+        "//hdl:hart_tile_vhd",
+        "//hdl:vhdl_sources",
+        ":iso_clamp_source_manifest",
+    ],
+    main = "iso_clamp_selftest.py",
+)
+
+# The same audit on the PER-TILE MCUs (topology B: hart_tile_pt / hart_tile_ptd), where
+# the always_on_outputs exemptions actually apply. Their generator is the private analog
+# overlay, which .bazelignore keeps out of the graph and public checkouts do not have, so
+# this row cannot be hermetic: it locates the source tree through its own runfile (hence
+# `local`), and `external` keeps a cached PASS from hiding an overlay change. Overlay
+# absent (public CI) -> it prints SKIPPED and passes; iso_clamp_negctrl_test is the public
+# half. Overlay present -> every overlay configuration with "afeTopology": "per_tile" is
+# generated into a temporary --out and audited, and each MCU is mutated (a switched-output
+# clamp deleted; for afeSarDco builds a SAR-DCO status clamp deleted; every afe_sar_rdy
+# clamped again) and must FAIL. `make -C platform/common iso-clamp-pertile` runs it with
+# the overlay required.
+py_test(
+    name = "iso_clamp_pertile_test",
+    size = "small",
+    srcs = ["iso_clamp_selftest.py"],
+    args = [
+        "--mode",
+        "pertile",
+    ],
+    data = [
+        "iso_clamp_allowlist.json",
+        "iso_clamp_audit.py",
+    ],
+    main = "iso_clamp_selftest.py",
+    tags = ["external"],
+    deps = [
+        "//platform/common/python:chipgen_lib",
+        "//platform/common/python:rdl_lib",
+    ],
+)
