@@ -26,6 +26,8 @@
 #                        SDC + static SDC resolver, the netlist tag row in tools/pnr/castalia_netlist_tags.tsv
 #   G  chip cut          run_chip_c.sh $CUT_NAME (flow, then its STA gate and EMIR gate; every '=== X GATE' recorded)
 #   H  chip signoff      collateral, ingest, chipdrc + ant25, LVS + negctrl, ant25 baseline gate, chipdrc classes
+#                        [CHIP_LOGO=1: the die logo (tools/pnr/die_logo/logo_merge.py) is merged into the G GDS first;
+#                         CHIP_FILL=1: then signoff_mp/apfill.sh dummy fill; every H check runs on the result]
 #   I  STA harness       standalone signoff STA on a copy of the final DB + tile-boundary follow-up
 #   J  SDF gate regr.    harness chip_$TAG cloned from chip_$HARNESS_FROM, setup then hold SDF, $J_WORKERS workers
 #
@@ -98,6 +100,12 @@ CHIP_GATES_REQUIRED=() FPLAN_GATES_REQUIRED=() SIGNOFF_COLLATERAL_KNOBS=() CHIPD
 CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=0 TILE_PGVIA=1
 TILE_EMIR_ACTIVITY="" TILE_EMIR_ACTIVITY_SCOPE=hart1 TILE_EMIR_ACTIVITY_SCALE=0.96 TILE_EMIR_ACTIVITY_MIN_COV=""
 TILE_FLOW_FROM=hart_tile_pt J_WORKERS=3 J_IMAGES=../kfm
+# [LOGO 2026-12-05] die logo on the top aluminium layer, merged into the chip GDS before (fill and) stage H signoff.
+#   CHIP_LOGO=1 + CHIP_LOGO_GDS (repo-relative, e.g. tools/pnr/die_logo/castalia_planet_D1_2000x2000.gds) -> stage H writes
+#   out/MCU_castalia_penta_pt_c.<cut>.logo.gds2 (logo_merge.py: empty-AP/RV/CB gate, single-layer gate, pad-ring keep-in
+#   gate) and signs THAT off.  CHIP_FILL=1 additionally runs signoff_mp/apfill.sh (dummy metal + OD/PO fill decks) on
+#   it -> out/MCU_castalia_penta_pt_c.<cut>.filled.gds2.  Both default 0: the H commands are then unchanged.
+CHIP_LOGO=0 CHIP_LOGO_GDS="" CHIP_LOGO_ARGS="--center" CHIP_FILL=0
 FREEZE_PRIVATE=""   # [SARDCO 2026-12-05] when set: private_common/ of a NEW freeze comes from this dir, not FREEZE_FROM's
 # shellcheck disable=SC1090
 source "$CONF" || { echo "launch_cut.sh: $CONF did not source"; exit 2; }
@@ -604,8 +612,27 @@ stage_H() {
         BIASG_LEF="$(abspath "$SIGNOFF_BIASG_LEF")" PENTA_C_OUT_PVS="$P/pvs" "${SIGNOFF_COLLATERAL_KNOBS[@]}" ./gen_MCU_castalia_penta_pt_c_lvs_collateral.sh
     chk [ $? = 0 ] -- "LVS collateral failed ($P/collateral_$T.log)"
     cd "$P" || die "no $P"
+    if [ "$CHIP_LOGO" = 1 ]; then       # [LOGO] the logo goes onto a copy of the G GDS; the G product is never rewritten
+        chk [ -s "$REPO/$CHIP_LOGO_GDS" ] -- "CHIP_LOGO=1 but no logo GDS '$CHIP_LOGO_GDS' in $REPO"
+        # shellcheck disable=SC2086
+        lc_run -o "$P/logo_merge_$T.log" -- python3 "$REPO/tools/pnr/die_logo/logo_merge.py" --chip "$GDS" --logo "$REPO/$CHIP_LOGO_GDS" \
+            --out "$BLK/out/MCU_castalia_penta_pt_c.$CUT.logo.gds2" --top MCU_castalia_penta_pt_c --json "$P/logo_merge_$T.json" $CHIP_LOGO_ARGS
+        chk [ $? = 0 ] -- "logo merge refused ($P/logo_merge_$T.log)"
+        GDS=$BLK/out/MCU_castalia_penta_pt_c.$CUT.logo.gds2
+        lc_ledger "$GDS"
+        [ $DRY = 1 ] || note "H logo: $(tail -1 "$P/logo_merge_$T.log")"
+    fi
     wd 60 "ingest_$T.log" ./ingest_layout.sh "$LIB" MCU_castalia_penta_pt_c "$GDS"
     chk [ $? = 0 ] -- "chip ingest failed ($P/ingest_$T.log)"
+    if [ "$CHIP_FILL" = 1 ]; then       # [LOGO] dummy fill computed on the ingested chip, merged into $GDS, re-ingested
+        wd 120 "apfill_$T.log" "$SM/apfill.sh" "$P/fill_$T" "$LIB" MCU_castalia_penta_pt_c "$GDS" "$BLK/out/MCU_castalia_penta_pt_c.$CUT.filled.gds2"
+        chk [ $? = 0 ] -- "dummy fill failed ($P/apfill_$T.log)"
+        GDS=$BLK/out/MCU_castalia_penta_pt_c.$CUT.filled.gds2
+        lc_ledger "$GDS"
+        wd 60 "ingest_fill_$T.log" ./ingest_layout.sh "$LIB" MCU_castalia_penta_pt_c "$GDS"
+        chk [ $? = 0 ] -- "filled chip ingest failed ($P/ingest_fill_$T.log)"
+        [ $DRY = 1 ] || note "H fill: $(grep -c . "$P/apfill_$T.log") log lines, filled GDS $(md5of "$GDS")"
+    fi
     lc_bg wd 90 "drc_chipdrc_$T.log" ./drc.sh "$LIB" MCU_castalia_penta_pt_c chipdrc
     D1=$LC_LASTBG
     lc_bg wd 90 "drc_ant25_$T.log" ./drc.sh "$LIB" MCU_castalia_penta_pt_c ant25
