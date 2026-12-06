@@ -39,6 +39,14 @@ The rule, per hart_tile instance:
         with a ZERO else arm, because clamp-0 is what equals the tile's boundary
         register reset values (cpf/hart_tile.cpf).
 
+ALWAYS-ON OUTPUTS (2026-12-05). A tile output that is not a gated-domain output at all -- the per-tile analog
+channel's converter returns afe_sar_rdy / afe_sar_d, bare wires from the always-on anatop_ch macro -- may stay
+unclamped when the allowlist's `always_on_outputs` names it for the audited entity, with a reason. The entity is
+the --entity file's entity, `hart_tile` by default (the Bazel row); run the script with --entity
+private/analog/hdl/common/hart_tile_pt.vhd (or hart_tile_ptd.vhd) against an overlay-generated MCU.vhd to audit a
+per-tile channel build. Allowlist entries other than always_on_outputs belong to hart_tile unless they carry an
+`entity`, and their staleness is checked only when that entity is the one audited.
+
 Reads text, like //hdl/common/cdc:cdc_manifest_test, so it sees the emitter's
 output and not a synthesised structure. The structural counterpart is a gate
 netlist clamp audit.
@@ -81,8 +89,20 @@ def strip_comments(text):
 	return _COMMENT.sub('', _BLOCK_COMMENT.sub('', text))
 
 
+def set_entity(path):
+	"""The audited entity is the one the --entity file declares (its basename): hart_tile by default."""
+	global ENTITY, _INST
+	ENTITY = os.path.splitext(os.path.basename(path))[0]
+	_INST = re.compile(r'^[ \t]*(?P<label>\w+)[ \t]*:[ \t]*entity[ \t]+work\.' + ENTITY + r'\b(?!\w)',
+	                   re.M | re.I)
+
+
+def _entity_of(entry):
+	return entry.get('entity', 'hart_tile') if isinstance(entry, dict) else 'hart_tile'
+
+
 def entity_outputs(path):
-	"""OUT port names of the hart_tile entity, in declaration order."""
+	"""OUT port names of the audited entity, in declaration order."""
 	src = open(path, encoding='utf-8').read()
 	m = re.search(r'^entity[ \t]+' + ENTITY + r'[ \t]+is\b(.*?)^end[ \t]+entity[ \t]*;',
 	              src, re.M | re.S | re.I)
@@ -169,10 +189,14 @@ def clamps(path, src):
 
 
 def audit(files, entity_path, allow):
+	set_entity(entity_path)
 	outs = entity_outputs(entity_path)
 	unconnected_ok = allow.get('unconnected_outputs', {})
 	always_on_ok = allow.get('always_on_instances', {})
 	wrapper_ok = allow.get('wrapper_instances', {})
+	aon_ok = {p: e for p, e in allow.get('always_on_outputs', {}).items()
+	          if ENTITY in e.get('entities', [])}
+	used_aon = set()
 	failures, checked, skipped_tb = [], 0, 0
 	seen_always_on, seen_wrapper, used_unconnected = set(), set(), set()
 
@@ -232,6 +256,9 @@ def audit(files, entity_path, allow):
 					else:
 						used_unconnected.add((port, path))
 					continue
+				if actual not in table.get(h, ()) and port in aon_ok:
+					used_aon.add(port)
+					continue
 				if actual not in table.get(h, ()):
 					failures.append('%s:%d: instance %s output %s => %s crosses from the '
 					                'gated domain to the always-on side with NO isolation '
@@ -239,7 +266,13 @@ def audit(files, entity_path, allow):
 					                'assignment in this file)'
 					                % (path, line, label, port, actual, actual, h))
 
+	for port in sorted(aon_ok):
+		if port not in used_aon:
+			failures.append('allowlist: always_on_outputs[%s] exempts it for %s, but no %s instance '
+			                'leaves it unclamped; a stale exemption is a hole' % (port, ENTITY, ENTITY))
 	for port, entry in sorted(unconnected_ok.items()):
+		if _entity_of(entry) != ENTITY:
+			continue
 		scope = entry.get('files', []) if isinstance(entry, dict) else []
 		for f in scope:
 			if f != '*' and (port, f) not in used_unconnected:
@@ -248,11 +281,15 @@ def audit(files, entity_path, allow):
 				                'stale exemption is a hole' % (port, f, port))
 
 	for key in sorted(always_on_ok):
+		if ENTITY != 'hart_tile':
+			break
 		if key not in seen_always_on:
 			failures.append('allowlist: always_on_instances has %s, but no such '
 			                'hart_tile instance straps pd_iso_en to \'0\'; a stale '
 			                'allowlist entry is a hole' % key)
 	for key in sorted(wrapper_ok):
+		if ENTITY != 'hart_tile':
+			break
 		if key not in seen_wrapper:
 			failures.append('allowlist: wrapper_instances has %s, but no such hart_tile '
 			                'instance passes pd_iso_en through; a stale allowlist entry '

@@ -56,5 +56,21 @@
   },
   "wrapper_instances": {
     "hdl/common/orch_tile.vhd::tile": "orch_tile is the hart-0 wrapper that keeps the soft core's module names disjoint from the hardened hart_tile netlist. It passes pd_iso_en straight through to its own port, and every MCU straps that port to '0' because the orchestrator sits in the always-on centre band with no power intent. The wrapper adds no power boundary of its own."
+  },
+  "always_on_outputs": {
+    "afe_sar_rdy": {
+      "reason": "Not a gated-domain output. The per-tile analog channel macro anatop_ch is in PD_AO (cpf/hart_tile_pt.cpf, cpf/hart_tile_pt_sardco.cpf) and this return is a bare wire from its pin to the tile port: a dont_touch feedthrough hnet with no cell at the wrapper level (genus/hart_tile_pt B10-1 census), so a gated tile cannot float it. Owner decision 2026-12-05: the converter keeps converting and stays readable while its hart sleeps (hart 0 reads tile h's ADC through AFE2 with hart h gated), so the vesta_overlay emitter leaves it unclamped. Proven by rv32ui-p-afegate (tile 1 gated, AFE2 conversions exact, no SR.TO; restoring the clamp fails it).",
+      "entities": [
+        "hart_tile_pt",
+        "hart_tile_ptd"
+      ]
+    },
+    "afe_sar_d": {
+      "reason": "Not a gated-domain output. The per-tile analog channel macro anatop_ch is in PD_AO (cpf/hart_tile_pt.cpf, cpf/hart_tile_pt_sardco.cpf) and this return is a bare wire from its pin to the tile port: a dont_touch feedthrough hnet with no cell at the wrapper level (genus/hart_tile_pt B10-1 census), so a gated tile cannot float it. Owner decision 2026-12-05: the converter keeps converting and stays readable while its hart sleeps (hart 0 reads tile h's ADC through AFE2 with hart h gated), so the vesta_overlay emitter leaves it unclamped. Proven by rv32ui-p-afegate (tile 1 gated, AFE2 conversions exact, no SR.TO; restoring the clamp fails it).",
+      "entities": [
+        "hart_tile_pt",
+        "hart_tile_ptd"
+      ]
+    }
   }
 }
