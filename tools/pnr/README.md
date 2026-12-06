@@ -192,6 +192,25 @@ VDD strap up to the grid stack that crosses it: it lays an M3 pad where the stac
 - **Negative control.** The fp23d tile FAILs the gate with exactly 617 single-cut crossings. `cuts/fp23d.conf` sets
   `TILE_PGVIA=0`, which keeps its dry run identical.
 
+### The 2.0 x 2.0 mm die (fp23f): ring plan, WQ5 column gate, seal ring
+
+- **Ring plan.** The live ring generator (`gen_padring_pt2mm_c.py`, gitignored) takes `PT_C_RING_2MM=1`: core 1690,
+  the three pin-mux pads dropped, the in-band 2.5 V supply pads moved to the corner runs, TDO on the north-east run.
+  `PT_C_PST_RULE=esd` replaces the run-of-8 supply-break convention with the vendor ESD bus-resistance rule (every
+  I/O cell within 1 ohm of ring bus of the closest bonded clamp, 0.025 ohm per 25 um cell); the in-flow RINGSUP gate
+  reads the same knob.  `SDC_RING_TAGGED=1` makes stage F count pin-mux pads in the cut's own ring.
+- **WQ5 column gate** (`wq5_col_gate.py`, suite `wq5_col_gate_test.py`; chip knob `PENTA_C_WQ5_COLGATE=1`).  The
+  boot ROM PG comb's M7 hazards (M7.S.3, wide-metal M7.S.4) are measured on the floorplan_pg DEF within 60 um of
+  `mcu0/rom0`, so a core width of any wall phase is scored on what was built.  fp22b..fp23e measure 0.
+- **Seal ring** (`sealring/sealring_build.py`, stage H `CHIP_SEALRING=1`).  The TSMC N65 Mz-top sample (a kit
+  path; the GDS never enters the repo) is mapped to the 1P8M 6X1Z scheme and stretched to the die: each layer is
+  cut at the sample's centre lines, the bars are extruded and the via rows tiled at their 2.7 um period; the four
+  corners are checked equal to the sample's.  It is merged after the logo and before the fill; the chip must leave
+  the 20 um band and the 74 um CSR corner triangles empty.  `chipdrc_classes.py --sealring` classes results wholly in
+  the ring band or the corner triangles as W-SR (the 9-metal deck's SR.R.4 / CSR.R.2 / SR.EN.1 on the 8-metal ring;
+  the 1000 um sample shows the same rulechecks).  `CHIP_MAX_METAL=8` drops the fill's M9/VIA8 (apfill.sh
+  `APFILL_MAX_METAL`) and `sealring/gds_layer_gate.py` checks the final GDS has none and has SEALRING 162/0.
+
 ### Re-using another cut's Genus products (`GENUS_REUSE=1`)
 
 A cut that changes only the physical flow keeps an earlier cut's netlists: `GENUS_TAG` names that cut's

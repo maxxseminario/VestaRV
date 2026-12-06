@@ -97,7 +97,7 @@ done
 # ------------------------------------------------------------------------------------------------------ config
 GENUS_HIER_KNOBS=() GENUS_TILE_KNOBS=() TILE_LVS_INCLUDE_EXTRA=() TILE_ANT25_WAIVE_RULES=() TILE_KNOBS=() RING_KNOBS=() RING_APRIME_KNOBS=() CHIP_KNOBS=() CHIP_PINNED_DEFAULTS=()
 CHIP_GATES_REQUIRED=() FPLAN_GATES_REQUIRED=() SIGNOFF_COLLATERAL_KNOBS=() CHIPDRC_BASELINES=()
-CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=0 TILE_PGVIA=1
+CUT_PROTECTED=0 DISK_MIN_GB=25 GENUS_TIMEOUT=3h TILE_ANT25_MAX=0 RING_EXPECT_SAME=1 STA_TIMEOUT_MIN=90 TILE_EMIR=0 TILE_PGVIA=1 SDC_RING_TAGGED=0
 TILE_EMIR_ACTIVITY="" TILE_EMIR_ACTIVITY_SCOPE=hart1 TILE_EMIR_ACTIVITY_SCALE=0.96 TILE_EMIR_ACTIVITY_MIN_COV=""
 TILE_FLOW_FROM=hart_tile_pt J_WORKERS=3 J_IMAGES=../kfm
 # [LOGO 2026-12-05] die logo on the top aluminium layer, merged into the chip GDS before (fill and) stage H signoff.
@@ -106,6 +106,14 @@ TILE_FLOW_FROM=hart_tile_pt J_WORKERS=3 J_IMAGES=../kfm
 #   gate) and signs THAT off.  CHIP_FILL=1 additionally runs signoff_mp/apfill.sh (dummy metal + OD/PO fill decks) on
 #   it -> out/MCU_castalia_penta_pt_c.<cut>.filled.gds2.  Both default 0: the H commands are then unchanged.
 CHIP_LOGO=0 CHIP_LOGO_GDS="" CHIP_LOGO_ARGS="--center" CHIP_FILL=0
+# [FP23F 2026-12-05] the die SEAL RING, generated (tools/pnr/sealring/sealring_build.py, KLayout) from the TSMC sample
+#   CHIP_SEALRING_SAMPLE (a KIT path: foundry GDS never enters the repo) by stretching it to CHIP_SEALRING_SIZE um and
+#   merged into the stage-H GDS after the logo and before the fill (CHIP_SEALRING=1).  The ring's outer edge is the die
+#   edge: the chip GDS bbox (the pad ring's outer edges) plus CHIP_SEALRING_BAND (seal ring 10 + assembly isolation 10)
+#   per side.  chipdrc_classes.py then classes results wholly inside the ring band / CSR corner triangles as W-SR, and
+#   gds_layer_gate.py checks the final GDS: SEALRING 162/0 present and nothing above the die's top metal
+#   (CHIP_MAX_METAL, 8: no M9 39/*, no VIA8 58/*; apfill.sh drops its M9 fill with APFILL_MAX_METAL).  Default 0.
+CHIP_SEALRING=0 CHIP_SEALRING_SAMPLE="" CHIP_SEALRING_SIZE=2000 CHIP_SEALRING_BAND=20 CHIP_MAX_METAL=0
 FREEZE_PRIVATE=""   # [SARDCO 2026-12-05] when set: private_common/ of a NEW freeze comes from this dir, not FREEZE_FROM's
 # shellcheck disable=SC1090
 source "$CONF" || { echo "launch_cut.sh: $CONF did not source"; exit 2; }
@@ -533,7 +541,12 @@ stage_F() {
     chk grep -qE '^A9 .*\[PASS\]' "$PL" -- "prep: no A9 PASS"
     chk grep -qE '^A10 .*\[PASS\]' "$PL" -- "prep: no A10 PASS"
     # chip SDC from this cut's Genus SDC, bgreal SDC, static resolver
-    lc_run -C "$BLK" -- PENTA_C_SDC_DST="$BLK/in/MCU_castalia_penta_pt_c.$NETLIST_TAG.sdc" ./gen_MCU_castalia_penta_pt_c_sdc.sh "$G/MCU_PENTA_pt/out.$GENUS_TAG/MCU_PENTA_pt_hier.genus.sdc"
+    # [FP23F] SDC_RING_TAGGED=1: the chip SDC counts pin-mux pads in THIS cut's A' ring (wrapper + census), not the
+    #   untagged files of record (the 2.0 mm ring has none).  Default 0 = the command every earlier cut ran.
+    local SDCENV=()
+    [ "$SDC_RING_TAGGED" = 1 ] && SDCENV=(PENTA_C_SDC_WRAPPER="$BLK/in/MCU_castalia_penta_pt_c.$TILE_TAG.aprime.v" \
+        PENTA_C_SDC_PMXJSON="$FLOW/private/analog/platform/common/config/pmx_pads_c.$TILE_TAG.aprime.json")
+    lc_run -C "$BLK" -- "${SDCENV[@]}" PENTA_C_SDC_DST="$BLK/in/MCU_castalia_penta_pt_c.$NETLIST_TAG.sdc" ./gen_MCU_castalia_penta_pt_c_sdc.sh "$G/MCU_PENTA_pt/out.$GENUS_TAG/MCU_PENTA_pt_hier.genus.sdc"
     chk [ $? = 0 ] -- "gen_MCU_castalia_penta_pt_c_sdc.sh failed"
     lc_run -C "$BLK" -- BGREAL_SDC_SRC="in/MCU_castalia_penta_pt_c.$NETLIST_TAG.sdc" BGREAL_SDC_DST="in/MCU_castalia_penta_pt_c.$NETLIST_TAG.bgreal.sdc" python3 gen/bgreal_sdc.py
     chk [ $? = 0 ] -- "bgreal_sdc.py failed"
@@ -622,16 +635,37 @@ stage_H() {
         lc_ledger "$GDS"
         [ $DRY = 1 ] || note "H logo: $(tail -1 "$P/logo_merge_$T.log")"
     fi
+    local SRBOX=""
+    if [ "$CHIP_SEALRING" = 1 ]; then   # [FP23F] the seal ring, after the logo, before the fill
+        chk [ -s "$CHIP_SEALRING_SAMPLE" ] -- "CHIP_SEALRING=1 but no seal-ring sample GDS '$CHIP_SEALRING_SAMPLE'"
+        lc_run -o "$P/sealring_$T.log" -- klayout -b -r "$REPO/tools/pnr/sealring/sealring_build.py" -rd sample="$CHIP_SEALRING_SAMPLE" \
+            -rd size="$CHIP_SEALRING_SIZE" -rd band="$CHIP_SEALRING_BAND" -rd chip="$GDS" -rd top=MCU_castalia_penta_pt_c \
+            -rd out="$BLK/out/MCU_castalia_penta_pt_c.$CUT.seal.gds2" -rd report="$P/sealring_$T.json"
+        chk eval '[ $DRY = 1 ] || grep -q "^SEALRING PASS" "$P/sealring_$T.log"' -- "seal ring build/merge refused ($P/sealring_$T.log)"
+        GDS=$BLK/out/MCU_castalia_penta_pt_c.$CUT.seal.gds2
+        lc_ledger "$GDS"
+        [ $DRY = 1 ] || SRBOX=$(python3 -c "import json,sys; j=json.load(open(sys.argv[1])); print(','.join('%.4f' % v for v in j['ringBox'] + [$CHIP_SEALRING_BAND]))" "$P/sealring_$T.json")
+        [ $DRY = 1 ] || note "H seal ring: $(grep -m1 'merged into' "$P/sealring_$T.log" | sed 's/.*at /at /') box $SRBOX"
+    fi
     wd 60 "ingest_$T.log" ./ingest_layout.sh "$LIB" MCU_castalia_penta_pt_c "$GDS"
     chk [ $? = 0 ] -- "chip ingest failed ($P/ingest_$T.log)"
     if [ "$CHIP_FILL" = 1 ]; then       # [LOGO] dummy fill computed on the ingested chip, merged into $GDS, re-ingested
-        wd 120 "apfill_$T.log" "$SM/apfill.sh" "$P/fill_$T" "$LIB" MCU_castalia_penta_pt_c "$GDS" "$BLK/out/MCU_castalia_penta_pt_c.$CUT.filled.gds2"
+        local FENV=()
+        [ "$CHIP_MAX_METAL" != 0 ] && FENV=(env APFILL_MAX_METAL="$CHIP_MAX_METAL")
+        wd 120 "apfill_$T.log" "${FENV[@]}" "$SM/apfill.sh" "$P/fill_$T" "$LIB" MCU_castalia_penta_pt_c "$GDS" "$BLK/out/MCU_castalia_penta_pt_c.$CUT.filled.gds2"
         chk [ $? = 0 ] -- "dummy fill failed ($P/apfill_$T.log)"
         GDS=$BLK/out/MCU_castalia_penta_pt_c.$CUT.filled.gds2
         lc_ledger "$GDS"
         wd 60 "ingest_fill_$T.log" ./ingest_layout.sh "$LIB" MCU_castalia_penta_pt_c "$GDS"
         chk [ $? = 0 ] -- "filled chip ingest failed ($P/ingest_fill_$T.log)"
         [ $DRY = 1 ] || note "H fill: $(grep -c . "$P/apfill_$T.log") log lines, filled GDS $(md5of "$GDS")"
+    fi
+    if [ "$CHIP_SEALRING" = 1 ] || [ "$CHIP_MAX_METAL" != 0 ]; then    # [FP23F] final-GDS layer census
+        local LG=(-rd gds="$GDS" -rd top=MCU_castalia_penta_pt_c)
+        [ "$CHIP_MAX_METAL" != 0 ] && LG+=(-rd forbid="$((31 + CHIP_MAX_METAL)),$((50 + CHIP_MAX_METAL))")
+        [ "$CHIP_SEALRING" = 1 ] && LG+=(-rd need=162:0)
+        lc_run -o "$P/layergate_$T.log" -- klayout -b -r "$REPO/tools/pnr/sealring/gds_layer_gate.py" "${LG[@]}"
+        chk eval '[ $DRY = 1 ] || grep -q "^GDS LAYER GATE PASS" "$P/layergate_$T.log"' -- "final GDS layer gate failed ($P/layergate_$T.log)"
     fi
     lc_bg wd 90 "drc_chipdrc_$T.log" ./drc.sh "$LIB" MCU_castalia_penta_pt_c chipdrc
     D1=$LC_LASTBG
@@ -649,7 +683,7 @@ stage_H() {
     local AG=$?
     for c in "${CHIPDRC_BASELINES[@]}"; do
         sfx=${c%%:*} base=${c#*:}
-        lc_run -o "chipdrc_classes_$T$sfx.txt" -- python3 "$INN/gen/chipdrc_classes.py" --baseline "$(abspath "$base")" "calibre/$LIB/MCU_castalia_penta_pt_c/results/chipdrc.db"
+        lc_run -o "chipdrc_classes_$T$sfx.txt" -- python3 "$INN/gen/chipdrc_classes.py" --baseline "$(abspath "$base")" ${SRBOX:+--sealring "$SRBOX"} "calibre/$LIB/MCU_castalia_penta_pt_c/results/chipdrc.db"
     done
     sfx=${CHIPDRC_BASELINES[0]%%:*}
     chk grep -q "LVS VERDICT.*MATCH" "lvs_$T.log" -- "chip LVS not MATCH"
