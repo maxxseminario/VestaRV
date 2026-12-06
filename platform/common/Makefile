@@ -4,7 +4,7 @@
 # Every output stays inside platform/common/: this Makefile never writes to
 # ../../hdl, ../../software or ../../tools.
 
-.PHONY: all help chip generate pdf web web-copy publish check-publish publish-chip check-chip install-hook show config verify verify-lps clean install-deps
+.PHONY: all help chip generate pdf web web-copy publish check-publish publish-chip check-chip install-hook show config verify verify-lps iso-clamp-pertile clean install-deps
 
 # Which implementations/asic/<CHIP>/docs/TRM.pdf the publish and check targets act
 # on. `make chip` builds Castalia; a non-default chip also needs its CONFIG, so use
@@ -91,7 +91,9 @@ help:
 	@echo "  make verify-lps   - Prove the tile POWER GATE: run the CPF-aware Xcelium low-power"
 	@echo "                      bench (gate, clamp and relaunch sequence on rv32ui-p-shpwr)"
 	@echo "                      (LPS_MODE=monitor|plain|nolps|block)"
-	@echo "  make clean        - Remove generated output files (out/, config JSON)"
+	@echo "  make iso-clamp-pertile - Isolation-clamp audit + negative controls on every per-tile"
+	@echo "                      overlay configuration (needs private/analog/)"
+	@echo "  make clean       - Remove generated output files (out/, config JSON)"
 	@echo "  make install-deps - Check Python/LaTeX dependencies"
 	@echo ""
 	@echo "Source of truth: python/generate.py"
@@ -301,6 +303,17 @@ verify-lps:
 	fi
 	@echo "=== [verify-lps] CPF-aware tile power-down / relaunch (MODE=$(LPS_MODE)) ==="
 	@cd $(LPS_DIR) && MODE=$(LPS_MODE) ./run_lps_pwr.sh
+
+# The isolation-clamp audit on the per-tile (topology B) MCUs, with the private analog
+# overlay REQUIRED: every overlay configuration with "afeTopology": "per_tile" is generated
+# into a temporary directory (never into out/), audited against hart_tile_pt / hart_tile_ptd,
+# and mutated into negative controls that must fail. The Bazel row
+# //hdl/common/power:iso_clamp_pertile_test runs the same script but passes with SKIPPED
+# where the overlay is absent (public checkouts, CI).
+iso-clamp-pertile:
+	@if [ -z "$(GEN_PYTHON)" ]; then python3 python/rdl_python.py >/dev/null; exit 1; fi
+	@PYTHONPATH='$(GEN_PYTHONPATH)' $(GEN_PYTHON) ../../hdl/common/power/iso_clamp_selftest.py \
+		--mode pertile --require-overlay --workspace ../..
 
 # Clean the generated Castalia outputs only. It never touches the Myshkin toolchain
 # files under ../../software or ../../tools, and keeps the

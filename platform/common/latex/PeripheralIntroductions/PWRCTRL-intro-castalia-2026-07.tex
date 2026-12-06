@@ -101,4 +101,8 @@ A harvested board needs none of this: with the strap high and the supervisor's o
 
 \paragraph{Check \register{PWRSR} before trusting an aperture read.} A gated tile's TCM aperture returns zeros, and zero is a legal TCM value.
 
+\IfFileExists{include/AFE-intro-castalia-2026-09.tex}{%
+\paragraph{Gating a tile does not stop its analog channel.} The channel macro and its converter path are always-on, so hart 0 keeps converting on a gated tile's channel through its \peripheral{AFEx} site (Section \ref{ss:pd-analog}).
+
+}{}
 \paragraph{Keep the boot gate disarmed on a normally powered board.} An armed gate with no release source holds every hart, hart 0 included, until \bitfield{PWSWRLS} is written, which nothing can do while the hold is active.
