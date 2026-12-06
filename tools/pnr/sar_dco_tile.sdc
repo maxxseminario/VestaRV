@@ -7,6 +7,9 @@
 # Paths are relative to the tile top (the design named hart_tile_pt after the flow's rename):
 #   sdco_dco          OscillatorCurrentStarved black box; ClkOut is the DCO clock
 #   sdco              sar_dco.vhd: dividers, glitch-free mux (cmux), sequencer, accumulator, FIFO, frequency meter
+#                     (switched domain PD_GATED, with sdco_dco)
+#   sdco_aon          sar_dco_aon.vhd: the legacy/fast SAR clock switch and the macro reset driver, ALWAYS-ON (PD_AO with
+#                     the anatop_ch macro, cpf/hart_tile_pt_sardco.cpf); three falling-edge mclk flops mask_q/stop_q/fen_q
 # Wildcards use '?' for the generate brackets ("MuxGen[0].CG1" -> MuxGen?0?.CG1) so the patterns survive both Genus
 # and Innovus bracket handling.
 #
@@ -75,19 +78,23 @@ if {$SARDCO_ASYNC_GROUPS} {
 	sardco_cdc -to [get_pins {sdco/step_q_reg*/D sdco/capdly_q_reg*/D sdco/accn_q_reg*/D}]
 	# Frequency-meter result: frozen before fm_done toggles; SARDCO samples it >= 2 mclk later.
 	sardco_cdc -from [get_cells sdco/fm_c_reg*] -to [get_ports sdco_fm_cnt*]
-	# Legacy pattern mask: own re-registered on the falling mclk edge; the AND/OR onto the macro clock pin is a
-	# clock-combining structure, not a capture path.
-	catch {set_false_path -from [get_cells sdco/own_n_reg] -to [get_pins tile_pt/gen_macro_channel.chan/afe_sar_clk]}
+	# Legacy pattern mask: own re-registered on the falling mclk edge (sdco_aon/mask_q); the AND/OR onto the macro clock
+	# pin is a clock-combining structure, not a capture path.
+	catch {set_false_path -from [get_cells sdco_aon/mask_q_reg] -to [get_pins tile_pt/gen_macro_channel.chan/afe_sar_clk]}
 }
 
-# ---- macro clock combine ------------------------------------------------------------------------------------
-# macro_clk = (afe_sar_clk AND NOT own_n) OR lvl_r OR gck. afe_sar_clk is AFE2's mclk-launched legacy pattern and
-# lvl_r the fast sequencer's clear/sample level: both are clock WAVEFORMS for the macro, not data, and only ever
-# one of the three is active (OWN handshake). No clock-gating or data check on the combine.
-set_false_path -from [get_ports {afe_sar_clk afe_sar_rst}]
-set_false_path -from [get_cells {sdco/own_n_reg sdco/lvl_r_reg}]
-# sdco_own lands on own_n_reg, a FALLING-edge mclk flop: the half-period split would leave it no time inside the
-# tile (Genus standalone: -26 ps). Give the outside 10 ns of the 20 ns half period instead.
+# ---- macro clock combine (sdco_aon, always-on) ---------------------------------------------------------------
+# macro_clk = (afe_sar_clk AND NOT mask_q) OR ((lvl_r OR gck) AND fen_q), macro_rst = afe_sar_rst OR sdco_mrst OR stop_q.
+# afe_sar_clk is AFE2's mclk-launched legacy pattern and lvl_r the fast sequencer's clear/sample level: both are clock
+# WAVEFORMS for the macro, not data, and only ever one is active (OWN handshake). mask_q / fen_q / stop_q change only
+# while the pattern they gate is idle (hand-over) or while the macro is held in reset (stop_q leads fen_q by one edge
+# when a hart is gated mid-run). No clock-gating or data check on the combine.
+set_false_path -from [get_ports {afe_sar_clk afe_sar_rst sdco_mrst}]
+set_false_path -from [get_cells {sdco/lvl_r_reg sdco_aon/mask_q_reg sdco_aon/stop_q_reg sdco_aon/fen_q_reg}]
+# pd_iso_en is a quasi-static domain control (pwr_ctrl sequencing; the tile flow false-paths the port as well).
+set_false_path -from [get_ports pd_iso_en] -to [get_cells sdco_aon/*_reg]
+# sdco_own lands on sdco_aon/mask_q_reg and fen_q_reg, FALLING-edge mclk flops: the half-period split would leave it no
+# time inside the tile (Genus standalone: -26 ps). Give the outside 10 ns of the 20 ns half period instead.
 set_input_delay -clock [get_clocks mclk] 10.0 [get_ports sdco_own]
 
 # ---- resets --------------------------------------------------------------------------------------------------
