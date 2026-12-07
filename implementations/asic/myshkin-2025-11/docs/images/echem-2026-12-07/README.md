@@ -11,7 +11,37 @@ potentiostat. Each sample was read by **both** converters back to back: the 10-b
 > **Correction:** an earlier version of this page treated DSADC ≈ 3450 as zero current.
 > In fact the DSADC reads **0** with no signal, and higher codes mean more current; 3450 is its top.
 
-## Summary: the AFE working with the cell
+## Key results (single plots, ready to share)
+
+**1. Chronoamperometry: the on-chip potentiostat controls the cell.** With no current at rest, each potential step
+gives a spike and then a steady current, and a deeper step gives more current.
+
+![CA steps](key_1_ca_steps.png)
+
+**2. Clean cyclic voltammetry.** Measured at 17 mV/s with the SAR ADC, which stays in range across the whole
+window. The two cycles lie on top of each other.
+
+![Clean CV](cv_clean_sar.png)
+
+**3. Response depends on scan rate, as expected for a real electrode in solution.** The gap between the
+sweep directions grows from 48 to 139 counts between 25 and 200 mV/s. A plain resistor wouldn't do this.
+
+![CV scan rates](key_2_cv_scanrates.png)
+
+**4. The two on-chip ADCs agree** (r = 0.998), so the result isn't an artifact of one converter. The
+dual-slope ADC also resolves small currents the SAR can't.
+
+![ADCs agree](key_4_adcs_agree.png)
+
+**5. Two techniques agree.** The CA steady-state currents land on the CV curve.
+
+![CA vs CV](key_3_ca_vs_cv.png)
+
+*Units:* current is in ADC counts above the floor (no µA calibration yet); potential is the nominal DAC
+output. The current is around the expected 10 µA but hasn't been calibrated. No redox peaks yet:
+see the [test plan](TESTPLAN.md).
+
+## All four results in one figure
 ![Showcase](showcase.png)
 
 These four panels are the main evidence:
