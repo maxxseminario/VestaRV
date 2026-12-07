@@ -11,6 +11,23 @@ potentiostat. Each sample was read by **both** converters back to back: the 10-b
 > **Correction:** an earlier version of this page treated DSADC ≈ 3450 as zero current.
 > In fact the DSADC reads **0** with no signal, and higher codes mean more current; 3450 is its top.
 
+## Summary: the AFE working with the cell
+![Showcase](showcase.png)
+
+These four panels are the main evidence:
+- **A. Chronoamperometry.** Before the step there's no current. Each potential step gives a spike and
+  then a steady current, and a deeper step gives more current. The potentiostat is controlling the cell.
+- **B. CV at 25–200 mV/s.** Repeatable curves with a clear onset (about 935 mV, nominal). The gap between
+  the two sweep directions grows with scan rate (48 → 139 counts), which is how a real
+  electrode/solution interface behaves (charging). A plain resistor wouldn't do this.
+- **C. CA and CV mostly agree.** The CA steady currents fall on the slow CV curve. The 886 mV step sits
+  below it because that current was still rising at 20 s.
+- **D. The two on-chip ADCs agree** (r = 0.998), so the result isn't an artifact of one converter.
+
+**Reading the plots:** a light grey band marks potentials or times where the ADC went past the top of its
+range. Those samples aren't plotted. Labels mark the CA spike peak, the steady value, the onset and the
+charging gap. There's no redox peak to label, because the CV shows none.
+
 ## The two converters agree
 ![DSADC vs SAR](adc_cross_map.png)
 
@@ -41,6 +58,7 @@ Rest at 6000 for 5 s, then a step held for 20 s:
 ![CA step 4400](ca_both_adcs_step4400.png)
 ![CA step 4200](ca_both_adcs_step4200.png)
 ![CA step 3800](ca_both_adcs_step3800.png)
+![CA labelled](ca_current_sar_step4200.png)
 ![Cottrell](ca_cottrell_dsadc_step4200.png)
 ![CA log-log](ca_loglog_sar_step4200.png)
 
