@@ -38,7 +38,7 @@ dual-slope ADC also resolves small currents the SAR can't.
 ![CA vs CV](key_3_ca_vs_cv.png)
 
 *Units:* current is in ADC counts above the floor (no µA calibration yet); potential is the nominal DAC
-output. The current is around the expected 10 µA but hasn't been calibrated. No redox peaks yet:
+output. The cell was expected to draw about 10 µA; that can be checked once the µA calibration is done. No redox peaks yet:
 see the [test plan](TESTPLAN.md).
 
 ## All four results in one figure
