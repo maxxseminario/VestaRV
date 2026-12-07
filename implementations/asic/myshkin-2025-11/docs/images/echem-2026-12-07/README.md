@@ -1,28 +1,57 @@
-# Myshkin AFE: first electrochemical measurements (2026-12-07)
+# Myshkin AFE: electrochemical measurements (2026-12-07)
 
-Three-electrode cell on the Myshkin test PCB (expected about 10 µA), measured on chip through the
-AFE potentiostat and the dual-slope ADC. All runs use the register setup from the Dec 4 dashboard session.
+Three-electrode cell on the Myshkin test PCB (expected about 10 µA), driven by the on-chip
+potentiostat. Each sample was read by **both** converters back to back: the 10-bit SAR ADC and the
+12-bit dual-slope ADC (DSADC), switched with AFE_CR.ADCSEL. TIA gain 0x1FFFF (lowest) unless noted.
 
-**Units:** current is in ADC counts above the zero-current reading, so up means more current.
-It has not been calibrated to µA. Potential is the nominal REV_POT DAC output
-(code × 3300/16384 mV), not a calibrated WE-vs-RE potential.
+**Units:**
+- Current is in ADC counts above the converter's floor, so up means more current. There is no µA scale yet.
+- Potential is the nominal REV_POT DAC output (code × 3300/16384 mV), not a calibrated WE-vs-RE potential.
 
-## Cyclic voltammetry (2 cycles, 50 mV/s, TIA 0x1FFFF)
-![CV](cv_duck.png)
-![CV last cycle](cv_last_cycle.png)
-![CV vs time](cv_time.png)
+> **Correction:** an earlier version of this page treated DSADC ≈ 3450 as zero current.
+> In fact the DSADC reads **0** with no signal, and higher codes mean more current; 3450 is its top.
 
-## Chronoamperometry (REV 2000 → 3600 at t = 5 s)
-![CA](ca_current.png)
-![Cottrell](ca_cottrell.png)
-![CA log-log](ca_loglog.png)
+## The two converters agree
+![DSADC vs SAR](adc_cross_map.png)
 
-## Potential map at three TIA gains
-![Map](map_signal.png)
-![Map, log](map_tafel.png)
+On the same samples they follow one smooth curve. The DSADC still reads 0–1400 while the SAR sits at its
+512 floor (orange points), so the DSADC is better for small currents. The SAR is quieter
+(2–20 counts spread) and covers larger currents.
 
-Notes:
-- The current rises steeply above about 800 mV in the CV. There's no clear redox peak in this window.
-- The CA decay fits a Cottrell line from 0.1 to 1.5 s after the step (R² 0.985).
-- The reading sometimes jumps by about 400 counts (around 500–790 mV, and about 2 s after the CA step).
-  This is probably an instrument effect and hasn't been diagnosed.
+![Map, both ADCs](map_both_adcs.png)
+
+## Cyclic voltammetry
+At 50 mV/s, 2 cycles, from 6000 down to 1600 codes and back:
+
+![CV both ADCs](cv_both_adcs_50mVs.png)
+![CV SAR](cv_duck_sar_50mVs.png)
+![CV DSADC](cv_duck_dsadc_50mVs.png)
+![CV vs time](cv_time_sar_50mVs.png)
+
+At 25, 50, 100 and 200 mV/s:
+
+![Scan rates SAR](cv_scanrates_sar.png)
+![Scan rates DSADC](cv_scanrates_dsadc.png)
+![Charging vs rate SAR](cv_charging_vs_rate_sar.png)
+![Charging vs rate DSADC](cv_charging_vs_rate_dsadc.png)
+
+## Chronoamperometry
+Rest at 6000 for 5 s, then a step held for 20 s:
+
+![CA step 4400](ca_both_adcs_step4400.png)
+![CA step 4200](ca_both_adcs_step4200.png)
+![CA step 3800](ca_both_adcs_step3800.png)
+![Cottrell](ca_cottrell_dsadc_step4200.png)
+![CA log-log](ca_loglog_sar_step4200.png)
+
+## What this shows
+- Both converters give the same picture. Timing held at every scan rate (run lengths match to within 1 s).
+- There's no current above about 930 mV (nominal). Below that, current rises smoothly, with **no redox peak**.
+  So the CV is not a "duck": no redox couple is visible in this window, and neither converter shows current
+  flowing the other way. That second point may be a limit of the front end (TRM: the cell current is copied
+  through a current mirror). It isn't confirmed.
+- The gap between sweep directions grows with scan rate, but not in a clean straight line.
+- CA: each step gives a spike that decays in under 0.5 s, then a steady current that creeps up slowly.
+  It isn't a diffusion-limited decay (Cottrell R² about 0.87).
+- Concentration can't be computed yet. It needs a µA scale (a known resistor in place of the cell) and
+  standards of known concentration, or a redox couple with known n, A and D.
