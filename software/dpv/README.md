@@ -186,3 +186,76 @@ small-signal R_F(0); one gain per code (K3) leaves several %.
   `memset` come from the tile runtime, stubbed in `test/link_stub.c`), then every host test
   (dpv_rf, dpv_cal, sar_cal, dpv_seq, cv_rf). HOSTCC defaults to the conda gcc if present.
 - `sar_cal.mk` is retired (folded into the Makefile).
+
+## EIS I/Q demodulation (`eis_demod.h`, `eis_demod.c`)
+
+The EIS readout in firmware (owner decision 2026-09-05: EIS is the ordinary potentiostat driven
+with a square-wave potential, demodulated by the channel hart; no EIS hardware). Before this file
+only the calibration step (`eis_cal`) existed.
+
+- **Excitation and sampling.** The AFE2 swap engine (`CR.CONT` + `CR.SWAPEN`) alternates
+  A_Dac_Vp between `DACVP.VP` and `SWAP.VP2` every `SWAP.PERIOD + 1` conversions, and `START`
+  restarts it in phase 0. The excitation period is exactly P = 2 (PERIOD + 1) conversions, so
+  sampling is coherent by construction, and a v_RE sweep and a v_OUT sweep (one converter per
+  site, ADCSEL switched) see the same excitation phase at sample k. Conversion period
+  2 (CLKDIV + 1)(16 + SAMPLESTEP) mclk; f = f_mclk / (period x P).
+- **Demodulation.** Full-period reference of P (cos, sin) Q15 pairs, built per frequency from a
+  257-entry quarter-wave table at the exact phases floor(k 2^32 / P); entries k and k + P/2 are
+  exact negatives, so a dc level (and the 512 code offset) gives exactly 0 over whole periods.
+  `eis_demod_afe2_sweep()` reads DATA (VALID), pops with a write-1 to SR.DRDY, and does two
+  16x16 multiplies into int32 partial sums, folded into int64 every 128 samples (no overflow at
+  full scale). Hot path 15 instructions per sample, no divide. FIFO overflow or READY timeout
+  voids the sweep (return -1).
+- **Finish.** I = 2 sum(x cos) / (N A), Q = 2 sum(x sin) / (N A) in codes (Q16), phasor
+  V = I - jQ; V_RE / V_OUT in Q30; Zf = Rf / (1 + j w Rf C_F); Zm = -(V_RE / V_OUT) Zf;
+  `eis_cal_apply`. Integer only; eight 64-bit divides per point through a local shift-subtract
+  `udiv64` (libgcc's `__udivdi3` + `__umoddi3` are 2.6 KiB of the 8 KiB TCM).
+- **A sampled square wave is not 4h/pi.** Its aliased harmonics are part of the samples: the
+  exact bin-1 value of a low-then-high period of half step h is |V| = (4h/P) / sin(pi/P) at phase
+  90 + 180/P deg (P = 40: 127.455 codes for h = 100, vs 4h/pi = 127.324). Over v_RE / v_OUT
+  the factor cancels.
+- **Limits.** P even, 4..4096, table 4P bytes (caller). At CLKDIV 15 / SAMPLESTEP 15
+  (24.2 kS/s) a 512-pair table reaches 47 Hz; lower frequencies need decimation, not implemented.
+
+Host test (`make -f eis_demod.mk all`; `obj` also link-checks rv32iac_zmmul against libgcc only),
+against a double reference:
+
+| check | result |
+|---|---|
+| quarter-wave sine, 2^20 phases | max 1.054 LSB (Q15); exactly odd |
+| tables, every even P 4..4096 | sum cos = sum sin = 0 exactly; entries within 1.053 LSB |
+| 600 random sines (P 4..510, M 1..8, harmonics 2..7, noise <= 8 LSB rms) vs double DFT of the same codes | max \|dI\|, \|dQ\| 0.0028 codes (0.26 of the bound), \|V\| 1.2e-5 rel, phase 7.5e-4 deg |
+| clean sines vs the true phase (code rounding included), amplitude >= 100 codes | 0.034 deg |
+| square wave P 4..4096 vs (4h/P)/sin(pi/P), 90 + 180/P deg | 0.001 codes, 7.7e-5 deg |
+| square waves at 3f, 5f, 7f (50/30/20 codes), 4 whole periods | 9.7e-5 codes on bin 1; over 4 periods + 37 samples 4.34 codes (negative control) |
+| dc over whole periods | exactly 0 |
+| full scale, N = 2^20 | exact sum |
+| ratio, Zf, Zm, Z (2000 random Rf 19.65 k..1.93 M, f 1 Hz..20 kHz) | rel error Zf 2e-8, Zm 8e-7, Z 3.8e-7 |
+| reference one sample late (negative control) | 9.0 deg phase error, caught |
+
+RTL (`verification/isa/tests/eisdemo`, `rv32ui-p-eisdemo`, CastaliaBPt + afeSarDco stage,
+behavioural, Xcelium; tile hart 1 on AFE2 site 0, hart clock = mclk 24 MHz). Stimulus: the
+behavioural converter in ctl echo (`ADCSEL = 14`, a model convention: on silicon select 14 is
+ground) returns control window ATPSEL, so the swap-engine square wave comes back through the real
+AFE2 sequencer, FIFO and READY capture: window 3 = A_Dac_Vp[11:2] (412 / 612) is "v_RE", window 2
+(A_Dac_Vp[1:0], VPEN, VCM[11:5]: 384 / 128, anti-phase) is "v_OUT", whose sweep starts one sample
+later (a known 360/P deg delay; echo has no phase of its own). Expectations: exact double DFT of
+those sequences (`gen_expected.py`). PASS; the negative control `rv32ui-p-eisneg` (reference one
+sample late) FAILS. Measured:
+
+| point | f | P x M (settle) | rate | \|V\| err | phase err | Zm, Z err | cycles / point | time / point |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 5 kHz | 40 x 8 (1) | 200 kS/s | -7.7 / -8.6 ppm | <= 5e-5 deg | 0.9 / 1.0 ppm | 97 783 | 4.07 ms |
+| 2 | 1 kHz | 150 x 2 (1) | 150 kS/s | -4.0 / -3.8 ppm | <= 1e-5 deg | 0.2 ppm | 165 075 | 6.88 ms |
+| 3 | 200 Hz | 150 x 1 (0) | 30 kS/s | -4.0 / -3.8 ppm | <= 1e-5 deg | 0.2 ppm | 263 010 | 10.96 ms |
+
+Per point: reference build 94..110 cycles per entry (4 410 at P = 40, 14 121 at P = 150), two
+sweeps of (settle + M) periods (the excitation sets their length), finish 5 983..6 140 cycles
+(5 528..5 679 instructions, CPI 1.08, 0.25 ms). Sample loop: MAC alone from RAM 15.6..16.6
+cycles and 12.3 instructions per sample; with the AFE2 poll / pop at the converter's fastest
+setting (32 mclk, 750 kS/s) 33.6 cycles and 15.6 instructions per conversion, CPI 2.2, no
+overflow in the final build (an earlier code placement overflowed at 32 mclk and kept up at
+36 mclk = 667 kS/s). So the loop's own work is ~32..34 cycles per conversion: 28 % of the
+period at 200 kS/s, 21 % at 150 kS/s, 4.2 % at 30 kS/s (the rest is polling). Size:
+`eis_demod.o` .text 2 798 B + .rodata 514 B, no .data / .bss; RAM: table 4P B, accumulator 24 B,
+stack <= ~400 B for the whole chain (-fstack-usage).
