@@ -25,8 +25,30 @@ These four panels are the main evidence:
 - **D. The two on-chip ADCs agree** (r = 0.998), so the result isn't an artifact of one converter.
 
 **Reading the plots:** a light grey band marks potentials or times where the ADC went past the top of its
-range. Those samples aren't plotted. Labels mark the CA spike peak, the steady value, the onset and the
-charging gap. There's no redox peak to label, because the CV shows none.
+range. Those samples aren't plotted. Labels mark the CA spike peak and steady value. There's no redox peak to label, because the CV shows none.
+
+## Cleanest CV: each ADC kept fully in range
+The CVs below ran at 17 mV/s, with 25 conversions per point and 1 mV steps, over 330–1210 mV.
+Each converter ran on its own, at the common-mode voltage (`VCM`) that keeps it in range.
+
+![Clean CV, SAR](cv_clean_sar.png)
+![Clean CV, DSADC](cv_clean_dsadc.png)
+
+**How the range was fixed:**
+- The TIA is already at its lowest gain.
+- The DSADC is ratiometric (code = 4095·V_in/V_ref), so its integration resistor (`RIN`) and integration length (`RAMPNUM`) don't change its gain. Both were measured:
+  - `RIN` 5→63 moved the reading by about 7%;
+  - a shorter `RAMPNUM` shrank the full scale faster than the signal.
+- What works is moving `VCM`:
+
+| ADC | best `VCM` | result over 330–1210 mV |
+|---|---|---|
+| SAR | 6000 | never out of range, peaks at 278 of 511 counts, very low noise |
+| DSADC | 13000 | never out of range, peaks at about 2300 of 4095, noisier |
+| either | 8192 (old default) | out of range below about 640 mV (SAR) and 810 mV (DSADC) |
+
+Because each ADC needs its own `VCM`, the clean runs read one converter at a time.
+Neither CV shows redox peaks yet: see the [test plan](TESTPLAN.md), section B, for getting a real duck.
 
 ## The two converters agree
 ![DSADC vs SAR](adc_cross_map.png)
