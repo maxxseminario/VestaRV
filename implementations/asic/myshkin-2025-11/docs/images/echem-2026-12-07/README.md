@@ -8,8 +8,9 @@ draw about 10 µA. Each sample is read by **both** converters back to back: the 
 - `VCM` = 1.25 V (code 6206) for both ADCs; this matches the DSADC's 0–1.25 V input range in the TRM.
 - DSADC integration resistor at its largest trim (`BIAS_RIN_DSADC` = 63).
 - TIA gain 0x1FFFF (lowest).
-- The key figures were taken with `RAMPNUM` 3072 (DSADC conversion length). The DSADC full scale equals
-  `RAMPNUM`, so this scales the codes but doesn't change the range (see below). The default is back to 4095.
+- DSADC counts are shown on a 4095 full scale. The DSADC full scale equals `RAMPNUM` (conversion length), and
+  the CVs were taken at `RAMPNUM` 3072, so their counts are scaled by 4095/3072. This changes the codes, not
+  the range (see below).
 - Every potential is kept at or below 1.25 V nominal. Above about 1.3 V water electrolyses and bubbles
   spoil the measurement, and `echem.py` now refuses such settings.
 
@@ -28,21 +29,25 @@ stays in range down to about 490 mV and gives the smoother, higher-resolution cu
 
 ![Clean CV](key_0_cv_clean.png)
 
-**2. Chronoamperometry: the on-chip potentiostat controls the cell.** The same three steps (886 / 846 / 765 mV)
-are read by both ADCs. There's no current at rest. Each step gives a fast spike, then a steady current, and a
-deeper step gives more current.
-- DSADC steady: 954 / 1346 / 1562 counts (`RAMPNUM` 3072).
-- SAR steady: 0 / 125 / 201 counts. At 886 mV the current is too small for the SAR to see. The DSADC resolves it.
+**2. Chronoamperometry: the on-chip potentiostat controls the cell.** The same three steps (850 / 825 / 800 mV)
+are read by both ADCs. There's no current at rest, and a deeper step gives more current. At 825 and 800 mV each
+step gives a fast spike, then a steady current. 850 mV is at the foot of the wave, where the current creeps up
+for the whole 20 s on both ADCs.
+- DSADC steady: 1548 / 1974 / 2052 counts.
+- SAR steady: 64 / 171 / 193 counts.
+- The steps were chosen so both ADCs see all three. The SAR has a dead zone: it reads 0 until the DSADC signal
+  reaches about 1300 counts, and it has no offset register to move it. Closer to the onset (e.g. 886 mV) only
+  the DSADC sees the current.
 
 ![CA steps](key_1_ca_steps.png)
 
 **3. The response depends on scan rate, as expected for a real electrode in solution.** Between 25 and 200 mV/s
-the gap between the two sweep directions grows from 29 to 92 counts (SAR) and from 193 to 479 (DSADC).
+the gap between the two sweep directions grows from 29 to 92 counts (SAR) and from 178 to 640 (DSADC).
 A plain resistor wouldn't do this. Grey bands mark where an ADC is past the top of its range.
 
 ![CV scan rates](key_2_cv_scanrates.png)
 
-**4. CA and CV agree.** The CA steady-state currents land near the CV curve on both ADCs. The 886 mV point sits
+**4. CA and CV agree.** The CA steady-state currents land near the CV curve on both ADCs. The 850 mV point sits
 below the curve because that current was still rising at the end of the 20 s step.
 
 ![CA vs CV](key_3_ca_vs_cv.png)
