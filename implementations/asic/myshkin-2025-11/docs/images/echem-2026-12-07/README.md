@@ -57,6 +57,19 @@ converter. This plot is from the earlier map at `VCM` 1.65 V and `RIN` 20.
 
 ![ADCs agree](key_4_adcs_agree.png)
 
+## TIA with one 60 kΩ resistor (0x1FFFE), SAR
+
+Same CV as the scan-rate set (25 mV/s, 2 cycles, 322–1208 mV nominal, `VCM` 1.25 V), but with one 60 kΩ
+feedback resistor instead of all resistors shorted (0x1FFFF). The working electrode is tied to ground, so the
+TIA only sets how the copied cell current is read; the cell potential is the same as in the other runs.
+- The SAR current onset moves from about 905 mV (0x1FFFF) to about 450 mV.
+- Below 450 mV the signal rises steadily to about 130 counts at 322 mV, the same in both cycles.
+- The isolated spikes above 950 mV are single samples, not a response.
+- The DSADC in the same run reads a straight line against potential below about 830 mV and isn't shown here;
+  what it measures at this setting isn't understood yet.
+
+![CV SAR, TIA 60 kΩ](cv_sar_tia60k.png)
+
 ## How the operating point was chosen
 **`VCM` = 1.25 V for both ADCs.** `VCM` sets the ADC window, but it's shared with the potentiostat, so it also
 moves the cell's operating point. Earlier runs gave each ADC its own `VCM` (SAR 6000, DSADC 13000), which made
