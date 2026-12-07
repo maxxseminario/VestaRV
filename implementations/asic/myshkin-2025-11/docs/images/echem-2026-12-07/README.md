@@ -11,35 +11,47 @@ potentiostat. Each sample was read by **both** converters back to back: the 10-b
 > **Correction:** an earlier version of this page treated DSADC ≈ 3450 as zero current.
 > In fact the DSADC reads **0** with no signal, and higher codes mean more current; 3450 is its top.
 
-## Key results (single plots, ready to share)
+## Key results (single figures, ready to share)
 
-**1. Chronoamperometry: the on-chip potentiostat controls the cell.** With no current at rest, each potential step
-gives a spike and then a steady current, and a deeper step gives more current.
+Each figure shows the **SAR ADC (10 bit)** on the left and the **dual-slope ADC (12 bit)** on the right.
+Both read the same cell, except for the clean CV, where each ADC ran separately at its own `VCM`.
+
+**1. Clean cyclic voltammetry.** Measured at 17 mV/s with each ADC in range over the whole window, and
+the two cycles lie on top of each other. The SAR is much quieter. The DSADC onset sits lower because it
+ran at a different `VCM` (see the TIA/`VCM` note below).
+
+![Clean CV](key_0_cv_clean.png)
+
+**2. Chronoamperometry: the on-chip potentiostat controls the cell.** With no current at rest, each step
+gives a spike and then a steady current, and a deeper step gives more current. On the DSADC the 765 mV
+step is past the top of its range at this `VCM`.
 
 ![CA steps](key_1_ca_steps.png)
 
-**2. Clean cyclic voltammetry.** Measured at 17 mV/s with the SAR ADC, which stays in range across the whole
-window. The two cycles lie on top of each other.
-
-![Clean CV](cv_clean_sar.png)
-
 **3. Response depends on scan rate, as expected for a real electrode in solution.** The gap between the
-sweep directions grows from 48 to 139 counts between 25 and 200 mV/s. A plain resistor wouldn't do this.
+sweep directions grows with scan rate. A plain resistor wouldn't do this.
 
 ![CV scan rates](key_2_cv_scanrates.png)
 
-**4. The two on-chip ADCs agree** (r = 0.998), so the result isn't an artifact of one converter. The
-dual-slope ADC also resolves small currents the SAR can't.
-
-![ADCs agree](key_4_adcs_agree.png)
-
-**5. Two techniques agree.** The CA steady-state currents land on the CV curve.
+**4. CA and CV agree.** The CA steady-state currents land on the CV curve on both ADCs.
 
 ![CA vs CV](key_3_ca_vs_cv.png)
 
-*Units:* current is in ADC counts above the floor (no µA calibration yet); potential is the nominal DAC
-output. The cell was expected to draw about 10 µA; that can be checked once the µA calibration is done. No redox peaks yet:
-see the [test plan](TESTPLAN.md).
+**5. The two on-chip ADCs agree** (r = 0.998, same samples), so the result isn't an artifact of one converter.
+
+![ADCs agree](key_4_adcs_agree.png)
+
+*Units:* current is in ADC counts above the floor (no µA calibration yet); potential is the nominal DAC output.
+
+## Open findings (2026-12-07, same cell)
+- **One current direction only.** From 1.2 to 2.4 V, both ADCs sit exactly at their floor with zero noise.
+  The SAR reads exactly 512, at mid-scale. A real near-zero signal would wobble by a few counts, so this
+  looks like the readout clamping one current direction (see test #2 in the [test plan](TESTPLAN.md)).
+- **The TIA gain shifts the response instead of scaling it.** With any feedback resistor switched in, the
+  curve moves about 150–250 mV toward negative potentials and gets steeper. At 906 mV, where the lowest
+  gain reads current, every higher gain reads zero. An ideal transimpedance amplifier would keep the same
+  zero point and give a bigger signal. So, for now, the counts are not simply cell current × a fixed gain,
+  and they need a resistor dummy cell (test #1) before they can be turned into µA.
 
 ## All four results in one figure
 ![Showcase](showcase.png)
