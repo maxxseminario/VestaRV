@@ -6,11 +6,11 @@ Status: ✅ done (2026-12-07) · ⬜ to do. "Dummy cell" means resistors/capacit
 1. ⬜ **µA calibration.** Put a known resistor (for example 100 kΩ, and also 1 MΩ) from WE to CE, with RE tied to CE.
    Step REV_POT and record the current V/R against the ADC code, for each ADC, at the chosen VCM (SAR 6000, DSADC 13000).
    This gives counts per µA, linearity and full scale.
-2. ⬜ **Current direction.** *Partial, 2026-12-07:* sweeping the cell from 1.2 to 2.4 V read exactly 512 (SAR, mid-scale) and 0 (DSADC), both with zero noise. That looks like the readout clamping one current direction, but only a resistor can confirm it. Using the same resistor, drive the potential on both sides of the zero point. Can the AFE read
+2. ⬜ **Current direction.** *Partial, 2026-12-07:* sweeping the cell from 0.9 to 1.8 V nominal (old notes said 1.2–2.4 V, on a 3.3 V scale) read exactly 512 (SAR, mid-scale) and 0 (DSADC), both with zero noise. That looks like the readout clamping one current direction, but only a resistor can confirm it. Using the same resistor, drive the potential on both sides of the zero point. Can the AFE read
    current in both directions? Today only one direction shows up (suspected cause: the current mirror). This decides
    whether a proper CV "duck" is possible at all.
 3. ⬜ **Zero and offset.** Leave WE open and read the floor at every TIA gain and VCM. This is the zero-current reading.
-4. ⬜ **TIA gain steps.** *Partial, 2026-12-07:* using the cell as the source, any feedback resistor switched in shifts the response about 150–250 mV more negative and makes it steeper, instead of scaling it up. That isn't ideal TIA behaviour, so gains can't be compared this way. Repeat test 1 for each TIA_G setting, and check that the gain ratios match the resistor values.
+4. ⬜ **TIA gain steps.** *Partial, 2026-12-07:* using the cell as the source, any feedback resistor switched in shifts the response about 110–190 mV more negative and makes it steeper, instead of scaling it up. That isn't ideal TIA behaviour, so gains can't be compared this way. Repeat test 1 for each TIA_G setting, and check that the gain ratios match the resistor values.
    Also explain why the onset moved with gain.
 5. ⬜ **Real potential axis.** With a DMM, measure WE − RE against the REV_POT code at two or three VCM values.
    This replaces "nominal mV" with real volts.
@@ -19,8 +19,8 @@ Status: ✅ done (2026-12-07) · ⬜ to do. "Dummy cell" means resistors/capacit
    equal 2·C·(scan rate). This checks the scan-rate result from the real cell.
 8. ⬜ **Noise.** Hold a fixed current and take 1000 samples on each ADC. Report RMS noise in µA, with and without averaging.
 9. ⬜ **Drift.** Hold a resistor at constant potential for 30 min. Does the drift come from the chip or the cell?
-10. ✅ **Scan-rate timing.** 25–200 mV/s ran within 1 s of the planned time.
-11. ✅ **Both ADCs agree** (r = 0.998). Operating point: `VCM` 1.25 V for both, DSADC integration resistor at its largest trim (`RIN` 63). That stops the integrator saturating, extends the DSADC's range and cuts its noise about 3×.
+10. ✅ **Scan-rate timing.** 19–153 mV/s ran within 1 s of the planned time.
+11. ✅ **Both ADCs agree** (r = 0.998). Operating point: `VCM` 0.95 V (code 6206) for both, DSADC integration resistor at its largest trim (`RIN` 63). That stops the integrator saturating, extends the DSADC's range and cuts its noise about 3×.
 
 ## B. With a known redox standard (needed for a real duck and for concentration)
 12. ⬜ **Blank.** Supporting electrolyte only (for example 0.1 M KCl). Record the background CV and the usable potential window.
