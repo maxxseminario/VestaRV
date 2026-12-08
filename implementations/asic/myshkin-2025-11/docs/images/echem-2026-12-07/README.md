@@ -12,12 +12,11 @@ draw about 10 µA. Each sample is read by **both** converters back to back: the 
 **Cell wiring:** the working electrode (WE) is tied to ground. Only the REV_POT DAC output is buffered to
 the reference electrode, so `VCM` sets the ADC window and does not set the cell voltage.
 
-**Operating point for the key results:**
-- `VCM` = 0.95 V (code 6206) for both ADCs.
+**Operating point for the key results (re-run 2026-12-08, 08:01–08:14):**
+- `VCM` = 1.25 V (code 8192), mid-supply, for both ADCs.
 - DSADC integration resistor at its largest trim (`BIAS_RIN_DSADC` = 63).
 - TIA gain 0x1FFFF: all feedback resistors shorted, the lowest gain.
-- DSADC counts are shown on a 4095 full scale. The DSADC full scale equals `RAMPNUM`, and some CVs were
-  taken at `RAMPNUM` 3072, so their counts are scaled by 4095/3072.
+- `RAMPNUM` 4095.
 - Every potential is kept at or below 1.25 V nominal (code 8192). Above about 1.3 V, water electrolyses and
   bubbles spoil the measurement. `echem.py` and `echem.c` refuse such settings.
 
@@ -26,48 +25,62 @@ the reference electrode, so `VCM` sets the ADC window and does not set the cell 
   scale yet.
 - Potential is the nominal REV_POT DAC output, not a measured RE potential.
 
-## Key results (TIA 0x1FFFF, `VCM` 0.95 V)
+## Key results (TIA 0x1FFFF, `VCM` 1.25 V)
 
 Each figure shows the **SAR ADC (10 bit)** on the left and the **dual-slope ADC (12 bit)** on the right.
-Both panels come from the **same runs**: every sample is read by both converters, back to back.
+Both panels come from the **same runs**: every sample is read by both converters, back to back. All runs
+in this section were taken back to back.
 
 **1. Clean cyclic voltammetry.** 13 mV/s, 25 conversions per point, 2 cycles. Blue is the forward sweep
 (E decreasing, the first direction), orange is the reverse. The two cycles lie on top of each other. The
-onset is about 690–720 mV. The DSADC stays in range down to about 370 mV and gives the smoother curve.
+onset is about 700 mV (SAR) and 716 mV (DSADC). Both ADCs stay in range down to 250 mV: the SAR reaches
+about 500 counts above rest (nearly its full 10-bit scale) and the DSADC about 3850.
 
 ![Clean CV](key_0_cv_clean.png)
 
 **2. Chronoamperometry: the on-chip potentiostat controls the cell.** Both ADCs read the same three steps
-(644 / 625 / 606 mV). There's no current at rest, and a deeper step gives more current. At 625 and 606 mV,
-each step gives a fast spike, then a steady current. 644 mV is at the foot of the wave, where the current
-creeps up for the whole 20 s on both ADCs.
-- DSADC steady: 1548 / 1974 / 2052 counts.
-- SAR steady: 64 / 171 / 193 counts.
-- The SAR has a dead zone: it reads 0 until the DSADC signal reaches about 1300 counts, and it has no offset
-  register to move it. Closer to the onset (e.g. 672 mV), only the DSADC sees the current.
+(660 / 640 / 620 mV, from a 916 mV rest). There's no current at rest, and a deeper step gives more current.
+Each step gives a fast spike, then a steady current that creeps up slightly over 20 s.
+- SAR steady: 315 / 358 / 385 counts.
+- DSADC steady: 3056 / 3242 / 3356 counts.
 
 ![CA steps](key_1_ca_steps.png)
 
-**3. The response depends on scan rate, as expected for a real electrode in solution.** Between 19 and
-153 mV/s, the gap between the two sweep directions grows from 29 to 92 counts (SAR) and from 177 to 640
-(DSADC). A plain resistor wouldn't do this. Grey bands mark where an ADC is past the top of its range.
+**3. The response depends on scan rate.** From 38 to 153 mV/s, the gap between the two sweep directions
+grows from 47 to 119 counts (SAR) and from 210 to 759 (DSADC). A plain resistor wouldn't do this. The
+19 mV/s run (77 / 679) doesn't fit the trend. It was the first run after the map, so the cell was probably
+still settling; it's shown as measured. Grey bands mark where an ADC is past the top of its range.
 
 ![CV scan rates](key_2_cv_scanrates.png)
 
-**4. CA and CV agree.** The CA steady-state currents land near the CV curve on both ADCs. The 644 mV point
-sits below the curve because that current was still rising at the end of the 20 s step.
+**4. CA and CV agree near the plateau.** At 620 mV the CA steady current lands on the CV curve. At 640 and
+660 mV, on the steep part of the wave, it sits 30–60 SAR counts above the curve.
 
 ![CA vs CV](key_3_ca_vs_cv.png)
 
-**5. The two on-chip ADCs agree** (r = 0.998 on the same samples), so the result isn't an artifact of one
-converter. This plot is from the earlier map at `VCM` 1.25 V (code 8192) and `RIN` 20.
+**5. The two on-chip ADCs agree** (r = 0.999 on the same samples, from the map at the same settings), so
+the result isn't an artifact of one converter. Near the onset only the DSADC sees the current.
 
 ![ADCs agree](key_4_adcs_agree.png)
+
+### Comparison: same tests at `VCM` 0.95 V (code 6206)
+
+Taken on 2026-12-07, when code 6206 was thought to be 1.25 V (the supply was assumed to be 3.3 V).
+- The onset is nearly the same (about 690 / 710 mV), consistent with `VCM` not setting the cell voltage.
+- The ADC range is smaller. The SAR stops about 300 counts above rest, and the DSADC goes past the top of
+  its range below about 370 mV.
+- CA steps to 644 / 625 / 606 mV: SAR steady 64 / 171 / 193, DSADC steady 1548 / 1974 / 2052.
+
+![Clean CV, 0.95 V](vcm095_key_0_cv_clean.png)
+![CA steps, 0.95 V](vcm095_key_1_ca_steps.png)
+![CV scan rates, 0.95 V](vcm095_key_2_cv_scanrates.png)
+![CA vs CV, 0.95 V](vcm095_key_3_ca_vs_cv.png)
+![Showcase, 0.95 V](vcm095_showcase.png)
 
 ## Same tests with one 60 kΩ TIA resistor (0x1FFFE)
 
 The same CV, scan-rate and CA tests, run back to back with one 60 kΩ feedback resistor switched in.
-Everything else is unchanged (`VCM` 0.95 V, `RIN` 63).
+Everything else as in the 0.95 V comparison set (`VCM` 0.95 V, `RIN` 63); not yet repeated at 1.25 V.
 - **Onset moves down** to about 610 mV (DSADC) and 480–520 mV (SAR), compared with about 710 / 690 mV
   at 0x1FFFF.
 - **Clean CV** at 10 mV/s, 700 → 250 mV.
@@ -122,7 +135,7 @@ saturates.
 **`VCM` changes the reading, not the cell.**
 - 1.25 V (code 8192, the GUI value) gives the largest DSADC signal.
 - 1.40 V lets the SAR see current from about 510 mV, compared with about 460 mV at 1.25 V.
-- 0.95 V (code 6206, used for the key results) gives the smallest signal on both ADCs.
+- 0.95 V (code 6206) gives the smallest signal on both ADCs. The key results now use 1.25 V.
 
 ![VCM map](explore/vcm_map.png)
 
@@ -148,8 +161,8 @@ The cell is still changing over tens of minutes, so only runs taken back to back
 
 ## How the operating point was chosen
 **One `VCM` for both ADCs.** `VCM` sets the ADC window. Earlier runs gave each ADC its own `VCM` (SAR 6000,
-DSADC 13000), which made their onsets differ by about 75 mV, so those runs were replaced. Since the
-exploration showed that `VCM` 1.25 V gives more signal, the next key figures should use it.
+DSADC 13000), which made their onsets differ by about 75 mV, so those runs were replaced. `VCM` is now at
+mid-supply (1.25 V, code 8192), which also gave the most signal in the exploration.
 
 **DSADC integration resistor at its largest trim (`RIN` 63).** I swept all four DSADC trims at fixed
 potentials. At large currents the default `RIN` 20 let the integrator saturate: at 580 mV it read 4094 with
@@ -177,7 +190,7 @@ and clips at exactly 3072. The fraction of range used is the same, and 4095 give
 - **Drift and history.** The cell current creeps up over minutes, and back-to-back maps at 60 kΩ gave
   different onsets. Each key figure's runs were taken back to back.
 
-## All four results in one figure (SAR, `VCM` 0.95 V, `RIN` 63)
+## All four results in one figure (SAR, `VCM` 1.25 V, `RIN` 63)
 ![Showcase](showcase.png)
 
 ## Earlier detail plots (`VCM` 1.25 V, code 8192; **axes on the old 3.3 V scale**)
