@@ -20,7 +20,7 @@ Status: ✅ done (2026-12-07) · ⬜ to do. "Dummy cell" means resistors/capacit
 8. ⬜ **Noise.** Hold a fixed current and take 1000 samples on each ADC. Report RMS noise in µA, with and without averaging.
 9. ⬜ **Drift.** Hold a resistor at constant potential for 30 min. Does the drift come from the chip or the cell?
 10. ✅ **Scan-rate timing.** 19–153 mV/s ran within 1 s of the planned time.
-11. ✅ **Both ADCs agree** (r = 0.998). Operating point: `VCM` 0.95 V (code 6206) for both, DSADC integration resistor at its largest trim (`RIN` 63). That stops the integrator saturating, extends the DSADC's range and cuts its noise about 3×.
+11. ✅ **Both ADCs agree** (r = 0.999 at `VCM` 1.25 V). Operating point: `VCM` 1.25 V (code 8192, mid-supply) for both, DSADC integration resistor at its largest trim (`RIN` 63). That stops the integrator saturating, extends the DSADC's range and cuts its noise about 3×.
 
 ## B. With a known redox standard (needed for a real duck and for concentration)
 12. ⬜ **Blank.** Supporting electrolyte only (for example 0.1 M KCl). Record the background CV and the usable potential window.
