@@ -31,7 +31,7 @@ ISA_DIR="$PWD"
 OUT="$ISA_DIR/build_oneoff/$BASE"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-PREFIX=riscv-none-elf-
+PREFIX=${RISCV_PREFIX:-riscv-none-elf-}
 ARCH="-march=rv32imac -mabi=ilp32"
 OPTS="-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles"
 WORDS=20480                      # MEM_SIZE 0x14000 / 4
