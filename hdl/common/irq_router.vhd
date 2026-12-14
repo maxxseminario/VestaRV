@@ -100,6 +100,43 @@ architecture behav of irq_router is
         return r;
     end function;
 
+    -- Lowest-set-bit search as a balanced log2 tree (cold-corner fix, 2026-12-14).  The original CLAIM loop
+    -- ("if cid = NUM_SRCS and ... then cid := i") synthesised as a ~200-gate serial priority chain: 38.5 ns of the
+    -- 40 ns mclk cycle at ss 125 C (+1.447) and -1.325 ns at ss 0.9 V -40 C (fp23f irtr0/rdata_reg).  Same result
+    -- (lowest pending index, or none), 7 mux levels.  Bit lvl of a node's index picks the upper half at that level.
+    constant PRIO_LV : natural := 7;               -- 2**7 = 128 > NUM_SRCS (NUM_SRCS <= 127 is asserted below)
+    type prio_idx_t is array(0 to 2**PRIO_LV - 1) of std_logic_vector(PRIO_LV-1 downto 0);
+    procedure lowest_set(vec   : in  std_logic_vector;
+                         found : out std_logic;
+                         idx   : out std_logic_vector(PRIO_LV-1 downto 0)) is
+        variable v  : std_logic_vector(2**PRIO_LV - 1 downto 0);
+        variable ix : prio_idx_t;
+        variable t  : std_logic_vector(PRIO_LV-1 downto 0);
+    begin
+        v := (others => '0');
+        for i in 0 to 2**PRIO_LV - 1 loop
+            if i <= vec'high and i >= vec'low then
+                v(i) := vec(i);
+            end if;
+            ix(i) := (others => '0');
+        end loop;
+        for lvl in 0 to PRIO_LV-1 loop
+            -- In place, ascending k: node k is written after nodes 2k and 2k+1 were read (k <= 2k).
+            for k in 0 to 2**(PRIO_LV-1-lvl) - 1 loop
+                if v(2*k) = '1' then
+                    t := ix(2*k);
+                else
+                    t := ix(2*k+1);
+                    t(lvl) := '1';
+                end if;
+                v(k)  := v(2*k) or v(2*k+1);
+                ix(k) := t;
+            end loop;
+        end loop;
+        found := v(0);
+        idx   := ix(0);
+    end procedure;
+
 begin
 
     rdata <= rdata_reg;
@@ -164,6 +201,9 @@ begin
         variable wv   : std_logic_vector(31 downto 0);
         variable cid  : integer range 0 to NUM_SRCS;
         variable mst  : integer range 0 to 2**MW - 1;
+        variable pend   : std_logic_vector(NUM_SRCS-1 downto 0);
+        variable pfound : std_logic;
+        variable pidx   : std_logic_vector(PRIO_LV-1 downto 0);
     begin
         if resetn = '0' then
             en_words   <= (others => (others => '0'));  -- All masked, so reset is a provable no-op.
@@ -199,16 +239,18 @@ begin
                         -- ---- CLAIM: an atomic lowest-ID search for the READING hart, race-free because the arbiter serializes whole transactions. ----
                         mst := conv_integer(master);
                         cid := NUM_SRCS;  -- Sentinel meaning nothing was found.
+                        pend := (others => '0');
                         if mst < NHARTS then
                             for i in 0 to NUM_SRCS-1 loop
-                                if cid = NUM_SRCS
-                                   and i /= CLINT_SIP and i /= CLINT_TIP
-                                   and irq_in(i) = '1'
-                                   and en_words(mst*NUM_EN_WORDS + i/32)(i mod 32) = '1'
-                                   and in_service(i) = '0' then
-                                    cid := i;
+                                if i /= CLINT_SIP and i /= CLINT_TIP then
+                                    pend(i) := irq_in(i) and en_words(mst*NUM_EN_WORDS + i/32)(i mod 32)
+                                               and not in_service(i);
                                 end if;
                             end loop;
+                        end if;
+                        lowest_set(pend, pfound, pidx);
+                        if pfound = '1' then
+                            cid := conv_integer(pidx);
                         end if;
                         if cid < NUM_SRCS then
                             in_service(cid) <= '1';
