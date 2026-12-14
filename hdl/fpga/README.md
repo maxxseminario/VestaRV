@@ -1,12 +1,14 @@
 # FPGA substitution cells
 
 Synthesizable stand-ins for the ASIC macros and cells, under the same entity
-names, for the `fpga_default` configuration (one `rv32imac` hart).
+names, for the `fpga_default` configuration (one `rv32imac` hart) and for
+Castalia, the tracked `hdl/common/MCU.vhd`, on an FPGA.
 
 **Exactly one file per entity may be in a file list.** `hdl/common/sim/`,
 `hdl/common/commune/` and this directory declare the same entities; with two,
 the tool silently binds the last one analyzed. Use
-`//opensource_sim/fpga_default:fpga_default_vivado_files`, never a hand-built list.
+`//opensource_sim/fpga_default:fpga_default_vivado_files` or
+`//opensource_sim/fpga_castalia:fpga_castalia_vivado_files`, never a hand-built list.
 
 | Flow | `ClkGate` file | Gate |
 |---|---|---|
@@ -32,6 +34,8 @@ Differs from the ASIC: switch MCLK/SMCLK sources only at reset; divided clocks
 are gated pulses; the DCOs output nothing (selecting one hangs the board);
 memory power-down does nothing.
 
-Check: `tools/bin/bazel test //opensource_sim/fpga_default:all //implementations/fpga/bringup:all`.
+Check: `tools/bin/bazel test //opensource_sim/fpga_default:all //opensource_sim/fpga_castalia:all //implementations/fpga/bringup:all`.
 Synthesis: [`implementations/fpga/synth/`](../../implementations/fpga/synth/README.md).
 Bring-up: [`implementations/fpga/bringup/`](../../implementations/fpga/bringup/README.md).
+Boards: [`nexys-video-1hart/`](../../implementations/fpga/nexys-video-1hart/README.md),
+[`nexys-video-castalia/`](../../implementations/fpga/nexys-video-castalia/README.md).
