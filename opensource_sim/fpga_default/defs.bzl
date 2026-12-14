@@ -13,7 +13,7 @@ reads the package) and MCU.vhd is the LAST.
 WHAT IS SUBSTITUTED, and it is why this package exists. hdl/common/sim/ and
 hdl/fpga/ declare the same entities, and EXACTLY ONE of the two may appear in
 any file list (hdl/fpga/README.md): compile both and the tool binds whichever
-architecture it analyzed last. _FPGA_SUBS swaps each superseded cell for the
+architecture it analyzed last. FPGA_SUBS swaps each superseded cell for the
 synthesizable stand-in, in place, so the order the shared spine fixes is
 preserved. A substitution may expand to SEVERAL files: hdl/fpga/ClkDivPower2.vhd
 and hdl/fpga/ClockMuxGlitchFree.vhd instantiate hdl/fpga/ClockPrimitives.vhd's
@@ -80,7 +80,11 @@ _FPGA_DROP = [
 # run takes instead; EXACTLY ONE of the two may appear in any file list, which
 # is hdl/fpga/README.md's one rule applied one level down. GHDL takes the
 # generic pair because it has no cell to bind a UNISIM primitive to.
-_FPGA_SUBS = {
+#
+# The table is public, with FPGA_PRIM_GENERIC and FPGA_PRIM_XILINX below:
+# //opensource_sim/fpga_castalia loads all three, so the five-hart list makes
+# the same substitutions as this one and cannot drift from it.
+FPGA_SUBS = {
     "hdl/common/sim/ClkGate.vhd": [
         "hdl/fpga/ClockPrimitives.vhd",
         "hdl/fpga/ClockPrimitives_generic.vhd",
@@ -115,7 +119,7 @@ def _split():
     if _NPU not in VESTA_MCU_RTL:
         fail("opensource_sim/fpga_default/defs.bzl: %s is no longer in VESTA_MCU_RTL, " % _NPU +
              "so this list's reason for dropping it is stale. Delete the drop.")
-    for sim in _FPGA_SUBS:
+    for sim in FPGA_SUBS:
         if sim not in VESTA_MCU_RTL[2:-_TOP]:
             fail("opensource_sim/fpga_default/defs.bzl: %s is no longer in VESTA_MCU_RTL " % sim +
                  "between MemoryMap.vhd and MCU.vhd, so the hdl/fpga/ cell that " +
@@ -126,8 +130,8 @@ def _split():
     for f in VESTA_MCU_RTL[2:-_TOP]:
         if f in _FPGA_DROP:
             continue
-        if f in _FPGA_SUBS:
-            mid.extend(_FPGA_SUBS[f])
+        if f in FPGA_SUBS:
+            mid.extend(FPGA_SUBS[f])
             continue
         mid.append(f)
     return VESTA_MCU_RTL[:1], mid
@@ -137,14 +141,14 @@ FPGA_DEFAULT_HEAD, FPGA_DEFAULT_MID = _split()
 # The same MID list with the Xilinx clock primitives in place of the
 # vendor-neutral ones, for the Vivado file manifest. GHDL cannot take this list:
 # it has no cell to bind BUFGCE and BUFG to. See implementations/fpga/synth/.
-_PRIM_GENERIC = "hdl/fpga/ClockPrimitives_generic.vhd"
-_PRIM_XILINX = "hdl/fpga/ClockPrimitives_xilinx.vhd"
+FPGA_PRIM_GENERIC = "hdl/fpga/ClockPrimitives_generic.vhd"
+FPGA_PRIM_XILINX = "hdl/fpga/ClockPrimitives_xilinx.vhd"
 
 def _vivado_mid():
-    if _PRIM_GENERIC not in FPGA_DEFAULT_MID:
-        fail("opensource_sim/fpga_default/defs.bzl: %s is no longer in the analysis " % _PRIM_GENERIC +
+    if FPGA_PRIM_GENERIC not in FPGA_DEFAULT_MID:
+        fail("opensource_sim/fpga_default/defs.bzl: %s is no longer in the analysis " % FPGA_PRIM_GENERIC +
              "list, so there is nothing for the Xilinx pair file to replace; " +
              "re-anchor this file against hdl/fpga/README.md.")
-    return [_PRIM_XILINX if f == _PRIM_GENERIC else f for f in FPGA_DEFAULT_MID]
+    return [FPGA_PRIM_XILINX if f == FPGA_PRIM_GENERIC else f for f in FPGA_DEFAULT_MID]
 
 FPGA_DEFAULT_MID_VIVADO = _vivado_mid()
