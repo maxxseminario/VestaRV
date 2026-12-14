@@ -15,10 +15,12 @@ hdl/fpga/ declare the same entities, and EXACTLY ONE of the two may appear in
 any file list (hdl/fpga/README.md): compile both and the tool binds whichever
 architecture it analyzed last. _FPGA_SUBS swaps each superseded cell for the
 synthesizable stand-in, in place, so the order the shared spine fixes is
-preserved. A substitution may expand to SEVERAL files: hdl/fpga/ClkGate.vhd
-instantiates hdl/fpga/ClockPrimitives.vhd's ClkBufEn, and `entity work.x` binds
-at ANALYSIS, so the primitive entity and its architecture are spliced in ahead
-of it at the position the sim gate held.
+preserved. A substitution may expand to SEVERAL files: hdl/fpga/ClkDivPower2.vhd
+and hdl/fpga/ClockMuxGlitchFree.vhd instantiate hdl/fpga/ClockPrimitives.vhd's
+ClkBufEn and ClkBuf, and `entity work.x` binds at ANALYSIS, so the primitive
+entities and their architectures are spliced in at the position the sim gate
+held, ahead of both. hdl/fpga/ClkGate.vhd itself names no primitive: it is the
+simulation model's latch and AND, marked for gated-clock conversion.
 
 The clocking substitution is the whole of report Z3. hdl/common/sim/
 ClockMuxGlitchFree.vhd and hdl/common/commune/ClkDivPower2.vhd are ordinary
@@ -71,8 +73,8 @@ _FPGA_DROP = [
 # hdl/fpga/analog_stubs.vhd carries GlitchFilter, PowerOnResetCheng,
 # OscillatorCurrentStarved and DCO together and is listed once.
 #
-# hdl/fpga/ClockPrimitives.vhd declares ClkBufEn and ClkBuf, the two cells every
-# clock-generation stand-in here is built from, and ClockPrimitives_generic.vhd
+# hdl/fpga/ClockPrimitives.vhd declares ClkBufEn and ClkBuf, the two cells the
+# clock mux and the clock divider here are built from, and ClockPrimitives_generic.vhd
 # holds their vendor-neutral architectures. Its pair file,
 # ClockPrimitives_xilinx.vhd, instantiates BUFGCE and BUFG and is what a Vivado
 # run takes instead; EXACTLY ONE of the two may appear in any file list, which

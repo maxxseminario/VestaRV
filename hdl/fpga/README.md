@@ -12,8 +12,18 @@ the tool silently binds the last one analyzed. Use
 |---|---|---|
 | ASIC (Genus) | `common/commune/ClkGate_cmn65gp_ARM.vhd` | `PREICGX1BA10TH` |
 | Simulation | `common/sim/ClkGate.vhd` | latch + AND |
-| FPGA, Vivado | `fpga/ClkGate.vhd` + `ClockPrimitives_xilinx.vhd` | `BUFGCE` |
-| FPGA, GHDL | `fpga/ClkGate.vhd` + `ClockPrimitives_generic.vhd` | latch + AND |
+| FPGA, Vivado | `fpga/ClkGate.vhd` | flop clock enables, with `synth_design -gated_clock_conversion on` |
+| FPGA, GHDL | `fpga/ClkGate.vhd` | latch + AND |
+
+`fpga/ClkGate.vhd` is the simulation model's latch and AND with its clock input
+marked `GATED_CLOCK`. Vivado folds each gate into the CE pins of the flops it
+clocks, so a gate costs no clock buffer. A gate with a load that is not a flop
+clock pin keeps its latch and AND in fabric on that branch: source
+[`guard_fabric_gates.tcl`](../../implementations/fpga/synth/guard_fabric_gates.tcl)
+after synthesis to make those glitch-free, and
+[`check_gated_clocks.tcl`](../../implementations/fpga/synth/check_gated_clocks.tcl)
+to list them. The clock mux and divider still take one buffer each through
+`ClockPrimitives_xilinx.vhd` (Vivado) or `ClockPrimitives_generic.vhd` (GHDL).
 
 Also here: clock mux, clock divider, ROM/RAM (block RAM; the ROM loads `rom.rcf`
 from the working directory) and analog stubs.
