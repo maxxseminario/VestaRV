@@ -663,6 +663,7 @@ architecture struct of vesta is
     signal alu_control            : std_logic_vector(6 downto 0); -- from control unit
     signal alu_control_dp         : std_logic_vector(6 downto 0); -- to datapath
     signal wen_controller         : std_logic_vector(XLEN_BYTES-1 downto 0);
+    signal st_lanes_dec           : std_logic;  -- [COLD] wen_controller /= "1111" without the mask (pmp_d_rd/wr/st_class); see its assignment
     signal mem_access_controller  : std_logic;
     signal mem_access_instr       : std_logic;
     signal reg_write_ctrl         : std_logic;  -- From controller
@@ -1918,23 +1919,32 @@ architecture struct of vesta is
     /* Permission NEEDS: LR, SC and AMO drive BOTH R and W. A plain access is a store exactly when its byte-lane enables are not all inactive, wen_controller being "1111" for every load and for LR.
        `and isr_ret = '0'` keeps an iret out of the data check: its decode also raises mem_access_controller, so without the guard it looks like a load and is checked at a phantom address, which a denying region would turn into an M-mode denial of service. Legacy interrupt entry and return stack traffic is deliberately out of PMP scope.
        That guard stops applying in U-mode, where isr_ret is u-gated to '0' while mem_access_controller is not; it is inert only because the illegal-instruction trap arm sits above the PMP data arm in all four EXECUTE shapes. Hoisting the PMP arm needs a non-u-gated iret decode here, not a reordering. */
+    /* [COLD 2026-12-14] STORE DECODE WITHOUT THE ADDRESS: "wen_controller /= 1111" exactly, for every mask value (maindec WEN: SB
+       and SH cover all four / both mask cases with a non-all-ones pattern, SW/SC/AMO are "0000", everything else "1111").  WEN reads
+       `mask`, which is data_addr(1 downto 0) through adddec, and data_addr's mux select reads d_fault <- pmp_d_active <- this term:
+       taking it from WEN closed a STRUCTURAL combinational loop (data_addr -> mask -> WEN -> pmp_d_rd/wr -> d_fault -> data_addr) that
+       the timers cut at an arbitrary arc -- in the fp23k chip at the data_addr(1:0) drivers, leaving them untimed. */
+    st_lanes_dec <= '1' when ((instr_curr(6 downto 0) = S_OPCODE and (instr_curr(14 downto 12) = "000" or instr_curr(14 downto 12) = "001"
+                                                                   or instr_curr(14 downto 12) = "010"))
+                              or (instr_curr(6 downto 0) = AMO_OPCODE and (sc_op = '1' or amo_op = '1'))) else '0';
+
     pmp_d_rd <= '1' when (current_state = EXECUTE and
                           (lr_op = '1' or sc_op = '1' or amo_op = '1')) else
                 '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                          and wen_controller = "1111" and isr_ret = '0') else
+                          and st_lanes_dec = '0' and isr_ret = '0') else
                 '1' when (current_state = ZCM_POP_LD or current_state = ZCM_JT_LD) else
                 '0';
     pmp_d_wr <= '1' when (current_state = EXECUTE and
                           (lr_op = '1' or sc_op = '1' or amo_op = '1')) else
                 '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                          and wen_controller /= "1111") else
+                          and st_lanes_dec = '1') else
                 '1' when (current_state = CBOZ_WRITE or current_state = ZCM_PUSH_ST) else
                 '0';
 
     -- ACCESS CLASS for the cause code: LR is a READ that checks both R and W, so it is deliberately absent from this term.
     pmp_d_st_class <= '1' when (current_state = EXECUTE and (sc_op = '1' or amo_op = '1')) else
                       '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                                and wen_controller /= "1111") else
+                                and st_lanes_dec = '1') else
                       '1' when (current_state = CBOZ_WRITE or current_state = ZCM_PUSH_ST) else
                       '0';
 
@@ -3749,6 +3759,10 @@ architecture struct of vesta is
             assert not (resetn = '1' and ALU_result /= ALU_result_base
                         and (mem_access_instr = '1' or current_state = AMO_READ or current_state = AMO_WRITE))
                 report "COLD ASSERT: ALU_result differs from ALU_result_base in an ALU-addressed memory cycle"
+                severity error;
+            -- (7b) [COLD 2026-12-14] the mask-free store decode equals the byte-lane decode it replaced in pmp_d_rd / pmp_d_wr / pmp_d_st_class.
+            assert not (resetn = '1' and ((st_lanes_dec = '1') /= (wen_controller /= "1111")))
+                report "COLD ASSERT: st_lanes_dec disagrees with wen_controller /= 1111"
                 severity error;
 
             assert not (resetn = '1' and if_ahead = '1' and repeat_if = '1')
