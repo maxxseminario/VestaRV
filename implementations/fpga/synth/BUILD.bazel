@@ -1,0 +1,18 @@
+# VestaRV: the board clock sources of implementations/fpga/synth/, as labels a board package
+# can put in its file lists. README.md is the recipe for the scripts beside them, which run in
+# Vivado and are not Bazel targets.
+#
+#   mmcm_1mhz.vhd      FpgaClkSource1, an MMCM cascade to 1 MHz: for a board's Vivado manifest
+#   mmcm_1mhz_sim.vhd  the same entity as a free-running clock: for a board's GHDL bench
+#   mmcm_24mhz.vhd     FpgaClkSource24, one MMCM to 24 MHz: for a board's Vivado manifest
+#
+# The first two declare ONE entity, so a list takes one of them and never both, which is
+# hdl/fpga/README.md's rule for the cells applied to the board clock.
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "mmcm_1mhz.vhd",
+    "mmcm_1mhz_sim.vhd",
+    "mmcm_24mhz.vhd",
+])
