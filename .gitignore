@@ -106,6 +106,12 @@ verification/isa/rcf/
 # ignored globally; this rule also drops the .nharts stamp files.
 verification/isa/rcf_*/
 verification/benchmarks/build/
+# Vivado output of the scripts under implementations/fpga/: reports, checkpoints
+# and bitstreams, one directory per run. No bitstream is tracked. Vivado also
+# leaves .Xil/ and clockInfo.txt in the directory it runs from, the repo root.
+/build/
+/.Xil/
+/clockInfo.txt
 software/*/obj/
 software/*/bin/
 # tools/build/linker-scripts/{memory.x,periph.x,*_START.txt,*_SIZE.txt} are

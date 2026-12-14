@@ -31,3 +31,5 @@ Use the Bazel file list only: a hand-built list can bind the wrong `ClkGate`.
 | `check_gated_clocks.tcl` | Census after `synth_design`: LUT-driven clock pins and latches, into `lut_clocks.rpt` |
 | `guard_fabric_gates.tcl` | For a board build, after `synth_design`: makes each `ClkGate` left in fabric glitch-free |
 | `mmcm_24mhz.vhd` | Optional board clock source: any oscillator to 24 MHz on HFXT |
+| `mmcm_1mhz.vhd` | Optional board clock source: any oscillator to 1 MHz on HFXT, through an MMCM cascade |
+| `mmcm_1mhz_sim.vhd` | The same entity for GHDL: a free-running clock of the cascade's output period |
