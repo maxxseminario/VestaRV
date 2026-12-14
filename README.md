@@ -91,7 +91,9 @@ The FPGA clock cells (6 of an Artix-7's 32 clock buffers), the out-of-context
 Vivado run and the constraints template are in
 [`implementations/fpga/synth/`](implementations/fpga/synth/README.md). A worked
 board is in
-[`implementations/fpga/nexys-video-1hart/`](implementations/fpga/nexys-video-1hart/README.md).
+[`implementations/fpga/nexys-video-1hart/`](implementations/fpga/nexys-video-1hart/README.md),
+and the five-hart Castalia on the same board is in
+[`implementations/fpga/nexys-video-castalia/`](implementations/fpga/nexys-video-castalia/README.md).
 
 ---
 
@@ -162,6 +164,7 @@ exists, and GHDL links with `-B/usr/bin`; both are inert on modern hosts.
 | Python tooling and docs gates | `tools/bin/bazel test //tools/... //docs/...` |
 | Bind the FPGA cut against the synthesizable stand-in cells | `tools/bin/bazel test //opensource_sim/fpga_default:fpga_default_elaborate` |
 | Write the ordered VHDL file list a Vivado run reads | `tools/bin/bazel build //opensource_sim/fpga_default:fpga_default_vivado_files` |
+| Bind five-hart Castalia and its generated FPGA top against the same cells | `tools/bin/bazel test //opensource_sim/fpga_castalia:all` |
 | TRM PDF (host TeX, `manual`) | `tools/bin/bazel build //platform/common/latex/bazel:trm_pdf_local` |
 
 Configurations live in [`platform/common/config`](platform/common/config) and are
