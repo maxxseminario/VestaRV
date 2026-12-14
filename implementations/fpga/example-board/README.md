@@ -12,3 +12,4 @@ A port adds the board's `PACKAGE_PIN` / `IOSTANDARD` values to a copy of
 and a reset held until that clock is stable.
 
 Synthesis: [`../synth/`](../synth/README.md). Boot from SPI flash: [`../bringup/`](../bringup/README.md).
+A worked port: [`../nexys-video-1hart/`](../nexys-video-1hart/README.md).

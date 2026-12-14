@@ -73,6 +73,7 @@ jobs:
       #   *_elaborate             the generated MCU.vhd for castalia, castalia_b
       #                           (every isa.* knob on) and fpga_default (hdl/fpga cells)
       #   fpga/bringup:all        SPI-flash boot of fpga_default through the real ROM
+      #   fpga/nexys-video-1hart  the same boot through the Nexys Video board top (~2 min)
       #   tile_rv32ui             rv32ui with M and B off (the corner-tile ISA)
       #   rv4th_forth             real boot ROM + Forth monitor over UART0 (~4 min)
       - name: Run ISA regression + GHDL unit benches
@@ -106,6 +107,7 @@ jobs:
             //opensource_sim/castalia_b:castalia_b_elaborate \
             //opensource_sim/fpga_default:fpga_default_elaborate \
             //implementations/fpga/bringup:all \
+            //implementations/fpga/nexys-video-1hart:all \
             //opensource_sim/tile_isa:tile_rv32ui \
             //opensource_sim/rv4th:rv4th_forth \
             2>&1 | tee bazel_ci.log
