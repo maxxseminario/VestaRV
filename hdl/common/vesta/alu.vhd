@@ -31,6 +31,10 @@ entity alu is
         -- It must NOT be re-derived from alu_control: alu_control decodes instr_curr, which in the compressed split-fetch bubble and in IRQ_SV / IRQ_JUMP / TRAP_STATE is not the instruction the hart is dispatching.
         div_dispatch : in  std_logic;
         ALU_result  : out std_logic_vector(XLEN-1 downto 0);
+        -- [COLD 2026-12-14] The result WITHOUT the multiplier arms (0 under MUL/MULH/MULHSU/MULHU, ALU_result otherwise).
+        -- It feeds the consumers that must decide inside the clk_cpu half cycle (the data address and the branch Zero flag),
+        -- none of which can ever see a multiply: see the note at mul_proc.  ALU_result (register writeback) keeps the product.
+        ALU_result_base : out std_logic_vector(XLEN-1 downto 0);
         alu_done    : out std_logic;
         Zero        : out std_logic
     );
@@ -229,7 +233,8 @@ architecture behav of alu is
     type alu_state_t is (ALU_IDLE, ALU_DIV_WAIT, ALU_DIV_DONE);
     signal alu_state : alu_state_t;
     signal div_operation : std_logic;
-    signal ResultSignal : std_logic_vector(XLEN-1 downto 0);
+    signal ResultSignal : std_logic_vector(XLEN-1 downto 0);  -- every arm except the multiplier (see mul_proc)
+    signal MulSignal    : std_logic_vector(XLEN-1 downto 0);  -- the multiplier arms only, 0 for every other code
 
     -- XLEN-wide zero, used as a comparison constant: an slv equality on unequal lengths is silently false, so never compare against a literal of another width.
     constant ALU_ZERO_X : std_logic_vector(XLEN-1 downto 0) := (others => '0');
@@ -363,27 +368,11 @@ begin
                 when "0001011" => -- Pass A (added for AMO)
                     ResultSignal <= a;
 
-                -- RV32M multiply/divide operations
-                when "0001100" => -- MUL (signed * signed, low 32 bits)
-                    if ENABLE_MUL then
-                        mult_result := std_logic_vector(signed(a)*signed(b));
-                        ResultSignal <= mult_result(XLEN-1 downto 0);
-                    end if;
-                when "0001101" => -- MULH (signed * signed, high XLEN bits)
-                    if ENABLE_MUL then
-                        mult_result := std_logic_vector(signed(a)*signed(b));
-                        ResultSignal <= mult_result(2*XLEN-1 downto XLEN);
-                    end if;
-                when "0001110" => -- MULHU (unsigned * unsigned, high XLEN bits)
-                    if ENABLE_MUL then
-                        mult_result := std_logic_vector(unsigned(a)*unsigned(b));
-                        ResultSignal <= mult_result(2*XLEN-1 downto XLEN);
-                    end if;
-                when "0001111" => -- MULHSU
-                    if ENABLE_MUL then
-                        mult_result := std_logic_vector(resize(signed(a) * signed('0' & b), 2*XLEN));
-                        ResultSignal <= mult_result(2*XLEN-1 downto XLEN);
-                    end if;
+                -- RV32M multiply/divide operations.
+                -- [COLD 2026-12-14] The four multiply codes leave ResultSignal at its default 0: the product comes from mul_proc
+                -- and is OR-ed in at ALU_result only, so it stays off the half-cycle address and branch-flag paths.
+                when "0001100" | "0001101" | "0001110" | "0001111" => -- MUL, MULH, MULHU, MULHSU
+                    null;
                 when "0010000" | "0010001" | "0010010" | "0010011" => -- Division operations
                     if ENABLE_DIV then
                         -- Result capture only: this arm raises no dispatch request, it just hands the divider's answer to writeback at DIV_DONE.
@@ -859,9 +848,47 @@ begin
         div_rdy      <= '1';
     end generate;
 
-    ALU_result <= ResultSignal; 
+    /* [COLD 2026-12-14] THE MULTIPLIER IS OFF THE HALF-CYCLE PATHS.  The TCM is read on the rising mclk edge and adddec0 captures
+       the next bus address, its enables and the clock-gate enables on the FALLING clk_cpu edge, so register read -> ALU -> Zero ->
+       branch_valid -> pc_src -> pc_next -> data_addr must settle in half a cycle (20 ns at 25 MHz).  With the product inside
+       ResultSignal, the 32x32 multiplier's carry chain (~10 ns) sat on that path through Zero and through the data_addr ALU arm
+       although neither consumer ever looks at a multiply: at ss 0.9 V -40 C (temperature inversion) it failed by 1.8 ns.
+       Exactness: ALU_result = ResultSignal or MulSignal is the old result bit for bit (exactly one of the two is non-zero-capable
+       for any code).  Zero and ALU_result_base differ from the old values ONLY under the four multiply codes, and
+         * Zero is read only through branch_valid -> pc_src = (branch and brnch_cond_met) or jump, and branch = '1' only for
+           B_OPCODE, whose maindec alu_control is SUB/SLT/SLTU (a multiply code needs R_OPCODE; alu_control_dp only overrides
+           to pass-A/pass-B);
+         * the data_addr / pmp_d_addr ALU arms are selected only with mem_access_instr = '1' (load/store/custom/AMO/LR/SC
+           opcodes, never R_OPCODE) or in AMO_READ/AMO_WRITE (alu_control_dp = pass-A) or LR_READ (shadowed by rs1_value).
+       vesta.vhd carries simulation-only assertions of both conditions. */
+    mul_proc: process(a, b, alu_control, resetn)
+        variable mr : std_logic_vector(2*XLEN-1 downto 0);
+    begin
+        MulSignal <= (others => '0');
+        if resetn = '1' and ENABLE_MUL then
+            case alu_control is
+                when "0001100" => -- MUL (signed * signed, low 32 bits)
+                    mr := std_logic_vector(signed(a)*signed(b));
+                    MulSignal <= mr(XLEN-1 downto 0);
+                when "0001101" => -- MULH (signed * signed, high XLEN bits)
+                    mr := std_logic_vector(signed(a)*signed(b));
+                    MulSignal <= mr(2*XLEN-1 downto XLEN);
+                when "0001110" => -- MULHU (unsigned * unsigned, high XLEN bits)
+                    mr := std_logic_vector(unsigned(a)*unsigned(b));
+                    MulSignal <= mr(2*XLEN-1 downto XLEN);
+                when "0001111" => -- MULHSU
+                    mr := std_logic_vector(resize(signed(a) * signed('0' & b), 2*XLEN));
+                    MulSignal <= mr(2*XLEN-1 downto XLEN);
+                when others =>
+                    null;
+            end case;
+        end if;
+    end process;
+
+    ALU_result      <= ResultSignal or MulSignal;
+    ALU_result_base <= ResultSignal;
     
-    -- Zero flag for the branch comparators: high when the whole result is zero.
+    -- Zero flag for the branch comparators: high when the (multiplier-free, see mul_proc) result is zero.
     checkZero: process(ResultSignal)
     begin
         if ResultSignal = ALU_ZERO_X then

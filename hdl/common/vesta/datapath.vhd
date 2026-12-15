@@ -68,6 +68,7 @@ entity datapath is
         Zero         : out std_logic;                          -- ALU zero flag
         pc_target    : out std_logic_vector(XLEN-1 downto 0);      -- Target PC for branches/jumps
         ALU_result   : out std_logic_vector(XLEN-1 downto 0);      -- ALU computation result
+        ALU_result_base : out std_logic_vector(XLEN-1 downto 0);   -- [COLD 2026-12-14] ALU result without the multiplier arms (half-cycle address path; alu.vhd mul_proc)
         rs1_value    : out std_logic_vector(XLEN-1 downto 0);      -- rs1 register value (phase-independent address for LR/SC reservation compares)
         amo_addr_low : out std_logic_vector(1 downto 0);       -- Registered AMO address low bits (alias-proof byte-lane select)
         cas_match    : out std_logic;                          -- Registered CAS compare verdict (1=match, gates the conditional write)
@@ -154,6 +155,7 @@ architecture struct of datapath is
             div_start   : in  std_logic;
             div_dispatch : in  std_logic;
             ALU_result  : out std_logic_vector(XLEN-1 downto 0);
+            ALU_result_base : out std_logic_vector(XLEN-1 downto 0);
             alu_done    : out std_logic;
             Zero        : out std_logic
         );
@@ -423,6 +425,7 @@ begin
             div_start   => div_start,                 -- Start division
             div_dispatch => div_dispatch,             -- The real dispatch cycle
             ALU_result  => ALU_result_internal,       -- Operation result
+            ALU_result_base => ALU_result_base,       -- [COLD] multiplier-free result (data address)
             alu_done    => alu_done,                  -- Multi-cycle operation complete
             Zero        => Zero                       -- Zero flag for branches
         );
