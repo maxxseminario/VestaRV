@@ -1,6 +1,6 @@
 -- VestaRV: FPGA clock-buffer primitives, entity declarations
 -- Two cells stand between every clock-generation entity in hdl/fpga/ and the fabric: ClkBufEn, a clock buffer with a glitch-free enable, and ClkBuf, a plain clock buffer.
--- Nothing in hdl/common/ knows they exist. They are here so that ClkGate, ClockMuxGlitchFree and ClkDivPower2 each say WHAT they need of the clock network and not WHICH vendor cell provides it.
+-- Nothing in hdl/common/ knows they exist. They are here so that ClockMuxGlitchFree and ClkDivPower2 each say WHAT they need of the clock network and not WHICH vendor cell provides it.
 -- The architectures live in two files, ClockPrimitives_generic.vhd and ClockPrimitives_xilinx.vhd, and hdl/fpga/README.md's one rule applies to them exactly as it applies to hdl/common/sim/ versus hdl/fpga/: EXACTLY ONE of the two may appear in any file list.
 
 library ieee;
