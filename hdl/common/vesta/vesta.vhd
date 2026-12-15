@@ -952,6 +952,7 @@ architecture struct of vesta is
     signal pmp_d_addr             : std_logic_vector(XLEN-1 downto 0);
     signal pmp_d_rd               : std_logic;
     signal pmp_d_wr               : std_logic;
+    signal pmp_d_store            : std_logic;   -- this instruction is a store, from the decode alone
     signal pmp_d_active           : std_logic;
     -- '1' when the denied access is of the STORE class (store, SC, AMO, cbo.zero, cm.push), reporting cause 7; '0' for the LOAD class (load, LR, cm.pop, Zcmt table fetch), reporting cause 5.
     -- This is the ACCESS CLASS, not the permission need: LR, SC and AMO all check R and W, but a denied LR still reports cause 5.
@@ -1914,23 +1915,32 @@ architecture struct of vesta is
     /* Permission NEEDS: LR, SC and AMO drive BOTH R and W. A plain access is a store exactly when its byte-lane enables are not all inactive, wen_controller being "1111" for every load and for LR.
        `and isr_ret = '0'` keeps an iret out of the data check: its decode also raises mem_access_controller, so without the guard it looks like a load and is checked at a phantom address, which a denying region would turn into an M-mode denial of service. Legacy interrupt entry and return stack traffic is deliberately out of PMP scope.
        That guard stops applying in U-mode, where isr_ret is u-gated to '0' while mem_access_controller is not; it is inert only because the illegal-instruction trap arm sits above the PMP data arm in all four EXECUTE shapes. Hoisting the PMP arm needs a non-u-gated iret decode here, not a reordering. */
+    -- "Is it a store" from the instruction decode, not from the byte-lane enables: wen_controller is a function of
+    -- data_addr(1 downto 0) (maindec's mask), and data_addr is steered by the PMP denial these terms feed, which
+    -- closed a combinational loop. Equal by construction to wen_controller /= "1111": maindec enables at least one
+    -- lane for exactly SB / SH / SW and for SC / AMO, whatever the mask is.
+    pmp_d_store <= '1' when (instr_curr(6 downto 0) = S_OPCODE and
+                             (instr_curr(14 downto 12) = "000" or instr_curr(14 downto 12) = "001"
+                              or instr_curr(14 downto 12) = "010")) else
+                   '1' when (instr_curr(6 downto 0) = AMO_OPCODE and (sc_op = '1' or amo_op = '1')) else
+                   '0';
     pmp_d_rd <= '1' when (current_state = EXECUTE and
                           (lr_op = '1' or sc_op = '1' or amo_op = '1')) else
                 '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                          and wen_controller = "1111" and isr_ret = '0') else
+                          and pmp_d_store = '0' and isr_ret = '0') else
                 '1' when (current_state = ZCM_POP_LD or current_state = ZCM_JT_LD) else
                 '0';
     pmp_d_wr <= '1' when (current_state = EXECUTE and
                           (lr_op = '1' or sc_op = '1' or amo_op = '1')) else
                 '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                          and wen_controller /= "1111") else
+                          and pmp_d_store = '1') else
                 '1' when (current_state = CBOZ_WRITE or current_state = ZCM_PUSH_ST) else
                 '0';
 
     -- ACCESS CLASS for the cause code: LR is a READ that checks both R and W, so it is deliberately absent from this term.
     pmp_d_st_class <= '1' when (current_state = EXECUTE and (sc_op = '1' or amo_op = '1')) else
                       '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                                and wen_controller /= "1111") else
+                                and pmp_d_store = '1') else
                       '1' when (current_state = CBOZ_WRITE or current_state = ZCM_PUSH_ST) else
                       '0';
 
