@@ -257,6 +257,7 @@ architecture struct of vesta is
             pc_target    : out std_logic_vector(XLEN-1 downto 0);
             instr        : in  std_logic_vector(ILEN-1 downto 0);
             ALU_result   : out std_logic_vector(XLEN-1 downto 0);
+            ALU_result_base : out std_logic_vector(XLEN-1 downto 0);
             rs1_value    : out std_logic_vector(XLEN-1 downto 0);
             amo_addr_low : out std_logic_vector(1 downto 0);
             cas_match    : out std_logic;  -- Zacas: registered CAS compare verdict
@@ -662,6 +663,7 @@ architecture struct of vesta is
     signal alu_control            : std_logic_vector(6 downto 0); -- from control unit
     signal alu_control_dp         : std_logic_vector(6 downto 0); -- to datapath
     signal wen_controller         : std_logic_vector(XLEN_BYTES-1 downto 0);
+    signal st_lanes_dec           : std_logic;  -- [COLD] wen_controller /= "1111" without the mask (pmp_d_rd/wr/st_class); see its assignment
     signal mem_access_controller  : std_logic;
     signal mem_access_instr       : std_logic;
     signal reg_write_ctrl         : std_logic;  -- From controller
@@ -670,6 +672,9 @@ architecture struct of vesta is
 
     -- ALU and division signals.
     signal ALU_result             : std_logic_vector(XLEN-1 downto 0);
+    -- [COLD 2026-12-14] ALU_result without the multiplier arms (alu.vhd mul_proc): the data_addr / pmp_d_addr ALU arms read it, so the
+    -- 32x32 multiplier is off the half-cycle TCM -> data_addr -> adddec0 (falling clk_cpu) path; equal to ALU_result whenever those arms are live.
+    signal ALU_result_base        : std_logic_vector(XLEN-1 downto 0);
     signal rs1_value              : std_logic_vector(XLEN-1 downto 0);  -- phase-independent rs1, used for reservation compares and atomic addresses
     signal alu_done               : std_logic;
     signal is_div_op              : std_logic;
@@ -1517,7 +1522,7 @@ architecture struct of vesta is
                                   (current_state = EXECUTE
                                    and (amo_op = '1' or lr_op = '1')
                                    and mem_access_instr = '1')) else
-                 ALU_Result when (mem_access_instr = '1' or
+                 ALU_result_base when (mem_access_instr = '1' or   -- [COLD] never a multiply here: see alu.vhd mul_proc
                                   current_state = AMO_READ or current_state = AMO_WRITE or
                                   current_state = LR_READ) else
                  std_logic_vector(unsigned(stack_pointer) - 4) when (current_state = IRQ_SV) else
@@ -1909,28 +1914,37 @@ architecture struct of vesta is
                   zcm_jt_addr    when (current_state = ZCM_JT_LD) else
                   rs1_value      when (current_state = EXECUTE and (amo_op = '1' or sc_op = '1'
                                                                     or lr_op = '1')) else
-                  ALU_Result;
+                  ALU_result_base;  -- [COLD] = ALU_Result whenever pmp_d_active (no multiply is a memory access)
 
     /* Permission NEEDS: LR, SC and AMO drive BOTH R and W. A plain access is a store exactly when its byte-lane enables are not all inactive, wen_controller being "1111" for every load and for LR.
        `and isr_ret = '0'` keeps an iret out of the data check: its decode also raises mem_access_controller, so without the guard it looks like a load and is checked at a phantom address, which a denying region would turn into an M-mode denial of service. Legacy interrupt entry and return stack traffic is deliberately out of PMP scope.
        That guard stops applying in U-mode, where isr_ret is u-gated to '0' while mem_access_controller is not; it is inert only because the illegal-instruction trap arm sits above the PMP data arm in all four EXECUTE shapes. Hoisting the PMP arm needs a non-u-gated iret decode here, not a reordering. */
+    /* [COLD 2026-12-14] STORE DECODE WITHOUT THE ADDRESS: "wen_controller /= 1111" exactly, for every mask value (maindec WEN: SB
+       and SH cover all four / both mask cases with a non-all-ones pattern, SW/SC/AMO are "0000", everything else "1111").  WEN reads
+       `mask`, which is data_addr(1 downto 0) through adddec, and data_addr's mux select reads d_fault <- pmp_d_active <- this term:
+       taking it from WEN closed a STRUCTURAL combinational loop (data_addr -> mask -> WEN -> pmp_d_rd/wr -> d_fault -> data_addr) that
+       the timers cut at an arbitrary arc -- in the fp23k chip at the data_addr(1:0) drivers, leaving them untimed. */
+    st_lanes_dec <= '1' when ((instr_curr(6 downto 0) = S_OPCODE and (instr_curr(14 downto 12) = "000" or instr_curr(14 downto 12) = "001"
+                                                                   or instr_curr(14 downto 12) = "010"))
+                              or (instr_curr(6 downto 0) = AMO_OPCODE and (sc_op = '1' or amo_op = '1'))) else '0';
+
     pmp_d_rd <= '1' when (current_state = EXECUTE and
                           (lr_op = '1' or sc_op = '1' or amo_op = '1')) else
                 '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                          and wen_controller = "1111" and isr_ret = '0') else
+                          and st_lanes_dec = '0' and isr_ret = '0') else
                 '1' when (current_state = ZCM_POP_LD or current_state = ZCM_JT_LD) else
                 '0';
     pmp_d_wr <= '1' when (current_state = EXECUTE and
                           (lr_op = '1' or sc_op = '1' or amo_op = '1')) else
                 '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                          and wen_controller /= "1111") else
+                          and st_lanes_dec = '1') else
                 '1' when (current_state = CBOZ_WRITE or current_state = ZCM_PUSH_ST) else
                 '0';
 
     -- ACCESS CLASS for the cause code: LR is a READ that checks both R and W, so it is deliberately absent from this term.
     pmp_d_st_class <= '1' when (current_state = EXECUTE and (sc_op = '1' or amo_op = '1')) else
                       '1' when (current_state = EXECUTE and mem_access_controller = '1'
-                                and wen_controller /= "1111") else
+                                and st_lanes_dec = '1') else
                       '1' when (current_state = CBOZ_WRITE or current_state = ZCM_PUSH_ST) else
                       '0';
 
@@ -3424,6 +3438,7 @@ architecture struct of vesta is
             pc_target   => pc_target,
             instr       => instr_curr,
             ALU_result  => ALU_result,
+            ALU_result_base => ALU_result_base,
             rs1_value   => rs1_value,
             amo_addr_low => amo_addr_low,
             cas_match   => cas_match_reg,
@@ -3732,6 +3747,24 @@ architecture struct of vesta is
             /* (6) THE TWO HALF-HOLDING PATHS ARE MUTUALLY EXCLUSIVE, which split_ready's definition as a plain OR quietly assumes.
                    The bubble cycle retires nothing and the fetch-ahead requires a dispatch, so no cycle can arm both, and the completion cycle asserts clr_repeat_if whichever path reached it.
                    Were both ever set, clr_repeat_if would clear only one of them and the survivor would make the NEXT half-word-aligned pc decode as a split completion, assembling a stale instr_lower_half into an instruction that is in no way the one at pc. */
+            /* (7) [COLD 2026-12-14] THE MULTIPLIER NEVER FEEDS A HALF-CYCLE CONSUMER (alu.vhd mul_proc).  Zero (-> branch_valid -> pc_src) and
+                   the data_addr / pmp_d_addr ALU arms read the multiplier-free ALU_result_base, which equals ALU_result except under the four
+                   multiply codes.  That is exact only while no multiply code is live in a branch or in a cycle that addresses memory from the
+                   ALU: decode guarantees it (multiply codes need R_OPCODE; AMO_READ/AMO_WRITE force pass-A), and this makes it loud. */
+            assert not (resetn = '1' and alu_control_dp(6 downto 2) = "00011"
+                        and (instr_curr(6 downto 0) = B_OPCODE or mem_access_instr = '1'
+                             or current_state = AMO_READ or current_state = AMO_WRITE))
+                report "COLD ASSERT: a multiply ALU code is live in a branch or an ALU-addressed memory cycle"
+                severity error;
+            assert not (resetn = '1' and ALU_result /= ALU_result_base
+                        and (mem_access_instr = '1' or current_state = AMO_READ or current_state = AMO_WRITE))
+                report "COLD ASSERT: ALU_result differs from ALU_result_base in an ALU-addressed memory cycle"
+                severity error;
+            -- (7b) [COLD 2026-12-14] the mask-free store decode equals the byte-lane decode it replaced in pmp_d_rd / pmp_d_wr / pmp_d_st_class.
+            assert not (resetn = '1' and ((st_lanes_dec = '1') /= (wen_controller /= "1111")))
+                report "COLD ASSERT: st_lanes_dec disagrees with wen_controller /= 1111"
+                severity error;
+
             assert not (resetn = '1' and if_ahead = '1' and repeat_if = '1')
                 report "IF-AHEAD ASSERT: if_ahead and repeat_if both set"
                 severity error;
