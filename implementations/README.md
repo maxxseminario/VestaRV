@@ -13,6 +13,8 @@ configurations are produced by the `platform/common/` generator
 | [`asic/example-chip/`](asic/example-chip/README.md) | Template for a new ASIC |
 | [`fpga/synth/`](fpga/synth/README.md) | Out-of-context Vivado synthesis and constraints |
 | [`fpga/bringup/`](fpga/bringup/README.md) | FPGA boot from SPI flash |
+| [`fpga/nexys-video-1hart/`](fpga/nexys-video-1hart/README.md) | `fpga_default`, one hart, on a Digilent Nexys Video |
+| [`fpga/nexys-video-castalia/`](fpga/nexys-video-castalia/README.md) | Castalia, five harts, on a Digilent Nexys Video |
 | [`fpga/example-board/`](fpga/example-board/README.md) | Template for an FPGA board |
 
 ## Build

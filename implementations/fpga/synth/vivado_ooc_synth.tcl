@@ -3,8 +3,8 @@
 # No board, no pin assignment and no bitstream: the point is to put the RTL
 # through a real synthesizer and read back the clock-resource report, which is
 # the one number hdl/fpga/'s stand-in cells exist to control. GHDL says the file
-# set binds; this says Vivado can build it and how many of the 32 BUFGCTRL sites
-# it wants.
+# set binds; this says Vivado can build it, how many of the 32 BUFGCTRL sites
+# it wants, and that every clock gate became a clock enable.
 #
 # Run from the REPO ROOT, after the file list is built:
 #
@@ -99,7 +99,10 @@ if {[file exists $romimage]} {
 # -mode out_of_context: no I/O buffers are inserted, so the design needs no pin
 # assignment and no board. The clock buffers hdl/fpga/ instantiates ARE still
 # built, which is the whole reason for the run.
-synth_design -top MCU -part $part -mode out_of_context
+# -gated_clock_conversion on: hdl/fpga/ClkGate.vhd is a latch and an AND with its
+# clock input marked GATED_CLOCK, and this option folds each gate into the CE pins
+# of the flops it clocks. Without it every gated domain is a fabric-routed clock.
+synth_design -top MCU -part $part -mode out_of_context -gated_clock_conversion on
 
 write_checkpoint -force $outdir/post_synth.dcp
 
@@ -115,4 +118,7 @@ report_drc -ruledecks {default} -file $outdir/drc.rpt
 set bufg [llength [get_cells -hierarchical -quiet -filter {REF_NAME =~ BUFG*}]]
 set mmcm [llength [get_cells -hierarchical -quiet -filter {REF_NAME =~ MMCM*}]]
 puts "vivado_ooc_synth.tcl: BUFG-class primitives = $bufg, MMCM = $mmcm"
+
+# The second census: flop clock pins still driven by a LUT, and every latch left.
+source [file join [file dirname [info script]] check_gated_clocks.tcl]
 puts "vivado_ooc_synth.tcl: reports under $outdir"

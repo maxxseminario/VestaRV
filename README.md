@@ -87,9 +87,13 @@ make -C platform/common generate CONFIG=config/fpga_default.json
 tools/bin/bazel test //opensource_sim/fpga_default:fpga_default_elaborate
 ```
 
-The FPGA clock cells (27 clock nets on an Artix-7's 32 buffers), the out-of-context
+The FPGA clock cells (6 of an Artix-7's 32 clock buffers), the out-of-context
 Vivado run and the constraints template are in
-[`implementations/fpga/synth/`](implementations/fpga/synth/README.md).
+[`implementations/fpga/synth/`](implementations/fpga/synth/README.md). A worked
+board is in
+[`implementations/fpga/nexys-video-1hart/`](implementations/fpga/nexys-video-1hart/README.md),
+and the five-hart Castalia on the same board is in
+[`implementations/fpga/nexys-video-castalia/`](implementations/fpga/nexys-video-castalia/README.md).
 
 ---
 
@@ -160,6 +164,7 @@ exists, and GHDL links with `-B/usr/bin`; both are inert on modern hosts.
 | Python tooling and docs gates | `tools/bin/bazel test //tools/... //docs/...` |
 | Bind the FPGA cut against the synthesizable stand-in cells | `tools/bin/bazel test //opensource_sim/fpga_default:fpga_default_elaborate` |
 | Write the ordered VHDL file list a Vivado run reads | `tools/bin/bazel build //opensource_sim/fpga_default:fpga_default_vivado_files` |
+| Bind five-hart Castalia and its generated FPGA top against the same cells | `tools/bin/bazel test //opensource_sim/fpga_castalia:all` |
 | TRM PDF (host TeX, `manual`) | `tools/bin/bazel build //platform/common/latex/bazel:trm_pdf_local` |
 
 Configurations live in [`platform/common/config`](platform/common/config) and are
@@ -250,14 +255,14 @@ tools/bin/bazel mod deps --lockfile_mode=error
 tools/bin/bazel build --nobuild -- //... -//opensource_sim/... -//hdl/common/tb/... -//toolchains/...
 tools/bin/bazel test --build_tests_only --test_tag_filters=-known_red \
   -- //... -//opensource_sim/... -//hdl/common/tb/... -//toolchains/... \
-     -//hdl/common/synth/... -//verification/cpi/... -//implementations/fpga/bringup/...
+     -//hdl/common/synth/... -//verification/cpi/... -//implementations/fpga/...
 ```
 
 - The `--` before the negative patterns is required; Bazel rejects a bare
   leading `-//...` as a malformed option.
-- `//hdl/common/synth`, `//verification/cpi` and `//implementations/fpga/bringup`
-  run GHDL, so they are tested in `sim.yml` but still analyzed in `ci.yml`, which
-  catches a broken BUILD file in seconds.
+- `//hdl/common/synth`, `//verification/cpi` and the packages under
+  `//implementations/fpga` run GHDL, so they are tested in `sim.yml` but still
+  analyzed in `ci.yml`, which catches a broken BUILD file in seconds.
 - `ci.yml` runs on every push to `main`, PR and merge-queue candidate. `sim.yml`
   skips changes confined to `docs/` and `*.md`; `physical.yml`'s fast jobs run
   only when `hdl/` or `sky130/` changes. Superseded PR runs are cancelled.

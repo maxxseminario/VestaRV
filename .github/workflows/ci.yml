@@ -184,7 +184,7 @@ jobs:
             --repository_cache=~/.cache/bazel-repo-cache \
             -- //... -//opensource_sim/... -//hdl/common/tb/... -//toolchains/...
 
-      # synth, cpi and fpga/bringup run GHDL; they are tested in sim.yml.
+      # synth, cpi and the fpga packages run GHDL; they are tested in sim.yml.
       # -known_red: see README.md "Known red" (no target carries the tag today).
       - name: Run the hermetic gate set
         run: |
@@ -197,7 +197,7 @@ jobs:
             --test_summary=detailed \
             -- //... -//opensource_sim/... -//hdl/common/tb/... -//toolchains/... \
                -//hdl/common/synth/... -//verification/cpi/... \
-               -//implementations/fpga/bringup/... \
+               -//implementations/fpga/... \
             2>&1 | tee bazel_ci.log
 
       # README.md's claim that build/test never write the source tree, as a
