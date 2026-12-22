@@ -62,13 +62,18 @@ architecture behavioral of DMA is
         return a(1 downto 0) /= "00" or a(31 downto 17) /= "000000000000000" or a(16 downto 14) = "010";
     end function;
 
+    constant TRG_NONE : std_logic_vector(3 downto 0) := "0000";
+    constant TRG_UART : std_logic_vector(3 downto 0) := "0001";
+    constant TRG_QSPI : std_logic_vector(3 downto 0) := "0010";
+    constant TRG_NFC  : std_logic_vector(3 downto 0) := "0011";
+
     function trig_sel(trg : std_logic_vector(3 downto 0); uart, qspi, nfc : std_logic) return std_logic is
     begin
         case trg is
-            when "0001" => return uart;
-            when "0010" => return qspi;
-            when "0011" => return nfc;
-            when others => return '0';
+            when TRG_UART => return uart;
+            when TRG_QSPI => return qspi;
+            when TRG_NFC  => return nfc;
+            when others   => return '0';
         end case;
     end function;
 
@@ -138,6 +143,15 @@ architecture behavioral of DMA is
     signal busy, pace_go, abort_req, done_flag, err_flag : sl_arr;
     signal evt_done_p                                    : sl_arr;
     signal evt_err_p, busy_any, in_clr                   : std_logic;
+
+    signal go_req, refuse, start, stop       : sl_arr;
+    signal sel                               : natural range 0 to 3;
+    signal sel_addr                          : std_logic_vector(14 downto 0);
+    signal sel_valid, sel_guard              : std_logic;
+    signal read_start, read_deny             : std_logic;
+    signal cur_trg                           : std_logic_vector(3 downto 0);
+    signal word_end, ack_end, need_ack       : std_logic;
+    signal last_word, all_moved, finish      : std_logic;
 
     signal cur_ch, rr_ptr : natural range 0 to 3;
     signal activech       : std_logic_vector(2 downto 0);
@@ -331,55 +345,70 @@ begin
     evt_qspi <= '1' when tq2 = '1' and tq_prev = '0' else '0';
     evt_nfc  <= '1' when tn2 = '1' and tn_prev = '0' else '0';
 
-    engine: process(resetn, clk)
-        variable selv, idx : integer range 0 to 3;
-        variable found     : boolean;
-        variable trg       : std_logic_vector(3 downto 0);
-        variable sword     : std_logic_vector(14 downto 0);
-        variable newlen    : std_logic_vector(31 downto 0);
-        variable lenzero   : boolean;
+    -- Launch: a bad descriptor is rejected, and a GO to a busy channel is ignored.
+    go_req <= go_pulse or task_go_eff;
+    launch: for ch in 0 to 3 generate
+        refuse(ch) <= go_req(ch) when len_reg(ch) = X"00000000" or bad_addr(src_reg(ch)) or bad_addr(dst_reg(ch)) else '0';
+        start(ch)  <= go_req(ch) and not refuse(ch) and not busy(ch);
+    end generate;
+
+    -- High-priority channels first, round robin within a priority.
+    pick: process(busy, abort_req, pace_go, cfg_work, rr_ptr)
+        variable idx   : natural range 0 to 3;
+        variable found : boolean;
+    begin
+        found := false;
+        sel   <= 0;
+        for pr in 1 downto 0 loop
+            for k in 1 to NCH loop
+                idx := (rr_ptr + k) mod NCH;
+                if not found and cfg_work(idx)(6) = bool2sl(pr = 1)
+                   and busy(idx) = '1' and abort_req(idx) = '0'
+                   and (cfg_work(idx)(5 downto 2) = TRG_NONE or pace_go(idx) = '1') then
+                    sel   <= idx;
+                    found := true;
+                end if;
+            end loop;
+        end loop;
+        sel_valid <= bool2sl(found);
+    end process;
+
+    -- reading 0x6000 to 0x60FF or 0x7800 has side effects
+    sel_addr   <= src_work(sel)(16 downto 2);
+    sel_guard  <= '1' when sel_addr(14 downto 6) = "001100000" or sel_addr = "001111000000000" else '0';
+    read_start <= sel_valid and not sel_guard when dstate = M_IDLE else '0';
+    read_deny  <= sel_valid and sel_guard when dstate = M_IDLE else '0';
+
+    -- End of a word, of its acknowledge write, and of the channel.
+    cur_trg   <= cfg_work(cur_ch)(5 downto 2);
+    word_end  <= not in_clr when dstate = M_WR_GAP else '0';
+    ack_end   <= in_clr when dstate = M_WR_GAP else '0';
+    last_word <= '1' when len_work(cur_ch) = X"00000001" else '0';
+    need_ack  <= '1' when cur_trg = TRG_QSPI or (cur_trg = TRG_NFC and last_word = '1') else '0';
+    all_moved <= '1' when (word_end = '1' and need_ack = '0' and last_word = '1')
+                          or (ack_end = '1' and len_work(cur_ch) = X"00000000") else '0';
+    finish    <= all_moved and not abort_req(cur_ch);
+
+    -- An abort takes effect between words, after a read, or after a write that needs no acknowledge.
+    stops: for ch in 0 to 3 generate
+        stop(ch) <= abort_req(ch) when (dstate = M_IDLE and busy(ch) = '1')
+                                       or (cur_ch = ch and (dstate = M_RD_GAP or (word_end = '1' and need_ack = '0')))
+                    else '0';
+    end generate;
+
+    channel_state: process(resetn, clk)
     begin
         if resetn = '0' then
-            dstate     <= M_IDLE;
-            src_work   <= (others => (others => '0'));
-            dst_work   <= (others => (others => '0'));
-            len_work   <= (others => (others => '0'));
-            cfg_work   <= (others => (others => '0'));
-            busy       <= (others => '0');
-            pace_go    <= (others => '0');
-            abort_req  <= (others => '0');
-            done_flag  <= (others => '0');
-            err_flag   <= (others => '0');
-            cur_ch     <= 0;
-            rr_ptr     <= 0;
-            evt_done_p <= (others => '0');
-            evt_err_p  <= '0';
-            activech   <= "000";
-            in_clr     <= '0';
-            data_hold  <= (others => '0');
-            crc_acc    <= X"FFFF";
-            m_req_r    <= '0';
-            m_we_r     <= "0000";
-            m_addr_r   <= (others => '0');
-            m_wdata_r  <= (others => '0');
+            busy      <= (others => '0');
+            pace_go   <= (others => '0');
+            abort_req <= (others => '0');
         elsif rising_edge(clk) then
-            evt_done_p <= (others => '0');
-            evt_err_p  <= '0';
-
-            if crc_wr_pulse = '1' then
-                crc_acc <= crc_seed_reg;
-            end if;
-
-            -- software clears come first so that a same-cycle set wins
             for ch in 0 to NCH - 1 loop
-                if clr_done_pulse(ch) = '1' then
-                    done_flag(ch) <= '0';
-                end if;
-                if clr_err_pulse(ch) = '1' then
-                    err_flag(ch) <= '0';
-                end if;
-
-                if busy(ch) = '1' then
+                if start(ch) = '1' then
+                    busy(ch)      <= '1';
+                    abort_req(ch) <= '0';
+                    pace_go(ch)   <= trig_sel(cfg_reg(ch)(5 downto 2), tu2, tq2, tn2);
+                elsif busy(ch) = '1' then
                     if trig_sel(cfg_work(ch)(5 downto 2), evt_uart, evt_qspi, evt_nfc) = '1' then
                         pace_go(ch) <= '1';
                     end if;
@@ -387,78 +416,139 @@ begin
                         abort_req(ch) <= '1';
                     end if;
                 end if;
-
-                if go_pulse(ch) = '1' or task_go_eff(ch) = '1' then
-                    if len_reg(ch) = X"00000000" or bad_addr(src_reg(ch)) or bad_addr(dst_reg(ch)) then
-                        err_flag(ch) <= '1';
-                        evt_err_p    <= '1';
-                    elsif busy(ch) = '0' then
-                        busy(ch)      <= '1';
-                        src_work(ch)  <= src_reg(ch)(16 downto 0);
-                        dst_work(ch)  <= dst_reg(ch)(16 downto 0);
-                        len_work(ch)  <= len_reg(ch);
-                        cfg_work(ch)  <= cfg_reg(ch);
-                        pace_go(ch)   <= trig_sel(cfg_reg(ch)(5 downto 2), tu2, tq2, tn2);
-                        abort_req(ch) <= '0';
-                    end if;
+                if stop(ch) = '1' then
+                    busy(ch)      <= '0';
+                    abort_req(ch) <= '0';
                 end if;
             end loop;
 
+            -- UART and QSPI events are worth one word, an NFC event a whole frame
+            if read_start = '1' and (cfg_work(sel)(5 downto 2) = TRG_UART or cfg_work(sel)(5 downto 2) = TRG_QSPI) then
+                pace_go(sel) <= '0';
+            end if;
+            if read_deny = '1' then
+                busy(sel) <= '0';
+            end if;
+            if finish = '1' then
+                busy(cur_ch) <= '0';
+            end if;
+        end if;
+    end process;
+
+    counters: process(resetn, clk)
+    begin
+        if resetn = '0' then
+            src_work <= (others => (others => '0'));
+            dst_work <= (others => (others => '0'));
+            len_work <= (others => (others => '0'));
+            cfg_work <= (others => (others => '0'));
+        elsif rising_edge(clk) then
+            for ch in 0 to NCH - 1 loop
+                if start(ch) = '1' then
+                    src_work(ch) <= src_reg(ch)(16 downto 0);
+                    dst_work(ch) <= dst_reg(ch)(16 downto 0);
+                    len_work(ch) <= len_reg(ch);
+                    cfg_work(ch) <= cfg_reg(ch);
+                end if;
+            end loop;
+            if word_end = '1' then
+                len_work(cur_ch) <= len_work(cur_ch) - 1;
+                if cfg_work(cur_ch)(0) = '1' then
+                    src_work(cur_ch) <= src_work(cur_ch) + 4;
+                end if;
+                if cfg_work(cur_ch)(1) = '1' then
+                    dst_work(cur_ch) <= dst_work(cur_ch) + 4;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    -- The clears come first so that a same-cycle set wins.
+    flags: process(resetn, clk)
+    begin
+        if resetn = '0' then
+            done_flag  <= (others => '0');
+            err_flag   <= (others => '0');
+            evt_done_p <= (others => '0');
+            evt_err_p  <= '0';
+        elsif rising_edge(clk) then
+            evt_done_p <= (others => '0');
+            evt_err_p  <= '0';
+            for ch in 0 to NCH - 1 loop
+                if clr_done_pulse(ch) = '1' then
+                    done_flag(ch) <= '0';
+                end if;
+                if clr_err_pulse(ch) = '1' then
+                    err_flag(ch) <= '0';
+                end if;
+                if refuse(ch) = '1' then
+                    err_flag(ch) <= '1';
+                    evt_err_p    <= '1';
+                end if;
+            end loop;
+            if read_deny = '1' then
+                err_flag(sel) <= '1';
+                evt_err_p     <= '1';
+            end if;
+            if finish = '1' then
+                done_flag(cur_ch)  <= '1';
+                evt_done_p(cur_ch) <= '1';
+            end if;
+        end if;
+    end process;
+
+    checksum: process(resetn, clk)
+    begin
+        if resetn = '0' then
+            crc_acc <= X"FFFF";
+        elsif rising_edge(clk) then
+            if dstate = M_RD_REQ and m_done = '1' and cfg_work(cur_ch)(7) = '1' then
+                crc_acc <= crc4;
+            elsif crc_wr_pulse = '1' then
+                crc_acc <= crc_seed_reg;
+            end if;
+        end if;
+    end process;
+
+    engine: process(resetn, clk)
+        procedure request(we : std_logic_vector(3 downto 0); addr : std_logic_vector(14 downto 0); nxt : t_dma_state) is
+        begin
+            m_req_r  <= '1';
+            m_we_r   <= we;
+            m_addr_r <= addr;
+            dstate   <= nxt;
+        end procedure;
+    begin
+        if resetn = '0' then
+            dstate    <= M_IDLE;
+            cur_ch    <= 0;
+            rr_ptr    <= 0;
+            activech  <= "000";
+            in_clr    <= '0';
+            data_hold <= (others => '0');
+            m_req_r   <= '0';
+            m_we_r    <= "0000";
+            m_addr_r  <= (others => '0');
+            m_wdata_r <= (others => '0');
+        elsif rising_edge(clk) then
             case dstate is
                 when M_IDLE =>
                     m_req_r  <= '0';
                     activech <= "000";
                     in_clr   <= '0';
-                    for ch in 0 to NCH - 1 loop
-                        if busy(ch) = '1' and abort_req(ch) = '1' then
-                            busy(ch)      <= '0';
-                            abort_req(ch) <= '0';
-                        end if;
-                    end loop;
-
-                    -- high-priority channels first, round robin within a priority
-                    found := false;
-                    selv  := 0;
-                    for pr in 1 downto 0 loop
-                        for k in 1 to NCH loop
-                            idx := (rr_ptr + k) mod NCH;
-                            if not found and cfg_work(idx)(6) = bool2sl(pr = 1)
-                               and busy(idx) = '1' and abort_req(idx) = '0'
-                               and (cfg_work(idx)(5 downto 2) = "0000" or pace_go(idx) = '1') then
-                                selv  := idx;
-                                found := true;
-                            end if;
-                        end loop;
-                    end loop;
-                    if found then
-                        rr_ptr <= selv;
-                        sword  := src_work(selv)(16 downto 2);
-                        -- reading 0x6000 to 0x60FF or 0x7800 has side effects
-                        if sword(14 downto 6) = "001100000" or sword = "001111000000000" then
-                            err_flag(selv) <= '1';
-                            evt_err_p      <= '1';
-                            busy(selv)     <= '0';
-                        else
-                            trg := cfg_work(selv)(5 downto 2);
-                            if trg = "0001" or trg = "0010" then
-                                pace_go(selv) <= '0';
-                            end if;
-                            cur_ch   <= selv;
-                            activech <= conv_std_logic_vector(selv, 3);
-                            m_req_r  <= '1';
-                            m_we_r   <= "0000";
-                            m_addr_r <= sword;
-                            dstate   <= M_RD_REQ;
-                        end if;
+                    if sel_valid = '1' then
+                        rr_ptr <= sel;
+                    end if;
+                    if read_start = '1' then
+                        cur_ch   <= sel;
+                        activech <= conv_std_logic_vector(sel, 3);
+                        request("0000", sel_addr, M_RD_REQ);
                     end if;
 
                 when M_RD_REQ =>
                     if m_done = '1' then
                         data_hold <= m_rdata;
-                        if cfg_work(cur_ch)(7) = '1' then
-                            crc_acc <= crc4;
-                        end if;
-                        dstate <= M_RD_CAP;
+                        dstate    <= M_RD_CAP;
                     end if;
 
                 when M_RD_CAP =>
@@ -467,18 +557,13 @@ begin
 
                 when M_RD_GAP =>
                     if abort_req(cur_ch) = '1' then
-                        busy(cur_ch)      <= '0';
-                        abort_req(cur_ch) <= '0';
                         dstate <= M_IDLE;
                     else
-                        m_req_r   <= '1';
-                        m_we_r    <= "1111";
-                        m_addr_r  <= dst_work(cur_ch)(16 downto 2);
                         m_wdata_r <= data_hold;
-                        dstate    <= M_WR_REQ;
+                        request("1111", dst_work(cur_ch)(16 downto 2), M_WR_REQ);
                     end if;
 
-                when M_WR_REQ =>
+                when M_WR_REQ | M_CLR =>
                     if m_done = '1' then
                         dstate <= M_WR_CAP;
                     end if;
@@ -488,53 +573,17 @@ begin
                     dstate  <= M_WR_GAP;
 
                 when M_WR_GAP =>
-                    if in_clr = '1' then
-                        in_clr <= '0';
-                        dstate <= M_IDLE;
-                        if len_work(cur_ch) = X"00000000" and abort_req(cur_ch) = '0' then
-                            done_flag(cur_ch)  <= '1';
-                            busy(cur_ch)       <= '0';
-                            evt_done_p(cur_ch) <= '1';
-                        end if;
-                    else
-                        if cfg_work(cur_ch)(0) = '1' then
-                            src_work(cur_ch) <= src_work(cur_ch) + 4;
-                        end if;
-                        if cfg_work(cur_ch)(1) = '1' then
-                            dst_work(cur_ch) <= dst_work(cur_ch) + 4;
-                        end if;
-                        newlen := len_work(cur_ch) - 1;
-                        len_work(cur_ch) <= newlen;
-                        lenzero := newlen = X"00000000";
-                        trg := cfg_work(cur_ch)(5 downto 2);
-                        if trg = "0010" or (trg = "0011" and lenzero) then
-                            -- write the pacing peripheral's W1C status word
-                            m_req_r <= '1';
-                            m_we_r  <= "1111";
-                            if trg = "0010" then
-                                m_addr_r <= src_work(cur_ch)(16 downto 8) & "000101";
-                            else
-                                m_addr_r <= src_work(cur_ch)(16 downto 8) & "000001";
-                            end if;
-                            m_wdata_r <= X"00000004";
-                            in_clr    <= '1';
-                            dstate    <= M_CLR;
+                    in_clr <= '0';
+                    dstate <= M_IDLE;
+                    if word_end = '1' and need_ack = '1' then
+                        -- clear RXFULL in QSPI SR (+0x14) or RXFRAMEF in NFC SR (+0x04)
+                        in_clr    <= '1';
+                        m_wdata_r <= X"00000004";
+                        if cur_trg = TRG_QSPI then
+                            request("1111", src_work(cur_ch)(16 downto 8) & "000101", M_CLR);
                         else
-                            dstate <= M_IDLE;
-                            if abort_req(cur_ch) = '1' then
-                                busy(cur_ch)      <= '0';
-                                abort_req(cur_ch) <= '0';
-                            elsif lenzero then
-                                done_flag(cur_ch)  <= '1';
-                                busy(cur_ch)       <= '0';
-                                evt_done_p(cur_ch) <= '1';
-                            end if;
+                            request("1111", src_work(cur_ch)(16 downto 8) & "000001", M_CLR);
                         end if;
-                    end if;
-
-                when M_CLR =>
-                    if m_done = '1' then
-                        dstate <= M_WR_CAP;
                     end if;
 
                 when others =>

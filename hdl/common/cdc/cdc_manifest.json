@@ -214,7 +214,7 @@
         "clk": {
           "main": true,
           "port": true,
-          "processes": 2,
+          "processes": 6,
           "sync": true
         },
         "clkmem": {
@@ -233,7 +233,7 @@
             "ab_slv"
           ],
           "depth": "2",
-          "line": 268,
+          "line": 282,
           "name": "u_sync_abort_tgl",
           "q": [
             "ab_sync_slv"
@@ -248,7 +248,7 @@
             "busy_slv"
           ],
           "depth": "2",
-          "line": 258,
+          "line": 272,
           "name": "u_sync_busy",
           "q": [
             "busy_sync_slv"
@@ -263,7 +263,7 @@
             "cd_slv"
           ],
           "depth": "2",
-          "line": 273,
+          "line": 287,
           "name": "u_sync_clr_done_tgl",
           "q": [
             "cd_sync_slv"
@@ -278,7 +278,7 @@
             "ce_slv"
           ],
           "depth": "2",
-          "line": 278,
+          "line": 292,
           "name": "u_sync_clr_err_tgl",
           "q": [
             "ce_sync_slv"
@@ -293,7 +293,7 @@
             "crc_wr_tgl"
           ],
           "depth": "2",
-          "line": 282,
+          "line": 296,
           "name": "u_sync_crc_wr_tgl",
           "q": [
             "crcw_c2"
@@ -308,7 +308,7 @@
             "go_slv"
           ],
           "depth": "2",
-          "line": 263,
+          "line": 277,
           "name": "u_sync_go_tgl",
           "q": [
             "go_sync_slv"
@@ -325,7 +325,7 @@
             "trig_nfc0_rxf"
           ],
           "depth": "2",
-          "line": 286,
+          "line": 300,
           "name": "u_sync_trig",
           "q": [
             "tu2",
