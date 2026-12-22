@@ -1,6 +1,7 @@
 #!/bin/bash
-# usage: [TEST=flash] chip.sh <workdir> <behavioral|innovus> [hdl dir]
+# usage: [TEST=flash|flash_irq|periph] chip.sh <workdir> <behavioral|innovus> [hdl dir]
 # Runs errata.S -DCHIP on the complete Myshkin chip through the original riscv_tb flow.
+# XRUN_OPTS adds xrun options, such as -notimingchecks.
 # innovus is MCU.xsim.v with the sign-off SDF. Nothing is written under ~/chips: the work
 # directory holds symlinks to it, and the mask image comes from the ROM compiler's output
 # of 2025-11-18 because ip/rom_hvt_pg/rom_hvt_pg_verilog.rcf has since been overwritten.
@@ -17,10 +18,11 @@ cp "$T/xcelium/disable_x_warnings.tcl" "$W/xcelium/"
 set +u; source "$REPO/tools/source_cdspaths.sh" >/dev/null; set -u
 cd "$D" || exit 2
 CC="riscv-none-elf-gcc -march=rv32imac_zba_zbb_zbc_zbs_zicsr -mabi=ilp32 -nostdlib -nostartfiles"
-if [ "${TEST:-chip}" = flash ]; then
+if [[ "${TEST:-chip}" = flash* ]]; then
+    LINK=link_flash.ld; [ "$TEST" = flash_irq ] && LINK=link_periph.ld
     # The bench routes the flash for SPIFM names, and the UART shorts for UART names.
     RCF=xxxxxmyshkin-SPIFM.rcf
-    $CC -I"$T/riscv-tests/isa/macros/scalar" -T "$HERE/link_flash.ld" "$HERE/errata_flash.S" -o e.elf || exit 1
+    $CC -I"$T/riscv-tests/isa/macros/scalar" -T "$HERE/$LINK" "$HERE/errata_$TEST.S" -o e.elf || exit 1
     /usr/bin/python3.6 "$HERE/mk_image.py" e.elf image.hex || exit 1
     /usr/bin/python3.6 "$HERE/mk_rcf.py" image.hex "../rcf/$RCF" 0x8400 || exit 1
     riscv-none-elf-objcopy -O binary -j .flash e.elf flash.bin || exit 1
@@ -34,6 +36,11 @@ data += bytes(-len(data) % 4)
 lines += ['{:032b}'.format(w) for w in struct.unpack('<%dI' % (len(data) // 4), data)]
 open('../rcf/$RCF', 'w').write('\\n'.join(lines) + '\\n')
 " || exit 1
+elif [ "${TEST:-chip}" = periph ]; then
+    RCF=xxxxxxmyshkin-UART.rcf
+    $CC -DLAST="${LAST:-1}" ${DEFS:-} -T "$HERE/link_periph.ld" "$HERE/errata_periph.S" -o e.elf || exit 1
+    /usr/bin/python3.6 "$HERE/mk_image.py" e.elf image.hex || exit 1
+    /usr/bin/python3.6 "$HERE/mk_rcf.py" image.hex "../rcf/$RCF" "$(printf '0x%x' $((0x8000 + (0x$(riscv-none-elf-objdump -h e.elf | awk '$2==".text" {print $3}') + 3) / 4 * 4)))" || exit 1
 else
     RCF=xxxxxxmyshkin-UART.rcf
     $CC -DCHIP -T "$HERE/link.ld" "$HERE/errata.S" -o e.elf || exit 1
@@ -45,9 +52,9 @@ echo "last symbol at 0x$TOP"
 cp "$T/ip/rom_hvt_pg/rom_hvt_pg_tmax.rcf" rom_hvt_pg_verilog.rcf
 cp rom_hvt_pg_verilog.rcf ../rcf/rom_hvt_pg_verilog.rcf
 # Local bench: the one test, and a monitor that prints a0 once it settles.
-/usr/bin/python3.6 - "$HDL/MCU/tb" "$RCF" <<'PY'
+/usr/bin/python3.6 - "$HDL/MCU/tb" "$RCF" "${TEST:-chip}" <<'PY'
 import re, sys
-tb, rcf = sys.argv[1:3]
+tb, rcf, test = sys.argv[1:4]
 d = open(tb + '/tb_defs.vhd', newline='').read()
 a = d.index('constant test_files : file_array := (')
 b = d.index(');', a)
@@ -88,6 +95,31 @@ mon = '''
         prev := a0;
     end process;
 '''
+# errata_periph.S drives these from P3. Each rising edge of P3.6 delays the wires by another step.
+PERIPH_WIRES = '''
+    periph_wires : block
+        signal d : time := 0 ns;
+        signal w : std_logic_vector(5 downto 0) := (others => '0');
+    begin
+        process (prt3(6), prt3(7)) begin
+            if prt3(7) = '1' then d <= 0 ns;
+            elsif rising_edge(prt3(6)) then d <= d + 0.5 ns;
+            end if;
+        end process;
+        process (prt3) begin
+            w <= transport prt3(5 downto 0) after 40 ns + d;
+        end process;
+        prt3(3 downto 2) <= (others => w(0));                                  -- T0CAP1, T0CAP0
+        prt2(pnum_gpio1_miso1) <= prt2(pnum_gpio1_mosi1) when prt2_dir(pnum_gpio1_miso1) = '1' else 'Z';
+        prt2(pnum_gpio1_mosi1) <= w(4) when prt2_dir(pnum_gpio1_mosi1) = '1' else 'Z';
+        prt2(pnum_gpio1_sck1)  <= w(5) when prt2_dir(pnum_gpio1_sck1) = '1' else 'Z';
+        prt2(pnum_gpio1_cs1)   <= w(1) when prt2_dir(pnum_gpio1_cs1) = '1' else 'Z';
+        prt4(0) <= '0' when w(4) = '0' else 'H';                               -- SDA0
+        prt4(1) <= '0' when w(5) = '0' else 'H';                               -- SCL0
+    end block;
+'''
+if test == 'periph':
+    mon += PERIPH_WIRES
 k = [m.start() for m in re.finditer(r'(?im)^end\b', t)][-1]
 t = t[:k] + mon + t[k:]
 open('riscv_tb.vhd', 'w', newline='').write(t)
@@ -99,8 +131,8 @@ sed 's#"[^"]*/ip/rom_hvt_pg/rom_hvt_pg_verilog.rcf"#"rom_hvt_pg_verilog.rcf"#' \
 sed -i 's#^.*sim/ARM_IP_ROM.vhd#ARM_IP_ROM.vhd#' cells.txt
 SDF=""
 [ "$KIND" = innovus ] && { cp "$T/xcelium/riscv_test/innovus/MCU.sdfcmd" .; SDF="-sdf_cmd_file MCU.sdfcmd"; }
-echo 'run; exit' > go.tcl
-xrun -q -top riscv_tb $SDF -v200x -work work -access +r -controlrelax nlstex -relax \
+echo "run ${RUN:-}; exit" > go.tcl    # RUN="90 ms" ends a stuck program
+xrun -q -top riscv_tb $SDF ${XRUN_OPTS:-} -v200x -work work -access +r -controlrelax nlstex -relax \
     -input ../../disable_x_warnings.tcl -input go.tcl $(cat cells.txt) tb_defs.vhd riscv_tb.vhd \
     -l run.log > /dev/null 2>&1
 grep -E 'A0 |FINAL|ERRATA RUN END|TIMEOUT|FATAL|TEST PASSED|TEST FAILED|\*E,' run.log | sed 's/^.*: A0/A0/' | head -120
