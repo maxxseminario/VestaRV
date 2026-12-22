@@ -237,11 +237,6 @@ begin
             if clr_tgl_q(6) /= crstf_p  then rstartf <= '0'; end if;
             if clr_tgl_q(7) /= cerrf_p  then errf    <= '0'; end if;
 
-            if txl_c2(0) /= txl_prev then
-                tx_hold   <= regs_q(SLOT_TX)(I2CTTX_MSB downto I2CTTX_LSB);
-                tx_loaded <= '1';
-            end if;
-
             if cr(I2CTEN_LSB) = '0' then
                 state     <= T_IDLE;
                 busy      <= '0';
@@ -435,6 +430,12 @@ begin
                     end if;
                 end if;
 
+            end if;
+
+            -- after the case, so a byte written while the previous one leaves stays staged
+            if txl_c2(0) /= txl_prev then
+                tx_hold   <= regs_q(SLOT_TX)(I2CTTX_MSB downto I2CTTX_LSB);
+                tx_loaded <= '1';
             end if;
         end if;
     end process;

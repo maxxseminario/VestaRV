@@ -696,6 +696,26 @@ begin
         sb.check_slv("G-CSEN: host reads the underrun byte", obs_rdata(0), x"FF");
         w1c(x"000007DC");
 
+        -- GROUP G-TXRACE: a second byte written on any cycle around the one where the first leaves the buffer.
+        -- It either replaces the first or follows it; it is never dropped.
+        report "=== GROUP G-TXRACE: transmit write against transmit load ===" severity note;
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
+        for d in 20 to 44 loop
+            bus_write(clk, pbus, I2CT_SLOT_TX, x"00000031");
+            cfg_rd_ack(0) <= '1';
+            cfg_rd_ack(1) <= '0';
+            launch(I2CT_OP_XFER, false, true, SAD, '1', 2);
+            for i in 0 to 8 loop                                 -- START and the eight address bits
+                wait until scl_bus_x01 = '0' for 100 * PERIOD;
+            end loop;
+            wait for d * PERIOD;
+            bus_write(clk, pbus, I2CT_SLOT_TX, x"00000042");
+            finish;
+            sb.check_true("G-TXRACE: byte written " & integer'image(d) & " cycles after the address",
+                          obs_rdata(0) = x"42" or (obs_rdata(0) = x"31" and obs_rdata(1) = x"42"));
+            w1c(x"000007DC");
+        end loop;
+
         -- GROUP G-NEG: negative control, LAST, with exactly ONE deliberately-wrong expected value: a wrong RX byte after a clean, known host write.
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
