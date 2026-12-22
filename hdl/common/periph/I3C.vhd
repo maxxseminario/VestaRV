@@ -1,8 +1,8 @@
 -- VestaRV: I3C controller
 -- MIPI I3C Basic controller: SDR private transfers, common command codes, dynamic address assignment with a four-entry
 -- device table, in-band interrupts and legacy I2C. EnMemPeriph and WEn are active-low.
--- The registers run on the gated ClkMem, the device table and the interrupt sensor on clk, the framer on a baud clock
--- gated from the inverted clk.
+-- The registers and the device table run on ClkMem, the interrupt sensor on clk, the framer on a baud clock gated from
+-- the inverted clk.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -88,7 +88,8 @@ architecture behavioral of I3C is
 
     constant HS_RX   : natural := 0;
     constant HS_IBI  : natural := 1;
-    signal hs_req, hs_req_q   : std_logic_vector(1 downto 0);
+    constant HS_DAT  : natural := 2;
+    signal hs_req, hs_req_q   : std_logic_vector(2 downto 0);
     signal hs_ack             : std_logic;
     signal hs_ack_d, hs_ack_q : std_logic_vector(0 downto 0);
 
@@ -124,11 +125,9 @@ architecture behavioral of I3C is
     signal dat_bcr, dat_dcr                        : dat_byte_arr;
     signal dat_idx                                 : natural range 0 to 7;
 
-    signal daa_bit                    : natural range 0 to 63;
-    signal daa_acc                    : std_logic_vector(63 downto 0);
-    signal daa_cap_idx, dat_dv_idx    : natural range 0 to 3;
-    signal dat_cap_req, dat_cap_req_d : std_logic;
-    signal dat_dv_req, dat_dv_req_d   : std_logic;
+    signal daa_bit     : natural range 0 to 63;
+    signal daa_acc     : std_logic_vector(63 downto 0);
+    signal daa_cap_idx : natural range 0 to 3;
 
     signal daa_free_idx, dasa_idx, ibi_dat_idx       : natural range 0 to 3;
     signal dasa_hit, ibi_hit                         : std_logic_vector(0 to 3);
@@ -316,10 +315,10 @@ begin
     end process;
 
     -- Four-phase handshake with ClkMem. It holds the framer in P_RWAIT until I3CRXFULL and its clear are over, and in
-    -- P_IBI_CAP until ibi_result_proc has the IBI. I3CxSR_mem falls two ClkMem edges after a clear starts, so that clear
-    -- is over once hs_ack rises.
+    -- P_IBI_CAP and P_DAA_CAPTURE until ibi_result_proc and dat_proc have the result. I3CxSR_mem falls two ClkMem edges
+    -- after a clear starts, so that clear is over once hs_ack rises.
     u_sync_hs_req : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
+        generic map (WIDTH => 3, DEPTH => 2)
         port map (clk => ClkMem, areset => resetn, d => hs_req, q => hs_req_q);
 
     hs_ack_d(0) <= hs_ack;
@@ -332,16 +331,17 @@ begin
         if resetn = '0' then
             hs_ack <= '0';
         elsif rising_edge(ClkMem) then
-            if hs_req_q = "00" then
+            if hs_req_q = "000" then
                 hs_ack <= '0';
-            elsif (hs_req_q(HS_IBI) = '1' and clr_ibip = '0') or
+            elsif hs_req_q(HS_DAT) = '1' or
+                  (hs_req_q(HS_IBI) = '1' and clr_ibip = '0') or
                   (hs_req_q(HS_RX) = '1' and I3CxSR_mem(I3CRXFULL_LSB) = '0') then
                 hs_ack <= '1';
             end if;
         end if;
     end process;
 
-    dat_proc: process(clk, resetn)
+    dat_proc: process(ClkMem, resetn)
         variable idx_sel : natural range 0 to 7;
     begin
         if resetn = '0' then
@@ -349,7 +349,7 @@ begin
             dat_dynvalid  <= (others => '0');
             dat_statvalid <= (others => '0');
             dat_idx       <= 0;
-        elsif rising_edge(clk) then
+        elsif rising_edge(ClkMem) then
             if WEn(0) = '0' then
                 if acc_s(SLOT_DAT) = '1' then
                     idx_sel := slv2uint(wdata(I3CIDX_MSB downto I3CIDX_LSB));
@@ -370,18 +370,14 @@ begin
                 end if;
             end if;
 
-            dat_cap_req_d <= dat_cap_req;
-            if dat_cap_req = '1' and dat_cap_req_d = '0' then
-                dat_pid(daa_cap_idx)      <= daa_acc(63 downto 16);
-                dat_bcr(daa_cap_idx)      <= daa_acc(15 downto 8);
-                dat_dcr(daa_cap_idx)      <= daa_acc(7 downto 0);
-                dat_evalid(daa_cap_idx)   <= '1';
+            if hs_req_q(HS_DAT) = '1' and hs_ack = '0' then
                 dat_dynvalid(daa_cap_idx) <= '1';
-            end if;
-
-            dat_dv_req_d <= dat_dv_req;
-            if dat_dv_req = '1' and dat_dv_req_d = '0' then
-                dat_dynvalid(dat_dv_idx) <= '1';
+                if t_daarun = '1' then
+                    dat_pid(daa_cap_idx)    <= daa_acc(63 downto 16);
+                    dat_bcr(daa_cap_idx)    <= daa_acc(15 downto 8);
+                    dat_dcr(daa_cap_idx)    <= daa_acc(7 downto 0);
+                    dat_evalid(daa_cap_idx) <= '1';
+                end if;
             end if;
         end if;
     end process;
@@ -640,11 +636,8 @@ begin
             clr_launch  <= '0';
             clr_tx_arm  <= '0';
             clr_ibi_req <= '0';
-            hs_req      <= "00";
-            dat_cap_req <= '0';
-            dat_dv_req  <= '0';
+            hs_req      <= "000";
             daa_cap_idx <= 0;
-            dat_dv_idx  <= 0;
         elsif rising_edge(clk_baud) then
             clr_launch  <= '0';
             clr_tx_arm  <= '0';
@@ -800,11 +793,9 @@ begin
 
                 when P_DONE =>
                     release_sda;
-                    scl_r       <= '1';
-                    sub         <= 0;
-                    dat_cap_req <= '0';
-                    dat_dv_req  <= '0';
-                    ph          <= P_IDLE;
+                    scl_r <= '1';
+                    sub   <= 0;
+                    ph    <= P_IDLE;
 
                 when P_CCCOP =>
                     shift_out('1', P_CCCOP_T);
@@ -856,16 +847,18 @@ begin
                     elsif sub = 3 then
                         daa_bit <= (daa_bit + 1) mod 64;
                         if daa_bit = 63 then
-                            ph <= P_DAA_CAPTURE;
+                            daa_cap_idx  <= daa_free_idx;
+                            daafull_flag <= '1';
+                            send(daa_assign_addr & daa_addr_parity, P_DAA_CAPTURE);
                         end if;
                     end if;
 
                 when P_DAA_CAPTURE =>
-                    daa_cap_idx  <= daa_free_idx;
-                    dat_cap_req  <= '1';
-                    daafull_flag <= '1';
-                    sub          <= 0;
-                    send(daa_assign_addr & daa_addr_parity, P_DAA_ASSIGN);
+                    if t_daarun = '1' then
+                        handshake(HS_DAT, P_DAA_ASSIGN);
+                    else
+                        handshake(HS_DAT, P_DASA_DATA);
+                    end if;
 
                 when P_DAA_ASSIGN =>
                     shift_out('1', P_DAA_AACK);
@@ -873,7 +866,6 @@ begin
                 when P_DAA_AACK =>
                     read_ack;
                     if sub = 3 then
-                        dat_cap_req <= '0';
                         if ack_r = '0' then
                             next_round;
                         else
@@ -895,10 +887,9 @@ begin
                     read_ack;
                     if sub = 3 then
                         if ack_r = '0' then
-                            dat_dv_req <= '1';
-                            dat_dv_idx <= dasa_idx;
-                            tx_byte    <= dat_dynaddr(dasa_idx) & '0';
-                            send(dat_dynaddr(dasa_idx) & '0', P_DASA_DATA);
+                            daa_cap_idx <= dasa_idx;
+                            tx_byte     <= dat_dynaddr(dasa_idx) & '0';
+                            send(dat_dynaddr(dasa_idx) & '0', P_DAA_CAPTURE);
                         else
                             anack_flag <= '1';
                             finish_daa;
@@ -907,9 +898,6 @@ begin
 
                 when P_DASA_DATA =>
                     shift_out('1', P_DASA_DT);
-                    if sub = 0 then
-                        dat_dv_req <= '0';
-                    end if;
 
                 when P_DASA_DT =>
                     if sub = 0 then

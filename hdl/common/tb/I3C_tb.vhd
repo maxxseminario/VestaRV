@@ -475,7 +475,7 @@ begin
             wd(11)           := dynvalid;
             wd(18 downto 12) := stataddr;
             wd(19)           := statvalid;
-            bus_write(clk, pbus, SlotI3CxDAT, wd);
+            bus_write(ClkMem, pbus, SlotI3CxDAT, wd);
         end procedure;
 
         -- ---- Stress groups: helpers ------------------------------------------
@@ -518,6 +518,7 @@ begin
         variable t_clear : time;                             -- the ClkMem edge that took the clear
         variable kept, lost_ok : boolean;
         variable r_mdb   : std_logic_vector(7 downto 0);
+        variable r_dat   : std_logic_vector(31 downto 0);
 
         impure function rnd(lo, hi : integer) return integer is
             variable r : real;
@@ -2045,6 +2046,59 @@ begin
         for k in 0 to 9 loop
             mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;  -- never a whole ratio, so the phases drift
             ticks(200);
+            -- The device table: every software write lands, and what the framer finds is there once I3CTCIF is set.
+            for i in 0 to 11 loop
+                rcase := 1000 * k + 20 + i;
+                r_dat := rbyte & rbyte & rbyte & rbyte;
+                prog_dat(i mod 4, r_dat(0), r_dat(7 downto 1), r_dat(8), r_dat(15 downto 9), r_dat(16));
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
+                rchk(rdw = x"000" & r_dat(16) & r_dat(15 downto 9) & r_dat(8) & r_dat(7 downto 1) & r_dat(0)
+                           & std_logic_vector(to_unsigned(i mod 4, 3)), "an I3CxDAT write lands");
+                bus_write(ClkMem, pbus, SlotI3CxDATPID, r_dat);
+                bus_write(ClkMem, pbus, SlotI3CxDATINFO, not r_dat);
+                wait for rnd(0, 39) * 1 ns;
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATPID, rdw);
+                rchk(rdw = r_dat, "an I3CxDATPID write lands");
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
+                rchk(rdw = not r_dat, "an I3CxDATINFO write lands");
+            end loop;
+            cfg_target_addr <= "1010101";
+            for entry in 1 downto 0 loop                       -- SETDASA to entry 1, then ENTDAA of entry 0
+                rcase := 1000 * k + 40 + entry;
+                model_forget   <= '1';
+                release_targets;
+                model_forget   <= '0';
+                cfg_daa_enable <= entry = 1;
+                q        := TXN0;
+                q.n      := 0;
+                q.ccc    := '1';
+                q.addr   := "1010101";
+                q.dasa   := '1' when entry = 1 else '0';
+                q.daarun := not q.dasa;
+                q.op     := q.dasa & "0000111";
+                for i in 0 to 3 loop
+                    prog_dat(i, '1', "0000000", '0', "0000000", '0');
+                end loop;
+                prog_dat(entry, q.dasa, "0001010", '0', "1010101", q.dasa);
+                bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"00000000");
+                bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
+                bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                await_flag(SrBitTCIF, "I3CTCIF of the assignment");
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
+                rchk(rdw(11 downto 3) = "100010101",
+                     "the assigned entry is valid, got " & to_hstring(rdw));
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
+                r_dat := x"2211A000" when entry = 0 else x"00000000";
+                rchk(rdw = r_dat, "the captured DCR, BCR and PID, got " & to_hstring(rdw));
+                rchk(entry = 1 or a_daa_dynaddr = "0001010", "ENTDAA assigns the address of the free entry");
+                bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                loop
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                    exit when rdw(SrBitBUSY) = '0';
+                end loop;
+            end loop;
+            bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"2204A000");
+            cfg_daa_enable <= false;
             for op in 0 to 3 loop
                 rcase := 1000 * k + op;
                 q     := TXN0;
