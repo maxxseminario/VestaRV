@@ -40,6 +40,7 @@ entity csr_unit is
         mtvec_value     : out std_logic_vector(XLEN-1 downto 0);
         mepc_value      : out std_logic_vector(XLEN-1 downto 0);
         mstatus_mie     : out std_logic;
+        mstatus_mpie    : out std_logic;
         mie_bits        : out std_logic_vector(2 downto 0);
         legacy_mode     : out std_logic;
         priv_mode       : out std_logic;
@@ -627,6 +628,7 @@ begin
     priv_mode       <= priv_m;
     status_tw       <= mst_tw;
     mcounteren_bits <= mcounteren_r;
+    mstatus_mpie    <= mst_mpie;
     mret_priv_m     <= '1' when mst_mpp = MPP_M else '0';
     dret_priv_m     <= '1' when dcsr_prv_r = MPP_M else '0';
     data_priv_m     <= priv_m when mst_mprv = '0' or debug_mode_r = '1' else

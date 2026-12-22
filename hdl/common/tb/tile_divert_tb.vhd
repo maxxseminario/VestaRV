@@ -41,6 +41,8 @@ architecture sim of tile_divert_tb is
     -- Bench registers at 0x10000: a write to 4 * cause drops that interrupt line, a read returns it.
     constant IO      : natural := 16#10000#;
     constant R_DCSR  : natural := 16#60#;
+    constant R_MSTATUS : natural := 16#64#;
+    constant R_MEPC  : natural := 16#70#;
     constant R_STEP  : natural := 16#68#;
     constant R_INSTR : natural := 16#6C#;
     constant R_REGS  : natural := 16#80#;
@@ -114,7 +116,7 @@ begin
 
         tile: entity work.hart_tile
             generic map (SH_AW => AW, ENABLE_IF_AHEAD => IF_AHEAD, ENABLE_ZIHINT => true, ENABLE_TRAPCSR => true,
-                         ENABLE_DEBUG => true, DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32))
+                         ENABLE_DEBUG => true, ENABLE_ZCMT => true, DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32))
             port map (
                 clk => clk, resetn => resetn(t), hart_id => x"00000000",
                 msip_in => lines(MSI), mtip_in => lines(MTI), meip_in => lines(MEI),
@@ -146,6 +148,7 @@ begin
             variable busy    : boolean := false;
             variable stepped : boolean := false;
             variable instret : unsigned(31 downto 0) := (others => '0');
+            variable enabled : boolean := true;
             variable cause   : natural;
 
             impure function rnd(lo, hi : integer) return integer is
@@ -212,14 +215,21 @@ begin
                             dbg_fails(t) <= dbg_fails(t) + 1;
                         end if;
                     elsif a = IO + R_INSTR then
-                        -- A step retires one instruction, but a fence or mret takes the next one along. The other nine
-                        -- are the debug handler's.
-                        if stepped and (unsigned(s_wdata) - instret < 10 or unsigned(s_wdata) - instret > 12) then
+                        -- A step retires one instruction, but a fence takes the next one along. The other ten are the
+                        -- debug handler's.
+                        if stepped and (unsigned(s_wdata) - instret < 11 or unsigned(s_wdata) - instret > 12) then
                             report "CHECK FAILED: a step retired " &
-                                   integer'image(to_integer(unsigned(s_wdata) - instret) - 9) severity error;
+                                   integer'image(to_integer(unsigned(s_wdata) - instret) - 10) severity error;
                             dbg_fails(t) <= dbg_fails(t) + 1;
                         end if;
                         instret := unsigned(s_wdata);
+                    elsif a = IO + R_MSTATUS then
+                        enabled := s_wdata(7) = '1';
+                    elsif a = IO + R_MEPC then
+                        if not enabled and image(to_integer(unsigned(s_wdata(10 downto 1))) - 1) = x"3020" then
+                            report "CHECK FAILED: an interrupt behind an mret that disables them" severity error;
+                            dbg_fails(t) <= dbg_fails(t) + 1;
+                        end if;
                     elsif a = IO + R_START then
                         started(t) <= '1';
                     elsif a = IO + R_DONE then
@@ -367,8 +377,23 @@ begin
             op16("110" & i(8) & i(4 downto 3) & "001" & i(7 downto 6) & i(2 downto 1) & i(5) & "01");
         end procedure;
 
+        procedure la(rd, target : natural) is
+            constant from : natural := pc;
+        begin
+            op32(u(0, 20) & u(rd, 5) & u(16#17#, 7));
+            addi(rd, rd, target - from);
+        end procedure;
+
+        -- In a handler: note where the hart was in x13 and return to x19 instead, unless that is 0.
+        procedure redirect(pc_csr : natural) is
+        begin
+            branch(0, 19, 0, pc + 12);
+            csr(pc_csr, 0, 2, 13);
+            csr(pc_csr, 19, 1, 0);
+        end procedure;
+
         -- x8 loop count, x9 set by every handler, x10-x15 work, x16 shared data, x17 TCM data,
-        -- x24 x25 halts and interrupts taken, x26 x28 x29 handler scratch, x27 bench registers
+        -- x19 where the handlers return to if not 0, x24 x25 halts and interrupts taken, x26 x28 x29 handler scratch, x27 bench registers
         procedure boot(legacy, body_tcm, handler_tcm : boolean; body_end : natural) is
             variable handler, loop_at : natural;
         begin
@@ -381,10 +406,11 @@ begin
             for r in 8 to 15 loop
                 addi(r, 0, 0);
             end loop;
+            addi(19, 0, 0);
             for part in 0 to 1 loop
                 addi(20, 0, HANDLER_AT + part * (BODY_AT - HANDLER_AT));
                 li(21, u(TCM + HANDLER_AT + part * (BODY_AT - HANDLER_AT), 32));
-                li(22, u(TCM + HANDLER_AT + 16#64# + part * (body_end - HANDLER_AT - 16#64#), 32));
+                li(22, u(TCM + HANDLER_AT + 16#8C# + part * (body_end - HANDLER_AT - 16#8C#), 32));
                 loop_at := pc;
                 lw(23, 20, 0);
                 sw(23, 21, 0);
@@ -423,6 +449,7 @@ begin
             sw(29, 27, R_INSTR);
             lw(28, 27, R_STEP);
             csr(16#7B0#, 28, 1, 0);
+            redirect(16#7B1#);
             op32(x"7B200073");                       -- dret
 
             pc := HANDLER_AT;                        -- standard
@@ -432,7 +459,7 @@ begin
             sw(0, 26, 0);
             lw(28, 26, 0);
             branch(1, 28, 0, pc - 8);           -- a line can rise again: drop it until it is low
-            op32(jump(HANDLER_AT + 16#48#, pc));
+            op32(jump(HANDLER_AT + 16#64#, pc));
             pc := HANDLER_AT + 16#20#;               -- legacy, one entry per line
             for i in 0 to 2 loop
                 addi(26, 27, 4 * (4 * i + 3));
@@ -442,13 +469,20 @@ begin
             lw(28, 26, 0);
             branch(1, 28, 0, pc - 8);           -- a line can rise again: drop it until it is low
             op32(jump(HANDLER_AT + 16#54#, pc));
-            addi(25, 25, 1);                         -- 0x48
-            addi(9, 0, 1);
-            op32(x"30200073");                       -- mret
-            addi(25, 25, 1);                         -- 0x54
+            pc := HANDLER_AT + 16#54#;
+            addi(25, 25, 1);
             addi(9, 0, 1);
             op32(x"0200100B");                       -- ignite: an extinguished hart must not go back to sleep
             op32(x"0000000B");                       -- iret
+            pc := HANDLER_AT + 16#64#;               -- standard, second part
+            csr(16#300#, 0, 2, 26);
+            sw(26, 27, R_MSTATUS);
+            csr(16#341#, 0, 2, 26);
+            sw(26, 27, R_MEPC);
+            redirect(16#341#);
+            addi(25, 25, 1);
+            addi(9, 0, 1);
+            op32(x"30200073");                       -- mret
         end procedure;
 
         procedure epilogue is
@@ -499,7 +533,40 @@ begin
             epilogue;
         end procedure;
 
-        procedure random_loop(passes : natural) is
+        -- One instruction that leads to itself: mret (kind 11), ecall as its own handler (12) or cm.jt (13). Only the
+        -- handlers can leave it.
+        procedure self_loop(kind : natural) is
+            constant top : natural := BODY_AT + 16#40# + 2 * boolean'pos(kind /= 12) * rnd(0, 1);
+        begin
+            code := (others => x"0001");
+            pc := BODY_AT;
+            la(15, top);
+            la(19, top + 6);
+            la(20, BODY_AT + 16#80#);
+            if kind = 11 then
+                csr(16#300#, 0, 7, 0);
+                addi(21, 0, 16#80#);
+                csr(16#300#, 21, 2, 0);              -- MPIE
+                csr(16#341#, 15, 1, 0);
+                code(top / 2) := x"0073";
+                code(top / 2 + 1) := x"3020";
+            elsif kind = 12 then
+                csr(16#305#, 15, 1, 0);
+                code(top / 2) := x"0073";
+                code(top / 2 + 1) := x"0000";
+            else
+                code(BODY_AT / 2 + 16#40#) := u(top, 16);      -- the jump table; the store is for the copy in the TCM
+                code(BODY_AT / 2 + 16#41#) := x"0000";
+                sw(15, 20, 0);
+                csr(16#017#, 20, 1, 0);              -- jvt
+                code(top / 2) := x"A002";
+            end if;
+            pc := top + 6;
+            epilogue;
+            pc := BODY_AT + 16#84#;
+        end procedure;
+
+        procedure random_loop(passes : natural; legacy : boolean) is
             variable top, rd, r1, r2, off : natural;
         begin
             code := (others => x"0001");
@@ -514,7 +581,7 @@ begin
                 r1 := rnd(10, 15);
                 r2 := rnd(10, 15);
                 off := 4 * rnd(0, 7);
-                case rnd(0, 19) is
+                case rnd(0, 20) is
                     when 0 to 3   => c_addi(rd, 2 * rnd(0, 15) + 1);
                     when 4 | 5    => op16("1001" & u(rd, 5) & u(r2, 5) & "10");               -- c.add
                     when 6        => op16("100011" & u(rd - 8, 3) & "01" & u(r2 - 8, 3) & "01"); -- c.xor
@@ -534,7 +601,23 @@ begin
                         rtype(12, rd, 30, 2, 31, 16#2F#);
                         branch(1, 31, 0, pc - 10);
                     when 18       => branch(rnd(4, 7), r1, r2, pc + 6); c_addi(rd, 7);
-                    when others   => op32(x"0000000F"); c_addi(rd, 1);                         -- fence
+                    when 19       => op32(x"0000000F"); c_addi(rd, 1);                         -- fence
+                    when others   =>                                                           -- mret to the next one
+                        next when legacy;
+                        csr(16#300#, 8, 7, 0);
+                        la(30, pc + 28);
+                        csr(16#341#, 30, 1, 0);
+                        addi(31, 0, 16#80#);
+                        if rnd(0, 1) = 0 then
+                            csr(16#300#, 31, 2, 0);  -- it enables interrupts
+                            op32(x"00000013");
+                        else
+                            csr(16#300#, 31, 3, 0);  -- it disables them
+                            csr(16#300#, 8, 6, 0);
+                        end if;
+                        op32(x"30200073");
+                        c_addi(rd, 1);
+                        csr(16#300#, 8, 6, 0);
                 end case;
             end loop;
             addi(8, 8, -1);
@@ -560,13 +643,17 @@ begin
 
         procedure directed(kind, event : natural; legacy, body_tcm, handler_tcm : boolean) is
         begin
-            endless_loop(kind, legacy);
+            if kind > 10 then
+                self_loop(kind);
+            else
+                endless_loop(kind, legacy);
+            end if;
             boot(legacy, body_tcm, handler_tcm, pc);
             start(false);
             load <= rnd(0, 3);
             -- The second request is for a loop that sleeps: the first may come just before the instruction that does.
             for i in 1 to 2 loop
-                for i in 1 to rnd(100, 400) loop
+                for i in 1 to rnd(100, 400) * (1 + 5 * boolean'pos(kind > 10)) loop
                     wait until rising_edge(clk);
                 end loop;
                 before := accesses(0);
@@ -593,6 +680,7 @@ begin
                 wait until rising_edge(clk);
                 ok(result(0)(6) = stack, "the stack pointer moved");
                 ok(result(0)(0) = result(0)(1) and result(0)(1) = result(0)(2), "an instruction was lost or repeated");
+                ok(kind < 11 or result(0)(3) = result(0)(5), "the hart was at " & num(result(0)(3)));
             end if;
         end procedure;
 
@@ -603,7 +691,7 @@ begin
             variable idle   : natural := 0;
             variable seen   : boolean := false;     -- the hart halted for the pending request
         begin
-            random_loop(rnd(3, 15));
+            random_loop(rnd(3, 15), legacy);
             boot(legacy, not FROM_SHARED or rnd(0, 1) = 1, not FROM_SHARED or rnd(0, 1) = 1, pc);
             start(true);
             for c in 1 to 400000 loop
@@ -642,9 +730,11 @@ begin
         end procedure;
     begin
         for r in 1 to REPEATS loop
-            for kind in 0 to 10 loop
+            for kind in 0 to 13 loop
                 for event in MSI to HALT loop
                     for v in 0 to 3 loop
+                        next when kind > 10 and (v mod 2 = 1 or r > 1);   -- no legacy mode
+                        next when kind = 12 and event /= HALT;    -- a trap disables interrupts
                         next when fails > 20 or (v >= 2 and not FROM_SHARED);
                         directed(kind, event, v mod 2 = 1, v >= 2 or not FROM_SHARED, not FROM_SHARED or rnd(0, 1) = 1);
                     end loop;

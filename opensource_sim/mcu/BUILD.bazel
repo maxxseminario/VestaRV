@@ -251,7 +251,7 @@ vhdl_source_set(
 # loops, on a hart_tile behind the real arbiter. The header of
 # hdl/common/tb/tile_divert_tb.vhd says what is compared.
 #
-# Name of the test: generics. About 40 s each.
+# Name of the test: generics. About 80 s each.
 _TILE_DIVERT = {
     "tcm": {"FROM_SHARED": "false"},
     "shared": {"RUNS": "40"},

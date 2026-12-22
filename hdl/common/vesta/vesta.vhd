@@ -333,7 +333,7 @@ architecture struct of vesta is
     signal ecall_op, ebreak_op, mret_op                 : std_logic;
     signal trap_irq_msip, trap_irq_mtip, trap_irq_meip  : std_logic;
     signal trap_mtvec_value, trap_mepc_value            : std_logic_vector(XLEN-1 downto 0);
-    signal trap_mstatus_mie, trap_legacy_mode           : std_logic;
+    signal trap_mstatus_mie, trap_mstatus_mpie, trap_legacy_mode : std_logic;
     signal trap_mie_bits    : std_logic_vector(2 downto 0);
     signal trap_priv_mode, trap_status_tw               : std_logic;
     signal trap_mcounteren  : std_logic_vector(4 downto 0);
@@ -342,7 +342,7 @@ architecture struct of vesta is
     signal mtrap_disp_code, mtrap_cause_code            : std_logic_vector(3 downto 0);
     signal mtrap_disp_val, mtrap_val_r                  : std_logic_vector(XLEN-1 downto 0);
     signal trap_pc_val, trap_cause_val, trap_value_val  : std_logic_vector(XLEN-1 downto 0);
-    signal mtrap_sv_lvl, mtrap_sv_d, mtrap_ret_lvl, mtrap_ret_d : std_logic;
+    signal mtrap_sv_lvl, mtrap_ret_lvl                  : std_logic;
     signal trap_entry_we_sig, mret_we_sig               : std_logic;
     signal trap_entry_seq, dec_squash, dec_dispatch, isr_ret_eff : std_logic;
     constant MTRAP_RSVD27   : std_logic_vector(26 downto 0) := (others => '0');
@@ -811,8 +811,10 @@ begin
                              (trap_irq_msip = '1' and trap_mie_bits(0) = '1') or
                              (trap_irq_mtip = '1' and trap_mie_bits(1) = '1') else '0';
     std_wfi_wake <= '1' when ENABLE_TRAPCSR and wfi_slept = '1' and std_wfi_pend = '1' else '0';
-    std_irq_take <= '1' when std_mode = '1' and dbg_exc_take = '0' and
-                             trap_mstatus_mie = '1' and std_wfi_pend = '1' else '0';
+    -- An interrupt taken on the way out of an mret sees the MIE that the mret restores.
+    std_irq_take <= '1' when std_mode = '1' and dbg_exc_take = '0' and std_wfi_pend = '1' and
+                             ((current_state /= MTRAP_RET and trap_mstatus_mie = '1') or
+                              (current_state = MTRAP_RET and trap_mstatus_mpie = '1')) else '0';
     irq_en_eff   <= irq_en when std_mode = '0' and dbg_exc_take = '0' else (others => '0');
 
     -- The priority here must mirror the FSM's arm order, or a trap reports the wrong cause.
@@ -873,29 +875,17 @@ begin
                                         mtrap_cause_code = x"6" or mtrap_cause_code = x"7") else
                       (others => '0');
 
-    -- csr_unit runs on the free-running clk: its strobes must be one-shots, however long clk_cpu is gated in the state.
-    -- With PMP they come in the last clk, so that the privilege cannot change under the state's own fetch.
+    -- csr_unit runs on the free-running clk: its strobes come in the last clk of the state, however long clk_cpu is
+    -- gated, so that MPIE and the privilege cannot change under the state's own fetch.
     mtrap_sv_lvl  <= '1' when current_state = MTRAP_SV else '0';
     mtrap_ret_lvl <= '1' when current_state = MTRAP_RET else '0';
 
     gen_trapcsr_wb: if ENABLE_TRAPCSR generate
-        mtrap_we_proc: process(clk, resetn)
-        begin
-            if resetn = '0' then
-                mtrap_sv_d <= '0';
-                mtrap_ret_d <= '0';
-            elsif rising_edge(clk) then
-                mtrap_sv_d <= mtrap_sv_lvl;
-                mtrap_ret_d <= mtrap_ret_lvl;
-            end if;
-        end process;
-        trap_entry_we_sig <= mtrap_sv_lvl and en_clk_cpu when ENABLE_PMP else mtrap_sv_lvl and not mtrap_sv_d;
-        mret_we_sig       <= mtrap_ret_lvl and en_clk_cpu when ENABLE_PMP else mtrap_ret_lvl and not mtrap_ret_d;
+        trap_entry_we_sig <= mtrap_sv_lvl and en_clk_cpu;
+        mret_we_sig       <= mtrap_ret_lvl and en_clk_cpu;
     end generate;
 
     gen_trapcsr_wb_off: if not ENABLE_TRAPCSR generate
-        mtrap_sv_d        <= '0';
-        mtrap_ret_d       <= '0';
         trap_entry_we_sig <= '0';
         mret_we_sig       <= '0';
     end generate;
@@ -1186,6 +1176,9 @@ begin
                 if dbg_halt_take = '1' then step_to(DBG_SV); else step_to(TRAP_STATE); end if;
             when MTRAP_SV =>
                 step_to(MTRAP_JUMP);
+            -- An instruction that these lead to may lead back here without another chance to divert.
+            when MTRAP_JUMP | MTRAP_RET | ZCM_JT_WB =>
+                may_divert := true;
 
             when AMO_READ      => step_to(AMO_WRITEBACK);
             when AMO_WRITEBACK => step_to(AMO_COMPUTE);
@@ -1539,6 +1532,7 @@ begin
             mtvec_value    => trap_mtvec_value,
             mepc_value     => trap_mepc_value,
             mstatus_mie    => trap_mstatus_mie,
+            mstatus_mpie   => trap_mstatus_mpie,
             mie_bits       => trap_mie_bits,
             legacy_mode    => trap_legacy_mode,
 

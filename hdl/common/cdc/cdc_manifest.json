@@ -1781,7 +1781,7 @@
         "clk": {
           "main": false,
           "port": true,
-          "processes": 2,
+          "processes": 1,
           "sync": false
         },
         "clk_cpu": {
