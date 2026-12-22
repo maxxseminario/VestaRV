@@ -68,7 +68,7 @@ end PREICG;
 architecture behavioral of PREICG is
     signal ClkSync : std_logic := '0';
 begin
-    process (SE, CK)
+    process (SE, CK, E)
     begin
         if SE = '1' then
             ClkSync <= '1';
@@ -105,7 +105,7 @@ architecture behavioral of ClockMuxGlitchFree is
     signal EnQ      : std_logic_vector(CLK_COUNT-1 downto 0);
     signal EnQQ     : std_logic_vector(CLK_COUNT-1 downto 0);
     signal EnQQQ    : std_logic_vector(CLK_COUNT-1 downto 0);
-    signal EnHeld   : std_logic_vector(CLK_COUNT-1 downto 0);
+    signal Opened   : std_logic_vector(CLK_COUNT-1 downto 0);
     signal Busy     : std_logic_vector(CLK_COUNT-1 downto 0);
     signal ClkGated : std_logic_vector(CLK_COUNT-1 downto 0);
     signal resetp   : std_logic;
@@ -144,8 +144,9 @@ begin
     Busy  <= EnQ or EnQQ or EnQQQ;
     ClkEn <= En or Busy;
 
-    -- An enable once captured lasts two cycles, so Busy never has a gap while it moves through the stages.
-    EnHeld <= En or (EnQ and not EnQQ);
+    -- A slice opens only after two captures in a row. Two slices can capture at the same moment, before either sees the
+    -- other's Busy, but then the second capture of at least one of them reads '0'.
+    Opened <= EnQQ and EnQQQ;
 
     process (ClkSel, Busy)
         variable temp : std_logic;
@@ -171,7 +172,7 @@ begin
         DefaultSlice: if i = CLK_DEFAULT generate
             SYNCDFF0: DFFSQ
                 port map (
-                    D  => EnHeld(i),
+                    D  => En(i),
                     CK => ClkIn(i),
                     SN => resetn,
                     Q  => EnQ(i)
@@ -197,7 +198,7 @@ begin
         OtherSlice: if i /= CLK_DEFAULT generate
             SYNCDFF0: DFFRPQ
                 port map (
-                    D  => EnHeld(i),
+                    D  => En(i),
                     CK => ClkIn(i),
                     R  => resetp,
                     Q  => EnQ(i)
@@ -222,7 +223,7 @@ begin
 
         CG1: PREICG
             port map (
-                E   => EnQQ(i),
+                E   => Opened(i),
                 SE  => '0',
                 CK  => ClkIn(i),
                 ECK => ClkGated(i)

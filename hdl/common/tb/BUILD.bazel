@@ -628,6 +628,23 @@ vhdl_source_set(
     pool = ["//hdl:vhdl_sources"],
 )
 
+# Two slices of the clock mux capturing at the same moment.
+ghdl_test(
+    name = "clock_mux_tb",
+    size = "small",
+    srcs = [
+        ":clock_select_rtl",
+        "clock_mux_tb.vhd",
+    ],
+    entity = "clock_mux_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    pass_pattern = "CLOCK_MUX_TB PASS",
+    tags = ["ghdl"],
+)
+
 # Clock selects, source gates and dividers, by register writes at random ratios, phases and spacings.
 [ghdl_test(
     name = "clock_select_%s_tb" % name,
