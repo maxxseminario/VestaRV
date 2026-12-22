@@ -98,15 +98,16 @@ architecture behavioral of NFC is
         (reply => '0', src => RS_ATQA, len => 0, start => 0, split => '0', splitb => 0,
          appcrc => '0', crcerr => '0', state => POWER_OFF);
 
-    signal regs_q, hw_rd_s, hw_we_s, hw_wdata_s, w1c_s : reg_arr_t;
-    signal acc_s                                       : std_logic_vector(0 to NWORDS-1);
-    signal idx_inc                                     : std_logic;
-    signal idx_next                                    : std_logic_vector(5 downto 0);
+    signal regs_q, hw_rd_s, hw_we_s, hw_wdata_s : reg_arr_t;
+    signal acc_s                                : std_logic_vector(0 to NWORDS-1);
+    signal idx_inc                              : std_logic;
+    signal idx_next                             : std_logic_vector(5 downto 0);
 
     signal NFCxUID, NFCxTIM : std_logic_vector(31 downto 0);
     signal NFCxCFG          : std_logic_vector(23 downto 0);
 
-    signal sr_sync_d, sr_sync_q : std_logic_vector(NFCHALTED_MSB downto NFCBUSY_LSB);
+    signal sr_evt, sr_clr, sr_flags, evt_prev : std_logic_vector(NFCPARERRF_LSB downto NFCFIELDF_LSB);
+    signal sr_level_d, sr_level_q             : std_logic_vector(2 downto 0);
 
     signal payload_mem : mem64_t;
 
@@ -114,8 +115,7 @@ architecture behavioral of NFC is
     signal rxst_mem                                                   : std_logic_vector(17 downto 0);
     signal dbg_mem                                                    : std_logic_vector(31 downto 0);
     signal data_rd                                                    : std_logic_vector(7 downto 0);
-    signal NFCxSR_rd, sr_clr_now, sr_clr,
-           sr_clr_pipe0, sr_clr_pipe1 : std_logic_vector(NFCSTATE_MSB downto NFCBUSY_LSB);
+    signal NFCxSR_rd                                                  : std_logic_vector(NFCSTATE_MSB downto NFCBUSY_LSB);
     signal state_mcap, state_m2                                       : std_logic_vector(3 downto 0);
     signal state_mreq, state_mack, state_mreq_prev, rx_pub_ev, dbg_ev : std_logic;
     signal rx_pub_tgl, dbg_tgl, nfcen_rprev, rx_pub_prev, dbg_prev    : std_logic;
@@ -126,14 +126,10 @@ architecture behavioral of NFC is
     signal idx_ainc, idx_sel                                            : std_logic;
     signal idx                                                          : natural range 0 to 63;
 
-    signal clr_fieldf, clr_rxframef, clr_txdonef, clr_crcerrf, clr_parerrf : std_logic;
-    signal halt_req_tgl, pay_wr_tgl                                        : std_logic;
+    signal halt_req_tgl, pay_wr_tgl : std_logic;
 
     signal field_s2, state_req_q, state_ack_q                       : std_logic_vector(0 downto 0);
-    signal field_live, field_prev, rxframe_prev, txdone_prev        : std_logic;
-    signal crcerr_prev, parerr_prev, evt_field_tgl, evt_rxf_tgl     : std_logic;
-    signal fieldf_flag, rxframef_flag, txdonef_flag                 : std_logic;
-    signal crcerrf_flag, parerrf_flag                               : std_logic;
+    signal field_live, evt_field_tgl, evt_rxf_tgl                   : std_logic;
     signal busy_s2, halted_s2, state_req, state_ack, state_req_prev : std_logic;
     signal evt_lvl_d, evt_lvl_q, state_s2, state_cap                : std_logic_vector(3 downto 0);
     signal stat_lvl_d, stat_lvl_q                                   : std_logic_vector(1 downto 0);
@@ -220,8 +216,7 @@ begin
     NFCxCFG  <= regs_q(SLOT_CFG)(NFCSAK_MSB downto NFCATQA_LSB);
     NFCxTIM  <= regs_q(SLOT_TIM)(NFCSUBCDIV_MSB downto NFCFDT_LSB);
 
-    sr_sync_d <= halted_s2 & field_live & parerrf_flag & crcerrf_flag
-                 & txdonef_flag & rxframef_flag & fieldf_flag & busy_s2;
+    sr_level_d <= halted_s2 & field_live & busy_s2;
 
     rf_busy   <= '1' when rx_active = '1' or rx_eoc = '1' or tx_active = '1' or act /= ACT_LISTEN else '0';
     rf_halted <= '1' when iso_state = ISO_HALT else '0';
@@ -235,10 +230,10 @@ begin
     evt_field   <= evt_field_tgl;
     evt_rxframe <= evt_rxf_tgl;
 
-    irq_field   <= fieldf_flag and fieldie;
-    irq_rxf     <= rxframef_flag and rxfie;
-    irq_txdone  <= txdonef_flag and txie;
-    irq_crcerr  <= (crcerrf_flag or parerrf_flag) and crcie;
+    irq_field   <= sr_flags(NFCFIELDF_LSB) and fieldie;
+    irq_rxf     <= sr_flags(NFCRXFRAMEF_LSB) and rxfie;
+    irq_txdone  <= sr_flags(NFCTXDONEF_LSB) and txie;
+    irq_crcerr  <= (sr_flags(NFCCRCERRF_LSB) or sr_flags(NFCPARERRF_LSB)) and crcie;
 
     bcc_s <= t_uid(7 downto 0) xor t_uid(15 downto 8) xor t_uid(23 downto 16) xor t_uid(31 downto 24);
 
@@ -272,9 +267,9 @@ begin
         end case;
     end process;
 
-    u_sync_NFCxSR : entity work.sync
-        generic map (WIDTH => NFCHALTED_MSB - NFCBUSY_LSB + 1, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => sr_sync_d, q => sr_sync_q);
+    u_sync_sr_level : entity work.sync
+        generic map (WIDTH => 3, DEPTH => 2)
+        port map (clk => ClkMem, areset => resetn, d => sr_level_d, q => sr_level_q);
 
     pub_tgl_d <= dbg_tgl & rx_pub_tgl;
 
@@ -339,21 +334,15 @@ begin
         end if;
     end process;
 
-    sr_clr_now <= wdata(NFCSTATE_MSB downto NFCBUSY_LSB) and W1C(SLOT_SR)(NFCSTATE_MSB downto NFCBUSY_LSB)
-                  when acc_s(SLOT_SR) = '1' and WEn(0) = '0' else (others => '0');
+    NFCxSR_rd <= state_m2 & sr_level_q(2 downto 1) & sr_flags & sr_level_q(0);
 
-    sr_shadow_proc: process(ClkMem, resetn)
-    begin
-        if resetn = '0' then
-            sr_clr_pipe0 <= (others => '0');
-            sr_clr_pipe1 <= (others => '0');
-        elsif rising_edge(ClkMem) then
-            sr_clr_pipe0 <= sr_clr_now;
-            sr_clr_pipe1 <= sr_clr_pipe0;
-        end if;
-    end process;
+    sr_evt <= (evt_lvl_q & field_live) and not evt_prev;
+    sr_clr <= W1C(SLOT_SR)(sr_clr'range) and wdata(sr_clr'range) and (sr_clr'range => acc_s(SLOT_SR) and not WEn(0));
 
-    NFCxSR_rd <= (state_m2 & sr_sync_q) and not (sr_clr_pipe0 or sr_clr_pipe1);
+    u_flags: entity work.w1c_flags
+        generic map (WIDTH => sr_evt'length)
+        port map (clk => clk, ClkMem => ClkMem, resetn => resetn,
+                  evt => sr_evt, clr => sr_clr, new_q => open, flags => sr_flags);
 
     data_rd_mux: process(idx_sel, idx, rxbuf_sh, payload_mem)
     begin
@@ -405,16 +394,7 @@ begin
             hw_rd       => hw_rd_s,
             hw_we       => hw_we_s,
             hw_wdata    => hw_wdata_s,
-            acc_hit     => acc_s,
-            w1c_hit     => w1c_s);
-
-    -- the clears are stretched over the two pipe stages so that clk always sees them
-    sr_clr       <= sr_clr_now or sr_clr_pipe0 or sr_clr_pipe1;
-    clr_fieldf   <= w1c_s(SLOT_SR)(NFCFIELDF_LSB) or sr_clr(NFCFIELDF_LSB);
-    clr_rxframef <= w1c_s(SLOT_SR)(NFCRXFRAMEF_LSB) or sr_clr(NFCRXFRAMEF_LSB);
-    clr_txdonef  <= w1c_s(SLOT_SR)(NFCTXDONEF_LSB) or sr_clr(NFCTXDONEF_LSB);
-    clr_crcerrf  <= w1c_s(SLOT_SR)(NFCCRCERRF_LSB) or sr_clr(NFCCRCERRF_LSB);
-    clr_parerrf  <= w1c_s(SLOT_SR)(NFCPARERRF_LSB) or sr_clr(NFCPARERRF_LSB);
+            acc_hit     => acc_s);
 
     reg_write: process(resetn, ClkMem)
     begin
@@ -452,58 +432,18 @@ begin
     busy_s2   <= stat_lvl_q(0);
     halted_s2 <= stat_lvl_q(1);
 
-    bcdc: process(clk, resetn, clr_fieldf, clr_rxframef, clr_txdonef,
-                  clr_crcerrf, clr_parerrf)
+    bcdc: process(clk, resetn)
     begin
         if resetn = '0' then
             field_live    <= '0';
-            field_prev    <= '0';
-            rxframe_prev  <= '0';
-            txdone_prev   <= '0';
-            crcerr_prev   <= '0';
-            parerr_prev   <= '0';
+            evt_prev      <= (others => '0');
             evt_field_tgl <= '0';
             evt_rxf_tgl   <= '0';
         elsif rising_edge(clk) then
-            field_live   <= field_s2(0);
-            field_prev   <= field_live;
-            rxframe_prev <= evt_lvl_q(0);
-            txdone_prev  <= evt_lvl_q(1);
-            crcerr_prev  <= evt_lvl_q(2);
-            parerr_prev  <= evt_lvl_q(3);
-            if field_live = '1' and field_prev = '0' then
-                fieldf_flag   <= '1';
-                evt_field_tgl <= not evt_field_tgl;
-            end if;
-            if evt_lvl_q(0) = '1' and rxframe_prev = '0' then
-                rxframef_flag <= '1';
-                evt_rxf_tgl   <= not evt_rxf_tgl;
-            end if;
-            if evt_lvl_q(1) = '1' and txdone_prev = '0' then
-                txdonef_flag <= '1';
-            end if;
-            if evt_lvl_q(2) = '1' and crcerr_prev = '0' then
-                crcerrf_flag <= '1';
-            end if;
-            if evt_lvl_q(3) = '1' and parerr_prev = '0' then
-                parerrf_flag <= '1';
-            end if;
-        end if;
-
-        if resetn = '0' or clr_fieldf = '1' then
-            fieldf_flag <= '0';
-        end if;
-        if resetn = '0' or clr_rxframef = '1' then
-            rxframef_flag <= '0';
-        end if;
-        if resetn = '0' or clr_txdonef = '1' then
-            txdonef_flag <= '0';
-        end if;
-        if resetn = '0' or clr_crcerrf = '1' then
-            crcerrf_flag <= '0';
-        end if;
-        if resetn = '0' or clr_parerrf = '1' then
-            parerrf_flag <= '0';
+            field_live    <= field_s2(0);
+            evt_prev      <= evt_lvl_q & field_live;
+            evt_field_tgl <= evt_field_tgl xor sr_evt(NFCFIELDF_LSB);
+            evt_rxf_tgl   <= evt_rxf_tgl xor sr_evt(NFCRXFRAMEF_LSB);
         end if;
     end process;
 

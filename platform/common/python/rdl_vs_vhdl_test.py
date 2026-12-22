@@ -617,7 +617,8 @@ GENERIC_BLOCKS = {
                          r'RDTHRU      => "0000000100"',
                          r'idx_inc  <= acc_s\(SLOT_DATA\) and idx_ainc;',
                          r'NFCIDX_MSB downto NFCIDX_LSB => idx_inc',
-                         r'clr_fieldf   <= w1c_s\(SLOT_SR\)\(NFCFIELDF_LSB\)',
+                         r"(?s)irq_field   <= sr_flags\(NFCFIELDF_LSB\).*sr_clr <= W1C\(SLOT_SR\)\(sr_clr'range\) and "
+                         r"wdata\(sr_clr'range\) and \(sr_clr'range => acc_s\(SLOT_SR\)",
                          r'payload_mem\(idx\) <= wdata\(NFCDATA_MSB downto NFCDATA_LSB\);']),
     # RTC is a periph_regs block. SEC and SUB store the write
     # staging pair and read the counter's coherent snapshot (RDTHRU); the four

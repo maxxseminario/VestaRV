@@ -11,6 +11,7 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
+use ieee.math_real.uniform;
 use std.env.all;
 use work.periph_tb_pkg.all;
 use work.nfc_bfm_pkg.all;
@@ -141,35 +142,30 @@ architecture sim of NFC_tb is
     signal st_samples  : natural := 0;
     signal st_bad_code : std_logic_vector(3 downto 0) := (others => '0');
 
-    /* ---- GROUP 12d: the WIDTH of an NFCxSR W1C clear level ----------------
-       The five clr_* levels reach ASYNCHRONOUS clears in the clk domain, so a
-       simulator applies them at any width and the defect is invisible to a value
-       check. It is a width: periph_regs retires a held strobe asynchronously on
-       deselect, and the MCU's select is one mclk cycle that self-clears on the very
-       edge the slave captures, so on the raw strobe the held level is a runt.
-       The monitor reads dut.clr_rxframef through a VHDL-2008 external name. */
-    signal clr_mon_arm : std_logic := '0';
-    signal clr_rxf     : std_logic;
-    signal clr_w       : time      := 0 ns;   -- last high phase seen while armed
-    signal clr_n       : natural   := 0;      -- high phases seen while armed
+    -- ---- GROUP 12d and 14: the clk edge on which each NFCxSR flag event happens, by SR bit number.
+    type time_arr is array (SrBitFIELDF to SrBitPARERRF) of time;
+    signal evt_lvl : std_logic_vector(3 downto 0);
+    signal t_evt   : time_arr := (others => 0 ns);
 
     shared variable sb : scoreboard;
 
 begin
 
-    clr_rxf <= << signal dut.clr_rxframef : std_logic >>;
-    clr_width_mon : process
-        variable t0 : time := 0 ns;
+    evt_lvl <= << signal dut.evt_lvl_q : std_logic_vector(3 downto 0) >>;
+
+    evt_time_mon : process(clk, evt_field)
+        variable prev : std_logic_vector(3 downto 0) := (others => '1');
     begin
-        wait on clr_rxf;
-        if to_X01(clr_rxf) = '1' then
-            t0 := now;
-        elsif t0 > 0 ns then
-            if clr_mon_arm = '1' then
-                clr_w <= now - t0;
-                clr_n <= clr_n + 1;
-            end if;
-            t0 := 0 ns;
+        if rising_edge(clk) then
+            for i in 0 to 3 loop
+                if evt_lvl(i) = '1' and prev(i) = '0' then
+                    t_evt(SrBitRXFRAMEF + i) <= now;
+                end if;
+            end loop;
+            prev := evt_lvl;
+        end if;
+        if evt_field'event then
+            t_evt(SrBitFIELDF) <= now;
         end if;
     end process;
 
@@ -285,7 +281,18 @@ begin
 
     -- stimulus
     stim_proc : process
-        variable rdw     : std_logic_vector(31 downto 0);
+        variable rdw, rdw2 : std_logic_vector(31 downto 0);
+        variable t_start, t_clr, delay : time := 0 ns;   -- GROUP 14
+        variable met                   : natural;
+        variable s1, s2                : positive := 7;
+
+        impure function rnd(lo, hi : natural) return time is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return (lo + integer(r * real(hi - lo))) * 1 ns;
+        end function;
+
         variable done_ok : boolean;
         variable fr      : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
         variable crc     : std_logic_vector(15 downto 0);
@@ -1123,21 +1130,36 @@ begin
         end loop;
         bus_write(clk, pbus, SlotNFCxIDX, nfc_mk_idx(0, '1', '0'));   -- back to the TX window
 
-        /* 12d: the WIDTH of a W1C clear level, measured at the DUT signal, on a plain
-           single-cycle write. This is the one check in GROUP 12 that the pre-latch
-           design does not pass: on it the level is the select window, about half a bus
-           clock, which in silicon is a runt against an asynchronous clear in another
-           domain. The ClkMem level replaces the half cycle the removed falling-mclk
-           en_q shim used to buy. */
-        clr_mon_arm <= '1';
+        /* 12d: a clear counts only at a ClkMem edge. Glitches of the select, the write enables, the address and the
+           write data between two edges, each outside setup and hold, clear nothing, beside an idle bus and beside a
+           read. A write that lasts one ClkMem cycle clears at its own edge. */
+        prog_cr('1', '1', '1', '1');
+        bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
+        sb.check_bit("GROUP12d: RXFRAMEF is set before the glitches", rdw(SrBitRXFRAMEF), '1');
+        for i in 0 to 199 loop
+            wait until rising_edge(clk);
+            if i mod 2 = 0 then
+                pbus.en_mem      <= '1', '0' after rnd(2, 12), '1' after rnd(20, 34);
+                pbus.addr_periph <= (others => '0'), std_logic_vector(to_unsigned(SlotNFCxSR, 6)) after rnd(2, 12),
+                                    (others => '0') after rnd(20, 34);
+            else
+                pbus.en_mem      <= '0', '1' after rnd(24, 34);
+                pbus.addr_periph <= std_logic_vector(to_unsigned(SlotNFCxSR, 6)), (others => '0') after rnd(24, 34);
+            end if;
+            pbus.wen        <= (others => '1'), (others => '0') after rnd(2, 12), (others => '1') after rnd(20, 34);
+            pbus.write_data <= (others => '0'), x"0000003E" after rnd(2, 12), (others => '0') after rnd(20, 34);
+            if i mod 2 = 0 then                                      -- the access of the next edge: a read of SR
+                pbus.en_mem      <= transport '0' after 35 ns;
+                pbus.addr_periph <= transport std_logic_vector(to_unsigned(SlotNFCxSR, 6)) after 35 ns;
+            end if;
+        end loop;
+        wait until rising_edge(clk);
+        pbus <= PERIPH_BUS_IDLE;
+        bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw2);
+        sb.check_slv("GROUP12d: glitches between ClkMem edges clear no flag", rdw2, rdw);
+        sb.check_bit("GROUP12d: irq_rxf is high before the clear", irq_rxf, '1');
         bus_write(clk, pbus, SlotNFCxSR, x"00000004");    -- ONE-cycle W1C of RXFRAMEF
-        wait for 8 * PERIOD;
-        clr_mon_arm <= '0';
-        sb.check_true("GROUP12d: the clr_rxframef monitor is not vacuous, "
-                      & integer'image(clr_n) & " high phase(s)", clr_n = 1);
-        sb.check_true("GROUP12d: clr_rxframef is at least two ClkMem periods wide, measured "
-                      & integer'image(clr_w / 1 ns) & " ns against "
-                      & integer'image((2 * PERIOD) / 1 ns) & " ns", clr_w >= 2 * PERIOD);
+        sb.check_bit("GROUP12d: irq_rxf falls at the ClkMem edge of the clear", irq_rxf, '0');
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
         sb.check_bit("GROUP12d: RXFRAMEF reads back cleared on the next access",
                      rdw(SrBitRXFRAMEF), '0');
@@ -1206,6 +1228,78 @@ begin
         sb.check_bit("GROUP13d: two UID bytes sent, answered", obs_saw_response, '1');
         send((x"93", x"40", UID0), false, false);
         sb.check_bit("GROUP13d: one of two UID bytes sent, silent", obs_saw_response, '0');
+
+        -- GROUP 14: a clear on every cycle around the event of each flag. A read can first see the flag on the second
+        -- edge after its event, as ClkMem follows clk by a delta. A clear before or on that edge keeps the flag, a later
+        -- one takes it, and once it is cleared it stays clear: one event sets it once.
+        report "=== GROUP 14: every flag event around its clear ===" severity note;
+        for f in SrBitFIELDF to SrBitPARERRF loop
+            met := 0;
+            for d in -7 to 6 loop
+                cfg_field <= '0';
+                wait for 40 * PERIOD;
+                if f /= SrBitFIELDF then
+                    cfg_field <= '1';
+                    wait for 40 * PERIOD;
+                end if;
+                fr := (others => (others => '0'));
+                if f = SrBitPARERRF or f = SrBitCRCERRF then
+                    fr(0) := x"26";
+                    cfg_bytes <= fr;
+                    do_frame(true, 1, false, true, 0, false, false);
+                end if;
+                w1c(x"0000003E");
+                wait until rising_edge(clk);
+                t_start := now;
+                case f is
+                    when SrBitFIELDF =>
+                        cfg_field <= '1';
+                    when SrBitCRCERRF =>
+                        fr(0 to 6) := (x"93", x"70", UID0, UID1, UID2, UID3, BCC);
+                        cfg_bytes  <= fr;
+                        launch_frame(false, 7, true, true, 0, false, true);
+                    when SrBitPARERRF =>
+                        fr(0 to 1) := (x"93", x"20");
+                        cfg_bytes  <= fr;
+                        launch_frame(false, 2, false, true, 0, true, false);
+                    when others =>
+                        fr(0) := x"26";
+                        cfg_bytes <= fr;
+                        launch_frame(true, 1, false, true, 0, false, false);
+                end case;
+                t_clr := 0 ns;
+                if d > -7 then
+                    wait for maximum(0 ns, t_start + delay + (d - 1) * PERIOD + 1 ns - now);
+                    bus_write(clk, pbus, SlotNFCxSR, x"0000003E");
+                    t_clr := now - PERIOD / 2;
+                end if;
+                if obs_txn_count /= txn_tgt then
+                    wait until obs_txn_count = txn_tgt for 500 us;
+                end if;
+                wait for 20 * PERIOD;
+                bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
+                sb.check_true("GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d) & ", its event happens",
+                              t_evt(f) > t_start);
+                if t_clr = 0 ns then
+                    delay := t_evt(f) - t_start;
+                elsif t_evt(f) >= t_clr - 2 * PERIOD then
+                    sb.check_bit("GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
+                                 & ", an event that no read has seen is kept", rdw(f), '1');
+                    if t_evt(f) = t_clr - 2 * PERIOD then
+                        met := met + 1;
+                    end if;
+                else
+                    sb.check_bit("GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
+                                 & ", an event that a read could see is cleared", rdw(f), '0');
+                end if;
+                w1c(x"0000003E");
+                wait for 20 * PERIOD;
+                bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
+                sb.check_bit("GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
+                             & ", one event sets the flag once", rdw(f), '0');
+            end loop;
+            sb.check_true("GROUP14: SR bit " & integer'image(f) & ", an event met its clear", met >= 1);
+        end loop;
 
         -- GROUP-NEG: NEGATIVE CONTROL, one deliberately wrong expected READ byte.
         -- It MUST report exactly one mismatch, which is how the scoreboard proves it can fail.
