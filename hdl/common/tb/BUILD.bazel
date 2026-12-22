@@ -609,6 +609,54 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+vhdl_source_set(
+    name = "clock_select_rtl",
+    paths = [
+        "hdl/common/constants.vhd",
+        "hdl/common/sync.vhd",
+        "hdl/common/MemoryMap.vhd",
+        "hdl/common/sim/ClkGate.vhd",
+        "hdl/common/sim/ClockMuxGlitchFree.vhd",
+        "hdl/common/commune/CRC16.vhd",
+        "hdl/common/periph_regs.vhd",
+        "hdl/common/regs/vhdl/system_regs_pkg.vhd",
+        "hdl/common/regs/vhdl/timer_regs_pkg.vhd",
+        "hdl/common/periph/SYSTEM.vhd",
+        "hdl/common/periph/TIMER.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# Clock selects, source gates and dividers, by register writes at random ratios, phases and spacings.
+[ghdl_test(
+    name = "clock_select_%s_tb" % name,
+    size = "medium",
+    srcs = [
+        ":clock_select_rtl",
+        "periph_tb_pkg.vhd",
+        "clock_select_tb.vhd",
+    ],
+    entity = "clock_select_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    generics = {
+        "GROUP_SEL": str(group),
+        "EPISODES": str(episodes),
+    },
+    pass_pattern = "CLOCK_SELECT_TB PASS",
+    sim_timeout_s = 280,
+    tags = ["ghdl"],
+) for name, group, episodes in [
+    ("smclk_retract", 0, 200),
+    ("source_on", 1, 150),
+    ("timer_retract", 2, 200),
+    ("mclk_retract", 3, 200),
+    ("random", 5, 400),
+    ("source_missing", 8, 200),
+]]
+
 # xcelium/mp_test/run_system.sh. -frelaxed is REQUIRED and is not cosmetic:
 # SYSTEM.vhd writes `ClkEn(1) => open` in an individual association, which
 # GHDL rejects outright at --std=08 without it ("individual association with

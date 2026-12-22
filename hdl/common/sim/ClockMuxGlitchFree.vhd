@@ -105,7 +105,8 @@ architecture behavioral of ClockMuxGlitchFree is
     signal EnQ      : std_logic_vector(CLK_COUNT-1 downto 0);
     signal EnQQ     : std_logic_vector(CLK_COUNT-1 downto 0);
     signal EnQQQ    : std_logic_vector(CLK_COUNT-1 downto 0);
-    signal EnQQQN   : std_logic_vector(CLK_COUNT-1 downto 0);
+    signal EnHeld   : std_logic_vector(CLK_COUNT-1 downto 0);
+    signal Busy     : std_logic_vector(CLK_COUNT-1 downto 0);
     signal ClkGated : std_logic_vector(CLK_COUNT-1 downto 0);
     signal resetp   : std_logic;
 
@@ -137,18 +138,23 @@ architecture behavioral of ClockMuxGlitchFree is
     end component;
 begin
     resetp <= not resetn;
-    EnQQQN <= not EnQQQ;
     ClkOut <= or_reduce(ClkGated);
-    ClkEn  <= En or EnQQQ;
 
-    process (ClkSel, EnQQQN)
+    -- A slice blocks the others until all its stages are clear, so a select taken back early cannot open two slices.
+    Busy  <= EnQ or EnQQ or EnQQQ;
+    ClkEn <= En or Busy;
+
+    -- An enable once captured lasts two cycles, so Busy never has a gap while it moves through the stages.
+    EnHeld <= En or (EnQ and not EnQQ);
+
+    process (ClkSel, Busy)
         variable temp : std_logic;
     begin
         for i in 0 to CLK_COUNT-1 loop
             temp := '1';
             for j in 0 to CLK_COUNT-1 loop
                 if j /= i then
-                    temp := temp and EnQQQN(j);
+                    temp := temp and not Busy(j);
                 end if;
             end loop;
             En(i) <= ClkSel(i) and temp;
@@ -165,7 +171,7 @@ begin
         DefaultSlice: if i = CLK_DEFAULT generate
             SYNCDFF0: DFFSQ
                 port map (
-                    D  => En(i),
+                    D  => EnHeld(i),
                     CK => ClkIn(i),
                     SN => resetn,
                     Q  => EnQ(i)
@@ -191,7 +197,7 @@ begin
         OtherSlice: if i /= CLK_DEFAULT generate
             SYNCDFF0: DFFRPQ
                 port map (
-                    D  => En(i),
+                    D  => EnHeld(i),
                     CK => ClkIn(i),
                     R  => resetp,
                     Q  => EnQ(i)
