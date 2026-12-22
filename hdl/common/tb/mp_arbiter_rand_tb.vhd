@@ -81,6 +81,7 @@ begin
         variable served  : natural := 0;
         variable amos    : natural := 0;
         variable w       : natural;
+        variable since   : natural := 3;                           -- cycles from the last access
         variable load    : natural := 1;                           -- how eagerly the masters ask
 
         impure function rnd(lo, hi : integer) return integer is
@@ -140,7 +141,11 @@ begin
             if stall_c > 0 then
                 stall_c <= stall_c - 1;
             end if;
+            since := since + 1;
             if s_en = '1' then
+                -- The held strobes of periph_regs rely on this: a slave is never selected in two cycles in a row.
+                ok(since >= 3, "two idle cycles between accesses");
+                since := 0;
                 w := conv_integer(s_master);
                 ok(m(w).st = WAITING and m(w).starts = 0, "master " & integer'image(w) & " starts once per request");
                 ok(gnt(w) = '1', "the started master holds the grant");
