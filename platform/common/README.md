@@ -100,7 +100,9 @@ Rules that change results:
   tile code must be built without divide or B
   and no binary may migrate between hart 0 and a tile.
 - `peripherals.cqAfeStubs` and `peripherals.qspi` share slot 12; set at most one.
-- `peripherals.cqAfeStubs` and `peripherals.pinmux` (on by default) both claim 0x7C00; set at most one.
+- `peripherals.cqAfeStubs` and `peripherals.pinmux` both claim 0x7C00; set at most one.
+- `peripherals.pinmux` (off by default) is for a package that bonds the pmx pads. No public model does;
+  a model that does must set it.
 - `debug.enable` requires `package.model` `castalia-lqfp100`, the only model bonding JTAG.
 - `testPorts.rawDmi` (off by default) adds the Debug Module's own `dmi_*` ports to `MCU`, for simulation.
 - `memory.romSize` and `memory.tcmSizePerHart` must match the 8 KiB ROM and SRAM macros;

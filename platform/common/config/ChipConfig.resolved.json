@@ -75,7 +75,7 @@
     "trng": true,
     "trngRings": 8,
     "eventFabric": true,
-    "pinmux": true,
+    "pinmux": false,
     "pinmuxPads": 19
   },
   "package": {
@@ -205,6 +205,6 @@
     },
     "bootromLoaderRowBase": "0x10500 + 0x10*hartid",
     "stackPointerInit": "0xA000",
-    "peripheralCount": 31
+    "peripheralCount": 30
   }
 }

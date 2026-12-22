@@ -411,8 +411,9 @@ _CONFIG_SCHEMA = {
 	# hardware conditioner. Firmware must DRBG the raw words and honor ALMF.
 	# true instantiates the PINMUX pin multiplexer at 0x7C00, the IRQ-router page top quarter:
 	# one 4-bit select nibble per spare digital pad, eight pads per PMXCFG word, every pad
-	# high-Z at reset. Vectorless: a pmx pad raises no interrupt, because the GPIO menu entries
-	# mirror a port bit's OUTPUT and the port keeps reading its own dedicated pad.
+	# high-Z at reset. Set it for a package that bonds the pmx pads. Vectorless: a pmx pad raises
+	# no interrupt, because the GPIO menu entries mirror a port bit's OUTPUT and the port keeps
+	# reading its own dedicated pad.
 	# The per-pad menu is platform/common/config/pinmux.json, not a knob: it is a table per
 	# pad, generated from the pad census, and mcu_vhd.PINMUX_FN owns the RTL spelling and the
 	# output-enable policy of each function name in it.
@@ -569,7 +570,7 @@ _CONFIG_META = {
 	'peripherals.i2ctarget': {'type': 'bool', 'default': True},
 	'peripherals.trng':      {'type': 'bool', 'default': True},
 	'peripherals.trngRings': {'type': 'int', 'default': 8, 'min': 4, 'max': 8, 'step': 4},
-	'peripherals.pinmux':    {'type': 'bool', 'default': True},
+	'peripherals.pinmux':    {'type': 'bool', 'default': False},
 	'peripherals.pinmuxPads': {'type': 'int', 'default': 19, 'min': 8, 'max': 120, 'step': 1},
 	'peripherals.eventFabric': {'type': 'bool', 'default': True},
 	# castalia-lqfp100 is the only model that bonds the TAP (balls 47-51, carved from NC
@@ -875,7 +876,7 @@ trngRings = _cfg('peripherals.trngRings', 8)
 # 0x782C = INSVCX), so its top quarter is ALIASED space and taking it costs no register.
 # mcu_vhd.py already carves that quarter for the cqAfeStubs EIS stub, so the two tenants are
 # mutually exclusive and the guard below says so instead of letting one shadow the other.
-pinmuxPresent = _cfg('peripherals.pinmux', True)
+pinmuxPresent = _cfg('peripherals.pinmux', False)
 pinmuxPads = _cfg('peripherals.pinmuxPads', 19)
 if pinmuxPresent and cqAfeStubsPresent:
 	raise Exception('Chip-config conflict: peripherals.pinmux and peripherals.cqAfeStubs '
@@ -2409,28 +2410,13 @@ def _checkDebugTransportBonded(_pkg, _model, _dbgOn):
 
 _checkDebugTransportBonded(m.Package, packageModel, _debug['enable'])
 
-# THE PAD RING IS THE AUTHORITY ON HOW MANY pmx PADS THERE ARE (D29 e).
-# A package model that CLASSES its pads -- Package.AddPin's padClass and
-# PackageData.PadClasses(), the generic hook the ring work added -- states the
-# pin-mux pad count itself, and this block binds to that CLASS rather than to a
-# pad name. The knob then only has to agree, and a disagreement is a FATAL
-# naming both numbers rather than a silent re-size of the register file: the
-# register SET is a function of the pad count, so a ring and an RTL that
-# disagree would emit a map for pads that are not bonded.
-# A model that classes no pad leaves the knob standing alone, which is every
-# public model today, and the hasattr guard is what lets this file predate the
-# hook landing.
-if pinmuxPresent and hasattr(m.Package, 'PadClasses'):
-	_padClasses = m.Package.PadClasses() or {}
-	_pmxClass = _padClasses.get('pinmux')
-	if _pmxClass is not None:
-		_pmxRingCount = int(_pmxClass['count'])
-		if _pmxRingCount != pinmuxPads:
-			raise Exception('package model "' + packageModel + '" classes '
-				+ str(_pmxRingCount) + ' pinmux pad(s), but peripherals.pinmuxPads is '
-				+ str(pinmuxPads) + '. The ring is the authority on how many pmx pads '
-				'exist (D29 e) and the register set is a function of the count, so set '
-				'the knob to the ring\'s number rather than letting the two drift.')
+# The package decides about the pmx pads: a model that bonds them gives them the padClass
+# 'pinmux'. No public model does, so peripherals.pinmux is off by default; true on such a
+# model builds the block and its ports for simulation.
+_pmxPads = m.Package.PadClasses().get('pinmux', {}).get('count', 0)
+if _pmxPads and _pmxPads != (pinmuxPads if pinmuxPresent else 0):
+	raise Exception('package model "' + packageModel + '" bonds ' + str(_pmxPads) + ' pinmux pads: '
+		+ 'set peripherals.pinmux true and peripherals.pinmuxPads ' + str(_pmxPads))
 
 # Per-model GPIO bit to package pin number, keyed (objGPIOk, bit b). None means unbonded:
 # the bit stays in the RTL and register map but has no package ball, and the netlist ties

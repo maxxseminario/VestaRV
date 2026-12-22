@@ -651,6 +651,22 @@ chip_artifacts(
     out_of_tree_srcs = OUT_OF_TREE_SRCS,
 )
 
+# CastaliaB with PINMUX, for the register gate that needs every described peripheral.
+genrule(
+    name = "castalia_b_pinmux_config",
+    srcs = ["config/castalia_b.json"],
+    outs = ["castalia_b_pinmux.json"],
+    cmd = """sed 's/"eventFabric": true/&, "pinmux": true/' $< > $@""",
+)
+
+chip_artifacts(
+    name = "chip_artifacts_castalia_b_pinmux",
+    srcs = ["//platform/common/python:generator_srcs"],
+    chip_root_srcs = CHIP_ROOT_SRCS,
+    config = "castalia_b_pinmux.json",
+    out_of_tree_srcs = OUT_OF_TREE_SRCS,
+)
+
 # The second, identical generation :castalia_b_generation_determinism_test byte-
 # compares against, exactly as :chip_artifacts_castalia_repro does for the
 # default-knob generation.
@@ -733,10 +749,35 @@ chip_artifact(
     target = ":chip_artifacts_castalia_b",
 )
 
-filegroup(
-    name = "castalia_b_trm_tree",
-    srcs = [":chip_artifacts_castalia_b"],
-    output_group = "trm",
+# The artifacts with every described peripheral, PINMUX included, for the register gates.
+[
+    chip_artifact(
+        name = cfg + "_config_memorymap_json",
+        rel_path = "config/MemoryMap.json",
+        target = ":chip_artifacts_" + cfg,
+    )
+    for cfg in [
+        "castalia_bench",
+        "castalia_b_pinmux",
+    ]
+]
+
+[
+    filegroup(
+        name = cfg + "_trm_tree",
+        srcs = [":chip_artifacts_" + cfg],
+        output_group = "trm",
+    )
+    for cfg in [
+        "castalia_bench",
+        "castalia_b_pinmux",
+    ]
+]
+
+chip_artifact(
+    name = "castalia_bench_memorymap_h",
+    rel_path = "out/software/include/MemoryMap.h",
+    target = ":chip_artifacts_castalia_bench",
 )
 
 # The register gates the tape-out family carries, handed the CastaliaB artifacts.
@@ -801,7 +842,7 @@ py_test(
 # configuration, it remains the original cross-check. It also holds
 # config/rdl.json's registerSource flags and generate.py to the same story, which
 # is what stops a deleted table from quietly coming back. It runs against
-# config/castalia.json, the tape-out configuration, which instantiates every
+# config/castalia_bench.json, Castalia plus PINMUX, which instantiates every
 # peripheral config/rdl.json flags.
 # ---------------------------------------------------------------------------
 
@@ -938,11 +979,11 @@ py_test(
     size = "small",
     srcs = ["//platform/common/python:regs_headers_test.py"],
     args = [
-        "--memorymap-h=$(rootpath :castalia_memorymap_h)",
+        "--memorymap-h=$(rootpath :castalia_bench_memorymap_h)",
         "TestHeadersAgreeWithMemoryMapH",
     ],
     data = [
-        ":castalia_memorymap_h",
+        ":castalia_bench_memorymap_h",
         ":rdl_config",
         "//hdl:rdl_sources",
         "//software/include:regs_headers",
@@ -1009,14 +1050,14 @@ py_test(
     size = "small",
     srcs = ["//platform/common/python:rdl_vs_generator_test.py"],
     args = [
-        "$(rootpath :castalia_config_memorymap_json)",
+        "$(rootpath :castalia_bench_config_memorymap_json)",
         "$(rootpath :rdl_config)",
-        "$(rootpath :trm_latex_tree)",
+        "$(rootpath :castalia_bench_trm_tree)",
         "$(rootpath //platform/common/python:generate.py)",
     ],
     data = [
-        ":castalia_config_memorymap_json",
-        ":trm_latex_tree",
+        ":castalia_bench_config_memorymap_json",
+        ":castalia_bench_trm_tree",
         ":rdl_config",
         "//hdl:rdl_sources",
         "//platform/common/python:generate.py",
@@ -1034,14 +1075,14 @@ py_test(
     size = "small",
     srcs = ["//platform/common/python:rdl_vs_generator_test.py"],
     args = [
-        "$(rootpath :castalia_b_config_memorymap_json)",
+        "$(rootpath :castalia_b_pinmux_config_memorymap_json)",
         "$(rootpath :rdl_config)",
-        "$(rootpath :castalia_b_trm_tree)",
+        "$(rootpath :castalia_b_pinmux_trm_tree)",
         "$(rootpath //platform/common/python:generate.py)",
     ],
     data = [
-        ":castalia_b_config_memorymap_json",
-        ":castalia_b_trm_tree",
+        ":castalia_b_pinmux_config_memorymap_json",
+        ":castalia_b_pinmux_trm_tree",
         ":rdl_config",
         "//hdl:rdl_sources",
         "//platform/common/python:generate.py",

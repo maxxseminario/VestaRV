@@ -46,10 +46,6 @@ entity MCU is
         prt6_dir        : out   std_logic_vector(7 downto 0);
         prt6_ren        : out   std_logic_vector(7 downto 0);
 
-        pmx_in        : in  std_logic_vector(18 downto 0) := (others => '0');
-        pmx_out       : out std_logic_vector(18 downto 0);
-        pmx_dir       : out std_logic_vector(18 downto 0);
-        pmx_ren       : out std_logic_vector(18 downto 0);
         a0  : out std_logic_vector(31 downto 0);
 
         a0_1 : out std_logic_vector(31 downto 0);
@@ -442,43 +438,6 @@ architecture behav of MCU is
     signal evfab0_dma0_task_go  : std_logic_vector(3 downto 0);
     signal evfab0_trng0_drdy : std_logic;
     signal evfab0_i2ct0_amf : std_logic;
-    signal shslv_pinmux0_sel, shslv_pinmux0_en : std_logic;
-    signal shslv_rd_pinmux0 : std_logic := '0';
-    signal pinmux0_sh_rdata : std_logic_vector(31 downto 0);
-    signal pinmux0_sh_en_n  : std_logic;
-    signal pmx_slot_out     : std_logic_vector(151 downto 0);
-    signal pmx_slot_oen     : std_logic_vector(151 downto 0);
-    signal pmx_slot_ren     : std_logic_vector(151 downto 0);
-    signal pmx_slot_in      : std_logic_vector(151 downto 0);
-    signal pmx_sel          : std_logic_vector(75 downto 0);
-    constant PMX_MENU_LEN   : std_logic_vector(75 downto 0) :=
-        "1000100010001000100010001000100010001000100010001000100010001000100010001000";
-    constant PMX_POL_INONLY : std_logic_vector(151 downto 0) :=
-        "10011001100110011000000000000000000000000000000000000000000110011001100110011100110011001100110001000100010001000100000000000000000000000000000000000000";
-    constant PMX_POL_OD     : std_logic_vector(151 downto 0) :=
-        "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
-    constant PMX_POL_REN    : std_logic_vector(151 downto 0) :=
-        "00000000000000000000111011101110111011011101110111011101100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
-    constant PMX_SLOT_IDLE  : std_logic_vector(151 downto 0) :=
-        "10001000100010001000111011101110111011011101110111011101100110011001100110010000000000000000000001000100010001000100000000000000000000000000000000000000";
-    signal rx0_in_home       : std_logic;
-    signal pmx_rx0_in        : std_logic;
-    signal rx1_in_home       : std_logic;
-    signal pmx_rx1_in        : std_logic;
-    signal miso_flash_in_home : std_logic;
-    signal pmx_miso_flash_in : std_logic;
-    signal miso1_in_home     : std_logic;
-    signal pmx_miso1_in      : std_logic;
-    signal sda0_in_home      : std_logic;
-    signal pmx_sda0_in       : std_logic;
-    signal scl0_in_home      : std_logic;
-    signal pmx_scl0_in       : std_logic;
-    signal sda1_in_home      : std_logic;
-    signal pmx_sda1_in       : std_logic;
-    signal scl1_in_home      : std_logic;
-    signal pmx_scl1_in       : std_logic;
-    signal qspi_io_in_home   : std_logic_vector(3 downto 0);
-    signal pmx_qspi_io_in    : std_logic_vector(3 downto 0);
     signal dbg_haltreq      : std_logic_vector(4 downto 0);
     signal dbg_resethaltreq : std_logic_vector(4 downto 0);
     signal dbg_halted       : std_logic_vector(4 downto 0);
@@ -655,7 +614,7 @@ begin
     trap_dir <= PAD_DIR_OUTPUT_LEVEL;
 
     cs_flash_in <= prt1_in(pnum_gpio0_cs_flash);
-    miso_flash_in_home <= prt1_in(pnum_gpio0_miso);
+    miso_flash_in <= prt1_in(pnum_gpio0_miso);
     mosi_flash_in <= prt1_in(pnum_gpio0_mosi);
     sck_flash_in <= prt1_in(pnum_gpio0_spi_clk);
     sck_flash_ren_in <= p1_ren(pnum_gpio0_spi_clk);
@@ -750,7 +709,7 @@ begin
                       afunc1_af2_ren & afunc1_af1_ren & afunc1_ren;
 
     cs1_in   <= prt2_in(pnum_gpio1_cs1);
-    miso1_in_home <= prt4_in(6)
+    miso1_in <= prt4_in(6)
                 when p4_afs((3 * 6) + 2 downto 3 * 6) = "111"
                 else prt2_in(pnum_gpio1_miso1);
     mosi1_in <= prt2_in(pnum_gpio1_mosi1);
@@ -769,7 +728,7 @@ begin
                   else p3_ren(pnum_gpio2_af1_rx0)
                   when p3_afs((3 * pnum_gpio2_af1_rx0) + 2 downto 3 * pnum_gpio2_af1_rx0) = "001"
                   else p2_ren(pnum_gpio1_rx0);
-    rx0_in_home <= prt4_in(5)
+    rx0_in <= prt4_in(5)
               when p4_afs((3 * 5) + 2 downto 3 * 5) = "010"
               else prt3_in(pnum_gpio2_af1_rx0)
               when p3_afs((3 * pnum_gpio2_af1_rx0) + 2 downto 3 * pnum_gpio2_af1_rx0) = "001"
@@ -781,7 +740,7 @@ begin
     rx1_ren_in <= p3_ren(pnum_gpio2_af1_rx1)
                   when p3_afs((3 * pnum_gpio2_af1_rx1) + 2 downto 3 * pnum_gpio2_af1_rx1) = "001"
                   else p2_ren(pnum_gpio1_rx1);
-    rx1_in_home <= prt3_in(pnum_gpio2_af1_rx1)
+    rx1_in <= prt3_in(pnum_gpio2_af1_rx1)
               when p3_afs((3 * pnum_gpio2_af1_rx1) + 2 downto 3 * pnum_gpio2_af1_rx1) = "001"
               else prt2_in(pnum_gpio1_rx1);
 
@@ -1062,22 +1021,22 @@ begin
                    when p3_afs((3 * pnum_gpio2_af1_scl1) + 2 downto 3 * pnum_gpio2_af1_scl1) = "001"
                    else p4_ren(pnum_gpio3_scl1);
 
-    sda0_in_home <= prt3_in(pnum_gpio2_af1_sda0)
+    sda0_in <= prt3_in(pnum_gpio2_af1_sda0)
                when p3_afs((3 * pnum_gpio2_af1_sda0) + 2 downto 3 * pnum_gpio2_af1_sda0) = "001"
                else prt2_in(pnum_gpio1_af1_sda0)
                when p2_afs((3 * pnum_gpio1_af1_sda0) + 2 downto 3 * pnum_gpio1_af1_sda0) = "001"
                else prt4_in(pnum_gpio3_sda0);
-    scl0_in_home <= prt3_in(pnum_gpio2_af1_scl0)
+    scl0_in <= prt3_in(pnum_gpio2_af1_scl0)
                when p3_afs((3 * pnum_gpio2_af1_scl0) + 2 downto 3 * pnum_gpio2_af1_scl0) = "001"
                else prt2_in(pnum_gpio1_af1_scl0)
                when p2_afs((3 * pnum_gpio1_af1_scl0) + 2 downto 3 * pnum_gpio1_af1_scl0) = "001"
                else prt4_in(pnum_gpio3_scl0);
-    sda1_in_home <= prt2_in(pnum_gpio1_af1_sda1)
+    sda1_in <= prt2_in(pnum_gpio1_af1_sda1)
                when p2_afs((3 * pnum_gpio1_af1_sda1) + 2 downto 3 * pnum_gpio1_af1_sda1) = "001"
                else prt3_in(pnum_gpio2_af1_sda1)
                when p3_afs((3 * pnum_gpio2_af1_sda1) + 2 downto 3 * pnum_gpio2_af1_sda1) = "001"
                else prt4_in(pnum_gpio3_sda1);
-    scl1_in_home <= prt2_in(pnum_gpio1_af1_scl1)
+    scl1_in <= prt2_in(pnum_gpio1_af1_scl1)
                when p2_afs((3 * pnum_gpio1_af1_scl1) + 2 downto 3 * pnum_gpio1_af1_scl1) = "001"
                else prt3_in(pnum_gpio2_af1_scl1)
                when p3_afs((3 * pnum_gpio2_af1_scl1) + 2 downto 3 * pnum_gpio2_af1_scl1) = "001"
@@ -1449,8 +1408,7 @@ begin
     shslv_trng0_sel  <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1001" else '0';
     shslv_i2ct0_sel  <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1010" else '0';
     shslv_evfab0_sel <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1011" else '0';
-    shslv_irtr_sel   <= shslv_perwin_sel when sh_addr(11 downto 10) = "11" and sh_addr(9 downto 8) /= "11" else '0';
-    shslv_pinmux0_sel <= shslv_perwin_sel when sh_addr(11 downto 10) = "11" and sh_addr(9 downto 8) = "11" else '0';
+    shslv_irtr_sel   <= shslv_perwin_sel when sh_addr(11 downto 10) = "11" else '0';
     shslv_gpio0_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "0000" else '0';
     shslv_gpio1_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "0001" else '0';
     shslv_spi0_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "0010" else '0';
@@ -1492,7 +1450,6 @@ begin
     shslv_i2ct0_en   <= sh_en and shslv_i2ct0_sel;
     shslv_trng0_en   <= sh_en and shslv_trng0_sel;
     shslv_evfab0_en  <= sh_en and shslv_evfab0_sel;
-    shslv_pinmux0_en <= sh_en and shslv_pinmux0_sel;
     shslv_gpio0_en   <= sh_en and shslv_gpio0_sel;
     shslv_gpio1_en   <= sh_en and shslv_gpio1_sel;
     shslv_spi0_en    <= sh_en and shslv_spi0_sel;
@@ -1537,7 +1494,6 @@ begin
             shslv_rd_i2ct0   <= '0';
             shslv_rd_trng0   <= '0';
             shslv_rd_evfab0  <= '0';
-            shslv_rd_pinmux0 <= '0';
             shslv_rd_gpio0   <= '0';
             shslv_rd_gpio1   <= '0';
             shslv_rd_spi0    <= '0';
@@ -1580,7 +1536,6 @@ begin
                 shslv_rd_i2ct0   <= shslv_i2ct0_sel;
                 shslv_rd_trng0   <= shslv_trng0_sel;
                 shslv_rd_evfab0  <= shslv_evfab0_sel;
-                shslv_rd_pinmux0 <= shslv_pinmux0_sel;
                 shslv_rd_gpio0   <= shslv_gpio0_sel;
                 shslv_rd_gpio1   <= shslv_gpio1_sel;
                 shslv_rd_spi0    <= shslv_spi0_sel;
@@ -1644,7 +1599,6 @@ begin
                     i2ct0_sh_rdata when shslv_rd_i2ct0   = '1' else
                     trng0_sh_rdata when shslv_rd_trng0   = '1' else
                     evfab0_sh_rdata when shslv_rd_evfab0  = '1' else
-                    pinmux0_sh_rdata when shslv_rd_pinmux0 = '1' else
                     gpio0_sh_rdata when shslv_rd_gpio0   = '1' else
                     gpio1_sh_rdata when shslv_rd_gpio1   = '1' else
                     spi0_sh_rdata  when shslv_rd_spi0    = '1' else
@@ -1979,526 +1933,6 @@ begin
             gpio0_evin  => evfab0_gpio0_evin,
             task_busy   => evfab0_task_busy,
             task_pulse  => evfab0_task_pulse);
-
-    pinmux0_sh_en_n <= not shslv_pinmux0_en;
-    pmx_slot_out <= (
-            0 => p1_out(0),
-            19 => tx0_out,
-            38 => '0',
-            57 => tx1_out,
-            76 => '0',
-            95 => sda0_out,
-            114 => scl0_out,
-            133 => qspi_sck_out,
-            1 => p2_out(0),
-            20 => sck_flash_out,
-            39 => mosi_flash_out,
-            58 => '0',
-            77 => cs_flash_out,
-            96 => sda1_out,
-            115 => scl1_out,
-            134 => qspi_cs_out,
-            2 => p3_out(0),
-            21 => sck1_out,
-            40 => mosi1_out,
-            59 => '0',
-            78 => qspi_io_out(0),
-            97 => qspi_io_out(1),
-            116 => tx0_out,
-            135 => '0',
-            3 => p4_out(0),
-            22 => qspi_io_out(2),
-            41 => qspi_io_out(3),
-            60 => tx1_out,
-            79 => '0',
-            98 => sda0_out,
-            117 => scl0_out,
-            136 => '0',
-            4 => p5_out(0),
-            23 => tx0_out,
-            42 => '0',
-            61 => tx1_out,
-            80 => '0',
-            99 => sda0_out,
-            118 => scl0_out,
-            137 => qspi_sck_out,
-            5 => p6_out(0),
-            24 => sck_flash_out,
-            43 => mosi_flash_out,
-            62 => '0',
-            81 => cs_flash_out,
-            100 => sda1_out,
-            119 => scl1_out,
-            138 => qspi_cs_out,
-            6 => p1_out(1),
-            25 => sck1_out,
-            44 => mosi1_out,
-            63 => '0',
-            82 => qspi_io_out(0),
-            101 => qspi_io_out(1),
-            120 => tx0_out,
-            139 => '0',
-            7 => p2_out(1),
-            26 => qspi_io_out(2),
-            45 => qspi_io_out(3),
-            64 => tx1_out,
-            83 => '0',
-            102 => sda0_out,
-            121 => scl0_out,
-            140 => '0',
-            8 => p3_out(1),
-            27 => tx0_out,
-            46 => '0',
-            65 => tx1_out,
-            84 => '0',
-            103 => sda0_out,
-            122 => scl0_out,
-            141 => qspi_sck_out,
-            9 => p4_out(1),
-            28 => sck_flash_out,
-            47 => mosi_flash_out,
-            66 => '0',
-            85 => cs_flash_out,
-            104 => sda1_out,
-            123 => scl1_out,
-            142 => qspi_cs_out,
-            10 => p5_out(1),
-            29 => sck1_out,
-            48 => mosi1_out,
-            67 => '0',
-            86 => qspi_io_out(0),
-            105 => qspi_io_out(1),
-            124 => tx0_out,
-            143 => '0',
-            11 => p6_out(1),
-            30 => qspi_io_out(2),
-            49 => qspi_io_out(3),
-            68 => tx1_out,
-            87 => '0',
-            106 => sda0_out,
-            125 => scl0_out,
-            144 => '0',
-            12 => p1_out(2),
-            31 => tx0_out,
-            50 => '0',
-            69 => tx1_out,
-            88 => '0',
-            107 => sda0_out,
-            126 => scl0_out,
-            145 => qspi_sck_out,
-            13 => p2_out(2),
-            32 => sck_flash_out,
-            51 => mosi_flash_out,
-            70 => '0',
-            89 => cs_flash_out,
-            108 => sda1_out,
-            127 => scl1_out,
-            146 => qspi_cs_out,
-            14 => p3_out(2),
-            33 => sck1_out,
-            52 => mosi1_out,
-            71 => '0',
-            90 => qspi_io_out(0),
-            109 => qspi_io_out(1),
-            128 => tx0_out,
-            147 => '0',
-            15 => p4_out(2),
-            34 => qspi_io_out(2),
-            53 => qspi_io_out(3),
-            72 => tx1_out,
-            91 => '0',
-            110 => sda0_out,
-            129 => scl0_out,
-            148 => '0',
-            16 => p5_out(2),
-            35 => tx0_out,
-            54 => '0',
-            73 => tx1_out,
-            92 => '0',
-            111 => sda0_out,
-            130 => scl0_out,
-            149 => qspi_sck_out,
-            17 => p6_out(2),
-            36 => sck_flash_out,
-            55 => mosi_flash_out,
-            74 => '0',
-            93 => cs_flash_out,
-            112 => sda1_out,
-            131 => scl1_out,
-            150 => qspi_cs_out,
-            18 => p1_out(3),
-            37 => sck1_out,
-            56 => mosi1_out,
-            75 => '0',
-            94 => qspi_io_out(0),
-            113 => qspi_io_out(1),
-            132 => tx0_out,
-            151 => '0',
-        others => '0');
-    pmx_slot_oen <= (
-            0 => p1_dir(0),
-            19 => tx0_dir,
-            38 => '0',
-            57 => tx1_dir,
-            76 => '0',
-            95 => sda0_dir_mrg,
-            114 => scl0_dir_mrg,
-            133 => qspi_sck_dir,
-            1 => p2_dir(0),
-            20 => sck_flash_dir,
-            39 => mosi_flash_dir,
-            58 => '0',
-            77 => cs_flash_dir,
-            96 => sda1_dir,
-            115 => scl1_dir,
-            134 => qspi_cs_dir,
-            2 => p3_dir(0),
-            21 => sck1_dir,
-            40 => mosi1_dir,
-            59 => '0',
-            78 => qspi_io_dir(0),
-            97 => qspi_io_dir(1),
-            116 => tx0_dir,
-            135 => '0',
-            3 => p4_dir(0),
-            22 => qspi_io_dir(2),
-            41 => qspi_io_dir(3),
-            60 => tx1_dir,
-            79 => '0',
-            98 => sda0_dir_mrg,
-            117 => scl0_dir_mrg,
-            136 => '0',
-            4 => p5_dir(0),
-            23 => tx0_dir,
-            42 => '0',
-            61 => tx1_dir,
-            80 => '0',
-            99 => sda0_dir_mrg,
-            118 => scl0_dir_mrg,
-            137 => qspi_sck_dir,
-            5 => p6_dir(0),
-            24 => sck_flash_dir,
-            43 => mosi_flash_dir,
-            62 => '0',
-            81 => cs_flash_dir,
-            100 => sda1_dir,
-            119 => scl1_dir,
-            138 => qspi_cs_dir,
-            6 => p1_dir(1),
-            25 => sck1_dir,
-            44 => mosi1_dir,
-            63 => '0',
-            82 => qspi_io_dir(0),
-            101 => qspi_io_dir(1),
-            120 => tx0_dir,
-            139 => '0',
-            7 => p2_dir(1),
-            26 => qspi_io_dir(2),
-            45 => qspi_io_dir(3),
-            64 => tx1_dir,
-            83 => '0',
-            102 => sda0_dir_mrg,
-            121 => scl0_dir_mrg,
-            140 => '0',
-            8 => p3_dir(1),
-            27 => tx0_dir,
-            46 => '0',
-            65 => tx1_dir,
-            84 => '0',
-            103 => sda0_dir_mrg,
-            122 => scl0_dir_mrg,
-            141 => qspi_sck_dir,
-            9 => p4_dir(1),
-            28 => sck_flash_dir,
-            47 => mosi_flash_dir,
-            66 => '0',
-            85 => cs_flash_dir,
-            104 => sda1_dir,
-            123 => scl1_dir,
-            142 => qspi_cs_dir,
-            10 => p5_dir(1),
-            29 => sck1_dir,
-            48 => mosi1_dir,
-            67 => '0',
-            86 => qspi_io_dir(0),
-            105 => qspi_io_dir(1),
-            124 => tx0_dir,
-            143 => '0',
-            11 => p6_dir(1),
-            30 => qspi_io_dir(2),
-            49 => qspi_io_dir(3),
-            68 => tx1_dir,
-            87 => '0',
-            106 => sda0_dir_mrg,
-            125 => scl0_dir_mrg,
-            144 => '0',
-            12 => p1_dir(2),
-            31 => tx0_dir,
-            50 => '0',
-            69 => tx1_dir,
-            88 => '0',
-            107 => sda0_dir_mrg,
-            126 => scl0_dir_mrg,
-            145 => qspi_sck_dir,
-            13 => p2_dir(2),
-            32 => sck_flash_dir,
-            51 => mosi_flash_dir,
-            70 => '0',
-            89 => cs_flash_dir,
-            108 => sda1_dir,
-            127 => scl1_dir,
-            146 => qspi_cs_dir,
-            14 => p3_dir(2),
-            33 => sck1_dir,
-            52 => mosi1_dir,
-            71 => '0',
-            90 => qspi_io_dir(0),
-            109 => qspi_io_dir(1),
-            128 => tx0_dir,
-            147 => '0',
-            15 => p4_dir(2),
-            34 => qspi_io_dir(2),
-            53 => qspi_io_dir(3),
-            72 => tx1_dir,
-            91 => '0',
-            110 => sda0_dir_mrg,
-            129 => scl0_dir_mrg,
-            148 => '0',
-            16 => p5_dir(2),
-            35 => tx0_dir,
-            54 => '0',
-            73 => tx1_dir,
-            92 => '0',
-            111 => sda0_dir_mrg,
-            130 => scl0_dir_mrg,
-            149 => qspi_sck_dir,
-            17 => p6_dir(2),
-            36 => sck_flash_dir,
-            55 => mosi_flash_dir,
-            74 => '0',
-            93 => cs_flash_dir,
-            112 => sda1_dir,
-            131 => scl1_dir,
-            150 => qspi_cs_dir,
-            18 => p1_dir(3),
-            37 => sck1_dir,
-            56 => mosi1_dir,
-            75 => '0',
-            94 => qspi_io_dir(0),
-            113 => qspi_io_dir(1),
-            132 => tx0_dir,
-            151 => '0',
-        others => '0');
-    pmx_slot_ren <= (
-            0 => p1_ren(0),
-            19 => tx0_ren,
-            38 => rx0_ren,
-            57 => tx1_ren,
-            76 => rx1_ren,
-            95 => sda0_ren,
-            114 => scl0_ren,
-            133 => '0',
-            1 => p2_ren(0),
-            20 => sck_flash_ren,
-            39 => mosi_flash_ren,
-            58 => miso_flash_ren,
-            77 => cs_flash_ren,
-            96 => sda1_ren,
-            115 => scl1_ren,
-            134 => '0',
-            2 => p3_ren(0),
-            21 => sck1_ren,
-            40 => mosi1_ren,
-            59 => miso1_ren,
-            78 => '0',
-            97 => '0',
-            116 => tx0_ren,
-            135 => rx0_ren,
-            3 => p4_ren(0),
-            22 => '0',
-            41 => '0',
-            60 => tx1_ren,
-            79 => rx1_ren,
-            98 => sda0_ren,
-            117 => scl0_ren,
-            136 => miso_flash_ren,
-            4 => p5_ren(0),
-            23 => tx0_ren,
-            42 => rx0_ren,
-            61 => tx1_ren,
-            80 => rx1_ren,
-            99 => sda0_ren,
-            118 => scl0_ren,
-            137 => '0',
-            5 => p6_ren(0),
-            24 => sck_flash_ren,
-            43 => mosi_flash_ren,
-            62 => miso_flash_ren,
-            81 => cs_flash_ren,
-            100 => sda1_ren,
-            119 => scl1_ren,
-            138 => '0',
-            6 => p1_ren(1),
-            25 => sck1_ren,
-            44 => mosi1_ren,
-            63 => miso1_ren,
-            82 => '0',
-            101 => '0',
-            120 => tx0_ren,
-            139 => rx0_ren,
-            7 => p2_ren(1),
-            26 => '0',
-            45 => '0',
-            64 => tx1_ren,
-            83 => rx1_ren,
-            102 => sda0_ren,
-            121 => scl0_ren,
-            140 => miso_flash_ren,
-            8 => p3_ren(1),
-            27 => tx0_ren,
-            46 => rx0_ren,
-            65 => tx1_ren,
-            84 => rx1_ren,
-            103 => sda0_ren,
-            122 => scl0_ren,
-            141 => '0',
-            9 => p4_ren(1),
-            28 => sck_flash_ren,
-            47 => mosi_flash_ren,
-            66 => miso_flash_ren,
-            85 => cs_flash_ren,
-            104 => sda1_ren,
-            123 => scl1_ren,
-            142 => '0',
-            10 => p5_ren(1),
-            29 => sck1_ren,
-            48 => mosi1_ren,
-            67 => miso1_ren,
-            86 => '0',
-            105 => '0',
-            124 => tx0_ren,
-            143 => rx0_ren,
-            11 => p6_ren(1),
-            30 => '0',
-            49 => '0',
-            68 => tx1_ren,
-            87 => rx1_ren,
-            106 => sda0_ren,
-            125 => scl0_ren,
-            144 => miso_flash_ren,
-            12 => p1_ren(2),
-            31 => tx0_ren,
-            50 => rx0_ren,
-            69 => tx1_ren,
-            88 => rx1_ren,
-            107 => sda0_ren,
-            126 => scl0_ren,
-            145 => '0',
-            13 => p2_ren(2),
-            32 => sck_flash_ren,
-            51 => mosi_flash_ren,
-            70 => miso_flash_ren,
-            89 => cs_flash_ren,
-            108 => sda1_ren,
-            127 => scl1_ren,
-            146 => '0',
-            14 => p3_ren(2),
-            33 => sck1_ren,
-            52 => mosi1_ren,
-            71 => miso1_ren,
-            90 => '0',
-            109 => '0',
-            128 => tx0_ren,
-            147 => rx0_ren,
-            15 => p4_ren(2),
-            34 => '0',
-            53 => '0',
-            72 => tx1_ren,
-            91 => rx1_ren,
-            110 => sda0_ren,
-            129 => scl0_ren,
-            148 => miso_flash_ren,
-            16 => p5_ren(2),
-            35 => tx0_ren,
-            54 => rx0_ren,
-            73 => tx1_ren,
-            92 => rx1_ren,
-            111 => sda0_ren,
-            130 => scl0_ren,
-            149 => '0',
-            17 => p6_ren(2),
-            36 => sck_flash_ren,
-            55 => mosi_flash_ren,
-            74 => miso_flash_ren,
-            93 => cs_flash_ren,
-            112 => sda1_ren,
-            131 => scl1_ren,
-            150 => '0',
-            18 => p1_ren(3),
-            37 => sck1_ren,
-            56 => mosi1_ren,
-            75 => miso1_ren,
-            94 => '0',
-            113 => '0',
-            132 => tx0_ren,
-            151 => rx0_ren,
-        others => '0');
-    pinmux0: entity work.PINMUX
-        generic map (
-            NPADS          => 19,
-            MAXMENU        => 8,
-            MENU_LEN       => PMX_MENU_LEN,
-            POL_INONLY     => PMX_POL_INONLY,
-            POL_OD         => PMX_POL_OD,
-            POL_REN        => PMX_POL_REN,
-            SLOT_IDLE      => PMX_SLOT_IDLE,
-            PadOUTPosLogic => PadOUTLogicLevel,
-            PadOENPosLogic => PadDIRLogicLevel,
-            PadRENPosLogic => PadRENLogicLevel)
-        port map (
-            resetn      => resetn,
-            clk_mem     => mclk,
-            en          => pinmux0_sh_en_n,
-            wen         => sh_wen_n,
-            write_data  => sh_wdata,
-            read_data   => pinmux0_sh_rdata,
-            addr_periph => sh_addr(7 downto 2),
-            pmx_in      => pmx_in,
-            pmx_out_out => pmx_out,
-            pmx_oen_out => pmx_dir,
-            pmx_ren_out => pmx_ren,
-            slot_out_in => pmx_slot_out,
-            slot_oen_in => pmx_slot_oen,
-            slot_ren_in => pmx_slot_ren,
-            slot_in_out => pmx_slot_in,
-            PMXSEL_out  => pmx_sel);
-    pmx_rx0_in <= pmx_slot_in(38) and pmx_slot_in(135) and pmx_slot_in(42) and pmx_slot_in(139) and pmx_slot_in(46) and
-                  pmx_slot_in(143) and pmx_slot_in(50) and pmx_slot_in(147) and pmx_slot_in(54) and pmx_slot_in(151);
-    rx0_in <= rx0_in_home and pmx_rx0_in;
-    pmx_rx1_in <= pmx_slot_in(76) and pmx_slot_in(79) and pmx_slot_in(80) and pmx_slot_in(83) and pmx_slot_in(84) and
-                  pmx_slot_in(87) and pmx_slot_in(88) and pmx_slot_in(91) and pmx_slot_in(92);
-    rx1_in <= rx1_in_home and pmx_rx1_in;
-    pmx_miso_flash_in <= pmx_slot_in(58) or pmx_slot_in(136) or pmx_slot_in(62) or pmx_slot_in(140) or
-                         pmx_slot_in(66) or pmx_slot_in(144) or pmx_slot_in(70) or pmx_slot_in(148) or pmx_slot_in(74);
-    miso_flash_in <= miso_flash_in_home or pmx_miso_flash_in;
-    pmx_miso1_in <= pmx_slot_in(59) or pmx_slot_in(63) or pmx_slot_in(67) or pmx_slot_in(71) or pmx_slot_in(75);
-    miso1_in <= miso1_in_home or pmx_miso1_in;
-    pmx_sda0_in <= pmx_slot_in(95) and pmx_slot_in(98) and pmx_slot_in(99) and pmx_slot_in(102) and
-                   pmx_slot_in(103) and pmx_slot_in(106) and pmx_slot_in(107) and pmx_slot_in(110) and pmx_slot_in(111);
-    sda0_in <= sda0_in_home and pmx_sda0_in;
-    pmx_scl0_in <= pmx_slot_in(114) and pmx_slot_in(117) and pmx_slot_in(118) and pmx_slot_in(121) and
-                   pmx_slot_in(122) and pmx_slot_in(125) and pmx_slot_in(126) and pmx_slot_in(129) and pmx_slot_in(130);
-    scl0_in <= scl0_in_home and pmx_scl0_in;
-    pmx_sda1_in <= pmx_slot_in(96) and pmx_slot_in(100) and pmx_slot_in(104) and pmx_slot_in(108) and pmx_slot_in(112);
-    sda1_in <= sda1_in_home and pmx_sda1_in;
-    pmx_scl1_in <= pmx_slot_in(115) and pmx_slot_in(119) and pmx_slot_in(123) and pmx_slot_in(127) and pmx_slot_in(131);
-    scl1_in <= scl1_in_home and pmx_scl1_in;
-    pmx_qspi_io_in(0) <= pmx_slot_in(78) or pmx_slot_in(82) or pmx_slot_in(86) or pmx_slot_in(90) or pmx_slot_in(94);
-    pmx_qspi_io_in(1) <= pmx_slot_in(97) or pmx_slot_in(101) or pmx_slot_in(105) or pmx_slot_in(109) or
-                         pmx_slot_in(113);
-    pmx_qspi_io_in(2) <= pmx_slot_in(22) or pmx_slot_in(26) or pmx_slot_in(30) or pmx_slot_in(34);
-    pmx_qspi_io_in(3) <= pmx_slot_in(41) or pmx_slot_in(45) or pmx_slot_in(49) or pmx_slot_in(53);
-    qspi_io_in <= qspi_io_in_home or pmx_qspi_io_in;
 
     pwr0: entity work.pwr_ctrl
         generic map (NHARTS => 5, T_SEQ => 4, T_RAIL => 256)
@@ -3252,10 +2686,10 @@ begin
                       afunc5_dir;
     afunc5_all_ren <= afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc5_af1_ren &
                       afunc5_ren;
-    qspi_io_in_home(0) <= prt5_in(2) when p5_afs((3 * 2) + 2 downto 3 * 2) = "001" else '0';
-    qspi_io_in_home(1) <= prt5_in(3) when p5_afs((3 * 3) + 2 downto 3 * 3) = "001" else '0';
-    qspi_io_in_home(2) <= prt5_in(4) when p5_afs((3 * 4) + 2 downto 3 * 4) = "001" else '0';
-    qspi_io_in_home(3) <= prt5_in(5) when p5_afs((3 * 5) + 2 downto 3 * 5) = "001" else '0';
+    qspi_io_in(0) <= prt5_in(2) when p5_afs((3 * 2) + 2 downto 3 * 2) = "001" else '0';
+    qspi_io_in(1) <= prt5_in(3) when p5_afs((3 * 3) + 2 downto 3 * 3) = "001" else '0';
+    qspi_io_in(2) <= prt5_in(4) when p5_afs((3 * 4) + 2 downto 3 * 4) = "001" else '0';
+    qspi_io_in(3) <= prt5_in(5) when p5_afs((3 * 5) + 2 downto 3 * 5) = "001" else '0';
     i3c0_sda_in <= prt5_in(6) when p5_afs((3 * 6) + 2 downto 3 * 6) = "001" else '1';
     i3c0_scl_in <= prt5_in(7) when p5_afs((3 * 7) + 2 downto 3 * 7) = "001" else '1';
     gpio4: entity work.GPIO

@@ -315,13 +315,6 @@ package MemoryMap is
     constant RegSlotINSVCU          : natural := 522;
     constant RegSlotINSVCX          : natural := 523;
 
-    -- PINMUX
-    constant RegSlotPMXCAP          : natural := 00;
-    constant RegSlotPMXIN0          : natural := 01;
-    constant RegSlotPMXCFG0         : natural := 02;
-    constant RegSlotPMXCFG1         : natural := 03;
-    constant RegSlotPMXCFG2         : natural := 04;
-
     -- GPIO Pin Numbers
     -- GPIO0
     constant PinNumGPIO0CS_FLASH    : natural := 00;
@@ -1251,64 +1244,6 @@ package MemoryMap is
     constant IRQRINSVCU_LSB         : natural := 00;
     constant IRQRINSVCX_MSB         : natural := 27;
     constant IRQRINSVCX_LSB         : natural := 00;
-
-    -- PINMUX
-    constant PMXREV_MSB             : natural := 15;
-    constant PMXREV_LSB             : natural := 12;
-    constant PMXMENU_MSB            : natural := 11;
-    constant PMXMENU_LSB            : natural := 08;
-    constant PMXNPADS_MSB           : natural := 07;
-    constant PMXNPADS_LSB           : natural := 00;
-    constant PMXPIN0_MSB            : natural := 31;
-    constant PMXPIN0_LSB            : natural := 00;
-    constant PMXSEL7_MSB            : natural := 31;
-    constant PMXSEL7_LSB            : natural := 28;
-    constant PMXSEL6_MSB            : natural := 27;
-    constant PMXSEL6_LSB            : natural := 24;
-    constant PMXSEL5_MSB            : natural := 23;
-    constant PMXSEL5_LSB            : natural := 20;
-    constant PMXSEL4_MSB            : natural := 19;
-    constant PMXSEL4_LSB            : natural := 16;
-    constant PMXSEL3_MSB            : natural := 15;
-    constant PMXSEL3_LSB            : natural := 12;
-    constant PMXSEL2_MSB            : natural := 11;
-    constant PMXSEL2_LSB            : natural := 08;
-    constant PMXSEL1_MSB            : natural := 07;
-    constant PMXSEL1_LSB            : natural := 04;
-    constant PMXSEL0_MSB            : natural := 03;
-    constant PMXSEL0_LSB            : natural := 00;
-    constant PMXSEL15_MSB           : natural := 31;
-    constant PMXSEL15_LSB           : natural := 28;
-    constant PMXSEL14_MSB           : natural := 27;
-    constant PMXSEL14_LSB           : natural := 24;
-    constant PMXSEL13_MSB           : natural := 23;
-    constant PMXSEL13_LSB           : natural := 20;
-    constant PMXSEL12_MSB           : natural := 19;
-    constant PMXSEL12_LSB           : natural := 16;
-    constant PMXSEL11_MSB           : natural := 15;
-    constant PMXSEL11_LSB           : natural := 12;
-    constant PMXSEL10_MSB           : natural := 11;
-    constant PMXSEL10_LSB           : natural := 08;
-    constant PMXSEL9_MSB            : natural := 07;
-    constant PMXSEL9_LSB            : natural := 04;
-    constant PMXSEL8_MSB            : natural := 03;
-    constant PMXSEL8_LSB            : natural := 00;
-    constant PMXSEL23_MSB           : natural := 31;
-    constant PMXSEL23_LSB           : natural := 28;
-    constant PMXSEL22_MSB           : natural := 27;
-    constant PMXSEL22_LSB           : natural := 24;
-    constant PMXSEL21_MSB           : natural := 23;
-    constant PMXSEL21_LSB           : natural := 20;
-    constant PMXSEL20_MSB           : natural := 19;
-    constant PMXSEL20_LSB           : natural := 16;
-    constant PMXSEL19_MSB           : natural := 15;
-    constant PMXSEL19_LSB           : natural := 12;
-    constant PMXSEL18_MSB           : natural := 11;
-    constant PMXSEL18_LSB           : natural := 08;
-    constant PMXSEL17_MSB           : natural := 07;
-    constant PMXSEL17_LSB           : natural := 04;
-    constant PMXSEL16_MSB           : natural := 03;
-    constant PMXSEL16_LSB           : natural := 00;
 
     -- Memory Block Slot Assignments
     constant MemSlotROM                         : natural := 00;
