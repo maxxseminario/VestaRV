@@ -254,6 +254,10 @@ begin
             m_rx_tgl       <= '0';
         elsif rising_edge(clk_baud) then
             clr_start_tx <= '0';
+            -- Not at the load: a word written while clr_start_tx is still high would be lost.
+            if clr_start_tx = '1' and spi_fen = '0' then
+                m_spi_teif <= '1';
+            end if;
             load := (tx_in_progress = '0' or m_counter = "000000") and (start_tx = '1' or StartTXFlash = '1');
 
             if tx_in_progress = '0' then
@@ -289,9 +293,6 @@ begin
             if load then
                 clr_start_tx <= '1';
                 m_tx_sreg    <= tx_data_align;
-                if spi_fen = '0' then
-                    m_spi_teif <= '1';
-                end if;
                 case m_len is
                     when "00"   => m_counter <= "001111";
                     when "01"   => m_counter <= "011111";

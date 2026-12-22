@@ -667,6 +667,33 @@ begin
         end loop;
         sb.check_true("GROUP12: " & integer'image(checks) & " swept checks", checks > 0);
 
+        -- GROUP 13: each word written right after SPITEIF goes out, at any divider.
+        report "=== GROUP 13: a TX write right after SPITEIF ===" severity note;
+        checks := 0;
+        for k in 0 to 9 loop
+            set_ratio(k);
+            for i in BR_C'range loop
+                bus_write(clk_mem, pbus, RegSlotSPIxCR,
+                          x"00000080" or std_logic_vector(to_unsigned(BR_C(i) * 2 ** SPIBR_LSB, 32)));
+                frame := 18 * (BR_C(i) + 1) * PERIOD;
+                edges := sck_edges;
+                for d in 1 to 4 loop
+                    bus_write(clk_mem, pbus, RegSlotSPIxSR, x"00000001");
+                    bus_write(clk_mem, pbus, RegSlotSPIxTX, std_logic_vector(to_unsigned(16#50# + d, 32)));
+                    limit := now + 4 * frame + 30 * step;
+                    loop
+                        bus_read(clk_mem, pbus, read_data, RegSlotSPIxSR, rdw);
+                        exit when rdw(0) = '1' or now > limit;
+                    end loop;
+                    swept(rdw(0) = '1', k, i, d, "SPITEIF comes");
+                end loop;
+                hold_sr_until_idle(ok);
+                wait for 2 * frame + 8 * step;
+                swept(sck_edges = edges + 64, k, i, 0, "every word is sent");
+            end loop;
+        end loop;
+        sb.check_true("GROUP13: " & integer'image(checks) & " swept checks", checks > 0);
+
         mem_per <= 0 ns;
         mloop   <= '0';
         wait for 10 * PERIOD;
