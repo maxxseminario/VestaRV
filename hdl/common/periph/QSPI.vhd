@@ -274,7 +274,9 @@ begin
                     end if;
                     edge_cnt <= 2 * (dlen_bits_f(t_dlen) / width_bits(t_datw));
                     state    <= ST_DATA;
+                    raise(QSPITXEIF_LSB);
                 when others =>
+                    raise(QSPITXEIF_LSB);
                     raise(QSPITCIF_LSB);
                     state <= ST_DONE;
             end case;
@@ -289,7 +291,6 @@ begin
                 when ST_IDLE =>
                     sck <= q_cpol;
                     if qspi_launch = '1' then
-                        raise(QSPITXEIF_LSB);
                         launch_done <= not launch_done;
                         if q_cpha = '1' then
                             sck <= not q_cpol;

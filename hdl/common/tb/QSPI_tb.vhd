@@ -415,6 +415,22 @@ begin
         bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
         sb.check_slv("GROUP2: SR flags cleared", rdw(3 downto 1), "000");
 
+        -- GROUP 2b: once QSPITXEIF is set, a new QSPIxTX word no longer changes the one on the wire.
+        report "=== GROUP 2b: QSPIxTX after QSPITXEIF ===" severity note;
+        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "01", dlen => "11",
+                    dir => '0', cpol => '0', cpha => '0', tcie => '0', rxfie => '0',
+                    dummy => 0, opcode => x"02", addr => x"00000100", txdata => x"5EADBEEF");
+        for n in 1 to 1000 loop
+            bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
+            exit when rdw(1) = '1';
+        end loop;
+        sb.check_bit("GROUP2b: TXEIF set", rdw(1), '1');
+        sb.check_bit("GROUP2b: TXEIF rises before the transaction ends", rdw(0), '1');
+        bus_write(clk, pbus, SlotQSPIxTX, x"12345678");
+        qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
+        sb.check_slv("GROUP2b: the word written before the launch is on the wire", obs_wdata, x"5EADBEEF");
+        qspi_w1c_clear(x"0000000E");
+
         -- GROUP 3: command-only (DLEN=00, AWID=00)
         report "=== GROUP 3: command-only ===" severity note;
 
