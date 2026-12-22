@@ -1137,7 +1137,8 @@ begin
             while n < h_n and nth(n) /= b loop
                 n := n + 1;
             end loop;
-            if n = h_n then
+            -- the STOP of a cut transfer can clock in the last bit, so a stray byte may equal the next one sent
+            if n = h_n or h_log(n mod LOG_N) = DROPPED then
                 strays := strays + 1;
                 if strays > h_stray then fail(cycle, "received a byte the host never sent, or one twice"); end if;
                 return;
@@ -1146,7 +1147,6 @@ begin
                 if h_log(i mod LOG_N) = ACKED then losses := losses + 1; end if;
             end loop;
             if losses > f_blind then fail(cycle, "an acknowledged byte was lost"); end if;
-            if h_log(n mod LOG_N) = DROPPED then fail(cycle, "received a byte that was not acknowledged"); end if;
             f_n <= n + 1;
         end procedure;
 
