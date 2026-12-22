@@ -1199,6 +1199,14 @@ begin
                          std_logic_vector(to_unsigned(StIDLE, 4)));
         end loop;
 
+        -- GROUP 13d: an anticollision frame that ends before the UID bytes its NVB claims gets no reply, whatever the
+        -- previous frame left in the receive buffer.
+        send((0 => x"52"), true, false);
+        send((x"93", x"40", UID0, UID1), false, false);
+        sb.check_bit("GROUP13d: two UID bytes sent, answered", obs_saw_response, '1');
+        send((x"93", x"40", UID0), false, false);
+        sb.check_bit("GROUP13d: one of two UID bytes sent, silent", obs_saw_response, '0');
+
         -- GROUP-NEG: NEGATIVE CONTROL, one deliberately wrong expected READ byte.
         -- It MUST report exactly one mismatch, which is how the scoreboard proves it can fail.
         report "=== GROUP-NEG: NEGATIVE CONTROL ===" severity note;

@@ -1009,7 +1009,7 @@ begin
                                 respond_v := listen_r2;
                             end if;
                         elsif rx_parok = '1' then
-                            if iso_state = ISO_READY and rx_cmd = x"93" then
+                            if iso_state = ISO_READY and rx_cmd = x"93" and rx_nbytes >= 2 then
                                 nvb := rxbuf_mem(1);
                                 if nvb = x"70" then
                                     if rx_crcok = '0' then
@@ -1034,7 +1034,7 @@ begin
                                     end if;
                                     nfull  := nvbits / 8;
                                     rbits  := nvbits mod 8;
-                                    matchv := '1';
+                                    matchv := bool2sl(rx_nbytes = bytecnt);
                                     for b in 0 to 3 loop
                                         if b < nfull and rxbuf_mem(2 + b) /= t_uid(8*b + 7 downto 8*b) then
                                             matchv := '0';
