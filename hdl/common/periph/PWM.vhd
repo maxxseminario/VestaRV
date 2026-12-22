@@ -5,8 +5,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.pwm_regs_pkg.all;
 
 entity PWM is
@@ -36,12 +35,12 @@ architecture behavioral of PWM is
     signal sr_rd, cr, pol  : std_logic_vector(31 downto 0);
     signal wr_stage        : std_logic;
 
-    signal stage_per, stage_dty0, stage_dty1                  : std_logic_vector(15 downto 0);
+    signal stage_per, stage_dty0, stage_dty1                  : unsigned(15 downto 0);
     signal upd_req_tgl, flt_req_tgl, clr_flt_tgl, clr_pev_tgl : std_logic;
 
-    signal psc_cnt, psc_top                              : std_logic_vector(14 downto 0);
+    signal psc_cnt, psc_top                              : unsigned(14 downto 0);
     signal psc_tick, period_boundary                     : std_logic;
-    signal pwm_cnt, per_active, dty0_active, dty1_active : std_logic_vector(15 downto 0);
+    signal pwm_cnt, per_active, dty0_active, dty1_active : unsigned(15 downto 0);
     signal raw0, raw1, disabled0, disabled1              : std_logic;
 
     signal upd_req_prev, flt_req_prev, clr_flt_prev, clr_pev_prev : std_logic;
@@ -51,12 +50,12 @@ begin
 
     cr         <= regs_q(SLOT_CR);
     pol        <= regs_q(SLOT_POL);
-    stage_per  <= regs_q(SLOT_PER)(PWMPER_MSB downto PWMPER_LSB);
-    stage_dty0 <= regs_q(SLOT_DTY0)(PWMDTY0_MSB downto PWMDTY0_LSB);
-    stage_dty1 <= regs_q(SLOT_DTY1)(PWMDTY1_MSB downto PWMDTY1_LSB);
+    stage_per  <= unsigned(regs_q(SLOT_PER)(PWMPER_MSB downto PWMPER_LSB));
+    stage_dty0 <= unsigned(regs_q(SLOT_DTY0)(PWMDTY0_MSB downto PWMDTY0_LSB));
+    stage_dty1 <= unsigned(regs_q(SLOT_DTY1)(PWMDTY1_MSB downto PWMDTY1_LSB));
 
     psc_dec: for i in psc_top'range generate
-        psc_top(i) <= '1' when cr(PSC_MSB downto PSC_LSB) > i else '0';
+        psc_top(i) <= '1' when unsigned(cr(PSC_MSB downto PSC_LSB)) > i else '0';
     end generate;
 
     psc_tick        <= '1' when cr(PWMEN_LSB) = '1' and psc_cnt = psc_top else '0';
@@ -163,7 +162,7 @@ begin
 
     -- Compares the next count, against the staged duty at a boundary, so a new duty starts with its period.
     compare_stage: process(resetn, clk)
-        variable next_cnt, d0, d1 : std_logic_vector(15 downto 0);
+        variable next_cnt, d0, d1 : unsigned(15 downto 0);
     begin
         if resetn = '0' then
             raw0 <= '0';

@@ -6,8 +6,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.constants.all;
 use work.dma_regs_pkg.all;
 
@@ -452,12 +451,12 @@ begin
                 end if;
             end loop;
             if word_end = '1' then
-                len_work(cur_ch) <= len_work(cur_ch) - 1;
+                len_work(cur_ch) <= slv(unsigned(len_work(cur_ch)) - 1);
                 if cfg_work(cur_ch)(0) = '1' then
-                    src_work(cur_ch) <= src_work(cur_ch) + 4;
+                    src_work(cur_ch) <= slv(unsigned(src_work(cur_ch)) + 4);
                 end if;
                 if cfg_work(cur_ch)(1) = '1' then
-                    dst_work(cur_ch) <= dst_work(cur_ch) + 4;
+                    dst_work(cur_ch) <= slv(unsigned(dst_work(cur_ch)) + 4);
                 end if;
             end if;
         end if;
@@ -541,7 +540,7 @@ begin
                     end if;
                     if read_start = '1' then
                         cur_ch   <= sel;
-                        activech <= conv_std_logic_vector(sel, 3);
+                        activech <= uint2slv(sel, 3);
                         request("0000", sel_addr, M_RD_REQ);
                     end if;
 

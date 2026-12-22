@@ -5,8 +5,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.onewire_regs_pkg.all;
 
 entity OneWire is
@@ -66,7 +65,7 @@ architecture behavioral of OneWire is
     signal acc_s           : std_logic_vector(0 to NWORDS-1);
     signal sr_rd           : std_logic_vector(31 downto 0);
     signal ow_cr           : std_logic_vector(4 downto 0);
-    signal ow_div          : std_logic_vector(15 downto 0);
+    signal ow_div          : unsigned(15 downto 0);
 
     signal cmd_wr, launch_tgl                          : std_logic;
     signal desc_op                                     : std_logic_vector(2 downto 0);
@@ -80,7 +79,7 @@ architecture behavioral of OneWire is
     signal clrnopres_prev, clrshort_prev                      : std_logic;
     signal launch_pulse, launch_pending, dq_sync              : std_logic;
 
-    signal div_cnt : std_logic_vector(15 downto 0);
+    signal div_cnt : unsigned(15 downto 0);
     signal tick    : std_logic;
 
     signal phase_cnt                                     : natural range 0 to 4095;
@@ -96,7 +95,7 @@ architecture behavioral of OneWire is
 begin
 
     ow_cr   <= regs_q(SLOT_CR)(OWERRIE_MSB downto OWEN_LSB);
-    ow_div  <= regs_q(SLOT_DIV)(OWDIV_MSB downto OWDIV_LSB);
+    ow_div  <= unsigned(regs_q(SLOT_DIV)(OWDIV_MSB downto OWDIV_LSB));
     desc_op <= regs_q(SLOT_CMD)(OWOP_MSB downto OWOP_LSB);
 
     wr_bit_val <= latched_bitval when latched_op = OP_WRBIT else latched_tx(bit_idx);

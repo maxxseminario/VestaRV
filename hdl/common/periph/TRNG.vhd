@@ -6,8 +6,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.trng_regs_pkg.all;
 
 entity TRNG is
@@ -43,7 +42,7 @@ architecture behavioral of TRNG is
 
     signal en_cr, drdyie_cr, almie_cr : std_logic;
     signal rosel_cr, decim_cr         : std_logic_vector(3 downto 0);
-    signal rct_cutoff, cutoff_eff     : std_logic_vector(7 downto 0);
+    signal rct_cutoff, cutoff_eff     : unsigned(7 downto 0);
 
     signal dr_read_acc, dr_consume_pending : std_logic;
     signal dr_consume_tgl, clr_almf_tgl    : std_logic;
@@ -53,7 +52,7 @@ architecture behavioral of TRNG is
     signal cnstgl_prev, clralm_prev      : std_logic;
     signal consume_pulse, clr_almf_pulse : std_logic;
 
-    signal decim_reload, samp_cnt : std_logic_vector(15 downto 0);
+    signal decim_reload, samp_cnt : unsigned(15 downto 0);
     signal sample_tick            : std_logic;
 
     signal asm_reg, asm_next, dr_word : std_logic_vector(31 downto 0);
@@ -61,7 +60,7 @@ architecture behavioral of TRNG is
     signal word_valid                 : std_logic;
 
     signal have_prev, prev_sample : std_logic;
-    signal run_len                : std_logic_vector(7 downto 0);
+    signal run_len                : unsigned(7 downto 0);
     signal runlen_diag            : std_logic_vector(5 downto 0);
     signal almf_flag              : std_logic;
 
@@ -74,7 +73,7 @@ begin
     almie_cr   <= regs_q(SLOT_CR)(TRNGALMIE_LSB);
     rosel_cr   <= regs_q(SLOT_CR)(TRNGROSEL_MSB downto TRNGROSEL_LSB);
     decim_cr   <= regs_q(SLOT_CR)(TRNGDECIM_MSB downto TRNGDECIM_LSB);
-    rct_cutoff <= regs_q(SLOT_HT)(TRNGRCTC_MSB downto TRNGRCTC_LSB);
+    rct_cutoff <= unsigned(regs_q(SLOT_HT)(TRNGRCTC_MSB downto TRNGRCTC_LSB));
 
     cutoff_eff <= rct_cutoff when rct_cutoff /= x"00" else x"20";
 
@@ -177,7 +176,7 @@ begin
     begin
         decim_reload <= (others => '0');
         for i in 0 to 14 loop
-            if decim_cr > i then
+            if unsigned(decim_cr) > i then
                 decim_reload(i) <= '1';
             end if;
         end loop;
@@ -235,7 +234,7 @@ begin
     end process assembler;
 
     health: process(resetn, clk)
-        variable new_run : std_logic_vector(7 downto 0);
+        variable new_run : unsigned(7 downto 0);
     begin
         if resetn = '0' then
             have_prev   <= '0';
@@ -267,6 +266,6 @@ begin
         end if;
     end process health;
 
-    runlen_diag <= run_len(5 downto 0) when run_len(7 downto 6) = "00" else "111111";
+    runlen_diag <= std_logic_vector(run_len(5 downto 0)) when run_len(7 downto 6) = "00" else "111111";
 
 end architecture behavioral;

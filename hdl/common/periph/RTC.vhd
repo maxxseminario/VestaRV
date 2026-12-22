@@ -5,8 +5,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.rtc_regs_pkg.all;
 
 entity RTC is
@@ -34,8 +33,8 @@ architecture behavioral of RTC is
     signal wen_eff                   : std_logic_vector(3 downto 0);
     signal cr, sec_rd, sub_rd, sr_rd : std_logic_vector(31 downto 0);
 
-    signal stage_sub   : std_logic_vector(14 downto 0);
-    signal stage_per   : std_logic_vector(15 downto 0);
+    signal stage_sub   : unsigned(14 downto 0);
+    signal stage_per   : unsigned(15 downto 0);
     signal commit_mask : std_logic_vector(2 downto 0);    signal wr_req_tgl, clr_alm_tgl, clr_tick_tgl : std_logic;
 
     signal cap_sync_d, cap_sync_q                         : std_logic_vector(0 downto 0);
@@ -54,17 +53,17 @@ architecture behavioral of RTC is
     signal rtcen_sync, almen_sync, ticken_sync : std_logic;
     signal wrreq_prev, wr_apply, wr_ack_tgl    : std_logic;
 
-    signal sec_cnt, alm_live                             : std_logic_vector(31 downto 0);
-    signal sub_cnt                                       : std_logic_vector(14 downto 0);
+    signal sec_cnt, alm_live                             : unsigned(31 downto 0);
+    signal sub_cnt                                       : unsigned(14 downto 0);
     signal snap_lfxt                                     : std_logic_vector(46 downto 0);
-    signal per_live, tick_cnt                            : std_logic_vector(15 downto 0);
+    signal per_live, tick_cnt                            : unsigned(15 downto 0);
     signal cap_tgl, alm_match_prev, alm_tgl, tick_tgl    : std_logic;
 
 begin
 
     cr        <= regs_q(SLOT_CR);
-    stage_sub <= regs_q(SLOT_SUB)(RTCSUB_MSB downto RTCSUB_LSB);
-    stage_per <= regs_q(SLOT_PER)(RTCPER_MSB downto RTCPER_LSB);
+    stage_sub <= unsigned(regs_q(SLOT_SUB)(RTCSUB_MSB downto RTCSUB_LSB));
+    stage_per <= unsigned(regs_q(SLOT_PER)(RTCPER_MSB downto RTCPER_LSB));
 
     sync_busy <= '1' when wr_req_tgl /= wrack_c2 else '0';
 
@@ -227,8 +226,8 @@ begin
     end process;
 
     wallclock: process(rtc_lfxt_rstn, lfxt_in)
-        variable nsec : std_logic_vector(31 downto 0);
-        variable nsub : std_logic_vector(14 downto 0);
+        variable nsec : unsigned(31 downto 0);
+        variable nsub : unsigned(14 downto 0);
     begin
         if rtc_lfxt_rstn = '0' then
             sec_cnt   <= (others => '0');
@@ -239,7 +238,7 @@ begin
             nsec := sec_cnt;
             nsub := sub_cnt;
             if wr_apply = '1' and commit_mask(0) = '1' then
-                nsec := regs_q(SLOT_SEC);
+                nsec := unsigned(regs_q(SLOT_SEC));
                 nsub := stage_sub;
             elsif rtcen_sync = '1' then
                 if sub_cnt = "111111111111111" then
@@ -250,7 +249,7 @@ begin
             sec_cnt   <= nsec;
             sub_cnt   <= nsub;
             -- The snapshot and its toggle must be written on the same edge.
-            snap_lfxt <= nsec & nsub;
+            snap_lfxt <= std_logic_vector(nsec & nsub);
             cap_tgl   <= not cap_tgl;
         end if;
     end process;
@@ -264,7 +263,7 @@ begin
             alm_tgl        <= '0';
         elsif rising_edge(lfxt_in) then
             if wr_apply = '1' and commit_mask(1) = '1' then
-                alm_live <= regs_q(SLOT_ALM);
+                alm_live <= unsigned(regs_q(SLOT_ALM));
             end if;
             if sec_cnt = alm_live then match_v := '1'; else match_v := '0'; end if;
             if match_v = '1' and alm_match_prev = '0' and almen_sync = '1' then

@@ -5,8 +5,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.i2ctarget_regs_pkg.all;
 
 entity I2CTarget is
@@ -39,7 +38,7 @@ architecture behavioral of I2CTarget is
     signal regs_q, hw_rd_s : reg_arr_t;
     signal acc_s           : std_logic_vector(0 to NWORDS-1);
     signal cr, sr_rd       : std_logic_vector(31 downto 0);
-    signal wdg             : std_logic_vector(15 downto 0);
+    signal wdg             : unsigned(15 downto 0);
 
     signal tx_load_tgl                                               : std_logic;
     signal clr_amf_tgl, clr_gcf_tgl, clr_rxf_tgl, clr_ovf_tgl        : std_logic;
@@ -69,13 +68,13 @@ architecture behavioral of I2CTarget is
     signal sda_drv, scl_hold, busy, tm     : std_logic;
     signal amf, gcf, rxf, ovf, nackf       : std_logic;
     signal stopf, rstartf, errf            : std_logic;
-    signal wdg_pre                         : std_logic_vector(7 downto 0);
-    signal wdg_cnt                         : std_logic_vector(15 downto 0);
+    signal wdg_pre                         : unsigned(7 downto 0);
+    signal wdg_cnt                         : unsigned(15 downto 0);
 
 begin
 
     cr  <= regs_q(SLOT_CR);
-    wdg <= regs_q(SLOT_WDG)(I2CTWDTO_MSB downto I2CTWDTO_LSB);
+    wdg <= unsigned(regs_q(SLOT_WDG)(I2CTWDTO_MSB downto I2CTWDTO_LSB));
 
     SDA_DIR <= sda_drv;
     SCL_DIR <= scl_hold;

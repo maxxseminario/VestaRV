@@ -5,8 +5,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 library work;
 use work.constants.all;
 use work.system_regs_pkg.all;
@@ -61,7 +60,7 @@ architecture rtl of SYSTEM is
     signal SYS_CRC_STATE  : std_logic_vector(15 downto 0);
     signal SYS_WDT_CR     : std_logic_vector(7 downto 0);
     signal SYS_WDT_SR     : std_logic_vector(1 downto 0);
-    signal SYS_WDT_VAL    : std_logic_vector(23 downto 0);
+    signal SYS_WDT_VAL    : unsigned(23 downto 0);
 
     signal smclk_off, clk_hfxt_off, clk_lfxt_off, dco0_on, dco1_on : std_logic;
     signal smclk_sel, mclk_sel                                     : std_logic_vector(1 downto 0);
@@ -74,7 +73,7 @@ architecture rtl of SYSTEM is
 
     signal resetn_sync                                    : std_logic;
     signal mclk_undiv, smclk_undiv, mclk, smclk           : std_logic;
-    signal mclk_divider, smclk_divider                    : std_logic_vector(6 downto 0);
+    signal mclk_divider, smclk_divider                    : unsigned(6 downto 0);
     signal clk_dco0, clk_dco1, clk_lfxt, clk_hfxt         : std_logic;
     signal en_clk_lfxt, en_clk_hfxt, en_smclk             : std_logic_vector(0 downto 0);
     signal tim_clk_req                                    : std_logic_vector(2 downto 0);
@@ -93,7 +92,7 @@ architecture rtl of SYSTEM is
     signal wdt_trigger, wdt_interrupt_ret                 : std_logic;
     signal clr_wdt, clr_wdt_rf, clr_wdt_if                : std_logic;
     signal clk_unlock, unlock, unlocked                   : std_logic;
-    signal unlock_timer                                   : std_logic_vector(5 downto 0);
+    signal unlock_timer                                   : unsigned(5 downto 0);
 
     -- These levels leave the clk_mem domain, where the held strobe alone could be a runt; two clk_mem stages widen
     -- each.
@@ -398,7 +397,7 @@ begin
 
     hw_rd_s <= (RegSlotSYS_CRC_STATE => pad(SYS_CRC_STATE),
                 RegSlotSYS_WDT_SR    => pad(SYS_WDT_SR),
-                RegSlotSYS_WDT_VAL   => pad(SYS_WDT_VAL),
+                RegSlotSYS_WDT_VAL   => pad(slv(SYS_WDT_VAL)),
                 others               => (others => '0'));
 
     wr_inh <= (RegSlotSYS_WDT_CR => not unlocked, others => '0');
