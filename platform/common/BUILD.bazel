@@ -966,6 +966,20 @@ py_test(
     main = "check_runner.py",
 )
 
+# Every core knob against the generated constants and generic maps, and every missing dependency
+# against its error message.
+py_test(
+    name = "isa_knob_reach_test",
+    size = "medium",
+    srcs = ["//platform/common/python:isa_knob_reach_test.py"],
+    data = [
+        "//hdl:rdl_sources",
+        "//platform/common/python:generator_srcs",
+    ] + CHIP_ROOT_SRCS + OUT_OF_TREE_SRCS,
+    main = "isa_knob_reach_test.py",
+    deps = ["//platform/common/python:rdl_lib"],
+)
+
 # The negative control: each gate is shown failing on a one-token mutation of the
 # .rdl it grades, and passing on the unmutated copy in the same run.
 py_test(

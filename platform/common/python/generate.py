@@ -1042,6 +1042,10 @@ if _isa['zacas'] and not _isa['atomics']:
 if _isa['zawrs'] and not _isa['atomics']:
 	raise Exception('isa.zawrs requires isa.atomics (wrs.nto/wrs.sto wait on the A extension reservation set)')
 
+# Zcb expands inside the compressed decoder, which is not built without the C extension.
+if _isa['zcb'] and not _isa['compressed']:
+	raise Exception('isa.zcb requires isa.compressed (its loads, stores and ALU ops live in the C0 and C1 quadrants)')
+
 # Zcmp compressed push, pop and reg-moves are C-quadrant encodings and exist only with the
 # C extension. Hard error, so no config advertises Zcmp without compressed decode.
 if _isa['zcmp'] and not _isa['compressed']:
