@@ -86,27 +86,6 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
-# Open defect, manual because it is red until fpu.vhd is fixed: UF must be set when a result
-# below the smallest normal number is inexact and rounds up to it only at subnormal precision.
-ghdl_test(
-    name = "fpu_strict_uf_tb",
-    size = "medium",
-    srcs = [
-        ":fpu_rtl",
-        "fpu_tb.vhd",
-    ],
-    entity = "fpu_tb",
-    generics = {"STRICT_UF": "true"},
-    image = ":fpu_vectors_generated",
-    image_generic = "VECFILE",
-    pass_pattern = "ALL CHECKS PASSED",
-    sim_timeout_s = 280,
-    tags = [
-        "ghdl",
-        "manual",
-    ],
-)
-
 # Unit benches ported from the untracked xcelium/mp_test runners to GHDL. A bench is ported
 # only when its entire source closure is tracked VHDL. dbg_iface is absent because it
 # instantiates ARM_IP_RAM, a vendor macro not in this repository. tcm_port lives at

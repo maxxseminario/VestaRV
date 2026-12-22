@@ -3,7 +3,6 @@
 -- Reads VECFILE (default fpu_vectors.txt) and checks BOTH result and flags on EVERY vector.
 -- It also verifies per-op done latency, that fpu_done lasts one cycle, and that the result holds until the next done.
 -- Start timing varies per vector: start held or pulsed, zero to three idle cycles, operands scrambled during the run.
--- STRICT_UF false pins an open defect: UF stays clear when a tiny inexact result rounds up to the smallest normal number.
 -- Failures are bounded and named in a mismatch report, and the per-vector done watchdog means it never hangs.
 -- The runner script greps the pass banner "ALL CHECKS PASSED"; compile is -V200X, so no VHDL-2008.
 
@@ -15,8 +14,7 @@ use STD.TEXTIO.all;
 entity fpu_tb is
     generic (
         VECFILE  : string  := "fpu_vectors.txt";
-        MAX_SHOW : integer := 50;           -- Cap on mismatch lines printed
-        STRICT_UF : boolean := false
+        MAX_SHOW : integer := 50           -- Cap on mismatch lines printed
     );
 end entity;
 
@@ -249,9 +247,6 @@ begin
                 idle  := (nvec / 3) mod 4;
                 if expv(30 downto 0) = "0000000" & x"800000" and expf(1) = '1' then
                     ntiny := ntiny + 1;
-                    if not STRICT_UF then
-                        expf(1) := '0';
-                    end if;
                 end if;
                 fp_op <= std_logic_vector(to_unsigned(opv, 4));
                 rm    <= std_logic_vector(to_unsigned(rmv, 3));

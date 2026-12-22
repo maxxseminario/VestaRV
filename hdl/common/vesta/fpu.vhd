@@ -204,10 +204,14 @@ architecture rtl of fpu is
         variable shift_amt : integer := 24;
         variable mant      : integer;
         variable g, s, nx  : std_logic;
+        variable tiny      : boolean;
     begin
         if sig = 0 then
             return (packed => sign & ZERO_MAG, flags => FL_NONE);
         end if;
+        -- Tiny unless rounding at full precision would already reach the smallest normal number.
+        tiny := be < 0 or (be = 0 and not (sig(47 downto 24) = 2**24 - 1 and
+                rounds_up(mode, sign, sig(23), sticky_in or any_below(sig, 23), '1')));
         if be < 1 then
             shift_amt := 25 - be;
             be := 0;
@@ -234,7 +238,7 @@ architecture rtl of fpu is
         end if;
         return (packed => sign & std_logic_vector(to_unsigned(be, 8)) &
                           std_logic_vector(to_unsigned(mant mod 2**23, 23)),
-                flags  => "000" & (to_sl(be = 0) and nx) & nx);
+                flags  => "000" & (to_sl(tiny) and nx) & nx);
     end function;
 
     procedure place48(v      : in  unsigned(47 downto 0); pos : in integer;
