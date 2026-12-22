@@ -775,6 +775,20 @@ ghdl_test(
 )
 
 ghdl_test(
+    name = "w1c_flags_count2_tb",
+    size = "small",
+    srcs = [
+        ":w1c_flags_rtl",
+        "w1c_flags_tb.vhd",
+    ],
+    entity = "w1c_flags_tb",
+    generics = {"COUNT": "2"},
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 120,
+    tags = ["ghdl"],
+)
+
+ghdl_test(
     name = "periph_regs_tb",
     size = "small",
     srcs = [

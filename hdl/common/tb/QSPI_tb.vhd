@@ -48,6 +48,7 @@ architecture sim of QSPI_tb is
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
     signal mem_per     : time      := 0 ns;   -- ClkMem period, 0 for clk itself
+    signal clk_on      : boolean   := true;
     signal clk_mem_alt : std_logic := '0';
     signal resetn : std_logic := '0';
 
@@ -90,7 +91,7 @@ architecture sim of QSPI_tb is
 begin
 
     -- clock / free-running register-bus clock, as mclk is at the MCU
-    clk    <= not clk after PERIOD / 2;
+    clk    <= not clk after PERIOD / 2 when clk = '1' or clk_on;
     ClkMem <= clk when mem_per = 0 ns else clk_mem_alt;
     alt_clk : process
     begin
@@ -163,6 +164,7 @@ begin
     -- stimulus
     stim_proc : process
         variable rdw     : std_logic_vector(31 downto 0);
+        variable sr2     : std_logic_vector(31 downto 0);
         variable done_ok : boolean;
         variable txn_before : natural;
         variable expected_byte : std_logic_vector(7 downto 0);
@@ -645,6 +647,23 @@ begin
                     elsif t_tcif < t_clr - 4 * mem_per - 2 * PERIOD then
                         swept(rdw(3) = '0', k, i, d, "TCIF is cleared");
                     end if;
+                end loop;
+                -- SMCLK stops anywhere in a transaction: a flag comes once, and not after BUSY.
+                for d in 1 to 24 loop
+                    bus_write(ClkMem, pbus, SlotQSPIxSR, x"0000000E");
+                    bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
+                    wait for d * frame / 20;
+                    wait until clk = '1';
+                    clk_on <= false;
+                    wait for 5 * mem_per;
+                    bus_read(ClkMem, pbus, rdata_out, SlotQSPIxSR, rdw);
+                    swept(rdw(0) = '1' or (rdw(3) = '1' and rdw(1) = '1'), k, i, d, "a flag is late when SMCLK stops");
+                    bus_write(ClkMem, pbus, SlotQSPIxSR, rdw);
+                    clk_on <= true;
+                    hold_sr_until_idle(done_ok);
+                    wait for 5 * mem_per;
+                    bus_read(ClkMem, pbus, rdata_out, SlotQSPIxSR, sr2);
+                    swept((rdw(3) xor sr2(3)) = '1' and (rdw(1) xor sr2(1)) = '1', k, i, d, "each flag comes once around the stop");
                 end loop;
             end loop;
         end loop;

@@ -78,6 +78,8 @@ architecture sim of NFC_tb is
 
     -- clocks / reset
     signal clk    : std_logic := '0';
+    signal osc    : std_logic := '0';
+    signal clk_on : boolean   := true;
     signal ClkMem : std_logic := '0';
     signal resetn : std_logic := '0';
 
@@ -190,8 +192,9 @@ begin
     -- clock / register-bus clock. ClkMem FREE-RUNS, as mclk does at the MCU: NFC now
     -- carries its volatile read words into the ClkMem domain on work.sync chains and on
     -- toggle-qualified copies, and a clock gated to one edge per access starves them.
-    clk    <= not clk after PERIOD / 2;
-    ClkMem <= clk;
+    osc    <= not osc after PERIOD / 2;
+    clk    <= not clk after PERIOD / 2 when clk = '1' or clk_on;
+    ClkMem <= osc;                          -- a delta after clk
 
     -- Continuous EVFAB flip monitor (see the signal-declaration comment above).
     evt_mon_proc : process(clk)
@@ -284,6 +287,7 @@ begin
         variable rdw, rdw2 : std_logic_vector(31 downto 0);
         variable t_start, t_clr, delay : time := 0 ns;   -- GROUP 14
         variable met                   : natural;
+        variable sr1                   : std_logic_vector(31 downto 0);   -- GROUP 15
         variable s1, s2                : positive := 7;
 
         impure function rnd(lo, hi : natural) return time is
@@ -1299,6 +1303,53 @@ begin
                              & ", one event sets the flag once", rdw(f), '0');
             end loop;
             sb.check_true("GROUP14: SR bit " & integer'image(f) & ", an event met its clear", met >= 1);
+        end loop;
+
+        -- GROUP 15: SMCLK stops on every cycle around an event. One that SMCLK has taken is flagged at once, and each is
+        -- flagged once.
+        report "=== GROUP 15: SMCLK stops around an event ===" severity note;
+        for f in SrBitFIELDF to SrBitRXFRAMEF loop
+            for d in -7 to 6 loop
+                cfg_field <= '0';
+                wait for 40 * PERIOD;
+                if f = SrBitRXFRAMEF then
+                    cfg_field <= '1';
+                    wait for 40 * PERIOD;
+                end if;
+                w1c(x"0000003E");
+                wait until rising_edge(clk);
+                t_start := now;
+                if f = SrBitFIELDF then
+                    cfg_field <= '1';
+                else
+                    fr(0) := x"26";
+                    cfg_bytes <= fr;
+                    launch_frame(true, 1, false, true, 0, false, false);
+                end if;
+                sr1 := (others => '0');
+                if d > -7 then
+                    wait for maximum(0 ns, t_start + delay + (d - 1) * PERIOD - now);
+                    wait until rising_edge(ClkMem);
+                    clk_on <= false;
+                    wait for 4 * PERIOD;
+                    bus_read(ClkMem, pbus, rdata_out, SlotNFCxSR, sr1);
+                    sb.check_true("GROUP15: SR bit " & integer'image(f) & " step " & integer'image(d) & ", flagged with SMCLK off",
+                                  (sr1(f) = '1') = (t_evt(f) > t_start));
+                    bus_write(ClkMem, pbus, SlotNFCxSR, sr1);
+                    wait until falling_edge(ClkMem);
+                    clk_on <= true;
+                end if;
+                if obs_txn_count /= txn_tgt then
+                    wait until obs_txn_count = txn_tgt for 500 us;
+                end if;
+                wait for 20 * PERIOD;
+                bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
+                sb.check_true("GROUP15: SR bit " & integer'image(f) & " step " & integer'image(d) & ", flagged once",
+                              (sr1(f) xor rdw(f)) = '1');
+                if d = -7 then
+                    delay := t_evt(f) - t_start;
+                end if;
+            end loop;
         end loop;
 
         -- GROUP-NEG: NEGATIVE CONTROL, one deliberately wrong expected READ byte.

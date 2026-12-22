@@ -75,7 +75,10 @@ architecture sim of I2C_tb is
     signal slave_go   : boolean      := false;
     signal slave_done : boolean      := false;
     signal irqs       : std_logic_vector(12 downto 0);
+    signal smclk_on   : boolean      := true;
     signal n_seen     : nat_arr(12 downto 0) := (others => 0);
+    signal n_met      : nat_arr(12 downto 0) := (others => 0);  -- a clear in the first cycle of a flag, which no read saw
+    signal n_lost     : nat_arr(12 downto 0) := (others => 0);  -- and the flag was gone after it
 
     shared variable sb : scoreboard;
 
@@ -85,7 +88,7 @@ begin
             & irq_mxc & irq_str & irq_spr;
 
     count_proc : process(ClkMem)
-        variable seen, was : std_logic_vector(12 downto 0) := (others => '0');
+        variable seen, was, met : std_logic_vector(12 downto 0) := (others => '0');
     begin
         if rising_edge(ClkMem) then
             was  := seen;
@@ -94,9 +97,18 @@ begin
                 if irqs(i) = '1' and was(i) = '0' then
                     n_seen(i) <= n_seen(i) + 1;
                 end if;
-                if pbus.en_mem = '0' and pbus.wen(0) = '0' and pbus.write_data(i) = '1' and was(i) = '1'
+                if met(i) = '1' and irqs(i) = '0' then
+                    n_lost(i) <= n_lost(i) + 1;
+                end if;
+                met(i) := '0';
+                if pbus.en_mem = '0' and pbus.wen(0) = '0' and pbus.write_data(i) = '1' and irqs(i) = '1'
                     and to_integer(unsigned(pbus.addr_periph)) = RegSlotI2CxSR then
-                    seen(i) := '0';
+                    if was(i) = '1' then
+                        seen(i) := '0';
+                    else
+                        met(i)   := '1';
+                        n_met(i) <= n_met(i) + 1;
+                    end if;
                 end if;
             end loop;
         end if;
@@ -118,7 +130,7 @@ begin
         slave_done <= true;
     end process;
 
-    smclk  <= not smclk after PERIOD / 2;
+    smclk  <= not smclk after PERIOD / 2 when smclk = '1' or smclk_on;
 
     -- Register-bus clock free-runs, as mclk does at the MCU.
     ClkMem  <= smclk when mem_per = 0 ns else clk_mem_alt;
@@ -183,6 +195,21 @@ begin
                 end loop;
                 bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
             end loop;
+        end procedure;
+
+        -- GROUP 14: stops SMCLK d cycles from now, while I2CxSR bit level reads was. If it has changed, flag must be set.
+        procedure stop_smclk(d, level, flag : in natural; was : in std_logic) is
+            variable r : std_logic_vector(31 downto 0);
+        begin
+            for i in 0 to d loop
+                wait until smclk = '1';
+            end loop;
+            smclk_on <= false;
+            wait for 6 * PERIOD;
+            bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSR, r);
+            sb.check_true("G14 I2CxSR bit " & integer'image(flag) & " is not late, SMCLK off after " & integer'image(d),
+                          r(level) = was or r(flag) = '1');
+            smclk_on <= true;
         end procedure;
 
         procedure check_seen(name : in string; bits : in std_logic_vector(12 downto 0); n : in natural) is
@@ -553,7 +580,7 @@ begin
            I2CSXC is set and SRX holds it, or I2CSOVF is set. */
         report "=== GROUP 12: an I2CSXC clear around the end of the next byte ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");            -- SEN=1
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00101FFF");            -- SEN=1 and every interrupt
         for k in 0 to 4 loop
             mem_per <= PERIOD / 4 * 2 ** k + 300 ps;                   -- ClkMem from 4 times faster to 4 times slower
             kept    := false;
@@ -588,6 +615,21 @@ begin
                 good    := good and (rdw(8) or rdw(10)) = '1';
                 bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSRX, rdw);
                 good := good and rdw(7 downto 0) = rbyte;
+            end loop;
+            for d in 0 to 40 loop                                      -- an I2CSOVF clear around the next overflow
+                for i in 7 downto 1 loop
+                    i2c_bit(i2cm, '0', T);
+                end loop;
+                i2cm.sda_low <= '1';
+                wait for T;
+                i2cm.scl_low <= '0';
+                wait for T;
+                i2cm.scl_low <= '1';
+                t0 := now;
+                wait for d * PERIOD / 3;
+                bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00000400");
+                wait for maximum(0 ns, t0 + T - now);
+                i2c_get_ack(i2cm, SDA_IN, ackbit, T);
             end loop;
             i2c_stop(i2cm, T);
             sb.check_true("G12 every byte sets either I2CSXC or I2CSOVF, ratio " & integer'image(k), good);
@@ -634,6 +676,46 @@ begin
                 clear_storm(80 * PERIOD);
                 check_seen("lost arbitration, ratio " & integer'image(k), "0000011110000", 1);
             end loop;
+        end loop;
+        mem_per <= 0 ns;
+        wait for 10 * PERIOD;
+        for i in irqs'range loop
+            sb.check_true("G13 I2CxSR bit " & integer'image(i) & ": " & integer'image(n_met(i)) & " events met a clear, lost "
+                          & integer'image(n_lost(i)), n_met(i) > 0 and n_lost(i) = 0);
+        end loop;
+
+        /* GROUP 14: SMCLK stops on every cycle around a START, a STOP and the end of a master STOP. */
+        report "=== GROUP 14: SMCLK stops around an event ===" severity note;
+        mem_per <= PERIOD / 4 + 300 ps;
+        wait for 10 * PERIOD;
+        for d in 0 to 12 loop
+            bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00000000");
+            bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00101FFF");
+            bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
+            wait for 10 * PERIOD;
+            n0 := n_seen;
+            i2cm.sda_low <= '1';                                       -- START
+            stop_smclk(d, 15, 1, '0');
+            wait for T;
+            i2cm.scl_low <= '1';
+            wait for T;
+            bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
+            i2cm.scl_low <= '0';
+            wait for T;
+            i2cm.sda_low <= '0';                                       -- STOP
+            stop_smclk(d, 15, 0, '1');
+            wait for T;
+            check_seen("a stop of SMCLK", "0000000000011", 1);
+
+            bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00205FFF");      -- MEN=1, SMCLK / 4
+            bus_write(ClkMem, pbus, RegSlotI2CxFCR, x"00000004");
+            bus_write(ClkMem, pbus, RegSlotI2CxMTX, x"000000C3");
+            wait for 250 * PERIOD;
+            n0 := n_seen;
+            bus_write(ClkMem, pbus, RegSlotI2CxFCR, x"00000002");
+            stop_smclk(2 * d, 14, 6, '1');
+            wait for 100 * PERIOD;
+            check_seen("a stop of SMCLK", "0000001000000", 1);
         end loop;
         mem_per <= 0 ns;
         wait for 10 * PERIOD;

@@ -182,7 +182,7 @@ begin
               (W1C(SLOT_SR)(7 downto 0)  and wdata(7 downto 0)  and (7 downto 0 => wrh_s(SLOT_SR) and not WEn(0)));
 
     u_flags: entity work.w1c_flags
-        generic map (WIDTH => sr_evt'length)
+        generic map (WIDTH => sr_evt'length, COUNT => 2)
         port map (clk => clk, ClkMem => ClkMem, resetn => resetn,
                   evt => sr_evt, clr => sr_clr(sr_evt'range), new_q => sr_new, flags => sr_flags);
 

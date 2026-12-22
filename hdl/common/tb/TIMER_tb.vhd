@@ -220,6 +220,8 @@ begin
         variable ok        : boolean;
         variable t_clr     : time;
         variable met       : natural := 0;
+        variable n_cmp0    : natural;                      -- GROUP G9: flags that software took
+        variable n_cmp2    : natural;
 
         -- Reset pulse: resetn low for a few PERIODs, then back high.
         -- Leaves the bus idle and the flip monitor un-cleared; callers call evt_mon_reset when they start a window of interest.
@@ -347,6 +349,26 @@ begin
                 end if;
                 g := g + 1;
                 exit when g > guard_edges;
+            end loop;
+        end procedure;
+
+        -- GROUP G9: takes the CMP0IF and CMP2IF interrupts for n clk cycles and counts them.
+        procedure take_ticks(n : natural) is
+            variable took : std_logic_vector(31 downto 0);
+        begin
+            for i in 1 to n loop
+                wait until clk = '1';
+                took := (0 => irq_cmp0, 2 => irq_cmp2, others => '0');
+                if irq_cmp0 = '1' then
+                    n_cmp0 := n_cmp0 + 1;
+                end if;
+                if irq_cmp2 = '1' then
+                    n_cmp2 := n_cmp2 + 1;
+                end if;
+                if unsigned(took) /= 0 then
+                    bus_write(clk, pbus, RegSlotTIMxSR, took);
+                    wait_edges(1);
+                end if;
             end loop;
         end procedure;
 
@@ -615,6 +637,46 @@ begin
             sb.check_slv("G8: stopping the timer clears CMP2IF only", rdw, sr and x"0000003B");
         end loop;
         sb.check_true("G8: some events fell just after the clear", met >= 2);
+
+        -- GROUP G9: a periodic tick of 1 and of 2 counts on a timer clock of clk / 64, where software has time for each.
+        -- The timer then stops right after an event, by TEN or by task_stop: that event is flagged without a timer clock,
+        -- and the restart brings no flag that has no event.
+        report "=== GROUP G9: a tick of 1 and 2 counts on a slow timer clock ===" severity note;
+        for counts in 1 to 2 loop
+            for by_task in boolean loop
+                reset_pulse;
+                bus_write(clk, pbus, RegSlotTIMxCMP2, std_logic_vector(to_unsigned(counts - 1, 32)));
+                bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000000");
+                evt_mon_reset;
+                n_cmp0 := 0;
+                n_cmp2 := 0;
+                bus_write(clk, pbus, RegSlotTIMxCR, x"000601C5");   -- clk / 64, mclk, TEN, CMP2RST, CMP2IE, CMP0IE
+                take_ticks(64 * 40);
+                sb.check_true("G9: tick of " & integer'image(counts) & ", " & integer'image(evt_cmp0_flips) & " compare 0 matches, "
+                              & integer'image(n_cmp0) & " flags", n_cmp0 = evt_cmp0_flips and evt_cmp0_flips > 15);
+                sb.check_true("G9: tick of " & integer'image(counts) & ", " & integer'image(n_cmp2) & " CMP2IF",
+                              n_cmp2 <= n_cmp0 and n_cmp2 >= n_cmp0 - 1);
+                for n in 1 to 8 loop
+                    wait until evt_compare0'event;
+                    if by_task then
+                        pulse1(task_stop);
+                    else
+                        bus_write(clk, pbus, RegSlotTIMxCR, x"00060185");
+                    end if;
+                    take_ticks(6);
+                    sb.check_true("G9: a stop right after an event leaves its flag, " & integer'image(evt_cmp0_flips) & " matches, "
+                                  & integer'image(n_cmp0) & " flags", n_cmp0 = evt_cmp0_flips);
+                    take_ticks(200);
+                    if by_task then
+                        pulse1(task_start);
+                    else
+                        bus_write(clk, pbus, RegSlotTIMxCR, x"000601C5");
+                    end if;
+                    take_ticks(20);
+                    sb.check_true("G9: the restart sets no flag", n_cmp0 = evt_cmp0_flips);
+                end loop;
+            end loop;
+        end loop;
 
         -- GROUP G-NEG: NEGATIVE CONTROL (mandatory, LAST).
         -- Exactly ONE deliberately wrong expected value (a wrong compare0 flip count), so the scoreboard proves it can fail.

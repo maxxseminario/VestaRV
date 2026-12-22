@@ -151,6 +151,7 @@ architecture sim of I3C_tb is
     signal busy_rise   : time      := 0 ns;  -- the framer left idle
     signal busy_fall   : time      := 0 ns;  -- and came back to it
     signal mem_per     : time      := 0 ns;  -- ClkMem period, 0 for clk itself
+    signal clk_on      : boolean   := true;
     signal clk_mem_alt : std_logic := '0';
 
     -- A target may start an IBI once the bus has been idle for tAVAL.
@@ -326,7 +327,7 @@ begin
     end process cb_mon;
 
     -- clock / free-running register-bus clock
-    clk    <= not clk after PERIOD / 2;
+    clk    <= not clk after PERIOD / 2 when clk = '1' or clk_on;
     -- Register-bus clock free-runs, as mclk does at the MCU: SR and RX are carried into that domain by work.sync chains a gated clock would starve.
     ClkMem  <= clk when mem_per = 0 ns else clk_mem_alt;
     alt_clk : process
@@ -2377,6 +2378,23 @@ begin
                 elsif busy_fall < t_clear - 4 * mem_per then
                     rchk(rdw(SrBitTCIF) = '0', "I3CTCIF is cleared");
                 end if;
+            end loop;
+            -- SMCLK stops on every cycle around the end: I3CTCIF comes once, and not after I3CBUSY.
+            for d in -4 to 12 loop
+                rcase := 1000 * k + 130 + d;
+                bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                wait for t_len + d * PERIOD;
+                wait until clk = '1';
+                clk_on <= false;
+                wait for 5 * mem_per;
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                rchk(rdw(SrBitBUSY) = '1' or rdw(SrBitTCIF) = '1', "I3CTCIF is late when SMCLK stops");
+                bus_write(ClkMem, pbus, SlotI3CxSR, rdw);
+                clk_on <= true;
+                wait for 20 * mem_per + 200 * PERIOD;
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, flags);
+                rchk((rdw(SrBitTCIF) xor flags(SrBitTCIF)) = '1', "I3CTCIF comes once around the stop");
             end loop;
             bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
             ticks(100);

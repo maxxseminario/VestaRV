@@ -94,6 +94,8 @@ architecture behavioral of I2C is
     signal I2CGCE, I2CSN, I2CSCS, I2CSEN, I2CMEN : std_logic;
     signal I2CSC, I2CMRB, I2CMSP, I2CMST         : std_logic;
     signal I2CSXC, I2CSNR, I2CSOVF               : std_logic;
+    signal sxc_seen, sovf_seen                   : std_logic;
+    signal sxc_clr, sovf_clr                     : std_logic;
     signal I2CSTM, I2CMCB, I2CBS                 : std_logic;
 
     signal ClearI2CMST, ClearI2CMSP, ClearI2CMRB : std_logic;
@@ -543,12 +545,12 @@ begin
                (sr_clr(I2CSTR_LSB downto I2CSPR_LSB) or (1 downto 0 => I2CMEN nor I2CSEN));
 
     u_bus_flags: entity work.w1c_flags
-        generic map (WIDTH => bus_evt'length)
+        generic map (WIDTH => bus_evt'length, COUNT => 2)
         port map (clk => smclk, ClkMem => ClkMem, resetn => resetn,
                   evt => bus_evt, clr => bus_clr, new_q => bus_new, flags => bus_flags);
 
     u_slave_flags: entity work.w1c_flags
-        generic map (WIDTH => slv_evt'length)
+        generic map (WIDTH => slv_evt'length, COUNT => 2)
         port map (clk => smclk, ClkMem => ClkMem, resetn => resetn,
                   evt => slv_evt, clr => sr_clr(slv_evt'range), new_q => slv_new, flags => slv_flags);
 
@@ -586,6 +588,10 @@ begin
         end if;
     end process;
 
+    -- A clear takes only a flag that was already visible in the cycle before.
+    sxc_clr  <= sr_clr(I2CSXC_LSB) and sxc_seen;
+    sovf_clr <= sr_clr(I2CSOVF_LSB) and sovf_seen;
+
     -- A byte that arrives with a clear wins over it. I2CSXC follows I2CxSRX_mem by one edge, so that the byte's own
     -- I2CSXC never looks like an overflow.
     sxc_proc: process(ClkMem, resetn)
@@ -594,15 +600,19 @@ begin
             sxc_tgl_prev <= (others => '0');
             I2CSXC       <= '0';
             I2CSOVF      <= '0';
+            sxc_seen     <= '0';
+            sovf_seen    <= '0';
         elsif rising_edge(ClkMem) then
             sxc_tgl_prev <= sxc_tgl_prev(0) & rx_tgl_q(1);
-            if sr_clr(I2CSXC_LSB) = '1' then
+            sxc_seen     <= I2CSXC;
+            sovf_seen    <= I2CSOVF;
+            if sxc_clr = '1' then
                 I2CSXC <= '0';
             end if;
-            if sr_clr(I2CSOVF_LSB) = '1' then
+            if sovf_clr = '1' then
                 I2CSOVF <= '0';
             end if;
-            if rx_tgl_q(0) /= srx_tgl_prev and I2CSXC = '1' and sr_clr(I2CSXC_LSB) = '0' then
+            if rx_tgl_q(0) /= srx_tgl_prev and I2CSXC = '1' and sxc_clr = '0' then
                 I2CSOVF <= '1';
             end if;
             if sxc_tgl_prev(0) /= sxc_tgl_prev(1) then

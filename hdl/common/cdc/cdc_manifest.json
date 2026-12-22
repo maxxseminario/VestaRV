@@ -453,7 +453,7 @@
             "level_d"
           ],
           "depth": "2",
-          "line": 556,
+          "line": 558,
           "name": "u_sync_level",
           "q": [
             "level_q"
@@ -468,7 +468,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 172,
+          "line": 174,
           "name": "u_sync_pins",
           "q": [
             "pin_sync_q"
@@ -483,7 +483,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 561,
+          "line": 563,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
@@ -1894,16 +1894,16 @@
           "areset": "resetn",
           "clk": "clk",
           "d": [
-            "seen"
+            "got"
           ],
           "depth": "2",
-          "line": 48,
-          "name": "u_sync_seen",
+          "line": 58,
+          "name": "u_sync_got",
           "q": [
-            "seen_q"
+            "back"
           ],
           "rst_val": "",
-          "width": "WIDTH"
+          "width": "COUNT"
         },
         {
           "areset": "resetn",
@@ -1912,13 +1912,13 @@
             "sent"
           ],
           "depth": "2",
-          "line": 44,
+          "line": 52,
           "name": "u_sync_sent",
           "q": [
-            "sent_q"
+            "got"
           ],
           "rst_val": "",
-          "width": "WIDTH"
+          "width": "COUNT"
         }
       ]
     }
