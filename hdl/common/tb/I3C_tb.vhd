@@ -144,6 +144,7 @@ architecture sim of I3C_tb is
     signal sda_x, scl_x: std_logic;          -- the bus with a released 'H' read as '1'
     signal in_frame    : boolean   := false; -- between START and STOP
     signal ibi_trig    : std_logic;
+    signal ibi_cap     : time      := 0 ns;  -- the last IBI capture
 
     -- A target may start an IBI once the bus has been idle for tAVAL.
     constant T_AVAL : time := 1 us;
@@ -228,6 +229,18 @@ begin
     clk    <= not clk after PERIOD / 2;
     -- Register-bus clock free-runs, as mclk does at the MCU: SR and RX are carried into that domain by work.sync chains a gated clock would starve.
     ClkMem <= clk;
+
+    -- The capture is the last step of the IBI service.
+    ibi_mon : process
+        alias sr is << signal dut.I3CxSR : std_logic_vector(10 downto 0) >>;
+        variable won : std_logic := '0';
+    begin
+        wait on sr;
+        if won = '1' and sr(SrBitIBIWON) = '0' then
+            ibi_cap <= now;
+        end if;
+        won := sr(SrBitIBIWON);
+    end process ibi_mon;
 
     -- sda_bus / scl_bus resolution: the DUT drives when its *_DIR='1', each target model when its *_oe='1', and a released driver contributes 'Z' so the constant 'H' sets the idle level.
     -- std_logic resolution gives wired-AND for the open-drain phases (any '0' wins), and DUT and models all see the SAME resolved nets on their *_IN ports.
@@ -492,6 +505,8 @@ begin
         variable r_nread : natural;
         variable turned  : boolean;
         variable r_len, r_first : natural;
+        variable t_clear : time;                             -- the ClkMem edge that took the clear
+        variable kept, lost_ok : boolean;
         variable r_mdb   : std_logic_vector(7 downto 0);
 
         impure function rnd(lo, hi : integer) return integer is
@@ -1956,6 +1971,51 @@ begin
                 bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
                 quiet(q);
             end loop;
+        end loop;
+
+        report "=== GROUP 26: an I3CIBIP clear on every cycle around the next capture ===" severity note;
+        assign_a;
+        for k in 0 to 2 loop
+            lost_ok := false;
+            kept    := false;
+            r_len   := 0;
+            for d in 0 to 12 + 4 * DIVS_C(k) loop
+                rcase := 1000 * k + d;
+                q     := TXN0;
+                q.od  := DIVS_C(k);
+                q.pp  := q.od;
+                bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
+                for i in 1 to 2 loop
+                    ibi_cnt0 := a_obs_ibi_count;
+                    ask_ibi(0, 0 ns, std_logic_vector(to_unsigned(16#50# + i, 8)));
+                    c0 := cyc;
+                    if i = 2 and r_len /= 0 then
+                        ticks(r_len + d - 8);
+                        bus_write(clk, pbus, SlotI3CxSR, x"00000200");
+                        t_clear := now - PERIOD / 2;
+                    end if;
+                    if a_obs_ibi_count = ibi_cnt0 then
+                        wait until a_obs_ibi_count /= ibi_cnt0 for 5000 * PERIOD * slow(q);
+                    end if;
+                    if i = 2 and r_len = 0 then
+                        r_len   := cyc - c0 - integer((now - ibi_cap) / PERIOD);
+                        t_clear := 0 ns;
+                    end if;
+                    ticks(10 + 4 * slow(q));
+                end loop;
+                bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+                rchk(rdw(SrBitIBIP) = '1' or t_clear > ibi_cap, "a capture after the clear is lost");
+                rchk(rdw(SrBitIBIP) = '0' or t_clear < ibi_cap, "a clear after the capture takes it");
+                if rdw(SrBitIBIP) = '1' then
+                    kept := true;
+                    bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
+                    rchk(rdw = x"000" & "0011" & x"52" & '1' & a_daa_dynaddr, "the second snapshot, got " & to_hstring(rdw));
+                else
+                    lost_ok := true;
+                end if;
+                quiet(q);
+            end loop;
+            rchk(kept and lost_ok, "the sweep covers both sides of the capture");
         end loop;
 
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "

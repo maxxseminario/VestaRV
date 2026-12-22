@@ -909,7 +909,10 @@ begin
                     end if;
 
                 when P_IBI_CAP =>
-                    ph <= P_STOP;
+                    -- Repeat a capture that meets the clear of the one before it.
+                    if clr_ibip = '0' then
+                        ph <= P_STOP;
+                    end if;
             end case;
         end if;
 
