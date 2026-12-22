@@ -941,7 +941,8 @@ begin
         if resetn = '0' or clr_ibi_req = '1' then
             ibi_req_s2 <= '0';
         elsif rising_edge(clk) then
-            if start_det = '1' and busy = '0' and q_en = '1' then
+            -- With a slow divider a target may answer the STOP before the framer is back in P_IDLE.
+            if start_det = '1' and q_en = '1' and (busy = '0' or ph = P_DONE or (ph = P_STOP and sub = 3)) then
                 ibi_req_s2 <= '1';
             end if;
         end if;

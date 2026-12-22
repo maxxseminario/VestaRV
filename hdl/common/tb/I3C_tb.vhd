@@ -1622,6 +1622,30 @@ begin
             end loop;
         end loop;
 
+        report "=== GROUP 19: an IBI as soon as the bus is available ===" severity note;
+        for k in 0 to 5 loop
+            for op in 0 to 2 loop
+                rcase := 1000 * k + op;
+                recover;
+                q    := TXN0;
+                q.od := DIVS_B(k);
+                q.pp := q.od;
+                q.rnw := std_logic(to_unsigned(op, 2)(0));
+                if op = 2 then
+                    q.addr := "1010001";   -- nobody home
+                end if;
+                i3c_cfg_model("1010000", false, false, 1, rbyte, false);
+                tx_b(0)  := rbyte;
+                ibi_cnt0 := a_obs_ibi_count;
+                launch(q);
+                ask_ibi(20, 0 ns, x"C3");
+                serve(q);
+                grade(q, 1, op /= 2);
+                finish_ibi(q, ibi_cnt0, x"C3");
+                quiet(q);
+            end loop;
+        end loop;
+
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "
                & integer'image(sb.errors) & " failed" severity note;
 
