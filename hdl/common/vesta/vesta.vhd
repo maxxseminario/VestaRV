@@ -337,7 +337,7 @@ architecture struct of vesta is
     signal trap_mie_bits    : std_logic_vector(2 downto 0);
     signal trap_priv_mode, trap_status_tw               : std_logic;
     signal trap_mcounteren  : std_logic_vector(4 downto 0);
-    signal std_mode, std_irq_take                       : std_logic;
+    signal std_mode, std_irq_take, irq_csr_op           : std_logic;
     signal mtrap_disp_int, mtrap_cause_int              : std_logic;
     signal mtrap_disp_code, mtrap_cause_code            : std_logic_vector(3 downto 0);
     signal mtrap_disp_val, mtrap_val_r                  : std_logic_vector(XLEN-1 downto 0);
@@ -815,6 +815,9 @@ begin
     std_irq_take <= '1' when std_mode = '1' and dbg_exc_take = '0' and std_wfi_pend = '1' and
                              ((current_state /= MTRAP_RET and trap_mstatus_mie = '1') or
                               (current_state = MTRAP_RET and trap_mstatus_mpie = '1')) else '0';
+    -- mstatus and mie: an extra state decides about interrupts, with the new values.
+    irq_csr_op   <= '1' when std_mode = '1' and csr_valid = '1' and
+                             (csr_addr = x"300" or csr_addr = x"304") else '0';
     irq_en_eff   <= irq_en when std_mode = '0' and dbg_exc_take = '0' else (others => '0');
 
     -- The priority here must mirror the FSM's arm order, or a trap reports the wrong cause.
@@ -1105,7 +1108,7 @@ begin
             exec_mem  <= '1';
         elsif cboz_op = '1' then
             exec_next <= CBOZ_WRITE;
-        elsif fence_op = '1' or pmp_csr_op = '1' then
+        elsif fence_op = '1' or pmp_csr_op = '1' or irq_csr_op = '1' then
             exec_commit <= '1';
             if ENABLE_ZIHINT and pause_hint = '1' and PAUSE_WINDOW_CYCLES > 0 then
                 exec_next <= PAUSE_WAIT;
@@ -1177,7 +1180,7 @@ begin
             when MTRAP_SV =>
                 step_to(MTRAP_JUMP);
             -- An instruction that these lead to may lead back here without another chance to divert.
-            when MTRAP_JUMP | MTRAP_RET | ZCM_JT_WB =>
+            when MTRAP_JUMP | MTRAP_RET | ZCM_JT_WB | FENCE_WAIT =>
                 may_divert := true;
 
             when AMO_READ      => step_to(AMO_WRITEBACK);

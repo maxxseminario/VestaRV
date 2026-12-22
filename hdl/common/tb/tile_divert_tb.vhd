@@ -42,7 +42,7 @@ architecture sim of tile_divert_tb is
     constant IO      : natural := 16#10000#;
     constant R_DCSR  : natural := 16#60#;
     constant R_MSTATUS : natural := 16#64#;
-    constant R_MEPC  : natural := 16#70#;
+    constant R_MIE   : natural := 16#70#;
     constant R_STEP  : natural := 16#68#;
     constant R_INSTR : natural := 16#6C#;
     constant R_REGS  : natural := 16#80#;
@@ -149,6 +149,7 @@ begin
             variable stepped : boolean := false;
             variable instret : unsigned(31 downto 0) := (others => '0');
             variable enabled : boolean := true;
+            variable source  : natural := 0;          -- the line that the last handler served
             variable cause   : natural;
 
             impure function rnd(lo, hi : integer) return integer is
@@ -206,6 +207,12 @@ begin
                     for i in lines'range loop
                         if t = 0 and a = IO + 4 * (4 * i + 3) then
                             ack(i) <= '1';
+                            source := i;
+                            if lines(i) = '0' then
+                                report "CHECK FAILED: a handler served line " & integer'image(i) & ", which is low"
+                                    severity error;
+                                dbg_fails(t) <= dbg_fails(t) + 1;
+                            end if;
                         end if;
                     end loop;
                     if a = IO + R_DCSR then
@@ -215,9 +222,9 @@ begin
                             dbg_fails(t) <= dbg_fails(t) + 1;
                         end if;
                     elsif a = IO + R_INSTR then
-                        -- A step retires one instruction, but a fence takes the next one along. The other ten are the
+                        -- A step retires one instruction. The other ten, or twelve with a new dpc, are the
                         -- debug handler's.
-                        if stepped and (unsigned(s_wdata) - instret < 11 or unsigned(s_wdata) - instret > 12) then
+                        if stepped and unsigned(s_wdata) - instret /= 11 and unsigned(s_wdata) - instret /= 13 then
                             report "CHECK FAILED: a step retired " &
                                    integer'image(to_integer(unsigned(s_wdata) - instret) - 10) severity error;
                             dbg_fails(t) <= dbg_fails(t) + 1;
@@ -225,9 +232,9 @@ begin
                         instret := unsigned(s_wdata);
                     elsif a = IO + R_MSTATUS then
                         enabled := s_wdata(7) = '1';
-                    elsif a = IO + R_MEPC then
-                        if not enabled and image(to_integer(unsigned(s_wdata(10 downto 1))) - 1) = x"3020" then
-                            report "CHECK FAILED: an interrupt behind an mret that disables them" severity error;
+                    elsif a = IO + R_MIE then
+                        if not enabled or s_wdata(4 * source + 3) = '0' then
+                            report "CHECK FAILED: a disabled interrupt was taken, line " & integer'image(source) severity error;
                             dbg_fails(t) <= dbg_fails(t) + 1;
                         end if;
                     elsif a = IO + R_START then
@@ -384,16 +391,16 @@ begin
             addi(rd, rd, target - from);
         end procedure;
 
-        -- In a handler: note where the hart was in x13 and return to x19 instead, unless that is 0.
+        -- In a handler: note where the hart was in x18 and return to x19 instead, unless that is 0.
         procedure redirect(pc_csr : natural) is
         begin
             branch(0, 19, 0, pc + 12);
-            csr(pc_csr, 0, 2, 13);
+            csr(pc_csr, 0, 2, 18);
             csr(pc_csr, 19, 1, 0);
         end procedure;
 
         -- x8 loop count, x9 set by every handler, x10-x15 work, x16 shared data, x17 TCM data,
-        -- x19 where the handlers return to if not 0, x24 x25 halts and interrupts taken, x26 x28 x29 handler scratch, x27 bench registers
+        -- x18 x19 see redirect, x24 x25 halts and interrupts taken, x23 x26 x28 x29 handler scratch, x27 bench registers
         procedure boot(legacy, body_tcm, handler_tcm : boolean; body_end : natural) is
             variable handler, loop_at : natural;
         begin
@@ -457,8 +464,8 @@ begin
             itype(2, 26, 1, 26);
             rtype(0, 27, 26, 0, 26);
             sw(0, 26, 0);
-            lw(28, 26, 0);
-            branch(1, 28, 0, pc - 8);           -- a line can rise again: drop it until it is low
+            lw(23, 26, 0);
+            branch(1, 23, 0, pc - 8);           -- a line can rise again: drop it until it is low
             op32(jump(HANDLER_AT + 16#64#, pc));
             pc := HANDLER_AT + 16#20#;               -- legacy, one entry per line
             for i in 0 to 2 loop
@@ -466,8 +473,8 @@ begin
                 op32(jump(HANDLER_AT + 16#38#, pc));
             end loop;
             sw(0, 26, 0);
-            lw(28, 26, 0);
-            branch(1, 28, 0, pc - 8);           -- a line can rise again: drop it until it is low
+            lw(23, 26, 0);
+            branch(1, 23, 0, pc - 8);           -- a line can rise again: drop it until it is low
             op32(jump(HANDLER_AT + 16#54#, pc));
             pc := HANDLER_AT + 16#54#;
             addi(25, 25, 1);
@@ -477,8 +484,8 @@ begin
             pc := HANDLER_AT + 16#64#;               -- standard, second part
             csr(16#300#, 0, 2, 26);
             sw(26, 27, R_MSTATUS);
-            csr(16#341#, 0, 2, 26);
-            sw(26, 27, R_MEPC);
+            csr(16#304#, 0, 2, 26);
+            sw(26, 27, R_MIE);
             redirect(16#341#);
             addi(25, 25, 1);
             addi(9, 0, 1);
@@ -495,8 +502,8 @@ begin
             op32(x"0000006F");
         end procedure;
 
-        -- An endless loop: every pass adds one to each of x10, x11 and x12, polls a shared word (kind 9) or tries to
-        -- take a spin lock (kind 10).
+        -- An endless loop: every pass adds one to each of x10, x11 and x12, polls a shared word (kind 9), tries to
+        -- take a spin lock (kind 10), or enables interrupts and disables them at once (kinds 14 and 15).
         procedure endless_loop(kind : natural; legacy : boolean) is
             variable top : natural;
         begin
@@ -504,6 +511,9 @@ begin
             pc := BODY_AT;
             if kind = 1 or kind = 4 or (kind > 4 and rnd(0, 1) = 1) then
                 op16(x"0001");
+            end if;
+            if kind = 15 then
+                li(21, x"00000888");
             end if;
             top := pc;
             if kind >= 2 and kind <= 7 then
@@ -523,6 +533,12 @@ begin
                 op32(x"0000100B");                   -- extinguish
             elsif kind = 7 then
                 op32(x"10500073");                   -- wfi
+            elsif kind = 14 then
+                csr(16#300#, 8, 6, 0);               -- mstatus.MIE
+                csr(16#300#, 8, 7, 0);
+            elsif kind = 15 then
+                csr(16#304#, 21, 2, 0);              -- mie
+                csr(16#304#, 21, 3, 0);
             end if;
             if kind = 2 or kind = 8 or (kind > 5 and rnd(0, 1) = 0) then
                 c_beqz_x9(top);
@@ -562,6 +578,7 @@ begin
                 code(top / 2) := x"A002";
             end if;
             pc := top + 6;
+            addi(13, 18, 0);
             epilogue;
             pc := BODY_AT + 16#84#;
         end procedure;
@@ -581,7 +598,7 @@ begin
                 r1 := rnd(10, 15);
                 r2 := rnd(10, 15);
                 off := 4 * rnd(0, 7);
-                case rnd(0, 20) is
+                case rnd(0, 22) is
                     when 0 to 3   => c_addi(rd, 2 * rnd(0, 15) + 1);
                     when 4 | 5    => op16("1001" & u(rd, 5) & u(r2, 5) & "10");               -- c.add
                     when 6        => op16("100011" & u(rd - 8, 3) & "01" & u(r2 - 8, 3) & "01"); -- c.xor
@@ -602,22 +619,36 @@ begin
                         branch(1, 31, 0, pc - 10);
                     when 18       => branch(rnd(4, 7), r1, r2, pc + 6); c_addi(rd, 7);
                     when 19       => op32(x"0000000F"); c_addi(rd, 1);                         -- fence
-                    when others   =>                                                           -- mret to the next one
+                    when 20 =>                                                                 -- mret to the next one
                         next when legacy;
                         csr(16#300#, 8, 7, 0);
-                        la(30, pc + 28);
-                        csr(16#341#, 30, 1, 0);
                         addi(31, 0, 16#80#);
                         if rnd(0, 1) = 0 then
                             csr(16#300#, 31, 2, 0);  -- it enables interrupts
-                            op32(x"00000013");
+                            la(30, pc + 16);
+                            csr(16#341#, 30, 1, 0);
                         else
-                            csr(16#300#, 31, 3, 0);  -- it disables them
+                            csr(16#300#, 31, 3, 0);  -- it disables them; one before it changes mepc
+                            la(30, pc + 24);
+                            addi(19, 30, 0);
+                            csr(16#341#, 19, 1, 0);
                             csr(16#300#, 8, 6, 0);
                         end if;
                         op32(x"30200073");
+                        addi(19, 0, 0);
                         c_addi(rd, 1);
                         csr(16#300#, 8, 6, 0);
+                    when 21 =>                                                                 -- a critical section
+                        next when legacy;
+                        csr(16#300#, 8, 7, 0);
+                        c_addi(rd, 1);
+                        csr(16#300#, 8, 6, 0);
+                    when others =>                                                             -- some lines masked
+                        next when legacy;
+                        li(31, u(8 * rnd(0, 1) + 128 * rnd(0, 1) + 2048 * rnd(0, 1), 32));
+                        csr(16#304#, 31, 3, 0);
+                        c_addi(rd, 1);
+                        csr(16#304#, 31, 2, 0);
                 end case;
             end loop;
             addi(8, 8, -1);
@@ -643,7 +674,7 @@ begin
 
         procedure directed(kind, event : natural; legacy, body_tcm, handler_tcm : boolean) is
         begin
-            if kind > 10 then
+            if kind > 10 and kind < 14 then
                 self_loop(kind);
             else
                 endless_loop(kind, legacy);
@@ -680,7 +711,7 @@ begin
                 wait until rising_edge(clk);
                 ok(result(0)(6) = stack, "the stack pointer moved");
                 ok(result(0)(0) = result(0)(1) and result(0)(1) = result(0)(2), "an instruction was lost or repeated");
-                ok(kind < 11 or result(0)(3) = result(0)(5), "the hart was at " & num(result(0)(3)));
+                ok(kind < 11 or kind > 13 or result(0)(3) = result(0)(5), "the hart was at " & num(result(0)(3)));
             end if;
         end procedure;
 
@@ -730,7 +761,7 @@ begin
         end procedure;
     begin
         for r in 1 to REPEATS loop
-            for kind in 0 to 13 loop
+            for kind in 0 to 15 loop
                 for event in MSI to HALT loop
                     for v in 0 to 3 loop
                         next when kind > 10 and (v mod 2 = 1 or r > 1);   -- no legacy mode
