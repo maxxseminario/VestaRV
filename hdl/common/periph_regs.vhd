@@ -80,16 +80,6 @@ architecture rtl of periph_regs is
         return r;
     end function;
 
-    function anyOne(v : std_logic_vector) return boolean is
-    begin
-        for i in v'range loop
-            if v(i) = '1' then
-                return true;
-            end if;
-        end loop;
-        return false;
-    end function;
-
     constant RDTHRU_N : std_logic_vector(0 to NWORDS-1) := norm(RDTHRU);
     constant WIDEWR_N : std_logic_vector(0 to NWORDS-1) := norm(WIDEWR);
     constant FULLWR_N : std_logic_vector(0 to NWORDS-1) := norm(FULLWR);
@@ -371,7 +361,7 @@ begin
     -- Hidden from synthesis, which would build the logic of the assertion condition.
     -- pragma translate_off
     hwchk: for i in 0 to NWORDS-1 generate
-        assert not anyOne((hw_we(i) or hw_set(i) or hw_clr(i)) and not HOOK_N(i))
+        assert or_reduct((hw_we(i) or hw_set(i) or hw_clr(i)) and not HOOK_N(i)) /= '1'
             report "periph_regs: a hardware hook drives a bit that is not "
                  & "software storage (IMPL) and is neither hardware owned (HWOWN) "
                  & "nor declared an alias (HWALIAS); the .rdl and the RTL disagree "

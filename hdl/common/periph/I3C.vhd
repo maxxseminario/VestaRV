@@ -72,15 +72,6 @@ architecture behavioral of I3C is
         return r;
     end function;
 
-    function odd_parity(v : std_logic_vector) return std_logic is
-        variable p : std_logic := '1';
-    begin
-        for i in v'range loop
-            p := p xor v(i);
-        end loop;
-        return p;
-    end function;
-
     signal regs_q, hw_rd_s, w1c_s                                     : reg_arr_t;
     signal acc_s, wrh_s                                               : std_logic_vector(0 to NWORDS-1);
     signal cr_q, cmd_q, sr_rd, rx_rd, dat_rd, pid_rd, info_rd, ibi_rd : word;

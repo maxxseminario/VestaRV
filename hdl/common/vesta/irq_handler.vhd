@@ -59,17 +59,6 @@ architecture behavioral of irq_handler is
             return pri_vec(irq_a) = '1' and pri_vec(irq_b) = '0';
         end if;
     end function;
-
-    function count_ones(vec : std_logic_vector) return integer is
-        variable count : integer := 0;
-    begin
-        for i in vec'range loop
-            if vec(i) = '1' then
-                count := count + 1;
-            end if;
-        end loop;
-        return count;
-    end function;
 begin
     pending_irqs_comb <= irq and irq_en and not irqs_in_service when irq_recursion_en = '1' else
                          (others => '0') when single_isr_active = '1' else

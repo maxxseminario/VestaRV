@@ -142,17 +142,6 @@ architecture behav of alu is
         return XLEN;
     end function;
 
-    function count_ones(input : xword) return integer is
-        variable count : integer := 0;
-    begin
-        for i in 0 to XLEN-1 loop
-            if input(i) = '1' then
-                count := count + 1;
-            end if;
-        end loop;
-        return count;
-    end function;
-
     function aes_xtime(bin : std_logic_vector(7 downto 0)) return std_logic_vector is
         variable r : std_logic_vector(7 downto 0) := bin(6 downto 0) & '0';
     begin

@@ -52,15 +52,6 @@ architecture behavioral of NFC is
         return c;
     end function;
 
-    function odd_parity(v : std_logic_vector) return std_logic is
-        variable p : std_logic := '1';
-    begin
-        for i in v'range loop
-            p := p xor v(i);
-        end loop;
-        return p;
-    end function;
-
     function with_parity(b : std_logic_vector(7 downto 0)) return std_logic_vector is
     begin
         return odd_parity(b) & b;

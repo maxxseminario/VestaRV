@@ -70,11 +70,6 @@ architecture behavioral of GPIO is
     signal w1c_s, woset_s, wot_s                   : reg_arr_t;
     signal task_set, task_clr                      : word;
 
-    function pad(v : std_logic_vector) return word is
-    begin
-        return std_logic_vector(resize(unsigned(v), 32));
-    end function;
-
     function rstValOr return reg_arr_t is
         variable r : reg_arr_t := (others => (others => '0'));
     begin

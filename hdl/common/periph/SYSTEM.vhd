@@ -67,13 +67,6 @@ architecture rtl of SYSTEM is
     signal regs_q, hw_rd_s, w1c_s : reg_arr_t;
     signal acc_s, wr_str, wr_inh  : std_logic_vector(0 to NWORDS-1);
 
-    function pad(v : std_logic_vector) return word is
-        variable r : word := (others => '0');
-    begin
-        r(v'length - 1 downto 0) := v;
-        return r;
-    end function;
-
     signal resetn_sync                                    : std_logic;
     signal mclk_undiv, smclk_undiv, mclk, smclk           : std_logic;
     signal mclk_divider, smclk_divider                    : std_logic_vector(6 downto 0);

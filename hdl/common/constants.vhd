@@ -353,6 +353,9 @@ package constants is
     function or_reduct(x : slv) return sl;
     function and_reduct(x : slv) return sl;
     function reverse_slv_order(x : slv) return slv;
+    function pad(v : slv) return word;
+    function odd_parity(v : slv) return sl;
+    function count_ones(v : slv) return integer;
 end constants;
 
 package body constants is
@@ -419,4 +422,29 @@ package body constants is
         end loop;
         return result;
     end reverse_slv_order;
+
+    function pad(v : slv) return word is
+    begin
+        return slv(resize(unsigned(v), 32));
+    end pad;
+
+    function odd_parity(v : slv) return sl is
+        variable p : sl := '1';
+    begin
+        for i in v'range loop
+            p := p xor v(i);
+        end loop;
+        return p;
+    end odd_parity;
+
+    function count_ones(v : slv) return integer is
+        variable count : integer := 0;
+    begin
+        for i in v'range loop
+            if v(i) = '1' then
+                count := count + 1;
+            end if;
+        end loop;
+        return count;
+    end count_ones;
 end constants;

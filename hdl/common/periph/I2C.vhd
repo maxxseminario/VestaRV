@@ -58,13 +58,6 @@ architecture behavioral of I2C is
 
     constant MIN_PCLK_PER_SCL : natural := 32;
 
-    function pad(v : std_logic_vector) return word is
-        variable r : word := (others => '0');
-    begin
-        r(v'length - 1 downto 0) := v;
-        return r;
-    end function;
-
     constant RSTVAL_OR_I2C : reg_arr_t := (RegSlotI2CxAR => pad(default_SAD),
                                            others        => (others => '0'));
 

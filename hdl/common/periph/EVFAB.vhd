@@ -60,11 +60,6 @@ architecture behavioral of EVFAB is
     signal wrh_s, wr_inh                       : std_logic_vector(0 to NWORDS-1);
     signal set_word, clr_word                  : word;
 
-    function pad(v : std_logic_vector) return word is
-    begin
-        return std_logic_vector(resize(unsigned(v), 32));
-    end function;
-
     constant HWALIAS_EVF : reg_arr_t := (SLOT_CHEN => IMPL(SLOT_CHEN),
                                          others    => (others => '0'));
 

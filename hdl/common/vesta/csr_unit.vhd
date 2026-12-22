@@ -134,11 +134,6 @@ architecture behave of csr_unit is
     signal csr_new_val     : std_logic_vector(XLEN-1 downto 0);
     signal mstatus_read    : std_logic_vector(XLEN-1 downto 0);
 
-    function zext(v : std_logic_vector) return std_logic_vector is
-    begin
-        return std_logic_vector(resize(unsigned(v), XLEN));
-    end function;
-
     -- An unsupported mode maps to M, so a bad write never silently drops privilege.
     function mpp_warl(v : std_logic_vector(1 downto 0)) return std_logic_vector is
     begin
@@ -223,9 +218,9 @@ begin
             when CSR_MHARTID                           => csr_read_val <= hart_id;
             when CSR_MISA                              => csr_read_val <= MISA_VALUE;
             when CSR_JVT                               => csr_read_val <= jvt;
-            when CSR_FFLAGS                            => csr_read_val <= zext(fp_csr(4 downto 0));
-            when CSR_FRM                               => csr_read_val <= zext(fp_csr(7 downto 5));
-            when CSR_FCSR                              => csr_read_val <= zext(fp_csr);
+            when CSR_FFLAGS                            => csr_read_val <= pad(fp_csr(4 downto 0));
+            when CSR_FRM                               => csr_read_val <= pad(fp_csr(7 downto 5));
+            when CSR_FCSR                              => csr_read_val <= pad(fp_csr);
             when CSR_MCYCLE | CSR_CYCLE                => csr_read_val <= mcycle(31 downto 0);
             when CSR_MCYCLEH | CSR_CYCLEH              => csr_read_val <= mcycle(63 downto 32);
             when CSR_MINSTRET | CSR_INSTRET            => csr_read_val <= minstret(31 downto 0);
@@ -237,7 +232,7 @@ begin
             when CSR_MHPMCOUNTER4 | CSR_HPMCOUNTER4    => csr_read_val <= hpm4(31 downto 0);
             when CSR_MHPMCOUNTER4H | CSR_HPMCOUNTER4H  => csr_read_val <= hpm4(63 downto 32);
             when CSR_MCOUNTINHIBIT                     => csr_read_val <= mcountinhibit;
-            when CSR_MCOUNTEREN                        => csr_read_val <= zext(mcounteren_r);
+            when CSR_MCOUNTEREN                        => csr_read_val <= pad(mcounteren_r);
             when CSR_MSTATUS                           => csr_read_val <= mstatus_read;
             when CSR_MTVEC                             => csr_read_val <= mtvec_base & "00";
             when CSR_MIE =>
@@ -546,7 +541,7 @@ begin
         csr_commit_we  <= csr_write_en when csr_addr_stores(csr_addr) else '0';
         csr_commit_val <= csr_new_val;
         mstatus_value  <= mstatus_read;
-        fflags_value   <= zext(fp_csr(4 downto 0));
+        fflags_value   <= pad(fp_csr(4 downto 0));
     end generate;
     gen_trc_off: if not TRACE_ENABLE generate
         csr_commit_we  <= '0';
