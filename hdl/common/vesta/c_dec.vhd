@@ -23,6 +23,7 @@ architecture rtl of c_dec is
     constant X0       : std_logic_vector(4 downto 0) := "00000";
     constant RA       : std_logic_vector(4 downto 0) := "00001";
     constant SP       : std_logic_vector(4 downto 0) := "00010";
+    constant ILLEGAL  : std_logic_vector(ILEN-1 downto 0) := (others => '0');
 
     function r_type(fn7        : std_logic_vector(6 downto 0);
                     src2, src1 : std_logic_vector(4 downto 0);
@@ -66,6 +67,68 @@ architecture rtl of c_dec is
     begin
         return c & '0' & sub & X0 & ZCM_SENTINEL_OP;
     end function;
+
+    function zcb_load_store(c : std_logic_vector(15 downto 0)) return std_logic_vector is
+        constant rs1_p : std_logic_vector(4 downto 0) := "01" & c(9 downto 7);
+        constant rd_p  : std_logic_vector(4 downto 0) := "01" & c(4 downto 2);
+    begin
+        case c(12 downto 10) is
+            when "000" =>
+                return i_type("0000000000" & c(5) & c(6), rs1_p, "100", rd_p, I_LOAD_OPCODE);
+            when "001" =>
+                if c(6) = '0' then
+                    return i_type("0000000000" & c(5) & '0', rs1_p, "101", rd_p, I_LOAD_OPCODE);
+                end if;
+                return i_type("0000000000" & c(5) & '0', rs1_p, "001", rd_p, I_LOAD_OPCODE);
+            when "010" =>
+                return s_type("0000000000" & c(5) & c(6), rd_p, rs1_p, "000");
+            when "011" =>
+                if c(6) = '0' then
+                    return s_type("0000000000" & c(5) & '0', rd_p, rs1_p, "001");
+                end if;
+            when others =>
+                null;
+        end case;
+        return ILLEGAL;
+    end function;
+
+    function zcb_alu(c : std_logic_vector(15 downto 0)) return std_logic_vector is
+        constant rs1_p : std_logic_vector(4 downto 0) := "01" & c(9 downto 7);
+        constant rd_p  : std_logic_vector(4 downto 0) := "01" & c(4 downto 2);
+    begin
+        if c(12) & c(6 downto 5) = "110" then
+            return r_type(MULT_FN7, rd_p, rs1_p, MUL_FN3, rs1_p);
+        elsif c(12) & c(6 downto 5) = "111" then
+            case c(4 downto 2) is
+                when "000"  => return i_type(x"0FF", rs1_p, AND_FN3, rs1_p, I_ARITH_OPCODE);
+                when "001"  => return i_type(SEXT_B_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
+                when "010"  => return r_type(ZEXT_FN7, X0, rs1_p, "100", rs1_p);
+                when "011"  => return i_type(SEXT_H_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
+                when "101"  => return i_type(x"FFF", rs1_p, XOR_FN3, rs1_p, I_ARITH_OPCODE);
+                when others => null;
+            end case;
+        end if;
+        return ILLEGAL;
+    end function;
+
+    function zcmp_expand(c : std_logic_vector(15 downto 0)) return std_logic_vector is
+    begin
+        if c(12 downto 10) = "011" and c(9 downto 7) /= c(4 downto 2) then
+            case c(6 downto 5) is
+                when "01"   => return zcm(ZCM_SUB_MVSA01, c);
+                when "11"   => return zcm(ZCM_SUB_MVA01S, c);
+                when others => null;
+            end case;
+        elsif c(12 downto 11) = "11" and c(8) = '0' and unsigned(c(7 downto 4)) >= 4 then
+            case c(10 downto 9) is
+                when "00"   => return zcm(ZCM_SUB_PUSH, c);
+                when "01"   => return zcm(ZCM_SUB_POP, c);
+                when "10"   => return zcm(ZCM_SUB_POPRETZ, c);
+                when others => return zcm(ZCM_SUB_POPRET, c);
+            end case;
+        end if;
+        return ILLEGAL;
+    end function;
 begin
     decompress_proc: process(instr_in, resetn)
         variable c                          : std_logic_vector(15 downto 0);
@@ -92,7 +155,7 @@ begin
                     c(5 downto 3) & '0';
         imm_cb   := (12 downto 8 => c(12)) & c(6 downto 5) & c(2) & c(11 downto 10) & c(4 downto 3) & '0';
 
-        dec := (others => '0');
+        dec := ILLEGAL;
         case key is
             when "00000" =>
                 if unsigned(imm_4spn) /= 0 then
@@ -104,24 +167,7 @@ begin
                 dec := s_type(imm_lsw, rd_p, rs1_p, "010");
             when "00100" =>
                 if isa.zcb then
-                    case c(12 downto 10) is
-                        when "000" =>
-                            dec := i_type("0000000000" & c(5) & c(6), rs1_p, "100", rd_p, I_LOAD_OPCODE);
-                        when "001" =>
-                            if c(6) = '0' then
-                                dec := i_type("0000000000" & c(5) & '0', rs1_p, "101", rd_p, I_LOAD_OPCODE);
-                            else
-                                dec := i_type("0000000000" & c(5) & '0', rs1_p, "001", rd_p, I_LOAD_OPCODE);
-                            end if;
-                        when "010" =>
-                            dec := s_type("0000000000" & c(5) & c(6), rd_p, rs1_p, "000");
-                        when "011" =>
-                            if c(6) = '0' then
-                                dec := s_type("0000000000" & c(5) & '0', rd_p, rs1_p, "001");
-                            end if;
-                        when others =>
-                            null;
-                    end case;
+                    dec := zcb_load_store(c);
                 end if;
             when "01000" =>
                 dec := i_type(imm_ci, rd, ADD_FN3, rd, I_ARITH_OPCODE);
@@ -157,23 +203,10 @@ begin
                                 dec := r_type(BASE_FN7, rd_p, rs1_p, OR_FN3, rs1_p);
                             when "011" =>
                                 dec := r_type(BASE_FN7, rd_p, rs1_p, AND_FN3, rs1_p);
-                            when "110" =>
-                                if isa.zcb then
-                                    dec := r_type(MULT_FN7, rd_p, rs1_p, MUL_FN3, rs1_p);
-                                end if;
-                            when "111" =>
-                                if isa.zcb then
-                                    case c(4 downto 2) is
-                                        when "000" => dec := i_type(x"0FF", rs1_p, AND_FN3, rs1_p, I_ARITH_OPCODE);
-                                        when "001" => dec := i_type(SEXT_B_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
-                                        when "010" => dec := r_type(ZEXT_FN7, X0, rs1_p, "100", rs1_p);
-                                        when "011" => dec := i_type(SEXT_H_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
-                                        when "101" => dec := i_type(x"FFF", rs1_p, XOR_FN3, rs1_p, I_ARITH_OPCODE);
-                                        when others => null;
-                                    end case;
-                                end if;
                             when others =>
-                                null;
+                                if isa.zcb then
+                                    dec := zcb_alu(c);
+                                end if;
                         end case;
                 end case;
             when "01101" =>
@@ -203,19 +236,8 @@ begin
             when "10101" =>
                 if isa.zcmt and c(12 downto 10) = "000" then
                     dec := zcm(ZCM_SUB_TABJUMP, c);
-                elsif isa.zcmp and c(12 downto 10) = "011" and c(9 downto 7) /= c(4 downto 2) then
-                    if c(6 downto 5) = "01" then
-                        dec := zcm(ZCM_SUB_MVSA01, c);
-                    elsif c(6 downto 5) = "11" then
-                        dec := zcm(ZCM_SUB_MVA01S, c);
-                    end if;
-                elsif isa.zcmp and c(12 downto 11) = "11" and c(8) = '0' and unsigned(c(7 downto 4)) >= 4 then
-                    case c(10 downto 9) is
-                        when "00"   => dec := zcm(ZCM_SUB_PUSH, c);
-                        when "01"   => dec := zcm(ZCM_SUB_POP, c);
-                        when "10"   => dec := zcm(ZCM_SUB_POPRETZ, c);
-                        when others => dec := zcm(ZCM_SUB_POPRET, c);
-                    end case;
+                elsif isa.zcmp then
+                    dec := zcmp_expand(c);
                 end if;
             when "10110" =>
                 dec := s_type("0000" & c(8 downto 7) & c(12 downto 9) & "00", rs2, SP, "010");
