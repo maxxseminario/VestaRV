@@ -1,6 +1,8 @@
 -- JTAG TAP and Debug Transport Module: one DR scan of dmi becomes one DMI transaction in the mclk domain.
 -- dmistat is sticky for both BUSY and FAILED, and a dmi update is ignored until dmireset clears it.
--- trstn resets the whole TCK side, resetn only the mclk side; with ENABLE_DEBUG false every output is tied off.
+-- dmireset leaves a running transaction alone; dmihardreset and trstn drop its result, but dmi reads busy until it ends.
+-- trstn resets the whole TCK side; resetn resets the mclk side, and a transaction it ends reads failed.
+-- With ENABLE_DEBUG false every output is tied off.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -84,19 +86,19 @@ architecture rtl of jtag_dtm is
     signal ir_sh                  : std_logic_vector(4 downto 0);
     signal dr                     : std_logic_vector(DR_HI downto 0);
     signal sticky                 : std_logic_vector(1 downto 0);
-    signal pending                : std_logic;
+    signal pending, busy          : std_logic;
     signal req_tgl                : std_logic;
     signal req_hold               : std_logic_vector(DR_HI downto 0);
     signal shadow                 : std_logic_vector(DR_HI downto 0);
     signal rsp_sync_d, rsp_sync_q : std_logic_vector(0 downto 0);
-    signal rsp_s2, rsp_s3         : std_logic;
+    signal rsp_s2                 : std_logic;
     signal tdo_r                  : std_logic;
     signal sel                    : integer range 0 to 3;
     signal dtmcs_w                : std_logic_vector(31 downto 0);
 
     signal req_sync_d, req_sync_q     : std_logic_vector(0 downto 0);
     signal trstn_sync_d, trstn_sync_q : std_logic_vector(0 downto 0);
-    signal req_s2, req_s3             : std_logic;
+    signal req_s2                     : std_logic;
     signal trstn_s2                   : std_logic;
     signal trstn_guard                : std_logic_vector(2 downto 0);
     signal rst_guard                  : std_logic_vector(2 downto 0);
@@ -120,6 +122,9 @@ begin
                SEL_DMI    when ir_r = IR_DMI else
                SEL_BYPASS;
 
+        -- rsp_tgl takes req_tgl's value when a transaction ends: they differ while one runs, its result wanted or not.
+        busy <= pending or (req_tgl xor rsp_s2);
+
         dtmcs_w <= x"0000" & '0' & IDLE_SLV & sticky & "000111" & "0001";
 
         tap_proc: process (tck, trstn)
@@ -136,10 +141,8 @@ begin
                 req_tgl   <= '0';
                 req_hold  <= (others => '0');
                 shadow    <= (others => '0');
-                rsp_s3    <= '0';
             elsif rising_edge(tck) then
-                rsp_s3 <= rsp_s2;
-                if (rsp_s2 /= rsp_s3) and pending = '1' then
+                if pending = '1' and rsp_s2 = req_tgl then
                     shadow  <= req_hold(DR_HI downto 34) & rsp_data_h & rsp_op_h;
                     pending <= '0';
                     -- Latched on arrival, never at capture: a stale op would raise it again after dmireset.
@@ -182,7 +185,7 @@ begin
                             dr <= "000000000" & dtmcs_w;
                         elsif sel = SEL_BYPASS then
                             dr <= (others => '0');
-                        elsif pending = '1' or sticky = ST_BUSY then
+                        elsif busy = '1' or sticky = ST_BUSY then
                             dr     <= (1 => '1', 0 => '1', others => '0');
                             sticky <= ST_BUSY;
                         else
@@ -191,14 +194,14 @@ begin
                     when ST_UPDATE_DR =>
                         if sel = SEL_DTMCS then
                             if dr(17) = '1' or dr(16) = '1' then
-                                sticky  <= ST_NONE;
-                                pending <= '0';
+                                sticky <= ST_NONE;
                             end if;
                             if dr(17) = '1' then
-                                shadow <= (others => '0');
+                                pending <= '0';
+                                shadow  <= (others => '0');
                             end if;
                         elsif sel = SEL_DMI and dr(1 downto 0) /= OP_NOP and sticky = ST_NONE then
-                            if pending = '1' then
+                            if busy = '1' then
                                 sticky <= ST_BUSY;
                             else
                                 req_hold <= dr;
@@ -248,16 +251,14 @@ begin
         mst_proc: process (clk, resetn)
         begin
             if resetn = '0' then
-                req_s3      <= '0';
                 rst_guard   <= (others => '0');
                 trstn_guard <= (others => '0');
                 m_state     <= M_IDLE;
                 req_vld_r   <= '0';
-                rsp_op_h    <= (others => '0');
+                rsp_op_h    <= OP_FAILED;
                 rsp_data_h  <= (others => '0');
                 rsp_tgl     <= '0';
             elsif rising_edge(clk) then
-                req_s3    <= req_s2;
                 rst_guard <= rst_guard(1 downto 0) & '1';
                 if trstn_s2 = '0' then
                     trstn_guard <= (others => '0');
@@ -265,21 +266,26 @@ begin
                     trstn_guard <= trstn_guard(1 downto 0) & '1';
                 end if;
 
-                if m_state = M_IDLE then
-                    -- Both guards are needed: a reset of either side fakes a toggle edge.
-                    if rst_guard(2) = '1' and trstn_guard(2) = '1' and trstn_s2 = '1' and (req_s2 /= req_s3) then
-                        req_vld_r <= '1';
-                        m_state   <= M_REQ;
+                -- A reset of either side moves its toggle: realign, showing busy if a transaction still runs.
+                if rst_guard(2) = '0' or trstn_guard(2) = '0' or trstn_s2 = '0' then
+                    rsp_tgl <= req_s2;
+                    if m_state /= M_IDLE then
+                        rsp_tgl <= not req_s2;
                     end if;
-                elsif m_state = M_REQ then
+                elsif m_state = M_IDLE and req_s2 /= rsp_tgl then
+                    req_vld_r <= '1';
+                    m_state   <= M_REQ;
+                end if;
+
+                if m_state = M_REQ then
                     if dmi_req_ready = '1' then
                         req_vld_r <= '0';
                         m_state   <= M_RSP;
                     end if;
-                elsif dmi_rsp_valid = '1' then
+                elsif m_state = M_RSP and dmi_rsp_valid = '1' then
                     rsp_op_h   <= dmi_rsp_op;
                     rsp_data_h <= dmi_rsp_data;
-                    rsp_tgl    <= not rsp_tgl;
+                    rsp_tgl    <= req_s2;
                     m_state    <= M_IDLE;
                 end if;
             end if;

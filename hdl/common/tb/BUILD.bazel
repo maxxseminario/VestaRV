@@ -245,7 +245,7 @@ ghdl_test(
 # request with a zeroed payload; this one states the contract the RTL's own comment claims
 # and is red until the guard is fixed. The fix is one line, and with it this target is green:
 #   if rst_guard(2) = '1' and trstn_s2 = '1' and trstn_guard(2) = '1'
-#      and (req_s2 /= req_s3) then
+#      and (req_s2 /= rsp_tgl) then
 #   tools/bin/bazel test //hdl/common/tb:jtag_dtm_trstn_guard_strict_tb
 ghdl_test(
     name = "jtag_dtm_trstn_guard_strict_tb",

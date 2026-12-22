@@ -82,11 +82,13 @@ architecture tb of jtag_dtm_tb is
     signal slv_rsp_lat : natural := 2;                          -- mclk cycles from accept to response
     signal slv_fail    : std_logic := '0';                      -- respond with op = FAILED
     signal slv_rdata   : std_logic_vector(31 downto 0) := x"00000000";
+    signal slv_echo    : std_logic := '0';                      -- answer with the inverted request data
     -- and what it observed
     signal slv_op_q    : std_logic_vector(1 downto 0) := "00";
     signal slv_addr_q  : std_logic_vector(6 downto 0) := (others => '0');
     signal slv_data_q  : std_logic_vector(31 downto 0) := (others => '0');
     signal slv_accepts : natural := 0;                          -- transactions accepted
+    signal slv_hash    : std_logic_vector(31 downto 0) := (others => '0');  -- of every accepted request, in order
     signal req_rises   : natural := 0;                          -- dmi_req_valid rising edges
     signal req_illegal : natural := 0;                          -- valid with an op outside {01,10}
     signal ill_op      : std_logic_vector(1 downto 0) := "00";  -- and what it carried
@@ -107,6 +109,11 @@ architecture tb of jtag_dtm_tb is
     signal fails  : integer := 0;
     signal done   : boolean := false;
     signal ref_errs : natural := 0;                             -- tdo bits that differ from tap_ref
+
+    function mix(h : std_logic_vector(31 downto 0); w : std_logic_vector(40 downto 0)) return std_logic_vector is
+    begin
+        return (h(26 downto 0) & h(31 downto 27)) xor w(31 downto 0) xor ("00000000000000000000000" & w(40 downto 32));
+    end function;
 
 begin
 
@@ -241,6 +248,7 @@ begin
                         slv_addr_q    <= dmi_req_addr;
                         slv_data_q    <= dmi_req_data;
                         slv_accepts   <= slv_accepts + 1;
+                        slv_hash      <= mix(slv_hash, dmi_req_addr & dmi_req_data & dmi_req_op);
                         cnt := 0;
                         st  := 1;
                     else
@@ -253,6 +261,9 @@ begin
                 if cnt >= slv_rsp_lat then
                     dmi_rsp_valid <= '1';
                     dmi_rsp_data  <= slv_rdata;
+                    if slv_echo = '1' then
+                        dmi_rsp_data <= not slv_data_q;
+                    end if;
                     if slv_fail = '1' then
                         dmi_rsp_op <= OP_FAIL;
                     else
@@ -558,6 +569,74 @@ begin
                 settle;
                 ok(slv_accepts = sent and slv_op_q = w_op and slv_addr_q = w_addr and slv_data_q = w_data, "the request arrives unchanged");
             end if;
+        end procedure;
+
+        -- Section M: a debugger that never waits before a strobe. The model has the requests it was told are taken.
+        variable hash    : std_logic_vector(31 downto 0);
+        variable empty   : boolean;                             -- a hard reset has dropped the last result
+        variable refused : boolean;                             -- busy is set, so nothing is taken
+
+        -- One scan; every answer but busy is the last request's own result, and the new one is then taken.
+        procedure try_dmi(op : std_logic_vector(1 downto 0)) is
+        begin
+            w_addr := rbits(7);
+            w_data := rbits(32);
+            dmi_scan(op, w_addr, w_data, rop, raddr, rdata);
+            if refused then
+                ok(rop = OP_BUSY, "busy is sticky");
+            end if;
+            refused := rop = OP_BUSY;
+            if refused then
+                return;
+            end if;
+            if empty then
+                ok(rop = "00" and raddr = "0000000" and rdata = x"00000000", "a hard reset leaves an empty result");
+            else
+                ok(rop = "00" and raddr = last_addr and rdata = last_data, "a scan returns its own request's result");
+            end if;
+            if op /= OP_NOP then
+                sent      := sent + 1;
+                hash      := mix(hash, w_addr & w_data & op);
+                last_addr := w_addr;
+                last_data := not w_data;
+                empty     := false;
+            end if;
+        end procedure;
+
+        procedure strobe(bits : std_logic_vector(17 downto 16)) is
+        begin
+            scan_ir(IR_DTMCS, cap5);
+            scan_dr("00000000000000" & bits & x"0000", w32);
+            ok(refused = (w32(11 downto 10) = "11"), "dmistat is busy exactly after a busy scan");
+            scan_dr(x"00000000", w32);
+            ok(w32 = DTMCS_BASE, "either strobe clears dmistat");
+            scan_ir(IR_DMI, cap5);
+            refused := false;
+            empty   := empty or bits(17) = '1';
+        end procedure;
+
+        -- Everything taken has reached the slave once, in order and unchanged, and nothing else has.
+        procedure audit is
+        begin
+            settle;
+            ok(slv_accepts = sent, "the slave saw " & integer'image(slv_accepts) & " requests of " & integer'image(sent));
+            ok(slv_hash = hash, "the slave saw other requests");
+            sent := slv_accepts;
+            hash := slv_hash;
+        end procedure;
+
+        -- A transaction the slave has taken and holds for 300 clk cycles or more.
+        procedure park is
+        begin
+            slv_rsp_lat <= 300;
+            wait for 0 ns;
+            n1 := slv_accepts;
+            try_dmi(OP_WRITE);
+            for i in 1 to 40 loop
+                exit when slv_accepts /= n1;
+                wait for MCLK_PERIOD;
+            end loop;
+            ok(slv_accepts = n1 + 1, "the parked write reaches the slave");
         end procedure;
 
     begin
@@ -1028,6 +1107,85 @@ begin
         end loop;
         check(ref_errs = 0, "L: " & integer'image(ref_errs) & " tdo bits differ from the reference TAP");
         check(fails = n0, "L: random sessions");
+        -- M. dmireset, dmihardreset, TRSTn and resetn while a transaction runs, with no wait before the next access
+        slv_fail <= '0';
+        slv_echo <= '1';
+        n0 := fails;
+        for it in 1 to ITERS / 2 loop
+            case_v := it;
+            case rnd(0, 2) is
+                when 0      => tck_half := rnd(1, 4) * 1 ns + rnd(0, 9) * 100 ps;
+                when 1      => tck_half := rnd(4, 7) * 1 ns + rnd(0, 9) * 100 ps;
+                when others => tck_half := rnd(20, 100) * 1 ns;
+            end case;
+            clean_start;
+            hash    := slv_hash;
+            empty   := true;
+            refused := false;
+            slv_rdy_lat <= rnd(0, 6);
+            slv_rsp_lat <= rnd(0, 1) * rnd(0, 400);
+            wait for 0 ns;
+            for n in 1 to rnd(1, 12) loop
+                case rnd(0, 7) is
+                    when 0      => try_dmi(OP_NOP);
+                    when 1 | 2  => try_dmi(OP_READ);
+                    when others => try_dmi(OP_WRITE);
+                end case;
+                tck_n('0', rnd(0, 1) * rnd(0, 30));
+                if refused or rnd(0, 5) = 0 then
+                    if rnd(0, 3) = 0 then
+                        strobe("10");
+                    else
+                        strobe("01");
+                    end if;
+                    tck_n('0', rnd(0, 1) * rnd(0, 30));
+                end if;
+            end loop;
+            audit;
+
+            -- OpenOCD's loop: write, collect with a no-op, and on busy dmireset, idle longer and collect again.
+            strobe("01");
+            try_dmi(OP_WRITE);
+            for i in 1 to 400 loop
+                tck_n('0', i);
+                try_dmi(OP_NOP);
+                exit when not refused;
+                strobe("01");
+            end loop;
+            ok(not refused, "the OpenOCD loop ends");
+            audit;
+
+            case rnd(0, 3) is
+                when 0 =>                                       -- TRSTn drops the result, not the transaction
+                    park;
+                    trstn <= '0';
+                    wait for 4 * MCLK_PERIOD + rnd(0, 20000) * 1 ps;
+                    trstn <= '1';
+                    goto_rti;
+                    scan_ir(IR_DMI, cap5);
+                    refused := false;
+                    empty   := true;
+                    try_dmi(OP_WRITE);
+                    audit;
+                when 1 =>                                       -- resetn ends the transaction: failed, never success
+                    park;
+                    resetn <= '0';
+                    wait for 3 * MCLK_PERIOD + rnd(0, 20000) * 1 ps;
+                    resetn <= '1';
+                    settle;
+                    scan_ir(IR_DTMCS, cap5);
+                    scan_dr(x"00010000", w32);
+                    ok(w32 = (DTMCS_BASE or STICKY_FAILED), "a transaction lost to resetn reads failed");
+                    scan_ir(IR_DMI, cap5);
+                    n1 := slv_accepts;
+                    dmi_scan(OP_WRITE, rbits(7), rbits(32), rop, raddr, rdata);
+                    settle;
+                    ok(slv_accepts = n1 + 1, "the next write after resetn arrives");
+                when others => null;
+            end case;
+            exit when fails > n0 + 20;
+        end loop;
+        check(fails = n0, "M: strobes and resets over a running transaction");
         report "jtag_dtm_tb: stress seed " & integer'image(SEED) severity note;
 
         -- verdict

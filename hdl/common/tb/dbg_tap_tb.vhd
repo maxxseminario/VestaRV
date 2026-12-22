@@ -366,6 +366,7 @@ begin
             variable junk : std_logic_vector(31 downto 0);
             variable attempt : integer;
             variable finished : boolean;
+            variable taken : boolean := false;
         begin
             rop_o := "01";                -- 01 is reserved: "never answered"
             rdat_o := (others => '0');
@@ -374,12 +375,14 @@ begin
             while (not finished) and (attempt < N_RETRY) loop
                 attempt := attempt + 1;
                 scan_ir(IR_DMI);
-                scan_dr41(dmi_word(op, dat, adr), cap);
+                if not taken then
+                    scan_dr41(dmi_word(op, dat, adr), cap);
+                    taken := cap(1 downto 0) /= "11";
+                end if;
                 tap_idle(N_IDLE);
                 scan_dr41(dmi_word("00", (others => '0'), 0), cap);
                 if cap(1 downto 0) = "11" then
-                    -- Busy: clear the sticky flag and re-issue.
-                    -- dmireset also abandons the outstanding transaction, so the whole request must be presented again.
+                    -- Busy: clear the sticky flag and look again; only a refused request is presented again.
                     scan_ir(IR_DTMCS);
                     dc := (others => '0');
                     dc(16) := '1';                 -- dmireset
