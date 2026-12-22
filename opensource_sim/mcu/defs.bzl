@@ -61,6 +61,7 @@ _MCU_EXTRA = [
     # could instantiate it. Nothing does yet; it costs one analysis until one
     # does, and a wave that adopts it then has no source list to edit.
     "hdl/common/sync.vhd",
+    "hdl/common/w1c_flags.vhd",
     # The peripheral slots. Each is preceded by the register package generated
     # from its .rdl (report R8a): a package a peripheral `use`s must be analysed
     # before it, and listing all twenty-two now -- adopted or not -- means the

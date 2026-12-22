@@ -377,6 +377,15 @@ vhdl_source_set(
     pool = ["//hdl:vhdl_sources"],
 )
 
+vhdl_source_set(
+    name = "w1c_flags_rtl",
+    paths = [
+        "hdl/common/sync.vhd",
+        "hdl/common/w1c_flags.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
 # The shared peripheral register file and its unit bench. The
 # bench needs nothing but constants.vhd, because periph_regs has no datapath:
 # every table it decodes with is a generic.
@@ -394,6 +403,7 @@ vhdl_source_set(
     paths = [
         "hdl/common/constants.vhd",
         "hdl/common/sync.vhd",
+        "hdl/common/w1c_flags.vhd",
         "hdl/common/MemoryMap.vhd",
         "hdl/common/sim/ClkGate.vhd",
         "hdl/common/sim/ClockMuxGlitchFree.vhd",
@@ -518,6 +528,7 @@ vhdl_source_set(
     paths = [
         "hdl/common/constants.vhd",
         "hdl/common/sync.vhd",
+        "hdl/common/w1c_flags.vhd",
         "hdl/common/MemoryMap.vhd",
         "hdl/common/sim/ClkGate.vhd",
         "hdl/common/commune/ClkDivPower2.vhd",
@@ -615,6 +626,7 @@ vhdl_source_set(
     paths = [
         "hdl/common/constants.vhd",
         "hdl/common/sync.vhd",
+        "hdl/common/w1c_flags.vhd",
         "hdl/common/MemoryMap.vhd",
         "hdl/common/sim/ClkGate.vhd",
         "hdl/common/sim/ClockMuxGlitchFree.vhd",
@@ -744,6 +756,19 @@ ghdl_test(
         "sync_tb.vhd",
     ],
     entity = "sync_tb",
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 120,
+    tags = ["ghdl"],
+)
+
+ghdl_test(
+    name = "w1c_flags_tb",
+    size = "small",
+    srcs = [
+        ":w1c_flags_rtl",
+        "w1c_flags_tb.vhd",
+    ],
+    entity = "w1c_flags_tb",
     pass_pattern = "ALL CHECKS PASSED",
     sim_timeout_s = 120,
     tags = ["ghdl"],
@@ -971,6 +996,7 @@ vhdl_source_set(
     paths = [
         "hdl/common/constants.vhd",
         "hdl/common/sync.vhd",
+        "hdl/common/w1c_flags.vhd",
         "hdl/common/sim/ClkGate.vhd",
         "hdl/common/periph_regs.vhd",
         "hdl/common/regs/vhdl/qspi_regs_pkg.vhd",
@@ -983,6 +1009,7 @@ vhdl_source_set(
     name = "i3c_rtl",
     paths = [
         "hdl/common/sync.vhd",
+        "hdl/common/w1c_flags.vhd",
         "hdl/common/constants.vhd",
         "hdl/common/sim/ClkGate.vhd",
         "hdl/common/periph_regs.vhd",
@@ -1083,6 +1110,7 @@ vhdl_source_set(
     paths = [
         "hdl/common/constants.vhd",
         "hdl/common/sync.vhd",
+        "hdl/common/w1c_flags.vhd",
         "hdl/common/periph_regs.vhd",
         "hdl/common/regs/vhdl/nfc_regs_pkg.vhd",
         "hdl/common/periph/NFC.vhd",

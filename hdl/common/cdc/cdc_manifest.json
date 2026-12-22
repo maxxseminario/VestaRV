@@ -1866,6 +1866,55 @@
       },
       "main_clock": "clk_cpu",
       "syncs": []
+    },
+    "hdl/common/w1c_flags.vhd": {
+      "clocks": {
+        "clk": {
+          "main": true,
+          "port": true,
+          "processes": 1,
+          "sync": true
+        },
+        "clkmem": {
+          "main": false,
+          "port": true,
+          "processes": 1,
+          "sync": true
+        }
+      },
+      "main_clock": "clk",
+      "syncs": [
+        {
+          "areset": "resetn",
+          "clk": "clk",
+          "d": [
+            "seen"
+          ],
+          "depth": "2",
+          "line": 48,
+          "name": "u_sync_seen",
+          "q": [
+            "seen_q"
+          ],
+          "rst_val": "",
+          "width": "WIDTH"
+        },
+        {
+          "areset": "resetn",
+          "clk": "ClkMem",
+          "d": [
+            "sent"
+          ],
+          "depth": "2",
+          "line": 44,
+          "name": "u_sync_sent",
+          "q": [
+            "sent_q"
+          ],
+          "rst_val": "",
+          "width": "WIDTH"
+        }
+      ]
     }
   }
 }

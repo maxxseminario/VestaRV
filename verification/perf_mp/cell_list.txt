@@ -14,6 +14,7 @@ $VESTA_TSMC65_IP/tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v
 ../../../hdl/common/sim/OscillatorCurrentStarved_simulation.vhd
 ../../../hdl/common/commune/CRC16.vhd
 ../../../hdl/common/sync.vhd
+../../../hdl/common/w1c_flags.vhd
 ../../../hdl/common/periph_regs.vhd
 ../../../hdl/common/regs/vhdl/dma_regs_pkg.vhd
 ../../../hdl/common/periph/DMA.vhd

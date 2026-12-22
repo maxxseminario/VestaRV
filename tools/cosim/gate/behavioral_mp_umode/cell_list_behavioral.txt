@@ -6,6 +6,7 @@ $VESTA_TSMC65_IP/tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v
 ../../../hdl/common/commune/TieLow.vhd
 ../../../hdl/common/constants.vhd
 ../../../hdl/common/sync.vhd
+../../../hdl/common/w1c_flags.vhd
 ../../../hdl/common/macros/macros.vhd
 umode_hdl/MemoryMap.vhd
 ../../../hdl/common/tb/serial_flash.vhd

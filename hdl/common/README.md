@@ -30,6 +30,7 @@ go here; `hdl/argus/` and `hdl/myshkin/` are frozen snapshots.
 | `pwr_ctrl.vhd` | MTCMOS gate/wake sequencing of tile power domains |
 | `debug_module.vhd`, `jtag_dtm.vhd` | Debug transport (`debug.enable`) |
 | `adddec.vhd`, `constants.vhd`, `afe_stub.vhd` | Address decoder, global types, analog front-end stub |
+| `sync.vhd`, `w1c_flags.vhd` | Clock-domain synchronizer; write-one-to-clear flags set from another clock |
 | `periph_regs.vhd`, `regs/` | Shared register-file module; SystemRDL sources and generated packages |
 | `vesta/` | Core: multicycle FSM (`controller.vhd`), decoders, ALU, divider, CSRs, PMP, FPU, IRQ handler, tracer |
 | `periph/` | GPIO, SPI, QSPI, UART, I2C, I2CTarget, I3C, TIMER, PWM, RTC, OneWire, DMA, EVFAB, TRNG, NFC, NPU, SYSTEM |
