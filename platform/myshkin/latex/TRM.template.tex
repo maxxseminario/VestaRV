@@ -195,6 +195,8 @@ Upon entering an ISR, the stack pointer references the saved context, and the IS
 
 The depth of interrupt nesting is limited only by available stack space. Programmers must ensure sufficient stack allocation to accommodate the maximum anticipated nesting level, accounting for both interrupt contexts (120 bytes per level) and local variables used within ISRs.
 
+\textbf{Nested interrupts do not work on this MCU.} Write \bitfield{IRQRECEN} as 0 (see Section \ref{s:errata}).
+
 \subsection{Sleep Mode and Interrupt Wake-Up}
 
 If an interrupt occurs while the CPU is in sleep mode, the processor will automatically wake from sleep and service the interrupt. Upon execution of the \asminline{retirq} instruction, the CPU will return to sleep mode unless the ISR or woken code explicitly reconfigures the clock and power settings. During sleep mode, the CPU clock is gated to conserve power, but all register contents and the program counter are retained. If the clock source for MCLK is disabled during sleep, any enabled interrupt will automatically power up and enable the source clock for the duration of interrupt servicing.
@@ -745,7 +747,7 @@ It is highly suggested to use the provided Python program \bashinline{forthprog.
 
 % Errata
 \section{Errata} \label{s:errata}
-Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten are digital defects found after tape-out. All but the last were reproduced by simulating the tape-out netlist with sign-off timing, and the last was found in the tape-out RTL. None has been tested on silicon. All are corrected in the RTL for subsequent chips.
+Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten in this list are digital defects found after tape-out. All but the last were reproduced by simulating the tape-out netlist with sign-off timing, and the last was found in the tape-out RTL. None has been tested on silicon. All are corrected in the RTL for subsequent chips.
 
 \begin{itemize}
 	\item \textbf{\peripheral{SARADC} converts at one quarter of the intended rate.}
@@ -884,6 +886,111 @@ Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten a
 	The bit is missing from the \register{NPUCR} readback. This is harmless, because the CPU is
 	stopped while the \peripheral{NPU} runs, so polling still returns only after it finishes.
 
+\end{itemize}
+
+% ERRATA2 2026-12-22
+\subsection*{Peripheral, clock and interrupt defects}
+The sixteen defects below were found after tape-out. All were reproduced by simulating the tape-out RTL
+and the tape-out netlist with sign-off timing, with the mask ROM, except the short clock pulses, which
+were reproduced in the RTL only. None has been tested on silicon.
+
+\begin{itemize}
+	\item \textbf{A word written to \register{SPIxTX} just after \bitfield{SPITEIF} sets is lost.}
+	The flag sets half an SCK period before the transmitter is ready for the next word. A word
+	written in that time is never sent, and no flag shows it. After \bitfield{SPITEIF} sets, wait half an SCK period before writing, or wait for
+	\bitfield{SPIBUSY} to be 0. The listings in this manual do the latter. The flash loader in the
+	boot ROM writes as soon as \bitfield{SPITEIF} sets, but it cannot work in any case (see above).
+
+	\item \textbf{A byte written to \register{UARTxTX} just after \bitfield{TEIF} sets is lost.}
+	The flag sets one bit time before the transmitter is ready for the next byte. A byte written in
+	that time is never sent. After \bitfield{TEIF} sets, wait one bit time before writing, or wait
+	for \bitfield{TXBF} to be 0. The listings in this manual and the mask ROM do the latter.
+
+	\item \textbf{Clearing a UART flag also clears the next one.}
+	A clear, by reading \register{UARTxRX} or by writing to \register{UARTxSR}, stays active until
+	the next access to a register of the same UART. If the next frame ends before that access, its
+	\bitfield{RCIF} or \bitfield{TCIF} does not set and there is no interrupt. A receive ISR that
+	only reads \register{UARTxRX} therefore stops after one byte. The byte itself is still in
+	\register{UARTxRX}. Read \register{UARTxSR} once after every read of \register{UARTxRX} and
+	after every flag clear. Code that polls \register{UARTxSR}, as the listings in this manual and
+	the mask ROM do, is not affected.
+
+	\item \textbf{\bitfield{SPITCIF} is lost when a frame ends while \register{SPIxRX} is read.}
+	If a frame ends within about one MCLK cycle of a read of \register{SPIxRX}, the flag of that
+	frame does not set and there is no interrupt. The received word is still in \register{SPIxRX}.
+	In master mode, start a frame only after reading the word of the frame before it. In slave
+	mode, read \register{SPIxRX} between two frames.
+
+	\item \textbf{A SPI slave loses the received word when the next frame starts or \pin{CSx} rises.}
+	The first SCK cycle of the next frame can shift the word in \register{SPIxRX} by one bit, for
+	example from \texttt{0xA5} to \texttt{0x52}, and \register{SPIxRX} reads 0 after \pin{CSx} rises. No
+	flag shows it. The master must pause after each frame, with \pin{CSx} low, until the slave has read
+	\register{SPIxRX}.
+
+	\item \textbf{An input capture during the clear of its flag is lost.}
+	If a capture edge arrives within the half MCLK cycle in which \bitfield{TCAPyIF} is cleared,
+	\register{TIMxCAPy} keeps its old value and \bitfield{TCAPyIF} stays 0. Where no edge may be
+	missed, connect the signal to both capture inputs of the timer and clear the two flags with
+	separate writes. An edge is then lost on one channel at most.
+
+	\item \textbf{\bitfield{I2CSXC} is lost when a byte ends during its clear.}
+	If the slave finishes receiving a byte within the half MCLK cycle in which \bitfield{I2CSXC} is
+	cleared, neither \bitfield{I2CSXC} nor \bitfield{I2CSOVF} sets. The byte is still in
+	\register{I2CxSRX}. Clear \bitfield{I2CSXC} well before the next byte ends.
+
+	\item \textbf{Loads from the I2C registers return \register{I2CxCR}.}
+	\asminline{lw}, \asminline{lh} and \asminline{lb} from any \peripheral{I2Cx} register return the
+	contents of \register{I2CxCR}, so C code can read neither the flags nor the received data.
+	Writes and interrupts are not affected. Read these registers with
+	\asminline{lr.w rd, (rs1)}, which returns the correct value. The assembler accepts it with
+	\bashinline{-march=rv32ima\_zba\_zbb\_zbc\_zbs}. Do not use \asminline{sc.w} (see below).
+
+	\item \textbf{Setting \bitfield{SMCLKDIV} back to 0 stops SMCLK.}
+	Once \bitfield{SMCLKDIV} has been nonzero, writing 0 (/1) stops SMCLK until a nonzero divider
+	is written or the MCU is reset. If MCLK is sourced from SMCLK, the CPU stops too, and only a
+	reset recovers. After the first change, keep the divider at /2 or more.
+
+	\item \textbf{\bitfield{SMCLKOFF} can stop the CPU.}
+	If MCLK is sourced from SMCLK and \bitfield{SMCLKDIV} is not 0, setting \bitfield{SMCLKOFF}
+	stops MCLK, and only a reset recovers. Select another source for MCLK first.
+
+	\item \textbf{A clock selection that is changed back too soon gives short clock pulses.}
+	If \bitfield{MCLKSEL}, \bitfield{SMCLKSEL} or \bitfield{TSSEL} is changed again before the
+	previous change has finished, the output clock can have pulses shorter than those of either
+	source. The CPU or the peripherals may then fail. After every change, wait at least four periods
+	of the slower of the two clocks before the next one.
+
+	\item \textbf{Turning off a clock source stops a timer that uses it.}
+	\bitfield{LFXTOFF}, \bitfield{HFXTOFF} and \bitfield{SMCLKOFF} do not check the timers. A timer
+	that runs from the source stops, and changing \bitfield{TSSEL} does not restart it, because the
+	multiplexer needs the old clock to leave it. Change \bitfield{TSSEL} first, wait four
+	periods of the slower clock, and then turn the source off. Turning the source back on
+	restarts the timer.
+
+	\item \textbf{Some reserved instruction encodings execute.}
+	\asminline{sll} and \asminline{sltu} with \texttt{funct7}~=~\texttt{0x20}, and \asminline{slli}
+	with bit 5 of the shift amount set, run as the normal instruction and do not halt the core. Compilers
+	and assemblers do not emit them. Do not rely on an illegal instruction halt to catch bad code.
+
+	\item \textbf{Nested interrupts do not work.}
+	With \bitfield{IRQRECEN} set, an ISR that has been preempted is marked as running forever:
+	its interrupt is never taken again, and if \bitfield{IRQRECEN} is then cleared, no interrupt
+	is taken until a reset. A second interrupt that arrives while the first ISR returns can also leave
+	\asminline{sp} wrong by 4, or restart the CPU at address \texttt{0x0000}. Write
+	\bitfield{IRQRECEN} as 0 and keep every ISR short. Interrupts that arrive during an ISR are
+	then taken after it returns.
+
+	\item \textbf{An interrupt during execution from flash extended memory stops the CPU.}
+	An interrupt taken while the CPU waits for an instruction from flash makes it execute a wrong
+	word. An instruction of the program is skipped, and the CPU then stops until a reset. This
+	also happens when the ISR and the vector table are in RAM. Clear \bitfield{IRQGEN} before
+	jumping to code in flash and set it after returning to RAM.
+
+	\item \textbf{\register{IRQCR} is unknown after power-up.}
+	A reset does not change \bitfield{IRQGEN} and \bitfield{IRQRECEN}. The boot ROM tries to clear them, but
+	the CPU skips the second instruction after a reset, so the write goes to address \texttt{0x502C}
+	and has no effect. An interrupt can therefore be taken as soon as its enable bit is set.
+	Write \register{IRQCR} at the start of every program, before \register{IRQENL}, \register{IRQENM} and \register{IRQENU}.
 \end{itemize}
 
 % B16 2026-11-28 + IRQFIX 2026-11-29: approved by the owner 2026-11-29.

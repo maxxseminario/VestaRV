@@ -95,7 +95,7 @@ If a parity bit is enabled on the transmitter side, it must also be enabled on t
 
 Writing to the UART transmit buffer register \register{UARTxTX} queues up the byte written to it as the next frame to transmit. If a transmission is not currently ongoing, the \peripheral{UARTx} peripheral immediately begins transmitting the byte written to \register{UARTxTX}, and \bitfield{TEIF} is set immediately. If a transfer is currently ongoing, the \peripheral{UARTx} peripheral waits for the current frame to finish transferring. As soon as it finishes, the \peripheral{UARTx} peripheral begins transmitting the new frame written to \register{UARTxTX} and sets \bitfield{TEIF}.
 
-The TX queue allows the \peripheral{UARTx} peripheral to constantly transfer data without any dead time in between frames, ensuring maximum transfer speed. However, the user must take care not to overflow the queue, which happens if the \register{UARTxTX} is written two or more times during a single frame transfer. Queue overflows can be prevented by waiting for the \bitfield{TEIF} flag to be 1 or \bitfield{TXBF} to be 0 before writing to \register{UARTxTX}.
+The TX queue allows the \peripheral{UARTx} peripheral to constantly transfer data without any dead time in between frames, ensuring maximum transfer speed. However, the user must take care not to overflow the queue, which happens if the \register{UARTxTX} is written two or more times during a single frame transfer. Queue overflows can be prevented by waiting for \bitfield{TXBF} to be 0 before writing to \register{UARTxTX}, or by waiting for the \bitfield{TEIF} flag to be 1 and then for another bit time (see Section \ref{s:errata}).
 
 
 
@@ -113,7 +113,7 @@ The UART parity error flag \bitfield{PEF} indicates that a parity error occurred
 
 The UART receive data overflow flag \bitfield{OVF} indicates that the user did not read the \register{UARTxRX} register in time before another byte of data was received by the \peripheral{UARTx} peripheral when it is a 1. In this case, the previous received data has been lost and must be treated as incomplete. \bitfield{OVF} is cleared when the \register{UARTxRX} register is read.
 
-The UART receive complete interrupt flag \bitfield{RCIF} is set to 1 immediately when the \peripheral{UARTx} peripheral finishes receiving a frame of data from the transmitter. The new data byte becomes available in the \register{UARTxRX} register as soon as \bitfield{RCIF} is set. This is also the moment that \bitfield{FEF}, \bitfield{PEF}, and \bitfield{OVF} flags will be updated, if the proper conditions are met. \bitfield{RCIF} is cleared when the \register{UARTxRX} register is read or by writing a 1 to this bit in \register{UARTxSR}.
+The UART receive complete interrupt flag \bitfield{RCIF} is set to 1 immediately when the \peripheral{UARTx} peripheral finishes receiving a frame of data from the transmitter. The new data byte becomes available in the \register{UARTxRX} register as soon as \bitfield{RCIF} is set. This is also the moment that \bitfield{FEF}, \bitfield{PEF}, and \bitfield{OVF} flags will be updated, if the proper conditions are met. \bitfield{RCIF} is cleared when the \register{UARTxRX} register is read or by writing a 1 to this bit in \register{UARTxSR}. After either, read \register{UARTxSR} once, or the flag of the next byte can be lost (see Section \ref{s:errata}).
 
 The UART transmit register empty interrupt flag \bitfield{TEIF} is set the moment the UART TX buffer register \register{UARTxTX} becomes empty (i.e., is ready to queue up the next byte to transmit). If a frame is not currently being transmitted, the flag is set immediately when a new byte is written to \register{UARTxTX}. If a frame is currently being transmitted, it is set as soon as the current transfer is completed, whereupon the value in the \register{UARTxTX} register begins to be transmitted. Write a 1 to this bit in \register{UARTxSR} to clear \bitfield{TEIF}.
 
@@ -125,7 +125,7 @@ The UART transmit complete interrupt flag \bitfield{TCIF} is set the moment the 
 
 To transmit a byte of data via the UART, first initialize the \peripheral{UARTx} peripheral by configuring the \register{UARTxCR} register and setting the baud rate with the \register{UARTxBR} register. Of note, the UART enable bit \bitfield{EN} must be a 1 to activate the UART. When \bitfield{EN} is 0, the UART peripheral is held in reset state. The GPIO pin multiplexed with \pin{TXx} must be set to secondary/peripheral mode in the corresponding \register{PxSEL} register.
 
-To transmit a byte of data over the UART, first clear the status register by reading it and discarding its value. Then, wait until the UART is not transmitting (when \bitfield{TXBF} is 0) or the UART TX buffer is empty (when \bitfield{TEIF} is 1). Next, write the byte to transmit to the \register{UARTxTX} register. The byte will be finished transmitting once \bitfield{TXBF} is 0.
+To transmit a byte of data over the UART, first clear the status register by reading it and discarding its value. Then, wait until the UART is not transmitting (when \bitfield{TXBF} is 0) or the UART TX buffer has been empty for one bit time (after \bitfield{TEIF} becomes 1, see Section \ref{s:errata}). Next, write the byte to transmit to the \register{UARTxTX} register. The byte will be finished transmitting once \bitfield{TXBF} is 0.
 
 A simplified procedure for transmitting a byte over the UART is shown in Listing \ref{lst:uart-tx}.
 
@@ -150,7 +150,7 @@ void uartx_putc(char tx_data)
 
 To receive a byte of data via the UART, first initialize the \peripheral{UARTx} peripheral by configuring the \register{UARTxCR} register and setting the baud rate with the \register{UARTxBR} register. Of note, the UART enable bit \bitfield{EN} must be a 1 to activate the UART. The GPIO pin multiplexed with \pin{RXx} must be set to secondary/peripheral mode in the corresponding \register{PxSEL} register.
 
-Once done setting up the UART, wait for the UART receive complete interrupt flag \bitfield{RCIF} to be 1. Then, read the received byte contained in the \register{UARTxRX} register. Reading \register{UARTxRX} automatically clears the \bitfield{RCIF}, \bitfield{FEF}, \bitfield{PEF}, and \bitfield{OVF} flags.
+Once done setting up the UART, wait for the UART receive complete interrupt flag \bitfield{RCIF} to be 1. Then, read the received byte contained in the \register{UARTxRX} register. Reading \register{UARTxRX} automatically clears the \bitfield{RCIF}, \bitfield{FEF}, \bitfield{PEF}, and \bitfield{OVF} flags. Then read \register{UARTxSR} once to end the clear (see Section \ref{s:errata}).
 
 A simplified procedure for receiving a byte over the UART is shown in Listing \ref{lst:uart-rx}.
 
