@@ -662,9 +662,7 @@ begin
             end if;
         end process;
     end generate;
-    gen_pause_off: if not ENABLE_ZIHINT generate
-        pause_cnt <= 0;
-    end generate;
+    gen_pause_off: if not ENABLE_ZIHINT generate pause_cnt <= 0; end generate;
 
     state_reg_fe: process(clk_cpu, resetn)
     begin
@@ -862,10 +860,7 @@ begin
             end if;
         end process;
     end generate;
-
-    gen_mtval_off: if not ENABLE_TRAPCSR generate
-        mtrap_val_r <= (others => '0');
-    end generate;
+    gen_mtval_off: if not ENABLE_TRAPCSR generate mtrap_val_r <= (others => '0'); end generate;
 
     trap_pc_val    <= pc_next_reg when mtrap_cause_int = '1' else pc;
     trap_cause_val <= mtrap_cause_int & MTRAP_RSVD27 & mtrap_cause_code;
@@ -1491,10 +1486,7 @@ begin
                 is_compressed => open
             );
     end generate;
-
-    gen_no_cdec: if not ENABLE_COMPRESSED generate
-        instr_decomp <= (others => '0');
-    end generate;
+    gen_no_cdec: if not ENABLE_COMPRESSED generate instr_decomp <= (others => '0'); end generate;
 
     csr_addr     <= instr_curr(31 downto 20);
     csr_rs1_zero <= '1' when instr_curr(19 downto 15) = "00000" else '0';

@@ -371,10 +371,7 @@ begin
             end if;
         end process;
     end generate;
-
-    gen_no_jvt: if not isa.zcmt generate
-        jvt <= (others => '0');
-    end generate;
+    gen_no_jvt: if not isa.zcmt generate jvt <= (others => '0'); end generate;
 
     gen_fcsr: if isa.zfinx generate
         process(clk, resetn)
@@ -396,10 +393,7 @@ begin
             end if;
         end process;
     end generate;
-
-    gen_no_fcsr: if not isa.zfinx generate
-        fp_csr <= (others => '0');
-    end generate;
+    gen_no_fcsr: if not isa.zfinx generate fp_csr <= (others => '0'); end generate;
 
     gen_trap: if isa.trapcsr generate
         process(clk, resetn)
