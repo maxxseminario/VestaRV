@@ -6,8 +6,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.constants.all;
 use work.i3c_regs_pkg.all;
 
@@ -202,9 +201,9 @@ begin
 
     dat_rd <= x"000" & dat_statvalid(dat_idx) & dat_stataddr(dat_idx) &
                        dat_dynvalid(dat_idx)  & dat_dynaddr(dat_idx)  &
-                       dat_evalid(dat_idx)    & conv_std_logic_vector(dat_idx, 3)
+                       dat_evalid(dat_idx)    & uint2slv(dat_idx, 3)
               when dat_idx < 4 else
-              (31 downto 3 => '0') & conv_std_logic_vector(dat_idx, 3);
+              (31 downto 3 => '0') & uint2slv(dat_idx, 3);
 
     pid_rd  <= dat_pid(dat_idx)(31 downto 0) when dat_idx < 4 else (others => '0');
 
@@ -370,7 +369,7 @@ begin
             if baud_counter = "00000000" then
                 baud_counter <= baud_reload;
             else
-                baud_counter <= baud_counter - 1;
+                baud_counter <= std_logic_vector(unsigned(baud_counter) - 1);
             end if;
         end if;
     end process;

@@ -5,8 +5,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.constants.all;
 use work.qspi_regs_pkg.all;
 
@@ -148,7 +147,7 @@ begin
             if baud_counter = "00000000" then
                 baud_counter <= q_br;
             else
-                baud_counter <= baud_counter - 1;
+                baud_counter <= std_logic_vector(unsigned(baud_counter) - 1);
             end if;
         end if;
     end process;
@@ -185,8 +184,8 @@ begin
         end if;
     end process;
 
-    -- A launch is pending while launch_tgl differs from launch_done. launch_done comes back one stage later than busy, so
-    -- that BUSY has no gap between the two.
+    -- A launch is pending while launch_tgl differs from launch_done, which comes back one stage later than busy so that
+    -- BUSY has no gap between the two.
     qspi_launch <= launch_q(0) xor launch_done;
     sr_busy     <= busy_q(0) or (launch_tgl xor launch_done_q(0));
 

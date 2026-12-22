@@ -4,8 +4,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 library work;
 use work.constants.all;
 use work.spi_regs_pkg.all;
@@ -219,7 +218,7 @@ begin
             if baud_counter = "00000000" then
                 baud_counter <= spi_br;
             else
-                baud_counter <= baud_counter - 1;
+                baud_counter <= std_logic_vector(unsigned(baud_counter) - 1);
             end if;
         end if;
     end process;
@@ -287,7 +286,7 @@ begin
                         tx_in_progress <= '0';
                     end if;
                 else
-                    m_counter <= m_counter - 1;
+                    m_counter <= std_logic_vector(unsigned(m_counter) - 1);
                 end if;
             end if;
 
@@ -382,7 +381,7 @@ begin
                     s_rx_hold <= mosi_s & s_rx_sreg(31 downto 1);
                     s_rx_tgl  <= not s_rx_tgl;
                 else
-                    s_counter <= s_counter + 1;
+                    s_counter <= std_logic_vector(unsigned(s_counter) + 1);
                     s_gap     <= '0';
                 end if;
             end if;
@@ -449,7 +448,7 @@ begin
 
                 case FlashState is
                     when FlashStateCSHigh =>
-                        FlashDelay <= FlashDelay + 1;
+                        FlashDelay <= std_logic_vector(unsigned(FlashDelay) + 1);
                         if FlashDelay = "11" then
                             FlashState <= FlashStateSendCmd;
                         end if;
@@ -471,7 +470,7 @@ begin
                         if tx_in_progress = '0' and StartTXFlash = '0' then
                             FlashState             <= FlashStateIdle1;
                             ClearFlashActive_smclk <= '1';
-                            NextMAB                <= NextMAB + 1;
+                            NextMAB                <= std_logic_vector(unsigned(NextMAB) + 1);
                         end if;
                     when FlashStateIdle1 =>
                         FlashState <= FlashStateIdle2;
@@ -487,7 +486,8 @@ begin
         end process;
 
         TXDataFlash <= X"0B000000" when FlashState = FlashStateWaitCmd else
-                       (mab(23 downto 0) + SPIxFOS) & X"00" when FlashState = FlashStateAddr else
+                       std_logic_vector(unsigned(mab(23 downto 0)) + unsigned(SPIxFOS)) & X"00"
+                           when FlashState = FlashStateAddr else
                        (others => '0');
         FlashDL     <= '0' when FlashState = FlashStateWaitCmd else '1';
 

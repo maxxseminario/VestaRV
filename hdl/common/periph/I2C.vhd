@@ -4,8 +4,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 library work;
 use work.Constants.all;
 use work.i2c_regs_pkg.all;
@@ -314,7 +313,7 @@ begin
                     end if;
                 when MasterStateDataTransmitter4 =>
                     MasterSCL <= '0';
-                    MasterBit <= MasterBit - 1;
+                    MasterBit <= std_logic_vector(unsigned(MasterBit) - 1);
                     if MasterBit = "000" then
                         MasterState <= MasterStateAckTransmitter1;
                     else
@@ -363,7 +362,7 @@ begin
                     end if;
                 when MasterStateDataReceiver4 =>
                     MasterSCL <= '0';
-                    MasterBit <= MasterBit - 1;
+                    MasterBit <= std_logic_vector(unsigned(MasterBit) - 1);
                     if MasterBit = "000" then
                         if MasterSCL = '1' then
                             raise(I2CMXC_LSB);
@@ -451,7 +450,7 @@ begin
             if scl_fall = '1' then
                 SlaveJustAddressed <= '0';
                 ClearI2CSC         <= '1';
-                SlaveBit           <= SlaveBit - 1;
+                SlaveBit           <= std_logic_vector(unsigned(SlaveBit) - 1);
                 SlaveData          <= SlaveData(6 downto 0) & SDA_LAT;
 
                 case SlaveState is

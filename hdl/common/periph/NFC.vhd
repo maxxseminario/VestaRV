@@ -6,8 +6,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.constants.all;
 use work.nfc_regs_pkg.all;
 
@@ -115,7 +114,7 @@ architecture behavioral of NFC is
     signal rxst_mem                                                   : std_logic_vector(17 downto 0);
     signal dbg_mem                                                    : std_logic_vector(31 downto 0);
     signal data_rd                                                    : std_logic_vector(7 downto 0);
-    signal NFCxSR_rd                                                  : std_logic_vector(NFCSTATE_MSB downto NFCBUSY_LSB);
+    signal NFCxSR_rd             : std_logic_vector(NFCSTATE_MSB downto NFCBUSY_LSB);
     signal state_mcap, state_m2                                       : std_logic_vector(3 downto 0);
     signal state_mreq, state_mack, state_mreq_prev, rx_pub_ev, dbg_ev : std_logic;
     signal rx_pub_tgl, dbg_tgl, nfcen_rprev, rx_pub_prev, dbg_prev    : std_logic;
@@ -540,10 +539,11 @@ begin
     -- pause is a 0 deferred by one period, and two of them in a row end the frame.
     rx_pause <= rx_prev and not rx_s2(0);
     rx_open  <= field_r2 and not rx_active and rx_pause;
-    rx_bound <= field_r2 and rx_active and bool2sl(etu_cnt = t_etu - 1);
+    rx_bound <= field_r2 and rx_active and bool2sl(unsigned(etu_cnt) = unsigned(t_etu) - 1);
     rx_defer <= rx_bound and not soc_period and prev_nopause;
     rx_bit   <= rx_bound and not soc_period and pause_seen;
-    rx_close <= (rx_defer and not pause_seen) or (field_r2 and rx_active and bool2sl(since_pause >= t_eoc_thresh));
+    rx_close <= (rx_defer and not pause_seen) or
+                (field_r2 and rx_active and bool2sl(unsigned(since_pause) >= unsigned(t_eoc_thresh)));
 
     rx_timing: process(rf_clk, resetn, nfcen_r2)
         variable etu16, half : std_logic_vector(15 downto 0);
@@ -579,10 +579,10 @@ begin
                 rx_active <= not rx_close;
                 if rx_pause = '1' then
                     pause_seen   <= '1';
-                    pause_second <= bool2sl(etu_cnt >= t_etu_half);
+                    pause_second <= bool2sl(unsigned(etu_cnt) >= unsigned(t_etu_half));
                     since_pause  <= (others => '0');
                 else
-                    since_pause <= since_pause + 1;
+                    since_pause <= std_logic_vector(unsigned(since_pause) + 1);
                 end if;
                 if rx_bound = '1' then
                     etu_cnt      <= (others => '0');
@@ -591,7 +591,7 @@ begin
                     pause_seen   <= '0';
                     pause_second <= '0';
                 else
-                    etu_cnt <= etu_cnt + 1;
+                    etu_cnt <= std_logic_vector(unsigned(etu_cnt) + 1);
                 end if;
             end if;
 
@@ -602,7 +602,7 @@ begin
                 etu_cnt      <= x"0004";
                 t_etu        <= etu16;
                 t_etu_half   <= half;
-                t_eoc_thresh <= ('0' & etu16) + ('0' & etu16) + ('0' & half);
+                t_eoc_thresh <= std_logic_vector(resize(unsigned(etu16), 17) + unsigned(etu16) + unsigned(half));
             end if;
         end if;
     end process;
@@ -787,13 +787,13 @@ begin
                     end if;
 
                 when TXP_SOF | TXP_DATA | TXP_EOF =>
-                    if subc_cnt = t_subc - 1 then
+                    if unsigned(subc_cnt) = unsigned(t_subc) - 1 then
                         subc_cnt <= (others => '0');
                         subc_lvl <= not subc_lvl;
                     else
-                        subc_cnt <= subc_cnt + 1;
+                        subc_cnt <= std_logic_vector(unsigned(subc_cnt) + 1);
                     end if;
-                    if tx_tick = t_etu_half - 1 then
+                    if unsigned(tx_tick) = unsigned(t_etu_half) - 1 then
                         tx_tick  <= (others => '0');
                         subc_cnt <= (others => '0');
                         subc_lvl <= '0';
@@ -834,7 +834,7 @@ begin
                             end case;
                         end if;
                     else
-                        tx_tick <= tx_tick + 1;
+                        tx_tick <= std_logic_vector(unsigned(tx_tick) + 1);
                     end if;
 
                 when TXP_DONE =>
@@ -973,7 +973,8 @@ begin
     end process;
 
     respond    <= dec.reply and listen_r2;
-    fdt_done   <= bool2sl(field_r2 = '1' and act = ACT_FDT and fdt_cnt = 0 and pay_wait = 0 and pay_busy = '0');
+    fdt_done   <= bool2sl(field_r2 = '1' and act = ACT_FDT and unsigned(fdt_cnt) = 0 and pay_wait = 0
+                          and pay_busy = '0');
     reply_drop <= pay_copy and pay_dirty;
 
     bfsm: process(rf_clk, resetn, nfcen_r2)
@@ -1011,7 +1012,7 @@ begin
                             act     <= ACT_FDT;
                             fdt_cnt <= '0' & t_fdt;
                             if last_rx_bit = '1' then
-                                fdt_cnt <= ('0' & t_fdt) + ('0' & t_etu_half);
+                                fdt_cnt <= std_logic_vector(resize(unsigned(t_fdt), 17) + unsigned(t_etu_half));
                             end if;
                         else
                             act       <= ACT_LISTEN;
@@ -1019,8 +1020,8 @@ begin
                         end if;
 
                     when ACT_FDT =>
-                        if fdt_cnt /= 0 then
-                            fdt_cnt <= fdt_cnt - 1;
+                        if unsigned(fdt_cnt) /= 0 then
+                            fdt_cnt <= std_logic_vector(unsigned(fdt_cnt) - 1);
                         end if;
                         if fdt_done = '1' then
                             act <= ACT_COMPOSE;
@@ -1097,7 +1098,7 @@ begin
             if field_r2 = '1' then
                 if act = ACT_PARSE then
                     rf_rxframe_lvl <= '1';
-                    rx_frame_count <= rx_frame_count + 1;
+                    rx_frame_count <= std_logic_vector(unsigned(rx_frame_count) + 1);
                     rx_pub_ev      <= '1';
                     dbg_ev         <= '1';
                     if is_short = '0' and rx_parok = '0' then
@@ -1109,7 +1110,7 @@ begin
                 end if;
                 if act = ACT_TXWAIT and tx_done = '1' then
                     rf_txdone_lvl  <= '1';
-                    tx_frame_count <= tx_frame_count + 1;
+                    tx_frame_count <= std_logic_vector(unsigned(tx_frame_count) + 1);
                     dbg_ev         <= '1';
                 end if;
             end if;

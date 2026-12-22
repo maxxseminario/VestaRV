@@ -4,8 +4,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 library work;
 use work.constants.all;
 use work.timer_regs_pkg.all;
@@ -171,7 +170,7 @@ begin
         if resetn = '0' or timer_enable = '0' or clock_divider = "0000" then
             divider_counter <= (others => '0');
         elsif rising_edge(divider_input) then
-            divider_counter <= divider_counter + 1;
+            divider_counter <= std_logic_vector(unsigned(divider_counter) + 1);
         end if;
     end process;
 
@@ -193,7 +192,7 @@ begin
         divider_counter(13)  when "1110",
         divider_counter(14)  when others;
 
-    timer_value_next  <= timer_value + 1;
+    timer_value_next  <= std_logic_vector(unsigned(timer_value) + 1);
     clear_timer_value <= '1' when cr(CMP2RST_LSB) = '1' and timer_value = compare2_reg else '0';
     timer_overflowing <= '1' when timer_value = X"FFFFFFFF" else '0';
 
