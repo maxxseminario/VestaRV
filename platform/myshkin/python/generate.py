@@ -132,22 +132,22 @@ p.AddRegisterTemplate(r)
 r.AddBitField(BitField(name='SYSIRQENU', msb=31, lsb=0, accessibility='rw', description='IRQ enable bits for IRQ vectors 64 and above. Set bit to 1 to enable corresponding IRQ.'))
 
 # IRQPRIL
-r = RegisterTemplate(nameTemplate='IRQPRIL', registerMemorySlot=8, size=32, description='IRQ priority register (lower 32 bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 0-31. Priority determined first by tier (0=high, 1=low), then by IRQ number (lower number = higher priority within tier).')
+r = RegisterTemplate(nameTemplate='IRQPRIL', registerMemorySlot=8, size=32, description='IRQ priority register (lower 32 bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 0-31. Priority determined first by tier (1=high, 0=low), then by IRQ number (lower number = higher priority within tier).')
 p.AddRegisterTemplate(r)
 
-r.AddBitField(BitField(name='SYSIRQPRIL', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 0-31. Clear bit (0) for high priority tier, set bit (1) for low priority tier.'))
+r.AddBitField(BitField(name='SYSIRQPRIL', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 0-31. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.'))
 
 # IRQPRIM
 r = RegisterTemplate(nameTemplate='IRQPRIM', registerMemorySlot=9, size=32, description='IRQ priority register (middle 32 bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 32-63.')
 p.AddRegisterTemplate(r)
 
-r.AddBitField(BitField(name='SYSIRQPRIM', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 32-63. Clear bit (0) for high priority tier, set bit (1) for low priority tier.'))
+r.AddBitField(BitField(name='SYSIRQPRIM', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 32-63. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.'))
 
 # IRQPRIU
 r = RegisterTemplate(nameTemplate='IRQPRIU', registerMemorySlot=10, size=32, description='IRQ priority register (upper bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 64 and above.')
 p.AddRegisterTemplate(r)
 
-r.AddBitField(BitField(name='SYSIRQPRIU', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 64 and above. Clear bit (0) for high priority tier, set bit (1) for low priority tier.'))
+r.AddBitField(BitField(name='SYSIRQPRIU', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 64 and above. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.'))
 
 # IRQCR
 r = RegisterTemplate(nameTemplate='IRQCR', registerMemorySlot=11, size=8, description='IRQ control register. Controls global IRQ enable and interrupt recursion settings.')
@@ -157,8 +157,14 @@ r.AddBitField(BitField(unused=True, msb=7, lsb=2))
 r.AddBitField(BitField(name='SYSIRQRECEN', msb=1, accessibility='rw', description='IRQ recursion enable. When set, allows interrupt service routines to be interrupted by higher priority IRQs. Must be 0 (see Section \\ref{s:errata}).', valueDescriptions=[(0b0, 'IRQ recursion disabled'), (0b1, 'IRQ recursion enabled')]))
 r.AddBitField(BitField(name='SYSIRQGEN', msb=0, accessibility='rw', description='Global IRQ enable. Master enable for all interrupts. When cleared, all IRQs are disabled regardless of individual enable bits.', valueDescriptions=[(0b0, 'All IRQs globally disabled'), (0b1, 'IRQs enabled per IRQEN registers')]))
 
+# WDTPASS
+r = RegisterTemplate(nameTemplate='WDTPASS', registerMemorySlot=12, size=32, description='Watchdog timer password register. Write-only register for two security functions, each a single 32-bit write: (1) Write 0x5F3759DF to unlock WDTCR for 64 MCLK cycles, enabling writes to watchdog configuration. (2) Write 0xA0C8A620 to clear watchdog counter to 0, preventing timeout. Reading always returns 0.')
+p.AddRegisterTemplate(r)
+
+r.AddBitField(BitField(name='SYSWDTPASS', msb=31, lsb=0, accessibility='w', description='Watchdog password. Write 0x5F3759DF (unlock password) to enable WDTCR writes for 64 MCLK cycles. Write 0xA0C8A620 (clear password) to reset watchdog counter to 0.'))
+
 # WDTCR
-r = RegisterTemplate(nameTemplate='WDTCR', registerMemorySlot=12, size=8, description='Watchdog timer control register. This register is protected and requires password unlock via WDTPASS before writing. Configures watchdog operation mode and timeout period.')
+r = RegisterTemplate(nameTemplate='WDTCR', registerMemorySlot=13, size=8, description='Watchdog timer control register. This register is protected and requires password unlock via WDTPASS before writing. Configures watchdog operation mode and timeout period.')
 p.AddRegisterTemplate(r)
 
 r.AddBitField(BitField(name='SYSWDTEN', msb=7, accessibility='rw', description='Watchdog timer enable. When set, watchdog counter increments on MCLK. Watchdog generates interrupt and/or reset when counter bit selected by WDTCDIV transitions from 0 to 1. Register is write-protected; unlock with WDTPASS first.', valueDescriptions=[(0b0, 'Watchdog disabled'), (0b1, 'Watchdog enabled')]))
@@ -168,18 +174,12 @@ r.AddBitField(BitField(name='SYSWDTIE', msb=1, accessibility='rw', description='
 r.AddBitField(BitField(name='SYSWDTHWRST', msb=0, accessibility='rw', description='Watchdog hardware reset enable. When set, watchdog timeout causes system reset. If WDTIE is set, reset occurs after interrupt service routine completes. If WDTIE is cleared or IRQ is not enabled, reset occurs immediately on timeout.', valueDescriptions=[(0b0, 'Watchdog reset disabled'), (0b1, 'Watchdog reset enabled')]))
 
 # WDTSR
-r = RegisterTemplate(nameTemplate='WDTSR', registerMemorySlot=13, size=8, description='Watchdog timer status register. Contains flags indicating watchdog reset and interrupt events. Flags are cleared by writing 1 to the respective bit.')
+r = RegisterTemplate(nameTemplate='WDTSR', registerMemorySlot=14, size=8, description='Watchdog timer status register. Contains flags indicating watchdog reset and interrupt events. Flags are cleared by writing 1 to the respective bit.')
 p.AddRegisterTemplate(r)
 
 r.AddBitField(BitField(unused=True, msb=7, lsb=2))
 r.AddBitField(BitField(name='SYSWDTIF', msb=1, accessibility='rw1', description='Watchdog timer interrupt flag. Set when watchdog timeout occurs and WDTIE is enabled. Cleared by writing 1 to this bit. If not cleared before next timeout, indicates watchdog event occurred.', valueDescriptions=[(0b0, 'No watchdog interrupt pending'), (0b1, 'Watchdog interrupt occurred')]))
 r.AddBitField(BitField(name='SYSWDTRF', msb=0, accessibility='rw1', description='Watchdog timer reset flag. Set when system reset was caused by watchdog timer. Persists across resets until cleared by software. Cleared by writing 1 to this bit.', valueDescriptions=[(0b0, 'Reset not caused by watchdog'), (0b1, 'Reset caused by watchdog')]))
-
-# WDTPASS
-r = RegisterTemplate(nameTemplate='WDTPASS', registerMemorySlot=14, size=32, description='Watchdog timer password register. Write-only register for two security functions: (1) Write 0x3FB0AD1C to unlock WDTCR for 64 MCLK cycles, enabling writes to watchdog configuration. (2) Write 0xD6F402BC to clear watchdog counter to 0, preventing timeout. Reading always returns 0.')
-p.AddRegisterTemplate(r)
-
-r.AddBitField(BitField(name='SYSWDTPASS', msb=31, lsb=0, accessibility='w', description='Watchdog password. Write 0x3FB0AD1C (unlock password) to enable WDTCR writes for 64 MCLK cycles. Write 0xD6F402BC (clear password) to reset watchdog counter to 0.'))
 
 # WDTVAL
 r = RegisterTemplate(nameTemplate='WDTVAL', registerMemorySlot=15, size=32, description='Watchdog timer value register. Read-only register containing current watchdog counter value. Counter increments on MCLK when watchdog is enabled. Returns 0 when watchdog is disabled.')

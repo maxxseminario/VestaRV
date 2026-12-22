@@ -185,17 +185,39 @@ The VestaRV CPU implements a priority-based interrupt system supporting 83 disti
 
 The interrupt vector table (IVT) is located at the base of RAM, beginning at address \texttt{\VectorsStartAddress}. Unlike traditional pointer-based interrupt vector tables, the VestaRV IVT contains direct jump instructions to the interrupt service routines (ISRs). Each entry in the IVT is a 4-byte RISC-V jump instruction (e.g., \asminline{j handler}) that vectors execution immediately to the corresponding ISR when an interrupt occurs. This architecture eliminates the indirection overhead of loading function pointers and provides deterministic, low-latency interrupt response.
 
-While the VestaRV hardware does not mandate a specific IVT structure, it is strongly recommended to populate the IVT with jump instructions during system initialization. The automatic code generation tools produce linker scripts and initialization code that configure the IVT at the beginning of RAM. The memory map header files provide macros to facilitate proper ISR placement and IVT entry configuration.
+While the VestaRV hardware does not mandate a specific IVT structure, it is strongly recommended to populate the IVT with jump instructions during system initialization. The linker script \bashinline{MCU.ld} places the section \texttt{.\_\_interrupt\_vector\_}\textit{n} at IVT entry \textit{n}, for vectors 0 to 31. Listing \ref{lst:isr} uses it. Do not use the macro \texttt{RVISR} of \texttt{MemoryMap.h} or the interrupt handler in \texttt{start.S}: they treat the IVT as a table of function pointers, which this CPU would execute as instructions.
 
-\subsection{Recursive Interrupt Handling}
+\subsection{Interrupt Entry and Return} \label{ss:isr}
 
-The VestaRV CPU supports recursive interrupt handling through hardware-assisted context preservation. When an interrupt occurs, the CPU automatically saves the complete processor context—including all 32 general-purpose registers and the program counter—onto the system stack. This automatic context switching enables nested interrupts, allowing higher-priority interrupts to preempt lower-priority interrupt handlers without software intervention for register preservation.
+When an interrupt is taken, the CPU subtracts 4 from the stack pointer, writes the program counter to the stack and jumps to the IVT entry. It saves nothing else. The \asminline{retirq} instruction (\texttt{0x0000000B}) loads the program counter from the stack and adds 4 to the stack pointer.
 
-Upon entering an ISR, the stack pointer references the saved context, and the ISR may execute normally without concern for register conflicts with the interrupted code. When the ISR completes and executes the \asminline{retirq} instruction, the CPU automatically restores the saved context from the stack and resumes execution at the interrupted location. If a higher-priority interrupt occurs during ISR execution, the current ISR context is saved and the new ISR begins execution, creating a stack of nested interrupt contexts. This mechanism allows for efficient, deterministic handling of complex interrupt scenarios while maintaining system responsiveness.
+The ISR must therefore save every register that it changes and restore it before \asminline{retirq}, with \asminline{sp} back at its value on entry. An ISR that calls a C function must save the 16 caller-saved registers \asminline{ra}, \asminline{t0-t6} and \asminline{a0-a7}; the C function itself preserves \asminline{s0-s11}. Listing \ref{lst:isr} shows such an entry. Do not use a plain C function as an ISR: it changes registers without saving them and does not end with \asminline{retirq}. The compiler attribute \cinline{interrupt} does not help, because it ends the function with \asminline{mret}.
 
-The depth of interrupt nesting is limited only by available stack space. Programmers must ensure sufficient stack allocation to accommodate the maximum anticipated nesting level, accounting for both interrupt contexts (120 bytes per level) and local variables used within ISRs.
+\begin{lstlisting}[style=customC, label=lst:isr, caption={Interrupt entry in assembly that calls a C function}]
+// IVT entry of TIMER1 compare 0 (vector 25): one uncompressed jump
+.section .__interrupt_vector_25, "ax"
+.option norvc
+	j timer1_entry
 
-\textbf{Nested interrupts do not work on this MCU.} Write \bitfield{IRQRECEN} as 0 (see Section \ref{s:errata}).
+.text
+timer1_entry:
+	addi sp, sp, -76	// 16 registers, and 12 bytes to align sp to 16
+	sw ra, 0(sp); sw t0, 4(sp); sw t1, 8(sp); sw t2, 12(sp)
+	sw t3, 16(sp); sw t4, 20(sp); sw t5, 24(sp); sw t6, 28(sp)
+	sw a0, 32(sp); sw a1, 36(sp); sw a2, 40(sp); sw a3, 44(sp)
+	sw a4, 48(sp); sw a5, 52(sp); sw a6, 56(sp); sw a7, 60(sp)
+	call timer1_isr	// void timer1_isr(void), in C
+	lw ra, 0(sp); lw t0, 4(sp); lw t1, 8(sp); lw t2, 12(sp)
+	lw t3, 16(sp); lw t4, 20(sp); lw t5, 24(sp); lw t6, 28(sp)
+	lw a0, 32(sp); lw a1, 36(sp); lw a2, 40(sp); lw a3, 44(sp)
+	lw a4, 48(sp); lw a5, 52(sp); lw a6, 56(sp); lw a7, 60(sp)
+	addi sp, sp, 76
+	.word 0x0000000B	// retirq
+\end{lstlisting}
+
+Each interrupt needs 4 bytes of stack for the program counter, plus the registers that the ISR saves, plus the stack of the functions that it calls. The entry in Listing \ref{lst:isr} uses 80 bytes in total before \cinline{timer1_isr}.
+
+With \bitfield{IRQRECEN} set, a higher-priority interrupt can preempt a running ISR, and every level needs its own stack space. \textbf{Nested interrupts do not work on this MCU.} Write \bitfield{IRQRECEN} as 0 (see Section \ref{s:errata}).
 
 \subsection{Sleep Mode and Interrupt Wake-Up}
 
@@ -656,7 +678,7 @@ You must compile every source file that you wish to use in your project. If your
 
 
 \subsection{Linking}
-Once all source files have been compiled, they must be linked to produce the output program binary file, the \bashinline{.elf} file. The linker assigns memory addresses to every variable and function. The MCU contains no writable non-volatile memory, so the program and the variables all share the RAM (with a notable exception for the bootloader and Forth interpreter stored on the ROM). The linker must be aware of the RAM and ROM start address and size, the interrupt vector table (IVT) start address and size (along with the address of each ISR pointer within the IVT), the first program instruction address that the bootloader jumps to after loading the program into RAM, and the address of the master interrupt handler. 
+Once all source files have been compiled, they must be linked to produce the output program binary file, the \bashinline{.elf} file. The linker assigns memory addresses to every variable and function. The MCU contains no writable non-volatile memory, so the program and the variables all share the RAM (with a notable exception for the bootloader and Forth interpreter stored on the ROM). The linker must be aware of the RAM and ROM start address and size, the interrupt vector table (IVT) start address and size (along with the address of each jump instruction within the IVT), and the first program instruction address that the bootloader jumps to after loading the program into RAM.
 
 Defining the aforementioned memory segments and addresses is done using a linker script. It is highly suggested to use the provided linker script \bashinline{MCU.ld} and its include files and tweak it to suit your need.
 

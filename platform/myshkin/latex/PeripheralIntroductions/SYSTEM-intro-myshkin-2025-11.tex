@@ -38,26 +38,27 @@ $$P_\textrm{CPU} = P_\textrm{CPU,\,100\%} \times \frac{t_\textrm{on}}{t_\textrm{
 
 Sleep mode is activated with the custom \asminline{sleep} instruction, which gates off the CPU clock and reduces its dynamic power to zero. The CPU can only be woken by an interrupt or a system reset. When an interrupt fires, the CPU clock is re-enabled for the duration of that interrupt service routine (ISR). Once all pending interrupts have been serviced the CPU returns to sleep, unless one of the ISRs executed the custom \asminline{wake} instruction, in which case the CPU remains awake and returns to the point in the main program where it went to sleep.
 
-A code example to put the CPU to sleep is included in Listing \ref{lst:sleep}.
+A code example to put the CPU to sleep is included in Listing \ref{lst:sleep}. It needs the interrupt entry in Listing \ref{lst:isr}.
 
 \begin{lstlisting}[style=customC, label=lst:sleep, caption={Example program to use CPU sleep mode}]
 /** Includes **/
 #include <MemoryMap.h>
-#include <irq.h>
 
-/** Interrupt Service Routine Declaration Macros **/
-RVISR(IRQ_TIMER1_VECTOR, ISR_TIMER1)
+/** Custom Instructions **/
+#define cpu_sleep_insn()	asm volatile(".word 0x0000100B")
+#define cpu_wake_insn()	asm volatile(".word 0x0200100B")
 
 /** Main Function **/
 int main()
 {
-	// Set up TIMER1 here
+	// Set up TIMER1 with a periodic compare 0 interrupt here
 
-	// Enable interrupts by unmasking them
-	enable_all_interrupts();
+	// Enable the global interrupt, then TIMER1 compare 0 (vector 25)
+	IRQCR_PTR(SYSTEM_BASE) = SYSIRQGEN_BIT;
+	IRQENL_PTR(SYSTEM_BASE) = 1 << 25;
 
 	// Go to sleep
-	cpu_sleep();
+	cpu_sleep_insn();
 
 	// Insert code to execute after ISR wakes the CPU
 
@@ -65,13 +66,13 @@ int main()
 	while (1) {}
 }
 
-/** Interrupt Service Routines **/
-void ISR_TIMER1()
+/** Called by the interrupt entry in assembly **/
+void timer1_isr(void)
 {
-	// Do ISR processing here
+	// Clear the interrupt flag and do ISR processing here
 
 	// Wake the CPU
-	cpu_wake();
+	cpu_wake_insn();
 }
 \end{lstlisting}
 
@@ -100,7 +101,7 @@ The \peripheral{SYSTEM} peripheral manages global interrupt control. The \regist
 
 Individual interrupt enables are controlled through the three 32-bit registers \register{IRQENL}, \register{IRQENM}, and \register{IRQENU}, providing enable bits for up to 96 interrupt vectors (83 are used on the Myshkin MCU). Each bit position corresponds directly to an IRQ vector number. An interrupt request will only trigger its ISR if both its individual enable bit and the global enable \bitfield{IRQGEN} are set.
 
-Interrupt priority is managed through the three 32-bit registers \register{IRQPRIL}, \register{IRQPRIM}, and \register{IRQPRIU}. Each bit determines the priority tier of the corresponding IRQ: a \textbf{0} places the IRQ in the high-priority tier, a \textbf{1} places it in the low-priority tier. Within each tier, lower IRQ vector numbers carry higher priority. A high-priority interrupt (bit = 0) will always preempt a low-priority ISR (bit = 1) that is currently executing, regardless of vector number. This needs \bitfield{IRQRECEN} to be set, which must not be used on this MCU (see Section \ref{s:errata}).
+Interrupt priority is managed through the three 32-bit registers \register{IRQPRIL}, \register{IRQPRIM}, and \register{IRQPRIU}. Each bit determines the priority tier of the corresponding IRQ: a \textbf{1} places the IRQ in the high-priority tier, a \textbf{0} places it in the low-priority tier. All bits are 0 after reset. Within each tier, lower IRQ vector numbers carry higher priority. A high-priority interrupt (bit = 1) will always preempt a low-priority ISR (bit = 0) that is currently executing, regardless of vector number. This needs \bitfield{IRQRECEN} to be set, which must not be used on this MCU (see Section \ref{s:errata}).
 
 
 
@@ -116,6 +117,6 @@ On a watchdog event, the response depends on the configuration:
   \item If \bitfield{WDTIE} is clear or the IRQ is disabled in \register{IRQENL}, the system resets immediately on timeout provided \bitfield{WDTHWRST} is set.
 \end{itemize}
 
-To prevent timeout, software must periodically write the clear password (\texttt{0xD6F402BC}) to \register{WDTPASS}, which resets the counter to zero. To modify \register{WDTCR}, first write the unlock password (\texttt{0x3FB0AD1C}) to \register{WDTPASS}; this opens a 64-MCLK-cycle window during which \register{WDTCR} is writable.
+To prevent timeout, software must periodically write the clear password (\texttt{0xA0C8A620}) to \register{WDTPASS}, which resets the counter to zero. To modify \register{WDTCR}, first write the unlock password (\texttt{0x5F3759DF}) to \register{WDTPASS}; this opens a 64-MCLK-cycle window during which \register{WDTCR} is writable. Each password must be written with one 32-bit store.
 
 The \register{WDTSR} status register holds two sticky flags. \bitfield{WDTRF} is set when the last system reset was caused by the watchdog and persists across resets; it is cleared by writing 1 to the bit. \bitfield{WDTIF} is set when a watchdog timeout event occurs and is likewise cleared by writing 1. The current counter value is readable at any time from \register{WDTVAL}; the register reads as zero when the watchdog is disabled.
