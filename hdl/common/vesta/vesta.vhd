@@ -200,6 +200,8 @@ architecture struct of vesta is
         DBG_SV, DBG_JUMP, DBG_RET
     );
     signal current_state, next_state : cpu_state;
+    signal fault_state, divert_state, exec_next : cpu_state;
+    signal divert, exec_advance, exec_divert, exec_commit, exec_store, exec_mem : std_logic;
 
     -- Commits a state may make; verification/formal parses the tables, so keep one row per line.
     signal ci_rd_commit, ci_sp_commit, ci_pc_advance : std_logic;
@@ -250,7 +252,7 @@ architecture struct of vesta is
     signal funct3           : std_logic_vector(2 downto 0);
 
     signal quadrant_upper, quadrant_lower : std_logic_vector(1 downto 0);
-    signal repeat_if, repeat_if_req, clr_repeat_if, ltch_lh_inst : std_logic;
+    signal repeat_if, repeat_if_req, clr_repeat_if, fetch_ok : std_logic;
     signal if_ahead, if_ahead_req         : std_logic;
     signal fetch_addr, if_ahead_addr      : std_logic_vector(XLEN-1 downto 0);
     signal split_ready, fetch_bubble, instr_is_32 : std_logic;
@@ -283,7 +285,7 @@ architecture struct of vesta is
     signal stall_r      : std_logic := '0';
 
     signal en_clk_cpu, sleep_rq, wake_rq, sleep_cpu : std_logic;
-    signal wfi_op, wfi_slept, wfi_enter, std_wfi_pend, std_wfi_wake : std_logic;
+    signal wfi_op, wfi_slept, std_wfi_pend, std_wfi_wake : std_logic;
 
     constant WRS_TIMEOUT_CYCLES : integer := 1024;
     signal wrs_op, wrs_sto, wrs_is_sto             : std_logic;
@@ -319,7 +321,7 @@ architecture struct of vesta is
     signal zcm_sp0, zcm_high_addr, zcm_mem_addr, zcm_final_sp, zcm_jt_addr, jvt_value : std_logic_vector(31 downto 0);
     signal zcm_is_push, zcm_is_popfam, zcm_is_popret, zcm_is_popretz, zcm_is_mvsa, zcm_is_mva : std_logic;
     signal zcm_reg_idx, zcm_rs_addr, zcm_rd_addr : std_logic_vector(4 downto 0);
-    signal zcm_jt_link, zcm_rs_sel, zcm_rd_sel, zcm_move_sel, zcm_loadwb_sel : std_logic;
+    signal zcm_last, zcm_jt_link, zcm_rs_sel, zcm_rd_sel, zcm_move_sel, zcm_loadwb_sel : std_logic;
 
     signal csr_addr     : std_logic_vector(11 downto 0);
     signal csr_rdata, csr_wdata : std_logic_vector(XLEN-1 downto 0);
@@ -529,7 +531,7 @@ begin
                     zcm_i16_r <= instr_curr(31 downto 16);
                     zcm_sp0 <= stack_pointer;
                     zcm_idx <= 0;
-                elsif (current_state = ZCM_PUSH_GAP or current_state = ZCM_POP_WB) and zcm_idx /= zcm_nregs_val - 1 then
+                elsif (current_state = ZCM_PUSH_GAP or current_state = ZCM_POP_WB) and zcm_last = '0' then
                     zcm_idx <= zcm_idx + 1;
                 end if;
             end if;
@@ -546,6 +548,7 @@ begin
     zcm_index <= zcm_i16_r(9 downto 2);
     zcm_nregs_val    <= zcm_nregs(zcm_rlist);
     zcm_stackadj_val <= zcm_stackadj(zcm_rlist, zcm_i16_r(3 downto 2));
+    zcm_last         <= '1' when zcm_idx = zcm_nregs_val - 1 else '0';
     zcm_is_push    <= '1' when zcm_subop_r = ZCM_SUB_PUSH else '0';
     zcm_is_popretz <= '1' when zcm_subop_r = ZCM_SUB_POPRETZ else '0';
     zcm_is_popret  <= '1' when zcm_subop_r = ZCM_SUB_POPRET or zcm_subop_r = ZCM_SUB_POPRETZ else '0';
@@ -620,7 +623,7 @@ begin
                 repeat_if <= '0';
             end if;
 
-            if ltch_lh_inst = '1' or if_ahead_req = '1' then
+            if repeat_if_req = '1' or if_ahead_req = '1' then
                 instr_lower_half <= instr(31 downto 16);
             end if;
 
@@ -658,7 +661,23 @@ begin
     quadrant_lower <= instr(1 downto 0);
     split_ready    <= repeat_if or if_ahead;
     fetch_bubble   <= '1' when pc(1) = '1' and quadrant_upper = "11" and split_ready = '0' else '0';
+    fetch_ok       <= '1' when current_state = EXECUTE and pmp_f_deny_r = '0' and (ENABLE_COMPRESSED or pc(1) = '0') else '0';
     instr_is_32    <= '1' when (pc(1) = '1' and split_ready = '1') or (pc(1) = '0' and quadrant_lower = "11") else '0';
+
+    repeat_if_req <= fetch_ok and fetch_bubble;
+    clr_repeat_if <= pmp_if_squash or (dec_dispatch and pc(1) and split_ready);
+
+    -- With PMP, is_compressed is a latch: it holds while no fetch is accepted.
+    is_compressed_proc: process(all)
+    begin
+        if resetn = '0' or current_state = INITIALIZE then
+            is_compressed <= '0';
+        elsif fetch_ok = '1' then
+            is_compressed <= not (instr_is_32 or fetch_bubble);
+        elsif not ENABLE_PMP then
+            is_compressed <= '0';
+        end if;
+    end process;
 
     pc_plus_2 <= std_logic_vector(unsigned(pc) + 2);
     pc_plus_4 <= std_logic_vector(unsigned(pc) + 4);
@@ -957,8 +976,7 @@ begin
     trap_entry_seq <= '1' when ENABLE_TRAPCSR and (current_state = MTRAP_SV or current_state = MTRAP_JUMP) else '0';
     pmp_if_squash  <= '1' when ENABLE_PMP and current_state = EXECUTE and pmp_f_deny_r = '1' else '0';
     dec_squash     <= trap_entry_seq or pmp_if_squash;
-    dec_dispatch   <= '1' when current_state = EXECUTE and dec_squash = '0' and fetch_bubble = '0' and
-                               (ENABLE_COMPRESSED or pc(1) = '0') else '0';
+    dec_dispatch   <= fetch_ok and not fetch_bubble;
     csr_valid_eff  <= csr_valid and dec_dispatch and en_clk_cpu;
     isr_ret_eff    <= isr_ret and not dec_squash;
 
@@ -1055,7 +1073,7 @@ begin
         if resetn = '0' then
             wfi_slept <= '0';
         elsif rising_edge(clk_cpu) then
-            if wfi_enter = '1' then
+            if current_state = EXECUTE and next_state = SLEEPING and sleep_rq = '0' then
                 wfi_slept <= '1';
             elsif current_state = SLEEPING and next_state /= SLEEPING then
                 wfi_slept <= '0';
@@ -1063,395 +1081,238 @@ begin
         end if;
     end process;
 
-    -- The commit tail reads the ci_* signals this process drives: they must stay in the list, or a state commits stale intent.
-    next_state_logic: process(resetn, current_state, pc, split_ready, fetch_bubble, instr_is_32,
-                              trap, ecall_op, ebreak_op, mret_op, dret_op, d_fault, pmp_f_deny_r,
-                              sleep_rq, wfi_op, wrs_op, lr_op, sc_op, amo_op, cboz_op, zcm_op, fence_op, pause_hint,
-                              mem_access_controller, is_div_op, is_fp_fma, is_fp_multicycle, isr_ret, funct3,
-                              reg_write_ctrl, wen_controller, amo_wen,
-                              std_mode, std_irq_take, irq_save, debug_mode, dbg_halt_take, dbg_ebreak_take, dbg_exc_take,
-                              resv_valid_ext, sc_local_ok, sleep_cpu, std_wfi_wake, wrs_wake, pause_cnt,
-                              alu_done, fpu_done_sig, stack_pointer, cboz_idx, zcm_idx, zcm_nregs_val,
-                              zcm_is_popret, zcm_is_popretz, zcm_jt_link, zcm_final_sp,
-                              ci_rd_commit, ci_sp_commit, ci_st_lanes, ci_pc_advance)
-        variable fault_state, divert_state : cpu_state;
-        variable divert, may_divert        : boolean;
+    fault_state  <= DBG_JUMP when dbg_exc_take = '1' else
+                    MTRAP_SV when std_mode = '1' else
+                    TRAP_STATE;
+    divert       <= dbg_halt_take or irq_save or std_irq_take;
+    divert_state <= DBG_SV when dbg_halt_take = '1' else
+                    IRQ_SV when irq_save = '1' else
+                    MTRAP_SV;
+
+    -- What EXECUTE does with the word it fetched; the exec_* signals mean nothing in any other state.
+    exec_dispatch: process(all)
     begin
-        if dbg_exc_take = '1' then
-            fault_state := DBG_JUMP;
-        elsif std_mode = '1' then
-            fault_state := MTRAP_SV;
-        else
-            fault_state := TRAP_STATE;
-        end if;
+        exec_next    <= EXECUTE;
+        exec_advance <= '0';
+        exec_divert  <= '0';
+        exec_commit  <= '0';
+        exec_store   <= '0';
+        exec_mem     <= '0';
 
-        divert := true;
-        if dbg_halt_take = '1' then
-            divert_state := DBG_SV;
-        elsif irq_save = '1' then
-            divert_state := IRQ_SV;
-        else
-            divert_state := MTRAP_SV;
-            divert := std_irq_take = '1';
-        end if;
-        may_divert := false;
-
-        next_state <= EXECUTE;
-        mem_access_instr <= '0';
-        repeat_if_req <= '0';
-        clr_repeat_if <= '0';
-        ltch_lh_inst <= '0';
-        div_start <= '0';
-        irq_save_ack <= '0';
-        trap_flag <= '0';
-        wfi_enter <= '0';
-        sp_write_data <= stack_pointer;
-        ci_rd_commit <= '0';
-        ci_sp_commit <= '0';
-        ci_st_lanes <= "0000";
-        ci_pc_advance <= '0';
-
-        if resetn = '0' then
-            next_state <= INITIALIZE;
-            is_compressed <= '0';
-            reg_write_dp <= '0';
-            sp_write_en <= '0';
-            wen <= wen_controller;
-            pc_en <= '1';
-        else
-            if not ENABLE_PMP then
-                is_compressed <= '0';
+        if fetch_ok = '0' then
+            exec_next <= fault_state;
+        elsif fetch_bubble = '1' then
+            null;
+        elsif trap = '1' then
+            exec_next <= fault_state;
+            if fault_state = TRAP_STATE then
+                exec_commit <= '1';
             end if;
-
-            case current_state is
-                when INITIALIZE =>
-                    is_compressed <= '0';
-                    ci_rd_commit <= reg_write_ctrl;
-                    ci_st_lanes <= not wen_controller;
-                    ci_pc_advance <= '1';
-
-                when EXECUTE =>
-                    if ENABLE_PMP and pmp_f_deny_r = '1' then
-                        clr_repeat_if <= '1';
-                        next_state <= fault_state;
-                    elsif not ENABLE_COMPRESSED and pc(1) = '1' then
-                        next_state <= fault_state;
-                    elsif fetch_bubble = '1' then
-                        is_compressed <= '0';
-                        ltch_lh_inst <= '1';
-                        repeat_if_req <= '1';
-                    else
-                        is_compressed <= not instr_is_32;
-                        clr_repeat_if <= pc(1) and split_ready;
-
-                        if trap = '1' then
-                            next_state <= fault_state;
-                            if fault_state = TRAP_STATE then
-                                ci_rd_commit <= reg_write_ctrl;
-                                ci_st_lanes <= not wen_controller;
-                            end if;
-                        elsif ebreak_op = '1' and dbg_ebreak_take = '1' then
-                            if debug_mode = '1' then
-                                next_state <= DBG_JUMP;
-                            else
-                                next_state <= DBG_SV;
-                            end if;
-                        elsif ecall_op = '1' or ebreak_op = '1' then
-                            next_state <= fault_state;
-                        elsif dret_op = '1' then
-                            next_state <= DBG_RET;
-                        elsif mret_op = '1' then
-                            if std_mode = '1' then
-                                next_state <= MTRAP_RET;
-                            else
-                                next_state <= TRAP_STATE;
-                            end if;
-                        elsif d_fault = '1' then
-                            next_state <= fault_state;
-                        elsif zcm_op = '1' then
-                            case funct3 is
-                                when ZCM_SUB_TABJUMP                 => next_state <= ZCM_JT_LD;
-                                when ZCM_SUB_PUSH                    => next_state <= ZCM_PUSH_ST;
-                                when ZCM_SUB_MVSA01 | ZCM_SUB_MVA01S => next_state <= ZCM_MV1;
-                                when others                          => next_state <= ZCM_POP_LD;
-                            end case;
-                        elsif sleep_rq = '1' or wfi_op = '1' then
-                            next_state <= SLEEPING;
-                            wfi_enter <= not sleep_rq;
-                            ci_rd_commit <= reg_write_ctrl;
-                            ci_st_lanes <= not wen_controller;
-                        elsif wrs_op = '1' then
-                            ci_rd_commit <= reg_write_ctrl;
-                            ci_st_lanes <= not wen_controller;
-                            if resv_valid_ext = '1' then
-                                next_state <= WRS_WAIT;
-                            else
-                                ci_pc_advance <= '1';
-                            end if;
-                        elsif lr_op = '1' then
-                            mem_access_instr <= '1';
-                            next_state <= LR_READ;
-                            ci_st_lanes <= not wen_controller;
-                        elsif sc_op = '1' then
-                            next_state <= SC_CHECK;
-                        elsif amo_op = '1' then
-                            mem_access_instr <= '1';
-                            next_state <= AMO_READ;
-                        elsif cboz_op = '1' then
-                            next_state <= CBOZ_WRITE;
-                        elsif fence_op = '1' then
-                            ci_rd_commit <= reg_write_ctrl;
-                            ci_st_lanes <= not wen_controller;
-                            if ENABLE_ZIHINT and pause_hint = '1' and PAUSE_WINDOW_CYCLES > 0 then
-                                next_state <= PAUSE_WAIT;
-                            else
-                                next_state <= FENCE_WAIT;
-                                ci_pc_advance <= '1';
-                            end if;
-                        elsif mem_access_controller = '1' then
-                            mem_access_instr <= not isr_ret;
-                            next_state <= MEMORY_WAIT;
-                            ci_st_lanes <= not wen_controller;
-                        elsif is_div_op = '1' then
-                            next_state <= DIV_WAIT;
-                            ci_st_lanes <= not wen_controller;
-                        elsif is_fp_fma = '1' then
-                            next_state <= FPU_FETCH3;
-                            ci_st_lanes <= not wen_controller;
-                        elsif is_fp_multicycle = '1' then
-                            next_state <= FPU_WAIT;
-                            ci_st_lanes <= not wen_controller;
-                        else
-                            ci_rd_commit <= reg_write_ctrl;
-                            ci_st_lanes <= not wen_controller;
-                            ci_pc_advance <= '1';
-                            may_divert := true;
-                        end if;
-                    end if;
-
-                when AMO_READ =>
-                    mem_access_instr <= '1';
-                    next_state <= AMO_WRITEBACK;
-
-                when AMO_WRITEBACK =>
-                    ci_rd_commit <= '1';
-                    next_state <= AMO_COMPUTE;
-
-                when AMO_COMPUTE =>
-                    next_state <= AMO_WRITE;
-
-                when AMO_WRITE =>
-                    mem_access_instr <= '1';
-                    ci_st_lanes <= not amo_wen;
-                    ci_pc_advance <= '1';
-                    next_state <= AMO_COMPLETE;
-                    may_divert := true;
-
-                when LR_READ =>
-                    mem_access_instr <= '1';
-                    ci_rd_commit <= '1';
-                    ci_pc_advance <= '1';
-                    next_state <= AMO_COMPLETE;
-                    may_divert := true;
-
-                when SC_CHECK =>
-                    mem_access_instr <= sc_local_ok;
-                    ci_st_lanes <= (others => sc_local_ok);
-                    ci_rd_commit <= '1';
-                    ci_pc_advance <= '1';
-                    next_state <= AMO_COMPLETE;
-                    may_divert := true;
-
-                when AMO_COMPLETE =>
-                    ci_pc_advance <= '1';
-                    may_divert := true;
-
-                when CBOZ_WRITE =>
-                    if d_fault = '1' then
-                        next_state <= fault_state;
-                    else
-                        mem_access_instr <= '1';
-                        ci_st_lanes <= "1111";
-                        next_state <= CBOZ_GAP;
-                    end if;
-
-                when CBOZ_GAP =>
-                    if cboz_idx = CBOZ_WORDS - 1 then
-                        next_state <= MEMORY_WAIT;
-                    else
-                        next_state <= CBOZ_WRITE;
-                    end if;
-
-                when ZCM_PUSH_ST =>
-                    if d_fault = '1' then
-                        next_state <= fault_state;
-                    else
-                        mem_access_instr <= '1';
-                        ci_st_lanes <= "1111";
-                        next_state <= ZCM_PUSH_GAP;
-                    end if;
-
-                when ZCM_PUSH_GAP =>
-                    if zcm_idx = zcm_nregs_val - 1 then
-                        next_state <= ZCM_SP_COMMIT;
-                    else
-                        next_state <= ZCM_PUSH_ST;
-                    end if;
-
-                when ZCM_POP_LD =>
-                    if d_fault = '1' then
-                        next_state <= fault_state;
-                    else
-                        mem_access_instr <= '1';
-                        next_state <= ZCM_POP_WB;
-                    end if;
-
-                when ZCM_POP_WB =>
-                    ci_rd_commit <= '1';
-                    if zcm_idx /= zcm_nregs_val - 1 then
-                        next_state <= ZCM_POP_LD;
-                    elsif zcm_is_popretz = '1' then
-                        next_state <= ZCM_A0Z;
-                    else
-                        next_state <= ZCM_SP_COMMIT;
-                    end if;
-
-                when ZCM_A0Z =>
-                    ci_rd_commit <= '1';
-                    next_state <= ZCM_SP_COMMIT;
-
-                when ZCM_SP_COMMIT =>
-                    ci_sp_commit <= '1';
-                    sp_write_data <= zcm_final_sp;
-                    if zcm_is_popret = '1' then
-                        next_state <= ZCM_RET;
-                    else
-                        next_state <= MEMORY_WAIT;
-                    end if;
-
-                when ZCM_MV1 =>
-                    ci_rd_commit <= '1';
-                    next_state <= ZCM_MV2;
-
-                when ZCM_MV2 =>
-                    ci_rd_commit <= '1';
-                    next_state <= MEMORY_WAIT;
-
-                when ZCM_JT_LD =>
-                    if d_fault = '1' then
-                        next_state <= fault_state;
-                    else
-                        mem_access_instr <= '1';
-                        next_state <= ZCM_JT_WB;
-                    end if;
-
-                when ZCM_JT_WB =>
-                    ci_rd_commit <= zcm_jt_link;
-                    ci_pc_advance <= '1';
-
-                when PAUSE_WAIT =>
-                    if pause_cnt = 0 then
-                        ci_pc_advance <= '1';
-                    else
-                        next_state <= PAUSE_WAIT;
-                    end if;
-
-                when MEMORY_WAIT =>
-                    ci_rd_commit <= reg_write_ctrl;
-                    if isr_ret = '1' then
-                        next_state <= IRQ_REST;
-                    else
-                        ci_pc_advance <= '1';
-                    end if;
-                    may_divert := true;
-
-                when DIV_WAIT =>
-                    if alu_done = '1' then
-                        next_state <= DIV_DONE;
-                    else
-                        next_state <= DIV_WAIT;
-                        div_start <= '1';
-                    end if;
-
-                when FPU_FETCH3 =>
-                    next_state <= FPU_WAIT;
-
-                when FPU_WAIT =>
-                    if fpu_done_sig = '1' then
-                        next_state <= FPU_DONE;
-                    else
-                        next_state <= FPU_WAIT;
-                    end if;
-
-                when DIV_DONE | FPU_DONE =>
-                    ci_rd_commit <= reg_write_ctrl;
-                    ci_pc_advance <= '1';
-                    may_divert := true;
-
-                when IRQ_SV =>
-                    ci_st_lanes <= "1111";
-                    ci_sp_commit <= '1';
-                    sp_write_data <= std_logic_vector(unsigned(stack_pointer) - 4);
-                    next_state <= IRQ_JUMP;
-
-                when IRQ_JUMP =>
-                    irq_save_ack <= '1';
-                    ci_pc_advance <= '1';
-
-                when MTRAP_SV =>
-                    next_state <= MTRAP_JUMP;
-
-                when IRQ_REST =>
-                    may_divert := true;
-                    if not divert then
-                        ci_sp_commit <= '1';
-                        sp_write_data <= std_logic_vector(unsigned(stack_pointer) + 4);
-                        if sleep_cpu = '1' then
-                            next_state <= SLEEPING;
-                        else
-                            ci_pc_advance <= '1';
-                        end if;
-                    end if;
-
-                when SLEEPING =>
-                    if std_wfi_wake = '1' then
-                        ci_pc_advance <= '1';
-                    else
-                        next_state <= SLEEPING;
-                    end if;
-                    may_divert := true;
-
-                when WRS_WAIT =>
-                    if wrs_wake = '1' then
-                        ci_pc_advance <= '1';
-                    else
-                        next_state <= WRS_WAIT;
-                    end if;
-
-                when TRAP_STATE =>
-                    trap_flag <= '1';
-                    if dbg_halt_take = '1' then
-                        next_state <= DBG_SV;
-                    else
-                        next_state <= TRAP_STATE;
-                    end if;
-
-                -- ZCM_RET, FENCE_WAIT, MTRAP_JUMP, MTRAP_RET, DBG_*: load the new PC and fetch from it. Also recovers a corrupted encoding.
-                when others =>
-                    ci_pc_advance <= '1';
+        elsif ebreak_op = '1' and dbg_ebreak_take = '1' and debug_mode = '0' then
+            exec_next <= DBG_SV;
+        elsif ecall_op = '1' or ebreak_op = '1' then
+            exec_next <= fault_state;
+        elsif dret_op = '1' then
+            exec_next <= DBG_RET;
+        elsif mret_op = '1' then
+            if std_mode = '1' then
+                exec_next <= MTRAP_RET;
+            else
+                exec_next <= TRAP_STATE;
+            end if;
+        elsif d_fault = '1' then
+            exec_next <= fault_state;
+        elsif zcm_op = '1' then
+            case funct3 is
+                when ZCM_SUB_TABJUMP                 => exec_next <= ZCM_JT_LD;
+                when ZCM_SUB_PUSH                    => exec_next <= ZCM_PUSH_ST;
+                when ZCM_SUB_MVSA01 | ZCM_SUB_MVA01S => exec_next <= ZCM_MV1;
+                when others                          => exec_next <= ZCM_POP_LD;
             end case;
-
-            if may_divert and divert then
-                next_state <= divert_state;
-                ci_pc_advance <= '0';
+        elsif sleep_rq = '1' or wfi_op = '1' then
+            exec_next   <= SLEEPING;
+            exec_commit <= '1';
+        elsif wrs_op = '1' then
+            exec_commit <= '1';
+            if resv_valid_ext = '1' then
+                exec_next <= WRS_WAIT;
+            else
+                exec_advance <= '1';
             end if;
-
-            reg_write_dp <= ci_rd_commit and rd_commit_allowed(current_state);
-            sp_write_en <= ci_sp_commit and sp_commit_allowed(current_state);
-            wen <= not (ci_st_lanes and st_commit_allowed(current_state));
-            pc_en <= ci_pc_advance;
+        elsif lr_op = '1' then
+            exec_next <= LR_READ;
+            exec_mem  <= '1';
+        elsif sc_op = '1' then
+            exec_next <= SC_CHECK;
+        elsif amo_op = '1' then
+            exec_next <= AMO_READ;
+            exec_mem  <= '1';
+        elsif cboz_op = '1' then
+            exec_next <= CBOZ_WRITE;
+        elsif fence_op = '1' then
+            exec_commit <= '1';
+            if ENABLE_ZIHINT and pause_hint = '1' and PAUSE_WINDOW_CYCLES > 0 then
+                exec_next <= PAUSE_WAIT;
+            else
+                exec_next    <= FENCE_WAIT;
+                exec_advance <= '1';
+            end if;
+        elsif mem_access_controller = '1' then
+            exec_next  <= MEMORY_WAIT;
+            exec_mem   <= not isr_ret;
+            exec_store <= '1';
+        elsif is_div_op = '1' then
+            exec_next <= DIV_WAIT;
+        elsif is_fp_fma = '1' then
+            exec_next <= FPU_FETCH3;
+        elsif is_fp_multicycle = '1' then
+            exec_next <= FPU_WAIT;
+        else
+            exec_commit  <= '1';
+            exec_advance <= '1';
+            exec_divert  <= '1';
         end if;
     end process;
+
+    next_state_logic: process(all)
+        variable may_divert : boolean;
+
+        -- Leaves for s with the PC held; without it, a state fetches from the next PC.
+        procedure step_to(s : cpu_state) is
+        begin
+            next_state    <= s;
+            ci_pc_advance <= '0';
+        end procedure;
+    begin
+        next_state    <= EXECUTE;
+        ci_pc_advance <= '1';
+        may_divert    := false;
+
+        case current_state is
+            when EXECUTE =>
+                next_state    <= exec_next;
+                ci_pc_advance <= exec_advance;
+                may_divert    := exec_divert = '1';
+
+            when SLEEPING =>
+                if std_wfi_wake = '0' then step_to(SLEEPING); end if;
+                may_divert := true;
+            when MEMORY_WAIT =>
+                if isr_ret = '1' then step_to(IRQ_REST); end if;
+                may_divert := true;
+
+            when DIV_WAIT =>
+                if alu_done = '1' then step_to(DIV_DONE); else step_to(DIV_WAIT); end if;
+            when FPU_FETCH3 =>
+                step_to(FPU_WAIT);
+            when FPU_WAIT =>
+                if fpu_done_sig = '1' then step_to(FPU_DONE); else step_to(FPU_WAIT); end if;
+            when DIV_DONE | FPU_DONE | AMO_COMPLETE =>
+                may_divert := true;
+
+            when IRQ_SV =>
+                step_to(IRQ_JUMP);
+            when IRQ_REST =>
+                if sleep_cpu = '1' then step_to(SLEEPING); end if;
+                may_divert := true;
+            when TRAP_STATE =>
+                if dbg_halt_take = '1' then step_to(DBG_SV); else step_to(TRAP_STATE); end if;
+            when MTRAP_SV =>
+                step_to(MTRAP_JUMP);
+
+            when AMO_READ      => step_to(AMO_WRITEBACK);
+            when AMO_WRITEBACK => step_to(AMO_COMPUTE);
+            when AMO_COMPUTE   => step_to(AMO_WRITE);
+            when AMO_WRITE | LR_READ | SC_CHECK =>
+                next_state <= AMO_COMPLETE;
+                may_divert := true;
+
+            when PAUSE_WAIT =>
+                if pause_cnt /= 0 then step_to(PAUSE_WAIT); end if;
+            when WRS_WAIT =>
+                if wrs_wake = '0' then step_to(WRS_WAIT); end if;
+
+            when CBOZ_WRITE => step_to(CBOZ_GAP);
+            when CBOZ_GAP =>
+                if cboz_idx = CBOZ_WORDS - 1 then step_to(MEMORY_WAIT); else step_to(CBOZ_WRITE); end if;
+
+            when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
+            when ZCM_PUSH_GAP =>
+                if zcm_last = '1' then step_to(ZCM_SP_COMMIT); else step_to(ZCM_PUSH_ST); end if;
+            when ZCM_POP_LD => step_to(ZCM_POP_WB);
+            when ZCM_POP_WB =>
+                if zcm_last = '0' then
+                    step_to(ZCM_POP_LD);
+                elsif zcm_is_popretz = '1' then
+                    step_to(ZCM_A0Z);
+                else
+                    step_to(ZCM_SP_COMMIT);
+                end if;
+            when ZCM_A0Z => step_to(ZCM_SP_COMMIT);
+            when ZCM_SP_COMMIT =>
+                if zcm_is_popret = '1' then step_to(ZCM_RET); else step_to(MEMORY_WAIT); end if;
+            when ZCM_MV1   => step_to(ZCM_MV2);
+            when ZCM_MV2   => step_to(MEMORY_WAIT);
+            when ZCM_JT_LD => step_to(ZCM_JT_WB);
+
+            -- The remaining states load a new PC and fetch from it, as does a corrupted encoding.
+            when others => null;
+        end case;
+
+        -- Outside EXECUTE, only the CBOZ and ZCM memory states can raise d_fault.
+        if d_fault = '1' and current_state /= EXECUTE then
+            step_to(fault_state);
+        end if;
+        if may_divert and divert = '1' then
+            step_to(divert_state);
+        end if;
+        if resetn = '0' then
+            next_state <= INITIALIZE;
+        end if;
+    end process;
+
+    with current_state select mem_access_instr <=
+        exec_mem    when EXECUTE,
+        '1'         when AMO_READ | AMO_WRITE | LR_READ,
+        sc_local_ok when SC_CHECK,
+        not d_fault when CBOZ_WRITE | ZCM_PUSH_ST | ZCM_POP_LD | ZCM_JT_LD,
+        '0'         when others;
+
+    with current_state select ci_rd_commit <=
+        reg_write_ctrl and exec_commit when EXECUTE,
+        reg_write_ctrl when INITIALIZE | MEMORY_WAIT | DIV_DONE | FPU_DONE,
+        '1'            when AMO_WRITEBACK | LR_READ | SC_CHECK | ZCM_POP_WB | ZCM_A0Z | ZCM_MV1 | ZCM_MV2,
+        zcm_jt_link    when ZCM_JT_WB,
+        '0'            when others;
+
+    with current_state select ci_st_lanes <=
+        not wen_controller and (3 downto 0 => exec_store) when EXECUTE,
+        not wen_controller          when INITIALIZE,
+        not amo_wen                 when AMO_WRITE,
+        (3 downto 0 => sc_local_ok) when SC_CHECK,
+        (3 downto 0 => not d_fault) when CBOZ_WRITE | ZCM_PUSH_ST,
+        "1111"                      when IRQ_SV,
+        "0000"                      when others;
+
+    with current_state select ci_sp_commit <=
+        '1'        when IRQ_SV | ZCM_SP_COMMIT,
+        not divert when IRQ_REST,
+        '0'        when others;
+
+    with current_state select sp_write_data <=
+        std_logic_vector(unsigned(stack_pointer) - 4) when IRQ_SV,
+        std_logic_vector(unsigned(stack_pointer) + 4) when IRQ_REST,
+        zcm_final_sp                                  when ZCM_SP_COMMIT,
+        stack_pointer                                 when others;
+
+    reg_write_dp <= ci_rd_commit and rd_commit_allowed(current_state);
+    sp_write_en  <= ci_sp_commit and sp_commit_allowed(current_state);
+    wen          <= not (ci_st_lanes and st_commit_allowed(current_state));
+    pc_en        <= ci_pc_advance;
+
+    div_start    <= '1' when current_state = DIV_WAIT and alu_done = '0' else '0';
+    irq_save_ack <= '1' when current_state = IRQ_JUMP else '0';
+    trap_flag    <= '1' when current_state = TRAP_STATE else '0';
 
     s3_perm_assert_proc: process(clk_cpu)
     begin
