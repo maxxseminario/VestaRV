@@ -35,8 +35,8 @@
 # matches nothing is the hazard this file's header is about. The i2c ClearStartSlaveRX and spi
 # s_gap justifications are rewritten because the domains they named no longer exist; the mechanism
 # each waives, a quasi-static control word in the D cone, is unchanged. The remaining i2c slave
-# entries (SlaveData, SlaveState, SlaveJustAddressed, I2CSA, I2CSXC, I2CSTXE, I2CSOVF, ClearI2CSC)
-# and spi s_counter / s_spi_tcif (since deleted with its register) keep their wording: every one of them waives the address compare
+# entries (SlaveData, SlaveState, SlaveJustAddressed, I2CSA, I2CSTXE, ClearI2CSC)
+# and spi s_counter / s_spi_tcif (since deleted with its register, as I2CSXC and I2CSOVF are) keep their wording: every one of them waives the address compare
 # or the spi_dl compare, which crosses into the slave whatever clocks the slave. THESE ENTRIES ARE
 # NOT RE-CENSUSED: Genus was not run in this wave, so the endpoint names are read from the RTL and
 # the next armed census is what confirms the set.
@@ -94,9 +94,7 @@ proc cdc_waiver_list {} {
 		{i2c?/SlaveState_reg\\[*\\] "next state comes from the address compare against the quasi-static I2CxAR, I2CxAMR and I2CGCE control words (SlaveStateAddr in I2C.vhd)"}
 		{i2c?/SlaveJustAddressed_reg "set by that same quasi-static address compare on the address-match arm (SlaveStateAddr in I2C.vhd)"}
 		{i2c?/I2CSA_reg "slave status flag set from the quasi-static address compare (SlaveStateAddr in I2C.vhd) and cleared by a W1C level held for the whole select window (periph_regs STROBE_HOLD, ClearI2CSA)"}
-		{i2c?/I2CSXC_reg "slave status flag set at the FSM terminal count and cleared by a W1C level held for the whole select window (periph_regs STROBE_HOLD, ClearI2CSXC in I2C.vhd)"}
 		{i2c?/I2CSTXE_reg "slave status flag set with the transmit reload and cleared by a W1C level held for the whole select window (periph_regs STROBE_HOLD, ClearI2CSTXE in I2C.vhd)"}
-		{i2c?/I2CSOVF_reg "slave status flag set on the quasi-static address-compare arm and cleared by a W1C level held for the whole select window (periph_regs STROBE_HOLD, ClearI2CSOVF in I2C.vhd)"}
 		{i2c?/ClearStartSlaveRX_reg "smclk flop since the slave was oversampled: it samples StartSlaveRX, another smclk flop, at the DECODED falling SCL, so the only crossing left in its cone is the quasi-static I2CMEN / I2CSEN enable pair on its asynchronous clear (I2C.vhd, the only process that assigns it)"}
 		{i2c?/ClearI2CSC_reg "clock-stretch retire, qualified by the quasi-static I2CSCS control bit and by the same address compare (SlaveStateAddr and cmd_proc in I2C.vhd)"}
 		{i2c?/I2CMSTS_reg "master start flag: its branch condition I2CBS is a level polled on every ClkMaster edge and monotone once the bus frees, so a metastable sample only defers the START by one ClkMaster period (MasterStateStart1 in I2C.vhd)"}

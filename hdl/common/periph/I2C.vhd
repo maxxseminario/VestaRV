@@ -83,9 +83,10 @@ architecture behavioral of I2C is
     signal I2CxMTX, I2CxMRX, I2CxMRX_mem         : std_logic_vector(7 downto 0);
     signal I2CxSTX, I2CxSRX, I2CxSRX_mem         : std_logic_vector(7 downto 0);
     signal I2CxAR, I2CxAMR                       : std_logic_vector(6 downto 0);
-    signal srx_tgl, mrx_tgl                      : std_logic;
+    signal srx_tgl, mrx_tgl, sxc_tgl             : std_logic;
     signal srx_tgl_prev, mrx_tgl_prev            : std_logic;
-    signal rx_tgl_d, rx_tgl_q                    : std_logic_vector(1 downto 0);
+    signal sxc_tgl_prev                          : std_logic_vector(1 downto 0);
+    signal rx_tgl_d, rx_tgl_q                    : std_logic_vector(2 downto 0);
 
     signal I2CMDIV                               : std_logic_vector(3 downto 0);
     signal I2CGCE, I2CSN, I2CSCS, I2CSEN, I2CMEN : std_logic;
@@ -98,8 +99,7 @@ architecture behavioral of I2C is
     signal ClearI2CSPR, ClearI2CSTR              : std_logic;
     signal ClearI2CMXC, ClearI2CMNR, ClearI2CMTXE : std_logic;
     signal ClearI2CMARB, ClearI2CMSPS, ClearI2CMSTS : std_logic;
-    signal ClearI2CSXC, ClearI2CSNR, ClearI2CSOVF : std_logic;
-    signal ClearI2CSTXE, ClearI2CSA              : std_logic;
+    signal ClearI2CSNR, ClearI2CSTXE, ClearI2CSA : std_logic;
     signal ClearI2CMST, ClearI2CMSP, ClearI2CMRB : std_logic;
     signal MasterWrite, ClearMasterWrite         : std_logic;
     signal StartSlaveRX, ClearStartSlaveRX       : std_logic;
@@ -468,8 +468,7 @@ begin
     SlaveSDA <= I2CSN when (SlaveJustAddressed = '1' or I2CSTM = '0') and SlaveState = SlaveStateAck else SlaveFsmSDA;
     SlaveSCL <= '0' when I2CSCS = '1' and I2CSC = '0' and SlaveState = SlaveStateAck else '1';
 
-    process(resetn, I2CSEN, I2CBS, StartSlaveRX, I2CMCB, ClearI2CSXC,
-            ClearI2CSNR, ClearI2CSOVF, ClearI2CSTXE, ClearI2CSA, smclk)
+    process(resetn, I2CSEN, I2CBS, StartSlaveRX, I2CMCB, ClearI2CSNR, ClearI2CSTXE, ClearI2CSA, smclk)
     begin
         if resetn = '0' or I2CSEN = '0' or I2CBS = '0' or StartSlaveRX = '1' or I2CMCB = '1' then
             SlaveState         <= SlaveStateAddr;
@@ -493,9 +492,6 @@ begin
                                 I2CSA   <= '1';
                                 I2CxSRX <= SlaveData(6 downto 0) & SDA_LAT;
                                 srx_tgl <= not srx_tgl;
-                                if I2CSXC = '1' then
-                                    I2CSOVF <= '1';
-                                end if;
                                 I2CSTM             <= SDA_LAT;
                                 SlaveFsmSDA        <= '1';
                                 SlaveJustAddressed <= '1';
@@ -521,10 +517,7 @@ begin
                         if SlaveBit = "000" then
                             I2CxSRX <= SlaveData(6 downto 0) & SDA_LAT;
                             srx_tgl <= not srx_tgl;
-                            if I2CSXC = '1' then
-                                I2CSOVF <= '1';
-                            end if;
-                            I2CSXC      <= '1';
+                            sxc_tgl     <= not sxc_tgl;
                             SlaveFsmSDA <= '1';
                             ClearI2CSC  <= '0';
                             SlaveState  <= SlaveStateAck;
@@ -533,7 +526,7 @@ begin
                         SlaveFsmSDA <= SlaveData(7);
                         if SlaveBit = "000" then
                             SlaveFsmSDA <= '1';
-                            I2CSXC      <= '1';
+                            sxc_tgl     <= not sxc_tgl;
                             ClearI2CSC  <= '0';
                             SlaveState  <= SlaveStateAck;
                         end if;
@@ -543,14 +536,8 @@ begin
             end if;
         end if;
 
-        if resetn = '0' or ClearI2CSXC = '1' then
-            I2CSXC <= '0';
-        end if;
         if resetn = '0' or ClearI2CSNR = '1' then
             I2CSNR <= '0';
-        end if;
-        if resetn = '0' or ClearI2CSOVF = '1' then
-            I2CSOVF <= '0';
         end if;
         if resetn = '0' or ClearI2CSTXE = '1' then
             I2CSTXE <= '0';
@@ -561,6 +548,7 @@ begin
         if resetn = '0' then
             I2CxSRX   <= (others => '0');
             srx_tgl   <= '0';
+            sxc_tgl   <= '0';
             SlaveData <= (others => '0');
         end if;
     end process;
@@ -570,9 +558,9 @@ begin
         generic map (WIDTH => 16, DEPTH => 2)
         port map (clk => ClkMem, areset => resetn, d => sr_sync_d, q => I2CxSR_mem);
 
-    rx_tgl_d <= srx_tgl & mrx_tgl;
+    rx_tgl_d <= sxc_tgl & srx_tgl & mrx_tgl;
     u_sync_rx_tgl : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
+        generic map (WIDTH => 3, DEPTH => 2)
         port map (clk => ClkMem, areset => resetn, d => rx_tgl_d, q => rx_tgl_q);
 
     rx_cap_proc: process(ClkMem, resetn)
@@ -590,6 +578,31 @@ begin
             end if;
             if rx_tgl_q(1) /= srx_tgl_prev then
                 I2CxSRX_mem <= I2CxSRX;
+            end if;
+        end if;
+    end process;
+
+    -- A byte that arrives with a clear wins over it. I2CSXC follows I2CxSRX_mem by one edge, so that the byte's own
+    -- I2CSXC never looks like an overflow.
+    sxc_proc: process(ClkMem, resetn)
+    begin
+        if resetn = '0' then
+            sxc_tgl_prev <= (others => '0');
+            I2CSXC       <= '0';
+            I2CSOVF      <= '0';
+        elsif rising_edge(ClkMem) then
+            sxc_tgl_prev <= sxc_tgl_prev(0) & rx_tgl_q(2);
+            if sr_clr_now(I2CSXC_LSB) = '1' then
+                I2CSXC <= '0';
+            end if;
+            if sr_clr_now(I2CSOVF_LSB) = '1' then
+                I2CSOVF <= '0';
+            end if;
+            if rx_tgl_q(1) /= srx_tgl_prev and I2CSXC = '1' and sr_clr_now(I2CSXC_LSB) = '0' then
+                I2CSOVF <= '1';
+            end if;
+            if sxc_tgl_prev(0) /= sxc_tgl_prev(1) then
+                I2CSXC <= '1';
             end if;
         end if;
     end process;
@@ -665,12 +678,8 @@ begin
                     or sr_clr_pipe0(I2CMSPS_LSB) or sr_clr_pipe1(I2CMSPS_LSB);
     ClearI2CMSTS <= w1c_s(RegSlotI2CxSR)(I2CMSTS_LSB) or sr_clr_now(I2CMSTS_LSB)
                     or sr_clr_pipe0(I2CMSTS_LSB) or sr_clr_pipe1(I2CMSTS_LSB);
-    ClearI2CSXC  <= w1c_s(RegSlotI2CxSR)(I2CSXC_LSB)  or sr_clr_now(I2CSXC_LSB)
-                    or sr_clr_pipe0(I2CSXC_LSB)  or sr_clr_pipe1(I2CSXC_LSB);
     ClearI2CSNR  <= w1c_s(RegSlotI2CxSR)(I2CSNR_LSB)  or sr_clr_now(I2CSNR_LSB)
                     or sr_clr_pipe0(I2CSNR_LSB)  or sr_clr_pipe1(I2CSNR_LSB);
-    ClearI2CSOVF <= w1c_s(RegSlotI2CxSR)(I2CSOVF_LSB) or sr_clr_now(I2CSOVF_LSB)
-                    or sr_clr_pipe0(I2CSOVF_LSB) or sr_clr_pipe1(I2CSOVF_LSB);
     ClearI2CSTXE <= w1c_s(RegSlotI2CxSR)(I2CSTXE_LSB) or sr_clr_now(I2CSTXE_LSB)
                     or sr_clr_pipe0(I2CSTXE_LSB) or sr_clr_pipe1(I2CSTXE_LSB);
     ClearI2CSA   <= w1c_s(RegSlotI2CxSR)(I2CSA_LSB)   or sr_clr_now(I2CSA_LSB)

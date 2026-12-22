@@ -1,6 +1,6 @@
 -- VestaRV: I2C testbench
 -- standalone self-checking testbench for the I2C peripheral.
--- Coverage: register read/write and reset values, START/STOP detection, slave receive (address and data byte, ACK, flags, SRX capture), slave-not-addressed, interrupt flag/enable/clear, a master transmit (START, byte, absent-slave NACK, STOP), the same slave receive at the standard-mode clock ratio, repeated START with a slave transmit, clock stretching, and spike rejection.
+-- Coverage: register read/write and reset values, START/STOP detection, slave receive (address and data byte, ACK, flags, SRX capture), slave-not-addressed, interrupt flag/enable/clear, a master transmit (START, byte, absent-slave NACK, STOP), the same slave receive at the standard-mode clock ratio, repeated START with a slave transmit, clock stretching, spike rejection, and an I2CSXC clear around the end of a received byte.
 -- GROUPS 1 to 10 are the COMPATIBILITY GROUP: they pass on the pin-clocked slave and on the oversampled one alike, and were run green on the pin-clocked RTL at these bus ratios before it moved. GROUP 11 is the one case only the oversampled sampler passes.
 -- Support packages: periph_tb_pkg (scoreboard and register-bus BFM) and i2c_bfm_pkg (external-master driver).
 -- SDA/SCL are modelled as a real open-drain wired-AND: a line reads '0' when either the DUT drives it (its *_DIR output is '1') or the master BFM pulls it (i2cm.*_low is '1'), and floats to '1' through the pull-up otherwise.
@@ -64,6 +64,9 @@ architecture sim of I2C_tb is
     -- TB-as-master open-drain pulls
     signal i2cm : i2c_master_t := I2C_MASTER_IDLE;
 
+    signal mem_per     : time      := 0 ns;   -- ClkMem period, 0 for smclk itself
+    signal clk_mem_alt : std_logic := '0';
+
     shared variable sb : scoreboard;
 
 begin
@@ -71,7 +74,16 @@ begin
     smclk  <= not smclk after PERIOD / 2;
 
     -- Register-bus clock free-runs, as mclk does at the MCU.
-    ClkMem <= smclk;
+    ClkMem  <= smclk when mem_per = 0 ns else clk_mem_alt;
+    alt_clk : process
+    begin
+        wait until mem_per /= 0 ns;
+        while mem_per /= 0 ns loop
+            clk_mem_alt <= not clk_mem_alt;
+            wait for mem_per / 2;
+        end loop;
+        clk_mem_alt <= '0';
+    end process alt_clk;
 
     -- Open-drain wired-AND with pull-up
     SDA_IN <= '0' when (SDA_DIR = '1' or i2cm.sda_low = '1') else '1';
@@ -107,6 +119,8 @@ begin
         variable rdw    : std_logic_vector(31 downto 0);
         variable ackbit : std_logic;
         variable rbyte  : std_logic_vector(7 downto 0);
+        variable t0     : time;
+        variable good, kept, overrun : boolean;
 
         -- periph_tb_pkg.bus_write always asserts all four lanes, so it cannot
         -- express a byte lane. This is that procedure with the lanes exposed.
@@ -459,6 +473,54 @@ begin
         sb.check_bit("G11 a real START after the spike still sets STR", rdw(1), '1');
         i2c_stop(i2cm, T);
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
+
+        /* GROUP 12: the I2CSXC clear for one byte meets the end of the next.
+           Whatever the order, the new byte is never lost in silence: either
+           I2CSXC is set and SRX holds it, or I2CSOVF is set. */
+        report "=== GROUP 12: an I2CSXC clear around the end of the next byte ===" severity note;
+
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");            -- SEN=1
+        for k in 0 to 4 loop
+            mem_per <= PERIOD / 4 * 2 ** k + 300 ps;                   -- ClkMem from 4 times faster to 4 times slower
+            kept    := false;
+            overrun := false;
+            good    := true;
+            i2c_start(i2cm, T);
+            i2c_byte(i2cm, SLAVE_ADDR & '0', T);
+            i2c_get_ack(i2cm, SDA_IN, ackbit, T);
+            for d in 0 to 40 loop
+                bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
+                i2c_byte(i2cm, x"C3", T);
+                i2c_get_ack(i2cm, SDA_IN, ackbit, T);
+                rbyte := std_logic_vector(to_unsigned(d, 8));
+                for i in 7 downto 1 loop
+                    i2c_bit(i2cm, rbyte(i), T);
+                end loop;
+                i2cm.sda_low <= not rbyte(0);
+                wait for T;
+                i2cm.scl_low <= '0';
+                wait for T;
+                i2cm.scl_low <= '1';                                   -- the byte ends a few smclk after this edge
+                t0 := now;
+                wait for d * PERIOD / 3;
+                bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00000100");
+                if now < t0 + T then
+                    wait for t0 + T - now;
+                end if;
+                i2c_get_ack(i2cm, SDA_IN, ackbit, T);
+                bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSR, rdw);
+                kept    := kept or rdw(8) = '1';
+                overrun := overrun or rdw(10) = '1';
+                good    := good and (rdw(8) or rdw(10)) = '1';
+                bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSRX, rdw);
+                good := good and rdw(7 downto 0) = rbyte;
+            end loop;
+            i2c_stop(i2cm, T);
+            sb.check_true("G12 every byte sets either I2CSXC or I2CSOVF, ratio " & integer'image(k), good);
+            sb.check_true("G12 the sweep covers both sides, ratio " & integer'image(k), kept and overrun);
+        end loop;
+        mem_per <= 0 ns;
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
         -- Final verdict

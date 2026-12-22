@@ -434,7 +434,7 @@
         "clkmem": {
           "main": false,
           "port": true,
-          "processes": 3,
+          "processes": 4,
           "sync": true
         },
         "smclk": {
@@ -453,7 +453,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 569,
+          "line": 557,
           "name": "u_sync_I2CxSR",
           "q": [
             "I2CxSR_mem"
@@ -483,13 +483,13 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 574,
+          "line": 562,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
           ],
           "rst_val": "",
-          "width": "2"
+          "width": "3"
         }
       ]
     },
