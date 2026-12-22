@@ -741,7 +741,8 @@ begin
                 when P_RWAIT =>
                     release_sda;
                     scl_r <= '0';
-                    if rxfull_flag = '0' then
+                    -- Wait for the clear to end as well: with a slow ClkMem it would take the next byte's flag.
+                    if rxfull_flag = '0' and clr_rxfull = '0' then
                         bitno <= 0;
                         sub   <= 0;
                         ph    <= P_RDATA;

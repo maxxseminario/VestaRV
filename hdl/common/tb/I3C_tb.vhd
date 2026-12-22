@@ -145,6 +145,8 @@ architecture sim of I3C_tb is
     signal in_frame    : boolean   := false; -- between START and STOP
     signal ibi_trig    : std_logic;
     signal ibi_cap     : time      := 0 ns;  -- the last IBI capture
+    signal mem_div     : natural   := 0;     -- ClkMem period in clk periods, 0 for clk itself
+    signal clk_slow    : std_logic := '0';
 
     -- A target may start an IBI once the bus has been idle for tAVAL.
     constant T_AVAL : time := 1 us;
@@ -228,7 +230,16 @@ begin
     -- clock / free-running register-bus clock
     clk    <= not clk after PERIOD / 2;
     -- Register-bus clock free-runs, as mclk does at the MCU: SR and RX are carried into that domain by work.sync chains a gated clock would starve.
-    ClkMem <= clk;
+    ClkMem  <= clk when mem_div = 0 else clk_slow;
+    slow_clk : process
+    begin
+        wait until mem_div /= 0;
+        while mem_div /= 0 loop
+            clk_slow <= not clk_slow;
+            wait for mem_div * PERIOD / 2;
+        end loop;
+        clk_slow <= '0';
+    end process slow_clk;
 
     -- The capture is the last step of the IBI service.
     ibi_mon : process
@@ -650,6 +661,17 @@ begin
             bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
             rchk(d = x"00000000", "an idle controller stays idle, I3CxSR = " & to_hstring(d));
             rchk(sda_x = '1' and scl_x = '1', "an idle bus is high");
+        end procedure;
+
+        -- Wait for one flag; a flag that never comes is reported and the caller goes on.
+        procedure await_flag(b : natural; name : string) is
+            variable d : std_logic_vector(31 downto 0);
+        begin
+            for i in 1 to 2000 loop
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, d);
+                exit when d(b) = '1';
+            end loop;
+            rchk(d(b) = '1', name & " comes");
         end procedure;
 
         procedure release_targets is
@@ -2017,6 +2039,52 @@ begin
             end loop;
             rchk(kept and lost_ok, "the sweep covers both sides of the capture");
         end loop;
+
+        report "=== GROUP 27: MCLK up to 64 times slower than SMCLK ===" severity note;
+        -- Software that waits for each flag, clears it, then waits for the next one.
+        for k in 0 to 6 loop
+            mem_div <= 2 ** k;
+            ticks(200);
+            for op in 0 to 3 loop
+                rcase := 1000 * k + op;
+                q     := TXN0;
+                q.n   := 4;
+                q.rnw := std_logic(to_unsigned(op, 2)(0));
+                q.od  := 3 * (op / 2);
+                q.pp  := q.od;
+                i3c_cfg_model(q.addr, false, false, 4, rbyte, false);
+                bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
+                tx_b(0) := rbyte;
+                for i in 0 to 3 loop
+                    if i = 0 then
+                        bus_write(ClkMem, pbus, SlotI3CxTX, x"000000" & tx_b(0));
+                        bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                    end if;
+                    if q.rnw = '1' then
+                        await_flag(SrBitRXFULL, "I3CRXFULL " & integer'image(i));
+                        bus_read(ClkMem, pbus, rdata_out, SlotI3CxRX, rdw);
+                        rchk(rdw(7 downto 0) = i3c_read_pattern(q.addr, cfg_read_seed, i), "the byte read");
+                        bus_write(ClkMem, pbus, SlotI3CxSR, x"00000004");
+                    else
+                        await_flag(SrBitTXEIF, "I3CTXEIF " & integer'image(i));
+                        bus_write(ClkMem, pbus, SlotI3CxSR, x"00000008");
+                        if i < 3 then
+                            tx_b(i + 1) := rbyte;
+                            bus_write(ClkMem, pbus, SlotI3CxTX, x"000000" & tx_b(i + 1));
+                        end if;
+                    end if;
+                end loop;
+                await_flag(SrBitTCIF, "I3CTCIF");
+                bus_write(ClkMem, pbus, SlotI3CxSR, x"00000002");
+                loop
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                    exit when rdw(SrBitBUSY) = '0';
+                end loop;
+                rchk(q.rnw = '1' or (model_obs_wcount = 4 and model_obs_wdata(0 to 3) = tx_b(0 to 3)), "the bytes written");
+            end loop;
+        end loop;
+        mem_div <= 0;
+        ticks(200);
 
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "
                & integer'image(sb.errors) & " failed" severity note;
