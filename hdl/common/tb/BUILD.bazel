@@ -141,6 +141,20 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# Random requests, locks, stale reqs and stalls from five masters, against exactly-once and fairness checks.
+ghdl_test(
+    name = "mp_arbiter_rand_tb",
+    size = "small",
+    srcs = [
+        ":mp_arbiter_rtl",
+        "mp_arbiter_rand_tb.vhd",
+    ],
+    entity = "mp_arbiter_rand_tb",
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 90,
+    tags = ["ghdl"],
+)
+
 # xcelium/mp_test/run_pmp_unit.sh (P3): a purely combinational bench that
 # instantiates all three DUT shapes (ENABLE_PMP true with 16 and 8 entries,
 # and ENABLE_PMP false) in one run, so one invocation covers the whole
