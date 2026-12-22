@@ -44,7 +44,11 @@ entity SYSTEM is
         en_dco1_out      : out std_logic;
         DCO1_BIAS        : out std_logic_vector(11 downto 0);
 
-        PGEN_mem         : out std_logic_vector(6 downto 0)
+        PGEN_mem         : out std_logic_vector(6 downto 0);
+
+        -- Clocks each timer still needs: (2) HFXT, (1) LFXT, (0) SMCLK
+        tim0_clk_req     : in  std_logic_vector(2 downto 0) := "000";
+        tim1_clk_req     : in  std_logic_vector(2 downto 0) := "000"
     );
 end SYSTEM;
 
@@ -73,6 +77,7 @@ architecture rtl of SYSTEM is
     signal mclk_divider, smclk_divider                    : std_logic_vector(6 downto 0);
     signal clk_dco0, clk_dco1, clk_lfxt, clk_hfxt         : std_logic;
     signal en_clk_lfxt, en_clk_hfxt, en_smclk             : std_logic_vector(0 downto 0);
+    signal tim_clk_req                                    : std_logic_vector(2 downto 0);
     signal en_clk_lfxt_s, en_clk_hfxt_s, en_smclk_s       : std_logic_vector(0 downto 0);
     signal en_clk_dco0, en_clk_dco1                       : std_logic;
     signal sel_hfxt_as_mclk, sel_dco0_as_mclk             : std_logic;
@@ -238,9 +243,10 @@ begin
         end if;
     end process;
 
-    en_clk_hfxt(0) <= not clk_hfxt_off or sel_hfxt_as_mclk or sel_hfxt_as_smclk;
-    en_clk_lfxt(0) <= not clk_lfxt_off or sel_lfxt_as_smclk;
-    en_smclk(0)    <= not smclk_off;
+    tim_clk_req    <= tim0_clk_req or tim1_clk_req;
+    en_clk_hfxt(0) <= not clk_hfxt_off or sel_hfxt_as_mclk or sel_hfxt_as_smclk or tim_clk_req(2);
+    en_clk_lfxt(0) <= not clk_lfxt_off or sel_lfxt_as_smclk or tim_clk_req(1);
+    en_smclk(0)    <= not smclk_off or tim_clk_req(0);
 
     -- Each enable crosses onto the clock it gates. A DCO cannot do this: it is stopped while its enable is low.
     u_sync_en_clk_hfxt : entity work.sync

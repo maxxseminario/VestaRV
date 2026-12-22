@@ -1346,7 +1346,7 @@
             "en_clk_hfxt"
           ],
           "depth": "2",
-          "line": 246,
+          "line": 252,
           "name": "u_sync_en_clk_hfxt",
           "q": [
             "en_clk_hfxt_s"
@@ -1361,7 +1361,7 @@
             "en_clk_lfxt"
           ],
           "depth": "2",
-          "line": 250,
+          "line": 256,
           "name": "u_sync_en_clk_lfxt",
           "q": [
             "en_clk_lfxt_s"
@@ -1376,7 +1376,7 @@
             "en_smclk"
           ],
           "depth": "2",
-          "line": 254,
+          "line": 260,
           "name": "u_sync_en_smclk",
           "q": [
             "en_smclk_s"
@@ -1416,7 +1416,7 @@
             "cap_tgl_d"
           ],
           "depth": "2",
-          "line": 401,
+          "line": 409,
           "name": "u_sync_cap_tgl",
           "q": [
             "cap_tgl_q"
@@ -1431,7 +1431,7 @@
             "capture0_lvl"
           ],
           "depth": "2",
-          "line": 260,
+          "line": 268,
           "name": "u_sync_capture0_lvl",
           "q": [
             "capture0_s2"
@@ -1446,7 +1446,7 @@
             "capture1_lvl"
           ],
           "depth": "2",
-          "line": 295,
+          "line": 303,
           "name": "u_sync_capture1_lvl",
           "q": [
             "capture1_s2"
@@ -1461,7 +1461,7 @@
             "status_reg"
           ],
           "depth": "2",
-          "line": 396,
+          "line": 404,
           "name": "u_sync_status_reg",
           "q": [
             "status_reg_mem"
@@ -1476,7 +1476,7 @@
             "timer_gray"
           ],
           "depth": "2",
-          "line": 244,
+          "line": 252,
           "name": "u_sync_timer_gray",
           "q": [
             "timer_gray_s2"

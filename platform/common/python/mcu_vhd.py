@@ -417,6 +417,8 @@ MOVER_FABRIC_DECLS = [
 	'    signal gpio3_sh_en_n    : std_logic;',
 	'    signal tim0_sh_rdata    : std_logic_vector(31 downto 0);',
 	'    signal tim1_sh_rdata    : std_logic_vector(31 downto 0);',
+	'    signal tim0_clk_req     : std_logic_vector(2 downto 0);',
+	'    signal tim1_clk_req     : std_logic_vector(2 downto 0);',
 	'    signal gpio1_sh_rdata   : std_logic_vector(31 downto 0);',
 	'    signal gpio2_sh_rdata   : std_logic_vector(31 downto 0);',
 	'    signal gpio3_sh_rdata   : std_logic_vector(31 downto 0);',
@@ -3939,6 +3941,8 @@ class McuVhdEmitter():
 			return self.spi1Block(name)
 		if name in ('timer1-pad-decls', 'timer1-instance'):
 			return self.timer1Block(name)
+		if name == 'timer1-clk-req':
+			return ['            tim1_clk_req  => tim1_clk_req,'] if self.timer1 else []
 		if name == 'mover-fabric-decls':
 			return self.emitMoverFabricDecls()
 		if name == 'spi1-input-taps':
@@ -4185,7 +4189,7 @@ def generateMcuVhd(gen, templatePath, outPath):
 		# side-template verbatim; the rest are transcribed emitters, except the four *-af-spread
 		# blocks, which emit from the FromSpread altFuncs.
 		'uart1-pad-decls', 'uart1-instance', 'spi1-pad-decls', 'spi1-instance',
-		'timer1-pad-decls', 'timer1-instance', 'mover-fabric-decls',
+		'timer1-pad-decls', 'timer1-instance', 'timer1-clk-req', 'mover-fabric-decls',
 		'spi1-input-taps', 'uart1-input-muxes', 'gpio1-primary-planes',
 		'gpio1-af1-planes', 'gpio2-timer-muxes', 'gpio2-primary-planes',
 		'gpio3-af1-planes', 'gpio0-af-spread', 'gpio1-af-spread',

@@ -334,6 +334,8 @@ architecture behav of MCU is
     signal gpio3_sh_en_n    : std_logic;
     signal tim0_sh_rdata    : std_logic_vector(31 downto 0);
     signal tim1_sh_rdata    : std_logic_vector(31 downto 0);
+    signal tim0_clk_req     : std_logic_vector(2 downto 0);
+    signal tim1_clk_req     : std_logic_vector(2 downto 0);
     signal gpio1_sh_rdata   : std_logic_vector(31 downto 0);
     signal gpio2_sh_rdata   : std_logic_vector(31 downto 0);
     signal gpio3_sh_rdata   : std_logic_vector(31 downto 0);
@@ -3073,7 +3075,9 @@ begin
             en_dco1_out   => en_dco1,
             DCO1_BIAS     => DCO1_BIAS,
 
-            PGEN_mem      => pgen_mem
+            PGEN_mem      => pgen_mem,
+            tim1_clk_req  => tim1_clk_req,
+            tim0_clk_req  => tim0_clk_req
     );
 
     gpio0: entity work.GPIO
@@ -3633,6 +3637,7 @@ begin
             irq_cmp0     => irq_tim0_cmp0,
             irq_cmp1     => irq_tim0_cmp1,
             irq_cmp2     => irq_tim0_cmp2,
+            clk_req      => tim0_clk_req,
             evt_compare0 => evfab0_tim0_cmp0,
             evt_overflow => evfab0_tim0_ovf,
             task_start   => evfab0_task_pulse(2),
@@ -3680,6 +3685,7 @@ begin
             irq_cmp0     => irq_tim1_cmp0,
             irq_cmp1     => irq_tim1_cmp1,
             irq_cmp2     => irq_tim1_cmp2,
+            clk_req      => tim1_clk_req,
             evt_compare0 => evfab0_tim1_cmp0,
 
             clk_mem      => mclk,

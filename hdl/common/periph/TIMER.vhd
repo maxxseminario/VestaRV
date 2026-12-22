@@ -56,7 +56,9 @@ entity TIMER is
         evt_overflow : out std_logic;
 
         task_start   : in  std_logic := '0';
-        task_stop    : in  std_logic := '0'
+        task_stop    : in  std_logic := '0';
+
+        clk_req      : out std_logic_vector(2 downto 0)
     );
 end TIMER;
 
@@ -90,6 +92,7 @@ architecture rtl of TIMER is
     signal sr_clr_now, sr_clr_pipe0, sr_clr_pipe1             : std_logic_vector(7 downto 0);
 
     signal clock_mux_output, clock_source, timer_clock        : std_logic;
+    signal mux_en                                             : std_logic_vector(3 downto 0);
     signal divider_enable, divider_input                      : std_logic;
     signal divider_counter                                    : std_logic_vector(14 downto 0);
 
@@ -168,8 +171,13 @@ begin
             ClkIn(1) => mclk,
             ClkIn(2) => clk_lfxt,
             ClkIn(3) => clk_hfxt,
-            ClkEn    => open,
+            ClkEn    => mux_en,
             ClkOut   => clock_mux_output);
+
+    -- The mux cannot leave a stopped clock. SMCLKOFF still stops a timer that stays on SMCLK.
+    clk_req(2) <= mux_en(3);
+    clk_req(1) <= mux_en(2);
+    clk_req(0) <= mux_en(0) when cr(SSEL_MSB downto SSEL_LSB) /= "00" else '0';
 
     clock_gate_timer: entity work.ClkGate
         port map (ClkIn => clock_mux_output, En => timer_enable, ClkOut => clock_source);

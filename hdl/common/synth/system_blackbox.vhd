@@ -36,7 +36,10 @@ entity SYSTEM is
         en_dco1_out      : out std_logic;
         DCO1_BIAS        : out std_logic_vector(11 downto 0);
 
-        PGEN_mem         : out std_logic_vector(6 downto 0)
+        PGEN_mem         : out std_logic_vector(6 downto 0);
+
+        tim0_clk_req     : in  std_logic_vector(2 downto 0) := "000";
+        tim1_clk_req     : in  std_logic_vector(2 downto 0) := "000"
     );
 end SYSTEM;
 

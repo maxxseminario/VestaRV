@@ -44,6 +44,8 @@ architecture sim of clock_select_tb is
 
     signal resetn_por, resetn : std_logic := '0';
     signal mclk, smclk, clk_lfxt, clk_hfxt : std_logic;
+    type req_arr is array (0 to 1) of std_logic_vector(2 downto 0);
+    signal req : req_arr;
 
     type bus_arr is array (0 to 2) of periph_bus_t;
     signal pbus  : bus_arr := (others => PERIPH_BUS_IDLE);
@@ -91,7 +93,7 @@ begin
             write_data => pbus(0).write_data, read_data => open,
             mclk_out => mclk, smclk_out => smclk, clk_lfxt_out => clk_lfxt, clk_hfxt_out => clk_hfxt,
             en_dco0_out => dco_en(2), DCO0_BIAS => open, en_dco1_out => dco_en(3), DCO1_BIAS => open,
-            PGEN_mem => open);
+            PGEN_mem => open, tim0_clk_req => req(0), tim1_clk_req => req(1));
 
     tim: for i in 0 to 1 generate
         t: entity work.TIMER
@@ -104,7 +106,7 @@ begin
                 cmp1_ren_in => '0', cmp1_out => open, cmp1_dir => open, cmp1_ren => open,
                 cap0_ren_in => '0', cap0_in => '0', cap0_dir => open, cap0_ren => open,
                 cap1_ren_in => '0', cap1_in => '0', cap1_dir => open, cap1_ren => open,
-                evt_compare0 => open, evt_overflow => open);
+                evt_compare0 => open, evt_overflow => open, clk_req => req(i));
     end generate;
 
     mon(0 to 3) <= mclk & smclk & clk_lfxt & clk_hfxt;

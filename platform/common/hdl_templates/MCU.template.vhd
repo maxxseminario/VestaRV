@@ -449,7 +449,9 @@ begin
             en_dco1_out   => en_dco1,
             DCO1_BIAS     => DCO1_BIAS,
 
-            PGEN_mem      => pgen_mem
+            PGEN_mem      => pgen_mem,
+            --@GEN:timer1-clk-req@
+            tim0_clk_req  => tim0_clk_req
     );
 
     gpio0: entity work.GPIO
@@ -721,6 +723,7 @@ begin
             irq_cmp0     => irq_tim0_cmp0,
             irq_cmp1     => irq_tim0_cmp1,
             irq_cmp2     => irq_tim0_cmp2,
+            clk_req      => tim0_clk_req,
             --@GEN:evfab-taps:timer0@
 
             --@GEN:bus:timer0@
