@@ -61,6 +61,7 @@ jobs:
       #   synth, synth_coverage   `ghdl --synth` on every block; every entity covered
       #   cpi_default             CPI micro-kernels + short benchmarks (TRM Section 12)
       #   pmp                     rv32ua PMP images, both ENABLE_IF_AHEAD polarities
+      #   isa_config_test         each ISA switch builds or leaves out its part of the core
       #   *_elaborate             the generated MCU.vhd for castalia, castalia_b
       #                           (every isa.* knob on) and fpga_default (hdl/fpga cells)
       #   fpga/bringup:all        SPI-flash boot of fpga_default through the real ROM
@@ -81,6 +82,7 @@ jobs:
             //toolchains/ghdl:synth_coverage_test \
             //verification/cpi:cpi_default \
             //opensource_sim/pmp:pmp \
+            //opensource_sim/isa_config:isa_config_test \
             //opensource_sim/mcu:mcu_elaborate \
             //opensource_sim/castalia_b:castalia_b_elaborate \
             //opensource_sim/fpga_default:fpga_default_elaborate \

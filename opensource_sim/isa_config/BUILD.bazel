@@ -1,0 +1,39 @@
+# The ISA switches against the elaborated core: each one builds, or leaves out, exactly its own
+# generates and units, and its instructions are legal only when it is on.
+
+load("@rules_python//python:defs.bzl", "py_test")
+load("//opensource_sim/pmp:defs.bzl", "VESTA_PMP_RTL")
+load("//toolchains/ghdl:defs.bzl", "vhdl_source_manifest", "vhdl_source_set")
+
+vhdl_source_set(
+    name = "isa_config_srcs",
+    paths = VESTA_PMP_RTL,
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# In analysis order, which $(rootpaths) would lose.
+vhdl_source_manifest(
+    name = "isa_config_manifest",
+    srcs = [
+        ":isa_config_srcs",
+        "isa_config_tb.vhd",
+    ],
+)
+
+py_test(
+    name = "isa_config_test",
+    size = "medium",
+    srcs = ["isa_config_test.py"],
+    args = [
+        "--ghdl",
+        "$(rootpath @ghdl//:ghdl)",
+        "--files-from",
+        "$(rootpath :isa_config_manifest)",
+    ],
+    data = [
+        ":isa_config_manifest",
+        "@ghdl//:ghdl",
+        "@ghdl//:vhdl_libs_v08",
+    ],
+    tags = ["ghdl"],
+)
