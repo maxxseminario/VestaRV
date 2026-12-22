@@ -1,18 +1,10 @@
-/* ===========================================================================
- * fpu_vec_gen.c  (X4 Zfinx, Stage 2a)  -- self-checking reference generator
- * ===========================================================================
- * Emits reference vectors for fpu_tb.vhd.  Reference method (gatekeeper
- * correction C4): x86 SSE single-precision (compile -msse2 -mfpmath=sse,
- * x87 FORBIDDEN) with fesetround / fetestexcept for correct rounding + IEEE
- * exception flags, and glibc fmaf for the fused multiply-add family.
+/* VestaRV: reference vector generator for fpu_tb.vhd.
  *
- * The four IEEE rounding modes (RNE/RTZ/RDN/RUP) come straight from hardware
- * SSE (correctly rounded, exact flags).  RMM (round-to-nearest ties-away) is
- * NOT an fesetround mode; for FADD/FSUB/FMUL its reference is computed with an
- * exact-double ties-away rounding (single op results are exact in double), and
- * for FDIV/FSQRT/FMA its reference is the RNE result (identical to RMM except
- * on exact ties, which are covered by DIRECTED tie vectors for the shared
- * round back-end).  All NaN results are canonicalized to 0x7FC00000.
+ * Expected values come from an exact integer model of IEEE 754 single precision (ref_*).
+ * In the four modes x86 has, every vector is also run on the host (SSE only, x87
+ * forbidden) and the generator aborts if value or flags disagree. RMM has no x86 mode, so it
+ * rests on the model alone, which differs from the checked modes in one line of round_up().
+ * Underflow is tininess after rounding, as RISC-V requires.
  *
  * Line format (single-space separated, fixed width):
  *   K OO R AAAAAAAA BBBBBBBB CCCCCCCC RRRRRRRR FF
@@ -25,46 +17,42 @@
  * multi op codes : 0 FADD 1 FSUB 2 FMUL 3 FDIV 4 FSQRT 5 FMADD 6 FMSUB
  *                  7 FNMSUB 8 FNMADD 9 FCVT_W_S 10 FCVT_WU_S 11 FCVT_S_W 12 FCVT_S_WU
  * simple op codes: 0 FSGNJ 1 FSGNJN 2 FSGNJX 3 FEQ 4 FLT 5 FLE 6 FMIN 7 FMAX 8 FCLASS
- * ===========================================================================*/
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
 #include <fenv.h>
+#include <xmmintrin.h>
 #pragma STDC FENV_ACCESS ON
 
 /* op codes */
 enum { FADD,FSUB,FMUL,FDIV,FSQRT,FMADD,FMSUB,FNMSUB,FNMADD,
        FCVT_W_S,FCVT_WU_S,FCVT_S_W,FCVT_S_WU };
 enum { SGNJ,SGNJN,SGNJX,FEQ,FLT,FLE,FMIN,FMAX,FCLASS };
+enum { RNE,RTZ,RDN,RUP,RMM };
+enum { NX=1,UF=2,OF=4,DZ=8,NV=16 };
+#define QNAN 0x7FC00000u
+#define INF  0x7F800000u
+
+#define NRAND 1500       /* rounds of the constrained-random classes per rounding mode */
+
+typedef unsigned __int128 u128;
+typedef struct { uint32_t v; int fl; } res_t;
+typedef struct { int s,e; uint32_t m; } num_t;      /* (-1)^s * m * 2^e, m in [2^23, 2^24) or 0 */
 
 static FILE *out;
 static long counts[64];
 
 static float b2f(uint32_t b){ float f; memcpy(&f,&b,4); return f; }
 static uint32_t f2b(float f){ uint32_t b; memcpy(&b,&f,4); return b; }
+static int is_nan_b(uint32_t x){ return (x&0x7FFFFFFF)>INF; }
+static int is_snan(uint32_t x){ return is_nan_b(x)&&!((x>>22)&1); }
+static int is_inf_b(uint32_t x){ return (x&0x7FFFFFFF)==INF; }
+static int is_zero_b(uint32_t x){ return (x&0x7FFFFFFF)==0; }
+static int is_sub_b(uint32_t x){ return !is_zero_b(x)&&!(x&INF); }
 
-/* flags: bit4 NV, bit3 DZ, bit2 OF, bit1 UF, bit0 NX */
-static int map_flags(int exc){
-    int f=0;
-    if(exc&FE_INVALID)   f|=0x10;
-    if(exc&FE_DIVBYZERO) f|=0x08;
-    if(exc&FE_OVERFLOW)  f|=0x04;
-    if(exc&FE_UNDERFLOW) f|=0x02;
-    if(exc&FE_INEXACT)   f|=0x01;
-    return f;
-}
-static int set_rm(int rm){
-    switch(rm){
-        case 0: return fesetround(FE_TONEAREST);
-        case 1: return fesetround(FE_TOWARDZERO);
-        case 2: return fesetround(FE_DOWNWARD);
-        case 3: return fesetround(FE_UPWARD);
-        case 4: return fesetround(FE_TONEAREST); /* RMM handled specially */
-        default:return fesetround(FE_TONEAREST);
-    }
-}
 static void emit(int kind,int op,int rm,uint32_t a,uint32_t b,uint32_t c,
                  uint32_t res,int flags){
     fprintf(out,"%d %02d %d %08X %08X %08X %08X %02X\n",
@@ -72,176 +60,218 @@ static void emit(int kind,int op,int rm,uint32_t a,uint32_t b,uint32_t c,
     counts[op&63]++;
 }
 
-/* exact-double ties-away rounding to single, for FADD/FSUB/FMUL (their exact
- * math result is representable in double). Returns bits, sets *nx. */
-static uint32_t round_ties_away_d2f(double e,int *nx){
-    int save=fegetround();
-    fesetround(FE_TOWARDZERO);
-    float t=(float)e;                 /* toward-zero neighbor */
-    fesetround(save);
-    double dt=(double)t;
-    if(e==dt){ *nx=0; return f2b(t); }
-    *nx=1;
-    float away = nextafterf(t, (t>=0)? (float)INFINITY : -(float)INFINITY);
-    double da=(double)away;
-    double dmid=(dt+da)/2.0;
-    float r;
-    if(e>0){
-        if(e> dmid) r=away; else if(e<dmid) r=t; else r=away; /* tie -> away */
-    }else{
-        if(e< dmid) r=away; else if(e>dmid) r=t; else r=away; /* tie -> away */
+/* ---- exact model ---- */
+static int nbits(u128 x){ int n=0; while(x){ n++; x>>=1; } return n; }
+
+static num_t num(uint32_t x){
+    num_t n={x>>31,(int)((x>>23)&0xFF),x&0x7FFFFF};
+    if(n.e) n.m|=0x800000; else n.e=1;
+    n.e-=150;
+    while(n.m && !(n.m>>23)){ n.m<<=1; n.e--; }
+    return n;
+}
+
+static int round_up(int rm,int s,int odd,int guard,int sticky){
+    switch(rm){
+        case RNE: return guard&&(sticky||odd);
+        case RDN: return s&&(guard||sticky);
+        case RUP: return !s&&(guard||sticky);
+        case RMM: return guard;
+        default:  return 0;
     }
-    /* overflow to inf keeps inexact set; underflow handled by nx */
-    return f2b(r);
 }
 
-/* RISC-V after-rounding underflow: UF iff the ROUNDED result is subnormal or
- * zero AND inexact. x86 flags tininess before rounding, so recompute UF from
- * the result exponent field (matches the spec + RTL). */
-static int fix_uf(uint32_t res,int flags){
-    int nx=flags&0x01, expf=(res>>23)&0xFF;
-    flags &= ~0x02;
-    if(nx && expf==0) flags|=0x02;
-    return flags;
+/* Round m*2^e (plus a sticky fraction of one unit) to a multiple of 2^t. */
+static u128 round_at(u128 m,int e,int sticky,int t,int rm,int s,int *nx){
+    int k=t-e, guard;
+    u128 q;
+    if(k<=0){ *nx=0; return m<<-k; }
+    if(k>127){ guard=0; sticky|=m!=0; q=0; }
+    else{
+        q=m>>k; guard=(int)(m>>(k-1))&1;
+        if(m&(((u128)1<<(k-1))-1)) sticky=1;
+    }
+    *nx=guard||sticky;
+    return q+round_up(rm,s,(int)q&1,guard,sticky);
 }
 
-/* one multi-cycle arithmetic vector (FADD..FNMADD) */
-static void emit_arith(int op,int rm,uint32_t a,uint32_t b,uint32_t c){
+/* m is nonzero, and has at least 26 bits whenever sticky is set. */
+static res_t ref_round(int s,u128 m,int e,int sticky,int rm){
+    int top=e+nbits(m), nx, dummy;                  /* value < 2^top */
+    int t=top-24>-149?top-24:-149;
+    u128 q=round_at(m,e,sticky,t,rm,s,&nx);
+    u128 u=round_at(m,e,sticky,top-24,rm,s,&dummy); /* unbounded exponent range */
+    res_t r;
+    if(q>>24){ q>>=1; t++; }
+    if((q>>23) && t>104){
+        int to_max=rm==RTZ||(rm==RDN&&!s)||(rm==RUP&&s);
+        r.v=to_max?INF-1:INF; r.fl=OF|NX;
+    }else{
+        r.v=(uint32_t)q+((q>>23)?(uint32_t)(t+149)<<23:0);
+        r.fl=nx?NX:0;
+        if(nx && top-24+nbits(u)<=-126) r.fl|=UF;
+    }
+    r.v|=(uint32_t)s<<31;
+    return r;
+}
+
+/* a*b+c with the signs already applied; pure_mul drops the addend. */
+static res_t ref_fma(uint32_t a,uint32_t b,uint32_t c,int rm,int pure_mul){
+    num_t x=num(a),y=num(b),z=num(c);
+    int s=x.s^y.s, inv=(is_inf_b(a)&&is_zero_b(b))||(is_zero_b(a)&&is_inf_b(b));
+    if(is_nan_b(a)||is_nan_b(b)||is_nan_b(c)||inv)
+        return (res_t){QNAN,(is_snan(a)||is_snan(b)||is_snan(c)||inv)?NV:0};
+    if(is_inf_b(a)||is_inf_b(b))
+        return (is_inf_b(c)&&z.s!=s)?(res_t){QNAN,NV}:(res_t){(uint32_t)s<<31|INF,0};
+    if(is_inf_b(c)) return (res_t){c,0};
+
+    u128 hi=(u128)x.m*y.m, lo=z.m;
+    int eh=x.e+y.e, el=z.e, sh=s, sl=z.s;
+    if(pure_mul||!lo){
+        if(!hi) return (res_t){(uint32_t)(pure_mul||s==z.s?s:rm==RDN)<<31,0};
+        return ref_round(s,hi,eh,0,rm);
+    }
+    if(!hi) return (res_t){c,0};
+    if(el>eh){ u128 m=hi; hi=lo; lo=m; int i=eh; eh=el; el=i; i=sh; sh=sl; sl=i; }
+    int d=eh-el;
+    if(d>70){                                       /* lo is below one unit of hi*2^-22 */
+        hi=(hi<<22)-(sh!=sl);
+        return ref_round(sh,hi,eh-22,1,rm);
+    }
+    hi<<=d;
+    if(sh==sl) return ref_round(sh,hi+lo,el,0,rm);
+    if(hi==lo) return (res_t){(uint32_t)(rm==RDN)<<31,0};
+    return hi>lo?ref_round(sh,hi-lo,el,0,rm):ref_round(sl,lo-hi,el,0,rm);
+}
+
+static res_t ref_div(uint32_t a,uint32_t b,int rm){
+    num_t x=num(a),y=num(b);
+    uint32_t s=(uint32_t)(x.s^y.s)<<31;
+    if(is_nan_b(a)||is_nan_b(b)) return (res_t){QNAN,(is_snan(a)||is_snan(b))?NV:0};
+    if((is_inf_b(a)&&is_inf_b(b))||(!x.m&&!y.m)) return (res_t){QNAN,NV};
+    if(is_inf_b(a)) return (res_t){s|INF,0};
+    if(!y.m) return (res_t){s|INF,DZ};
+    if(is_inf_b(b)||!x.m) return (res_t){s,0};
+    u128 n=(u128)x.m<<40;
+    return ref_round(x.s^y.s,n/y.m,x.e-y.e-40,n%y.m!=0,rm);
+}
+
+static res_t ref_sqrt(uint32_t a,int rm){
+    num_t x=num(a);
+    if(is_nan_b(a)) return (res_t){QNAN,is_snan(a)?NV:0};
+    if(is_zero_b(a)||a==INF) return (res_t){a,0};
+    if(x.s) return (res_t){QNAN,NV};
+    int k=(x.e&1)?41:40;
+    u128 n=(u128)x.m<<k, r=0;
+    for(int i=33;i>=0;i--){ u128 t=r|(u128)1<<i; if(t*t<=n) r=t; }
+    return ref_round(0,r,(x.e-k)/2,r*r!=n,rm);
+}
+
+static res_t ref_arith(int op,int rm,uint32_t a,uint32_t b,uint32_t c){
+    const uint32_t N=0x80000000u;
+    switch(op){
+        case FADD:   return ref_fma(a,0x3F800000,b,rm,0);
+        case FSUB:   return ref_fma(a,0x3F800000,b^N,rm,0);
+        case FMUL:   return ref_fma(a,b,0,rm,1);
+        case FDIV:   return ref_div(a,b,rm);
+        case FSQRT:  return ref_sqrt(a,rm);
+        case FMADD:  return ref_fma(a,b,c,rm,0);
+        case FMSUB:  return ref_fma(a,b,c^N,rm,0);
+        case FNMSUB: return ref_fma(a^N,b,c,rm,0);
+        default:     return ref_fma(a^N,b,c^N,rm,0);
+    }
+}
+
+static res_t ref_f2i(int sgn,int rm,uint32_t a){
+    num_t x=num(a);
+    int neg=x.s&&!is_nan_b(a), nx;
+    uint64_t lim=sgn?0x7FFFFFFFull+neg:(neg?0:0xFFFFFFFFull);
+    u128 q=x.e>40?(u128)1<<64:round_at(x.m,x.e,0,0,rm,x.s,&nx);
+    if(q>lim) return (res_t){sgn?(uint32_t)lim:(neg?0:0xFFFFFFFFu),NV};
+    return (res_t){neg?0u-(uint32_t)q:(uint32_t)q,nx?NX:0};
+}
+
+static res_t ref_i2f(int sgn,int rm,uint32_t a){
+    int neg=sgn&&(a>>31);
+    if(!a) return (res_t){0,0};
+    return ref_round(neg,neg?0u-a:a,0,0,rm);
+}
+
+/* ---- host cross-check ---- */
+static const int HOST_RM[]={FE_TONEAREST,FE_TOWARDZERO,FE_DOWNWARD,FE_UPWARD};
+
+static int host_flags(void){
+    int x=fetestexcept(FE_ALL_EXCEPT);
+    return ((x&FE_INVALID)?NV:0)|((x&FE_DIVBYZERO)?DZ:0)|((x&FE_OVERFLOW)?OF:0)|
+           ((x&FE_UNDERFLOW)?UF:0)|((x&FE_INEXACT)?NX:0);
+}
+
+/* a*b+c with one rounding: exact product and round-to-odd sum in double, then narrowed */
+static float host_fma(float a,float b,float c){
+    volatile double p=(double)a*b, s;
+    int rm=fegetround();
+    feclearexcept(FE_INEXACT);
+    s=p+c;
+    if(fetestexcept(FE_INEXACT)){
+        union { double d; uint64_t u; } o;
+        fesetround(FE_TOWARDZERO);
+        s=p+c;
+        o.d=s; o.u|=1; s=o.d;
+        fesetround(rm);
+    }
+    return (float)s;
+}
+
+static res_t host(int op,int rm,uint32_t a,uint32_t b,uint32_t c){
     volatile float fa=b2f(a), fb=b2f(b), fc=b2f(c), fr=0.0f;
-    uint32_t res; int flags;
-
-    /* primary result+flags: hardware SSE. RMM uses the RNE hardware op as its
-     * base (RMM==RNE except on exact ties, fixed up below). */
-    set_rm((rm==4)?0:rm);
+    volatile int32_t si=(int32_t)a; volatile uint32_t ui=a;
+    res_t r;
+    fesetround(HOST_RM[rm]);
     feclearexcept(FE_ALL_EXCEPT);
     switch(op){
-        case FADD:   fr=fa+fb; break;
-        case FSUB:   fr=fa-fb; break;
-        case FMUL:   fr=fa*fb; break;
-        case FDIV:   fr=fa/fb; break;
-        case FSQRT:  fr=sqrtf(fa); break;
-        case FMADD:  fr=fmaf(fa,fb,fc); break;
-        case FMSUB:  fr=fmaf(fa,fb,-fc); break;
-        case FNMSUB: fr=fmaf(-fa,fb,fc); break;
-        case FNMADD: fr=fmaf(-fa,fb,-fc); break;
+        case FADD:      fr=fa+fb; break;
+        case FSUB:      fr=fa-fb; break;
+        case FMUL:      fr=fa*fb; break;
+        case FDIV:      fr=fa/fb; break;
+        case FSQRT:     fr=_mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(fa))); break;
+        case FMADD:     fr=host_fma(fa,fb,fc); break;
+        case FMSUB:     fr=host_fma(fa,fb,-fc); break;
+        case FNMSUB:    fr=host_fma(-fa,fb,fc); break;
+        case FNMADD:    fr=host_fma(-fa,fb,-fc); break;
+        case FCVT_S_W:  fr=(float)si; break;
+        case FCVT_S_WU: fr=(float)ui; break;
+        default:        fr=rintf(fa); break;        /* fcvt.w[u].s: round, then range check */
     }
-    int exc=fetestexcept(FE_ALL_EXCEPT);
+    r.fl=host_flags();
     fesetround(FE_TONEAREST);
-    res=f2b(fr);
-    if(isnan(fr)) res=0x7FC00000;
-    flags=map_flags(exc);
-
-    /* RISC-V/Spike raise NV for a 0*inf product inside an FMA even when the
-     * addend is a NaN; x86 fmaf suppresses it (NaN-priority). Force it here. */
-    if(op>=FMADD && op<=FNMADD){
-        if((fa==0.0f && isinf(fb)) || (isinf(fa) && fb==0.0f)){
-            res=0x7FC00000; flags |= 0x10;
-        }
+    r.v=isnan(fr)?QNAN:f2b(fr);
+    if(op==FCVT_W_S||op==FCVT_WU_S){
+        double lo=op==FCVT_W_S?-2147483648.0:0.0, hi=op==FCVT_W_S?2147483647.0:4294967295.0, d=fr;
+        if(isnan(fr)||d>hi) return (res_t){op==FCVT_W_S?0x7FFFFFFFu:0xFFFFFFFFu,NV};
+        if(d<lo) return (res_t){op==FCVT_W_S?0x80000000u:0u,NV};
+        r.v=op==FCVT_W_S?(uint32_t)(int32_t)d:(uint32_t)(int64_t)d;
+        r.fl&=NX;
     }
-
-    /* RMM tie fix-up (all ops). The exact single-precision tie value is always
-     * representable in double, so a double recompute detects it; on a tie RMM
-     * rounds AWAY from zero (RNE rounds to even). */
-    if(rm==4 && !isnan(fr) && !isinf(fr)){
-        double da=(double)fa, db=(double)fb, dc=(double)fc, e=0.0;
-        switch(op){
-            case FADD:   e=da+db; break;
-            case FSUB:   e=da-db; break;
-            case FMUL:   e=da*db; break;
-            case FDIV:   e=da/db; break;
-            case FSQRT:  e=sqrt(da); break;
-            case FMADD:  e=da*db+dc; break;
-            case FMSUB:  e=da*db-dc; break;
-            case FNMSUB: e=-da*db+dc; break;
-            case FNMADD: e=-da*db-dc; break;
-        }
-        if(!isnan(e) && !isinf(e)){
-            int save=fegetround(); fesetround(FE_TOWARDZERO);
-            float tz=(float)e; fesetround(save);
-            if((double)tz != e){
-                float away=nextafterf(tz,(e>=0)?(float)INFINITY:-(float)INFINITY);
-                double mid=((double)tz+(double)away)/2.0;
-                if(e==mid){                 /* EXACT tie -> round away */
-                    res=f2b(away);
-                    flags &= ~0x04;
-                    if(isinf(away)) flags|=0x04;   /* overflow */
-                }
-            }
-        }
-    }
-
-    flags = fix_uf(res,flags);
-    emit(0,op,rm,a,b,c,res,flags);
+    /* RISC-V raises NV for 0*inf even when the addend is a quiet NaN; x86 may not. */
+    if(op>=FMADD&&op<=FNMADD&&((is_zero_b(a)&&is_inf_b(b))||(is_inf_b(a)&&is_zero_b(b)))) r.fl|=NV;
+    return r;
 }
 
-/* float -> int conversions with the RISC-V invalid table */
-static void emit_f2i(int op,int rm,uint32_t a){
-    int is_signed = (op==FCVT_W_S);
-    float fa=b2f(a);
-    uint32_t res; int flags=0;
-    if(isnan(fa)){
-        res = is_signed?0x7FFFFFFF:0xFFFFFFFF; flags=0x10; /* NV */
-        emit(0,op,rm,a,0,0,res,flags); return;
+static void vec(int op,int rm,uint32_t a,uint32_t b,uint32_t c){
+    res_t r=op<=FNMADD?ref_arith(op,rm,a,b,c):
+            op<=FCVT_WU_S?ref_f2i(op==FCVT_W_S,rm,a):ref_i2f(op==FCVT_S_W,rm,a);
+    if(rm!=RMM){
+        res_t h=host(op,rm,a,b,c);
+        if(h.v!=r.v||h.fl!=r.fl){
+            fprintf(stderr,"fpu_vec_gen: op %d rm %d %08X %08X %08X: model %08X/%02X host %08X/%02X\n",
+                    op,rm,a,b,c,r.v,r.fl,h.v,h.fl);
+            exit(1);
+        }
     }
-    if(isinf(fa)){
-        if(fa>0) res = is_signed?0x7FFFFFFF:0xFFFFFFFF;
-        else     res = is_signed?0x80000000u:0x00000000u;
-        flags=0x10; emit(0,op,rm,a,0,0,res,flags); return;
-    }
-    float rf;
-    int inexact;
-    if(rm==4){
-        /* RMM = round to nearest, ties away = C roundf() */
-        rf = roundf(fa);
-        inexact = (rf != fa) ? 1 : 0;
-    }else{
-        set_rm(rm); feclearexcept(FE_ALL_EXCEPT);
-        rf = rintf(fa);                 /* round to integer per mode */
-        inexact = fetestexcept(FE_INEXACT)?1:0;
-        fesetround(FE_TONEAREST);
-    }
-    double rd=(double)rf;
-    if(is_signed){
-        if(rd > 2147483647.0){ res=0x7FFFFFFF; flags=0x10; }
-        else if(rd < -2147483648.0){ res=0x80000000u; flags=0x10; }
-        else { res=(uint32_t)(int32_t)rd; flags= inexact?0x01:0x00; }
-    }else{
-        if(rd > 4294967295.0){ res=0xFFFFFFFF; flags=0x10; }
-        else if(rd < 0.0){ res=0x00000000u; flags=0x10; }
-        else { res=(uint32_t)(uint64_t)rd; flags= inexact?0x01:0x00; }
-    }
-    emit(0,op,rm,a,0,0,res,flags);
-}
-
-/* int -> float conversions */
-static void emit_i2f(int op,int rm,uint32_t a){
-    int is_signed = (op==FCVT_S_W);
-    set_rm(rm); feclearexcept(FE_ALL_EXCEPT);
-    volatile float fr;
-    if(is_signed) fr=(float)(int32_t)a; else fr=(float)(uint32_t)a;
-    int exc=fetestexcept(FE_ALL_EXCEPT);
-    fesetround(FE_TONEAREST);
-    /* RMM: for int->float a tie is possible when |a| has >24 significant bits;
-     * for those the RNE reference differs from RMM only on exact ties. Correct
-     * via exact ties-away since integers are exact in double. */
-    uint32_t res;
-    if(rm==4){
-        double e = is_signed?(double)(int32_t)a:(double)(uint32_t)a;
-        int nx=0; res=round_ties_away_d2f(e,&nx);
-        int flags = nx?0x01:0x00;
-        emit(0,op,rm,a,0,0,res,flags); return;
-    }
-    res=f2b(fr);
-    emit(0,op,rm,a,0,0,res,map_flags(exc));
+    emit(0,op,rm,a,b,c,r.v,r.fl);
 }
 
 /* combinational fpu_simple reference (matches RTL semantics) */
-static int is_snan(uint32_t x){ uint32_t e=(x>>23)&0xFF,m=x&0x7FFFFF; return e==0xFF&&m!=0&&((x>>22)&1)==0; }
-static int is_nan_b(uint32_t x){ uint32_t e=(x>>23)&0xFF,m=x&0x7FFFFF; return e==0xFF&&m!=0; }
-static int is_inf_b(uint32_t x){ uint32_t e=(x>>23)&0xFF,m=x&0x7FFFFF; return e==0xFF&&m==0; }
-static int is_zero_b(uint32_t x){ return (x&0x7FFFFFFF)==0; }
-static int is_sub_b(uint32_t x){ uint32_t e=(x>>23)&0xFF,m=x&0x7FFFFF; return e==0&&m!=0; }
-
 /* ordered less-than for non-NaN */
 static int flt_lt(uint32_t a,uint32_t b){
     int sa=a>>31,sb=b>>31; uint32_t ma=a&0x7FFFFFFF,mb=b&0x7FFFFFFF;
@@ -307,25 +337,103 @@ static void emit_simple(int op,uint32_t a,uint32_t b){
 
 /* ---- random helpers ---- */
 static uint64_t rng=0x123456789abcdef0ULL;
-static uint32_t rnd(){ rng^=rng<<13; rng^=rng>>7; rng^=rng<<17; return (uint32_t)(rng>>16); }
-/* biased random float: mix of full-random and "interesting exponent" values */
-static uint32_t rnd_f(){
-    uint32_t r=rnd();
-    int mode=r&7;
-    uint32_t sign=(rnd()&1)<<31;
-    uint32_t man = rnd()&0x7FFFFF;
-    uint32_t e;
-    switch(mode){
-        case 0: e = rnd()%256; break;                 /* any incl inf/nan/sub */
-        case 1: e = 1+rnd()%254; break;               /* normal */
-        case 2: e = 0; break;                          /* subnormal/zero */
-        case 3: e = 126+ (rnd()%4); break;            /* near 1.0 */
-        case 4: e = 253+(rnd()%2); break;             /* huge (overflow prone) */
-        case 5: e = 1+rnd()%20; break;                /* tiny (underflow prone) */
-        case 6: return rnd();                          /* fully random 32-bit */
-        default:e = 100+rnd()%40; break;
+static uint32_t rnd(void){ rng^=rng<<13; rng^=rng>>7; rng^=rng<<17; return (uint32_t)(rng>>16); }
+static int range(int lo,int hi){ return lo+(int)(rnd()%(uint32_t)(hi-lo+1)); }
+static uint32_t fp(uint32_t s,int e,uint32_t m){ return (s&1)<<31|(uint32_t)e<<23|(m&0x7FFFFF); }
+static int clamp(int e){ return e<0?0:e>254?254:e; }
+
+/* mantissas that hit carries, ties and exact results far more often than uniform ones */
+static uint32_t rnd_m(void){
+    switch(rnd()%6){
+        case 0: return 1u<<(rnd()%23);
+        case 1: return 0x7FFFFF&~(1u<<(rnd()%23));
+        case 2: return 0x7FFFFF<<(rnd()%24);         /* leading ones */
+        case 3: return 0x7FFFFFu>>(rnd()%24);        /* trailing ones, also zero */
+        case 4: return (rnd()&0xFFF)<<(rnd()%23);    /* few significant bits */
+        default:return rnd();
     }
-    return sign|(e<<23)|man;
+}
+/* random sign, exponent in lo..hi, patterned mantissa (one draw per statement: C leaves argument order open) */
+static uint32_t rnd_e(int lo,int hi){
+    uint32_t s=rnd(); int e=range(lo,hi); uint32_t m=rnd_m();
+    return fp(s,e,m);
+}
+/* biased random float: mix of full-random and "interesting exponent" values */
+static uint32_t rnd_f(void){
+    uint32_t s=rnd(), m=(rnd()&1)?rnd_m():rnd();
+    switch(rnd()%8){
+        case 0: return fp(s,range(0,255),m);         /* any incl inf/nan/sub */
+        case 1: return fp(s,range(1,254),m);         /* normal */
+        case 2: return fp(s,0,m);                    /* subnormal/zero */
+        case 3: return fp(s,range(126,129),m);       /* near 1.0 */
+        case 4: return fp(s,range(253,254),m);       /* huge (overflow prone) */
+        case 5: return fp(s,range(1,20),m);          /* tiny (underflow prone) */
+        case 6: return rnd();                        /* fully random 32-bit */
+        default:return fp(s,range(100,139),m);
+    }
+}
+
+/* ---- constrained-random classes ---- */
+/* product near a chosen exponent, addend at a chosen distance from it */
+static void rnd_fma(int op,int rm){
+    static const int TARGET[]={-30,-1,0,1,2,60,127,200,253,254,255};
+    int ep=TARGET[rnd()%11];
+    ep+=range(-2,2);
+    int ea=range(1,254), eb=clamp(ep+127-ea);
+    uint32_t a=rnd_e(ea,ea), b=rnd_e(eb,eb), c=rnd_e(0,0);
+    int d=(rnd()&1)?range(-3,3):range(-82,82);       /* 78 is the aligner's far limit */
+    vec(op,rm,a,b,op>=FMADD?c|(uint32_t)clamp(ep+d)<<23:0);
+}
+/* addend is minus the product, rounded and then moved by up to two ulps */
+static void rnd_cancel(int op,int rm){
+    uint32_t a=rnd_e(60,190), b=rnd_e(60,190);
+    uint32_t c=ref_arith(op,RNE,a,b,0).v^0x80000000u;
+    if(op==FMSUB||op==FNMADD) c^=0x80000000u;
+    vec(op,rm,a,b,c+(uint32_t)range(-2,2));
+}
+/* products just under the smallest normal number, where underflow depends on the rounding */
+static void rnd_min_normal(int op,int rm){
+    int ea=range(20,107);
+    uint32_t r=rnd();
+    vec(op,rm,fp(r,ea,0x7FFFFF-(r>>1&3)),fp(r>>3,127-ea,r>>4&1),op>=FMADD?fp(r>>5,0,(r>>6&3)%3):0);
+}
+/* sums and differences of close operands, down to the subnormals */
+static void rnd_close(int op,int rm){
+    uint32_t a=rnd_f(), b;
+    int e=clamp((int)((a>>23)&0xFF)+range(-26,26));
+    b=rnd_e(e,e);
+    if(rnd()&1){ b=a^1u<<(rnd()%4); b^=rnd()<<31; }
+    vec(op,rm,a,b,0);
+}
+/* quotient near a chosen exponent; half the time a multiple of the divisor, give or take an ulp */
+static void rnd_div(int rm){
+    int eb=range(1,254), eq=(rnd()&1)?range(-26,3):range(-30,260);
+    int ea=clamp(eq+eb-127);
+    uint32_t a=rnd_e(ea,ea), b=rnd_e(eb,eb);
+    if(rnd()&1){
+        uint32_t q=0x800|(rnd()&0x7FF), d=0x800|(rnd()&0x7FF), m=q*d;
+        while(!(m>>23)) m<<=1;
+        a=(a&0xFF800000u)|(m&0x7FFFFF); a+=(uint32_t)range(-1,1);
+        b=(b&0xFF800000u)|(d&0x7FF)<<12;
+    }
+    vec(FDIV,rm,a,b,0);
+}
+/* perfect squares of up to 12 bits, their neighbours, and patterned mantissas */
+static void rnd_sqrt(int rm){
+    uint32_t r=0x800|(rnd()&0x7FF);
+    float sq=ldexpf((float)(r*r),range(-86,52)*2);
+    vec(FSQRT,rm,f2b(sq)+(uint32_t)range(-1,1),0,0);
+    vec(FSQRT,rm,((rnd()&3)?rnd_e(1,254):rnd_e(0,0))&0x7FFFFFFF,0,0);
+}
+/* floats around the integer limits, around n+0.5 and below one; integers with 25+ bits */
+static void rnd_cvt(int rm){
+    static const uint32_t LIM[]={0x4F000000,0x4F800000,0x4B000000,0x4B800000,0x3F000000,0x3F800000,0x5F800000};
+    uint32_t r=rnd(), f=(LIM[r%7]+(uint32_t)range(-3,3))|(r&0x80000000u);
+    uint32_t h=f2b((float)(int32_t)(r&0xFFFF)+0.5f)|(r<<1&0x80000000u);
+    uint32_t x=rnd_e(120,160), i=1u<<range(24,31);
+    i|=1u<<range(0,8); i+=(uint32_t)range(-2,2);
+    for(int op=FCVT_W_S;op<=FCVT_WU_S;op++){ vec(op,rm,f,0,0); vec(op,rm,h,0,0); vec(op,rm,x,0,0); }
+    for(int op=FCVT_S_W;op<=FCVT_S_WU;op++){ vec(op,rm,i,0,0); vec(op,rm,0u-i,0,0); }
 }
 
 int main(int argc,char**argv){
@@ -365,11 +473,11 @@ int main(int argc,char**argv){
       for(int rm=0;rm<5;rm++){
         if(rm==0){
             for(int i=0;i<NK;i++)for(int j=0;j<NK;j++){
-                uint32_t c=(op>=FMADD)?K[(i+j)%NK]:0; emit_arith(op,rm,K[i],K[j],c);
+                uint32_t c=(op>=FMADD)?K[(i+j)%NK]:0; vec(op,rm,K[i],K[j],c);
             }
         }else{
             for(int i=0;i<NKS;i++)for(int j=0;j<NKS;j++){
-                uint32_t c=(op>=FMADD)?KS[(i+j)%NKS]:0; emit_arith(op,rm,KS[i],KS[j],c);
+                uint32_t c=(op>=FMADD)?KS[(i+j)%NKS]:0; vec(op,rm,KS[i],KS[j],c);
             }
         }
       }
@@ -386,8 +494,8 @@ int main(int argc,char**argv){
             if(e<2||e>250) continue;
             uint32_t halfulp = (uint32_t)(e-24)<<23; /* 2^(e-127-24) */
             for(int rm=0;rm<5;rm++){
-                emit_arith(FADD,rm,X,halfulp,0);
-                emit_arith(FADD,rm,X|0x80000000u,halfulp|0x80000000u,0);
+                vec(FADD,rm,X,halfulp,0);
+                vec(FADD,rm,X|0x80000000u,halfulp|0x80000000u,0);
             }
         }
     }
@@ -397,34 +505,64 @@ int main(int argc,char**argv){
       for(int rm=0;rm<5;rm++)
         for(int n=0;n<110;n++){
             uint32_t a=rnd_f(),b=rnd_f(),c=(op>=FMADD)?rnd_f():0;
-            emit_arith(op,rm,a,b,c);
+            vec(op,rm,a,b,c);
         }
 
     /* ---- FDIV / FSQRT directed + random (div/sqrt are the slow ops) ---- */
     for(int rm=0;rm<5;rm++){
-        for(int i=0;i<NKS;i++)for(int j=0;j<NKS;j++) emit_arith(FDIV,rm,KS[i],KS[j],0);
-        for(int i=0;i<NK;i++) emit_arith(FSQRT,rm,K[i],0,0);
-        for(int n=0;n<130;n++){ emit_arith(FDIV,rm,rnd_f(),rnd_f(),0); }
-        for(int n=0;n<160;n++){ uint32_t a=rnd_f()&0x7FFFFFFF; emit_arith(FSQRT,rm,a,0,0);}    /* positive */
-        for(int n=0;n<24;n++){ emit_arith(FSQRT,rm,rnd_f()|0x80000000u,0,0);}                  /* negative -> NV */
+        for(int i=0;i<NKS;i++)for(int j=0;j<NKS;j++) vec(FDIV,rm,KS[i],KS[j],0);
+        for(int i=0;i<NK;i++) vec(FSQRT,rm,K[i],0,0);
+        for(int n=0;n<130;n++){ uint32_t a=rnd_f(),b=rnd_f(); vec(FDIV,rm,a,b,0); }
+        for(int n=0;n<160;n++){ uint32_t a=rnd_f()&0x7FFFFFFF; vec(FSQRT,rm,a,0,0);}    /* positive */
+        for(int n=0;n<24;n++){ vec(FSQRT,rm,rnd_f()|0x80000000u,0,0);}                  /* negative -> NV */
     }
 
     /* ---- FCVT ---- */
     for(int rm=0;rm<5;rm++){
-        for(int i=0;i<NK;i++){ emit_f2i(FCVT_W_S,rm,K[i]); emit_f2i(FCVT_WU_S,rm,K[i]); }
-        for(int i=0;i<NK;i++){ emit_i2f(FCVT_S_W,rm,K[i]); emit_i2f(FCVT_S_WU,rm,K[i]); }
+        for(int i=0;i<NK;i++){ vec(FCVT_W_S,rm,K[i],0,0); vec(FCVT_WU_S,rm,K[i],0,0); }
+        for(int i=0;i<NK;i++){ vec(FCVT_S_W,rm,K[i],0,0); vec(FCVT_S_WU,rm,K[i],0,0); }
         uint32_t iv[]={0,1,0x7FFFFFFF,0x80000000u,0xFFFFFFFFu,0x00FFFFFF,0x01000000,
                        0x01000001,0x7F000000,0xFF000000,123456789u,0xDEADBEEFu,2147483647u};
         int NV=sizeof(iv)/sizeof(iv[0]);
-        for(int i=0;i<NV;i++){ emit_i2f(FCVT_S_W,rm,iv[i]); emit_i2f(FCVT_S_WU,rm,iv[i]); }
-        for(int n=0;n<150;n++){ uint32_t a=rnd_f(); emit_f2i(FCVT_W_S,rm,a); emit_f2i(FCVT_WU_S,rm,a); }
-        for(int n=0;n<150;n++){ uint32_t a=rnd(); emit_i2f(FCVT_S_W,rm,a); emit_i2f(FCVT_S_WU,rm,a); }
+        for(int i=0;i<NV;i++){ vec(FCVT_S_W,rm,iv[i],0,0); vec(FCVT_S_WU,rm,iv[i],0,0); }
+        for(int n=0;n<150;n++){ uint32_t a=rnd_f(); vec(FCVT_W_S,rm,a,0,0); vec(FCVT_WU_S,rm,a,0,0); }
+        for(int n=0;n<150;n++){ uint32_t a=rnd(); vec(FCVT_S_W,rm,a,0,0); vec(FCVT_S_WU,rm,a,0,0); }
     }
+
+    /* ---- special values: every triple of operand classes ---- */
+    {
+        static const uint32_t C[]={0x00000000,0x80000000,0x3F800000,0xBF800000,INF,INF|0x80000000u,
+                                   QNAN,0xFFFFFFFF,0x7F800001,0xFFBFFFFF,0x00000001,0x807FFFFF,0x7F7FFFFF};
+        const int NC=sizeof(C)/sizeof(C[0]);
+        for(int op=FADD;op<=FNMADD;op++)
+          for(int rm=0;rm<5;rm++)
+            for(int i=0;i<NC*NC*NC;i++){
+                if(op<FMADD&&i>=NC*NC) break;
+                if(op>=FMADD&&i%5!=rm&&rm!=RDN) continue; /* RDN is the mode with its own zero sign */
+                vec(op,rm,C[i%NC],C[i/NC%NC],op>=FMADD?C[i/NC/NC]:0);
+            }
+    }
+
+    /* ---- constrained random ---- */
+    for(int rm=0;rm<5;rm++)
+        for(int n=0;n<NRAND;n++){
+            for(int op=FADD;op<=FNMADD;op++)
+                if(op!=FDIV&&op!=FSQRT) rnd_fma(op,rm);
+            if(n%10==0){
+                rnd_min_normal(FMUL,rm);
+                for(int op=FMADD;op<=FNMADD;op++) rnd_min_normal(op,rm);
+            }
+            for(int op=FMADD;op<=FNMADD;op++) rnd_cancel(op,rm);
+            rnd_close(FADD,rm); rnd_close(FSUB,rm);
+            rnd_div(rm); rnd_div(rm);
+            rnd_sqrt(rm);
+            rnd_cvt(rm);
+        }
 
     /* ---- fpu_simple: directed + random (combinational, cheap) ---- */
     for(int op=SGNJ;op<=FCLASS;op++){
         for(int i=0;i<NK;i++)for(int j=0;j<NK;j++) emit_simple(op,K[i],K[j]);
-        for(int n=0;n<120;n++) emit_simple(op,rnd_f(),rnd_f());
+        for(int n=0;n<120;n++) { uint32_t a=rnd_f(),b=rnd_f(); emit_simple(op,a,b); }
     }
 
     fclose(out);

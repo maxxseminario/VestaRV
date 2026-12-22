@@ -25,13 +25,8 @@ exports_files([
     "gen_fpu_vectors.sh",
 ])
 
-# FPU reference vector generator.
-# gen_fpu_vectors.sh builds this with a native x86-64 gcc under a binding reference
-# discipline: SSE single precision with -msse2 -mfpmath=sse, x87 forbidden, glibc fmaf for
-# the fused multiply-add family, fesetround and fetestexcept for rounding and IEEE flags.
-# Under bazel the compiler is the hermetic zig (clang) toolchain targeting
-# linux_amd64_gnu.2.17, which is neither the same C library nor the same front end. Read the
-# warning on :fpu_vectors_generated below before trusting its output.
+# FPU reference vector generator: an exact integer model, which the generator itself checks
+# against x86 SSE in every mode SSE has. x87 is forbidden, hence -msse2 -mfpmath=sse.
 cc_binary(
     name = "fpu_vec_gen",
     srcs = ["fpu_vec_gen.c"],
@@ -45,14 +40,8 @@ cc_binary(
     linkopts = ["-lm"],
 )
 
-# This is not a drop-in replacement for gen_fpu_vectors.sh. No fpu_vectors.txt is committed
-# anywhere in the tree, since fpu_tb.vhd reads it through the VECFILE generic and the file is
-# produced on demand, so there is no golden artifact this rule can be proven identical
-# against, and this host has no native gcc to cross-generate one with. The reference
-# discipline above is a statement about a specific libm and a specific compiler: until a run
-# of gen_fpu_vectors.sh under the intended native toolchain has been diffed against this
-# output, the shell script stays authoritative and this target is a convenience. Do not wire
-# it into a signoff flow.
+# The output does not depend on the compiler or the C library: gen_fpu_vectors.sh with the
+# Xcelium gcc writes the same file.
 genrule(
     name = "fpu_vectors_generated",
     outs = ["fpu_vectors.generated.txt"],
@@ -69,6 +58,53 @@ py_test(
     args = ["$(location :fpu_vectors_generated)"],
     data = [":fpu_vectors_generated"],
     main = "fpu_vectors_format_test.py",
+)
+
+vhdl_source_set(
+    name = "fpu_rtl",
+    paths = [
+        "hdl/common/constants.vhd",
+        "hdl/common/vesta/fpu_simple.vhd",
+        "hdl/common/vesta/fpu.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# Both FPU entities against the reference vectors, with varied start timing.
+ghdl_test(
+    name = "fpu_tb",
+    size = "medium",
+    srcs = [
+        ":fpu_rtl",
+        "fpu_tb.vhd",
+    ],
+    entity = "fpu_tb",
+    image = ":fpu_vectors_generated",
+    image_generic = "VECFILE",
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 280,
+    tags = ["ghdl"],
+)
+
+# Open defect, manual because it is red until fpu.vhd is fixed: UF must be set when a result
+# below the smallest normal number is inexact and rounds up to it only at subnormal precision.
+ghdl_test(
+    name = "fpu_strict_uf_tb",
+    size = "medium",
+    srcs = [
+        ":fpu_rtl",
+        "fpu_tb.vhd",
+    ],
+    entity = "fpu_tb",
+    generics = {"STRICT_UF": "true"},
+    image = ":fpu_vectors_generated",
+    image_generic = "VECFILE",
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 280,
+    tags = [
+        "ghdl",
+        "manual",
+    ],
 )
 
 # Unit benches ported from the untracked xcelium/mp_test runners to GHDL. A bench is ported

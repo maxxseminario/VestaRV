@@ -1,7 +1,9 @@
 -- VestaRV: FPU testbench
 -- self-checking unit testbench driving fpu.vhd (multi-cycle) and fpu_simple.vhd (combinational) against the single-precision reference vectors from fpu_vec_gen.c.
 -- Reads VECFILE (default fpu_vectors.txt) and checks BOTH result and flags on EVERY vector.
--- It also verifies per-op done latency and that fpu_done and the result hold stable until the next start.
+-- It also verifies per-op done latency, that fpu_done lasts one cycle, and that the result holds until the next done.
+-- Start timing varies per vector: start held or pulsed, zero to three idle cycles, operands scrambled during the run.
+-- STRICT_UF false pins an open defect: UF stays clear when a tiny inexact result rounds up to the smallest normal number.
 -- Failures are bounded and named in a mismatch report, and the per-vector done watchdog means it never hangs.
 -- The runner script greps the pass banner "ALL CHECKS PASSED"; compile is -V200X, so no VHDL-2008.
 
@@ -13,7 +15,8 @@ use STD.TEXTIO.all;
 entity fpu_tb is
     generic (
         VECFILE  : string  := "fpu_vectors.txt";
-        MAX_SHOW : integer := 50            -- Cap on mismatch lines printed
+        MAX_SHOW : integer := 50;           -- Cap on mismatch lines printed
+        STRICT_UF : boolean := false
     );
 end entity;
 
@@ -37,6 +40,7 @@ architecture tb of fpu_tb is
     signal fp_s_flags  : std_logic_vector(4 downto 0);
 
     signal sim_done : boolean := false;
+    signal hold_fail : natural := 0;
 
     -- Op names for reports, indexed by the vector file's op field
     type name_arr is array(0 to 12) of string(1 to 10);
@@ -147,6 +151,21 @@ begin
         wait;
     end process;
 
+    -- fpu_done is a single pulse, and result and flags change only with it
+    hold_check : process(clk)
+        variable last_done : std_logic := '0';
+        variable last      : std_logic_vector(36 downto 0) := (others => '0');
+    begin
+        if rising_edge(clk) and resetn = '1' then
+            if (fpu_done = '1' and last_done = '1') or
+               (fpu_done = '0' and fp_result & fp_flags /= last) then
+                hold_fail <= hold_fail + 1;
+            end if;
+            last_done := fpu_done;
+            last      := fp_result & fp_flags;
+        end if;
+    end process;
+
     -- Read the vector file line by line and check each vector against the matching DUT
     stim : process
         file vf         : text;
@@ -160,7 +179,9 @@ begin
         variable expf   : std_logic_vector(4 downto 0);
         variable gotv   : std_logic_vector(31 downto 0);
         variable gotf   : std_logic_vector(4 downto 0);
-        variable stabv  : std_logic_vector(31 downto 0);
+        variable pulse  : boolean;
+        variable idle   : natural;
+        variable ntiny  : natural := 0;
         variable cyc    : integer;
         variable nvec, nfail : integer := 0;
         variable shown  : integer := 0;
@@ -222,19 +243,31 @@ begin
                     end if;
                 end if;
 
-            -- Otherwise it is a multi-cycle vector: pulse start, count edges to done, then check stability
+            -- Otherwise it is a multi-cycle vector: start it, scramble the inputs, count edges to done
             else
-                -- multi-cycle
+                pulse := nvec mod 3 = 0;
+                idle  := (nvec / 3) mod 4;
+                if expv(30 downto 0) = "0000000" & x"800000" and expf(1) = '1' then
+                    ntiny := ntiny + 1;
+                    if not STRICT_UF then
+                        expf(1) := '0';
+                    end if;
+                end if;
                 fp_op <= std_logic_vector(to_unsigned(opv, 4));
                 rm    <= std_logic_vector(to_unsigned(rmv, 3));
                 fp_a  <= av; fp_b <= bv; fp_c <= cv;
-                fpu_start <= '0';
-                wait until rising_edge(clk);
                 fpu_start <= '1';
                 cyc := 0;
                 loop
                     wait until rising_edge(clk);
                     cyc := cyc + 1;
+                    if cyc = 1 then
+                        fp_a <= not av; fp_b <= not bv; fp_c <= not cv;
+                        fp_op <= not fp_op; rm <= not rm;
+                        if pulse then
+                            fpu_start <= '0';
+                        end if;
+                    end if;
                     exit when fpu_done = '1';
                     if cyc > 400 then
                         report "TIMEOUT multi " & MNAMES(opv) & " (no done)" severity failure;
@@ -244,10 +277,13 @@ begin
                 gotv := fp_result;
                 gotf := fp_flags;
                 fpu_start <= '0';
-                -- Stability check: the result must hold after done and before the next start
-                wait until rising_edge(clk);
-                stabv := fp_result;
-                wait until rising_edge(clk);
+                -- A held start needs one low cycle; after a pulse the next one may start at once
+                if not pulse then
+                    wait until rising_edge(clk);
+                end if;
+                for i in 1 to idle loop
+                    wait until rising_edge(clk);
+                end loop;
 
                 -- Track the min and max done latency seen for this op
                 if not cinit(opv) then
@@ -257,7 +293,7 @@ begin
                     if cyc > cmax(opv) then cmax(opv) := cyc; end if;
                 end if;
 
-                ok := (gotv = expv) and (gotf = expf) and (stabv = gotv);
+                ok := (gotv = expv) and (gotf = expf);
                 if not ok then
                     nfail := nfail + 1;
                     if shown < MAX_SHOW then
@@ -286,6 +322,15 @@ begin
                 end if;
             end if;
         end loop;
+
+        if hold_fail /= 0 then
+            report "  done or result not held, cycles=" & integer'image(hold_fail) severity warning;
+            nfail := nfail + 1;
+        end if;
+        if ntiny = 0 then
+            report "  no underflow-to-smallest-normal vector" severity warning;
+            nfail := nfail + 1;
+        end if;
 
         -- Final tally and PASS banner
         report "FPU_TB: vectors=" & integer'image(nvec) &

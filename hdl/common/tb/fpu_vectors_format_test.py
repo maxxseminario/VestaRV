@@ -3,8 +3,8 @@
 
 Proves the emitted file has the fixed-width record layout fpu_tb.vhd parses, that kind and op
 stay inside the ranges its MNAMES and SNAMES tables index, and that both FPU flavours are
-exercised. Numerical correctness is not checked: the reference is a property of the compiler
-and libc that built the generator, so it belongs to gen_fpu_vectors.sh. Exit 0 passes.
+exercised, and that every operation raises every flag it can in every rounding mode. Exit 0
+passes.
 """
 
 import re
@@ -18,6 +18,9 @@ LINE_RE = re.compile(
 
 MULTI_OP_MAX = 12   # FCVT_S_WU, the last entry of fpu_tb.vhd's MNAMES
 SIMPLE_OP_MAX = 8   # FCLASS, the last entry of fpu_tb.vhd's SNAMES
+# Flags each operation can raise, {NV,DZ,OF,UF,NX}. A subnormal sum is always exact, so no UF.
+REACHABLE_FLAGS = {0: 0x15, 1: 0x15, 2: 0x17, 3: 0x1F, 4: 0x11, 5: 0x17, 6: 0x17, 7: 0x17,
+                   8: 0x17, 9: 0x11, 10: 0x11, 11: 0x01, 12: 0x01}
 MIN_VECTORS = 1000  # A sane floor; the generator emits tens of thousands.
 
 
@@ -33,6 +36,7 @@ def main(argv):
     rounding_modes = set()
     multi_ops = set()
     simple_ops = set()
+    raised = {}
 
     with open(path, "r") as fh:
         for lineno, raw in enumerate(fh, start=1):
@@ -52,6 +56,7 @@ def main(argv):
             if kind == 0:
                 n_multi += 1
                 multi_ops.add(op)
+                raised[op, rm] = raised.get((op, rm), 0) | flags
                 if op > MULTI_OP_MAX:
                     errors.append("line %d: multi op %d exceeds MNAMES range 0..%d"
                                   % (lineno, op, MULTI_OP_MAX))
@@ -85,6 +90,12 @@ def main(argv):
     if simple_ops != set(range(SIMPLE_OP_MAX + 1)):
         errors.append("simple ops exercised = %s, expected all of 0..%d"
                       % (sorted(simple_ops), SIMPLE_OP_MAX))
+
+    for op, reachable in REACHABLE_FLAGS.items():
+        for rm in range(5):
+            if raised.get((op, rm), 0) != reachable:
+                errors.append("op %d rm %d raises flags %02X, expected %02X"
+                              % (op, rm, raised.get((op, rm), 0), reachable))
 
     print("vectors: %d total (%d multi-cycle, %d combinational)"
           % (total, n_multi, n_simple))
