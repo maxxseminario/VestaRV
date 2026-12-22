@@ -14,7 +14,7 @@ in the gitignored `private/analog/` tree. The measured analog chapter
 | | |
 |---|---|
 | Hart 0 (`orch_tile`, soft) | `rv32imac_zba_zbb_zbs_zbc`. Runs boot, owns the console and CLINT, keeps the SPI0 flash/XIP port and the GPIO0 trap pin. Outside the MTCMOS fabric: always on. |
-| Harts 1–4 (`hart_tile`, hardened ×4) | `rv32iac` (`isa.minimalTiles = true`). MTCMOS-gated with isolation clamps; `pwr_ctrl` rows 1–4. |
+| Harts 1–4 (`hart_tile`, hardened ×4) | `rv32iac_zmmul` (`isa.minimalTiles` and `isa.tileMul` true). MTCMOS-gated with isolation clamps; `pwr_ctrl` rows 1–4. |
 | Boot ROM | 8 KiB, shared. Every hart resets to 0x0; the ROM dispatches on `mhartid`. |
 | Private memory | 8 KiB TCM per hart. Hart 0 alone can read any hart's TCM through read-only apertures. |
 | Shared memory | 48 KiB bulk RAM (3 × 16 KiB, 0x10000–0x1BFFF) + 16 KiB NPU staging RAM, round-robin arbitrated |

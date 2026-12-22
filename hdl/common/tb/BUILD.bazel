@@ -245,15 +245,15 @@ ghdl_test(
 #
 # What this closes, measured against the last evidence each bench had before it:
 #   pwr_ctrl_tb   xcelium at NHARTS=4, T_SEQ=2, T_RAIL=8 only. The
-#                 chip instantiates NHARTS=5, T_SEQ=4, T_RAIL=256 (MCU.vhd:3030)
+#                 chip instantiates NHARTS=5, T_SEQ=4, T_RAIL=256 (MCU.vhd)
 #                 and that shape had NEVER been run; it failed 12 checks on the
 #                 bench's fixed poll budget until the guard was scaled.
 #   irq_router_tb xcelium, five shapes, none of them NHARTS=5, MW=3,
 #                 NUM_SRCS=125, the shape that needs four enable words.
 #   irq_sys_tb    xcelium, compiled from the pre-restructure
 #                 hdl/MCU_MP path that no longer exists.
-#   arb_lat_tb    xcelium at N_MASTERS=4; the arbiter ships with
-#                 N=6 (MCU.vhd:2627).
+#   arb_lat_tb    xcelium at N_MASTERS=4; MCU.vhd instantiates the
+#                 arbiter at N=7.
 #   SYSTEM_tb     last hdl/common run predates PGEN_mem widening to
 #                 7 bits; the xcelium peripheral suite compiles the FROZEN
 #                 hdl/myshkin copies of SYSTEM/I2C/SPI and their benches, which
@@ -581,7 +581,7 @@ ghdl_test(
 )
 
 # xcelium/mp_test/run_system.sh. -frelaxed is REQUIRED and is not cosmetic:
-# SYSTEM.vhd:465 writes `ClkEn(1) => open` in an individual association, which
+# SYSTEM.vhd writes `ClkEn(1) => open` in an individual association, which
 # GHDL rejects outright at --std=08 without it ("individual association with
 # open"). xcelium accepts it under -relax, which is the same waiver.
 ghdl_test(
@@ -711,7 +711,7 @@ ghdl_test(
 )
 
 # TIMER_tb and GPIO_tb carry a DELIBERATE negative control as their last check
-# (TIMER_tb.vhd:508, GPIO_tb.vhd:~566), so a passing run ends with the
+# (in TIMER_tb.vhd and GPIO_tb.vhd), so a passing run ends with the
 # scoreboard reporting exactly one failure. Both benches grade that themselves
 # -- `if sb.errors = 1` -- and print a banner naming the count.
 #
@@ -805,7 +805,7 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
-# OneWire_target_model.vhd is the bench-side 1-Wire device; it lives beside the
+# onewire_target_model.vhd is the bench-side 1-Wire device; it lives beside the
 # bench, not in //hdl, so it is a plain file in this list.
 ghdl_test(
     name = "OneWire_tb",

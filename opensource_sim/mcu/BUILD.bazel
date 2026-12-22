@@ -28,7 +28,7 @@
 # to -- this target's verdict is "the MCU elaborates and its size contracts
 # hold", nothing more.
 #
-# -frelaxed is not optional: hdl/common/periph/SYSTEM.vhd:465 associates one
+# -frelaxed is not optional: hdl/common/periph/SYSTEM.vhd associates one
 # element of a port array with `open`, which is an error under plain --std=08.
 #
 # ---------------------------------------------------------------------------

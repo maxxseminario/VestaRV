@@ -398,18 +398,18 @@ Amendments are numbered, dated, and never silently rewrite frozen semantics.
 
 * **A6 (2026-07-30, V3)** — §2: the `M … L … <data>` field, specified through V2
   as "debug-only (RTL)" and in fact **emitted as a hardcoded zero** in every
-  `L` record ever produced (`vesta_tracer.vhd:449/456/458/479`; verified on a
+  `L` record ever produced (`vesta_tracer.vhd`; verified on a
   real 38,427-line trace — all 6,544 `L` records read `00000000`), now carries
   **the 32-bit word the memory interface returned for that load**. It stays
   **uncompared** — Spike emits no load data (§2) — but it becomes the normative
   source for V3's MMIO load injection, replacing the alternative of *inferring*
   the value from the owning retire's `rdval` (which requires guessing the
   record grouping, the exact silent coupling this program exists to remove).
-  Sampled from the tracer's `instr` port (= `read_data`, `vesta.vhd:1052`) on
+  Sampled from the tracer's `instr` port (= `read_data` in `vesta.vhd`) on
   the edge one `clk_cpu` after the issue — the edge on which the core itself
-  consumes it, per state: `MEMORY_WAIT` (datapath `Result`), `AMO_READ`
-  (`vesta.vhd:1152/1154`), `LR_READ` (retires there), `ZCM_POP_WB`,
-  `ZCM_JT_WB` (`vesta.vhd:1240`). A multi-cycle memory needs no tracking: the
+  consumes it, per state: `MEMORY_WAIT` (datapath `Result`), `AMO_READ`,
+  `LR_READ` (retires there), `ZCM_POP_WB`,
+  `ZCM_JT_WB`. A multi-cycle memory needs no tracking: the
   stall gates `clk_cpu`.
   **The `L` data field is the RAW BUS WORD, not the architectural result** — for
   a sub-word load the core's byte/half extraction happens afterwards in
@@ -434,9 +434,9 @@ Amendments are numbered, dated, and never silently rewrite frozen semantics.
   Per the A3 principle each reclassification is
   **bounded by an equality**, never by FSM state alone, and the bound is a real
   hardware contract needing no arithmetic: the push address must equal
-  `sp_write_data` (`IRQ_SV` drives both from `sp-4` in the same cycle,
-  `vesta.vhd:1561` and `:3286`) and the pop address must equal `stack_pointer`
-  (the `next_state = IRQ_REST` arm of the `data_addr` mux, `vesta.vhd:1562`).
+  `sp_write_data` (`IRQ_SV` drives both from `sp-4` in the same cycle, in
+  the `data_addr` and `sp_write_data` muxes of `vesta.vhd`) and the pop address must equal `stack_pointer`
+  (the `next_state = IRQ_REST` arm of the `data_addr` mux in `vesta.vhd`).
   A violation emits `# IRQPUSHBAD` / `# IRETPOPBAD` with both addresses. The
   popped WORD is deliberately not logged: `read_data` does not carry it until
   the following `IRQ_REST` edge, and its correctness is already provable from
@@ -453,7 +453,7 @@ Amendments are numbered, dated, and never silently rewrite frozen semantics.
   not and must not model that path — and serves instead as the delimiter of the
   bracketed ISR window, with the interrupt source recovered as
   `(ivt_entry - 0x8000) / 4` (83 = CLINT msip, 84 = CLINT mtip, 85 = meip;
-  `MemoryMap.vhd:1144-1145,1182`).
+  `IRQB_CLINT_MSIP`, `IRQB_CLINT_MTIP` and `IRQB_EXT_MEIP` in `MemoryMap.vhd`).
 
 * **A9 (2026-07-30, V3)** — §0/§8: an **x-wildcard allowlist**. A5 makes any
   record containing an `x` nibble INVESTIGATE, never a match — correct, and
@@ -672,7 +672,7 @@ Amendments are numbered, dated, and never silently rewrite frozen semantics.
   **spike models no remote invalidation at all** (the only mutation sites are the
   ctor `mmu.cc:28`, `store_conditional` `mmu.h:290`, and `sim_t`'s interleave
   boundary `sim.cc:330`), whereas VestaRV adjudicates **globally** in `resv_unit`
-  (`resv_unit.vhd:134-161`, an address-match kill on the arbiter's serialized
+  (`resv_unit.vhd`, an address-match kill on the arbiter's serialized
   slave port, returned to the core as `sc_fail_ext`). So the reference's SC would
   otherwise always succeed and every RTL failure must be forced.
   **Therefore the SC's success/failure DECISION is ASSERTED, not compared. Say so
@@ -776,7 +776,7 @@ somewhere, which is the one failure mode of the whole design (`v4_design.md`
   (`reservation_valid` + address match) passes, so it drives `wen`, and the tracer
   samples the core's **port** (invariant 7 — the tracer records what the core
   presented). The write is then suppressed **downstream**, by `resv_unit`'s
-  `s_we_gated` (`resv_unit.vhd:120-123`), and only `sc_fail_ext` returns to the
+  `s_we_gated`, and only `sc_fail_ext` returns to the
   core, which reports `rd`=1.
 
   **Proof that nothing committed — in-trace readback, two independent sites.**
@@ -840,10 +840,10 @@ somewhere, which is the one failure mode of the whole design (`v4_design.md`
   **No holding mechanism is needed, and that is a measurement, not a
   simplification.** T2 was logged as "hold the SC's store record until
   `sc_fail_ext` resolves, then emit or drop", which presumes it resolves later.
-  It does not: `vesta.vhd:92-95` contracts `sc_fail_ext` **stable by the end of
-  the SC_CHECK cycle** (latched from the arbiter done for a stalled shared SC),
+  It does not: `sc_fail_ext` is **stable by the end of the SC_CHECK cycle**
+  (latched from the arbiter done for a stalled shared SC),
   and the core consumes it combinationally *in that same cycle* to select
-  `amo_phase` `"101"`/`"100"` (`vesta.vhd:1930-1933`) — the very term that
+  `amo_phase` `"101"`/`"100"` in `vesta.vhd` — the very term that
   produces the SC's architectural `rd`. The tracer samples on the edge that ends
   that cycle, so the verdict is already there. A hold would have been dead
   machinery on the tracer's only timing-critical path.
@@ -914,7 +914,7 @@ somewhere, which is the one failure mode of the whole design (`v4_design.md`
 
   **Defect 1 — the value was the state BEFORE the op.** `vesta.vhd` wires the
   tracer's `fflags_value` to csr_unit's fflags REGISTER, and the sticky OR that
-  accumulates the op's flags (`csr_unit.vhd:670-671`) commits on the very edge
+  accumulates the op's flags (`fp_csr` in `csr_unit.vhd`) commits on the very edge
   the tracer samples. So the record described the state the op started from.
   Measured on `rv32uzf-p-fadd_h00.trace`: **all 20 `C 001` records read
   `00000000`**, while the test's own `csrrw a1,fflags,x0` two retires later
@@ -982,7 +982,7 @@ somewhere, which is the one failure mode of the whole design (`v4_design.md`
   iret's hidden `sp+4`.** §7. Two changes to the bracket channel, no new record
   type, no `vesta_ref` change (identity md5 unchanged).
   **(a) `x2` across `iret`.** `IRQ_SV`'s `sp-4` and `IRQ_REST`'s `sp+4` are not
-  `R` records (`vesta_tracer.vhd:484`); they belong to `T` and `X`. A12 replayed
+  `R` records (`vesta_tracer.vhd`); they belong to `T` and `X`. A12 replayed
   the ISR's last explicit `x2` write, which is 4 short of the post-`iret` sp
   whenever the ISR moves sp itself — measured on `rv32ui-p-irqctx` hart 0:
   `G 104 02 0000bfec` against an RTL sp of `0000bff0`, DIVERGE at compared

@@ -64,7 +64,7 @@ _RTL = [
 
 _FLAGS = [
     "-fsynopsys",
-    # hdl/common/periph/SYSTEM.vhd:465 associates one element of a port array
+    # hdl/common/periph/SYSTEM.vhd associates one element of a port array
     # with `open`, which is an error under plain --std=08.
     "-frelaxed",
 ]

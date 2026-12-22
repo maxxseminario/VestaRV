@@ -26,7 +26,7 @@ filegroup(
 )
 
 # The clock cells that hold a latch on purpose.  ClkGate's ClkSync is the
-# behavioural integrated clock gate (hdl/common/sim/ClkGate.vhd:20); PreICG and
+# behavioural integrated clock gate (hdl/common/sim/ClkGate.vhd); PreICG and
 # ClockMuxGlitchFree are the glitch-free mux pair
 # (hdl/common/sim/ClockMuxGlitchFree.vhd).  Patterns, not names, because GHDL
 # appends the generic set to the module name
@@ -39,8 +39,8 @@ ICG_LATCHES = [
 
 # Infrastructure blocks
 
-# The shipped arbiter is N=6 (MCU.vhd:2615), not the entity default of 4, and
-# ADDR_WIDTH is SH_AW = 16 (MCU.vhd:519), not 12.
+# This grades N=6, not the entity default of 4; MCU.vhd now instantiates
+# mp_arb0 at N=7. ADDR_WIDTH is SH_AW = 16 in MCU.vhd, not 12.
 ghdl_synth_test(
     name = "mp_arbiter",
     size = "small",
@@ -57,7 +57,7 @@ ghdl_synth_test(
 
 # ENABLE_PMP defaults FALSE, and at that setting the whole unit folds to
 # constants -- there would be nothing to census.  The chip ships PMP off
-# (CORE_ENABLE_PMP false, MemoryMap.vhd:1314), so this target grades the
+# (CORE_ENABLE_PMP false, MemoryMap.vhd), so this target grades the
 # BUILDABLE shape at CORE_PMP_ENTRIES = 16, which is the one pmp_unit_tb
 # proves and the one a later chip turning PMP on would get.
 ghdl_synth_test(
@@ -75,8 +75,8 @@ ghdl_synth_test(
 # ENABLE_DEBUG defaults FALSE and folds the entire Debug Module away (its own
 # header says so: "no master requests, no halt requests, no reachable flops"),
 # which would census as 0 flops and grade nothing.  The chip sets it TRUE
-# (CORE_ENABLE_DEBUG, MemoryMap.vhd:1316) at NHARTS=5, SH_AW=16
-# (MCU.vhd:3041).
+# (CORE_ENABLE_DEBUG, MemoryMap.vhd) at NHARTS=5, SH_AW=16
+# (MCU.vhd).
 ghdl_synth_test(
     name = "debug_module",
     size = "small",
@@ -131,7 +131,7 @@ ghdl_synth_test(
 )
 
 # arb_lat_rtl is the mutex_bank closure (mp_arbiter + resv_unit + the register
-# package); MCU.vhd:2967 instantiates it at NMUTEX=16, MW=3.
+# package); MCU.vhd instantiates it at NMUTEX=16, MW=3.
 ghdl_synth_test(
     name = "mutex_bank",
     size = "small",
@@ -223,8 +223,8 @@ vhdl_source_set(
 # mtrapctl_legacy and the whole dcsr/dpc/dscratch group as signals whose only
 # writers live inside `if ENABLE_TRAPCSR generate` / `if ENABLE_DEBUG
 # generate`, so with the generic off nothing drives them and the reads become
-# latches.  At the SHIPPED settings (both true, MemoryMap.vhd:1312 and 1316,
-# plus ENABLE_IF_AHEAD true at 1317) the count is ONE, and that one is
+# latches.  At the SHIPPED settings (both true in MemoryMap.vhd,
+# plus ENABLE_IF_AHEAD true) the count is ONE, and that one is
 # ClkGate's.  Synthesizing this block at its defaults would have manufactured
 # a 22-latch finding about a configuration the chip does not build.
 ghdl_synth_test(
@@ -244,7 +244,7 @@ ghdl_synth_test(
 # The seventeen peripherals
 
 # SKIPPED, and the only target here that is skipped for a TOOL defect rather
-# than a design one.  SYSTEM.vhd:497 writes `ClkEn(1) => open` in an
+# than a design one.  SYSTEM.vhd writes `ClkEn(1) => open` in an
 # individual association.  `ghdl -a -frelaxed` accepts it (warning
 # -Wopen-assoc, the same waiver xcelium's -relax gives, and the reason
 # SYSTEM_tb carries -frelaxed), but `ghdl --synth` then dies inside its own
@@ -264,7 +264,7 @@ ghdl_synth_test(
     entity = "SYSTEM",
     skip_reason = "ghdl --synth 6.0.0 raises CONSTRAINT_ERROR at " +
                   "vhdl-nodes.adb:407 on the `ClkEn(1) => open` individual " +
-                  "association at SYSTEM.vhd:497; --out=none and the " +
+                  "association at SYSTEM.vhd; --out=none and the " +
                   "file-list form crash identically",
     tags = ["ghdl"],
 )
@@ -324,7 +324,7 @@ ghdl_synth_test(
     tags = ["ghdl"],
 )
 
-# num_pins has NO default and GPIO.vhd:160 asserts it is 8, because the .rdl
+# num_pins has NO default and GPIO.vhd asserts it is 8, because the .rdl
 # the register package is generated from describes the 8-pin port.  All five
 # instances in MCU.vhd pass 8.
 ghdl_synth_test(
@@ -450,7 +450,7 @@ ghdl_synth_test(
 #
 # //toolchains/ghdl:synth_coverage_test is what found these.
 # fpu and fpu_simple are components of datapath that only ENABLE_ZFINX binds,
-# and the chip ships Zfinx off (CORE_ENABLE_ZFINX false, MemoryMap.vhd:1311),
+# and the chip ships Zfinx off (CORE_ENABLE_ZFINX false, MemoryMap.vhd),
 # so the vesta target's netlist contains neither.  Each therefore gets its own
 # target rather than an exclusion: they are real RTL, and an entity nobody
 # instantiates is exactly the one whose rot goes unnoticed.
@@ -495,9 +495,9 @@ vhdl_source_set(
 # The fabric blocks the MCU wires together
 
 # The per-tile address decoder.  ENABLE_FLASH_EXTENDED_MEM is TRUE in every
-# tile (hart_tile.vhd:581, "enabled in every tile so the netlists match") and
+# tile (set where hart_tile.vhd instantiates it) and
 # FALSE at the entity default, so the default would grade the wrong decode;
-# SH_AW = 16 is the penta shared-window width (MCU.vhd:519) and must stay the
+# SH_AW = 16 is the penta shared-window width (MCU.vhd) and must stay the
 # strict complement of the tile's sh_sel window.  adddec instantiates
 # nineteen ClkGates, which is where its 20 latch bits come from.
 ghdl_synth_test(
@@ -524,9 +524,9 @@ vhdl_source_set(
     pool = ["//hdl:vhdl_sources"],
 )
 
-# The global LR/SC reservation unit.  N = 6 MASTERS, not 5 harts: the debug
-# module is the sixth (MCU.vhd:2639, and MCU.vhd:3071 spells out why a DM
-# write must kill a matching reservation).  ADDR_WIDTH is SH_AW.
+# The global LR/SC reservation unit.  N counts MASTERS, not harts: the debug
+# module is one, because its writes must kill a matching reservation.  This
+# grades N=6; MCU.vhd now instantiates resv0 at N=7.  ADDR_WIDTH is SH_AW.
 ghdl_synth_test(
     name = "resv_unit",
     size = "small",
@@ -548,7 +548,7 @@ vhdl_source_set(
 # The JTAG Debug Transport Module.  ENABLE_DEBUG defaults FALSE "fail-safe at
 # every declaration site" and folds the TAP away; the chip sets it true
 # (CORE_ENABLE_DEBUG), with Castalia's IDCODE and IDLE_CYCLES = 7
-# (MCU.vhd:3078).  IDCODE IS SPELLED IN BINARY, thirty-two characters: GHDL's
+# (MCU.vhd).  IDCODE IS SPELLED IN BINARY, thirty-two characters: GHDL's
 # -g parses a std_logic_vector generic as a bit-string with no radix prefix,
 # so x"1CA57EEF" comes back as eight `incorrect character in string` errors.
 ghdl_synth_test(
@@ -574,11 +574,11 @@ vhdl_source_set(
 )
 
 # The AFE register stub, one per site.  THE TOP IS A WRAPPER, not the entity:
-# afe_stub.vhd:32 declares `master : in std_logic_vector` unconstrained so one
+# afe_stub.vhd declares `master : in std_logic_vector` unconstrained so one
 # entity serves any master-index width, and GHDL refuses an unconstrained port
 # on a top level while -g reaches generics only.  afe_stub_top.vhd adds the
-# width (MW = 3, MCU.vhd:827) and nothing else, so the counts frozen here are
-# afe_stub's own.  OWNER_HART = 1 is afe0 (MCU.vhd:3111); the four sites
+# width (MW = 3, MCU.vhd) and nothing else, so the counts frozen here are
+# afe_stub's own.  OWNER_HART = 1 is afe0 (mcu_vhd.py emits it); the four sites
 # differ only in that constant.
 ghdl_synth_test(
     name = "afe_stub",
@@ -644,9 +644,10 @@ vhdl_source_set(
 # the M14 hw_clint_en defect, which this flow already reproduced once --
 # measured, byte-for-byte, when ENABLE_DEBUG defaulted false and the assembly
 # wired it true.  SH_AW = 16 is the penta shared-window width; ENABLE_DEBUG is
-# true; and harts 1-4 are the MINIMAL-ISA tiles, rv32iac, so M, B, every
-# Z-series extension, U-mode and PMP come off (the TILE_ENABLE_* set,
-# MemoryMap.vhd:1324-1348).  A, C and the trap CSRs stay on: the tiles run the
+# true; and harts 1-4 are the MINIMAL-ISA tiles, so B, every Z-series
+# extension, U-mode and PMP come off (the TILE_ENABLE_* set in MemoryMap.vhd).
+# This grades them without M; MemoryMap.vhd now sets TILE_ENABLE_MUL true and
+# only TILE_ENABLE_DIV false.  A, C and the trap CSRs stay on: the tiles run the
 # shared-fabric LR/SC locking, C shrinks code at an 8 KiB TCM, and ENABLE_DEBUG
 # requires ENABLE_TRAPCSR.  Everything else keeps hart_tile.vhd's defaults,
 # which is what a bare `elaborate hart_tile` takes.

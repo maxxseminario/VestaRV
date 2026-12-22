@@ -105,12 +105,12 @@ then add a peripheral to it.
 - `cycle`, `instret` and their high halves. `time`/`timeh` are implemented in no build and trap.
 - Stack-based recursive interrupt handling.
 
-**Per-hart class** (`isa.minimalTiles`), generated into `derived.hartClasses` in [`platform/common/config/ChipConfig.resolved.json`](platform/common/config/ChipConfig.resolved.json), which is where these rows and the same table in the TRM come from. A minimal tile is rv32iac and nothing more: the `TILE_ENABLE_*` constants drop M, Zb, every Z extension, U-mode and PMP, while A, C and the trap CSRs are kept (debug is not per-class: the Debug Module halts tiles). Anything more than one class executes is built for the narrowest row (graded on the linked ELF by `//software/testtools:tile_isa_test`).
+**Per-hart class** (`isa.minimalTiles`), generated into `derived.hartClasses` in [`platform/common/config/ChipConfig.resolved.json`](platform/common/config/ChipConfig.resolved.json), which is where these rows and the same table in the TRM come from. A minimal tile is rv32iac plus the Zmmul multiplier (`isa.tileMul`): the `TILE_ENABLE_*` constants drop the divider, Zb, every Z extension, U-mode and PMP, while A, C and the trap CSRs are kept (debug is not per-class: the Debug Module halts tiles). Anything more than one class executes is built for the narrowest row (graded on the linked ELF by `//software/testtools:tile_isa_test`).
 
 | Hart class | Harts | ISA string | Privilege |
 | --- | --- | --- | --- |
 | Orchestrator, soft core | 0 | `rv32imac_zba_zbb_zbs_zbc` | M-mode, trap CSRs, debug |
-| Tile, hardened `hart_tile` macro | 1-4 | `rv32iac` | M-mode, trap CSRs, debug |
+| Tile, hardened `hart_tile` macro | 1-4 | `rv32iac_zmmul` | M-mode, trap CSRs, debug |
 
 **Selectable per configuration.** Each knob generates its hardware away when off
 and traps the encoding as an illegal instruction; a read-only `misa` advertises

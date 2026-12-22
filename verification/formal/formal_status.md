@@ -88,7 +88,7 @@ exposure path is entered). Each antecedent holds for a single cycle in the whole
 so the core-level claim rests on one data denial and one fetch denial.
 
 Fail-first control: `VESTA_SRC` scratch mutant with `d_fault <= mis_d_fault`
-(vesta.vhd:1921, PMP data deny no longer gates dispatch): `P_D5_DATA_DENY_NO_TXN` fires
+(vesta.vhd, PMP data deny no longer gates dispatch): `P_D5_DATA_DENY_NO_TXN` fires
 once on hart 0 at the same timestamp its witness fired on clean RTL, the fetch-side
 property still finishes 1/0, and the test reports TEST FAILED. The property sees the
 defect it exists for; `hdl/` was not edited (scratch copy via the script's hook).

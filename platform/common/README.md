@@ -1,7 +1,7 @@
 # Castalia chip generator
 
 Generator for the VestaRV multi-core chips: Castalia (5 harts: soft orchestrator on hart 0,
-four rv32iac tiles) and Argus (18 harts). `python/generate.py` is the single source of truth
+four rv32iac_zmmul tiles) and Argus (18 harts). `python/generate.py` is the single source of truth
 for the memory map, pinout, generated RTL, headers, linker scripts and TRM. Register maps
 come from SystemRDL ([`tools/rdl/README.md`](../../tools/rdl/README.md)). Outputs land in
 `out/`, `config/` and `latex/TRM/`; the tracked RTL in `hdl/common/` is never written, and
@@ -95,7 +95,8 @@ Rules that change results:
 - Keys starting with `_` are comments.
 - `chipName` is documentation only; the top entity is always `MCU`.
 - At `numHarts` 1, set `orchestrator` and `isa.minimalTiles` false.
-- `isa.minimalTiles` builds harts 1..N-1 as rv32iac: tile code must be built without M/B
+- `isa.minimalTiles` builds harts 1..N-1 as rv32iac, plus Zmmul when `isa.tileMul` is on:
+  tile code must be built without divide or B
   and no binary may migrate between hart 0 and a tile.
 - `peripherals.cqAfeStubs` and `peripherals.qspi` share slot 12; set at most one.
 - `peripherals.cqAfeStubs` and `peripherals.pinmux` (on by default) both claim 0x7C00; set at most one.

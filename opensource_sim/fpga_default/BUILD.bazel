@@ -93,7 +93,7 @@ _RTL = [
 _FLAGS = [
     # hdl/fpga/ARM_IP_ROM.vhd and ARM_IP_RAM.vhd use ieee.std_logic_arith.
     "-fsynopsys",
-    # hdl/common/periph/SYSTEM.vhd:497 associates one element of a port array
+    # hdl/common/periph/SYSTEM.vhd associates one element of a port array
     # with `open`, which is an error under plain --std=08.
     "-frelaxed",
 ]

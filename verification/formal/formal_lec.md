@@ -81,7 +81,7 @@ master is closed by the harness below, which kills the same mutant with lone-mas
 phases. P_NO_META_* can only ever be simulation: a two-valued engine has no 'X'.
 
 **F4b.** W_F4B_ENTERED, _COMMIT, _MULTI, _FMA all fire. Dropping `FPU_DONE` from the
-`instr_curr` hold mux (`vesta.vhd:1430`) fires F4 assertion (3) on rv32uzf-p-fadd.
+`instr_curr` hold mux in `vesta.vhd` fires F4 assertion (3) on rv32uzf-p-fadd.
 
 **S3 PERM.** 13 images, knobs-on core. 25/27 witnesses, 0 design-assertion fires,
 13/13 pass. Each of 21 reached rows, deleted, fires S3 PERM naming that state. Silent:

@@ -584,9 +584,9 @@ filegroup(
 #   * the flashed file name is exactly 22 characters.
 #
 # It also carries the TILE ISA gate. Harts 1-4 are the hardened hart_tile macro
-# at rv32iac: MCU.vhd:3264-3291 passes the per-hart-class TILE_ENABLE_* set,
-# every member of it false but A, C and the trap CSRs, and
-# MemoryMap.vhd:1324-1348 states the same contract. The gate below grades M and
+# at rv32iac plus Zmmul: MCU.vhd passes the per-hart-class TILE_ENABLE_* set,
+# every member of it false but MUL, A, C and the trap CSRs, and
+# MemoryMap.vhd states the same contract. The gate below grades all of M and
 # Zb mnemonics because those are the only out-of-subset encodings these images'
 # -march can emit; a Z-series encoding would need an explicit .option arch.
 # The images are nevertheless assembled -march=rv32imc / rv32imac

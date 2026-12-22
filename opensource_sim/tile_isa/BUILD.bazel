@@ -1,5 +1,6 @@
 # GHDL ISA regression at the CORNER-TILE polarity: the same bare core as
-# //opensource_sim/isa with M and B turned off, which is what harts 1-4 are.
+# //opensource_sim/isa with M and B turned off. The default chip now leaves the
+# multiplier on in harts 1-4 (isa.tileMul), so this grades the narrower tile.
 #
 # ---------------------------------------------------------------------------
 # WHY THIS PACKAGE EXISTS
@@ -8,7 +9,7 @@
 # ISA. The generator implements that split with a TILE_ENABLE_<X> constant for
 # every knob under isa.* and priv.* (ChipGenerator.py's TILE_ENABLE_* emission,
 # handed to the tile instances by mcu_vhd.py coreGenericLines), and a minimal
-# tile takes the whole set at false: M, Zb, every Z-series extension, U-mode and
+# tile with isa.tileMul off takes the whole set at false: M, Zb, every Z-series extension, U-mode and
 # PMP. A and C stay (the 'a' and 'c' of rv32iac) and so do the trap CSRs, which
 # ENABLE_DEBUG requires. So the tile core is hart 0 minus every selectable
 # extension, and until this package existed nothing in the test estate ran an
@@ -25,7 +26,7 @@
 # inherited every one of them; now the tiles subtract them, and this package is
 # what proves the subtracted core still executes the shared images. One
 # combination the widening REMOVES, named so nobody looks for it here: Zcb with
-# M off, where c.mul expands to a base MUL that maindec traps (c_dec.vhd:438).
+# M off, where c.mul expands to a base MUL that maindec traps (c_dec.vhd).
 # Zcb is off on a minimal tile now, so c.mul does not decode at all and that arm
 # is reachable only on a non-minimal build.
 #

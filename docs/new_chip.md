@@ -35,7 +35,7 @@ The authoritative list is `_CONFIG_SCHEMA` in
 |---|---|---|
 | `numHarts` | Hart and tile count | 1, 4 and 5 are the verified counts. Any other value emits well-formed but unproven RTL, and the generator says so on the console. 18 generates and no longer elaborates: `hdl/common/hart_tile.vhd` asserts `RamSize = 8192` and every Argus configuration asks for a 16 KiB TCM |
 | `orchestrator` | Hart 0's shape | `true` = hart 0 is the always-on soft `orch_tile` and harts 1..N-1 are gateable channel tiles, on memory map v2. `false` = every hart a hardened `hart_tile` |
-| `isa.*` | The instruction set | Each knob generates its hardware away when off and traps the encoding as illegal. `isa.minimalTiles` builds harts 1..N-1 as rv32iac while hart 0 keeps the full ISA, so no binary may migrate between the two |
+| `isa.*` | The instruction set | Each knob generates its hardware away when off and traps the encoding as illegal. `isa.minimalTiles` builds harts 1..N-1 as rv32iac, plus Zmmul with `isa.tileMul`, while hart 0 keeps the full ISA, so no binary may migrate between the two |
 | `memory.*` | `romSize`, `tcmSizePerHart`, `sharedBulkRamSize`, `npuStagingRamSize`, in bytes | The schema checks range and step only. `tcmSizePerHart: 4096` passes it and then fails in `ChipGenerator.py` with `PROGADDR_IRQ must be located in RAM, not in the interrupt vector table`; 8192 is the value that both generates and elaborates today |
 | `peripherals.*` | Which blocks exist | A dropped instance's window reads zero, its interrupt vectors become reserved gaps because the numbering is frozen, and its pins revert to plain GPIO |
 
