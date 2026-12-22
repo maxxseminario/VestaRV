@@ -78,6 +78,7 @@ architecture sim of QSPI_tb is
     signal cfg_cpol, cfg_cpha : std_logic := '0';
 
     -- flash-model observed results
+    signal cs_fell       : time := 0 ns;
     signal obs_valid     : std_logic;
     signal obs_cmd       : std_logic_vector(7 downto 0);
     signal obs_addr      : std_logic_vector(31 downto 0);
@@ -110,6 +111,8 @@ begin
     end generate io_res;
 
     -- DUT
+    cs_fell <= now when falling_edge(cs_out);
+
     dut : component QSPI
         port map (
             clk         => clk,
@@ -591,6 +594,12 @@ begin
                     wait for 40 * (BR_C(i) + 1) * PERIOD + 8 * step;
                     swept(obs_txn_count = txns, k, i, d, "BUSY reads 0 before an accepted launch has run");
                 end loop;
+                bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
+                t_clr := now - mem_per / 2;
+                hold_sr_until_idle(done_ok);
+                swept(cs_fell - t_clr > PERIOD and cs_fell - t_clr < (3 + BR_C(i)) * PERIOD, k, i, 0,
+                      "CS falls after two SMCLK edges, not " & time'image(cs_fell - t_clr));
+                wait for 40 * (BR_C(i) + 1) * PERIOD + 8 * step;
                 -- Software that clears the flags, launches and waits for a flag.
                 for d in 1 to 3 loop
                     bus_write(ClkMem, pbus, SlotQSPIxSR, x"0000000E");

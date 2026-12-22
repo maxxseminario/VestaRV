@@ -1025,7 +1025,7 @@
           "main": false,
           "port": true,
           "processes": 1,
-          "sync": false
+          "sync": true
         },
         "clk_baud": {
           "main": false,
@@ -1042,7 +1042,7 @@
         "clkmem": {
           "main": true,
           "port": true,
-          "processes": 3,
+          "processes": 2,
           "sync": true
         }
       },
@@ -1052,13 +1052,43 @@
           "areset": "resetn",
           "clk": "ClkMem",
           "d": [
-            "busy_run"
+            "busy"
           ],
           "depth": "2",
-          "line": 189,
-          "name": "u_sync_busy_run",
+          "line": 197,
+          "name": "u_sync_busy",
           "q": [
-            "busy_run_q"
+            "busy_q"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "resetn",
+          "clk": "clk",
+          "d": [
+            "launch_tgl"
+          ],
+          "depth": "2",
+          "line": 193,
+          "name": "u_sync_launch",
+          "q": [
+            "launch_q"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "resetn",
+          "clk": "ClkMem",
+          "d": [
+            "launch_done"
+          ],
+          "depth": "3",
+          "line": 201,
+          "name": "u_sync_launch_done",
+          "q": [
+            "launch_done_q"
           ],
           "rst_val": "",
           "width": "1"

@@ -86,15 +86,15 @@ architecture behavioral of QSPI is
     signal QSPIxRX, QSPIxRX_mem             : word;
     signal evt_tgl, evt_tgl_d, sr_evt       : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
     signal sr_clr, sr_new, sr_flags         : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
-    signal busy_run, busy_pend, busy_pend_d : std_logic;
-    signal busy_run_q                       : std_logic_vector(0 downto 0);
+    signal busy_q, launch_q, launch_done_q  : std_logic_vector(0 downto 0);
+    signal sr_busy, launch_tgl, launch_done : std_logic;
 
     signal q_en, q_cpol, q_cpha, q_tcie, q_rxfie : std_logic;
     signal q_cmdw, q_adrw, q_datw, q_awid        : std_logic_vector(1 downto 0);
     signal q_dummy                               : std_logic_vector(4 downto 0);
     signal q_br                                  : std_logic_vector(7 downto 0);
 
-    signal busy, qspi_launch, clr_qspi_launch : std_logic;
+    signal busy, qspi_launch : std_logic;
 
     signal en_clk_baud_src, clk_baud_src : std_logic;
     signal en_clk_baud, clk_baud         : std_logic;
@@ -135,8 +135,7 @@ begin
     irq_rxf <= sr_flags(QSPIRXFULL_LSB) and q_rxfie;
 
     -- both gates take the inverted clk so clk_baud rises half a cycle away from the ClkMem-side levels it samples
-    busy_run        <= busy or qspi_launch;
-    en_clk_baud_src <= q_en and busy_run;
+    en_clk_baud_src <= q_en and (busy or qspi_launch);
 
     cg_clk_baud_src: entity work.ClkGate
         port map (ClkIn => not clk, En => en_clk_baud_src, ClkOut => clk_baud_src);
@@ -186,25 +185,25 @@ begin
         end if;
     end process;
 
-    u_sync_busy_run : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d(0) => busy_run, q => busy_run_q);
+    -- A launch is pending while launch_tgl differs from launch_done. launch_done comes back one stage later than busy, so
+    -- that BUSY has no gap between the two.
+    qspi_launch <= launch_q(0) xor launch_done;
+    sr_busy     <= busy_q(0) or (launch_tgl xor launch_done_q(0));
 
-    -- Covers the two edges a launch needs to come back through u_sync_busy_run. Do not end it on the synchronized BUSY,
-    -- which can still be the previous transaction's.
-    busy_pend_proc: process(ClkMem, resetn)
-    begin
-        if resetn = '0' then
-            busy_pend   <= '0';
-            busy_pend_d <= '0';
-        elsif rising_edge(ClkMem) then
-            busy_pend   <= acc_s(SLOT_CMD) and not WEn(0) and q_en and not busy;
-            busy_pend_d <= busy_pend;
-        end if;
-    end process;
+    u_sync_launch : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2)
+        port map (clk => clk, areset => resetn, d(0) => launch_tgl, q => launch_q);
+
+    u_sync_busy : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2)
+        port map (clk => ClkMem, areset => resetn, d(0) => busy, q => busy_q);
+
+    u_sync_launch_done : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 3)
+        port map (clk => ClkMem, areset => resetn, d(0) => launch_done, q => launch_done_q);
 
     hw_rd_s <= (SLOT_RX => QSPIxRX_mem,
-                SLOT_SR => pad(sr_flags & (busy_run_q(0) or busy_pend or busy_pend_d)),
+                SLOT_SR => pad(sr_flags & sr_busy),
                 others  => (others => '0'));
 
     u_regs: entity work.periph_regs
@@ -231,16 +230,14 @@ begin
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s);
 
-    launch_proc: process(resetn, ClkMem, clr_qspi_launch)
+    launch_proc: process(resetn, ClkMem)
     begin
-        if rising_edge(ClkMem) then
-            if acc_s(SLOT_CMD) = '1' and WEn(0) = '0' and q_en = '1' and busy = '0' then
-                qspi_launch <= '1';
+        if resetn = '0' then
+            launch_tgl <= '0';
+        elsif rising_edge(ClkMem) then
+            if acc_s(SLOT_CMD) = '1' and WEn(0) = '0' and q_en = '1' and sr_busy = '0' then
+                launch_tgl <= not launch_tgl;
             end if;
-        end if;
-
-        if resetn = '0' or clr_qspi_launch = '1' then
-            qspi_launch <= '0';
         end if;
     end process;
 
@@ -284,19 +281,16 @@ begin
         end procedure;
     begin
         if resetn = '0' or q_en = '0' then
-            state           <= ST_IDLE;
-            edge_cnt        <= 0;
-            sck             <= '0';
-            clr_qspi_launch <= '0';
+            state    <= ST_IDLE;
+            edge_cnt <= 0;
+            sck      <= '0';
         elsif rising_edge(clk_baud) then
-            clr_qspi_launch <= '0';
-
             case state is
                 when ST_IDLE =>
                     sck <= q_cpol;
                     if qspi_launch = '1' then
                         raise(QSPITXEIF_LSB);
-                        clr_qspi_launch <= '1';
+                        launch_done <= not launch_done;
                         if q_cpha = '1' then
                             sck <= not q_cpol;
                         end if;
@@ -356,8 +350,9 @@ begin
         end if;
 
         if resetn = '0' then
-            QSPIxRX <= (others => '0');
-            evt_tgl <= (others => '0');
+            QSPIxRX     <= (others => '0');
+            evt_tgl     <= (others => '0');
+            launch_done <= '0';
         end if;
     end process;
 

@@ -161,7 +161,7 @@ reg QSPIxCR_t {
     } QSPIEN[0:0];
 };
 
-// LAUNCH: `if WEn(0) = '0' then QSPIxCMD(7 downto 0) <= wdata(7 downto 0); if q_en = '1' and busy = '0' then qspi_launch <= '1'`. TX/ADR/CR writes never launch.
+// LAUNCH: `if WEn(0) = '0' then QSPIxCMD(7 downto 0) <= wdata(7 downto 0); if q_en = '1' and sr_busy = '0' then launch_tgl <= not launch_tgl`. TX/ADR/CR writes never launch.
 reg QSPIxCMD_t {
     regwidth = 32;
     desc = "QSPI command register. Holds the opcode, data length, and direction of the next transaction. Writing this register with byte lane 0 asserted LAUNCHES the transaction (the write is ignored when QSPIEN = 0 or QSPIBUSY = 1). Program QSPIxCR, QSPIxADR, and (for writes) QSPIxTX first, then write QSPIxCMD last.";
