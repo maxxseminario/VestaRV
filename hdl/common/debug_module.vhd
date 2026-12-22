@@ -113,18 +113,11 @@ architecture rtl of debug_module is
     signal grp_r    : grp_t;
     signal grp_pend : std_logic_vector(NHARTS-1 downto 0);
 
-    signal sel_idx     : integer range 0 to 1023;
-    signal sel_safe    : integer range 0 to 1023;
-    signal sel_exists  : std_logic;
-    signal sel_unavail : std_logic;
-    signal sel_halted  : std_logic;
-    signal sel_running : std_logic;
+    signal sel_idx, sel_safe : integer range 0 to 1023;
+    signal sel_exists, sel_unavail, sel_halted, sel_running : std_logic;
 
-    signal halted_d    : std_logic_vector(NHARTS-1 downto 0);
-    signal want_halt   : std_logic_vector(NHARTS-1 downto 0);
-    signal resume_pend : std_logic_vector(NHARTS-1 downto 0);
-    signal unavail_d   : std_logic_vector(NHARTS-1 downto 0);
-    signal rst_edge    : std_logic_vector(NHARTS-1 downto 0);
+    signal halted_d, unavail_d, resume_pend        : std_logic_vector(NHARTS-1 downto 0);
+    signal want_halt, rst_edge, halt_edge, resumed : std_logic_vector(NHARTS-1 downto 0);
 
     type m_state_t is (MS_IDLE, MS_REQ, MS_CAP, MS_GAP);
     signal m_state  : m_state_t;
@@ -133,8 +126,7 @@ architecture rtl of debug_module is
     signal m_addr_r : std_logic_vector(SH_AW-1 downto 0);
     signal m_wd_r   : std_logic_vector(31 downto 0);
     signal m_rd_r   : std_logic_vector(31 downto 0);
-    signal m_start  : std_logic;
-    signal m_ack    : std_logic;
+    signal m_start, m_ack : std_logic;
     signal m_go_we  : std_logic_vector(3 downto 0);
     signal m_go_a   : integer range 0 to 2**20-1;
     signal m_go_d   : std_logic_vector(31 downto 0);
@@ -143,9 +135,7 @@ architecture rtl of debug_module is
                        S_GO, S_POLL, S_FIN, S_WAITH, S_RESUME, S_RESWAIT);
     signal s_state    : s_state_t;
     signal step       : integer range 0 to 63;
-    signal epi_done   : std_logic;
-    signal tramp_arm  : std_logic;
-    signal tramp_halt : std_logic;
+    signal epi_done, tramp_arm, tramp_halt : std_logic;
     signal cmd_r      : std_logic_vector(31 downto 0);
     signal cmd_hart   : integer range 0 to 1023;
 
@@ -160,9 +150,17 @@ architecture rtl of debug_module is
     signal rsp_arm     : std_logic;
     signal pend_wr     : std_logic;
     signal res_hart    : integer range 0 to 1023;
-    signal res_busy    : std_logic;
-    signal waith_go    : std_logic;
+    signal res_busy, waith_go : std_logic;
     signal poll_to     : integer range 0 to POLL_LIMIT;
+    signal flag_hart   : integer range 0 to 1023;
+    signal timed_out, resume_drop : std_logic;
+
+    -- Decode of the DMI request accepted this cycle.
+    signal dmi_take, dmi_write, ctl_write, dm_reset : std_logic;
+    signal proxy_req, proxy_go         : std_logic;
+    signal cmd_write, cmd_auto, cmd_go : std_logic;
+    signal cmd_word : std_logic_vector(31 downto 0);
+    signal cmd_err  : std_logic_vector(2 downto 0);
 
     constant R_S0          : integer := 8;
     constant R_S1          : integer := 9;
@@ -336,6 +334,8 @@ begin
         sel_halted  <= sel_exists and not sel_unavail and dbg_halted(sel_safe);
         sel_running <= sel_exists and not sel_unavail and not dbg_halted(sel_safe);
         rst_edge    <= (not hart_unavail) and unavail_d;
+        halt_edge   <= dbg_halted and not halted_d;
+        resumed     <= (not dbg_halted) and halted_d and resume_pend;
 
         gen_hw: for h in 0 to NHARTS-1 generate
             want_halt(h) <= grp_pend(h) or (haltreq_r and dmactive) when h = sel_idx else grp_pend(h);
@@ -445,76 +445,46 @@ begin
             end if;
         end process;
 
-        mst_free      <= '1' when s_state = S_IDLE else '0';
         dmi_req_ready <= ready_r;
         dmi_rsp_valid <= rsp_valid_r;
         dmi_rsp_data  <= rsp_data_r;
         dmi_rsp_op    <= rsp_op_r;
 
-        main_proc: process (clk, resetn)
-            variable a   : std_logic_vector(6 downto 0);
-            variable d   : std_logic_vector(31 downto 0);
-            variable wr  : boolean;
-            variable hs  : integer;
-            variable adr : integer range 0 to 2**20-1;
-            variable rsp : std_logic_vector(31 downto 0);
+        mst_free  <= '1' when s_state = S_IDLE else '0';
+        dmi_take  <= '1' when dmi_req_valid = '1' and rsp_hold = 0 and rsp_arm = '0'
+                              and s_state /= S_PROXY and s_state /= S_PROXY_RSP and s_state /= S_TRAMP else '0';
+        dmi_write <= dmi_take when dmi_req_op = "10" else '0';
+        ctl_write <= dmi_write when dmi_req_addr = A_DMCONTROL else '0';
+        dm_reset  <= '1' when ctl_write = '1' and dmi_req_data(0) = '0' else '0';
 
-            procedure master_write(adr : integer; data : std_logic_vector(31 downto 0)) is
-            begin
-                m_go_we <= "1111";
-                m_go_a  <= adr;
-                m_go_d  <= data;
-                m_start <= '1';
-            end procedure;
+        -- data0 and progbuf live in shared memory, so the sequencer proxies the access.
+        proxy_req <= dmi_take when dmi_req_addr = A_DATA0 or dmi_req_addr = A_PROGBUF0
+                                   or dmi_req_addr = A_PROGBUF1 else '0';
+        proxy_go  <= proxy_req and mst_free;
 
-            procedure master_read(adr : integer) is
-            begin
-                m_go_we <= "0000";
-                m_go_a  <= adr;
-                m_go_d  <= (others => '0');
-                m_start <= '1';
-            end procedure;
+        -- A command comes from a write to `command`, or from abstractauto once its proxied access is done.
+        cmd_write <= dmi_write when dmi_req_addr = A_COMMAND and cmderr_r = ERR_NONE else '0';
+        cmd_auto  <= auto_pend when s_state = S_PROXY_RSP and cmderr_r = ERR_NONE else '0';
+        cmd_word  <= dmi_req_data when cmd_write = '1' else cmd_r;
+        cmd_err   <= ERR_NONE    when cmd_write = '0' and cmd_auto = '0' else
+                     ERR_BUSY    when cmd_write = '1' and busy_r = '1' else
+                     ERR_NOTSUP  when cmd_word(31 downto 24) /= x"00" or cmd_word(22 downto 20) /= "010" else
+                     ERR_HALTRES when sel_halted = '0' else
+                     ERR_BUSY    when cmd_write = '1' and mst_free = '0' else
+                     ERR_NONE;
+        cmd_go    <= cmd_write or cmd_auto when cmd_err = ERR_NONE else '0';
 
-            procedure start_command is
-            begin
-                cmd_hart <= sel_safe;
-                busy_r   <= '1';
-                step     <= 0;
-                poll_to  <= 0;
-                if epi_done = '1' then
-                    s_state <= S_IMPL;
-                else
-                    s_state <= S_EPI;
-                end if;
-            end procedure;
+        flag_hart   <= cmd_hart when waith_go = '1' else res_hart;
+        timed_out   <= '1' when m_ack = '0' and poll_to >= POLL_LIMIT else '0';
+        resume_drop <= '1' when (s_state = S_WAITH and waith_go = '0' and timed_out = '1')
+                                or (s_state = S_RESWAIT and poll_to >= POLL_LIMIT) else '0';
+
+        -- DMI handshake and register reads.
+        rsp_proc: process (clk, resetn)
+            variable rsp  : std_logic_vector(31 downto 0);
+            variable load : boolean;
         begin
             if resetn = '0' then
-                dmactive    <= '0';
-                haltreq_r   <= '0';
-                hartsel_r   <= (others => '0');
-                rsthalt_r   <= (others => '0');
-                resumeack_r <= (others => '0');
-                havereset_r <= (others => '1');
-                unavail_d   <= (others => '1');
-                cmderr_r    <= ERR_NONE;
-                busy_r      <= '0';
-                auto_data_r <= '0';
-                auto_pb_r   <= (others => '0');
-                auto_pend   <= '0';
-                grp_pend    <= (others => '0');
-                halted_d    <= (others => '0');
-                resume_pend <= (others => '0');
-                epi_done    <= '0';
-                tramp_arm   <= '0';
-                tramp_halt  <= '0';
-                s_state     <= S_IDLE;
-                step        <= 0;
-                cmd_r       <= (others => '0');
-                cmd_hart    <= 0;
-                res_hart    <= 0;
-                res_busy    <= '0';
-                waith_go    <= '0';
-                poll_to     <= 0;
                 rsp_valid_r <= '0';
                 rsp_data_r  <= (others => '0');
                 rsp_op_r    <= OP_OK;
@@ -522,17 +492,9 @@ begin
                 ready_r     <= '0';
                 rsp_hold    <= 0;
                 rsp_arm     <= '0';
-                m_start     <= '0';
-                m_go_we     <= (others => '0');
-                m_go_a      <= 0;
-                m_go_d      <= (others => '0');
-                grp_r       <= (others => (others => '0'));
             elsif rising_edge(clk) then
-                m_start   <= '0';
-                ready_r   <= '0';
-                rsp_arm   <= '0';
-                halted_d  <= dbg_halted;
-                unavail_d <= hart_unavail;
+                ready_r <= dmi_take;
+                rsp_arm <= '0';
                 if rsp_arm = '1' then
                     rsp_valid_r <= '1';
                     rsp_hold    <= RSP_HOLD_CYCLES;
@@ -544,28 +506,246 @@ begin
                     end if;
                 end if;
 
-                for i in 0 to NHARTS-1 loop
-                    if dbg_halted(i) = '1' and halted_d(i) = '0' then
-                        grp_pend(i) <= '0';
-                        tramp_halt  <= '1';
-                        if grp_r(i) /= "000" then
-                            for j in 0 to NHARTS-1 loop
-                                if j /= i and grp_r(j) = grp_r(i) and dbg_halted(j) = '0' then
-                                    grp_pend(j) <= '1';
-                                end if;
-                            end loop;
-                        end if;
+                if s_state = S_PROXY_RSP then
+                    rsp_arm    <= '1';
+                    rsp_op_r   <= OP_OK;
+                    rsp_data_r <= m_rd_r;
+                    if pend_wr = '1' then
+                        rsp_data_r <= (others => '0');
                     end if;
-                    if dbg_halted(i) = '0' and halted_d(i) = '1' and resume_pend(i) = '1' then
+                elsif dmi_take = '1' then
+                    pend_wr  <= dmi_write;
+                    rsp_arm  <= not proxy_go;
+                    rsp_op_r <= OP_OK;
+                    rsp      := (others => '0');
+                    load     := dmi_write = '0';  -- a write to a writable register leaves rsp_data_r alone
+                    case dmi_req_addr is
+                        when A_DMCONTROL =>
+                            rsp(31)           := haltreq_r;
+                            rsp(25 downto 16) := hartsel_r;
+                            rsp(0)            := dmactive;
+                            rsp(3)            := rsthalt_r(sel_safe) and sel_exists;
+                        when A_DMSTATUS =>
+                            load              := true;
+                            rsp(22)           := '1';
+                            rsp(19 downto 18) := (others => havereset_r(sel_safe) and sel_exists);
+                            rsp(17 downto 16) := (others => resumeack_r(sel_safe) and sel_exists);
+                            rsp(15 downto 14) := (others => not sel_exists);
+                            rsp(13 downto 12) := (others => sel_unavail);
+                            rsp(11 downto 10) := (others => sel_running);
+                            rsp(9 downto 8)   := (others => sel_halted);
+                            rsp(7 downto 0)   := "10100011";
+                        when A_HALTSUM0 =>
+                            load                   := true;
+                            rsp(NHARTS-1 downto 0) := dbg_halted and not hart_unavail;
+                        when A_ABSTRACTCS =>
+                            rsp(28 downto 24) := "00010";
+                            rsp(12)           := busy_r;
+                            rsp(10 downto 8)  := cmderr_r;
+                            rsp(3 downto 0)   := "0001";
+                        when A_ABSTAUTO =>
+                            rsp(17 downto 16) := auto_pb_r;
+                            rsp(0)            := auto_data_r;
+                        when A_DMCS2 =>
+                            if sel_idx < NHARTS then
+                                rsp(4 downto 2) := grp_r(sel_idx);
+                            end if;
+                        when A_COMMAND =>
+                            null;
+                        -- These must answer zero with success: a failed probe makes a debugger give up on the hart.
+                        when A_HARTINFO | A_HALTSUM1 | A_SBCS | A_DATA0 | A_PROGBUF0 | A_PROGBUF1 =>
+                            load := true;
+                        when others =>
+                            load     := true;
+                            rsp_op_r <= OP_FAIL;
+                    end case;
+                    if load and proxy_go = '0' then
+                        rsp_data_r <= rsp;
+                    end if;
+                end if;
+            end if;
+        end process;
+
+        -- Chip-wide registers that only a DMI write changes.
+        dmreg_proc: process (clk, resetn)
+        begin
+            if resetn = '0' then
+                dmactive    <= '0';
+                haltreq_r   <= '0';
+                hartsel_r   <= (others => '0');
+                auto_data_r <= '0';
+                auto_pb_r   <= (others => '0');
+                grp_r       <= (others => (others => '0'));
+            elsif rising_edge(clk) then
+                if dm_reset = '1' then
+                    dmactive    <= '0';
+                    haltreq_r   <= '0';
+                    auto_data_r <= '0';
+                    auto_pb_r   <= (others => '0');
+                elsif ctl_write = '1' then
+                    dmactive  <= '1';
+                    haltreq_r <= dmi_req_data(31);
+                    hartsel_r <= dmi_req_data(25 downto 16);
+                elsif dmi_write = '1' and dmi_req_addr = A_ABSTAUTO and busy_r = '0' then
+                    auto_data_r <= dmi_req_data(0);
+                    auto_pb_r   <= dmi_req_data(17 downto 16);
+                elsif dmi_write = '1' and dmi_req_addr = A_DMCS2 and dmi_req_data(1 downto 0) = "10"
+                      and sel_idx < NHARTS then
+                    grp_r(sel_idx) <= dmi_req_data(4 downto 2);
+                end if;
+            end if;
+        end process;
+
+        -- Per-hart halt, resume and reset tracking. The dmcontrol write comes last, so it wins.
+        hart_proc: process (clk, resetn)
+            variable hs : integer;
+        begin
+            if resetn = '0' then
+                halted_d    <= (others => '0');
+                unavail_d   <= (others => '1');
+                havereset_r <= (others => '1');
+                resumeack_r <= (others => '0');
+                resume_pend <= (others => '0');
+                grp_pend    <= (others => '0');
+                rsthalt_r   <= (others => '0');
+            elsif rising_edge(clk) then
+                halted_d  <= dbg_halted;
+                unavail_d <= hart_unavail;
+                for i in 0 to NHARTS-1 loop
+                    if halt_edge(i) = '1' then
+                        grp_pend(i) <= '0';
+                        for j in 0 to NHARTS-1 loop
+                            if j /= i and grp_r(i) /= "000" and grp_r(j) = grp_r(i) and dbg_halted(j) = '0' then
+                                grp_pend(j) <= '1';
+                            end if;
+                        end loop;
+                    end if;
+                    if resumed(i) = '1' then
                         resumeack_r(i) <= '1';
                         resume_pend(i) <= '0';
-                        res_busy       <= '0';
                     end if;
                     if rst_edge(i) = '1' then
                         havereset_r(i) <= '1';
                     end if;
                 end loop;
+                if resume_drop = '1' then
+                    resume_pend(res_hart) <= '0';
+                end if;
 
+                if dm_reset = '1' then
+                    -- havereset stays: it reports the harts, which this does not reset.
+                    grp_pend    <= (others => '0');
+                    resume_pend <= (others => '0');
+                    rsthalt_r   <= (others => '0');
+                elsif ctl_write = '1' then
+                    hs := conv_integer(dmi_req_data(25 downto 16));
+                    if hs < NHARTS then
+                        if dmi_req_data(30) = '1' and dbg_halted(hs) = '1' and hart_unavail(hs) = '0' then
+                            resume_pend(hs) <= '1';
+                            resumeack_r(hs) <= '0';
+                        end if;
+                        if dmi_req_data(28) = '1' and rst_edge(hs) = '0' then
+                            havereset_r(hs) <= '0';
+                        end if;
+                        if dmi_req_data(3) = '1' then
+                            rsthalt_r(hs) <= '1';
+                        elsif dmi_req_data(2) = '1' then
+                            rsthalt_r(hs) <= '0';
+                        end if;
+                    end if;
+                end if;
+            end if;
+        end process;
+
+        -- A DMI access in the same cycle overrides the running command's own error.
+        cmderr_proc: process (clk, resetn)
+        begin
+            if resetn = '0' then
+                cmderr_r <= ERR_NONE;
+            elsif rising_edge(clk) then
+                if s_state = S_POLL and m_ack = '1' and m_rd_r = conv_std_logic_vector(TOK_HALTED, 32) then
+                    cmderr_r <= ERR_EXCEPT;
+                elsif timed_out = '1' and (s_state = S_POLL or (s_state = S_WAITH and waith_go = '1')) then
+                    cmderr_r <= ERR_OTHER;
+                end if;
+
+                if dm_reset = '1' then
+                    cmderr_r <= ERR_NONE;
+                elsif dmi_write = '1' and dmi_req_addr = A_ABSTRACTCS and dmi_req_data(10 downto 8) /= "000" then
+                    cmderr_r <= cmderr_r and not dmi_req_data(10 downto 8);
+                elsif (proxy_req = '1' and mst_free = '0')
+                      or (dmi_write = '1' and dmi_req_addr = A_ABSTAUTO and busy_r = '1') then
+                    cmderr_r <= ERR_BUSY;
+                elsif cmd_err /= ERR_NONE then
+                    cmderr_r <= cmd_err;
+                end if;
+            end if;
+        end process;
+
+        -- Command, resume and proxy sequencer, sole user of the bus master.
+        main_proc: process (clk, resetn)
+            variable adr   : integer range 0 to 2**20-1;
+            variable leave : std_logic_vector(31 downto 0);
+
+            procedure master_write(adr : integer; data : std_logic_vector(31 downto 0)) is
+            begin
+                m_go_we <= "1111";
+                m_go_a  <= adr;
+                m_go_d  <= data;
+                m_start <= '1';
+            end procedure;
+
+            procedure master_read(adr : integer) is
+            begin
+                master_write(adr, x"00000000");
+                m_go_we <= "0000";
+            end procedure;
+
+            procedure next_state(s : s_state_t) is
+            begin
+                step    <= 0;
+                s_state <= s;
+            end procedure;
+
+            -- A halt since the last plant means the trampoline must be written again first.
+            procedure wait_halted(go : std_logic) is
+            begin
+                waith_go <= go;
+                if tramp_halt = '1' then
+                    next_state(S_TRAMP);
+                else
+                    next_state(S_WAITH);
+                end if;
+            end procedure;
+        begin
+            if resetn = '0' then
+                busy_r     <= '0';
+                auto_pend  <= '0';
+                epi_done   <= '0';
+                tramp_arm  <= '0';
+                tramp_halt <= '0';
+                s_state    <= S_IDLE;
+                step       <= 0;
+                cmd_r      <= (others => '0');
+                cmd_hart   <= 0;
+                res_hart   <= 0;
+                res_busy   <= '0';
+                waith_go   <= '0';
+                poll_to    <= 0;
+                m_start    <= '0';
+                m_go_we    <= (others => '0');
+                m_go_a     <= 0;
+                m_go_d     <= (others => '0');
+            elsif rising_edge(clk) then
+                m_start <= '0';
+                for i in 0 to NHARTS-1 loop
+                    if halt_edge(i) = '1' then
+                        tramp_halt <= '1';
+                    end if;
+                    if resumed(i) = '1' then
+                        res_busy <= '0';
+                    end if;
+                end loop;
                 if (s_state = S_WAITH or s_state = S_POLL or s_state = S_RESWAIT) and poll_to < POLL_LIMIT then
                     poll_to <= poll_to + 1;
                 end if;
@@ -573,21 +753,14 @@ begin
                 case s_state is
                     when S_IDLE =>
                         if tramp_arm = '1' and dmactive = '1' then
-                            step    <= 0;
-                            s_state <= S_TRAMP;
+                            next_state(S_TRAMP);
                         elsif res_busy = '0' then
                             for i in 0 to NHARTS-1 loop
                                 if resume_pend(i) = '1' and dbg_halted(i) = '1' then
                                     res_hart <= i;
                                     res_busy <= '1';
-                                    waith_go <= '0';
-                                    step     <= 0;
                                     poll_to  <= 0;
-                                    if tramp_halt = '1' then
-                                        s_state <= S_TRAMP;
-                                    else
-                                        s_state <= S_WAITH;
-                                    end if;
+                                    wait_halted('0');
                                 end if;
                             end loop;
                         end if;
@@ -598,24 +771,8 @@ begin
                         end if;
 
                     when S_PROXY_RSP =>
-                        rsp_arm  <= '1';
-                        rsp_op_r <= OP_OK;
-                        if pend_wr = '1' then
-                            rsp_data_r <= (others => '0');
-                        else
-                            rsp_data_r <= m_rd_r;
-                        end if;
-                        s_state   <= S_IDLE;
                         auto_pend <= '0';
-                        if auto_pend = '1' and cmderr_r = ERR_NONE then
-                            if cmd_r(22 downto 20) /= "010" then
-                                cmderr_r <= ERR_NOTSUP;
-                            elsif sel_halted = '0' then
-                                cmderr_r <= ERR_HALTRES;
-                            else
-                                start_command;
-                            end if;
-                        end if;
+                        s_state   <= S_IDLE;
 
                     when S_TRAMP =>
                         if step = 0 then
@@ -626,13 +783,10 @@ begin
                             if step < TRAMP_WORDS then
                                 master_write(W_ENTRY + step, TRAMP(step));
                                 step <= step + 1;
+                            elsif busy_r = '1' or res_busy = '1' then
+                                next_state(S_WAITH);
                             else
-                                step <= 0;
-                                if busy_r = '1' or res_busy = '1' then
-                                    s_state <= S_WAITH;
-                                else
-                                    s_state <= S_IDLE;
-                                end if;
+                                next_state(S_IDLE);
                             end if;
                         end if;
 
@@ -647,8 +801,7 @@ begin
                                 master_write(W_PB_LEAVE + (step - 12), PB_LEAVE(step - 12));
                             else
                                 epi_done <= '1';
-                                step     <= 0;
-                                s_state  <= S_IMPL;
+                                next_state(S_IMPL);
                             end if;
                         end if;
 
@@ -657,8 +810,7 @@ begin
                             master_write(W_IMPLICIT, I_IMPLICIT);
                             step <= 1;
                         elsif m_ack = '1' then
-                            step    <= 0;
-                            s_state <= S_BODY;
+                            next_state(S_BODY);
                         end if;
 
                     when S_BODY =>
@@ -667,13 +819,7 @@ begin
                                 master_write(W_ABST + step, body_w(step));
                                 step <= step + 1;
                             else
-                                step     <= 0;
-                                waith_go <= '1';
-                                if tramp_halt = '1' then
-                                    s_state <= S_TRAMP;
-                                else
-                                    s_state <= S_WAITH;
-                                end if;
+                                wait_halted('1');
                             end if;
                         end if;
 
@@ -688,21 +834,15 @@ begin
                                     s_state <= S_RESUME;
                                 end if;
                             end if;
-                        elsif poll_to >= POLL_LIMIT then
+                        elsif timed_out = '1' then
                             if waith_go = '1' then
-                                cmderr_r <= ERR_OTHER;
-                                s_state  <= S_FIN;
+                                s_state <= S_FIN;
                             else
-                                resume_pend(res_hart) <= '0';
                                 res_busy <= '0';
                                 s_state  <= S_IDLE;
                             end if;
                         elsif step = 0 then
-                            if waith_go = '1' then
-                                master_read(W_FLAGS0 + cmd_hart);
-                            else
-                                master_read(W_FLAGS0 + res_hart);
-                            end if;
+                            master_read(W_FLAGS0 + flag_hart);
                             step <= 1;
                         end if;
 
@@ -711,230 +851,90 @@ begin
                             master_write(W_FLAGS0 + cmd_hart, conv_std_logic_vector(TOK_GO, 32));
                             step <= 1;
                         elsif m_ack = '1' then
-                            step    <= 0;
                             poll_to <= 0;
-                            s_state <= S_POLL;
+                            next_state(S_POLL);
                         end if;
 
                     when S_POLL =>
                         if m_ack = '1' then
                             if m_rd_r = conv_std_logic_vector(TOK_DONE, 32)
-                               or m_rd_r = conv_std_logic_vector(TOK_PBDONE, 32) then
+                               or m_rd_r = conv_std_logic_vector(TOK_PBDONE, 32)
+                               or m_rd_r = conv_std_logic_vector(TOK_HALTED, 32) then
                                 s_state <= S_FIN;
-                            elsif m_rd_r = conv_std_logic_vector(TOK_HALTED, 32) then
-                                cmderr_r <= ERR_EXCEPT;
-                                s_state  <= S_FIN;
                             else
                                 step <= 0;
                             end if;
-                        elsif poll_to >= POLL_LIMIT then
-                            cmderr_r <= ERR_OTHER;
-                            s_state  <= S_FIN;
+                        elsif timed_out = '1' then
+                            s_state <= S_FIN;
                         elsif step = 0 then
                             master_read(W_FLAGS0 + cmd_hart);
                             step <= 1;
                         end if;
 
                     when S_FIN =>
-                        busy_r  <= '0';
-                        step    <= 0;
-                        s_state <= S_IDLE;
+                        busy_r <= '0';
+                        next_state(S_IDLE);
 
                     when S_RESUME =>
                         if m_ack = '1' then
                             poll_to <= 0;
-                            step    <= 0;
-                            s_state <= S_RESWAIT;
+                            next_state(S_RESWAIT);
                         elsif step = 0 then
                             master_write(W_FLAGS0 + res_hart, conv_std_logic_vector(TOK_RESUME, 32));
                             step <= 1;
                         end if;
 
                     when S_RESWAIT =>
-                        if resume_pend(res_hart) = '0' or poll_to >= POLL_LIMIT then
-                            resume_pend(res_hart) <= '0';
+                        if resume_pend(res_hart) = '0' or resume_drop = '1' then
                             res_busy <= '0';
                             s_state  <= S_IDLE;
                         end if;
                 end case;
 
-                if dmi_req_valid = '1' and rsp_hold = 0 and rsp_arm = '0'
-                   and s_state /= S_PROXY and s_state /= S_PROXY_RSP and s_state /= S_TRAMP then
-                    a   := dmi_req_addr;
-                    d   := dmi_req_data;
-                    wr  := dmi_req_op = "10";
-                    rsp := (others => '0');
-
-                    if wr then
-                        pend_wr <= '1';
+                -- Last, because an accepted request overrides what the sequencer chose above.
+                if dm_reset = '1' then
+                    busy_r     <= '0';
+                    tramp_arm  <= '0';
+                    tramp_halt <= '0';
+                    epi_done   <= '0';
+                    auto_pend  <= '0';
+                elsif ctl_write = '1' and dmactive = '0' then
+                    -- Armed on the rise only: every poll rewrites dmactive = 1.
+                    tramp_arm <= '1';
+                elsif cmd_go = '1' then
+                    cmd_r    <= cmd_word;
+                    cmd_hart <= sel_safe;
+                    busy_r   <= '1';
+                    poll_to  <= 0;
+                    if epi_done = '1' then
+                        next_state(S_IMPL);
                     else
-                        pend_wr <= '0';
+                        next_state(S_EPI);
                     end if;
-                    ready_r  <= '1';
-                    rsp_arm  <= '1';
-                    rsp_op_r <= OP_OK;
-
-                    case a is
-                        when A_DMCONTROL =>
-                            if not wr then
-                                rsp(31)           := haltreq_r;
-                                rsp(25 downto 16) := hartsel_r;
-                                rsp(0)            := dmactive;
-                                if sel_idx < NHARTS then
-                                    rsp(3) := rsthalt_r(sel_idx);
-                                end if;
-                                rsp_data_r <= rsp;
-                            elsif d(0) = '0' then
-                                -- havereset stays: it reports the harts, which this does not reset.
-                                dmactive    <= '0';
-                                haltreq_r   <= '0';
-                                rsthalt_r   <= (others => '0');
-                                grp_pend    <= (others => '0');
-                                resume_pend <= (others => '0');
-                                busy_r      <= '0';
-                                cmderr_r    <= ERR_NONE;
-                                tramp_arm   <= '0';
-                                tramp_halt  <= '0';
-                                epi_done    <= '0';
-                                auto_data_r <= '0';
-                                auto_pb_r   <= (others => '0');
-                                auto_pend   <= '0';
-                            else
-                                -- Armed on the rise only: every poll rewrites dmactive = 1.
-                                if dmactive = '0' then
-                                    tramp_arm <= '1';
-                                end if;
-                                dmactive  <= '1';
-                                haltreq_r <= d(31);
-                                hartsel_r <= d(25 downto 16);
-                                hs := conv_integer(d(25 downto 16));
-                                if hs < NHARTS then
-                                    if d(30) = '1' and dbg_halted(hs) = '1' and hart_unavail(hs) = '0' then
-                                        resume_pend(hs) <= '1';
-                                        resumeack_r(hs) <= '0';
-                                    end if;
-                                    if d(28) = '1' and rst_edge(hs) = '0' then
-                                        havereset_r(hs) <= '0';
-                                    end if;
-                                    if d(3) = '1' then
-                                        rsthalt_r(hs) <= '1';
-                                    elsif d(2) = '1' then
-                                        rsthalt_r(hs) <= '0';
-                                    end if;
-                                end if;
-                            end if;
-
-                        when A_DMSTATUS =>
-                            rsp(22)           := '1';
-                            rsp(15 downto 14) := (others => not sel_exists);
-                            rsp(13 downto 12) := (others => sel_unavail);
-                            rsp(11 downto 10) := (others => sel_running);
-                            rsp(9 downto 8)   := (others => sel_halted);
-                            rsp(7 downto 0)   := "10100011";
-                            if sel_idx < NHARTS then
-                                rsp(19 downto 18) := (others => havereset_r(sel_idx));
-                                rsp(17 downto 16) := (others => resumeack_r(sel_idx));
-                            end if;
-                            rsp_data_r <= rsp;
-
-                        when A_HALTSUM0 =>
-                            rsp(NHARTS-1 downto 0) := dbg_halted and not hart_unavail;
-                            rsp_data_r <= rsp;
-
-                        -- These must read zero with success: a failed probe makes a debugger give up on the hart.
-                        when A_HARTINFO | A_HALTSUM1 | A_SBCS =>
-                            rsp_data_r <= rsp;
-
-                        when A_ABSTRACTCS =>
-                            if wr then
-                                if d(10 downto 8) /= "000" then
-                                    cmderr_r <= cmderr_r and not d(10 downto 8);
-                                end if;
-                            else
-                                rsp(28 downto 24) := "00010";
-                                rsp(12)           := busy_r;
-                                rsp(10 downto 8)  := cmderr_r;
-                                rsp(3 downto 0)   := "0001";
-                                rsp_data_r <= rsp;
-                            end if;
-
-                        when A_ABSTAUTO =>
-                            if not wr then
-                                rsp(17 downto 16) := auto_pb_r;
-                                rsp(0)            := auto_data_r;
-                                rsp_data_r <= rsp;
-                            elsif busy_r = '1' then
-                                cmderr_r <= ERR_BUSY;
-                            else
-                                auto_data_r <= d(0);
-                                auto_pb_r   <= d(17 downto 16);
-                            end if;
-
-                        when A_DMCS2 =>
-                            if not wr then
-                                if sel_idx < NHARTS then
-                                    rsp(4 downto 2) := grp_r(sel_idx);
-                                end if;
-                                rsp_data_r <= rsp;
-                            elsif d(1 downto 0) = "10" and sel_idx < NHARTS then
-                                grp_r(sel_idx) <= d(4 downto 2);
-                            end if;
-
-                        when A_COMMAND =>
-                            if not wr then
-                                rsp_data_r <= rsp;
-                            elsif cmderr_r = ERR_NONE then
-                                if busy_r = '1' then
-                                    cmderr_r <= ERR_BUSY;
-                                elsif d(31 downto 24) /= x"00" or d(22 downto 20) /= "010" then
-                                    cmderr_r <= ERR_NOTSUP;
-                                elsif sel_halted = '0' then
-                                    cmderr_r <= ERR_HALTRES;
-                                elsif mst_free = '0' then
-                                    cmderr_r <= ERR_BUSY;
-                                else
-                                    cmd_r <= d;
-                                    start_command;
-                                end if;
-                            end if;
-
-                        when A_DATA0 | A_PROGBUF0 | A_PROGBUF1 =>
-                            if mst_free = '0' then
-                                cmderr_r   <= ERR_BUSY;
-                                rsp_data_r <= rsp;
-                            else
-                                rsp_arm     <= '0';
-                                rsp_valid_r <= '0';
-                                rsp_hold    <= 0;
-                                step        <= 0;
-                                s_state     <= S_PROXY;
-                                if a = A_DATA0 then
-                                    adr := W_DATA0;
-                                    auto_pend <= auto_data_r;
-                                elsif a = A_PROGBUF0 then
-                                    adr := W_PROGBUF0;
-                                    auto_pend <= auto_pb_r(0);
-                                    if d = I_EBREAK then
-                                        d := I_PB0_JAL;
-                                    end if;
-                                else
-                                    adr := W_PROGBUF1;
-                                    auto_pend <= auto_pb_r(1);
-                                    if d = I_EBREAK then
-                                        d := I_PB1_JAL;
-                                    end if;
-                                end if;
-                                if wr then
-                                    master_write(adr, d);
-                                else
-                                    master_read(adr);
-                                end if;
-                            end if;
-
+                elsif proxy_go = '1' then
+                    -- An ebreak written to progbuf is stored as a jump to PB_LEAVE.
+                    case dmi_req_addr is
+                        when A_DATA0 =>
+                            adr       := W_DATA0;
+                            leave     := I_EBREAK;
+                            auto_pend <= auto_data_r;
+                        when A_PROGBUF0 =>
+                            adr       := W_PROGBUF0;
+                            leave     := I_PB0_JAL;
+                            auto_pend <= auto_pb_r(0);
                         when others =>
-                            rsp_op_r   <= OP_FAIL;
-                            rsp_data_r <= rsp;
+                            adr       := W_PROGBUF1;
+                            leave     := I_PB1_JAL;
+                            auto_pend <= auto_pb_r(1);
                     end case;
+                    if dmi_write = '0' then
+                        master_read(adr);
+                    elsif dmi_req_data = I_EBREAK then
+                        master_write(adr, leave);
+                    else
+                        master_write(adr, dmi_req_data);
+                    end if;
+                    next_state(S_PROXY);
                 end if;
             end if;
         end process;
