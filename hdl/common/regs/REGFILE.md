@@ -88,7 +88,8 @@ each block does instead:
   line, fed by the same `wr_hit`/`acc_hit` the launch takes, which cover exactly
   the two edges the launch needs to come back through the synchroniser. They are
   not retired on the synchronized BUSY, which can still be the previous
-  transfer's.
+  transfer's. The I3C launch is a toggle that the framer answers instead, and it
+  reads as BUSY until the answer is back.
 - **A write-1-to-clear the firmware reads back.** The flags are cleared
   ASYNCHRONOUSLY in their own domains, so a clear needs the same two `ClkMem`
   edges to travel back through the synchroniser that the set needed coming in.

@@ -79,11 +79,10 @@ architecture behavioral of I3C is
     signal cr_q, cmd_q, sr_rd, rx_rd, dat_rd, pid_rd, info_rd, ibi_rd : word;
 
     signal I3CxRX, I3CxRX_mem                       : std_logic_vector(7 downto 0);
-    signal I3CxSR, I3CxSR_mem, I3CxSR_rd, sr_sync_d : std_logic_vector(10 downto 0);
+    signal I3CxSR, I3CxSR_mem, I3CxSR_rd : std_logic_vector(10 downto 0);
     signal sr_clr_now, sr_clr_pipe0, sr_clr_pipe1   : std_logic_vector(10 downto 0);
     signal sr_clr                                   : std_logic_vector(10 downto 0);
     signal rx_tgl, rx_tgl_prev                      : std_logic;
-    signal busy_pend, busy_pend_d                   : std_logic;
     signal rx_tgl_d, rx_tgl_q                       : std_logic_vector(0 downto 0);
 
     constant HS_RX   : natural := 0;
@@ -93,8 +92,13 @@ architecture behavioral of I3C is
     signal hs_ack             : std_logic;
     signal hs_ack_d, hs_ack_q : std_logic_vector(0 downto 0);
 
-    signal i3c_launch, clr_launch, tx_arm, clr_tx_arm : std_logic;
-    signal q_en, live, busy                           : std_logic;
+    signal launch_tgl, launch_done, i3c_launch : std_logic;
+    signal launch_pend, launch_run             : std_logic;
+    signal tx_tgl, tx_done, tx_arm             : std_logic;
+    signal req_d, req_q                        : std_logic_vector(1 downto 0);
+    signal ack_d, ack_q                        : std_logic_vector(1 downto 0);
+    signal launch_done_d, launch_done_q        : std_logic_vector(0 downto 0);
+    signal q_en, live, busy                    : std_logic;
 
     signal tcif_flag, rxfull_flag, txeif_flag, anack_flag, eodf_flag : std_logic;
     signal arblost_flag, daadone_flag, daafull_flag, ibip_flag       : std_logic;
@@ -149,8 +153,6 @@ begin
     q_en  <= cr_q(I3CEN_LSB);
     live  <= resetn and q_en;
 
-    busy <= '0' when ph = P_IDLE else '1';
-
     I3CxSR(I3CBUSY_LSB)     <= busy;
     I3CxSR(I3CTCIF_LSB)     <= tcif_flag;
     I3CxSR(I3CRXFULL_LSB)   <= rxfull_flag;
@@ -179,10 +181,9 @@ begin
     ibi_dat_idx <= first_of(ibi_hit);
     ibi_bcr2    <= or_reduct(ibi_hit) and dat_bcr(ibi_dat_idx)(2);
 
-    sr_sync_d <= I3CxSR(10 downto 1) & (I3CxSR(I3CBUSY_LSB) or i3c_launch);
     u_sync_I3CxSR : entity work.sync
         generic map (WIDTH => 11, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => sr_sync_d, q => I3CxSR_mem);
+        port map (clk => ClkMem, areset => resetn, d => I3CxSR, q => I3CxSR_mem);
 
     rx_tgl_d(0) <= rx_tgl;
     u_sync_rx_tgl : entity work.sync
@@ -202,19 +203,6 @@ begin
         end if;
     end process;
 
-    -- Covers the two edges a launch needs to come back through u_sync_I3CxSR. Do not end it on the synchronized BUSY,
-    -- which can still be the previous transaction's.
-    busy_pend_proc: process(ClkMem, resetn)
-    begin
-        if resetn = '0' then
-            busy_pend   <= '0';
-            busy_pend_d <= '0';
-        elsif rising_edge(ClkMem) then
-            busy_pend   <= acc_s(SLOT_CMD) and not WEn(0) and q_en and not busy;
-            busy_pend_d <= busy_pend;
-        end if;
-    end process;
-
     sr_clr_now <= (W1C(SLOT_SR)(10 downto 8) and wdata(10 downto 8) and (10 downto 8 => not WEn(1)))
                 & (W1C(SLOT_SR)(7 downto 0)  and wdata(7 downto 0)  and (7 downto 0 => not WEn(0)))
                   when wrh_s(SLOT_SR) = '1' else (others => '0');
@@ -230,7 +218,8 @@ begin
         end if;
     end process;
 
-    I3CxSR_rd <= (I3CxSR_mem or ("0000000000" & (busy_pend or busy_pend_d))) and not (sr_clr_pipe0 or sr_clr_pipe1);
+    I3CxSR_rd <= (I3CxSR_mem or ("0000000000" & launch_pend))
+                 and not (sr_clr_pipe0 or sr_clr_pipe1);
 
     sr_rd <= (31 downto I3CxSR_rd'high + 1 => '0') & I3CxSR_rd;
     rx_rd <= (31 downto I3CxRX_mem'high + 1 => '0') & I3CxRX_mem;
@@ -295,24 +284,44 @@ begin
     clr_daafull <= w1c_s(SLOT_SR)(I3CDAAFULL_LSB) or sr_clr(I3CDAAFULL_LSB);
     clr_ibip    <= w1c_s(SLOT_SR)(I3CIBIP_LSB) or sr_clr(I3CIBIP_LSB);
 
-    req_proc: process(resetn, ClkMem, clr_launch, clr_tx_arm)
+    -- A launch or a TX byte is pending while its toggle differs from the framer's done bit. Only a launched transaction
+    -- refuses a launch: software that read I3CBUSY = 0 cannot know that an in-band interrupt has started since.
+    launch_pend <= launch_tgl xor launch_done_q(0);
+
+    req_proc: process(ClkMem, resetn)
     begin
-        if rising_edge(ClkMem) then
-            if acc_s(SLOT_CMD) = '1' and WEn(0) = '0' and q_en = '1' and busy = '0' then
-                i3c_launch <= '1';
+        if resetn = '0' then
+            launch_tgl <= '0';
+            tx_tgl     <= '0';
+        elsif rising_edge(ClkMem) then
+            if acc_s(SLOT_CMD) = '1' and WEn(0) = '0' and q_en = '1' and launch_pend = '0' and
+               ack_q(0) = '0' then
+                launch_tgl <= not launch_tgl;
             end if;
             if acc_s(SLOT_TX) = '1' and WEn(0) = '0' then
-                tx_arm <= '1';
+                tx_tgl <= not ack_q(1);
             end if;
         end if;
-
-        if resetn = '0' or clr_launch = '1' then
-            i3c_launch <= '0';
-        end if;
-        if resetn = '0' or clr_tx_arm = '1' then
-            tx_arm <= '0';
-        end if;
     end process;
+
+    req_d <= tx_tgl & launch_tgl;
+    u_sync_req : entity work.sync
+        generic map (WIDTH => 2, DEPTH => 2)
+        port map (clk => clk, areset => resetn, d => req_d, q => req_q);
+
+    i3c_launch <= req_q(0) xor launch_done;
+    tx_arm     <= req_q(1) xor tx_done;
+
+    ack_d <= tx_done & launch_run;
+    u_sync_ack : entity work.sync
+        generic map (WIDTH => 2, DEPTH => 2)
+        port map (clk => ClkMem, areset => resetn, d => ack_d, q => ack_q);
+
+    -- One stage more than busy and launch_run take, so there is no gap between the pending launch and the running one.
+    launch_done_d(0) <= launch_done;
+    u_sync_launch_done : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 3)
+        port map (clk => ClkMem, areset => resetn, d => launch_done_d, q => launch_done_q);
 
     -- Four-phase handshake with ClkMem. It holds the framer in P_RWAIT until I3CRXFULL and its clear are over, and in
     -- P_IBI_CAP and P_DAA_CAPTURE until ibi_result_proc and dat_proc have the result. I3CxSR_mem falls two ClkMem edges
@@ -633,14 +642,12 @@ begin
             eod         <= '0';
             ack_r       <= '0';
             in_ccc_hdr  <= '0';
-            clr_launch  <= '0';
-            clr_tx_arm  <= '0';
+            busy        <= '0';
+            launch_run  <= '0';
             clr_ibi_req <= '0';
             hs_req      <= "000";
             daa_cap_idx <= 0;
         elsif rising_edge(clk_baud) then
-            clr_launch  <= '0';
-            clr_tx_arm  <= '0';
             clr_ibi_req <= '0';
 
             -- every bit takes four quarter steps, SCL low, high, high, low; the phases in the first arm are not bits
@@ -659,7 +666,9 @@ begin
                     sub     <= 0;
                     pp_rate <= '0';
                     if i3c_launch = '1' then
-                        clr_launch  <= '1';
+                        busy        <= '1';
+                        launch_run  <= '1';
+                        launch_done <= not launch_done;
                         clr_ibi_req <= '1';
                         eod         <= '0';
                         in_ccc_hdr  <= cmd_7e;
@@ -668,6 +677,7 @@ begin
                             ph <= P_SR;
                         end if;
                     elsif ibi_req_s2 = '1' then
+                        busy        <= '1';
                         clr_ibi_req <= '1';
                         bitno       <= 0;
                         ph          <= P_IBI_HDR;
@@ -718,16 +728,16 @@ begin
                     release_sda;
                     scl_r <= '0';
                     if tx_arm = '1' then
-                        clr_tx_arm <= '1';
-                        sub        <= 0;
-                        tx_byte    <= regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB);
+                        tx_done <= not tx_done;
+                        sub     <= 0;
+                        tx_byte <= regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB);
                         send(regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB), P_WDATA);
                     end if;
 
                 when P_WDATA =>
                     shift_out(not t_busmode, P_WT);
-                    -- Not in P_WLOAD: a byte written while clr_tx_arm is still high would be lost.
-                    if clr_tx_arm = '1' then
+                    -- Not in P_WLOAD: ClkMem must see tx_done before software can answer I3CTXEIF.
+                    if sub = 0 and bitno = 0 then
                         txeif_flag <= '1';
                     end if;
 
@@ -793,9 +803,11 @@ begin
 
                 when P_DONE =>
                     release_sda;
-                    scl_r <= '1';
-                    sub   <= 0;
-                    ph    <= P_IDLE;
+                    scl_r      <= '1';
+                    sub        <= 0;
+                    busy       <= '0';
+                    launch_run <= '0';
+                    ph         <= P_IDLE;
 
                 when P_CCCOP =>
                     shift_out('1', P_CCCOP_T);
@@ -942,6 +954,10 @@ begin
             end case;
         end if;
 
+        if resetn = '0' then
+            launch_done <= '0';
+            tx_done     <= '0';
+        end if;
         if resetn = '0' or clr_tcif = '1'    then tcif_flag    <= '0'; end if;
         if resetn = '0' or clr_txeif = '1'   then txeif_flag   <= '0'; end if;
         if resetn = '0' or clr_anack = '1'   then anack_flag   <= '0'; end if;

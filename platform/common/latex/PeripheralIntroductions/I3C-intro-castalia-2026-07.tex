@@ -42,7 +42,7 @@ A transaction is fully described by the control and command registers. The launc
 \begin{enumerate}
 	\item Program \register{I3CxCR} with the bus mode, drive style, open-drain and push-pull baud dividers, and the interrupt enables, and set \register{I3CEN}.
 	\item For a write-direction transfer, place the first byte in \register{I3CxTX} (this arms the per-byte transmit handshake; writing \register{I3CxTX} never launches a transaction).
-	\item Write \register{I3CxCMD} last, with the target address, direction, framing, and (for CCC / DAA) the operation. The byte-lane-0 write of \register{I3CxCMD} \emph{launches} the transaction; the content is always captured, but the launch is suppressed while the controller is disabled (\register{I3CEN} $=$ 0) or busy (\register{I3CBUSY} $=$ 1).
+	\item Write \register{I3CxCMD} last, with the target address, direction, framing, and (for CCC / DAA) the operation. The byte-lane-0 write of \register{I3CxCMD} \emph{launches} the transaction; the content is always captured, but the launch is suppressed while the controller is disabled (\register{I3CEN} $=$ 0) or a launched transaction is in progress. A launch written during an in-band interrupt runs after it.
 	\item Poll \register{I3CBUSY} (or wait for the transfer-complete interrupt). For a read, each captured byte appears in \register{I3CxRX} with \register{I3CRXFULL} set; reading \register{I3CxRX} has no side effects.
 \end{enumerate}
 

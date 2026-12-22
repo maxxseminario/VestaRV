@@ -1,6 +1,6 @@
 // VestaRV: the register map of hdl/common/periph/I3C.vhd
 // The VHDL is the authority, and I3CxCR does NOT reset to zero: `I3CxCR <= (2 => '1', others => '0')` makes I3CSDAPP the one bit set out of reset (push-pull SDA default). The generator models it as 0.
-// A lane-0 write to I3CxCMD is the sole launch trigger, guarded by I3CEN = 1 and BUSY = 0; the DAT window (slots 5-7) is a four-entry table indexed by the persisted I3CIDX, and its storage lives in the free-running clk domain, not in reg_write.
+// A lane-0 write to I3CxCMD is the sole launch trigger, guarded by I3CEN = 1 and no launched transaction in progress; the DAT window (slots 5-7) is a four-entry table indexed by the persisted I3CIDX, and its storage lives in I3C.vhd, not in periph_regs.
 
 `include "vesta_udp.rdl"
 
@@ -229,10 +229,10 @@ reg I3CxCR_t {
     } I3CEN[0:0];
 };
 
-// LAUNCH: a lane-0 write captures I3CCMD(7:0) and raises i3c_launch when I3CEN = 1 and BUSY = 0.
+// LAUNCH: a lane-0 write captures I3CCMD(7:0) and raises a launch request when I3CEN = 1 and no launched transaction runs.
 reg I3CxCMD_t {
     regwidth = 32;
-    desc = "I3C command register. Describes the next transaction: target address, direction, START/STOP framing, optional CCC and dynamic-address-assignment operations, and the data length. Writing this register with byte lane 0 asserted LAUNCHES the transaction; the content is always captured, but the launch is suppressed when I3CEN = 0 or I3CBUSY = 1. Program I3CxCR (and, for a write, I3CxTX) first, then write I3CxCMD last. All command and control fields are latched at launch.";
+    desc = "I3C command register. Describes the next transaction: target address, direction, START/STOP framing, optional CCC and dynamic-address-assignment operations, and the data length. Writing this register with byte lane 0 asserted LAUNCHES the transaction; the content is always captured, but the launch is suppressed when I3CEN = 0 or while a launched transaction is in progress. Program I3CxCR (and, for a write, I3CxTX) first, then write I3CxCMD last. All command and control fields are latched at launch.";
     field {
         sw = rw; hw = r;
         reset = 8'h0;
@@ -404,7 +404,7 @@ reg I3CxSR_t {
         reset = 1'h0;
         vesta_access = "r";
         encode = i3cxsr_i3cbusy_e;
-        desc = "Busy. Reads 1 while a transaction is in progress; an I3CxCMD launch is ignored while this bit is set.";
+        desc = "Busy. Reads 1 while a transaction is in progress; an I3CxCMD launch is ignored while a launched transaction is in progress, and one written during an in-band interrupt runs after it.";
     } I3CBUSY[0:0];
 };
 

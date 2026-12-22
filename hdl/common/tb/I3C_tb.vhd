@@ -146,6 +146,7 @@ architecture sim of I3C_tb is
     signal ibi_trig    : std_logic;
     signal ibi_cap     : time      := 0 ns;  -- the last IBI capture, and its data byte
     signal ibi_cap_mdb : std_logic_vector(7 downto 0) := x"00";
+    signal busy_rise   : time      := 0 ns;  -- the framer left idle
     signal mem_per     : time      := 0 ns;  -- ClkMem period, 0 for clk itself
     signal clk_mem_alt : std_logic := '0';
 
@@ -251,6 +252,13 @@ begin
             ibi_cap_mdb <= mdb;
         end if;
     end process ibi_mon;
+
+    busy_mon : process
+        alias busy is << signal dut.busy : std_logic >>;
+    begin
+        wait until busy = '1';
+        busy_rise <= now;
+    end process busy_mon;
 
     -- sda_bus / scl_bus resolution: the DUT drives when its *_DIR='1', each target model when its *_oe='1', and a released driver contributes 'Z' so the constant 'H' sets the idle level.
     -- std_logic resolution gives wired-AND for the open-drain phases (any '0' wins), and DUT and models all see the SAME resolved nets on their *_IN ports.
@@ -2113,6 +2121,7 @@ begin
                     if i = 0 then
                         bus_write(ClkMem, pbus, SlotI3CxTX, x"000000" & tx_b(0));
                         bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                        t_clear := now - mem_per / 2;
                     end if;
                     if q.rnw = '1' then
                         await_flag(SrBitRXFULL, "I3CRXFULL " & integer'image(i));
@@ -2134,6 +2143,8 @@ begin
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
                     exit when rdw(SrBitBUSY) = '0';
                 end loop;
+                rchk(busy_rise - t_clear > PERIOD and busy_rise - t_clear < 3 * PERIOD,
+                     "the framer acts on a launch after two SMCLK edges, not " & time'image(busy_rise - t_clear));
                 rchk(q.rnw = '1' or (model_obs_wcount = 4 and model_obs_wdata(0 to 3) = tx_b(0 to 3)), "the bytes written");
             end loop;
             -- Each IBI is recorded once: a cleared I3CIBIP stays clear, however slowly the framer leaves.
@@ -2151,6 +2162,31 @@ begin
                     exit when rdw(SrBitBUSY) = '0';
                 end loop;
                 rchk(rdw = x"00000000", "one IBI is recorded once, I3CxSR = " & to_hstring(rdw));
+            end loop;
+            -- A launch written while I3CBUSY reads 0 runs once, even when an IBI takes the framer in between.
+            q   := TXN0;
+            q.n := 0;
+            for d in 0 to 19 loop
+                rcase := 1000 * k + 60 + d;
+                bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
+                ask_ibi(0, 0 ns, x"6A");
+                wait for d * (PERIOD + mem_per) / 4;
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                lost_ok := rdw(SrBitBUSY) = '1';
+                if not lost_ok then
+                    bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                    rchk(rdw(SrBitBUSY) = '1', "I3CBUSY reads 1 right after an accepted launch");
+                end if;
+                loop
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                    exit when rdw(SrBitBUSY) = '0';
+                end loop;
+                rchk(((rdw(SrBitTCIF) xor rdw(SrBitARBLOST)) = '0') = lost_ok,
+                     "a launch beside an IBI runs, I3CxSR = " & to_hstring(rdw));
+                release_targets;
+                bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                ticks(100);
             end loop;
         end loop;
         mem_per <= 0 ns;
