@@ -66,6 +66,15 @@ RVTEST_CODE_BEGIN
     csrr t1, 0x7C0
     bne  t1, x0, uf_fail
 
+#ifdef CORE_ENABLE_PMP
+    # U-mode may use 0x0-0xFFFF, or its first fetch would fault (as in privucsr).
+    csrw 0x3B0, x0
+    li   t0, 0x00010000 >> 2
+    csrw 0x3B1, t0
+    li   t0, 0x00000F00             # entry 1: TOR, X, W, R
+    csrw 0x3A0, t0
+#endif
+
     # =====================================================================
     # LEG 1 -- the CANONICAL iret, executed in U-MODE
     # =====================================================================

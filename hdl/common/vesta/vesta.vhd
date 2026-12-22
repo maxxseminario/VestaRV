@@ -359,11 +359,13 @@ architecture struct of vesta is
         std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) + 1);
     constant DBG_PROGBUF : std_logic_vector(24 downto 0) :=
         std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) - 2);
+    constant DBG_FLAGS   : std_logic_vector(24 downto 0) :=
+        std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) - 1);
     signal pmp_cfg_flat_sig     : std_logic_vector(127 downto 0);
     signal pmp_addr_flat_sig    : std_logic_vector(479 downto 0);
     signal eff_data_priv_m, mret_priv_m, dret_priv_m, pmp_f_priv : std_logic;
     signal pmp_f_grant, pmp_f_deny, pmp_f_deny_r        : std_logic;
-    signal dbg_code_fetch                               : std_logic;
+    signal dbg_code_fetch, dbg_area_access              : std_logic;
     signal pmp_if_squash, pmp_if_park, pmp_csr_op       : std_logic;
     signal pmp_f_addr_r, pmp_d_addr                     : std_logic_vector(XLEN-1 downto 0);
     signal pmp_d_grant, pmp_d_rd, pmp_d_wr, pmp_d_active, pmp_d_st_class : std_logic;
@@ -903,6 +905,10 @@ begin
              & "SYSTEM PRIV arm do not decode without it)"
         severity failure;
 
+    assert not (ENABLE_PMP and ENABLE_DEBUG) or DEBUG_ENTRY_ADDR(6 downto 0) = "0000000"
+        report "vesta: with ENABLE_PMP, DEBUG_ENTRY_ADDR must be a multiple of 128"
+        severity failure;
+
     dbg_halted   <= debug_mode;
     dbg_pc_val   <= pc when dbg_cause_r = "001" else pc_next_reg;
     dbg_ebreak   <= '1' when current_state = EXECUTE and ebreak_op = '1' else '0';
@@ -974,7 +980,15 @@ begin
                       '0';
     pmp_d_wr     <= '1' when pmp_d_st_class = '1' or (current_state = EXECUTE and lr_op = '1') else '0';
     pmp_d_active <= pmp_d_rd or pmp_d_wr;
-    pmp_d_deny   <= '1' when ENABLE_PMP and pmp_d_active = '1' and pmp_d_grant = '0' else '0';
+    -- In debug mode the PMP cannot refuse a plain load or store in the Debug Module's memory: its data words, 0x100 bytes,
+    -- and the entry page behind them.
+    dbg_area_access <= '1' when ENABLE_PMP and ENABLE_DEBUG and debug_mode = '1' and current_state = EXECUTE and
+                                amo_op = '0' and sc_op = '0' and lr_op = '0' and
+                                (ALU_result_base(31 downto 7) = DBG_PROGBUF or
+                                 ALU_result_base(31 downto 7) = DBG_FLAGS or
+                                 ALU_result_base(31 downto 7) = DEBUG_ENTRY_ADDR(31 downto 7) or
+                                 ALU_result_base(31 downto 7) = DBG_PAGE_HI) else '0';
+    pmp_d_deny   <= '1' when ENABLE_PMP and pmp_d_active = '1' and pmp_d_grant = '0' and dbg_area_access = '0' else '0';
     mis_d_fault  <= '1' when ENABLE_TRAPCSR and pmp_d_active = '1' and
                              ((current_state = EXECUTE and funct3(1 downto 0) = "01" and pmp_d_addr(0) = '1') or
                               ((current_state /= EXECUTE or funct3(1 downto 0) = "10") and

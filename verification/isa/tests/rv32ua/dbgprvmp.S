@@ -1,7 +1,7 @@
 # See LICENSE for license details.
 
 # VestaRV: dcsr.prv under a U-mode victim
-# NEEDS A HARNESS: ./xrun_dbg.sh rv32ua-p-dbgprvmp dbg_prv.tcl. IT NEEDS debug.enable AND priv.umode IN THE SAME BUILD, which is config/castalia_debug.json, whose priv block sets trapCsr and umode EXPLICITLY rather than by inheritance. Run it as `SUITE=full make verify CONFIG=config/castalia_debug.json`. argus_debug.json stays minimal: this instrument has no N=18 obligation.
+# NEEDS A HARNESS: ./xrun_dbg.sh rv32ua-p-dbgprvmp dbg_prv.tcl. IT NEEDS debug.enable, testPorts.rawDmi AND U-MODE IN HART 1, which is a tile: priv.umode with isa.minimalTiles false. The tiles of castalia_b.json have no U-mode, so there the ecalls report 11 and the test fails.
 # dcsr.prv NEEDS A U-MODE VICTIM, because a prv that always reads 3 is indistinguishable from a correct one when every victim is in M-mode. The whole construction exists to put a hart genuinely outside M-mode when it is halted and to prove it was there.
 # THE PROOF IS TWO-SIDED. The DM side, in dbg_prv.tcl, abstract-reads dcsr on the halted victim and requires prv == 0, which is only meaningful if the victim really was in U-mode, something the harness cannot know. The ARCHITECTURAL side is this file: the victim proves its own privilege TWICE, once before the halt and once after the resume, by executing `ecall` and having the M-mode handler record mcause. ECALL_FROM_U is cause 8 and ECALL_FROM_M is cause 11, so two 8s bracket the debug visit, the first saying the victim was in U when it parked and the second that dret put it back in U rather than M. A dret that silently promoted the hart would give 11 on the second, and nothing else in the series can see that.
 # THE DELIVERY PATH MUST BE ASKED FOR: trapCsr defaults on but mtrapctl.LEGACY RESETS TO 1, so a fresh hart delivers traps down the legacy IVT path and mtvec is not consulted. Standard delivery is a per-hart firmware opt-in, `csrw 0x7C0, x0`, which the victim does before it drops to U. It never parks with `extinguish` afterwards, because clearing LEGACY on a hart that then extinguishes makes it UNWAKEABLE; that is avoided by construction, not by luck. Hart 0 is untouched and keeps the legacy path.
@@ -114,6 +114,14 @@ tile_entry:
     csrw MTRAPCTL, x0
     la   t0, dp_mhandler
     csrw mtvec, t0
+#ifdef CORE_ENABLE_PMP
+    # U-mode may use its code and the SH_ words, or its first fetch would fault.
+    csrw 0x3B0, x0
+    li   t0, 0x00010100 >> 2
+    csrw 0x3B1, t0
+    li   t0, 0x00000F00             # entry 1: TOR, X, W, R
+    csrw 0x3A0, t0
+#endif
     # MPP = 00 (U) and MPIE clear: `mret` then enters U-mode at mepc.
     li   t0, 0x1800                 # MPP field mask
     csrc mstatus, t0
