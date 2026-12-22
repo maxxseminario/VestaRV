@@ -18,15 +18,13 @@ which is the xcelium cell list for the same design, minus four entries:
     by the tracked model mem_macros_sim.vhd in this package. See the note on
     it in BUILD.bazel for why.
 
-Two entries here are NOT in that cell list and are deliberate:
+One entry here is NOT in that cell list and is deliberate:
 
   * hdl/common/vesta/pmp_unit.vhd. MemoryMap's CORE_ENABLE_PMP is false today,
     so vesta's gen_pmp instantiates nothing and the cell list needs no entry.
     pmp_unit is a COMPONENT there, and an unbound component is a GHDL warning
     rather than an error, so leaving it out would let a CORE_ENABLE_PMP flip
     elaborate to a silently missing unit instead of being covered here.
-  * hdl/common/vesta/aludec.vhd arrives with VESTA_ISA_RTL and is absent from
-    the cell list for the same reason.
 
 hdl/common/vesta/vesta_tracer.vhd is the one cell-list entry deliberately left
 out. vesta.vhd's own note at its declaration says the tracer is a component

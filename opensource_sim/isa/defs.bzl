@@ -18,7 +18,6 @@ VESTA_ISA_RTL = [
     "hdl/common/vesta/loadext.vhd",
     "hdl/common/vesta/store_ext.vhd",
     "hdl/common/vesta/branch_valid.vhd",
-    "hdl/common/vesta/aludec.vhd",
     "hdl/common/vesta/maindec.vhd",
     "hdl/common/vesta/div.vhd",
     "hdl/common/vesta/alu.vhd",

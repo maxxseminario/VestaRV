@@ -14,7 +14,6 @@ VHDL_SOURCES = \
     $(COMMON)/vesta/loadext.vhd \
     $(COMMON)/vesta/store_ext.vhd \
     $(COMMON)/vesta/branch_valid.vhd \
-    $(COMMON)/vesta/aludec.vhd \
     $(COMMON)/vesta/maindec.vhd \
     $(COMMON)/vesta/div.vhd \
     $(COMMON)/vesta/alu.vhd \

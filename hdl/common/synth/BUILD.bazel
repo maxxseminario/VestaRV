@@ -193,7 +193,6 @@ VESTA_RTL_PATHS = [
     "hdl/common/vesta/loadext.vhd",
     "hdl/common/vesta/store_ext.vhd",
     "hdl/common/vesta/branch_valid.vhd",
-    "hdl/common/vesta/aludec.vhd",
     "hdl/common/vesta/maindec.vhd",
     "hdl/common/vesta/div.vhd",
     "hdl/common/vesta/alu.vhd",
@@ -448,32 +447,12 @@ ghdl_synth_test(
 
 # The orphans: entities no graded block reaches
 #
-# //toolchains/ghdl:synth_coverage_test is what found these.  aludec is
-# instantiated by NOTHING in hdl/common -- it arrives in every source list
-# (VESTA_ISA_RTL, run_isa.sh, sky130/synth.sh) and is analyzed on every run,
-# and until now nothing had ever synthesized it.
+# //toolchains/ghdl:synth_coverage_test is what found these.
 # fpu and fpu_simple are components of datapath that only ENABLE_ZFINX binds,
 # and the chip ships Zfinx off (CORE_ENABLE_ZFINX false, MemoryMap.vhd:1311),
 # so the vesta target's netlist contains neither.  Each therefore gets its own
 # target rather than an exclusion: they are real RTL, and an entity nobody
 # instantiates is exactly the one whose rot goes unnoticed.
-
-ghdl_synth_test(
-    name = "aludec",
-    size = "small",
-    srcs = [":aludec_rtl"],
-    entity = "aludec",
-    tags = ["ghdl"],
-)
-
-vhdl_source_set(
-    name = "aludec_rtl",
-    paths = [
-        "hdl/common/constants.vhd",
-        "hdl/common/vesta/aludec.vhd",
-    ],
-    pool = ["//hdl:vhdl_sources"],
-)
 
 # The single-cycle FP unit, and the multi-cycle one.  Both at entity defaults:
 # datapath binds them inside `if ENABLE_ZFINX generate`, and neither has a
@@ -792,7 +771,6 @@ SYNTH_TARGETS = [
     ":UART",
     ":adddec",
     ":afe_stub",
-    ":aludec",
     ":clint",
     ":debug_module",
     ":fpu",
