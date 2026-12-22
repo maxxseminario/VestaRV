@@ -1676,7 +1676,7 @@ begin
             chk(not denied(addr), "read of a guarded address");
             chk(req_abort(owner) < 3 or maybe_restart(owner) = '1', "an aborted channel started a new word");
 
-            -- strict priority, and nobody in the only active class is passed over more than NCH - 1 times
+            -- strict priority, and nobody is passed over more than NCH - 1 times while its class is the only one served
             hit_high := cur(owner).cfg(DMA_CFG_PRIO) = '1';
             for c in 0 to NCH - 1 loop
                 if c = owner then
@@ -1775,6 +1775,10 @@ begin
                         err_f(c) := '1';
                         exp_err  := '1';
                         n_mid    := n_mid + 1;
+                        -- the refused pick also moved the round-robin pointer, which both classes share
+                        for j in 0 to 3 loop
+                            if cur(j).cfg(DMA_CFG_PRIO) /= cur(c).cfg(DMA_CFG_PRIO) then passed_over(j) := 0; end if;
+                        end loop;
                     else
                         chk(abort_q(c) = '1' or maybe_abort(c) = '1', "channel " & integer'image(c) & " stopped by itself");
                         retire(c);
@@ -1855,7 +1859,7 @@ begin
                         n_err    := n_err + 1;
                     elsif active(c) = '0' then
                         launch(c);
-                    elsif abort_q(c) = '1' or ab_p(c) /= "000" then
+                    elsif abort_q(c) = '1' or maybe_abort(c) = '1' or ab_p(c) /= "000" then
                         maybe_restart(c) := '1';
                     end if;
                 end if;
