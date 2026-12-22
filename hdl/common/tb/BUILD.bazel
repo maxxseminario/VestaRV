@@ -907,7 +907,7 @@ ghdl_test(
 
 ghdl_test(
     name = "I3C_tb",
-    size = "small",
+    size = "medium",
     srcs = [
         ":i3c_rtl",
         "periph_tb_pkg.vhd",

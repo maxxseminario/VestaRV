@@ -43,6 +43,10 @@ entity I3C_target_model is
         cfg_ibi_mdb      : in std_logic_vector(7 downto 0)  := (others => '0');
         cfg_ibi_has_data : in boolean                       := true;
 
+        -- '1' drops the current frame and releases the bus; with cfg_forget it also drops the assigned dynamic address.
+        cfg_abort  : in std_logic := '0';
+        cfg_forget : in std_logic := '0';
+
         -- Observed results, valid and held from the STOP that ended a transaction until the next START.
         obs_addr       : out std_logic_vector(6 downto 0) := (others => '0');
         obs_rnw        : out std_logic                    := '0';
@@ -76,10 +80,16 @@ architecture behavioral of I3C_target_model is
         if cond then return '1'; else return '0'; end if;
     end function;
 
+    -- Normalized, so a driver change from a released 'H' to a driven '1' is not an edge.
+    signal scl_x, sda_x : std_logic;
+
 begin
 
+    scl_x <= to_X01(scl);
+    sda_x <= to_X01(sda_in);
+
     -- Single responder process: every bus action is an edge on scl, sda_in or the IBI trigger.
-    resp : process (scl, sda_in, cfg_ibi_trigger)
+    resp : process (scl_x, sda_x, cfg_ibi_trigger, cfg_abort)
         variable active   : boolean := false;   -- inside a START..STOP frame
         variable edge     : natural := 0;   -- SCL rising-edge count since last START/Sr
         variable shift    : std_logic_vector(7 downto 0) := (others => '0');  -- bit-serial capture register
@@ -121,16 +131,33 @@ begin
         variable ibi_cnt     : natural := 0;
     begin
         -- IBI: initiate on a trigger edge and drive the frame off the controller's SCL, handled BEFORE the normal branches so the model's own START is not mis-parsed as an incoming transaction.
-        if cfg_ibi_trigger'event and to_X01(cfg_ibi_trigger) = '1'
-           and (not active) and (not in_ibi) and to_X01(scl) = '1' then
+        if cfg_abort = '1' then
+            active := false;
+            in_ibi := false;
+            sda_oe <= '0';
+            scl_oe <= '0';
+            if cfg_forget = '1' then
+                assigned := false;
+                obs_daa_assigned <= '0';
+            end if;
+        elsif cfg_ibi_trigger'event and to_X01(cfg_ibi_trigger) = '1'
+           and (not active) and (not in_ibi) and scl_x = '1' then
             in_ibi      := true;
             ibi_fall    := 0;
             ibi_acked_v := false;
+            shift       := (others => '0');
+            is_read     := false;
+            addr_ok     := false;
+            read_done   := false;
+            daa_round   := false;
+            legacy_l    := cfg_legacy_mode;
+            wcount_v    := 0;
+            rcount_v    := 0;
             sda_oe  <= '1';   -- START: pull SDA low while SCL is high
             sda_out <= '0';
             scl_oe  <= '0';
         elsif in_ibi then
-            if scl'event and to_X01(scl) = '0' then
+            if scl_x'event and scl_x = '0' then
                 -- SCL falling edge: set up bit ibi_fall for the next sample.
                 if ibi_fall <= 6 then                          -- address, MSB first (OD)
                     if daa_dynaddr(6 - ibi_fall) = '0' then
@@ -153,13 +180,21 @@ begin
                     sda_oe <= '0';
                 end if;
                 ibi_fall := ibi_fall + 1;
-            elsif scl'event and to_X01(scl) = '1' then
+            elsif scl_x'event and scl_x = '1' then
                 -- SCL rising edge: sample the controller's ACK at the ACK slot.
-                if ibi_fall = 9 then
-                    ibi_acked_v := (to_X01(sda_in) = '0');
+                if ibi_fall >= 1 and ibi_fall <= 8 then
+                    shift := shift(6 downto 0) & sda_x;
+                    -- Released a 1 and read a 0: the controller's own header won, so carry on as its target.
+                    if sda_x = '0' and (ibi_fall = 8 or daa_dynaddr(7 - ibi_fall) = '1') then
+                        in_ibi := false;
+                        active := true;
+                        edge   := ibi_fall;
+                    end if;
+                elsif ibi_fall = 9 then
+                    ibi_acked_v := (sda_x = '0');
                     obs_ibi_acked <= to_sl(ibi_acked_v);
                 end if;
-            elsif sda_in'event and to_X01(scl) = '1' and to_X01(sda_in) = '1' then
+            elsif sda_x'event and scl_x = '1' and sda_x = '1' then
                 -- STOP: SDA rises while SCL is high, ending the IBI frame.
                 in_ibi   := false;
                 ibi_fall := 0;
@@ -172,8 +207,8 @@ begin
         /*
            START, repeated-START and STOP detection: SDA transitions while SCL is high.
            Every sda and scl sample is normalized through to_X01, so a released wired-AND 'H' reads as '1'. */
-        elsif sda_in'event and to_X01(scl) = '1' then
-            if to_X01(sda_in) = '0' then
+        elsif sda_x'event and scl_x = '1' then
+            if sda_x = '0' then
                 -- START, or a repeated START: resynchronize the frame from bit 0.
                 edge      := 0;
                 shift     := (others => '0');
@@ -198,10 +233,12 @@ begin
                 if active then
                     txn_v := txn_v + 1;
                     obs_txn_count  <= txn_v;
-                    obs_wdata      <= wdata_v;
-                    obs_wparity_ok <= wpok_v;
-                    obs_wcount     <= wcount_v;
-                    obs_rcount     <= rcount_v;
+                    if addr_ok or wcount_v > 0 then   -- not for a frame between other parties
+                        obs_wdata      <= wdata_v;
+                        obs_wparity_ok <= wpok_v;
+                        obs_wcount     <= wcount_v;
+                        obs_rcount     <= rcount_v;
+                    end if;
                 end if;
                 active := false;
                 sda_oe  <= '0';
@@ -211,19 +248,19 @@ begin
             end if;
 
         -- SCL RISING edge: SAMPLE.
-        elsif active and scl'event and to_X01(scl) = '1' and daa_round then
+        elsif active and scl_x'event and scl_x = '1' and daa_round then
             -- DAA-round SAMPLE, where edge counts rising edges since this repeated START.
             -- Header address bits 0..7 and the ACK at 8 precede daa_round; this arm handles arbitration (9..72), the assigned address (73..79), its parity (80) and the assign ACK (81).
             if edge >= 9 and edge <= 72 then
                 -- Open-drain arbitration: releasing a 1 while the bus reads 0 means a lower-value device won this bit, so this model backs off for the rest of the round.
                 k := edge - 9;
-                if (not daa_lost) and daa_id(63 - k) = '1' and to_X01(sda_in) = '0' then
+                if (not daa_lost) and daa_id(63 - k) = '1' and sda_x = '0' then
                     daa_lost := true;
                 end if;
             elsif edge >= 73 and edge <= 79 then
-                daa_rx_addr := daa_rx_addr(5 downto 0) & to_X01(sda_in);  -- assigned addr MSB-first
+                daa_rx_addr := daa_rx_addr(5 downto 0) & sda_x;  -- assigned addr MSB-first
             elsif edge = 80 then
-                daa_rx_par := to_X01(sda_in);                            -- assign parity bit
+                daa_rx_par := sda_x;                            -- assign parity bit
             elsif edge = 81 then
                 -- Assign ACK slot: the winner, i.e. the device that never lost a bit, adopts the address.
                 if not daa_lost then
@@ -240,15 +277,15 @@ begin
             edge := edge + 1;
 
         -- Ordinary SAMPLE arm: address group and data-byte groups.
-        elsif active and scl'event and to_X01(scl) = '1' then
+        elsif active and scl_x'event and scl_x = '1' then
             g  := edge / 9;
             bp := edge mod 9;
 
             if bp < 8 then
                 if g = 0 then
-                    shift := shift(6 downto 0) & to_X01(sda_in);   -- address+RnW byte
+                    shift := shift(6 downto 0) & sda_x;   -- address+RnW byte
                 elsif not is_read then
-                    shift := shift(6 downto 0) & to_X01(sda_in);   -- write-data byte (controller drives)
+                    shift := shift(6 downto 0) & sda_x;   -- write-data byte (controller drives)
                 end if;
                 -- Read-data bits are driven by this model, so there is nothing to sample.
             else
@@ -267,7 +304,7 @@ begin
                         exp_t := i3c_parity(corrupted_v);
                         if wcount_v < I3C_MODEL_MAX_BYTES then
                             wdata_v(wcount_v) := byte_v;
-                            wpok_v(wcount_v)  := to_sl(to_X01(sda_in) = exp_t);
+                            wpok_v(wcount_v)  := to_sl(sda_x = exp_t);
                         end if;
                         wcount_v := wcount_v + 1;
                     else
@@ -288,7 +325,7 @@ begin
             edge := edge + 1;
 
         -- SCL FALLING edge: DRIVE, i.e. set up this model's output for the UPCOMING sample, using the just-incremented `edge`.
-        elsif active and scl'event and to_X01(scl) = '0' then
+        elsif active and scl_x'event and scl_x = '0' then
             g  := edge / 9;
             bp := edge mod 9;
 

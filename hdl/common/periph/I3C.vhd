@@ -673,7 +673,6 @@ begin
                     scl_r <= '0';
                     if tx_arm = '1' then
                         clr_tx_arm <= '1';
-                        txeif_flag <= '1';
                         sub        <= 0;
                         tx_byte    <= regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB);
                         send(regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB), P_WDATA);
@@ -681,6 +680,10 @@ begin
 
                 when P_WDATA =>
                     shift_out(not t_busmode, P_WT);
+                    -- Not in P_WLOAD: a byte written while clr_tx_arm is still high would be lost.
+                    if clr_tx_arm = '1' then
+                        txeif_flag <= '1';
+                    end if;
 
                 when P_WT =>
                     if sub = 0 then
