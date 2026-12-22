@@ -4,7 +4,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use work.constants.all;
 
 entity fpu is
     port (
@@ -78,6 +77,14 @@ architecture rtl of fpu is
         exp    : exp_t;
         sticky : std_logic;
     end record;
+
+    function to_sl(cond : boolean) return std_logic is
+    begin
+        if cond then
+            return '1';
+        end if;
+        return '0';
+    end function;
 
     function bit_at(v : unsigned; n : integer) return std_logic is
     begin
@@ -192,7 +199,7 @@ architecture rtl of fpu is
         s    := sticky_in or any_below(sig, shift_amt - 1);
         nx   := g or s;
         mant := to_integer(shift_right(sig, shift_amt));
-        if rounds_up(mode, sign, g, s, bool2sl(mant mod 2 = 1)) then
+        if rounds_up(mode, sign, g, s, to_sl(mant mod 2 = 1)) then
             mant := mant + 1;
         end if;
         if mant >= 2**24 then
@@ -209,7 +216,7 @@ architecture rtl of fpu is
             return (packed => sign & INF_MAG, flags => "00101");
         end if;
         return (packed => sign & std_logic_vector(to_unsigned(be, 8)) & std_logic_vector(to_unsigned(mant mod 2**23, 23)),
-                flags  => "000" & (bool2sl(be = 0) and nx) & nx);
+                flags  => "000" & (to_sl(be = 0) and nx) & nx);
     end function;
 
     procedure place48(v      : in  unsigned(47 downto 0); pos : in integer;
@@ -328,8 +335,8 @@ begin
                     case op_lat is
                         when OP_FADD | OP_FSUB | OP_FMUL |
                              OP_FMADD | OP_FMSUB | OP_FNMSUB | OP_FNMADD =>
-                            ps := m1.sign xor m2.sign xor bool2sl(op_lat = OP_FNMSUB or op_lat = OP_FNMADD);
-                            as := ad.sign xor bool2sl(op_lat = OP_FSUB or op_lat = OP_FMSUB or op_lat = OP_FNMADD);
+                            ps := m1.sign xor m2.sign xor to_sl(op_lat = OP_FNMSUB or op_lat = OP_FNMADD);
+                            as := ad.sign xor to_sl(op_lat = OP_FSUB or op_lat = OP_FMSUB or op_lat = OP_FNMADD);
                             inv0inf     := (m1.is_zero and m2.is_inf) or (m1.is_inf and m2.is_zero);
                             m1_r        <= m1;
                             m2_r        <= m2;
@@ -337,7 +344,7 @@ begin
                             prod_sign_r <= ps;
                             add_sign_r  <= as;
                             if m1.is_nan or m2.is_nan or ad.is_nan or inv0inf then
-                                finish(QNAN, bool2sl(m1.is_snan or m2.is_snan or ad.is_snan or inv0inf) & "0000");
+                                finish(QNAN, to_sl(m1.is_snan or m2.is_snan or ad.is_snan or inv0inf) & "0000");
                             elsif m1.is_inf or m2.is_inf then
                                 if ad.is_inf and as /= ps then
                                     finish(QNAN, FL_NV);
@@ -354,7 +361,7 @@ begin
                                 elsif ps = as then
                                     finish(ps & ZERO_MAG, FL_NONE);
                                 else
-                                    finish(bool2sl(rm_lat = RM_RDN) & ZERO_MAG, FL_NONE);
+                                    finish(to_sl(rm_lat = RM_RDN) & ZERO_MAG, FL_NONE);
                                 end if;
                             else
                                 state <= S_MUL;
@@ -366,7 +373,7 @@ begin
                             ub_r    <= m2;
                             rsign_r <= rs;
                             if m1.is_nan or m2.is_nan then
-                                finish(QNAN, bool2sl(m1.is_snan or m2.is_snan) & "0000");
+                                finish(QNAN, to_sl(m1.is_snan or m2.is_snan) & "0000");
                             elsif (m1.is_inf and m2.is_inf) or (m1.is_zero and m2.is_zero) then
                                 finish(QNAN, FL_NV);
                             elsif m1.is_inf then
@@ -390,7 +397,7 @@ begin
                         when OP_FSQRT =>
                             ua_r <= m1;
                             if m1.is_nan then
-                                finish(QNAN, bool2sl(m1.is_snan) & "0000");
+                                finish(QNAN, to_sl(m1.is_snan) & "0000");
                             elsif m1.is_zero then
                                 finish(m1.sign & ZERO_MAG, FL_NONE);
                             elsif m1.sign = '1' then
@@ -468,7 +475,7 @@ begin
                     ecommon_r <= e_common;
                     rsign_r   <= rs;
                     stky_r    <= stpre;
-                    zsign_r   <= bool2sl(rm_lat = RM_RDN);
+                    zsign_r   <= to_sl(rm_lat = RM_RDN);
                     state     <= S_NORM;
 
                 when S_DIVI =>
@@ -483,7 +490,7 @@ begin
                     if iter_cnt = 1 then
                         acc_r     <= resize(quotv, 128);
                         ecommon_r <= ua_r.exp - ub_r.exp - NQ;
-                        stky_r    <= bool2sl(remv /= 0);
+                        stky_r    <= to_sl(remv /= 0);
                         zero_r    <= false;
                         state     <= S_NORM;
                     else
@@ -505,7 +512,7 @@ begin
                         acc_r     <= resize(sqroot, 128);
                         ecommon_r <= decommon_r;
                         rsign_r   <= '0';
-                        stky_r    <= bool2sl(sqrem /= 0);
+                        stky_r    <= to_sl(sqrem /= 0);
                         zero_r    <= false;
                         state     <= S_NORM;
                     else
@@ -536,7 +543,7 @@ begin
                             ival := 0 - ival;
                         end if;
                         nrm := normalize(resize(ival, 48), 0, '0');
-                        ro  := round_pack(bool2sl(neg), nrm.exp, nrm.sig, '0', rm_lat);
+                        ro  := round_pack(to_sl(neg), nrm.exp, nrm.sig, '0', rm_lat);
                         finish(ro.packed, ro.flags);
                     else
                         is_signed := op_lat = OP_FCVT_W_S;
@@ -560,8 +567,8 @@ begin
                         -- An out-of-range value, infinity or NaN saturates to the limit itself.
                         limit := (others => '0');
                         if is_signed then
-                            limit(30 downto 0) := (others => not bool2sl(neg));
-                            limit(31)          := bool2sl(neg);
+                            limit(30 downto 0) := (others => not to_sl(neg));
+                            limit(31)          := to_sl(neg);
                         elsif not neg then
                             limit(31 downto 0) := (others => '1');
                         end if;
