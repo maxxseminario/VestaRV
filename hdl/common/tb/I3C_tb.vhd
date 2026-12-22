@@ -1646,6 +1646,44 @@ begin
             end loop;
         end loop;
 
+        report "=== GROUP 22: ENTDAA, 0 to 3 targets against 0 to 4 free entries ===" severity note;
+        for want in 0 to 7 loop
+            for free in 0 to 4 loop
+                rcase := 1000 * want + free;
+                recover;
+                model_forget <= '1';
+                release_targets;
+                model_forget <= '0';
+                a_enable       <= to_unsigned(want, 3)(0) = '1';
+                b_enable       <= to_unsigned(want, 3)(1) = '1';
+                cfg_daa_enable <= to_unsigned(want, 3)(2) = '1';
+                -- A leading 0, as most maker IDs have, holds SDA low if the frame stops here.
+                b_pid          <= '0' & rbyte & rbyte & rbyte & rbyte & rbyte & "0000001";
+                cfg_pid        <= '0' & rbyte & rbyte & rbyte & rbyte & rbyte & "0000010";
+                for i in 0 to 3 loop
+                    if i < 4 - free then
+                        prog_dat(i, '1', "0000000", '0', "0000000", '0');
+                    else
+                        prog_dat(i, '0', std_logic_vector(to_unsigned(32 + i, 7)), '0', "0000000", '0');
+                    end if;
+                end loop;
+                q        := TXN0;
+                q.ccc    := '1';
+                q.daarun := '1';
+                q.op     := x"07";
+                q.n      := 0;
+                q.od     := rnd(0, 3);
+                q.pp     := rnd(0, 3);
+                launch(q);
+                serve(q);
+                daa_check(want, free);
+                cfg_daa_enable <= false;
+                quiet(q);
+            end loop;
+        end loop;
+        a_enable <= true;
+        assign_a;
+
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "
                & integer'image(sb.errors) & " failed" severity note;
 

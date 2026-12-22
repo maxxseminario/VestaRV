@@ -559,6 +559,16 @@ begin
             finish;
         end procedure;
 
+        -- A target that ACKs the round's header drives its ID next, and a 0 there would block the STOP.
+        procedure next_round is
+        begin
+            if daa_has_free = '1' then
+                ph <= P_DAA_SR;
+            else
+                finish_daa;
+            end if;
+        end procedure;
+
         procedure start_data is
         begin
             dbyte   <= 0;
@@ -764,7 +774,7 @@ begin
                         drive_sda(wt_parity, '1');
                     elsif sub = 3 then
                         if t_daarun = '1' then
-                            ph <= P_DAA_SR;
+                            next_round;
                         elsif t_dasa = '1' then
                             if dasa_match = '1' then
                                 send(t_addr & '0', P_DASA_SR);
@@ -825,7 +835,7 @@ begin
                     if sub = 3 then
                         dat_cap_req <= '0';
                         if ack_r = '0' then
-                            ph <= P_DAA_SR;
+                            next_round;
                         else
                             finish_daa;
                         end if;
