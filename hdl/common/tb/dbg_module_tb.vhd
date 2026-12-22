@@ -9,14 +9,19 @@ library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
+use IEEE.MATH_REAL.ALL;
 
 entity dbg_module_tb is
+    generic (
+        SEED  : positive := 1;    -- seed of the random latencies and of section M, printed with every failure
+        ITERS : natural  := 400   -- random rounds in section M
+    );
 end entity;
 
 architecture sim of dbg_module_tb is
 
-    -- Two harts is the smallest count that separates "the selected hart" from "some other hart", which every per-hart check below needs.
-    constant NH      : integer := 2;
+    -- Two harts separate "the selected hart" from "some other hart"; the third is a bystander the stress sections also drive.
+    constant NH      : integer := 3;
     constant SH_AW_G : integer := 15;
 
     constant clk_period : time := (1 sec) / 24000000;   -- 24 MHz mclk
@@ -101,7 +106,33 @@ architecture sim of dbg_module_tb is
     -- How many times the hart model has executed a dispatched command; the bench grades autoexec against this.
     signal go_count : integer := 0;
 
+    -- ---- Stress sections: how the chip model behaves, and what it saw.
+    type int_arr is array (0 to NH-1) of integer;
+    signal rnd_bus   : boolean := false;                                       -- grants after 0 to 12 cycles
+    signal rnd_lat   : boolean := false;                                       -- hart latencies of 1 to 60 cycles
+    signal cmd_fault : std_logic_vector(NH-1 downto 0) := (others => '0');     -- commands raise an exception
+    signal cmd_hang  : std_logic_vector(NH-1 downto 0) := (others => '0');     -- commands never finish
+    signal res_count : int_arr := (others => 0);                               -- resumes taken per hart
+    signal exc_count : integer := 0;                                           -- commands that raised an exception
+    signal dm_busy   : std_logic;                                              -- abstractcs.busy as the module holds it
+    signal err_swaps : integer := 0;                                           -- another cmderr replaced by "busy"
+
 begin
+
+    dm_busy <= << signal dut.busy_r : std_logic >>;
+
+    -- The debug spec writes "busy" only over a clear cmderr.
+    err_mon: process(clk)
+        alias err is << signal dut.cmderr_r : std_logic_vector(2 downto 0) >>;
+        variable last : std_logic_vector(2 downto 0) := "000";
+    begin
+        if falling_edge(clk) then
+            if last /= "000" and last /= "001" and err = "001" then
+                err_swaps <= err_swaps + 1;
+            end if;
+            last := err;
+        end if;
+    end process;
 
     clk_gen: process
     begin
@@ -164,6 +195,21 @@ begin
         constant T_ENTER : integer := 20;
         constant T_EXEC  : integer := 20;
         constant T_REENT : integer := 20;
+        variable wait_g  : integer := 0;
+        variable s1      : positive := SEED;
+        variable s2      : positive := 4711;
+
+        impure function rnd(hi : integer) return integer is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return integer(floor(r * real(hi + 1)));
+        end function;
+
+        impure function lat(fixed : integer) return integer is
+        begin
+            if rnd_lat then return 1 + rnd(59); else return fixed; end if;
+        end function;
     begin
         if resetn = '0' then
             mem    := (others => (others => '0'));
@@ -178,13 +224,16 @@ begin
             m_rdata    <= (others => '0');
             dbg_halted <= (others => '0');
             go_count   <= 0;
+            wait_g     := 0;
         elsif rising_edge(clk) then
             m_gnt  <= '0';
             m_done <= '0';
             donerd := (others => '0');
 
             -- ---- the shared-window RAM -------------------------------
-            if m_req = '1' and not served then
+            if m_req = '1' and not served and wait_g > 0 then
+                wait_g := wait_g - 1;
+            elsif m_req = '1' and not served then
                 off := conv_integer(m_addr) - W_DATA0;
                 assert off >= 0 and off < BAND_W
                     report "dbg_module_tb: master address outside the claimed "
@@ -207,6 +256,9 @@ begin
                 served := true;
             elsif m_req = '0' then
                 served := false;
+                if rnd_bus then
+                    wait_g := rnd(12);
+                end if;
             end if;
 
             -- ---- the token-protocol hart -----------------------------
@@ -216,7 +268,7 @@ begin
                     when H_RUN =>
                         if dbg_haltreq(i) = '1' then
                             dbg_halted(i) <= '1';
-                            hcnt(i) := T_ENTER;
+                            hcnt(i) := lat(T_ENTER);
                             hs(i)   := H_ENTER;
                         end if;
                     when H_ENTER =>
@@ -229,11 +281,12 @@ begin
                     -- Parked in the trampoline's poll loop, waiting for the DM to dispatch something.
                     when H_IDLE =>
                         if mem(OFF_FLAGS + i) = conv_std_logic_vector(TOK_GO, 32) then
-                            hcnt(i) := T_EXEC;
+                            hcnt(i) := lat(T_EXEC);
                             hs(i)   := H_EXEC;
                         elsif mem(OFF_FLAGS + i) = conv_std_logic_vector(TOK_RESUME, 32) then
                             mem(OFF_FLAGS + i) := (others => '0');
                             dbg_halted(i) <= '0';
+                            res_count(i)  <= res_count(i) + 1;
                             hs(i) := H_RUN;
                         end if;
                     /* Executing: the counter stamp into data0 is this model's whole answer, and it is what makes a re-issued command visible to a debugger that can only read registers.
@@ -241,6 +294,12 @@ begin
                     when H_EXEC =>
                         if hcnt(i) > 0 then
                             hcnt(i) := hcnt(i) - 1;
+                        elsif cmd_hang(i) = '1' then
+                            null;
+                        elsif cmd_fault(i) = '1' then
+                            exc_count <= exc_count + 1;
+                            hcnt(i) := lat(T_REENT);
+                            hs(i)   := H_REENTER;
                         else
                             n := go_count + 1;
                             go_count <= n;
@@ -250,7 +309,7 @@ begin
                         end if;
                     when H_DONE =>
                         if donerd(i) = '1' then
-                            hcnt(i) := T_REENT;
+                            hcnt(i) := lat(T_REENT);
                             hs(i)   := H_REENTER;
                         end if;
                     -- The epilogue's ebreak re-enters the trampoline, which republishes HALTED; without this the DM's next handoff wait would never be satisfied.
@@ -262,6 +321,11 @@ begin
                             hs(i) := H_IDLE;
                         end if;
                 end case;
+                -- A hart in reset forgets everything; its FLAGS word keeps the last token.
+                if hart_unavail(i) = '1' then
+                    dbg_halted(i) <= '0';
+                    hs(i) := H_RUN;
+                end if;
             end loop;
         end if;
     end process;
@@ -269,7 +333,7 @@ begin
     -- A bench that can hang promises evidence that never arrives, so this is the belt for anything the per-loop bounds cannot see.
     watchdog: process
     begin
-        wait for 50 ms;
+        wait for 2 sec;
         if not done then
             report "dbg_module_tb: WATCHDOG. CHECK FAILED: watchdog"
                 severity note;
@@ -394,7 +458,127 @@ begin
         variable d, d2 : std_logic_vector(31 downto 0);
         variable rop   : std_logic_vector(1 downto 0);
         variable g0, g1: integer;
-variable stuck : integer;
+        variable stuck : integer;
+        variable f0, f_start, k, e, hh, cmd_h : integer := 0;
+        variable want  : int_arr;
+        variable err_may, reset_dm : boolean;
+
+        -- ---- Stress sections K to M: properties at every delay, reported only when one fails.
+        variable s1     : positive := SEED;
+        variable s2     : positive := 7919;
+        variable where_v: integer := 0;                      -- the section and case, for the failure report
+        variable r0     : int_arr;
+        variable e0     : integer;
+
+        impure function rnd(lo, hi : integer) return integer is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return lo + integer(floor(r * real(hi - lo + 1)));
+        end function;
+
+        procedure ok(cond : boolean; msg : string) is
+        begin
+            if not cond then
+                chk(false, "seed " & integer'image(SEED) & " case " & integer'image(where_v) & ": " & msg);
+            end if;
+        end procedure;
+
+        procedure ticks(n : integer) is
+        begin
+            for i in 1 to n loop
+                wait until falling_edge(clk);
+            end loop;
+        end procedure;
+
+        procedure sel(h : integer; bits : std_logic_vector(31 downto 0) := x"00000000") is
+        begin
+            dmi_wr(A_DMCONTROL, dmcontrol_w(h, bits));
+        end procedure;
+
+        procedure toggle_dm is
+        begin
+            dmi_wr(A_DMCONTROL, x"00000000");
+            sel(0);
+        end procedure;
+
+        -- Bounded waits; a miss is graded by the check that follows.
+        procedure halt(h : integer) is
+        begin
+            sel(h, x"80000000");
+            for i in 0 to 4000 loop
+                exit when dbg_halted(h) = '1';
+                ticks(1);
+            end loop;
+            sel(h);
+            ok(dbg_halted(h) = '1', "hart " & integer'image(h) & " halts");
+        end procedure;
+
+        procedure wait_resumes(h, n : integer) is
+        begin
+            for i in 0 to 6000 loop
+                exit when res_count(h) = n;
+                ticks(1);
+            end loop;
+            ticks(4);
+            ok(res_count(h) = n, "hart " & integer'image(h) & " resumes " & integer'image(n - r0(h)) & " time(s), took "
+               & integer'image(res_count(h) - r0(h)));
+        end procedure;
+
+        procedure idle_dm(e : out integer) is
+            variable d : std_logic_vector(31 downto 0);
+        begin
+            for i in 0 to 4000 loop
+                dmi_rd(A_ABSTRACTCS, d, rop);
+                exit when fld(d, 12, 12) = 0;
+            end loop;
+            ok(fld(d, 12, 12) = 0, "busy ends");
+            e := fld(d, 10, 8);
+        end procedure;
+
+        procedure mark is
+        begin
+            r0 := res_count;
+            g0 := go_count;
+            e0 := exc_count;
+        end procedure;
+
+        -- Whatever came before, the module must run a command on any hart.
+        procedure recover is
+            variable d : std_logic_vector(31 downto 0);
+            variable h : integer := rnd(0, NH - 1);
+            variable v : std_logic_vector(31 downto 0) := conv_std_logic_vector(rnd(0, 2**30), 32);
+            variable e : integer;
+        begin
+            cmd_fault <= (others => '0');
+            dmi_wr(A_ABSTAUTO, x"00000000");
+            idle_dm(e);
+            -- The sequencer may still be on a resume, which refuses a data0 access.
+            for i in 0 to 400 loop
+                clear_cmderr;
+                dmi_wr(A_DATA0, v);
+                dmi_rd(A_ABSTRACTCS, d, rop);
+                exit when fld(d, 10, 8) = 0;
+            end loop;
+            dmi_rd(A_DATA0, d, rop);
+            ok(d = v, "data0 holds a value");
+            dmi_wr(A_ABSTAUTO, x"00000000");
+            halt(h);
+            g0 := go_count;
+            dmi_wr(A_COMMAND, CMD_READ_A0);
+            idle_dm(e);
+            dmi_rd(A_DATA0, d, rop);
+            ok(e = 0 and go_count = g0 + 1 and d = conv_std_logic_vector(DATA_BASE + g0 + 1, 32),
+               "a command runs, cmderr " & integer'image(e) & " runs " & integer'image(go_count - g0));
+            if fails > f0 then
+                f0 := fails;
+                resetn <= '0';
+                ticks(5);
+                resetn <= '1';
+                ticks(5);
+                sel(0);
+            end if;
+        end procedure;
 
     begin
         hart_unavail <= (others => '0');
@@ -750,6 +934,35 @@ variable stuck : integer;
                 wait for clk_period * 5;
             end if;
         end loop;
+
+        f_start := fails;
+        -- L: a command that never finishes is given up, and the next access is not answered by its last poll.
+        rnd_bus <= true;
+        for i in 0 to 11 loop
+            where_v := 10000 + i;
+            recover;
+            halt(0);
+            dmi_wr(A_DATA0, x"0BADCAFE");
+            cmd_hang(0) <= '1';
+            dmi_wr(A_COMMAND, CMD_READ_A0);
+            wait until dm_busy = '0' for 80000 * clk_period;
+            ok(dm_busy = '0', "a hung command is given up");
+            ticks(i);
+            dmi_rd(A_DATA0, d, rop);
+            dmi_rd(A_ABSTRACTCS, d2, rop);
+            ok(fld(d2, 10, 8) = 7, "and reported");
+            ok(d = x"0BADCAFE", "data0 after it");
+            cmd_hang(0) <= '0';
+            resetn <= '0';
+            ticks(5);
+            resetn <= '1';
+            ticks(5);
+            sel(0);
+        end loop;
+        chk(fails = f_start, "L: a hung command leaves nothing behind");
+        f_start := fails;
+
+        report "dbg_module_tb: stress seed " & integer'image(SEED) severity note;
 
         wait for clk_period * 20;
         report "dbg_module_tb: " & integer'image(checks) & " checks, "

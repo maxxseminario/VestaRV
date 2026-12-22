@@ -476,7 +476,8 @@ begin
         cmd_go    <= cmd_write or cmd_auto when cmd_err = ERR_NONE else '0';
 
         flag_hart   <= cmd_hart when waith_go = '1' else res_hart;
-        timed_out   <= '1' when m_ack = '0' and poll_to >= POLL_LIMIT else '0';
+        -- Only between polls: a read still in flight would answer the next master request.
+        timed_out   <= '1' when m_ack = '0' and step = 0 and poll_to >= POLL_LIMIT else '0';
         resume_drop <= '1' when (s_state = S_WAITH and waith_go = '0' and timed_out = '1')
                                 or (s_state = S_RESWAIT and poll_to >= POLL_LIMIT) else '0';
 

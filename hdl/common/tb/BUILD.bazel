@@ -168,14 +168,14 @@ ghdl_test(
 # E2 for "cmderr suppresses the re-issue", G3 and G5c for "havereset is per hart").
 ghdl_test(
     name = "dbg_module_tb",
-    size = "small",
+    size = "medium",
     srcs = [
         ":debug_module_rtl",
         "dbg_module_tb.vhd",
     ],
     entity = "dbg_module_tb",
     pass_pattern = "ALL CHECKS PASSED",
-    sim_timeout_s = 120,
+    sim_timeout_s = 240,
     tags = ["ghdl"],
 )
 
