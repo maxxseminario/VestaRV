@@ -1452,3 +1452,851 @@ begin
     end process stim_proc;
 
 end architecture sim;
+
+-- DMA_rand_tb : seeded constrained-random and delay-sweep test
+-- The scoreboard watches only the ports. It gives every read a fresh random word and requires that word to be written once,
+-- to the owning channel's next destination, with the pacing flag acknowledged before the channel ends.
+-- A failure stops the run and prints SEED and the cycle.
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
+use std.env.all;
+use work.periph_tb_pkg.all;
+use work.dma_bfm_pkg.all;
+
+entity DMA_rand_tb is
+    generic (
+        SEED : positive := 1;
+        NOPS : natural  := 20000;
+        NCH  : natural  := 4
+    );
+end entity DMA_rand_tb;
+
+architecture sim of DMA_rand_tb is
+
+    constant PERIOD : time := 20 ns;
+    subtype word is std_logic_vector(31 downto 0);
+    type desc_t is record
+        src, dst, len, cfg : word;
+    end record;
+    type desc_arr is array (0 to 3) of desc_t;
+    type nat_arr  is array (0 to 3) of natural;
+    type pipe_arr is array (0 to 3) of std_logic_vector(2 downto 0);
+
+    type kind_t is (K_MEM, K_UART, K_QSPI, K_NFC);
+
+    signal clk, resetn : std_logic := '0';
+    signal bus_s       : periph_bus_t := PERIPH_BUS_IDLE;
+    signal rdata       : word;
+    signal m_req, m_done, irq_done, irq_err, evt_err : std_logic;
+    signal m_we        : std_logic_vector(3 downto 0);
+    signal m_addr      : std_logic_vector(DMA_AW-1 downto 0);
+    signal m_wdata     : word;
+    signal m_rdata     : word := (others => '0');
+    signal task_go     : std_logic_vector(3 downto 0) := "0000";
+    signal evt_done, ch_busy : std_logic_vector(3 downto 0);
+    signal flag        : std_logic_vector(1 to 3) := "000";   -- UART, QSPI, NFC data-ready levels
+    signal drop        : std_logic_vector(1 to 3) := "000";   -- firmware takes the data instead of the DMA
+    signal max_lat     : natural := 0;                        -- arbiter wait states
+    signal max_gap     : natural := 20;                       -- cycles between source events
+
+    -- scoreboard state the stimulus steers by
+    signal act_s    : std_logic_vector(3 downto 0) := "0000";
+    signal ab_s     : std_logic_vector(3 downto 0) := "0000";
+    signal prog_s   : desc_arr;
+    signal finished : boolean := false;
+    signal cycle    : natural := 0;
+
+    function bad(a : word) return boolean is
+    begin
+        return a(1 downto 0) /= "00" or unsigned(a) >= DMA_OOW_BYTE
+            or (unsigned(a) >= DMA_TCM_LO_BYTE and unsigned(a) <= DMA_TCM_HI_BYTE);
+    end function;
+
+    function illegal(d : desc_t) return boolean is
+    begin
+        return d.len = x"00000000" or bad(d.src) or bad(d.dst);
+    end function;
+
+    function denied(a : word) return boolean is
+    begin
+        return (unsigned(a) >= DMA_MUTEX_LO_BYTE and unsigned(a) <= DMA_MUTEX_HI_BYTE)
+            or unsigned(a) = DMA_ROUTER_CLAIM;
+    end function;
+
+    function kind(d : desc_t) return kind_t is
+    begin
+        case d.cfg(5 downto 2) is
+            when DMA_TRIG_UART => return K_UART;
+            when DMA_TRIG_QSPI => return K_QSPI;
+            when DMA_TRIG_NFC  => return K_NFC;
+            when others        => return K_MEM;
+        end case;
+    end function;
+
+    function w32(n : natural) return word is
+    begin
+        return std_logic_vector(to_unsigned(n, 32));
+    end function;
+
+    function any(v : std_logic_vector) return std_logic is
+    begin
+        return or v;
+    end function;
+
+begin
+
+    clk <= not clk after PERIOD / 2;
+
+    dut : entity work.DMA
+        generic map (NCH => NCH, AW => DMA_AW)
+        port map (
+            clk => clk, resetn => resetn, ClkMem => clk,
+            EnMemPeriph => bus_s.en_mem, WEn => bus_s.wen, MABPart => bus_s.addr_periph,
+            wdata => bus_s.write_data, rdata_out => rdata,
+            m_req => m_req, m_we => m_we, m_addr => m_addr, m_wdata => m_wdata,
+            m_gnt => '0', m_done => m_done, m_rdata => m_rdata,
+            trig_uart0_rc => flag(1), trig_qspi0_rxf => flag(2), trig_nfc0_rxf => flag(3),
+            irq_done => irq_done, irq_err => irq_err,
+            task_go => task_go, evt_done => evt_done, evt_err => evt_err, ch_busy => ch_busy);
+
+    -- Arbiter, data sources and scoreboard. Values sampled at an edge belong to the cycle before it.
+    model : process
+        variable s1, s2 : positive;
+
+        -- expected DUT state
+        variable prog, cur       : desc_arr := (others => (others => (others => '0')));
+        variable active, abort_q : std_logic_vector(3 downto 0) := "0000";
+        variable done_f, err_f   : std_logic_vector(3 downto 0) := "0000";
+        -- a task GO raced an abort: the channel may have restarted unseen, so its length and a second abort are uncertain
+        variable maybe_restart   : std_logic_vector(3 downto 0) := "0000";
+        variable maybe_abort     : std_logic_vector(3 downto 0) := "0000";
+        variable len_unknown     : std_logic_vector(3 downto 0) := "0000";
+        variable busy_d0, busy_d1, busy_d2 : std_logic_vector(3 downto 0) := "0000";
+        variable go_p, ab_p, cd_p, ce_p : pipe_arr := (others => "000");
+        variable crc_p           : std_logic_vector(2 downto 0) := "000";
+        variable cr              : word := (others => '0');
+        variable crc, seed_reg   : std_logic_vector(15 downto 0) := x"FFFF";
+        variable exp_err         : std_logic := '0';
+        variable abort_age, passed_over : nat_arr := (others => 0);
+        variable active_age      : nat_arr := (others => 0);
+        variable req_abort, req_active : nat_arr;    -- the two ages when the request appeared
+
+        -- transaction in flight, and the word between its read and its write
+        type arb_t is (A_FREE, A_WAIT, A_DONE, A_RELEASE);
+        variable arb      : arb_t := A_FREE;
+        variable lat      : natural := 0;
+        variable h_addr   : std_logic_vector(DMA_AW-1 downto 0);
+        variable h_we     : std_logic_vector(3 downto 0);
+        variable h_data   : word;
+        variable held     : integer range -1 to 3 := -1;
+        variable held_d   : word;
+        variable need_ack : std_logic_vector(3 downto 0) := "0000";
+        variable moved    : boolean := false;    -- the current QSPI word has reached its destination
+        variable fold     : boolean := false;
+        variable quiet    : natural := 0;
+        variable timer    : nat_arr := (others => 0);
+        variable flag_age : nat_arr := (others => 0);
+
+        -- register read in flight
+        variable rd_chk        : boolean := false;
+        variable rd_exp, rd_alt : word;
+        variable rd_slot       : natural;
+
+        variable slot, ch, k : natural;
+        variable owner       : integer;
+        variable hit_high    : boolean;
+        variable addr        : word;
+        variable n_word, n_abort, n_err, n_done, n_ack, n_mid : natural := 0;
+
+        impure function ri(lo, hi : integer) return integer is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return lo + integer(trunc(r * real(hi - lo + 1)));
+        end function;
+
+        procedure fail(msg : string) is
+        begin
+            report "DMA_RAND_TB FAIL SEED=" & integer'image(SEED) & " NCH=" & integer'image(NCH)
+                & " cycle=" & integer'image(cycle) & ": " & msg severity failure;
+        end procedure;
+
+        procedure chk(ok : boolean; msg : string) is
+        begin
+            if not ok then fail(msg); end if;
+        end procedure;
+
+        procedure launch(c : natural) is
+        begin
+            active(c)        := '1';
+            maybe_abort(c)   := maybe_abort(c) and maybe_restart(c);
+            len_unknown(c)   := '0';
+            abort_q(c)       := '0';
+            cur(c)           := prog(c);
+            active_age(c)    := 0;
+            abort_age(c)     := 0;
+            passed_over(c)   := 0;
+            maybe_restart(c) := '0';
+        end procedure;
+
+        procedure retire(c : natural) is
+        begin
+            chk(need_ack(c) = '0', "channel " & integer'image(c) & " ended before the source flag was acknowledged");
+            active(c)        := '0';
+            len_unknown(c)   := maybe_restart(c);
+            maybe_restart(c) := '0';
+            if held = c then held := -1; end if;
+        end procedure;
+
+        -- the channel that owns a read of addr
+        impure function reader(a : word) return integer is
+        begin
+            for c in 0 to NCH - 1 loop
+                if active(c) = '1' and need_ack(c) = '0' and cur(c).src = a then return c; end if;
+            end loop;
+            return -1;
+        end function;
+
+        procedure do_read is
+        begin
+            owner := reader(addr);
+            for c in 0 to NCH - 1 loop
+                if maybe_restart(c) = '1' and held = c then held := -1; end if;
+                if maybe_restart(c) = '1' and addr = prog(c).src and (owner < 0 or req_abort(c) > 2) then
+                    launch(c);
+                    req_abort(c) := 0;
+                    owner := c;
+                end if;
+            end loop;
+            chk(held < 0, "a read started while a word was still waiting for its write");
+            chk(owner >= 0, "read of " & to_hstring(addr) & " belongs to no channel");
+            chk(not denied(addr), "read of a guarded address");
+            chk(req_abort(owner) < 3 or maybe_restart(owner) = '1', "an aborted channel started a new word");
+
+            -- strict priority, and nobody in the only active class is passed over more than NCH - 1 times
+            hit_high := cur(owner).cfg(DMA_CFG_PRIO) = '1';
+            for c in 0 to NCH - 1 loop
+                if c = owner then
+                    passed_over(c) := 0;
+                elsif active(c) = '1' and req_active(c) > 2 and req_abort(c) = 0 and kind(cur(c)) = K_MEM then
+                    if cur(c).cfg(DMA_CFG_PRIO) = '1' then
+                        chk(hit_high, "a low-priority channel was served before a ready high-priority one");
+                    end if;
+                    if (cur(c).cfg(DMA_CFG_PRIO) = '1') = hit_high then
+                        passed_over(c) := passed_over(c) + 1;
+                        chk(passed_over(c) < NCH or maybe_restart(c) = '1', "a ready channel was passed over by its own class");
+                    else
+                        for j in 0 to 3 loop passed_over(j) := 0; end loop;
+                    end if;
+                end if;
+            end loop;
+
+            held   := owner;
+            held_d := w32(ri(0, 65535))(15 downto 0) & w32(ri(0, 65535))(15 downto 0);
+            case kind(cur(owner)) is
+                when K_UART =>
+                    chk(flag(1) = '1', "read of an empty UART");
+                    flag(1)  <= '0';
+                    timer(1) := ri(1, max_gap + 1);
+                when K_QSPI =>
+                    chk(flag(2) = '1' and not moved, "a QSPI word was read again after it was moved");
+                when K_NFC =>
+                    chk(flag(3) = '1', "NFC read without a frame");
+                when K_MEM => null;
+            end case;
+        end procedure;
+
+        procedure do_write is
+        begin
+            chk(h_we = "1111", "partial write");
+            if held >= 0 then
+                chk(addr = cur(held).dst, "write to " & to_hstring(addr) & " instead of " & to_hstring(cur(held).dst));
+                chk(h_data = held_d, "wrong data written");
+                if cur(held).cfg(DMA_CFG_SINC) = '1' then
+                    cur(held).src := std_logic_vector(unsigned(cur(held).src) + 4);
+                end if;
+                if cur(held).cfg(DMA_CFG_DINC) = '1' then
+                    cur(held).dst := std_logic_vector(unsigned(cur(held).dst) + 4);
+                end if;
+                cur(held).len := std_logic_vector(unsigned(cur(held).len) - 1);
+                n_word := n_word + 1;
+                if kind(cur(held)) = K_QSPI then
+                    moved := true;
+                    need_ack(held) := '1';
+                elsif kind(cur(held)) = K_NFC and cur(held).len = x"00000000" then
+                    need_ack(held) := '1';
+                end if;
+                held := -1;
+            else
+                owner := -1;
+                for c in 0 to NCH - 1 loop
+                    if need_ack(c) = '1' then owner := c; end if;
+                end loop;
+                chk(owner >= 0, "write to " & to_hstring(addr) & " without a read");
+                chk(h_data = x"00000004", "acknowledge clears the wrong bits");
+                need_ack(owner) := '0';
+                n_ack := n_ack + 1;
+                if kind(cur(owner)) = K_QSPI then
+                    chk(to_integer(unsigned(addr)) = DMA_QSPI_SR_BYTE, "QSPI acknowledge address");
+                    flag(2) <= '0';
+                    timer(2) := ri(1, max_gap + 1);
+                else
+                    chk(to_integer(unsigned(addr)) = DMA_NFC_SR_BYTE, "NFC acknowledge address");
+                    flag(3) <= '0';
+                    timer(3) := ri(1, max_gap + 1);
+                end if;
+            end if;
+        end procedure;
+
+    begin
+        s1 := SEED;
+        s2 := 7919;
+        m_done <= '0';
+        wait until resetn = '1';
+        loop
+            wait until rising_edge(clk);
+            exit when finished;
+            cycle <= cycle + 1;
+
+            -- 1. outputs of this cycle against the expected state
+            for c in 0 to 3 loop
+                if evt_done(c) = '1' then
+                    n_done := n_done + 1;
+                    chk(active(c) = '1', "done pulse from an idle channel");
+                    chk(cur(c).len = x"00000000" and held /= c, "done before the last word was written");
+                    retire(c);
+                    done_f(c) := '1';
+                elsif active(c) = '1' and ch_busy(c) = '0' then
+                    if denied(cur(c).src) and evt_err = '1' then
+                        retire(c);
+                        err_f(c) := '1';
+                        exp_err  := '1';
+                        n_mid    := n_mid + 1;
+                    else
+                        chk(abort_q(c) = '1' or maybe_abort(c) = '1', "channel " & integer'image(c) & " stopped by itself");
+                        retire(c);
+                        n_abort := n_abort + 1;
+                    end if;
+                end if;
+                chk(ch_busy(c) = (active(c) or any(go_p(c)) or (task_go(c) and cr(0))),
+                    "ch_busy(" & integer'image(c) & ") is " & std_logic'image(ch_busy(c)) & " with the channel "
+                    & std_logic'image(active(c)) & " and a launch pending " & to_string(go_p(c)));
+            end loop;
+            chk(evt_err = exp_err, "evt_err is wrong");
+            chk(irq_done = (any(done_f) and cr(DMA_CR_DONEIE)), "irq_done is wrong");
+            chk(irq_err = (any(err_f) and cr(DMA_CR_ERRIE)), "irq_err is wrong");
+            chk(m_req = '0' or any(active) = '1', "bus request while every channel is idle");
+            exp_err := '0';
+
+            if rd_chk then
+                chk(rdata = rd_exp or std_match(rdata, rd_alt), "slot " & integer'image(rd_slot) & " reads "
+                    & to_hstring(rdata) & ", expected " & to_hstring(rd_exp));
+            end if;
+
+            -- 2. register access of this cycle: reads
+            slot   := to_integer(unsigned(bus_s.addr_periph));
+            rd_chk := bus_s.en_mem = '0' and bus_s.wen = "1111" and slot < 20;
+            if rd_chk then
+                rd_slot := slot;
+                rd_exp  := (others => '0');
+                ch      := (slot - 2) / 4 when slot >= 2 else 0;
+                if slot = DMA_SLOT_CR then
+                    rd_exp := cr;
+                elsif slot = DMA_SLOT_SR then
+                    rd_exp(8 downto 0) := err_f & done_f & any(ch_busy);
+                    rd_chk := false;
+                elsif slot = DMA_SLOT_CRC then
+                    rd_exp(15 downto 0) := crc;
+                elsif slot < DMA_SLOT_CRC and ch < NCH then
+                    case (slot - 2) mod 4 is
+                        when 0      => rd_exp := prog(ch).src;
+                        when 1      => rd_exp := prog(ch).dst;
+                        when 2      => rd_exp := cur(ch).len;
+                        when others => rd_exp := prog(ch).cfg;
+                    end case;
+                end if;
+                rd_alt := rd_exp;
+                if slot < DMA_SLOT_CRC and slot >= 2 and (slot - 2) mod 4 = 2 and ch < NCH then
+                    if maybe_restart(ch) = '1' or len_unknown(ch) = '1' then
+                        rd_alt := (others => '-');
+                    elsif active(ch) = '1' then
+                        rd_alt := std_logic_vector(unsigned(rd_exp) + 1);   -- the counter follows the write by a few cycles
+                    end if;
+                end if;
+                if slot = DMA_SLOT_SR then
+                    rd_chk := true;
+                    rd_alt(11 downto 9) := "---";
+                end if;
+            end if;
+
+            -- 3. commands that take effect at this edge; a set wins over a clear
+            for c in 0 to NCH - 1 loop
+                if cd_p(c)(2) = '1' then done_f(c) := '0'; end if;
+                if ce_p(c)(2) = '1' then err_f(c)  := '0'; end if;
+                if ab_p(c)(2) = '1' and active(c) = '1' then
+                    abort_q(c) := '1';
+                    if maybe_restart(c) = '1' then maybe_abort(c) := '1'; end if;
+                end if;
+                if active(c) = '1' then active_age(c) := active_age(c) + 1; else active_age(c) := 0; abort_age(c) := 0; end if;
+                if active(c) = '1' and abort_q(c) = '1' then
+                    abort_age(c) := abort_age(c) + 1;
+                    chk(abort_age(c) < 40 + 8 * (max_lat + 4) or maybe_restart(c) = '1', "abort never ended");
+                end if;
+            end loop;
+            busy_d0 := active;
+            for c in 0 to NCH - 1 loop
+                if go_p(c)(2) = '1' or (task_go(c) = '1' and cr(0) = '1') then
+                    if illegal(prog(c)) then
+                        err_f(c) := '1';
+                        exp_err  := '1';
+                        n_err    := n_err + 1;
+                    elsif active(c) = '0' then
+                        launch(c);
+                    elsif abort_q(c) = '1' or ab_p(c) /= "000" then
+                        maybe_restart(c) := '1';
+                    end if;
+                end if;
+            end loop;
+            if fold then
+                for b in 0 to 3 loop
+                    crc := crc16_byte(m_rdata(8*b+7 downto 8*b), crc);
+                end loop;
+            elsif crc_p(2) = '1' then
+                crc := seed_reg;
+            end if;
+            fold := false;
+
+            -- 4. register access of this cycle: writes
+            for c in 0 to 3 loop
+                go_p(c) := go_p(c)(1 downto 0) & '0';
+                ab_p(c) := ab_p(c)(1 downto 0) & '0';
+                cd_p(c) := cd_p(c)(1 downto 0) & '0';
+                ce_p(c) := ce_p(c)(1 downto 0) & '0';
+            end loop;
+            crc_p := crc_p(1 downto 0) & '0';
+            if bus_s.en_mem = '0' and bus_s.wen = "0000" then
+                if slot = DMA_SLOT_CR then
+                    cr := bus_s.write_data and x"00003001";
+                    for c in 0 to NCH - 1 loop
+                        go_p(c)(0) := bus_s.write_data(DMA_CR_GO0 + c) and bus_s.write_data(0) and not busy_d2(c);
+                        ab_p(c)(0) := bus_s.write_data(DMA_CR_ABORT0 + c);
+                    end loop;
+                elsif slot = DMA_SLOT_SR then
+                    for c in 0 to NCH - 1 loop
+                        cd_p(c)(0) := bus_s.write_data(DMA_SR_DONE0 + c);
+                        ce_p(c)(0) := bus_s.write_data(DMA_SR_ERR0 + c);
+                    end loop;
+                elsif slot = DMA_SLOT_CRC then
+                    seed_reg := bus_s.write_data(15 downto 0);
+                    crc_p(0) := '1';
+                elsif slot < DMA_SLOT_CRC then
+                    ch := (slot - 2) / 4;
+                    case (slot - 2) mod 4 is
+                        when 0      => prog(ch).src := bus_s.write_data;
+                        when 1      => prog(ch).dst := bus_s.write_data;
+                        when 2      => prog(ch).len := bus_s.write_data;
+                        when others => prog(ch).cfg := bus_s.write_data and x"000000FF";
+                    end case;
+                end if;
+            end if;
+
+            busy_d2 := busy_d1;
+            busy_d1 := busy_d0;
+
+            -- 5. data sources
+            for s in 1 to 3 loop
+                if flag(s) = '1' then
+                    flag_age(s) := flag_age(s) + 1;
+                    if drop(s) = '1' then
+                        flag(s)  <= '0';
+                        timer(s) := ri(1, max_gap + 1);
+                    end if;
+                else
+                    flag_age(s) := 0;
+                    if timer(s) > 0 then
+                        timer(s) := timer(s) - 1;
+                    else
+                        flag(s) <= '1';
+                        if s = 2 then moved := false; end if;
+                    end if;
+                end if;
+            end loop;
+
+            -- 6. arbiter: request held stable to done, one low cycle before the next grant
+            m_done  <= '0';
+            m_rdata <= w32(ri(0, 65535))(15 downto 0) & x"BAD0";
+            quiet   := quiet + 1;
+            case arb is
+                when A_FREE =>
+                    if m_req = '1' then
+                        h_addr := m_addr; h_we := m_we; h_data := m_wdata;
+                        lat    := ri(0, max_lat);
+                        req_abort  := abort_age;
+                        req_active := active_age;
+                        arb    := A_WAIT;
+                        quiet  := 0;
+                    end if;
+                when A_WAIT =>
+                    chk(m_req = '1', "request dropped before done");
+                    chk(m_addr = h_addr and m_we = h_we and m_wdata = h_data, "request changed while waiting");
+                    if lat > 0 then
+                        lat := lat - 1;
+                    else
+                        addr := (others => '0');
+                        addr(DMA_AW+1 downto 2) := h_addr;
+                        if h_we = "0000" then
+                            do_read;
+                            m_rdata <= held_d;
+                        else
+                            do_write;
+                        end if;
+                        m_done <= '1';
+                        arb    := A_DONE;
+                    end if;
+                    quiet := 0;
+                when A_DONE =>
+                    chk(m_req = '1' and m_addr = h_addr and m_we = h_we and m_wdata = h_data, "request changed at done");
+                    fold := false;
+                    arb  := A_RELEASE;
+                when A_RELEASE =>
+                    if m_req = '0' then arb := A_FREE; end if;
+                    chk(quiet < 4, "request not released after done");
+            end case;
+            -- the checksum folds the word at the edge that ends the done cycle
+            if arb = A_DONE and h_we = "0000" and held >= 0 then
+                fold := cur(held).cfg(DMA_CFG_CRCEN) = '1';
+            end if;
+
+            -- 7. liveness: a channel that can move must move
+            if quiet > 30 then
+                for c in 0 to NCH - 1 loop
+                    if active(c) = '1' and active_age(c) > 30 and any(ch_busy) = '1' then
+                        k := kind_t'pos(kind(cur(c)));
+                        chk(k > 0 and flag_age(k) < 30, "channel " & integer'image(c) & " is stuck");
+                    end if;
+                end loop;
+            end if;
+
+            act_s  <= active;
+            for c in 0 to 3 loop
+                ab_s(c) <= abort_q(c) or any(ab_p(c)) or maybe_restart(c);
+            end loop;
+            prog_s <= prog;
+        end loop;
+
+        chk(n_word > 0 and n_done > 0 and n_abort > 0 and n_err > 0, "the stimulus missed a case");
+        if NCH = 4 then
+            chk(n_ack > 0 and n_mid > 0, "the stimulus missed a paced or guarded case");
+        end if;
+        report "SEED=" & integer'image(SEED) & " cycles=" & integer'image(cycle) & " words=" & integer'image(n_word)
+            & " done=" & integer'image(n_done) & " aborts=" & integer'image(n_abort) & " rejects=" & integer'image(n_err)
+            & " guard stops=" & integer'image(n_mid) & " acks=" & integer'image(n_ack);
+        report "DMA_RAND_TB: ALL CHECKS PASSED";
+        stop;
+        wait;
+    end process;
+
+    stim : process
+        variable s1, s2 : positive;
+        variable p_task : natural := 0;                              -- percent chance of a task GO per cycle
+        variable guard  : std_logic_vector(3 downto 0) := "1111";    -- descriptor not ready for a random task GO
+        variable ie     : word := x"00003001";
+        variable c, k   : natural;
+
+        impure function ri(lo, hi : integer) return integer is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return lo + integer(trunc(r * real(hi - lo + 1)));
+        end function;
+
+        impure function chance(pct : natural) return boolean is
+        begin
+            return ri(1, 100) <= pct;
+        end function;
+
+        -- one cycle, falling edge to falling edge
+        procedure tick is
+            variable t : natural;
+        begin
+            task_go <= "0000";
+            if p_task > 0 and chance(p_task) then
+                t := ri(0, NCH - 1);
+                -- a GO that races an abort is only traceable on a walking copy
+                if guard(t) = '0' and (ab_s(t) = '0' or prog_s(t).cfg(5 downto 0) = "000011") then
+                    task_go(t) <= '1';
+                end if;
+            end if;
+            wait until falling_edge(clk);
+            task_go <= "0000";
+        end procedure;
+
+        procedure idle(n : natural) is
+        begin
+            for i in 1 to n loop tick; end loop;
+        end procedure;
+
+        procedure wr(slot : natural; data : word) is
+        begin
+            bus_s <= (en_mem => '0', wen => "0000", addr_periph => std_logic_vector(to_unsigned(slot, 6)),
+                      write_data => data);
+            tick;
+            bus_s <= PERIPH_BUS_IDLE;
+        end procedure;
+
+        procedure rd(slot : natural) is
+        begin
+            bus_s <= (en_mem => '0', wen => "1111", addr_periph => std_logic_vector(to_unsigned(slot, 6)),
+                      write_data => x"FFFFFFFF");
+            tick;
+            bus_s <= PERIPH_BUS_IDLE;
+        end procedure;
+
+        -- the commands are three cycles apart at best behind the real arbiter
+        procedure cmd(go, ab : std_logic_vector(3 downto 0)) is
+        begin
+            wr(DMA_SLOT_CR, ie or w32(to_integer(unsigned(go)) * 2 + to_integer(unsigned(ab)) * 32));
+            idle(3);
+        end procedure;
+
+        function one(ch : natural) return std_logic_vector is
+            variable v : std_logic_vector(3 downto 0) := "0000";
+        begin
+            v(ch) := '1';
+            return v;
+        end function;
+
+        -- channel ch copies memory or drains the source paired with it for this seed
+        impure function kind_of(ch : natural) return kind_t is
+        begin
+            return kind_t'val((ch + SEED) mod 4);
+        end function;
+
+        impure function mk(ch : natural; paced : boolean; len : word) return desc_t is
+            variable r  : desc_t;
+            variable kd : kind_t := K_MEM;
+        begin
+            if paced then kd := kind_of(ch); end if;
+            r.len := len;
+            r.dst := w32(16#11000# + ch * 16#2000# + 4 * ri(0, 63));
+            r.src := w32(16#10000# + ch * 16#2000# + 4 * ri(0, 63));
+            r.cfg := w32(ri(0, 3) + 64 * ri(0, 3));
+            case kd is
+                when K_UART => r.src := w32(DMA_UART_RX_BYTE);  r.cfg(5 downto 2) := DMA_TRIG_UART; r.cfg(0) := '0';
+                when K_QSPI => r.src := w32(DMA_QSPI_RX_BYTE);  r.cfg(5 downto 2) := DMA_TRIG_QSPI; r.cfg(0) := '0';
+                when K_NFC  => r.src := w32(DMA_NFC_DATA_BYTE); r.cfg(5 downto 2) := DMA_TRIG_NFC;  r.cfg(0) := '0';
+                when K_MEM  => null;
+            end case;
+            return r;
+        end function;
+
+        procedure wait_idle(ch : natural) is
+            variable n : natural := 0;
+        begin
+            while act_s(ch) = '1' or ch_busy(ch) = '1' loop
+                tick;
+                n := n + 1;
+                if n > 400 + 60 * max_lat + 20 * max_gap and n mod 64 = 0 then cmd("0000", one(ch)); end if;
+                assert n < 100000 report "DMA_RAND_TB FAIL SEED=" & integer'image(SEED) & ": channel never ended"
+                    severity failure;
+            end loop;
+            idle(4);
+        end procedure;
+
+        procedure program(ch : natural; dsc : desc_t) is
+        begin
+            guard(ch) := '1';
+            if ab_s(ch) = '1' then wait_idle(ch); end if;
+            wr(dma_ch_slot(ch, 0), dsc.src); idle(ri(0, 1));
+            wr(dma_ch_slot(ch, 1), dsc.dst); idle(ri(0, 1));
+            wr(dma_ch_slot(ch, 2), dsc.len); idle(ri(0, 1));
+            wr(dma_ch_slot(ch, 3), dsc.cfg);
+            tick;
+            if not illegal(dsc) and not (dsc.cfg(0) = '1' and unsigned(dsc.src) < 16#8000#) then
+                guard(ch) := '0';
+            end if;
+        end procedure;
+
+        procedure drain is
+        begin
+            p_task := 0;
+            for ch in 0 to NCH - 1 loop wait_idle(ch); end loop;
+            for s in 0 to 19 loop rd(s); end loop;
+            tick;
+        end procedure;
+
+        -- a rejected or a guarded descriptor, then back to a legal one
+        procedure bad_launch(ch : natural) is
+            variable b : desc_t := mk(ch, false, w32(ri(1, 4)));
+        begin
+            wait_idle(ch);
+            guard(ch) := '1';
+            wait_idle(ch);
+            case ri(0, 9) is
+                when 0      => b.len := w32(0);
+                when 1      => b.src(1 downto 0) := "01";
+                when 2      => b.src(1 downto 0) := "10";
+                when 3      => b.dst(1 downto 0) := "10";
+                when 4      => b.src := w32(DMA_OOW_BYTE);
+                when 5      => b.dst := w32(DMA_OOW_BYTE);
+                when 6      => b.src := w32(DMA_TCM_LO_BYTE);
+                when 7      => b.dst := w32(DMA_TCM_HI_BYTE - 3);
+                when 8      => b.src := x"80000000";
+                when others => b.dst := w32(DMA_TCM_LO_BYTE);
+            end case;
+            program(ch, b);
+            if chance(50) then
+                cmd(one(ch), "0000");
+            else
+                task_go <= one(ch);
+                wait until falling_edge(clk);
+                task_go <= "0000";
+            end if;
+            idle(ri(0, 3));
+            rd(DMA_SLOT_SR);
+            idle(4);
+            program(ch, mk(ch, false, w32(1)));
+        end procedure;
+
+        -- a copy that walks up to, into, or just past a guarded read address
+        procedure guard_walk(ch : natural) is
+            type addr_arr is array (0 to 5) of natural;
+            constant A : addr_arr := (16#5FF8#, 16#6000#, 16#6100#, 16#77FC#, 16#7800#, 16#7804#);
+            variable g : desc_t := mk(ch, false, w32(ri(1, 4)));
+        begin
+            wait_idle(ch);
+            guard(ch) := '1';
+            wait_idle(ch);
+            g.src    := w32(A(ri(0, 5)));
+            g.cfg(0) := '1';
+            program(ch, g);
+            cmd(one(ch), "0000");
+            wait_idle(ch);
+            program(ch, mk(ch, false, w32(1)));
+        end procedure;
+
+        impure function rand_len return word is
+        begin
+            case ri(0, 19) is
+                when 0      => return x"FFFFFFFF";
+                when 1      => return x"80000000";
+                when 2 | 3  => return w32(ri(5, 40));
+                when others => return w32(ri(1, 4));
+            end case;
+        end function;
+
+        -- one short operation with a second command landing d cycles after the launch
+        procedure sweep(ch : natural; paced : boolean; len, dly, what : natural) is
+        begin
+            drain;
+            program(ch, mk(ch, paced, w32(len)));
+            wr(DMA_SLOT_CR, ie or w32(2 * 2**ch));
+            idle(dly);
+            case what is
+                when 0 => cmd("0000", one(ch));
+                when 1 => task_go <= one(ch);
+                          wait until falling_edge(clk);
+                          task_go <= "0000";
+                when 2 => wr(DMA_SLOT_SR, x"000001FE");
+                when 3 => if dly >= 3 then cmd(one(ch), "0000"); end if;
+                when others => cmd("0000", one(ch));
+                          task_go <= one(ch) when prog_s(ch).cfg(5 downto 0) = "000011" else "0000";
+                          wait until falling_edge(clk);
+                          task_go <= "0000";
+            end case;
+        end procedure;
+
+    begin
+        s1 := SEED;
+        s2 := 104729;
+        wait for 10 * PERIOD;
+        wait until falling_edge(clk);
+        resetn <= '1';
+        idle(4);
+        wr(DMA_SLOT_CR, ie);
+        for ch in 0 to NCH - 1 loop program(ch, mk(ch, false, w32(1))); end loop;
+
+        -- delay sweeps: abort, task GO, flag clear, register GO, abort plus GO at every cycle around the end
+        for lat in 0 to 1 loop
+            max_lat <= 3 * lat;
+            max_gap <= 2 + 8 * lat;
+            for ch in 0 to NCH - 1 loop
+                for what in 0 to 4 loop
+                    for dly in 0 to 36 loop
+                        sweep(ch, kind_of(ch) /= K_MEM, 1 + dly mod 2, dly, what);
+                    end loop;
+                end loop;
+            end loop;
+        end loop;
+
+        for ch in 0 to NCH - 1 loop
+            for i in 1 to 6 loop
+                bad_launch(ch);
+                if kind_of(ch) = K_MEM then guard_walk(ch); end if;
+            end loop;
+        end loop;
+
+        for op in 1 to NOPS loop
+            if op mod 200 = 1 then
+                drain;
+                case ri(0, 4) is
+                    when 0      => max_lat <= 0;
+                    when 1      => max_lat <= 1;
+                    when 2      => max_lat <= 3;
+                    when 3      => max_lat <= 15;
+                    when others => max_lat <= 40;
+                end case;
+                max_gap <= 2 ** ri(0, 7);
+                p_task  := ri(0, 2) * 8;
+                tick;
+            end if;
+            c := ri(0, NCH - 1);
+            case ri(0, 19) is
+                when 0 to 4 =>                                   -- reprogram, busy or not, then launch
+                    program(c, mk(c, chance(60), rand_len));
+                    if chance(80) then cmd(one(c), "0000"); end if;
+                when 5 | 6 =>                                    -- launch what is there, any set of channels
+                    cmd(std_logic_vector(to_unsigned(ri(0, 15), 4)) and not guard, "0000");
+                when 7 | 8 | 9 =>
+                    cmd("0000", one(c));
+                when 10 =>                                       -- everything at once
+                    cmd(std_logic_vector(to_unsigned(ri(0, 15), 4)) and not guard,
+                        std_logic_vector(to_unsigned(ri(0, 15), 4)));
+                when 11 | 12 =>
+                    wr(DMA_SLOT_SR, w32(ri(0, 255) * 2));
+                when 13 =>                                       -- interrupt enables, or a launch while disabled
+                    ie := w32(1 + 4096 * ri(0, 3));
+                    if chance(30) then
+                        wr(DMA_SLOT_CR, w32(16#1E#));
+                        idle(ri(0, 4));
+                    end if;
+                    wr(DMA_SLOT_CR, ie);
+                when 14 =>
+                    if chance(30) then bad_launch(c); end if;
+                when 15 =>
+                    if chance(30) and kind_of(c) = K_MEM then guard_walk(c); end if;
+                when 16 =>
+                    wr(DMA_SLOT_CRC, w32(ri(0, 65535)));
+                when 17 =>                                       -- firmware takes the data of an idle source
+                    k := kind_t'pos(kind_of(c));
+                    if k > 0 and act_s(c) = '0' and ch_busy(c) = '0' and p_task = 0 then
+                        drop(k) <= '1';
+                        tick;
+                        drop(k) <= '0';
+                        idle(5);
+                    end if;
+                when others =>
+                    for i in 0 to ri(0, 3) loop rd(ri(0, 19)); end loop;
+            end case;
+            idle(ri(0, 1) * ri(0, 12));
+        end loop;
+
+        drain;
+        finished <= true;
+        wait;
+    end process;
+
+end architecture sim;

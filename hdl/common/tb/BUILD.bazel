@@ -1052,6 +1052,32 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# Seeded random test of the same DUT. Run more seeds with -gSEED=<n>.
+[
+    ghdl_test(
+        name = "DMA_rand_%dch_tb" % nch,
+        size = "medium",
+        srcs = [
+            ":dma_rtl",
+            "periph_tb_pkg.vhd",
+            "dma_bfm_pkg.vhd",
+            "DMA_tb.vhd",
+        ],
+        entity = "DMA_rand_tb",
+        generics = {
+            "NCH": str(nch),
+            "NOPS": str(nops),
+        },
+        pass_pattern = "DMA_RAND_TB: ALL CHECKS PASSED",
+        sim_timeout_s = 300,
+        tags = ["ghdl"],
+    )
+    for nch, nops in [
+        (2, 5000),
+        (4, 20000),
+    ]
+]
+
 ghdl_test(
     name = "NFC_tb",
     size = "small",

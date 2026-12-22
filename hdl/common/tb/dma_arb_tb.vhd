@@ -9,9 +9,11 @@ library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
+use IEEE.MATH_REAL.ALL;
 
 entity dma_arb_tb is
     generic (
+        SEED       : positive := 1;  -- random multi-channel rounds
         N_DELAY    : natural := 0;   -- BFM boundary-register stages, 0/1/2
         BREAK_MODE : natural := 0    -- 0 clean; 1 early lock drop; 2 skewed addr pipe
     );
@@ -153,6 +155,11 @@ architecture sim of dma_arb_tb is
     constant SENTINEL : std_logic_vector(31 downto 0) := x"5EEDC0DE";
     constant DMA_LEN  : natural := 8;   -- words per functional copy
 
+    -- random rounds: 64 source and 64 destination words per channel
+    constant RSRC_W : natural := 16#800#;
+    constant RDST_W : natural := 16#900#;
+    constant RWORDS : natural := 64;
+
     function pat_a(k : natural) return std_logic_vector is
     begin
         return x"AA" & conv_std_logic_vector(k, 8) & x"00" & x"C3";
@@ -173,6 +180,9 @@ architecture sim of dma_arb_tb is
             r(SRC_B_W + k) := pat_b(k);
         end loop;
         r(SENT_W) := SENTINEL;
+        for k in 0 to 4*RWORDS-1 loop
+            r(RSRC_W + k) := conv_std_logic_vector(k*16#9E37# + 1, 32);
+        end loop;
         return r;
     end function;
     signal shram : ram_t := ram_init;
@@ -410,6 +420,9 @@ begin
         variable expw     : std_logic_vector(31 downto 0);
         variable attempts : natural;
         variable it       : natural;
+        variable s1, s2   : positive;
+        type model_t is array (0 to 4*RWORDS-1) of std_logic_vector(31 downto 0);
+        variable model    : model_t := (others => (others => '0'));
 
         procedure reg_write(slot : natural; val : std_logic_vector(31 downto 0)) is
         begin
@@ -457,9 +470,71 @@ begin
             end loop;
             reg_write(SLOT_SR, CH0DONE_W1C);       -- W1C CH0DONE via the slave port
         end procedure;
+
+        impure function ri(lo, hi : integer) return integer is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return lo + integer(trunc(r * real(hi - lo + 1)));
+        end function;
+
+        -- Random copies on all four channels at once, some aborted at a random cycle.
+        -- Every word the counters say was moved must be in place, and no other word may change.
+        procedure random_round is
+            type nat4 is array (0 to 3) of natural;
+            variable src, dst, len : nat4;
+            variable left          : natural;
+            variable done          : std_logic;
+        begin
+            for ch in 0 to 3 loop
+                len(ch) := ri(1, 12);
+                src(ch) := ch*RWORDS + ri(0, RWORDS-12);
+                dst(ch) := ch*RWORDS + ri(0, RWORDS-12);
+                reg_write(SLOT_C0SRC + 4*ch, conv_std_logic_vector(4*(RSRC_W + src(ch)), 32));
+                reg_write(SLOT_C0DST + 4*ch, conv_std_logic_vector(4*(RDST_W + dst(ch)), 32));
+                reg_write(SLOT_C0LEN + 4*ch, conv_std_logic_vector(len(ch), 32));
+                reg_write(SLOT_C0CFG + 4*ch, conv_std_logic_vector(3 + 64*ri(0, 1), 32));
+            end loop;
+            reg_write(SLOT_CR, x"0000001F");
+            if ri(0, 1) = 1 then
+                for i in 1 to ri(1, 200) loop wait until rising_edge(clk); end loop;
+                reg_write(SLOT_CR, DMAEN + conv_std_logic_vector(32*ri(1, 15), 32));
+            end if;
+            attempts := 0;
+            loop
+                reg_read(SLOT_SR, v);
+                exit when v(0) = '0';
+                attempts := attempts + 1;
+                assert attempts < 20000
+                    report "RANDOM ROUND SEED=" & integer'image(SEED) & ": BUSY never cleared" severity failure;
+            end loop;
+            for ch in 0 to 3 loop
+                done := v(1 + ch);
+                reg_read(SLOT_C0LEN + 4*ch, expw);
+                left := conv_integer(expw(30 downto 0));
+                for k in 0 to len(ch) - left - 1 loop
+                    model(dst(ch) + k) := shram(RSRC_W + src(ch) + k);
+                end loop;
+                if left > len(ch) or (done = '1' and left /= 0) then
+                    dma_data_err <= '1';
+                    report "RANDOM ROUND SEED=" & integer'image(SEED) & ": channel " & integer'image(ch)
+                        & " has " & integer'image(left) & " words left" severity error;
+                end if;
+            end loop;
+            for k in model'range loop
+                if shram(RDST_W + k) /= model(k) then
+                    dma_data_err <= '1';
+                    report "RANDOM ROUND SEED=" & integer'image(SEED) & ": wrong destination word "
+                        & integer'image(k) severity error;
+                end if;
+            end loop;
+            reg_write(SLOT_SR, x"000001FE");
+        end procedure;
     begin
         en_mem <= '1'; wen_s <= "1111"; dma_mab <= (others => '0');
         dma_wdata_s <= (others => '0');
+        s1 := SEED;
+        s2 := 7919;
         wait until resetn = '1';
         wait until rising_edge(clk);
         reg_write(SLOT_CR, DMAEN);                 -- DMAEN=1
@@ -484,7 +559,15 @@ begin
                            " k=" & integer'image(k) severity error;
                 end if;
             end loop;
+            -- (3) now and then, all four channels at once
+            if it mod 4 = 3 then
+                random_round;
+            end if;
             it := it + 1;
+        end loop;
+
+        for i in 1 to 200 loop                     -- and with the bus to itself
+            random_round;
         end loop;
 
         dma_stim_done <= '1';
