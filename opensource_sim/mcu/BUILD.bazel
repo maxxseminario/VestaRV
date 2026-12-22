@@ -213,6 +213,40 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# Random PMP settings, privilege changes, halts and stalls against a model of the
+# PMP rules, on the same kind of tile. About 50 s each.
+vhdl_source_set(
+    name = "tile_pmp_tb_srcs",
+    paths = ["hdl/common/tb/tile_pmp_tb.vhd"],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+[ghdl_test(
+    name = name,
+    size = "medium",
+    srcs = [
+        ":rom_image_empty",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        ":tile_pmp_tb_srcs",
+    ],
+    entity = "tile_pmp_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    generics = generics,
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 240,
+    tags = ["ghdl"],
+) for name, generics in {
+    "tile_pmp": {},
+    "tile_pmp_no_ahead": {
+        "IF_AHEAD": "false",
+        "SEED": "2",
+    },
+}.items()]
+
 # Interrupts and debug halts at every point of random programs, and in endless
 # loops, on a hart_tile behind the real arbiter. The header of
 # hdl/common/tb/tile_divert_tb.vhd says what is compared.

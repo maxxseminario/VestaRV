@@ -48,6 +48,7 @@ entity csr_unit is
         csr_rs1_zero    : in  std_logic := '0';
         data_priv_m     : out std_logic;
         mret_priv_m     : out std_logic;
+        dret_priv_m     : out std_logic;
         dbg_entry_we    : in  std_logic := '0';
         dbg_pc          : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
         dbg_cause       : in  std_logic_vector(2 downto 0) := (others => '0');
@@ -624,6 +625,7 @@ begin
     status_tw       <= mst_tw;
     mcounteren_bits <= mcounteren_r;
     mret_priv_m     <= '1' when mst_mpp = MPP_M else '0';
+    dret_priv_m     <= '1' when dcsr_prv_r = MPP_M else '0';
     data_priv_m     <= priv_m when mst_mprv = '0' else
                        '1' when mst_mpp = MPP_M else
                        '0';

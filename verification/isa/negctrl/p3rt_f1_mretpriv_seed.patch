@@ -1,11 +1,12 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -983,7 +983,7 @@
-                                pmp_d_addr(1 downto 0) /= "00")) else '0';
+@@ -984,8 +984,7 @@
      d_fault <= pmp_d_deny or mis_d_fault;
  
--    pmp_f_priv  <= mret_priv_m when current_state = MTRAP_RET else trap_priv_mode;
-+    pmp_f_priv  <= trap_priv_mode;
+     -- The privilege the fetched instruction will run with.
+-    pmp_f_priv  <= mret_priv_m when current_state = MTRAP_RET else
+-                   dret_priv_m when current_state = DBG_RET else
++    pmp_f_priv  <= dret_priv_m when current_state = DBG_RET else
+                    '1' when current_state = DBG_SV else
+                    trap_priv_mode;
      pmp_f_deny  <= '1' when ENABLE_PMP and pmp_f_grant = '0' else '0';
-     pmp_if_park <= '1' when ENABLE_PMP and (pmp_f_deny = '1' or pmp_if_squash = '1' or
-                                             (current_state = MTRAP_SV and mtrap_cause_int = '0' and

@@ -357,7 +357,7 @@ architecture struct of vesta is
 
     signal pmp_cfg_flat_sig     : std_logic_vector(127 downto 0);
     signal pmp_addr_flat_sig    : std_logic_vector(479 downto 0);
-    signal eff_data_priv_m, mret_priv_m, pmp_f_priv     : std_logic;
+    signal eff_data_priv_m, mret_priv_m, dret_priv_m, pmp_f_priv : std_logic;
     signal pmp_f_grant, pmp_f_deny, pmp_f_deny_r        : std_logic;
     signal pmp_if_squash, pmp_if_park                   : std_logic;
     signal pmp_f_addr_r, pmp_d_addr                     : std_logic_vector(XLEN-1 downto 0);
@@ -874,6 +874,7 @@ begin
                       (others => '0');
 
     -- csr_unit runs on the free-running clk: its strobes must be one-shots, however long clk_cpu is gated in the state.
+    -- With PMP they come in the last clk, so that the privilege cannot change under the state's own fetch.
     mtrap_sv_lvl  <= '1' when current_state = MTRAP_SV else '0';
     mtrap_ret_lvl <= '1' when current_state = MTRAP_RET else '0';
 
@@ -888,8 +889,8 @@ begin
                 mtrap_ret_d <= mtrap_ret_lvl;
             end if;
         end process;
-        trap_entry_we_sig <= mtrap_sv_lvl and not mtrap_sv_d;
-        mret_we_sig       <= mtrap_ret_lvl and not mtrap_ret_d;
+        trap_entry_we_sig <= mtrap_sv_lvl and en_clk_cpu when ENABLE_PMP else mtrap_sv_lvl and not mtrap_sv_d;
+        mret_we_sig       <= mtrap_ret_lvl and en_clk_cpu when ENABLE_PMP else mtrap_ret_lvl and not mtrap_ret_d;
     end generate;
 
     gen_trapcsr_wb_off: if not ENABLE_TRAPCSR generate
@@ -982,7 +983,11 @@ begin
                                pmp_d_addr(1 downto 0) /= "00")) else '0';
     d_fault <= pmp_d_deny or mis_d_fault;
 
-    pmp_f_priv  <= mret_priv_m when current_state = MTRAP_RET else trap_priv_mode;
+    -- The privilege the fetched instruction will run with.
+    pmp_f_priv  <= mret_priv_m when current_state = MTRAP_RET else
+                   dret_priv_m when current_state = DBG_RET else
+                   '1' when current_state = DBG_SV else
+                   trap_priv_mode;
     pmp_f_deny  <= '1' when ENABLE_PMP and pmp_f_grant = '0' else '0';
     pmp_if_park <= '1' when ENABLE_PMP and (pmp_f_deny = '1' or pmp_if_squash = '1' or
                                             (current_state = MTRAP_SV and mtrap_cause_int = '0' and
@@ -1542,6 +1547,7 @@ begin
             csr_rs1_zero   => csr_rs1_zero,
             data_priv_m    => eff_data_priv_m,
             mret_priv_m    => mret_priv_m,
+            dret_priv_m    => dret_priv_m,
 
             dbg_entry_we   => dbg_entry_we_sig,
             dbg_pc         => dbg_pc_val,

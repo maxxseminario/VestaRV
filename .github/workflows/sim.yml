@@ -64,6 +64,7 @@ jobs:
       #   isa_config              each ISA switch builds or leaves out its part of the core;
       #                           every OP and OP-IMM encoding traps when its feature is off
       #   tile_divert_*           interrupts and debug halts at every point of random programs
+      #   tile_pmp*               fetch and data checks against a model of the PMP rules
       #   *_elaborate             the generated MCU.vhd for castalia, castalia_b
       #                           (every isa.* knob on) and fpga_default (hdl/fpga cells)
       #   fpga/bringup:all        SPI-flash boot of fpga_default through the real ROM
@@ -86,6 +87,8 @@ jobs:
             //opensource_sim/pmp:pmp \
             //opensource_sim/isa_config:all \
             //opensource_sim/mcu:mcu_elaborate \
+            //opensource_sim/mcu:tile_pmp \
+            //opensource_sim/mcu:tile_pmp_no_ahead \
             //opensource_sim/mcu:tile_divert_shared \
             //opensource_sim/mcu:tile_divert_shared_no_ahead \
             //opensource_sim/mcu:tile_divert_tcm \

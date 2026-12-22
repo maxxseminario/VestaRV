@@ -1,0 +1,673 @@
+-- VestaRV: PMP and privilege checks of the instruction fetch, on a hart_tile behind the real arbiter
+-- Random PMP settings, privilege changes (mret, dret with a new prv, traps, halts, single steps), interrupts and
+-- bus stalls. A model written from the privileged specification judges every fetch and every data access:
+--   an instruction that runs is allowed for the hart's privilege and is the one stored at its pc;
+--   a fetch that faults is forbidden, so no legal one is refused;
+--   an address put on the bus for a fetch is allowed for the privilege it will run with, or is the parking address 0;
+--   a request on the tile boundary never changes before it is released.
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
+
+entity tile_pmp_tb is
+    generic (
+        SEED     : positive := 1;
+        IF_AHEAD : boolean  := true;
+        RUNS     : natural  := 24;       -- resets, each with a new program
+        VISITS   : positive := 20        -- of the trap handler per run
+    );
+end entity;
+
+architecture sim of tile_pmp_tb is
+    constant AW : natural := 15;
+    constant N  : natural := 4;          -- masters: the tile and three sources of contention
+    constant ENTRIES : natural := 8;     -- PMP entries in use
+
+    subtype word_t is std_logic_vector(31 downto 0);
+    subtype half_t is std_logic_vector(15 downto 0);
+    subtype byte_t is std_logic_vector(7 downto 0);
+    type words_t is array (natural range <>) of word_t;
+    type image_t is array (0 to 2047) of half_t;
+    type starts_t is array (0 to 255) of natural;
+
+    -- Program map, in bytes; the TCM holds a copy of the handler and the field at the same offsets.
+    constant DEBUG_AT   : natural := 16#180#;
+    constant HANDLER_AT : natural := 16#200#;
+    constant FIELD_AT   : natural := 16#800#;    -- the code that traps, halts and interrupts land in
+    constant FIELD_LEN  : natural := 16#100#;
+    constant TCM        : natural := 16#8000#;
+    constant DATA_AT    : natural := 16#2000#;   -- and at 0x9400 in the TCM
+    constant IO         : natural := 16#10000#;
+
+    -- Bench registers: each read returns a new random value.
+    constant R_CFG     : natural := 16#00#;
+    constant R_ADDR    : natural := 16#20#;
+    constant R_MEPC    : natural := 16#40#;
+    constant R_MSTATUS : natural := 16#44#;
+    constant R_POINTER : natural := 16#48#;
+    constant R_DCSR    : natural := 16#4C#;
+    constant R_DPC     : natural := 16#50#;      -- a write tells the bench where the hart halted
+    constant R_CAUSE   : natural := 16#54#;      -- a write drops the interrupt lines
+    constant R_START   : natural := 16#58#;
+
+    type event_t is (BOOT, TRAP_ENTRY, MRET_M, MRET_U, DEBUG_ENTRY, DRET_M, DRET_U);
+    type counts_t is array (event_t) of natural;
+
+    signal clk     : std_logic := '0';
+    signal stopped : boolean := false;
+    signal resetn  : std_logic := '0';
+    signal image   : image_t := (others => x"0001");
+    signal starts  : starts_t;
+    signal n_starts : natural := 1;
+    signal locked  : boolean := false;      -- this run locks the entries of the handlers
+    signal line    : std_logic_vector(0 to 2) := "000";
+    signal haltreq, halted : std_logic := '0';
+    signal load    : natural := 0;
+    signal started : std_logic := '0';
+    signal visited, bus_fails, model_fails : natural := 0;
+
+    signal req, gnt, done, scfail, resv, lock : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal we    : std_logic_vector(4*N-1 downto 0)  := (others => '0');
+    signal addr  : std_logic_vector(AW*N-1 downto 0) := (others => '0');
+    signal wdata : std_logic_vector(32*N-1 downto 0) := (others => '0');
+    signal lrsc  : std_logic_vector(2*N-1 downto 0)  := (others => '0');
+    signal rdata, s_wdata, s_rdata : word_t := (others => '0');
+    signal s_en, s_stall : std_logic;
+    signal s_we, s_we_ok : std_logic_vector(3 downto 0);
+    signal s_addr  : std_logic_vector(AW-1 downto 0);
+    signal s_owner : std_logic_vector(1 downto 0);
+    signal stall_n : natural := 0;
+    signal other_req  : std_logic_vector(N-1 downto 1) := (others => '0');
+    signal other_addr : std_logic_vector(AW*N-1 downto AW) := (others => '0');
+
+    -- Inside the core: what the monitor looks at.
+    signal core_resetn, core_en, dispatch, half_fetch, refused, in_trap, in_vector, in_mret, in_halt,
+           in_dret, debugging, priv_m, memory_op, data_op, data_deny, data_rd, data_wr, mprv : std_logic;
+    signal refused_at, pc, bus_addr, word32, word16, data_at_v : word_t;
+    signal cfg : std_logic_vector(127 downto 0);
+    signal addrs : std_logic_vector(479 downto 0);
+    signal mpp, prv : std_logic_vector(1 downto 0);
+
+    function u(v, w : natural) return std_logic_vector is
+    begin
+        return std_logic_vector(to_unsigned(v, w));
+    end function;
+    function s(v : integer; w : natural) return std_logic_vector is
+    begin
+        return std_logic_vector(to_signed(v, w));
+    end function;
+
+    function hex(v : std_logic_vector) return string is
+        constant DIGITS : string(1 to 16) := "0123456789ABCDEF";
+        variable n : unsigned(31 downto 0) := resize(unsigned(v), 32);
+        variable t : string(1 to 5);
+    begin
+        for i in t'range loop
+            t(i) := DIGITS(to_integer(n(23 - 4*i downto 20 - 4*i)) + 1);
+        end loop;
+        return "0x" & t;
+    end function;
+
+    -- The PMP rules on whole byte ranges: the lowest-numbered entry that covers the word decides.
+    function allowed(cfg     : std_logic_vector(127 downto 0);
+                     addrs   : std_logic_vector(479 downto 0);
+                     a       : word_t;
+                     m       : boolean;                         -- M-mode
+                     r, w, x : std_logic) return boolean is
+        variable word, first, size : unsigned(34 downto 0);
+        variable below : unsigned(34 downto 0) := (others => '0');
+        variable top   : unsigned(34 downto 0);
+        variable c     : byte_t;
+        variable p     : std_logic_vector(29 downto 0);
+    begin
+        word := "000" & unsigned(a(31 downto 2)) & "00";
+        for i in 0 to 15 loop
+            c     := cfg(8*i+7 downto 8*i);
+            p     := addrs(30*i+29 downto 30*i);
+            top   := "000" & unsigned(p) & "00";
+            first := top;
+            size  := (others => '0');
+            case c(4 downto 3) is
+                when "01" =>
+                    first := below;
+                    if top > below then
+                        size := top - below;
+                    end if;
+                when "10" =>
+                    size := to_unsigned(4, 35);
+                when "11" =>
+                    size := to_unsigned(8, 35);
+                    for b in p'reverse_range loop
+                        exit when p(b) = '0';
+                        first(b + 2) := '0';
+                        size := shift_left(size, 1);
+                    end loop;
+                when others => null;
+            end case;
+            if word >= first and word < first + size then
+                return (m and c(7) = '0') or
+                       ((r = '0' or c(0) = '1') and (w = '0' or c(1) = '1') and (x = '0' or c(2) = '1'));
+            end if;
+            below := top;
+        end loop;
+        return m;
+    end function;
+begin
+    clk <= not clk after 5 ns when not stopped;
+    req(N-1 downto 1)      <= other_req;
+    addr(AW*N-1 downto AW) <= other_addr;
+    s_stall <= '1' when stall_n > 0 else '0';
+
+    tile: entity work.hart_tile
+        generic map (SH_AW => AW, ENABLE_IF_AHEAD => IF_AHEAD, ENABLE_ZIHINT => true, ENABLE_TRAPCSR => true,
+                     ENABLE_UMODE => true, ENABLE_PMP => true, ENABLE_DEBUG => true, DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32))
+        port map (
+            clk => clk, resetn => resetn, hart_id => x"00000000",
+            msip_in => line(0), mtip_in => line(1), meip_in => line(2), dbg_haltreq => haltreq, dbg_halted => halted,
+            flash_mem_en => open, flash_clk_mem => open, flash_mab => open,
+            sh_req => req(0), sh_we => we(3 downto 0), sh_addr => addr(AW-1 downto 0),
+            sh_wdata => wdata(31 downto 0), sh_gnt => gnt(0), sh_done => done(0), sh_rdata => rdata,
+            sh_lrsc => lrsc(1 downto 0), sh_scfail => scfail(0), sh_resv_valid => resv(0), sh_lock => lock(0),
+            tcm_ext_rdata => open, tcm_ext_done => open, trap_flag => open, a0 => open);
+
+    arbiter: entity work.mp_arbiter
+        generic map (N => N, ADDR_WIDTH => AW, DATA_WIDTH => 32, MW => 2)
+        port map (clk => clk, resetn => resetn, req => req, we => we, addr => addr, wdata => wdata, lock => lock,
+                  gnt => gnt, done => done, rdata => rdata, s_en => s_en, s_stall => s_stall, s_master => s_owner,
+                  s_we => s_we, s_addr => s_addr, s_wdata => s_wdata, s_rdata => s_rdata);
+
+    reservations: entity work.resv_unit
+        generic map (N => N, ADDR_WIDTH => AW)
+        port map (clk => clk, resetn => resetn, lr_sc => lrsc, gnt => gnt, s_en => s_en, s_we => s_we,
+                  s_addr => s_addr, s_we_gated => s_we_ok, sc_fail => scfail, resv_valid_o => resv);
+
+    memory: process
+        variable ram     : words_t(0 to 63) := (others => x"00000000");
+        variable a       : natural;
+        variable s1      : positive := SEED;
+        variable s2      : positive := 7;
+        variable busy    : boolean := false;
+        variable halt_pc : word_t := (others => '0');
+        variable edge    : natural := TCM;             -- where some PMP entry begins or ends
+
+        impure function rnd(lo, hi : integer) return integer is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return lo + integer(floor(r * real(hi - lo + 1)));
+        end function;
+
+        impure function one_in(k : positive) return std_logic is
+        begin
+            if rnd(1, k) = 1 then
+                return '1';
+            end if;
+            return '0';
+        end function;
+
+        -- Entries 0 to 2 hide the handlers and the bench registers from U-mode, or lock them open.
+        impure function rnd_cfg(i : natural) return byte_t is
+            variable x : byte_t;
+        begin
+            if i < 3 then
+                x := x"18" when i > 0 else x"08";
+                if locked then
+                    x := x or x"87";
+                end if;
+                return x;
+            end if;
+            if i = ENTRIES - 1 and rnd(0, 2) > 0 then
+                return x"1F";                                  -- the rest of the memory is open
+            end if;
+            if rnd(0, 1) = 0 then
+                return x"00";
+            end if;
+            x := u(rnd(0, 255), 8) and x"1F";
+            if i > 3 then
+                x(7) := one_in(8);
+            end if;
+            x(2) := x(2) or x(0);                               -- executable more often than not
+            return x;
+        end function;
+
+        impure function rnd_addr(i : natural) return natural is
+            variable w, n : natural;
+        begin
+            case i is
+                when 0 => return 16#200#;
+                when 1 => return 16#20FF#;
+                when 2 => return 16#40FF#;
+                when ENTRIES - 1 =>
+                    return 2 ** 30 - 1;
+                when others =>
+                    w := (FIELD_AT + rnd(0, FIELD_LEN + 8)) / 4;
+                    w := (DATA_AT + rnd(0, 255)) / 4 when rnd(0, 7) = 0;
+                    w := w + TCM / 4 when rnd(0, 1) = 1;
+                    if rnd(0, 1) = 0 then
+                        edge := 4 * w;
+                    end if;
+                    n := rnd(0, 14);
+                    if n > 8 then
+                        return w;
+                    end if;
+                    return (w / 2 ** (n + 1)) * 2 ** (n + 1) + 2 ** n - 1;
+            end case;
+        end function;
+
+        impure function rnd_pc return natural is
+            variable from : natural := edge - rnd(0, 12);
+        begin
+            if rnd(0, 3) > 0 then
+                for i in 0 to n_starts - 1 loop
+                    if starts(i) >= from mod TCM and from mod TCM >= FIELD_AT then
+                        return starts(i) + from - from mod TCM;
+                    end if;
+                end loop;
+            end if;
+            return starts(rnd(0, n_starts - 1)) + TCM * rnd(0, 1);
+        end function;
+    begin
+        wait until rising_edge(clk);
+        if resetn = '0' then
+            started <= '0';
+            visited <= 0;
+            stall_n <= 0;
+            line    <= "000";
+            haltreq <= '0';
+            busy    := false;
+        else
+            if (s_en = '1' or busy) and stall_n > 0 then
+                busy    := true;
+                stall_n <= stall_n - 1;
+            elsif s_en = '1' or busy then
+                busy := false;
+                if load > 0 and rnd(0, 3) < load then
+                    stall_n <= rnd(0, 4 * load);
+                end if;
+            end if;
+            for i in line'range loop
+                if started = '1' and rnd(0, 150) = 0 then
+                    line(i) <= '1';
+                end if;
+            end loop;
+            if halted = '1' then
+                haltreq <= '0';
+            elsif started = '1' and rnd(0, 300) = 0 then
+                haltreq <= '1';
+            end if;
+        end if;
+
+        if s_en = '1' and s_owner = "00" then
+            a := to_integer(unsigned(s_addr)) * 4;
+            if a < 16#1000# then
+                s_rdata <= image(a / 2 + 1) & image(a / 2);
+            elsif a < IO then
+                s_rdata <= ram(a / 4 mod 64);
+            elsif a >= IO + R_CFG and a < IO + R_ADDR then
+                for b in 0 to 3 loop
+                    s_rdata(8*b+7 downto 8*b) <= rnd_cfg((a - IO - R_CFG) mod 16 + b);
+                end loop;
+            elsif a >= IO + R_ADDR and a < IO + R_MEPC then
+                s_rdata <= u(rnd_addr((a - IO - R_ADDR) / 4), 32);
+            elsif a = IO + R_MEPC then
+                s_rdata <= u(rnd_pc, 32);
+            elsif a = IO + R_MSTATUS then
+                s_rdata <= (12 | 11 => one_in(3), 7 => not one_in(4), others => '0');
+            elsif a = IO + R_POINTER then
+                s_rdata <= u(DATA_AT + 4 * rnd(0, 63) + rnd(0, 1) * (TCM - 16#C00#), 32);
+            elsif a = IO + R_DCSR then
+                s_rdata <= (15 | 12 => one_in(2), 2 => one_in(4), 1 | 0 => one_in(2), others => '0');
+            elsif a = IO + R_DPC then
+                s_rdata <= halt_pc when rnd(0, 1) = 0 else u(rnd_pc, 32);
+            else
+                s_rdata <= (others => '0');
+            end if;
+
+            if s_we_ok /= "0000" then
+                if a >= DATA_AT and a < IO then
+                    ram(a / 4 mod 64) := s_wdata;
+                elsif a = IO + R_DPC then
+                    halt_pc := s_wdata;
+                elsif a = IO + R_CAUSE then
+                    line    <= "000";
+                    visited <= visited + 1;
+                elsif a = IO + R_START then
+                    started <= '1';
+                end if;
+            end if;
+        end if;
+
+        for m in 1 to N-1 loop
+            if resetn = '0' or done(m) = '1' then
+                other_req(m) <= '0';
+            elsif other_req(m) = '0' and rnd(0, 40) < load * load then
+                other_req(m) <= '1';
+                other_addr(AW*(m+1)-1 downto AW*m) <= u(16#6000# + rnd(0, 255), AW);
+            end if;
+        end loop;
+    end process;
+
+    core_resetn <= << signal .tile_pmp_tb.tile.resetn_core : std_logic >>;
+    core_en     <= << signal .tile_pmp_tb.tile.core.en_clk_cpu : std_logic >>;
+    dispatch    <= << signal .tile_pmp_tb.tile.core.dec_dispatch : std_logic >>;
+    half_fetch  <= << signal .tile_pmp_tb.tile.core.repeat_if_req : std_logic >>;
+    refused     <= << signal .tile_pmp_tb.tile.core.pmp_if_squash : std_logic >>;
+    refused_at  <= << signal .tile_pmp_tb.tile.core.pmp_f_addr_r : word_t >>;
+    in_trap     <= << signal .tile_pmp_tb.tile.core.mtrap_sv_lvl : std_logic >>;
+    in_vector   <= << signal .tile_pmp_tb.tile.core.trap_entry_seq : std_logic >>;
+    in_mret     <= << signal .tile_pmp_tb.tile.core.mtrap_ret_lvl : std_logic >>;
+    in_halt     <= << signal .tile_pmp_tb.tile.core.dbg_sv_lvl : std_logic >>;
+    in_dret     <= << signal .tile_pmp_tb.tile.core.dbg_ret_lvl : std_logic >>;
+    debugging   <= << signal .tile_pmp_tb.tile.core.debug_mode : std_logic >>;
+    priv_m      <= << signal .tile_pmp_tb.tile.core.trap_priv_mode : std_logic >>;
+    pc          <= << signal .tile_pmp_tb.tile.core.pc : word_t >>;
+    bus_addr    <= << signal .tile_pmp_tb.tile.core.data_addr : word_t >>;
+    word32      <= << signal .tile_pmp_tb.tile.core.instr_curr : word_t >>;
+    word16      <= << signal .tile_pmp_tb.tile.core.instr_to_decomp : word_t >>;
+    memory_op   <= << signal .tile_pmp_tb.tile.core.mem_access_instr : std_logic >>;
+    data_op     <= << signal .tile_pmp_tb.tile.core.pmp_d_active : std_logic >>;
+    data_deny   <= << signal .tile_pmp_tb.tile.core.pmp_d_deny : std_logic >>;
+    data_at_v   <= << signal .tile_pmp_tb.tile.core.pmp_d_addr : word_t >>;
+    data_rd     <= << signal .tile_pmp_tb.tile.core.pmp_d_rd : std_logic >>;
+    data_wr     <= << signal .tile_pmp_tb.tile.core.pmp_d_wr : std_logic >>;
+    cfg         <= << signal .tile_pmp_tb.tile.core.pmp_cfg_flat_sig : std_logic_vector(127 downto 0) >>;
+    addrs       <= << signal .tile_pmp_tb.tile.core.pmp_addr_flat_sig : std_logic_vector(479 downto 0) >>;
+    mpp         <= << signal .tile_pmp_tb.tile.core.csr_unit_inst.mst_mpp : std_logic_vector(1 downto 0) >>;
+    mprv        <= << signal .tile_pmp_tb.tile.core.csr_unit_inst.mst_mprv : std_logic >>;
+    prv         <= << signal .tile_pmp_tb.tile.core.csr_unit_inst.dcsr_prv_r : std_logic_vector(1 downto 0) >>;
+
+    hold: process
+        variable was : std_logic := '0';
+        variable old, now_v : std_logic_vector(AW + 5 downto 0);
+    begin
+        wait until rising_edge(clk);
+        now_v := addr(AW-1 downto 0) & we(3 downto 0) & lrsc(1 downto 0);
+        if was = '1' and req(0) = '1' and resetn = '1' and now_v /= old then
+            report "CHECK FAILED: the request moved from " & hex(old(AW + 5 downto 6) & "00") &
+                   " to " & hex(now_v(AW + 5 downto 6) & "00") severity warning;
+            bus_fails <= bus_fails + 1;
+        end if;
+        was := req(0);
+        old := now_v;
+    end process;
+
+    monitor: process
+
+        variable m, next_m, wide : boolean := true;    -- the model's privilege, now and after a return
+        variable first_clk : boolean := true;          -- of a state
+        variable last      : event_t := BOOT;
+        variable seen      : counts_t := (others => 0);
+        variable ran_m, ran_u, denied : natural := 0;
+        variable second, target : word_t;
+        variable low, high : half_t;
+        variable fails     : natural := 0;
+
+        procedure ok(cond : boolean; msg : string) is
+        begin
+            if not cond then
+                fails := fails + 1;
+                model_fails <= fails;
+                report "CHECK FAILED: " & msg & ", pc " & hex(pc) & ", bus " & hex(bus_addr) &
+                       ", M-mode " & boolean'image(m) & ", after " & event_t'image(last) & " at " & time'image(now)
+                       severity warning;
+            end if;
+        end procedure;
+        impure function runs(a : word_t; as_m : boolean) return boolean is
+        begin
+            return allowed(cfg, addrs, a, as_m, '0', '0', '1');
+        end function;
+    begin
+        wait until rising_edge(clk) or stopped;
+        if stopped then
+            report "ran " & integer'image(ran_m) & " in M-mode, " & integer'image(ran_u) & " in U-mode, " &
+                   integer'image(denied) & " fetches refused";
+            for e in event_t loop
+                report event_t'image(e) & " " & integer'image(seen(e));
+                if seen(e) = 0 then
+                    report "CHECK FAILED: never happened" severity warning;
+                end if;
+            end loop;
+            wait;
+        end if;
+
+        if core_resetn = '0' then
+            m := true;
+            last := BOOT;
+            seen(BOOT) := seen(BOOT) + 1;
+            first_clk := true;
+        else
+            -- Each clk: what the bus carries, stalled or not. Trap entry fetches one word that nobody runs.
+            if first_clk then
+                next_m := m;
+                if in_mret = '1' then
+                    next_m := mpp = "11";
+                elsif in_dret = '1' then
+                    next_m := prv = "11";
+                elsif in_halt = '1' or (in_vector = '1' and in_trap = '0') then
+                    next_m := true;
+                end if;
+            end if;
+            if in_mret = '1' or in_dret = '1' or in_halt = '1' or in_vector = '1' or
+               ((dispatch = '1' or half_fetch = '1' or refused = '1') and memory_op = '0' and data_op = '0') then
+                ok(bus_addr = x"00000000" or runs(bus_addr, next_m), "a forbidden fetch was issued");
+            end if;
+            first_clk := core_en = '1';
+
+            if core_en = '1' then
+                low    := image(to_integer(unsigned(pc(11 downto 1))));
+                high   := image(to_integer(unsigned(pc(11 downto 1))) + 1);
+                second := std_logic_vector(unsigned(pc) + 2);
+                wide   := low(1 downto 0) = "11";
+                if dispatch = '1' then
+                    ok((priv_m = '1') = m, "wrong privilege");
+                    ok(runs(pc, m) and (not wide or runs(second, m)), "a forbidden instruction ran");
+                    ok((wide and word32 = high & low) or (not wide and word16(15 downto 0) = low),
+                       "wrong instruction " & hex(word32));
+                    ok(m or mprv = '0', "MPRV set in U-mode");
+                    ran_m := ran_m + 1 when m;
+                    ran_u := ran_u + 1 when not m;
+                end if;
+                if refused = '1' then
+                    target := pc when refused_at(31 downto 2) = pc(31 downto 2) else second;
+                    ok(refused_at(31 downto 2) = target(31 downto 2) and not runs(target, m), "a legal fetch was refused");
+                    denied := denied + 1;
+                end if;
+                if data_op = '1' then
+                    ok((data_deny = '0') = allowed(cfg, addrs, data_at_v,
+                                                   debugging = '1' or (m and mprv = '0') or (mprv = '1' and mpp = "11"),
+                                                   data_rd, data_wr, '0'), "wrong check of a data access");
+                end if;
+
+                m := next_m;
+                if in_trap = '1' then
+                    m := true;
+                    last := TRAP_ENTRY;
+                elsif in_halt = '1' then
+                    last := DEBUG_ENTRY;
+                elsif in_mret = '1' then
+                    last := MRET_M when m else MRET_U;
+                elsif in_dret = '1' then
+                    last := DRET_M when m else DRET_U;
+                end if;
+                if in_trap = '1' or in_halt = '1' or in_mret = '1' or in_dret = '1' then
+                    seen(last) := seen(last) + 1;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    main: process
+        variable s1    : positive := SEED;
+        variable s2    : positive := 90001;
+        variable code  : image_t;
+        variable pc    : natural;
+        variable n     : natural;
+        variable stuck : natural := 0;
+
+        impure function rnd(lo, hi : integer) return integer is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return lo + integer(floor(r * real(hi - lo + 1)));
+        end function;
+
+        ---- a small assembler ----
+        procedure op16(i : half_t) is
+        begin
+            code(pc / 2) := i;
+            pc := pc + 2;
+        end procedure;
+        procedure op32(i : word_t) is
+        begin
+            op16(i(15 downto 0));
+            op16(i(31 downto 16));
+        end procedure;
+        procedure itype(imm, rs1, f3, rd : integer; opcode : natural := 16#13#) is
+        begin
+            op32(s(imm, 12) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(opcode, 7));
+        end procedure;
+        procedure lw(rd, rs1, imm : integer) is
+        begin
+            itype(imm, rs1, 2, rd, 16#03#);
+        end procedure;
+        procedure sw(rs2, rs1, imm : integer) is
+            variable i : std_logic_vector(11 downto 0);
+        begin
+            i := s(imm, 12);
+            op32(i(11 downto 5) & u(rs2, 5) & u(rs1, 5) & "010" & i(4 downto 0) & u(16#23#, 7));
+        end procedure;
+        procedure branch(f3, rs1, rs2 : natural; target : integer) is
+            variable i : std_logic_vector(12 downto 0);
+        begin
+            i := s(target - pc, 13);
+            op32(i(12) & i(10 downto 5) & u(rs2, 5) & u(rs1, 5) & u(f3, 3) & i(4 downto 1) & i(11) & u(16#63#, 7));
+        end procedure;
+        procedure csrw(csr, rs1 : natural) is
+        begin
+            op32(u(csr, 12) & u(rs1, 5) & "001" & "00000" & u(16#73#, 7));
+        end procedure;
+        procedure csrr(rd, csr : natural) is
+        begin
+            op32(u(csr, 12) & "00000" & "010" & u(rd, 5) & u(16#73#, 7));
+        end procedure;
+        procedure li(rd : natural; v : natural) is
+        begin
+            op32(u((v + 16#800#) / 16#1000#, 20) & u(rd, 5) & u(16#37#, 7));
+            itype(to_integer(signed(u(v mod 16#1000#, 12))), rd, 0, rd);
+        end procedure;
+        procedure load_csr(csr, reg, tmp : natural) is
+        begin
+            lw(tmp, 27, reg);
+            csrw(csr, tmp);
+        end procedure;
+
+        -- x10-x15 work, x16 x17 data in shared memory and TCM,
+        -- x27 bench registers, x28 x29 trap handler, x30 x31 debug handler
+        procedure program is
+            variable loop_at : natural;
+        begin
+            code := (others => x"0001");
+            pc := 0;
+            li(16, DATA_AT);
+            li(17, 16#9400#);
+            li(27, IO);
+            for r in 10 to 19 loop
+                if r < 16 or r > 17 then
+                    itype(rnd(0, 2047) * boolean'pos(r < 16), 0, 0, r);
+                end if;
+            end loop;
+            for part in 0 to 1 loop
+                li(20, HANDLER_AT + part * (FIELD_AT - HANDLER_AT));
+                li(21, TCM + HANDLER_AT + part * (FIELD_AT - HANDLER_AT));
+                li(22, TCM + HANDLER_AT + part * (FIELD_AT - HANDLER_AT) + FIELD_LEN);
+                loop_at := pc;
+                lw(23, 20, 0);
+                sw(23, 21, 0);
+                itype(4, 20, 0, 20);
+                itype(4, 21, 0, 21);
+                branch(6, 21, 22, loop_at);
+            end loop;
+            csrw(16#7C0#, 0);                        -- mtrapctl: standard traps
+            li(20, HANDLER_AT + TCM * rnd(0, 1));
+            csrw(16#305#, 20);                       -- mtvec
+            li(20, 16#888#);
+            csrw(16#304#, 20);                       -- mie
+            sw(0, 27, R_START);
+            op32(x"00000073");
+            assert pc <= DEBUG_AT severity failure;
+
+            pc := DEBUG_AT;
+            csrr(31, 16#7B1#);
+            sw(31, 27, R_DPC);
+            load_csr(16#7B1#, R_DPC, 31);
+            load_csr(16#7B0#, R_DCSR, 31);
+            op32(x"7B200073");                       -- dret
+
+            pc := HANDLER_AT;
+            csrr(29, 16#342#);
+            sw(29, 27, R_CAUSE);
+            for i in 0 to ENTRIES - 1 loop
+                load_csr(16#3B0# + i, R_ADDR + 4 * i, 28);
+            end loop;
+            load_csr(16#3A0#, R_CFG, 28);
+            load_csr(16#3A1#, R_CFG + 4, 28);
+            load_csr(16#341#, R_MEPC, 28);
+            lw(29, 27, R_POINTER);
+            load_csr(16#300#, R_MSTATUS, 28);
+            lw(28, 29, 0);                           -- MPRV decides whose access this is
+            op32(x"30200073");                       -- mret
+            assert pc <= HANDLER_AT + FIELD_LEN severity failure;
+
+            pc := FIELD_AT;
+            n  := 0;
+            while pc < FIELD_AT + FIELD_LEN - 24 loop
+                starts(n) <= pc;
+                n := n + 1;
+                case rnd(0, 22) is
+                    when 0 to 8   => op16("000" & "0" & u(rnd(10, 15), 5) & u(rnd(0, 31), 5) & "01");   -- c.addi
+                    when 9 to 13  => itype(rnd(0, 2047), rnd(10, 15), 0, rnd(10, 15));                  -- addi
+                    when 14 | 15  => lw(rnd(10, 15), rnd(16, 17), 4 * rnd(0, 63));
+                    when 16       => sw(rnd(10, 15), rnd(16, 17), 4 * rnd(0, 63));
+                    when 17       => branch(rnd(4, 7), rnd(10, 15), rnd(10, 15), pc + 4);
+                    when 18       => op32(x"00000073");                                                 -- ecall
+                    when 19       => op32(x"00100073");                                                 -- ebreak
+                    when 20       => op32(x"0000000F");                                                 -- fence
+                    when 21       => op32(x"30200073");                                                 -- mret
+                    when others   => op16(x"0001");                                                     -- c.nop
+                end case;
+            end loop;
+            for i in 0 to 5 loop
+                op32(x"00000073");
+            end loop;
+        end procedure;
+    begin
+        for run in 1 to RUNS loop
+            resetn <= '0';
+            program;
+            image    <= code;
+            n_starts <= n;
+            locked   <= rnd(0, 2) = 0;
+            load     <= rnd(0, 3);
+            for i in 1 to 4 loop
+                wait until rising_edge(clk);
+            end loop;
+            resetn <= '1';
+            wait until visited >= VISITS for VISITS * 200 us;
+            if visited < VISITS then
+                stuck := stuck + 1;
+                report "CHECK FAILED: run " & integer'image(run) & " stops after " & integer'image(visited) & " traps"
+                    severity warning;
+            end if;
+            exit when stuck + bus_fails + model_fails > 20;
+        end loop;
+        stopped <= true;
+        wait for 1 ns;
+        report "tile_pmp_tb: seed " & integer'image(SEED) & ", " & integer'image(stuck + bus_fails + model_fails) &
+               " failed";
+        if stuck + bus_fails + model_fails = 0 then
+            report "ALL CHECKS PASSED";
+        end if;
+        wait;
+    end process;
+end architecture;
