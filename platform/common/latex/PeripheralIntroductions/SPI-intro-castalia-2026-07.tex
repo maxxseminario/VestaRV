@@ -90,11 +90,11 @@ In slave mode the master supplies \pin{SCKx}, and the port oversamples it on SMC
 
 \subsection{Transmit queue}
 
-A write to \register{SPIxTX} queues one word. In master mode with no frame in progress the frame starts at once and \bitfield{SPITEIF} is set immediately; with a frame in progress the queued word starts when that frame ends, and \bitfield{SPITEIF} is set then. In slave mode the last word written is loaded when the master's first clock edge arrives, and \bitfield{SPITEIF} is set at that edge. The queue holds one word, so a second write during one frame overwrites the first; software waits for \bitfield{SPITEIF} = 1 or \bitfield{SPIBUSY} = 0 before each write.
+A write to \register{SPIxTX} queues one word. In master mode with no frame in progress the frame starts at once; with a frame in progress the queued word starts when that frame ends. In both cases \bitfield{SPITEIF} is set half an SCK period after the start. In slave mode the last word written is loaded when the master's first clock edge arrives, and \bitfield{SPITEIF} is set at that edge. The queue holds one word, so a second write during one frame overwrites the first; software waits for \bitfield{SPITEIF} = 1 or \bitfield{SPIBUSY} = 0 before each write.
 
 \subsection{Status flags}
 
-\bitfield{SPITCIF} is set when a frame completes and the received word is in \register{SPIxRX}; it is cleared by writing 1 or by reading \register{SPIxRX}. \bitfield{SPITEIF} is set as described above and cleared by writing 1. \bitfield{SPIBUSY} is 1 while the master is clocking a frame, and in slave mode while the chip select is asserted; it can read 0 between frames of one packet when no word was queued. Flash extended memory reads set none of the flags, because they are completed in hardware without software involvement.
+\bitfield{SPITCIF} is set a few MCLK cycles after a frame completes, once the received word is in \register{SPIxRX}; it is cleared by writing 1 or by reading \register{SPIxRX}. If the next word arrives during the clear, the flag stays set for it. \bitfield{SPITEIF} is set as described above and cleared by writing 1. \bitfield{SPIBUSY} is 1 while the master is clocking a frame, and in slave mode while the chip select is asserted; it can read 0 between frames of one packet when no word was queued. Flash extended memory reads set none of the flags, because they are completed in hardware without software involvement.
 
 \subsection{Flash extended memory} \label{ss:spi-flash-xip}
 
