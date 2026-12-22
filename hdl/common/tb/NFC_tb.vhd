@@ -360,6 +360,14 @@ begin
             cfg_go <= '1'; wait for 2 ns; cfg_go <= '0';
         end procedure;
 
+        -- One blocking frame with the flags retired after it.
+        procedure send(b : nfc_byte_array; short, appcrc : boolean) is
+        begin
+            cfg_bytes(0 to b'length - 1) <= b;
+            do_frame(short, b'length, appcrc, true, 0, false, false);
+            w1c(x"0000003E");
+        end procedure;
+
         -- Fill the payload TX window (IDXSEL=0, auto-inc) with 16 bytes.
         procedure fill_payload is
         begin
@@ -1133,6 +1141,27 @@ begin
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
         sb.check_bit("GROUP12d: RXFRAMEF reads back cleared on the next access",
                      rdw(SrBitRXFRAMEF), '0');
+        w1c(x"0000003E");
+
+        -- GROUP 13a: BUSY holds from the frame through to the reply, the rf_clk between end of frame and parse included.
+        report "=== GROUP 13: exact-cycle and truncated-frame cases ===" severity note;
+        send((x"50", x"00"), false, true);                 -- to HALT
+        cfg_bytes(0) <= x"52";
+        launch_frame(true, 1, false, true, 0, false, false);
+        pbus <= (en_mem => '0', wen => "1111", addr_periph => std_logic_vector(to_unsigned(SlotNFCxSR, 6)),
+                 write_data => (others => '0'));
+        wait until rdata_out(SrBitBUSY) = '1' for 100 * PERIOD;
+        guard := 0;
+        while rf_tx_en = '0' and obs_txn_count /= txn_tgt loop
+            wait until falling_edge(clk);
+            if rdata_out(SrBitBUSY) /= '1' then
+                guard := guard + 1;
+            end if;
+        end loop;
+        pbus <= PERIPH_BUS_IDLE;
+        wait until obs_txn_count = txn_tgt for 500 us;
+        sb.check_bit("GROUP13a: WUPA answered", obs_saw_response, '1');
+        sb.check_true("GROUP13a: BUSY never dropped before the reply, " & integer'image(guard) & " reads of 0", guard = 0);
         w1c(x"0000003E");
 
         -- GROUP-NEG: NEGATIVE CONTROL, one deliberately wrong expected READ byte.

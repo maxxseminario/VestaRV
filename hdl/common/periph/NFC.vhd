@@ -202,7 +202,7 @@ begin
     sr_sync_d <= halted_s2 & field_live & parerrf_flag & crcerrf_flag
                  & txdonef_flag & rxframef_flag & fieldf_flag & busy_s2;
 
-    rf_busy   <= '1' when rx_active = '1' or tx_active = '1' or act /= ACT_LISTEN else '0';
+    rf_busy   <= '1' when rx_active = '1' or rx_eoc = '1' or tx_active = '1' or act /= ACT_LISTEN else '0';
     rf_halted <= '1' when iso_state = ISO_HALT else '0';
     rf_state  <= x"0" when iso_state = POWER_OFF else
                  x"1" when iso_state = ISO_IDLE  else
