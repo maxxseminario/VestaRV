@@ -11,7 +11,10 @@ or to the Myshkin tape-out tree.
 | `TEST=flash chip.sh <dir> <kind>` | `errata_flash.S`: a CSR read-modify-write executed from flash | As above |
 | `TEST=flash_irq RUN="9 ms" chip.sh <dir> <kind>` | `errata_flash_irq.S`: `IRQCR` after the boot ROM, and an interrupt during execution from flash | As above |
 | `TEST=periph RUN="180 ms" chip.sh <dir> <kind>` | `errata_periph.S`: SPI, UART, TIMER and I2C flags, I2C reads, clocks, reserved encodings, nested interrupts | As above |
+| `TEST=lib RUN="20 ms" chip.sh <dir> behavioral` | `lib_test.c`: the C library of `platform/myshkin/gcc/lib` and `software/commune`: `RVISR`, sleep and wake, two interrupt sources in turn, watchdog registers. `LIBROOT=<tree>` takes the library from another checkout | Fabricated RTL |
 | `TEST=clock_mux run.sh <dir>` | `clock_mux_tb.vhd`: short pulses when a clock select is taken back early, and none after four periods | As for `run.sh` |
+
+`lib_test.c` passes when it ends with `600D0001` and each result has the value in its comment.
 
 `chip.sh` needs the Myshkin tape-out tree (fabricated RTL, IP, netlist, SDF), which is not in this
 repository. `hdl/myshkin` carries fixes made after tape-out, so only the tape-out RTL and netlist

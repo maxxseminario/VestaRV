@@ -1,5 +1,5 @@
 #!/bin/bash
-# usage: [TEST=flash|flash_irq|periph] chip.sh <workdir> <behavioral|innovus> [hdl dir]
+# usage: [TEST=flash|flash_irq|periph|lib] chip.sh <workdir> <behavioral|innovus> [hdl dir]
 # Runs errata.S -DCHIP on the complete Myshkin chip through the original riscv_tb flow.
 # XRUN_OPTS adds xrun options, such as -notimingchecks.
 # innovus is MCU.xsim.v with the sign-off SDF. Nothing is written under ~/chips: the work
@@ -36,6 +36,21 @@ data += bytes(-len(data) % 4)
 lines += ['{:032b}'.format(w) for w in struct.unpack('<%dI' % (len(data) // 4), data)]
 open('../rcf/$RCF', 'w').write('\\n'.join(lines) + '\\n')
 " || exit 1
+elif [ "${TEST:-chip}" = lib ]; then
+    # The Myshkin C library of LIBROOT, linked as tools/build/makefiles does.
+    RCF=xxxxxxmyshkin-UART.rcf
+    LIB="${LIBROOT:-$REPO}"; G="$LIB/platform/myshkin/gcc/lib"; C="$LIB/software/commune"
+    riscv-none-elf-gcc -march=rv32i_zmmul_zba_zbb_zbc_zbs -mabi=ilp32 -Os -flto -Wall ${DEFS:-} -D__nostdlib__ -nostdlib \
+        -I "$G/include" -I "$C/include" -T "$LIB/tools/build/linker-scripts/MCU.ld" -L "$G/linker" ${LDOPTS:-} \
+        "$C/src/start.S" "$C/src/irq.c" "$HERE/lib_test.c" -lgcc -o e.elf || exit 1
+    riscv-none-elf-objcopy -O binary e.elf e.bin || exit 1
+    /usr/bin/python3.6 -c "
+import struct
+data = bytes(0x$(riscv-none-elf-objdump -h e.elf | awk '$2 ~ /^\.(__int|text)/ && $3 !~ /^0*$/ {print $4}' | sort | head -1) - 0x8000) + open('e.bin', 'rb').read()
+data += bytes(-len(data) % 4)
+open('image.hex', 'w').write(''.join('%08X\\n' % w for w in struct.unpack('<%dI' % (len(data) // 4), data)))
+" || exit 1
+    /usr/bin/python3.6 "$HERE/mk_rcf.py" image.hex "../rcf/$RCF" "$(printf '0x%x' $((0x8000 + 4 * $(wc -l < image.hex))))" || exit 1
 elif [ "${TEST:-chip}" = periph ]; then
     RCF=xxxxxxmyshkin-UART.rcf
     $CC -DLAST="${LAST:-1}" ${DEFS:-} -T "$HERE/link_periph.ld" "$HERE/errata_periph.S" -o e.elf || exit 1
