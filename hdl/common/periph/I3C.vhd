@@ -74,16 +74,15 @@ architecture behavioral of I3C is
         return r;
     end function;
 
-    signal regs_q, hw_rd_s, w1c_s                                     : reg_arr_t;
+    signal regs_q, hw_rd_s                                            : reg_arr_t;
     signal acc_s, wrh_s                                               : std_logic_vector(0 to NWORDS-1);
-    signal cr_q, cmd_q, sr_rd, rx_rd, dat_rd, pid_rd, info_rd, ibi_rd : word;
+    signal cr_q, cmd_q, rx_rd, dat_rd, pid_rd, info_rd, ibi_rd : word;
 
-    signal I3CxRX, I3CxRX_mem                       : std_logic_vector(7 downto 0);
-    signal I3CxSR, I3CxSR_mem, I3CxSR_rd : std_logic_vector(10 downto 0);
-    signal sr_clr_now, sr_clr_pipe0, sr_clr_pipe1   : std_logic_vector(10 downto 0);
-    signal sr_clr                                   : std_logic_vector(10 downto 0);
-    signal rx_tgl, rx_tgl_prev                      : std_logic;
-    signal rx_tgl_d, rx_tgl_q                       : std_logic_vector(0 downto 0);
+    signal I3CxRX, I3CxRX_mem                 : std_logic_vector(7 downto 0);
+    signal sr_clr                             : std_logic_vector(10 downto 0);
+    signal evt_tgl, evt_tgl_d, sr_evt, sr_new : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
+    signal sr_flags                           : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
+    signal sr_level, sr_level_q               : std_logic_vector(1 downto 0);
 
     constant HS_RX   : natural := 0;
     constant HS_IBI  : natural := 1;
@@ -99,12 +98,7 @@ architecture behavioral of I3C is
     signal ack_d, ack_q                        : std_logic_vector(1 downto 0);
     signal launch_done_d, launch_done_q        : std_logic_vector(0 downto 0);
     signal ibip_d, ibip_q                      : std_logic_vector(0 downto 0);
-    signal q_en, live, busy                    : std_logic;
-
-    signal tcif_flag, rxfull_flag, txeif_flag, anack_flag, eodf_flag : std_logic;
-    signal arblost_flag, daadone_flag, daafull_flag, ibip_flag       : std_logic;
-    signal clr_tcif, clr_rxfull, clr_txeif, clr_anack, clr_eodf      : std_logic;
-    signal clr_arblost, clr_daadone, clr_daafull, clr_ibip           : std_logic;
+    signal q_en, live, busy, ibip_flag         : std_logic;
 
     signal en_clk_baud_src, clk_baud_src, en_clk_baud, clk_baud, pp_rate : std_logic;
     signal baud_counter, baud_reload                                     : std_logic_vector(7 downto 0);
@@ -154,18 +148,7 @@ begin
     q_en  <= cr_q(I3CEN_LSB);
     live  <= resetn and q_en;
 
-    I3CxSR(I3CBUSY_LSB)     <= busy;
-    I3CxSR(I3CTCIF_LSB)     <= tcif_flag;
-    I3CxSR(I3CRXFULL_LSB)   <= rxfull_flag;
-    I3CxSR(I3CTXEIF_LSB)    <= txeif_flag;
-    I3CxSR(I3CANACK_LSB)    <= anack_flag;
-    I3CxSR(I3CEODF_LSB)     <= eodf_flag;
-    I3CxSR(I3CARBLOST_LSB)  <= arblost_flag;
-    I3CxSR(I3CDAADONE_LSB)  <= daadone_flag;
-    I3CxSR(I3CDAAFULL_LSB)  <= daafull_flag;
-    I3CxSR(I3CIBIP_LSB)     <= ibip_flag;
-    I3CxSR(I3CIBIWON_LSB)   <= '1' when ph = P_IBI_HDR or ph = P_IBI_ACK or ph = P_IBI_MDB or
-                                        ph = P_IBI_MDBT or ph = P_IBI_CAP else '0';
+    sr_level <= bool2sl(ph = P_IBI_HDR or ph = P_IBI_ACK or ph = P_IBI_MDB or ph = P_IBI_MDBT or ph = P_IBI_CAP) & busy;
 
     wt_parity <= odd_parity(tx_byte);
 
@@ -182,47 +165,39 @@ begin
     ibi_dat_idx <= first_of(ibi_hit);
     ibi_bcr2    <= or_reduct(ibi_hit) and dat_bcr(ibi_dat_idx)(2);
 
-    u_sync_I3CxSR : entity work.sync
-        generic map (WIDTH => 11, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => I3CxSR, q => I3CxSR_mem);
+    u_sync_sr_level : entity work.sync
+        generic map (WIDTH => 2, DEPTH => 2)
+        port map (clk => ClkMem, areset => resetn, d => sr_level, q => sr_level_q);
 
-    rx_tgl_d(0) <= rx_tgl;
-    u_sync_rx_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => rx_tgl_d, q => rx_tgl_q);
+    evt_proc: process(clk, resetn)
+    begin
+        if resetn = '0' then
+            evt_tgl_d <= (others => '0');
+        elsif rising_edge(clk) then
+            evt_tgl_d <= evt_tgl;
+        end if;
+    end process;
+
+    sr_evt <= evt_tgl xor evt_tgl_d;
+    sr_clr <= (W1C(SLOT_SR)(10 downto 8) and wdata(10 downto 8) and (10 downto 8 => wrh_s(SLOT_SR) and not WEn(1))) &
+              (W1C(SLOT_SR)(7 downto 0)  and wdata(7 downto 0)  and (7 downto 0 => wrh_s(SLOT_SR) and not WEn(0)));
+
+    u_flags: entity work.w1c_flags
+        generic map (WIDTH => sr_evt'length)
+        port map (clk => clk, ClkMem => ClkMem, resetn => resetn,
+                  evt => sr_evt, clr => sr_clr(sr_evt'range), new_q => sr_new, flags => sr_flags);
 
     rx_cap_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
-            rx_tgl_prev <= '0';
-            I3CxRX_mem  <= (others => '0');
+            I3CxRX_mem <= (others => '0');
         elsif rising_edge(ClkMem) then
-            rx_tgl_prev <= rx_tgl_q(0);
-            if rx_tgl_q(0) /= rx_tgl_prev then
+            if sr_new(I3CRXFULL_LSB) = '1' then
                 I3CxRX_mem <= I3CxRX;
             end if;
         end if;
     end process;
 
-    sr_clr_now <= (W1C(SLOT_SR)(10 downto 8) and wdata(10 downto 8) and (10 downto 8 => not WEn(1)))
-                & (W1C(SLOT_SR)(7 downto 0)  and wdata(7 downto 0)  and (7 downto 0 => not WEn(0)))
-                  when wrh_s(SLOT_SR) = '1' else (others => '0');
-
-    sr_shadow_proc: process(ClkMem, resetn)
-    begin
-        if resetn = '0' then
-            sr_clr_pipe0 <= (others => '0');
-            sr_clr_pipe1 <= (others => '0');
-        elsif rising_edge(ClkMem) then
-            sr_clr_pipe0 <= sr_clr_now;
-            sr_clr_pipe1 <= sr_clr_pipe0;
-        end if;
-    end process;
-
-    I3CxSR_rd <= (I3CxSR_mem or ("0000000000" & launch_pend))
-                 and not (sr_clr_pipe0 or sr_clr_pipe1);
-
-    sr_rd <= (31 downto I3CxSR_rd'high + 1 => '0') & I3CxSR_rd;
     rx_rd <= (31 downto I3CxRX_mem'high + 1 => '0') & I3CxRX_mem;
 
     dat_rd <= x"000" & dat_statvalid(dat_idx) & dat_stataddr(dat_idx) &
@@ -240,7 +215,7 @@ begin
               ibi_acked & ibi_hasdata & ibi_mdb & ibi_valid & ibi_addr;
 
     hw_rd_s <= (SLOT_RX      => rx_rd,
-                SLOT_SR      => sr_rd,
+                SLOT_SR      => pad(sr_level_q(1) & ibip_flag & sr_flags & (sr_level_q(0) or launch_pend)),
                 SLOT_DAT     => dat_rd,
                 SLOT_DATPID  => pid_rd,
                 SLOT_DATINFO => info_rd,
@@ -271,19 +246,7 @@ begin
             regs        => regs_q,
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s,
-            wr_hit      => wrh_s,
-            w1c_hit     => w1c_s);
-
-    sr_clr      <= sr_clr_now or sr_clr_pipe0 or sr_clr_pipe1;
-    clr_tcif    <= w1c_s(SLOT_SR)(I3CTCIF_LSB) or sr_clr(I3CTCIF_LSB);
-    clr_rxfull  <= w1c_s(SLOT_SR)(I3CRXFULL_LSB) or sr_clr(I3CRXFULL_LSB);
-    clr_txeif   <= w1c_s(SLOT_SR)(I3CTXEIF_LSB) or sr_clr(I3CTXEIF_LSB);
-    clr_anack   <= w1c_s(SLOT_SR)(I3CANACK_LSB) or sr_clr(I3CANACK_LSB);
-    clr_eodf    <= w1c_s(SLOT_SR)(I3CEODF_LSB) or sr_clr(I3CEODF_LSB);
-    clr_arblost <= w1c_s(SLOT_SR)(I3CARBLOST_LSB) or sr_clr(I3CARBLOST_LSB);
-    clr_daadone <= w1c_s(SLOT_SR)(I3CDAADONE_LSB) or sr_clr(I3CDAADONE_LSB);
-    clr_daafull <= w1c_s(SLOT_SR)(I3CDAAFULL_LSB) or sr_clr(I3CDAAFULL_LSB);
-    clr_ibip    <= w1c_s(SLOT_SR)(I3CIBIP_LSB) or sr_clr(I3CIBIP_LSB);
+            wr_hit      => wrh_s);
 
     -- A launch or a TX byte is pending while its toggle differs from the framer's done bit. Only a launched transaction
     -- refuses a launch: software that read I3CBUSY = 0 cannot know that an in-band interrupt has started since.
@@ -324,9 +287,8 @@ begin
         generic map (WIDTH => 1, DEPTH => 3)
         port map (clk => ClkMem, areset => resetn, d => launch_done_d, q => launch_done_q);
 
-    -- Four-phase handshake with ClkMem. It holds the framer in P_RWAIT until I3CRXFULL and its clear are over, and in
-    -- P_IBI_CAP and P_DAA_CAPTURE until ibi_result_proc and dat_proc have the result. I3CxSR_mem falls two ClkMem edges
-    -- after a clear starts, so that clear is over once hs_ack rises.
+    -- Four-phase handshake with ClkMem. It holds the framer in P_RWAIT until I3CRXFULL is clear, and in P_IBI_CAP and
+    -- P_DAA_CAPTURE until ibi_result_proc and dat_proc have the result.
     u_sync_hs_req : entity work.sync
         generic map (WIDTH => 3, DEPTH => 2)
         port map (clk => ClkMem, areset => resetn, d => hs_req, q => hs_req_q);
@@ -344,8 +306,8 @@ begin
             if hs_req_q = "000" then
                 hs_ack <= '0';
             elsif hs_req_q(HS_DAT) = '1' or
-                  (hs_req_q(HS_IBI) = '1' and clr_ibip = '0') or
-                  (hs_req_q(HS_RX) = '1' and I3CxSR_mem(I3CRXFULL_LSB) = '0') then
+                  (hs_req_q(HS_IBI) = '1' and sr_clr(I3CIBIP_LSB) = '0') or
+                  (hs_req_q(HS_RX) = '1' and sr_flags(I3CRXFULL_LSB) = '0') then
                 hs_ack <= '1';
             end if;
         end if;
@@ -446,15 +408,13 @@ begin
         end if;
     end process;
 
-    rx_proc: process(resetn, clk_baud, clr_rxfull)
+    rx_proc: process(resetn, clk_baud)
     begin
         if rising_edge(clk_baud) and live = '1' then
             if ph = P_RDATA and sub = 2 then
                 rx_acc <= rx_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
             elsif ph = P_RDATA and sub = 3 and bitno = 7 then
-                I3CxRX      <= rx_acc;
-                rxfull_flag <= '1';
-                rx_tgl      <= not rx_tgl;
+                I3CxRX <= rx_acc;
             end if;
             if ph = P_DAA_HACK and sub = 3 and ack_r = '0' and daa_has_free = '1' then
                 daa_acc <= (others => '0');
@@ -465,9 +425,7 @@ begin
 
         if resetn = '0' then
             I3CxRX <= (others => '0');
-            rx_tgl <= '0';
         end if;
-        if resetn = '0' or clr_rxfull = '1' then rxfull_flag <= '0'; end if;
     end process;
 
     -- An unread IBI is kept: the next one is NACKed until I3CIBIP is clear, and its device tries again.
@@ -498,9 +456,9 @@ begin
         end if;
     end process;
 
-    ibi_result_proc: process(resetn, ClkMem, clr_ibip)
+    ibi_result_proc: process(resetn, ClkMem)
     begin
-        if resetn = '0' or clr_ibip = '1' then
+        if resetn = '0' then
             ibip_flag   <= '0';
             ibi_valid   <= '0';
             ibi_hasdata <= '0';
@@ -508,7 +466,14 @@ begin
             ibi_addr    <= (others => '0');
             ibi_mdb     <= (others => '0');
         elsif rising_edge(ClkMem) then
-            if hs_req_q(HS_IBI) = '1' and hs_ack = '0' and q_en = '1' then
+            if sr_clr(I3CIBIP_LSB) = '1' then
+                ibip_flag   <= '0';
+                ibi_valid   <= '0';
+                ibi_hasdata <= '0';
+                ibi_acked   <= '0';
+                ibi_addr    <= (others => '0');
+                ibi_mdb     <= (others => '0');
+            elsif hs_req_q(HS_IBI) = '1' and hs_ack = '0' and q_en = '1' then
                 ibip_flag   <= '1';
                 ibi_valid   <= '1';
                 ibi_hasdata <= ibi_bcr2;
@@ -519,8 +484,12 @@ begin
         end if;
     end process;
 
-    fsm_proc: process(resetn, clk_baud, q_en, clr_tcif, clr_txeif, clr_anack, clr_eodf,
-                      clr_arblost, clr_daadone, clr_daafull)
+    fsm_proc: process(resetn, clk_baud, q_en)
+
+        procedure raise(flag : in natural) is
+        begin
+            evt_tgl(flag) <= not evt_tgl(flag);
+        end procedure;
 
         procedure release_sda is
         begin
@@ -589,8 +558,8 @@ begin
 
         procedure finish is
         begin
-            tcif_flag <= '1';
-            ph        <= P_DONE;
+            raise(I3CTCIF_LSB);
+            ph <= P_DONE;
             if t_stopen = '1' then
                 ph <= P_STOP;
             end if;
@@ -598,7 +567,7 @@ begin
 
         procedure finish_daa is
         begin
-            daadone_flag <= '1';
+            raise(I3CDAADONE_LSB);
             finish;
         end procedure;
 
@@ -710,16 +679,16 @@ begin
                 when P_ADDR =>
                     shift_out('0', P_ACK);
                     if sub = 2 and shift(7) = '1' and SDA_IN = '0' then
-                        arblost_flag <= '1';
-                        sub          <= 0;
-                        ph           <= P_DONE;
+                        raise(I3CARBLOST_LSB);
+                        sub <= 0;
+                        ph  <= P_DONE;
                     end if;
 
                 when P_ACK =>
                     read_ack;
                     if sub = 3 then
                         if ack_r /= '0' then
-                            anack_flag <= '1';
+                            raise(I3CANACK_LSB);
                             finish;
                         elsif in_ccc_hdr = '1' then
                             in_ccc_hdr <= '0';
@@ -745,7 +714,7 @@ begin
                     shift_out(not t_busmode, P_WT);
                     -- Not in P_WLOAD: ClkMem must see tx_done before software can answer I3CTXEIF.
                     if sub = 0 and bitno = 0 then
-                        txeif_flag <= '1';
+                        raise(I3CTXEIF_LSB);
                     end if;
 
                 when P_WT =>
@@ -756,7 +725,7 @@ begin
                             release_sda;
                         end if;
                     elsif sub = 2 and t_busmode = '1' and SDA_IN /= '0' then
-                        anack_flag <= '1';
+                        raise(I3CANACK_LSB);
                     elsif sub = 3 then
                         if last_byte = '1' then
                             finish;
@@ -768,6 +737,9 @@ begin
 
                 when P_RDATA =>
                     shift_in(P_RT);
+                    if sub = 3 and bitno = 7 then
+                        raise(I3CRXFULL_LSB);
+                    end if;
 
                 when P_RT =>
                     -- I3C pulls T low to end the read; I2C pulls ACK low to ask for another byte.
@@ -783,7 +755,7 @@ begin
                         if last_byte = '1' then
                             finish;
                         elsif eod = '1' then
-                            eodf_flag <= '1';
+                            raise(I3CEODF_LSB);
                             finish;
                         else
                             dbyte <= dbyte + 1;
@@ -829,7 +801,7 @@ begin
                             if dasa_match = '1' then
                                 send(t_addr & '0', P_DASA_SR);
                             else
-                                anack_flag <= '1';
+                                raise(I3CANACK_LSB);
                                 finish_daa;
                             end if;
                         elsif t_cccdir = '1' then
@@ -866,8 +838,8 @@ begin
                     elsif sub = 3 then
                         daa_bit <= (daa_bit + 1) mod 64;
                         if daa_bit = 63 then
-                            daa_cap_idx  <= daa_free_idx;
-                            daafull_flag <= '1';
+                            daa_cap_idx <= daa_free_idx;
+                            raise(I3CDAAFULL_LSB);
                             send(daa_assign_addr & daa_addr_parity, P_DAA_CAPTURE);
                         end if;
                     end if;
@@ -910,7 +882,7 @@ begin
                             tx_byte     <= dat_dynaddr(dasa_idx) & '0';
                             send(dat_dynaddr(dasa_idx) & '0', P_DAA_CAPTURE);
                         else
-                            anack_flag <= '1';
+                            raise(I3CANACK_LSB);
                             finish_daa;
                         end if;
                     end if;
@@ -964,14 +936,8 @@ begin
         if resetn = '0' then
             launch_done <= '0';
             tx_done     <= '0';
+            evt_tgl     <= (others => '0');
         end if;
-        if resetn = '0' or clr_tcif = '1'    then tcif_flag    <= '0'; end if;
-        if resetn = '0' or clr_txeif = '1'   then txeif_flag   <= '0'; end if;
-        if resetn = '0' or clr_anack = '1'   then anack_flag   <= '0'; end if;
-        if resetn = '0' or clr_eodf = '1'    then eodf_flag    <= '0'; end if;
-        if resetn = '0' or clr_arblost = '1' then arblost_flag <= '0'; end if;
-        if resetn = '0' or clr_daadone = '1' then daadone_flag <= '0'; end if;
-        if resetn = '0' or clr_daafull = '1' then daafull_flag <= '0'; end if;
     end process;
 
     pin_sync_d <= SDA_IN & SCL_IN;
@@ -1016,13 +982,13 @@ begin
     SCL_OUT <= '0' when t_busmode = '1' else scl_r;
     SCL_DIR <= not scl_r when t_busmode = '1' else '1';
 
-    irq_tc   <= tcif_flag    and cr_q(I3CTCIE_LSB);
-    irq_rxf  <= rxfull_flag  and cr_q(I3CRXFIE_LSB);
-    irq_txe  <= txeif_flag   and cr_q(I3CTXEIE_LSB);
-    irq_nack <= anack_flag   and cr_q(I3CERRIE_LSB);
-    irq_eod  <= eodf_flag    and cr_q(I3CERRIE_LSB);
-    irq_arb  <= arblost_flag and cr_q(I3CERRIE_LSB);
-    irq_daa  <= daadone_flag and cr_q(I3CDAAIE_LSB);
-    irq_ibi  <= ibip_flag    and cr_q(I3CIBIIE_LSB);
+    irq_tc   <= sr_flags(I3CTCIF_LSB)    and cr_q(I3CTCIE_LSB);
+    irq_rxf  <= sr_flags(I3CRXFULL_LSB)  and cr_q(I3CRXFIE_LSB);
+    irq_txe  <= sr_flags(I3CTXEIF_LSB)   and cr_q(I3CTXEIE_LSB);
+    irq_nack <= sr_flags(I3CANACK_LSB)   and cr_q(I3CERRIE_LSB);
+    irq_eod  <= sr_flags(I3CEODF_LSB)    and cr_q(I3CERRIE_LSB);
+    irq_arb  <= sr_flags(I3CARBLOST_LSB) and cr_q(I3CERRIE_LSB);
+    irq_daa  <= sr_flags(I3CDAADONE_LSB) and cr_q(I3CDAAIE_LSB);
+    irq_ibi  <= ibip_flag                and cr_q(I3CIBIIE_LSB);
 
 end behavioral;

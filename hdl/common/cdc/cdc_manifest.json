@@ -562,7 +562,7 @@
         "clk": {
           "main": false,
           "port": true,
-          "processes": 2,
+          "processes": 3,
           "sync": true
         },
         "clk_baud": {
@@ -580,7 +580,7 @@
         "clkmem": {
           "main": true,
           "port": true,
-          "processes": 6,
+          "processes": 5,
           "sync": true
         }
       },
@@ -590,25 +590,10 @@
           "areset": "resetn",
           "clk": "ClkMem",
           "d": [
-            "I3CxSR"
-          ],
-          "depth": "2",
-          "line": 185,
-          "name": "u_sync_I3CxSR",
-          "q": [
-            "I3CxSR_mem"
-          ],
-          "rst_val": "",
-          "width": "11"
-        },
-        {
-          "areset": "resetn",
-          "clk": "ClkMem",
-          "d": [
             "ack_d"
           ],
           "depth": "2",
-          "line": 317,
+          "line": 280,
           "name": "u_sync_ack",
           "q": [
             "ack_q"
@@ -623,7 +608,7 @@
             "hs_ack_d"
           ],
           "depth": "2",
-          "line": 335,
+          "line": 297,
           "name": "u_sync_hs_ack",
           "q": [
             "hs_ack_q"
@@ -638,7 +623,7 @@
             "hs_req"
           ],
           "depth": "2",
-          "line": 330,
+          "line": 292,
           "name": "u_sync_hs_req",
           "q": [
             "hs_req_q"
@@ -653,7 +638,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 979,
+          "line": 945,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -668,7 +653,7 @@
             "ibip_d"
           ],
           "depth": "2",
-          "line": 475,
+          "line": 433,
           "name": "u_sync_ibip_flag",
           "q": [
             "ibip_q"
@@ -683,7 +668,7 @@
             "launch_done_d"
           ],
           "depth": "3",
-          "line": 323,
+          "line": 286,
           "name": "u_sync_launch_done",
           "q": [
             "launch_done_q"
@@ -698,7 +683,7 @@
             "req_d"
           ],
           "depth": "2",
-          "line": 309,
+          "line": 272,
           "name": "u_sync_req",
           "q": [
             "req_q"
@@ -710,16 +695,16 @@
           "areset": "resetn",
           "clk": "ClkMem",
           "d": [
-            "rx_tgl_d"
+            "sr_level"
           ],
           "depth": "2",
-          "line": 190,
-          "name": "u_sync_rx_tgl",
+          "line": 168,
+          "name": "u_sync_sr_level",
           "q": [
-            "rx_tgl_q"
+            "sr_level_q"
           ],
           "rst_val": "",
-          "width": "1"
+          "width": "2"
         }
       ]
     },

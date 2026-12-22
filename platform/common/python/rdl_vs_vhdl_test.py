@@ -602,7 +602,8 @@ GENERIC_BLOCKS = {
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
                          r'STROBE_HOLD => true',
                          r'RDTHRU      => "000001110"',
-                         r'clr_ibip\s+<= w1c_s\(SLOT_SR\)\(I3CIBIP_LSB\)',
+                         r"(?s)sr_clr <= \(W1C\(SLOT_SR\)\(10 downto 8\) and wdata\(10 downto 8\) and "
+                         r"\(10 downto 8 => wrh_s\(SLOT_SR\).*if sr_clr\(I3CIBIP_LSB\) = '1' then\s+ibip_flag   <= '0';",
                          r"acc_s\(SLOT_TX\) = '1' and WEn\(0\) = '0'",
                          r"acc_s\(SLOT_DAT\) = '1'"]),
     # NFC is a periph_regs block. RDTHRU marks NFCxDATA, word 7 of

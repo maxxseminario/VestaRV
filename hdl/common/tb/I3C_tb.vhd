@@ -149,6 +149,7 @@ architecture sim of I3C_tb is
     signal ibi_cap_mdb : std_logic_vector(7 downto 0) := x"00";
     signal dut_mdb     : std_logic_vector(7 downto 0);
     signal busy_rise   : time      := 0 ns;  -- the framer left idle
+    signal busy_fall   : time      := 0 ns;  -- and came back to it
     signal mem_per     : time      := 0 ns;  -- ClkMem period, 0 for clk itself
     signal clk_mem_alt : std_logic := '0';
 
@@ -352,6 +353,8 @@ begin
     begin
         wait until << signal dut.busy : std_logic >> = '1';
         busy_rise <= now;
+        wait until << signal dut.busy : std_logic >> = '0';
+        busy_fall <= now;
     end process busy_mon;
 
     -- sda_bus / scl_bus resolution: the DUT drives when its *_DIR='1', each target model when its *_oe='1', and a released driver contributes 'Z' so the constant 'H' sets the idle level.
@@ -626,6 +629,7 @@ begin
         variable kept, lost_ok : boolean;
         variable r_mdb   : std_logic_vector(7 downto 0);
         variable r_dat   : std_logic_vector(31 downto 0);
+        variable t_len   : time;                             -- from a launch to its I3CTCIF
         variable worst   : time := 0 ns;                     -- the longest a launch of GROUP 28 took
 
         impure function rnd(lo, hi : integer) return integer is
@@ -2354,6 +2358,28 @@ begin
                 bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
                 ticks(100);
             end loop;
+            -- A clear on every cycle around I3CTCIF, which rises five bit clocks before the framer is idle: a later I3CTCIF
+            -- is kept, and one that was readable is cleared.
+            for d in -13 to 12 loop
+                rcase := 1000 * k + 100 + d;
+                bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                if d > -13 then
+                    wait for t_len + d * maximum(PERIOD, mem_per) / 3;
+                    bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                end if;
+                t_clear := now - mem_per / 2;
+                wait for 20 * mem_per + 200 * PERIOD;
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                if d = -13 then
+                    t_len := maximum(busy_fall - 5 * PERIOD - t_clear, 5 * maximum(PERIOD, mem_per));
+                elsif busy_fall - 5 * PERIOD > t_clear then
+                    rchk(rdw(SrBitTCIF) = '1', "an I3CTCIF after the clear is kept");
+                elsif busy_fall < t_clear - 4 * mem_per then
+                    rchk(rdw(SrBitTCIF) = '0', "I3CTCIF is cleared");
+                end if;
+            end loop;
+            bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+            ticks(100);
         end loop;
         mem_per <= 0 ns;
         ticks(200);
