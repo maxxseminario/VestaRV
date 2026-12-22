@@ -316,8 +316,10 @@ begin
                         wcount_v := wcount_v + 1;
                     end if;
                 else
-                    -- READ ACK/T slot: a legacy ACK/NACK from the controller, or in non-legacy mode the controller's own drive on its final byte.
-                    -- Neither needs any action here beyond bumping the count.
+                    -- READ ACK/T slot. A legacy target sends bytes until the controller NACKs one.
+                    if legacy_l and sda_x /= '0' then
+                        read_done := true;
+                    end if;
                     rcount_v := rcount_v + 1;
                 end if;
             end if;
@@ -401,7 +403,7 @@ begin
                 byte_idx := g - 1;
                 if bp < 8 then
                     if is_read then
-                        if addr_ok and byte_idx < cfg_num_read_bytes then
+                        if addr_ok and (legacy_l or byte_idx < cfg_num_read_bytes) then
                             pat := i3c_read_pattern(cfg_target_addr, cfg_read_seed, byte_idx);
                             sda_oe  <= '1';
                             sda_out <= pat(7 - bp);

@@ -707,13 +707,14 @@ begin
                     shift_in(P_RT);
 
                 when P_RT =>
+                    -- I3C pulls T low to end the read; I2C pulls ACK low to ask for another byte.
                     if sub = 0 then
-                        if last_byte = '1' then
-                            drive_sda('0', '1');
+                        if last_byte /= t_busmode then
+                            drive_sda('0', not t_busmode);
                         else
                             release_sda;
                         end if;
-                    elsif sub = 2 and last_byte = '0' and SDA_IN = '0' then
+                    elsif sub = 2 and last_byte = '0' and t_busmode = '0' and SDA_IN = '0' then
                         eod <= '1';
                     elsif sub = 3 then
                         if last_byte = '1' then

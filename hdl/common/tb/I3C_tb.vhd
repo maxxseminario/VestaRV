@@ -1576,7 +1576,7 @@ begin
 
         report "=== GROUP 17: byte handshakes against every divider ===" severity note;
         for k in 0 to 6 loop
-            for op in 0 to 1 loop
+            for op in 0 to 3 loop
                 rcase := 1000 * k + op;
                 q     := TXN0;
                 q.od  := DIVS_A(k);
