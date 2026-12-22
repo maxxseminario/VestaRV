@@ -72,7 +72,8 @@ architecture rtl of SYSTEM is
     signal mclk_undiv, smclk_undiv, mclk, smclk           : std_logic;
     signal mclk_divider, smclk_divider                    : std_logic_vector(6 downto 0);
     signal clk_dco0, clk_dco1, clk_lfxt, clk_hfxt         : std_logic;
-    signal en_clk_lfxt, en_clk_hfxt                       : std_logic;
+    signal en_clk_lfxt, en_clk_hfxt, en_smclk             : std_logic_vector(0 downto 0);
+    signal en_clk_lfxt_s, en_clk_hfxt_s, en_smclk_s       : std_logic_vector(0 downto 0);
     signal en_clk_dco0, en_clk_dco1                       : std_logic;
     signal sel_hfxt_as_mclk, sel_dco0_as_mclk             : std_logic;
     signal sel_dco1_as_mclk                               : std_logic;
@@ -237,18 +238,33 @@ begin
         end if;
     end process;
 
-    en_clk_hfxt <= not clk_hfxt_off or sel_hfxt_as_mclk or sel_hfxt_as_smclk;
-    en_clk_lfxt <= not clk_lfxt_off or sel_lfxt_as_smclk;
+    en_clk_hfxt(0) <= not clk_hfxt_off or sel_hfxt_as_mclk or sel_hfxt_as_smclk;
+    en_clk_lfxt(0) <= not clk_lfxt_off or sel_lfxt_as_smclk;
+    en_smclk(0)    <= not smclk_off;
+
+    -- Each enable crosses onto the clock it gates. A DCO cannot do this: it is stopped while its enable is low.
+    u_sync_en_clk_hfxt : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2, RST_VAL => "1")
+        port map (clk => clk_hfxt_in, areset => resetn_sys, d => en_clk_hfxt, q => en_clk_hfxt_s);
+
+    u_sync_en_clk_lfxt : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2, RST_VAL => "1")
+        port map (clk => clk_lfxt_in, areset => resetn_sys, d => en_clk_lfxt, q => en_clk_lfxt_s);
+
+    u_sync_en_smclk : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2, RST_VAL => "1")
+        port map (clk => smclk, areset => resetn_sys, d => en_smclk, q => en_smclk_s);
+
     en_clk_dco0 <= dco0_on or sel_dco0_as_mclk or sel_dco0_as_smclk;
     en_clk_dco1 <= dco1_on or sel_dco1_as_mclk or sel_dco1_as_smclk;
     en_dco0_out <= en_clk_dco0;
     en_dco1_out <= en_clk_dco1;
 
     cg_clk_hfxt: entity work.ClkGate
-        port map (ClkIn => clk_hfxt_in, En => en_clk_hfxt, ClkOut => clk_hfxt);
+        port map (ClkIn => clk_hfxt_in, En => en_clk_hfxt_s(0), ClkOut => clk_hfxt);
 
     cg_clk_lfxt: entity work.ClkGate
-        port map (ClkIn => clk_lfxt_in, En => en_clk_lfxt, ClkOut => clk_lfxt);
+        port map (ClkIn => clk_lfxt_in, En => en_clk_lfxt_s(0), ClkOut => clk_lfxt);
 
     cg_clk_dco0: entity work.ClkGate
         port map (ClkIn => clk_dco0_in, En => en_clk_dco0, ClkOut => clk_dco0);
@@ -299,7 +315,7 @@ begin
             ClkOut   => smclk);
 
     cg_smclk: entity work.ClkGate
-        port map (ClkIn => smclk, En => not smclk_off, ClkOut => smclk_out);
+        port map (ClkIn => smclk, En => en_smclk_s(0), ClkOut => smclk_out);
 
     mclk_mux: entity work.ClockMuxGlitchFree
         generic map (CLK_COUNT => 4, SEL_WIDTH => 2, CLK_DEFAULT => 0)

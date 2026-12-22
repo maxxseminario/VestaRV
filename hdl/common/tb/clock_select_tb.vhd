@@ -1,7 +1,8 @@
 -- VestaRV: clock-select testbench
 -- SYSTEM and two TIMERs wired as in the MCU, driven by register writes only while every clock ratio and phase is swept.
--- Two properties are graded: no clock output has a high or low phase shorter than half the period of the fastest
--- source, and every clock output runs again once software has put its selection back.
+-- Three properties are graded: no clock output has a high or low phase shorter than half the period of the fastest
+-- source, no source-gate enable moves while its clock is low, and every clock output runs again once software has put
+-- its selection back.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -53,6 +54,11 @@ architecture sim of clock_select_tb is
     type cnt_arr is array (0 to 5) of natural;
     signal edges, shorts : cnt_arr := (others => 0);
     signal tmin   : time := 0 ns;
+
+    -- The gate enables, HFXT, LFXT and SMCLK
+    signal gate_en, gate_ck : std_logic_vector(0 to 2);
+    type nat3 is array (0 to 2) of natural;
+    signal loose            : nat3 := (others => 0);
 
 begin
 
@@ -120,6 +126,20 @@ begin
                 end if;
             end if;
             last := now;
+        end process;
+    end generate;
+
+    gate_en <= <<signal .clock_select_tb.sys.cg_clk_hfxt.En : std_logic>>
+             & <<signal .clock_select_tb.sys.cg_clk_lfxt.En : std_logic>>
+             & <<signal .clock_select_tb.sys.cg_smclk.En : std_logic>>;
+    gate_ck <= osc(0) & osc(1) & <<signal .clock_select_tb.sys.cg_smclk.ClkIn : std_logic>>;
+
+    -- A gate enable that moves while its clock is low can race the next rising edge.
+    enables: for i in 0 to 2 generate
+        process (gate_en(i)) begin
+            if armed and gate_ck(i) = '0' then
+                loose(i) <= loose(i) + 1;
+            end if;
         end process;
     end generate;
 
@@ -343,8 +363,8 @@ begin
             & " stopped " & integer'image(bad) & " short mclk " & integer'image(shorts(0))
             & " smclk " & integer'image(shorts(1)) & " lfxt " & integer'image(shorts(2))
             & " hfxt " & integer'image(shorts(3)) & " tim0 " & integer'image(shorts(4))
-            & " tim1 " & integer'image(shorts(5)) severity note;
-        if bad = 0 and shorts = (0, 0, 0, 0, 0, 0) and eps = EPISODES then
+            & " tim1 " & integer'image(shorts(5)) & " loose enables " & integer'image(loose(0) + loose(1) + loose(2)) severity note;
+        if bad = 0 and shorts = (0, 0, 0, 0, 0, 0) and loose = (0, 0, 0) and eps = EPISODES then
             report "CLOCK_SELECT_TB PASS" severity note;
         else
             report "CLOCK_SELECT_TB FAIL" severity note;

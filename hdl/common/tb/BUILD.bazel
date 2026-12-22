@@ -355,6 +355,7 @@ vhdl_source_set(
     name = "system_rtl",
     paths = [
         "hdl/common/constants.vhd",
+        "hdl/common/sync.vhd",
         "hdl/common/MemoryMap.vhd",
         "hdl/common/sim/ClkGate.vhd",
         "hdl/common/sim/ClockMuxGlitchFree.vhd",

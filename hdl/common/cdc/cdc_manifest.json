@@ -1338,7 +1338,53 @@
         }
       },
       "main_clock": "mclk",
-      "syncs": []
+      "syncs": [
+        {
+          "areset": "resetn_sys",
+          "clk": "clk_hfxt_in",
+          "d": [
+            "en_clk_hfxt"
+          ],
+          "depth": "2",
+          "line": 246,
+          "name": "u_sync_en_clk_hfxt",
+          "q": [
+            "en_clk_hfxt_s"
+          ],
+          "rst_val": "\"1\"",
+          "width": "1"
+        },
+        {
+          "areset": "resetn_sys",
+          "clk": "clk_lfxt_in",
+          "d": [
+            "en_clk_lfxt"
+          ],
+          "depth": "2",
+          "line": 250,
+          "name": "u_sync_en_clk_lfxt",
+          "q": [
+            "en_clk_lfxt_s"
+          ],
+          "rst_val": "\"1\"",
+          "width": "1"
+        },
+        {
+          "areset": "resetn_sys",
+          "clk": "smclk",
+          "d": [
+            "en_smclk"
+          ],
+          "depth": "2",
+          "line": 254,
+          "name": "u_sync_en_smclk",
+          "q": [
+            "en_smclk_s"
+          ],
+          "rst_val": "\"1\"",
+          "width": "1"
+        }
+      ]
     },
     "hdl/common/periph/TIMER.vhd": {
       "clocks": {
