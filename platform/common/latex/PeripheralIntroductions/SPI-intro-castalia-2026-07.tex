@@ -90,7 +90,7 @@ In slave mode the master supplies \pin{SCKx}, and the port oversamples it on SMC
 
 \subsection{Transmit queue}
 
-A write to \register{SPIxTX} queues one word. In master mode with no frame in progress the frame starts at once; with a frame in progress the queued word starts when that frame ends. In both cases \bitfield{SPITEIF} is set half an SCK period after the start. In slave mode the last word written is loaded when the master's first clock edge arrives, and \bitfield{SPITEIF} is set at that edge. The queue holds one word, so a second write during one frame overwrites the first; software waits for \bitfield{SPITEIF} = 1 or \bitfield{SPIBUSY} = 0 before each write.
+A write to \register{SPIxTX} queues one word. In master mode with no frame in progress the frame starts at most \bitfield{SPIBR} + 3 SMCLK cycles after the write. The first frame after a change of \bitfield{SPIBR} still counts the old value, so it can wait up to 258 SMCLK cycles after a change from 255; clearing \bitfield{SPIEN} ends that count. With a frame in progress the queued word starts when that frame ends. In both cases \bitfield{SPITEIF} is set half an SCK period after the start. In slave mode the last word written is loaded when the master's first clock edge arrives, and \bitfield{SPITEIF} is set at that edge. The queue holds one word, so a second write during one frame overwrites the first; software waits for \bitfield{SPITEIF} = 1 or \bitfield{SPIBUSY} = 0 before each write.
 
 \subsection{Status flags}
 

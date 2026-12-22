@@ -48,6 +48,10 @@ architecture sim of SPI_tb is
     signal mem_per     : time      := 0 ns;   -- clk_mem period, 0 for smclk itself
     signal clk_mem_alt : std_logic := '0';
     signal sck_edges   : natural   := 0;
+    signal gap_min     : time      := 2 * PERIOD;
+    signal sck_start   : time      := 0 ns;   -- first SCK edge after a pause of gap_min
+    signal sck_last    : time      := 0 ns;
+    signal mosi_bits   : std_logic_vector(15 downto 0);
 
     -- interrupts
     signal irq_tc, irq_te : std_logic;
@@ -115,6 +119,20 @@ begin
     end process alt_clk;
 
     sck_edges <= sck_edges + 1 when sck_out'event;
+
+    start_mon : process
+        variable last : time := 0 ns;
+    begin
+        wait on sck_out;
+        if now - last > gap_min then
+            sck_start <= now;
+        end if;
+        last     := now;
+        sck_last <= now;
+        if sck_out = '1' then
+            mosi_bits <= mosi_out & mosi_bits(15 downto 1);
+        end if;
+    end process;
 
     -- MISO loopback for master tests
     miso_in <= mosi_out when mloop = '1' else miso_drv;
@@ -195,7 +213,10 @@ begin
         variable step   : time;
         variable limit  : time;
         variable edges  : natural;
+        variable t_wr   : time;
         constant BR_C   : int_arr := (0, 1, 6);
+        type div_arr is array (natural range <>) of int_arr(0 to 1);
+        constant DIV_C  : div_arr := ((6, 0), (0, 6), (255, 0), (0, 40));   -- old and new divider
 
         -- Only a failure prints, so a sweep stays readable.
         procedure swept(ok : boolean; k, i, d : integer; what : string) is
@@ -231,6 +252,20 @@ begin
                 end if;
             end loop;
             pbus.en_mem <= '1';
+        end procedure;
+
+        -- One frame in loopback, not swept: it takes the baud counter to the divider just written.
+        procedure warm_up(k, i : natural) is
+            variable d  : std_logic_vector(31 downto 0);
+            variable ok : boolean;
+        begin
+            bus_write(clk_mem, pbus, RegSlotSPIxTX, x"0000005B");
+            frame := 2 * frame + 600 * PERIOD;
+            hold_sr_until_idle(ok);
+            frame := (frame - 600 * PERIOD) / 2;
+            wait for frame + 8 * step;
+            bus_read(clk_mem, pbus, read_data, RegSlotSPIxRX, d);
+            swept(ok and d = x"0000005B", k, i, 0, "the warm-up frame reads back");
         end procedure;
 
         -- Poll the status register until the master clears BUSY (bounded).
@@ -650,6 +685,7 @@ begin
                 bus_write(clk_mem, pbus, RegSlotSPIxCR,
                           x"00000080" or std_logic_vector(to_unsigned(BR_C(i) * 2 ** SPIBR_LSB, 32)));
                 frame := 18 * (BR_C(i) + 1) * PERIOD;   -- 16 SCK edges, the launch and the return to idle
+                warm_up(k, i);
                 for d in -12 to 12 loop
                     edges := sck_edges;
                     bus_write(clk_mem, pbus, RegSlotSPIxTX, x"000000A5");
@@ -666,6 +702,71 @@ begin
             end loop;
         end loop;
         sb.check_true("GROUP12: " & integer'image(checks) & " swept checks", checks > 0);
+
+        -- GROUP 15: with SPICPHA set and no divider, SCK starts at the baud edge that takes the word.
+        report "=== GROUP 15: a TX write reaches the framer after two SMCLK edges ===" severity note;
+        checks := 0;
+        for k in 0 to 9 loop
+            set_ratio(k);
+            bus_write(clk_mem, pbus, RegSlotSPIxCR, x"00000080" or std_logic_vector(to_unsigned(2 ** SPICPHA_LSB, 32)));
+            frame := 18 * PERIOD;
+            warm_up(k, 0);
+            for d in 1 to 10 loop
+                wait for 4 * PERIOD;
+                bus_write(clk_mem, pbus, RegSlotSPIxTX, x"000000A5");
+                t_wr := now - mem_per / 2;
+                hold_sr_until_idle(ok);
+                swept(sck_start - t_wr > PERIOD and sck_start - t_wr < 3 * PERIOD, k, 0, d,
+                      "the first SCK edge comes after two SMCLK edges, not " & time'image(sck_start - t_wr));
+            end loop;
+        end loop;
+
+        sb.check_true("GROUP15: " & integer'image(checks) & " swept checks", checks > 0);
+
+        -- GROUP 16: two words around a change of the divider, the second one written as the manual says. The first frame
+        -- still waits for the old baud count.
+        report "=== GROUP 16: the first two frames after a divider change ===" severity note;
+        checks := 0;
+        for k in 0 to 9 loop
+            set_ratio(k);
+            for i in DIV_C'range loop
+                for m in 0 to 1 loop                                   -- after SPITEIF, after SPIBUSY = 0
+                    bus_write(clk_mem, pbus, RegSlotSPIxCR,
+                              x"00000080" or std_logic_vector(to_unsigned(DIV_C(i)(0) * 2 ** SPIBR_LSB, 32)));
+                    frame := 18 * (maximum(DIV_C(i)(0), DIV_C(i)(1)) + 1) * PERIOD;
+                    warm_up(k, i);
+                    bus_write(clk_mem, pbus, RegSlotSPIxCR,
+                              x"00000080" or std_logic_vector(to_unsigned(DIV_C(i)(1) * 2 ** SPIBR_LSB, 32)));
+                    bus_write(clk_mem, pbus, RegSlotSPIxSR, x"00000003");
+                    gap_min <= 2 * (DIV_C(i)(1) + 1) * PERIOD;
+                    edges := sck_edges;
+                    bus_write(clk_mem, pbus, RegSlotSPIxTX, x"000000A5");
+                    if m = 0 then
+                        limit := now + 4 * frame + 30 * step;
+                        loop
+                            bus_read(clk_mem, pbus, read_data, RegSlotSPIxSR, rdw);
+                            exit when rdw(0) = '1' or now > limit;
+                            swept(rdw(2) = '1' or sck_edges >= edges + 16, k, i, m, "BUSY has no gap in the first frame");
+                        end loop;
+                        swept(rdw(0) = '1', k, i, m, "SPITEIF comes");
+                    else
+                        hold_sr_until_idle(ok);
+                        swept(ok and sck_edges = edges + 16, k, i, m, "BUSY covers the first frame");
+                    end if;
+                    bus_write(clk_mem, pbus, RegSlotSPIxTX, x"0000003C");
+                    hold_sr_until_idle(ok);
+                    swept(ok and sck_edges = edges + 32, k, i, m, "BUSY covers the second frame");
+                    swept(mosi_bits = x"3CA5", k, i, m, "both words are sent once and in order");
+                    if m = 0 and mem_per <= PERIOD then
+                        swept(sck_last - sck_start = 31 * (DIV_C(i)(1) + 1) * PERIOD, k, i, m,
+                              "two queued frames have no gap, SCK runs for " & time'image(sck_last - sck_start));
+                    end if;
+                    wait for 2 * frame + 8 * step;
+                    swept(sck_edges = edges + 32, k, i, m, "no third frame");
+                end loop;
+            end loop;
+        end loop;
+        sb.check_true("GROUP16: " & integer'image(checks) & " swept checks", checks > 0);
 
         -- GROUP 13: each word written right after SPITEIF goes out, at any divider.
         report "=== GROUP 13: a TX write right after SPITEIF ===" severity note;

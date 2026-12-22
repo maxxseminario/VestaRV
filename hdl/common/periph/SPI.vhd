@@ -127,7 +127,8 @@ architecture behavioral of SPI is
     signal baud_counter                     : std_logic_vector(7 downto 0);
 
     signal tx_data_align, m_rx_data_align   : std_logic_vector(31 downto 0);
-    signal start_tx, clr_start_tx           : std_logic;
+    signal start_tx, clr_start_tx, start_go : std_logic;
+    signal start_q                          : std_logic_vector(0 downto 0);
     signal tx_in_progress, sck              : std_logic;
     signal m_len                            : std_logic_vector(1 downto 0);
     signal m_counter                        : std_logic_vector(5 downto 0);
@@ -205,7 +206,7 @@ begin
     irq_tc    <= '1' when spi_tcie = '1' and spi_tcif = '1' else '0';
     irq_te    <= '1' when spi_teie = '1' and spi_txeif = '1' else '0';
 
-    en_clk_baud_src <= spi_en and (tx_in_progress or start_tx or StartTXFlash) and not spi_mode;
+    en_clk_baud_src <= spi_en and (tx_in_progress or start_go or StartTXFlash) and not spi_mode;
 
     cg_clk_baud_src: entity work.ClkGate
         port map (ClkIn => not clk, En => en_clk_baud_src, ClkOut => clk_baud_src);
@@ -239,7 +240,14 @@ begin
 
     m_len <= spi_dl when spi_fen = '0' else FlashDL & '0';
 
-    process(resetn, clk_baud, spi_en, spi_mode, tx_in_progress, start_tx, StartTXFlash,
+    -- clr_start_tx ends start_go at once, before start_q has followed.
+    u_sync_start_tx : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2)
+        port map (clk => clk, areset => resetn, d(0) => start_tx, q => start_q);
+
+    start_go <= start_tx and start_q(0);
+
+    process(resetn, clk_baud, spi_en, spi_mode, tx_in_progress, start_go, StartTXFlash,
             clr_spi_teif, spi_cpol)
         variable load : boolean;
     begin
@@ -254,7 +262,7 @@ begin
             if clr_start_tx = '1' and spi_fen = '0' then
                 m_spi_teif <= '1';
             end if;
-            load := (tx_in_progress = '0' or m_counter = "000000") and (start_tx = '1' or StartTXFlash = '1');
+            load := (tx_in_progress = '0' or m_counter = "000000") and (start_go = '1' or StartTXFlash = '1');
 
             if tx_in_progress = '0' then
                 if load then
@@ -301,7 +309,7 @@ begin
         if resetn = '0' then
             m_rx_tgl <= '0';
         end if;
-        if tx_in_progress = '0' and start_tx = '0' and StartTXFlash = '0' then
+        if tx_in_progress = '0' and start_go = '0' and StartTXFlash = '0' then
             sck <= spi_cpol;
         end if;
     end process;
