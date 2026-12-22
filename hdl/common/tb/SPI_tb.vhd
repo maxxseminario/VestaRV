@@ -21,6 +21,8 @@ end entity SPI_tb;
 
 architecture sim of SPI_tb is
 
+    type int_arr is array (natural range <>) of natural;
+
     constant PERIOD   : time := 100 ns;     -- smclk period
     /* Slave SCK phase time. The BFM spends three phases per bit (set MOSI, SCK
        high, SCK low), so one SCK period is 3 * SCK_*, and the phase between the
@@ -43,6 +45,9 @@ architecture sim of SPI_tb is
     signal smclk    : std_logic := '0';
     signal clk_mem  : std_logic := '0';
     signal resetn   : std_logic := '0';
+    signal mem_per     : time      := 0 ns;   -- clk_mem period, 0 for smclk itself
+    signal clk_mem_alt : std_logic := '0';
+    signal sck_edges   : natural   := 0;
 
     -- interrupts
     signal irq_tc, irq_te : std_logic;
@@ -98,7 +103,18 @@ begin
     end process teif_mon;
 
     -- Register-bus clock free-runs, as mclk does at the MCU.
-    clk_mem <= smclk;
+    clk_mem <= smclk when mem_per = 0 ns else clk_mem_alt;
+    alt_clk : process
+    begin
+        wait until mem_per /= 0 ns;
+        while mem_per /= 0 ns loop
+            clk_mem_alt <= not clk_mem_alt;
+            wait for mem_per / 2;
+        end loop;
+        clk_mem_alt <= '0';
+    end process alt_clk;
+
+    sck_edges <= sck_edges + 1 when sck_out'event;
 
     -- MISO loopback for master tests
     miso_in <= mosi_out when mloop = '1' else miso_drv;
@@ -172,6 +188,50 @@ begin
         constant SLAVE_TX_MISO : std_logic_vector(31 downto 0) := x"5AC33C5A";
         variable misobit   : std_logic;
         variable miso_seen : std_logic_vector(31 downto 0) := (others => '0');
+
+        variable checks : natural := 0;
+        variable ok     : boolean;
+        variable frame  : time;
+        variable step   : time;
+        variable limit  : time;
+        variable edges  : natural;
+        constant BR_C   : int_arr := (0, 1, 6);
+
+        -- Only a failure prints, so a sweep stays readable.
+        procedure swept(ok : boolean; k, i, d : integer; what : string) is
+        begin
+            checks := checks + 1;
+            if not ok then
+                sb.check_true("ratio " & integer'image(k) & " divider " & integer'image(i) & " step " & integer'image(d)
+                              & ": " & what, false);
+            end if;
+        end procedure;
+
+        -- MCLK from 8 times faster to 64 times slower than SMCLK, never a whole ratio, so the phases drift.
+        procedure set_ratio(k : natural) is
+        begin
+            mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;
+            wait for 10 * PERIOD;
+            step := maximum(PERIOD, mem_per) / 3;
+        end procedure;
+
+        -- Read SR on every clk_mem edge from the one after the access just made until BUSY reads 0.
+        procedure hold_sr_until_idle(ok : out boolean) is
+        begin
+            pbus.addr_periph <= std_logic_vector(to_unsigned(RegSlotSPIxSR, 6));
+            pbus.en_mem      <= '0';
+            ok    := false;
+            limit := now + 4 * frame + 30 * step;
+            while now < limit loop
+                wait until clk_mem = '1';
+                wait until clk_mem = '0';
+                if read_data(2) = '0' then
+                    ok := true;
+                    exit;
+                end if;
+            end loop;
+            pbus.en_mem <= '1';
+        end procedure;
 
         -- Poll the status register until the master clears BUSY (bounded).
         procedure wait_master_done is
@@ -578,6 +638,38 @@ begin
         wait for PERIOD;
         bus_write(smclk, pbus, RegSlotSPIxSR, x"00000003");
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
+
+        -- GROUP 12: BUSY reads 1 from a TX write to the end of its frame, wherever the write lands around the end of the
+        -- frame before.
+        report "=== GROUP 12: a TX write on every cycle around the end of a frame ===" severity note;
+        cs_in <= '1';
+        mloop <= '1';
+        for k in 0 to 9 loop
+            set_ratio(k);
+            for i in BR_C'range loop
+                bus_write(clk_mem, pbus, RegSlotSPIxCR,
+                          x"00000080" or std_logic_vector(to_unsigned(BR_C(i) * 2 ** SPIBR_LSB, 32)));
+                frame := 18 * (BR_C(i) + 1) * PERIOD;   -- 16 SCK edges, the launch and the return to idle
+                for d in -12 to 12 loop
+                    edges := sck_edges;
+                    bus_write(clk_mem, pbus, RegSlotSPIxTX, x"000000A5");
+                    if frame + d * step > 0 ns then
+                        wait for frame + d * step;
+                    end if;
+                    bus_write(clk_mem, pbus, RegSlotSPIxTX, x"0000003C");
+                    hold_sr_until_idle(ok);
+                    swept(ok, k, i, d, "BUSY ends");
+                    swept(sck_edges = edges + 32, k, i, d, "both frames have run when BUSY reads 0");
+                    wait for 2 * frame + 8 * step;
+                    swept(sck_edges = edges + 32, k, i, d, "two writes send two frames");
+                end loop;
+            end loop;
+        end loop;
+        sb.check_true("GROUP12: " & integer'image(checks) & " swept checks", checks > 0);
+
+        mem_per <= 0 ns;
+        mloop   <= '0';
+        wait for 10 * PERIOD;
 
         -- Final verdict
         wait for 1 us;

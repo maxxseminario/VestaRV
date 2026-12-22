@@ -151,7 +151,7 @@ architecture behavioral of SPI is
     signal tcif_shadow, teif_shadow         : std_logic;
     signal clr_tcif_now, clr_teif_now       : std_logic;
     signal clr_spi_tcif, clr_spi_teif       : std_logic;
-    signal busy_pend                        : std_logic;
+    signal busy_pend, busy_pend_d           : std_logic;
 
     type FlashState_t is (FlashStateCSHigh, FlashStateSendCmd, FlashStateWaitCmd, FlashStateAddr,
                           FlashStateRead, FlashStateIdle1, FlashStateIdle2);
@@ -540,23 +540,20 @@ begin
     tcif_shadow <= tcif_clr_pipe(0) or tcif_clr_pipe(1);
     teif_shadow <= teif_clr_pipe(0) or teif_clr_pipe(1);
 
-    -- Covers the synchronizer latency, so a read right after a TX write already shows BUSY.
+    -- Covers the two edges a TX write needs to come back through u_sync_SPIxSR, so a read right after it already shows
+    -- BUSY. Do not end it on the synchronized BUSY, which can still be the previous frame's.
     busy_pend_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then
-            busy_pend <= '0';
+            busy_pend   <= '0';
+            busy_pend_d <= '0';
         elsif rising_edge(clk_mem) then
-            if spi_en = '0' or spi_mode = '1' then
-                busy_pend <= '0';
-            elsif wrh_s(RegSlotSPIxTX) = '1' and spi_fen = '0' then
-                busy_pend <= '1';
-            elsif sr_sync_q(SPIBUSY_LSB) = '1' then
-                busy_pend <= '0';
-            end if;
+            busy_pend   <= wrh_s(RegSlotSPIxTX) and spi_en and not spi_mode and not spi_fen;
+            busy_pend_d <= busy_pend;
         end if;
     end process;
 
-    SPIxSR_mem <= (SPIBUSY_LSB => sr_sync_q(SPIBUSY_LSB) or busy_pend,
+    SPIxSR_mem <= (SPIBUSY_LSB => sr_sync_q(SPIBUSY_LSB) or busy_pend or busy_pend_d,
                    SPITCIF_LSB => sr_sync_q(SPITCIF_LSB) and not tcif_shadow,
                    SPITEIF_LSB => sr_sync_q(SPITEIF_LSB) and not teif_shadow);
 
