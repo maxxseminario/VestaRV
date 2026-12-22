@@ -1646,6 +1646,82 @@ begin
             end loop;
         end loop;
 
+        report "=== GROUP 20: SDA pulled low at every bit ===" severity note;
+        for op in 0 to 3 loop
+            for d in 0 to 30 loop
+                rcase := 1000 * op + d;
+                recover;
+                q      := TXN0;
+                q.addr := "1111011";
+                q.rnw  := std_logic(to_unsigned(op, 2)(0));
+                q.ccc  := std_logic(to_unsigned(op, 2)(1));
+                q.cccdir := q.rnw;
+                q.op   := x"FF";
+                q.od   := 1;
+                q.pp   := 1;
+                i3c_cfg_model(q.addr, false, false, 1, x"FF", false);
+                cfg_daa_enable <= q.ccc = '1';
+                tx_b(0)   := x"FF";
+                inj_bit   <= d;
+                inj_len   <= 9 * PERIOD;
+                fault_arm <= not fault_arm;
+                launch(q);
+                serve(q);
+                rchk((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                if q.ccc = '0' and d < 7 then
+                    rchk((flags(SrBitARBLOST) = '1') = (q.addr(6 - d) = '1'), "a 1 that reads 0 loses the header");
+                end if;
+                cfg_daa_enable <= false;
+            end loop;
+        end loop;
+
+        report "=== GROUP 21: targets fall silent, and I3CEN cleared, at every point ===" severity note;
+        a_enable <= false;
+        for op in 0 to 5 loop
+            for d in 0 to 40 loop
+                for kind in 0 to 1 loop
+                    rcase := 1000 * op + 10 * d + kind;
+                    recover;
+                    q    := TXN0;
+                    q.n  := 2;
+                    q.od := d mod 2;
+                    case op is
+                        when 0      => null;
+                        when 1      => q.rnw := '1';
+                        when 2      => q.legacy := '1';
+                        when 3      => q.legacy := '1'; q.rnw := '1';
+                        when 4      => q.ccc := '1'; q.cccdir := '1'; q.op := x"8A";
+                        when others => q.ccc := '1'; q.daarun := '1'; q.op := x"07"; q.n := 0;
+                    end case;
+                    cfg_pid <= x"5" & "00000000" & x"0000" & rbyte & x"33C";
+                    model_forget <= '1';
+                    release_targets;
+                    model_forget <= '0';
+                    cfg_daa_enable <= q.ccc = '1';
+                    i3c_cfg_model(q.addr, q.legacy = '1', false, 2, rbyte, false);
+                    prog_dat(0, '0', "0011000", '0', "0000000", '0');
+                    for i in 1 to 3 loop
+                        prog_dat(i, '1', "0011000", '0', "0000000", '0');
+                    end loop;
+                    if kind = 0 then
+                        mute_from <= 3 * d;
+                    elsif op = 5 then
+                        q.stop_at := 1 + 11 * d + rnd(0, 10);
+                    else
+                        q.stop_at := 1 + 3 * d + rnd(0, 2);
+                    end if;
+                    fault_arm <= not fault_arm;
+                    launch(q);
+                    serve(q);
+                    if not stopped then
+                        rchk((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                    end if;
+                    cfg_daa_enable <= false;
+                end loop;
+            end loop;
+        end loop;
+        recover;
+
         report "=== GROUP 22: ENTDAA, 0 to 3 targets against 0 to 4 free entries ===" severity note;
         for want in 0 to 7 loop
             for free in 0 to 4 loop
@@ -1684,6 +1760,165 @@ begin
         a_enable <= true;
         assign_a;
 
+        report "=== GROUP 23: register writes on every cycle of a transaction ===" severity note;
+        for kind in 0 to 3 loop
+            turned := false;
+            for d in 1 to 90 loop
+                rcase := 1000 * kind + d;
+                q        := TXN0;
+                if kind = 3 then
+                    -- One free entry, so the run captures one target and stops.
+                    model_forget <= '1';
+                    release_targets;
+                    model_forget   <= '0';
+                    a_enable       <= false;
+                    cfg_daa_enable <= true;
+                    prog_dat(0, '0', "0100000", '0', "0000000", '0');
+                    q.ccc    := '1';
+                    q.daarun := '1';
+                    q.op     := x"07";
+                    q.n      := 0;
+                else
+                    i3c_cfg_model(q.addr, false, false, 1, rbyte, false);
+                end if;
+                tx_b(0)    := rbyte;
+                txn_before := model_obs_txn_count;
+                launch(q);
+                if kind = 3 then
+                    ticks(380 + d - (cyc - c0));       -- around the capture
+                else
+                    ticks(d);
+                end if;
+                case kind is
+                    when 0 =>                          -- refused while busy, a whole new transaction otherwise
+                        q.n := 0;
+                        bus_write(clk, pbus, SlotI3CxCMD, cmd_of(q));
+                        bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+                        serve(q);
+                        ticks(20);
+                        rchk(ended and (model_obs_txn_count = txn_before + 2
+                                        or (model_obs_txn_count = txn_before + 1 and not turned)), "none or one more frame");
+                        -- On the very cycle the controller goes idle BUSY still read 1, so software may not launch there.
+                        rchk(not turned or rdw(SrBitBUSY) = '1', "an accepted launch reads busy");
+                        turned := model_obs_txn_count = txn_before + 2;
+                    when 1 =>                          -- a clear before the event leaves it, a clear after it takes it
+                        bus_write(clk, pbus, SlotI3CxSR, x"00000002");
+                        c0 := cyc;
+                        serve(q);
+                        bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+                        rchk(rdw(SrBitTCIF) = '1' or model_obs_txn_count = txn_before + 1, "the frame ran");
+                        rchk(rdw(SrBitTCIF) = '0' or not turned, "a cleared I3CTCIF stays clear");
+                        turned := rdw(SrBitTCIF) = '0';
+                    when 2 =>
+                        prog_dat(3, '1', "1010101", '0', "0101010", '0');
+                        bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
+                        rchk(rdw = x"0002A55B", "DAT entry 3 written, got " & to_hstring(rdw));
+                        serve(q);
+                        grade(q, 1, true);
+                    when others =>
+                        prog_dat(3, '1', "1010101", '0', "0101010", '0');
+                        bus_write(clk, pbus, SlotI3CxDATPID, x"13579BDF");
+                        serve(q);
+                        rchk(m_daa_assigned = '1' and m_daa_dynaddr = "0100000", "the target takes entry 0");
+                        bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, rdw);
+                        rchk(rdw = x"13579BDF", "DAT entry 3 keeps the written PID");
+                        prog_dat(0, '1', "0000000", '0', "0000000", '0');
+                        bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, rdw);
+                        rchk(rdw = cfg_pid(31 downto 0), "DAT entry 0 keeps the captured PID");
+                end case;
+                quiet(q);
+            end loop;
+            rchk(kind > 1 or turned, "the sweep reaches the end of the transaction");
+        end loop;
+        assign_a;
+
+        report "=== GROUP 24: random transactions, seed " & integer'image(STRESS_SEED) & " ===" severity note;
+        for it in 1 to STRESS_ITERS loop
+            rcase := it;
+            q        := TXN0;
+            r_hit      := rnd(0, 7) /= 0;
+            q.addr   := (0 => rbit(50), 2 => '1', 3 => rbit(50), 4 => rbit(50), others => '0');
+            q.rnw    := rbit(50);
+            q.legacy := rbit(25);
+            q.sdapp  := rbit(80);
+            q.ibien  := rbit(75);
+            q.ccc    := rbit(20) and not q.legacy;
+            q.cccdir := rbit(50) and q.ccc;
+            q.op     := rbyte;
+            q.n      := rnd(0, 6);
+            q.od     := rnd(0, 3);
+            q.pp     := rnd(0, 3);
+            q.stop   := rbit(80) or q.ccc;
+            q.noise  := rbit(50) = '1';
+            if rnd(0, 7) = 0 then
+                q.od := rnd(0, 60);
+            end if;
+            if rnd(0, 3) = 0 then
+                q.gap := rnd(0, 60);
+            end if;
+            if q.ccc = '1' and q.cccdir = '0' then
+                q.rnw := '0';
+                r_hit   := true;
+            end if;
+            r_nread := 1;
+            if q.rnw = '1' then
+                q.n   := rnd(1, 6);
+                r_nread := rnd(1, q.n);
+            end if;
+            for i in 0 to 15 loop
+                tx_b(i) := rbyte;
+            end loop;
+            i3c_cfg_model(q.addr, q.legacy = '1', false, r_nread, rbyte, false);
+            if not r_hit then
+                cfg_target_addr <= "1100001";
+            end if;
+            cfg_daa_enable <= q.ccc = '1';
+            ticks(rnd(1, 40));
+
+            case rnd(0, 9) is
+                when 0 | 1 | 2 =>                                  -- an IBI somewhere near it
+                    q.noise := false;
+                    q.stop  := '1';
+                    r_mdb     := rbyte;
+                    ibi_cnt0 := a_obs_ibi_count;
+                    bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
+                    ask_ibi(rnd(0, 60), rnd(0, 39) * 1 ns, r_mdb);
+                    ticks(rnd(0, 60));
+                    run_beside_ibi(q, r_nread, r_hit, r_mdb);
+                    quiet(q);
+                when 3 | 4 | 5 =>                                  -- a fault
+                    case rnd(0, 2) is
+                        when 0 =>
+                            inj_bit <= rnd(0, 70);
+                            inj_len <= (4 * slow(q) + 1) * PERIOD;
+                        when 1 =>
+                            mute_from <= rnd(0, 70);
+                        when others =>
+                            q.stop_at := rnd(1, 300 * slow(q));
+                    end case;
+                    fault_arm <= not fault_arm;
+                    launch(q);
+                    serve(q);
+                    if not stopped then
+                        rchk((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                    end if;
+                    recover;
+                when others =>
+                    launch(q);
+                    serve(q);
+                    grade(q, r_nread, r_hit);
+                    bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
+                    if q.stop = '0' then
+                        q.stop := '1';
+                        launch(q, '1');
+                        serve(q);
+                        grade(q, r_nread, r_hit);
+                    end if;
+                    quiet(q);
+            end case;
+            exit when sb.errors > 20;
+        end loop;
+        cfg_daa_enable <= false;
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "
                & integer'image(sb.errors) & " failed" severity note;
 
