@@ -36,7 +36,7 @@
 # s_gap justifications are rewritten because the domains they named no longer exist; the mechanism
 # each waives, a quasi-static control word in the D cone, is unchanged. The remaining i2c slave
 # entries (SlaveData, SlaveState, SlaveJustAddressed, I2CSA, I2CSXC, I2CSTXE, I2CSOVF, ClearI2CSC)
-# and spi s_counter / s_spi_tcif keep their wording: every one of them waives the address compare
+# and spi s_counter / s_spi_tcif (since deleted with its register) keep their wording: every one of them waives the address compare
 # or the spi_dl compare, which crosses into the slave whatever clocks the slave. THESE ENTRIES ARE
 # NOT RE-CENSUSED: Genus was not run in this wave, so the endpoint names are read from the RTL and
 # the next armed census is what confirms the set.
@@ -104,7 +104,6 @@ proc cdc_waiver_list {} {
 
 		{spi?/s_counter_reg\\[*\\] "the terminal count that wraps the slave bit counter is selected by the quasi-static spi_dl field of SPIxCR (last_bit in the slave sample process of SPI.vhd)"}
 		{spi?/s_gap_reg "the inter-transfer gap, one clk flop raised at the decoded sck_slave edge that opens it, whose D cone reaches mclk only through the quasi-static spi_dl field of SPIxCR that selects the terminal count, the same dependence spi?/s_counter_reg is waived for; spi_dl is programmed before CS falls and holds still for the whole selected window, because the slave sample process is held in asynchronous reset whenever spi_en, spi_mode or the synchronised cs_s deselects the slave, so a mid-word spi_dl change can move nothing but SPITEIF, by one sck edge, with no data captured on it. The sck_slave domain this register used to live in is gone: the slave is oversampled on clk and u_sync_s_gap went with the crossing"}
-		{spi?/s_spi_tcif_reg "set at that same spi_dl-selected terminal count and cleared by clr_spi_tcif, so the only crossing is the quasi-static data-length field (last_bit in the slave sample process of SPI.vhd)"}
 		{spi?/RC_CG_HIER_INST*/RC_CGIC_INST "the clock gate Genus inserts for the slave counter bank; its enable is the same quasi-static spi_dl compare that qualifies the D pins, and Genus renumbers the instance every run"}
 
 		{timer?/clk_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the clock mux's per-slice two-flop synchroniser: SYNCDFF1 on the same ClkIn resolves it and the break-before-make interlock stops two slices enabling at once (generate MuxGen in ClockMuxGlitchFree_cmn65gp_ARM.vhd)"}

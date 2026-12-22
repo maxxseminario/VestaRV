@@ -1198,7 +1198,7 @@
             "cfa_sync_d"
           ],
           "depth": "2",
-          "line": 402,
+          "line": 393,
           "name": "u_sync_ClearFlashActive_smclk",
           "q": [
             "cfa_sync_q"
@@ -1213,13 +1213,13 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 514,
+          "line": 505,
           "name": "u_sync_SPIxSR",
           "q": [
             "sr_sync_q"
           ],
           "rst_val": "",
-          "width": "3"
+          "width": "2"
         },
         {
           "areset": "resetn",
@@ -1228,7 +1228,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 562,
+          "line": 548,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
@@ -1243,7 +1243,7 @@
             "slv_sync_d"
           ],
           "depth": "2",
-          "line": 318,
+          "line": 311,
           "name": "u_sync_slave_pins",
           "q": [
             "slv_sync_q"

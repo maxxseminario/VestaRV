@@ -108,9 +108,9 @@ architecture behavioral of SPI is
     end function;
 
     signal regs_q, hw_rd_s, w1c_s       : reg_arr_t;
-    signal acc_s, wrh_s, rd_str, wr_str : std_logic_vector(0 to NWORDS-1);
+    signal acc_s, wrh_s                 : std_logic_vector(0 to NWORDS-1);
     signal sr_rd                        : std_logic_vector(31 downto 0);
-    signal SPIxSR, SPIxSR_mem           : std_logic_vector(2 downto 0);
+    signal SPIxSR_mem                   : std_logic_vector(2 downto 0);
     signal SPIxTX, SPIxRX_mem           : std_logic_vector(31 downto 0);
     signal SPIxFOS                      : std_logic_vector(23 downto 0);
 
@@ -131,7 +131,7 @@ architecture behavioral of SPI is
     signal tx_in_progress, sck              : std_logic;
     signal m_len                            : std_logic_vector(1 downto 0);
     signal m_counter                        : std_logic_vector(5 downto 0);
-    signal m_spi_tcif, m_spi_teif, m_rx_tgl : std_logic;
+    signal m_spi_teif, m_rx_tgl             : std_logic;
     signal m_tx_sreg, m_rx_sreg, m_SPIxRX   : std_logic_vector(31 downto 0);
 
     signal slv_sync_d, slv_sync_q           : std_logic_vector(2 downto 0);
@@ -139,17 +139,17 @@ architecture behavioral of SPI is
     signal sck_slave, sck_slave_d           : std_logic;
     signal sck_lead, sck_trail              : std_logic;
     signal s_counter                        : std_logic_vector(5 downto 0);
-    signal s_spi_tcif, s_spi_teif           : std_logic;
+    signal s_spi_teif                       : std_logic;
     signal s_gap, s_rx_tgl                  : std_logic;
     signal s_tx_sreg, s_rx_sreg             : std_logic_vector(31 downto 0);
     signal s_rx_hold, s_SPIxRX              : std_logic_vector(31 downto 0);
 
-    signal sr_sync_d, sr_sync_q             : std_logic_vector(2 downto 0);
+    signal sr_sync_d, sr_sync_q             : std_logic_vector(1 downto 0);
     signal rx_tgl_d, rx_tgl_q               : std_logic_vector(1 downto 0);
     signal m_rx_prev, s_rx_prev             : std_logic;
-    signal tcif_clr_pipe, teif_clr_pipe     : std_logic_vector(1 downto 0);
-    signal tcif_shadow, teif_shadow         : std_logic;
-    signal clr_tcif_now, clr_teif_now       : std_logic;
+    signal rx_done                          : std_logic;
+    signal teif_clr_pipe                    : std_logic_vector(1 downto 0);
+    signal teif_shadow, clr_teif_now        : std_logic;
     signal clr_spi_tcif, clr_spi_teif       : std_logic;
     signal busy_pend, busy_pend_d           : std_logic;
 
@@ -190,8 +190,6 @@ begin
     SPIxTX    <= regs_q(RegSlotSPIxTX)(SPITX_MSB downto SPITX_LSB);
     SPIxFOS   <= regs_q(RegSlotSPIxFOS)(SPIFOS_MSB downto SPIFOS_LSB);
 
-    SPIxSR <= (SPIBUSY_LSB => spi_busy, SPITCIF_LSB => spi_tcif, SPITEIF_LSB => spi_txeif);
-
     sck_out  <= sck;
     sck_dir  <= '1' when spi_mode = '0' else '0';
     sck_ren  <= sck_ren_in;
@@ -203,7 +201,6 @@ begin
     miso_ren <= miso_ren_in;
 
     spi_busy  <= (tx_in_progress or start_tx or StartTXFlash) when spi_mode = '0' else not cs_in;
-    spi_tcif  <= m_spi_tcif or s_spi_tcif;
     spi_txeif <= m_spi_teif or s_spi_teif;
     irq_tc    <= '1' when spi_tcie = '1' and spi_tcif = '1' else '0';
     irq_te    <= '1' when spi_teie = '1' and spi_txeif = '1' else '0';
@@ -243,7 +240,7 @@ begin
     m_len <= spi_dl when spi_fen = '0' else FlashDL & '0';
 
     process(resetn, clk_baud, spi_en, spi_mode, tx_in_progress, start_tx, StartTXFlash,
-            clr_spi_teif, clr_spi_tcif, spi_cpol)
+            clr_spi_teif, spi_cpol)
         variable load : boolean;
     begin
         if resetn = '0' or spi_en = '0' or spi_mode = '1' then
@@ -251,7 +248,6 @@ begin
             clr_start_tx   <= '0';
             m_tx_sreg      <= (others => '0');
             m_rx_sreg      <= (others => '0');
-            m_rx_tgl       <= '0';
         elsif rising_edge(clk_baud) then
             clr_start_tx <= '0';
             -- Not at the load: a word written while clr_start_tx is still high would be lost.
@@ -277,9 +273,6 @@ begin
                     m_rx_sreg <= miso_in & m_rx_sreg(31 downto 1);
                 end if;
                 if m_counter = "000000" then
-                    if spi_fen = '0' then
-                        m_spi_tcif <= '1';
-                    end if;
                     m_SPIxRX <= m_rx_data_align;
                     m_rx_tgl <= not m_rx_tgl;
                     if not load then
@@ -305,8 +298,8 @@ begin
         if resetn = '0' or clr_spi_teif = '1' or spi_en = '0' or spi_mode = '1' then
             m_spi_teif <= '0';
         end if;
-        if resetn = '0' or clr_spi_tcif = '1' or spi_en = '0' or spi_mode = '1' then
-            m_spi_tcif <= '0';
+        if resetn = '0' then
+            m_rx_tgl <= '0';
         end if;
         if tx_in_progress = '0' and start_tx = '0' and StartTXFlash = '0' then
             sck <= spi_cpol;
@@ -359,7 +352,7 @@ begin
         end if;
     end process;
 
-    process(resetn, spi_en, spi_mode, cs_s, clr_spi_tcif, clk)
+    process(resetn, spi_en, spi_mode, cs_s, clk)
         variable last_bit : boolean;
     begin
         if resetn = '0' or spi_en = '0' or spi_mode = '0' or cs_s = '1' then
@@ -376,11 +369,10 @@ begin
                 end case;
                 s_rx_sreg <= mosi_s & s_rx_sreg(31 downto 1);
                 if last_bit then
-                    s_spi_tcif <= '1';
-                    s_counter  <= (others => '0');
-                    s_gap      <= '1';
-                    s_rx_hold  <= mosi_s & s_rx_sreg(31 downto 1);
-                    s_rx_tgl   <= not s_rx_tgl;
+                    s_counter <= (others => '0');
+                    s_gap     <= '1';
+                    s_rx_hold <= mosi_s & s_rx_sreg(31 downto 1);
+                    s_rx_tgl  <= not s_rx_tgl;
                 else
                     s_counter <= s_counter + 1;
                     s_gap     <= '0';
@@ -390,10 +382,9 @@ begin
 
         if resetn = '0' or spi_en = '0' or spi_mode = '0' then
             s_rx_hold <= (others => '0');
-            s_rx_tgl  <= '0';
         end if;
-        if resetn = '0' or clr_spi_tcif = '1' or spi_en = '0' or spi_mode = '0' then
-            s_spi_tcif <= '0';
+        if resetn = '0' then
+            s_rx_tgl <= '0';
         end if;
     end process;
 
@@ -510,26 +501,21 @@ begin
         cs_flash_ren    <= '0';
     end generate;
 
-    sr_sync_d <= SPIxSR;
+    sr_sync_d <= spi_busy & spi_txeif;
     u_sync_SPIxSR : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2)
+        generic map (WIDTH => 2, DEPTH => 2)
         port map (clk => clk_mem, areset => resetn, d => sr_sync_d, q => sr_sync_q);
 
-    clr_tcif_now <= (wrh_s(RegSlotSPIxSR) and not wen(0) and write_data(SPITCIF_LSB)) or acc_s(RegSlotSPIxRX);
+    clr_spi_tcif <= (wrh_s(RegSlotSPIxSR) and not wen(0) and write_data(SPITCIF_LSB)) or acc_s(RegSlotSPIxRX)
+                    or (wrh_s(RegSlotSPIxCR) and not wen(SPISM_LSB / 8) and (write_data(SPISM_LSB) xor spi_mode));
     clr_teif_now <= wrh_s(RegSlotSPIxSR) and not wen(0) and write_data(SPITEIF_LSB);
 
-    -- A cleared flag is masked from reads for the two clk_mem edges its clear takes to cross back.
+    -- A cleared SPITEIF is masked from reads for the two clk_mem edges its clear takes to cross back.
     clr_shadow_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then
-            tcif_clr_pipe <= (others => '0');
             teif_clr_pipe <= (others => '0');
         elsif rising_edge(clk_mem) then
-            if clr_tcif_now = '1' then
-                tcif_clr_pipe <= (others => '1');
-            else
-                tcif_clr_pipe <= '0' & tcif_clr_pipe(1);
-            end if;
             if clr_teif_now = '1' then
                 teif_clr_pipe <= (others => '1');
             else
@@ -538,7 +524,6 @@ begin
         end if;
     end process;
 
-    tcif_shadow <= tcif_clr_pipe(0) or tcif_clr_pipe(1);
     teif_shadow <= teif_clr_pipe(0) or teif_clr_pipe(1);
 
     -- Covers the two edges a TX write needs to come back through u_sync_SPIxSR, so a read right after it already shows
@@ -554,18 +539,23 @@ begin
         end if;
     end process;
 
-    SPIxSR_mem <= (SPIBUSY_LSB => sr_sync_q(SPIBUSY_LSB) or busy_pend or busy_pend_d,
-                   SPITCIF_LSB => sr_sync_q(SPITCIF_LSB) and not tcif_shadow,
-                   SPITEIF_LSB => sr_sync_q(SPITEIF_LSB) and not teif_shadow);
+    -- rx_done keeps SPITCIF in step with SPIBUSY, which falls one edge before the flop.
+    SPIxSR_mem <= (SPIBUSY_LSB => sr_sync_q(1) or busy_pend or busy_pend_d,
+                   SPITCIF_LSB => spi_tcif or (rx_done and spi_en and not spi_fen),
+                   SPITEIF_LSB => sr_sync_q(0) and not teif_shadow);
 
     rx_tgl_d <= s_rx_tgl & m_rx_tgl;
     u_sync_rx_tgl : entity work.sync
         generic map (WIDTH => 2, DEPTH => 2)
         port map (clk => clk_mem, areset => resetn, d => rx_tgl_d, q => rx_tgl_q);
 
+    rx_done <= (rx_tgl_q(0) xor m_rx_prev) or (rx_tgl_q(1) xor s_rx_prev);
+
+    -- SPITCIF is set at the edge that loads SPIxRX_mem and wins over a clear, so a read clears only the frame it returns.
     rx_cap_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then
+            spi_tcif   <= '0';
             m_rx_prev  <= '0';
             s_rx_prev  <= '0';
             SPIxRX_mem <= (others => '0');
@@ -577,6 +567,13 @@ begin
             end if;
             if rx_tgl_q(1) /= s_rx_prev then
                 SPIxRX_mem <= s_SPIxRX;
+            end if;
+            if spi_en = '0' then
+                spi_tcif <= '0';
+            elsif rx_done = '1' and spi_fen = '0' then
+                spi_tcif <= '1';
+            elsif clr_spi_tcif = '1' then
+                spi_tcif <= '0';
             end if;
         end if;
     end process;
@@ -611,14 +608,9 @@ begin
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s,
             wr_hit      => wrh_s,
-            rd_strobe   => rd_str,
-            wr_strobe   => wr_str,
             w1c_hit     => w1c_s);
 
     clr_spi_teif <= w1c_s(RegSlotSPIxSR)(SPITEIF_LSB) or clr_teif_now or teif_shadow;
-    clr_spi_tcif <= w1c_s(RegSlotSPIxSR)(SPITCIF_LSB)
-                    or rd_str(RegSlotSPIxRX) or wr_str(RegSlotSPIxRX)
-                    or clr_tcif_now or tcif_shadow;
 
     start_tx_proc: process(resetn, clk_mem, clr_start_tx)
     begin

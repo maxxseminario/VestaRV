@@ -694,6 +694,63 @@ begin
         end loop;
         sb.check_true("GROUP13: " & integer'image(checks) & " swept checks", checks > 0);
 
+        -- GROUP 14: an RX read around the end of the second of two frames in a row. It clears SPITCIF, so the flag must
+        -- be left at 1 exactly when the read returned the first frame.
+        report "=== GROUP 14: an RX read on every cycle around the end of a frame ===" severity note;
+        checks := 0;
+        bus_write(clk_mem, pbus, RegSlotSPIxSR, x"00000003");
+        for m in 0 to 1 loop            -- master, slave
+            for k in 0 to 5 loop
+                set_ratio(k);
+                bus_write(clk_mem, pbus, RegSlotSPIxCR, x"00000000");
+                cs_in <= not bool2sl(m = 1);
+                bus_write(clk_mem, pbus, RegSlotSPIxCR,
+                          x"00000F80" or std_logic_vector(to_unsigned(m * 2 ** SPISM_LSB, 32)));
+                frame := 16 * 16 * PERIOD;
+                for d in -4 to 24 loop
+                    if m = 0 then
+                        edges := sck_edges + 32;
+                        bus_write(clk_mem, pbus, RegSlotSPIxTX, x"000000A5");
+                        wait for frame / 4;
+                        bus_write(clk_mem, pbus, RegSlotSPIxTX, x"0000003C");
+                        wait until sck_edges = edges;
+                    else
+                        spi_ext_send_byte(spie, x"A5", SCK_HALF);
+                        for b in 0 to 6 loop
+                            spi_ext_send_bit(spie, not bool2sl(b = 0 or b = 1 or b = 6), SCK_HALF);
+                        end loop;
+                        spie.mosi <= '0';
+                        wait for SCK_HALF;
+                        spie.sck  <= '1';
+                        wait for SCK_HALF;
+                        spie.sck  <= '0';
+                    end if;
+                    if d > 0 then
+                        wait for d * step;
+                    end if;
+                    bus_read(clk_mem, pbus, read_data, RegSlotSPIxRX, rdw);
+                    swept(rdw = x"000000A5" or rdw = x"0000003C", k, m, d, "a whole frame is read");
+                    wait for 8 * PERIOD + 12 * step;
+                    bus_read(clk_mem, pbus, read_data, RegSlotSPIxSR, sword);
+                    swept((sword(1) = '1') = (rdw = x"000000A5"), k, m, d, "SPITCIF against the frame read");
+                    bus_read(clk_mem, pbus, read_data, RegSlotSPIxRX, rdw);
+                    swept(rdw = x"0000003C", k, m, d, "the second frame is read");
+                    wait for 12 * step;
+                    bus_read(clk_mem, pbus, read_data, RegSlotSPIxSR, sword);
+                    swept(sword(1) = '0', k, m, d, "reading it clears SPITCIF");
+                end loop;
+            end loop;
+        end loop;
+        sb.check_true("GROUP14: " & integer'image(checks) & " swept checks", checks > 0);
+        spi_ext_send_byte(spie, x"A5", SCK_HALF);
+        wait for 12 * step;
+        bus_read(clk_mem, pbus, read_data, RegSlotSPIxSR, rdw);
+        sb.check_bit("GROUP14: SPITCIF is set", rdw(1), '1');
+        bus_write(clk_mem, pbus, RegSlotSPIxCR, x"00000080");
+        bus_read(clk_mem, pbus, read_data, RegSlotSPIxSR, rdw);
+        sb.check_bit("GROUP14: a change of SPISM clears SPITCIF", rdw(1), '0');
+        cs_in <= '1';
+
         mem_per <= 0 ns;
         mloop   <= '0';
         wait for 10 * PERIOD;
