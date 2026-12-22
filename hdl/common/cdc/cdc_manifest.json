@@ -608,7 +608,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 917,
+          "line": 918,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"

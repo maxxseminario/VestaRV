@@ -614,9 +614,10 @@ begin
                     sub     <= 0;
                     pp_rate <= '0';
                     if i3c_launch = '1' then
-                        clr_launch <= '1';
-                        eod        <= '0';
-                        in_ccc_hdr <= cmd_7e;
+                        clr_launch  <= '1';
+                        clr_ibi_req <= '1';
+                        eod         <= '0';
+                        in_ccc_hdr  <= cmd_7e;
                         send(hdr_byte, P_START);
                         if cmd_q(I3CREPSTART_LSB) = '1' then
                             ph <= P_SR;

@@ -1599,6 +1599,29 @@ begin
             end loop;
         end loop;
 
+        report "=== GROUP 18: an IBI around a launch ===" severity note;
+        -- Address 0x04 beats the target's 0x08 in the header; address 0x50 loses to it.
+        for op in 0 to 1 loop
+            for d in 0 to 24 loop
+                rcase := 1000 * op + d;
+                recover;
+                q      := TXN0;
+                q.od   := 1;
+                q.pp   := 1;
+                if op = 0 then
+                    q.addr := "0000100";
+                end if;
+                i3c_cfg_model(q.addr, false, false, 1, x"00", false);
+                ticks(40);
+                tx_b(0)  := rbyte;
+                ibi_cnt0 := a_obs_ibi_count;
+                ask_ibi(8, (d mod 2) * PERIOD / 2 + 3 ns, x"5A");
+                ticks(d / 2);
+                run_beside_ibi(q, 1, true, x"5A");
+                quiet(q);
+            end loop;
+        end loop;
+
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "
                & integer'image(sb.errors) & " failed" severity note;
 
