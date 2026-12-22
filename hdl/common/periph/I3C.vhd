@@ -81,9 +81,9 @@ architecture behavioral of I3C is
         return p;
     end function;
 
-    signal regs_q, hw_rd_s, w1c_s                        : reg_arr_t;
-    signal acc_s, wrh_s                                  : std_logic_vector(0 to NWORDS-1);
-    signal sr_rd, rx_rd, dat_rd, pid_rd, info_rd, ibi_rd : word;
+    signal regs_q, hw_rd_s, w1c_s                                     : reg_arr_t;
+    signal acc_s, wrh_s                                               : std_logic_vector(0 to NWORDS-1);
+    signal cr_q, cmd_q, sr_rd, rx_rd, dat_rd, pid_rd, info_rd, ibi_rd : word;
 
     signal I3CxRX, I3CxRX_mem                       : std_logic_vector(7 downto 0);
     signal I3CxSR, I3CxSR_mem, I3CxSR_rd, sr_sync_d : std_logic_vector(10 downto 0);
@@ -92,10 +92,8 @@ architecture behavioral of I3C is
     signal rx_tgl, rx_tgl_prev, busy_pend           : std_logic;
     signal rx_tgl_d, rx_tgl_q                       : std_logic_vector(0 downto 0);
 
-    signal q_en, ibien, tcie, errie, daaie, ibiie, rxfie, txeie : std_logic;
-
     signal i3c_launch, clr_launch, tx_arm, clr_tx_arm : std_logic;
-    signal busy                                       : std_logic;
+    signal q_en, live, busy                           : std_logic;
 
     signal tcif_flag, rxfull_flag, txeif_flag, anack_flag, eodf_flag : std_logic;
     signal arblost_flag, daadone_flag, daafull_flag, ibip_flag       : std_logic;
@@ -115,8 +113,8 @@ architecture behavioral of I3C is
     signal t_rnw, t_stopen, t_busmode, t_ppdata : std_logic;
     signal t_ccc, t_cccdir, t_daarun, t_dasa    : std_logic;
     signal t_dlen                               : natural range 0 to 255;
-    signal t_odbr, t_ppbr, t_cccop              : std_logic_vector(7 downto 0);
-    signal in_ccc_hdr                           : std_logic;
+    signal t_odbr, t_ppbr, t_cccop, hdr_byte    : std_logic_vector(7 downto 0);
+    signal in_ccc_hdr, last_byte, cmd_7e        : std_logic;
 
     signal sda_drv, sda_release, sda_pp, scl_r : std_logic;
 
@@ -147,14 +145,10 @@ architecture behavioral of I3C is
 
 begin
 
-    q_en  <= regs_q(SLOT_CR)(I3CEN_LSB);
-    ibien <= regs_q(SLOT_CR)(I3CIBIEN_LSB);
-    tcie  <= regs_q(SLOT_CR)(I3CTCIE_LSB);
-    errie <= regs_q(SLOT_CR)(I3CERRIE_LSB);
-    daaie <= regs_q(SLOT_CR)(I3CDAAIE_LSB);
-    ibiie <= regs_q(SLOT_CR)(I3CIBIIE_LSB);
-    rxfie <= regs_q(SLOT_CR)(I3CRXFIE_LSB);
-    txeie <= regs_q(SLOT_CR)(I3CTXEIE_LSB);
+    cr_q  <= regs_q(SLOT_CR);
+    cmd_q <= regs_q(SLOT_CMD);
+    q_en  <= cr_q(I3CEN_LSB);
+    live  <= resetn and q_en;
 
     busy <= '0' when ph = P_IDLE else '1';
 
@@ -394,9 +388,103 @@ begin
     cg_clk_baud: entity work.ClkGate
         port map (ClkIn => not clk, En => en_clk_baud, ClkOut => clk_baud);
 
-    fsm_proc: process(resetn, clk_baud, q_en, i3c_launch,
-                      clr_tcif, clr_rxfull, clr_txeif, clr_anack, clr_eodf, clr_arblost,
-                      clr_daadone, clr_daafull, clr_ibip)
+    cmd_7e    <= cmd_q(I3CCCC_LSB) or cmd_q(I3CDAARUN_LSB) or cmd_q(I3CDASA_LSB);
+    hdr_byte  <= x"FC" when cmd_7e = '1' else cmd_q(I3CADDR_MSB downto I3CADDR_LSB) & cmd_q(I3CRNW_LSB);
+    last_byte <= bool2sl(dbyte = t_dlen - 1);
+
+    -- the transfer's settings, frozen as it leaves P_IDLE; an in-band interrupt runs in I3C mode with open-drain data
+    launch_proc: process(clk_baud)
+    begin
+        if rising_edge(clk_baud) and live = '1' then
+            if ph = P_IDLE and (i3c_launch = '1' or ibi_req_s2 = '1') then
+                t_busmode <= cr_q(I3CBUSMODE_LSB) and i3c_launch;
+                t_ppdata  <= cr_q(I3CSDAPP_LSB) and not cr_q(I3CBUSMODE_LSB) and i3c_launch;
+                t_odbr    <= cr_q(I3CODBR_MSB downto I3CODBR_LSB);
+                t_ppbr    <= cr_q(I3CPPBR_MSB downto I3CPPBR_LSB);
+            end if;
+            if ph = P_IDLE and i3c_launch = '1' then
+                t_addr   <= cmd_q(I3CADDR_MSB downto I3CADDR_LSB);
+                t_rnw    <= cmd_q(I3CRNW_LSB);
+                t_stopen <= cmd_q(I3CSTOPEN_LSB);
+                t_dlen   <= slv2uint(cmd_q(I3CDLEN_MSB downto I3CDLEN_LSB));
+                t_ccc    <= cmd_q(I3CCCC_LSB);
+                t_cccdir <= cmd_q(I3CCCCDIR_LSB);
+                t_daarun <= cmd_q(I3CDAARUN_LSB);
+                t_dasa   <= cmd_q(I3CDASA_LSB);
+                t_cccop  <= cmd_q(I3CCCCOP_MSB downto I3CCCCOP_LSB);
+            end if;
+        end if;
+    end process;
+
+    rx_proc: process(resetn, clk_baud, clr_rxfull)
+    begin
+        if rising_edge(clk_baud) and live = '1' then
+            if ph = P_RDATA and sub = 2 then
+                rx_acc <= rx_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
+            elsif ph = P_RDATA and sub = 3 and bitno = 7 then
+                I3CxRX      <= rx_acc;
+                rxfull_flag <= '1';
+                rx_tgl      <= not rx_tgl;
+            end if;
+            if ph = P_DAA_HACK and sub = 3 and ack_r = '0' and daa_has_free = '1' then
+                daa_acc <= (others => '0');
+            elsif ph = P_DAA_ARB and sub = 2 then
+                daa_acc <= daa_acc(62 downto 0) & bool2sl(SDA_IN /= '0');
+            end if;
+        end if;
+
+        if resetn = '0' then
+            I3CxRX <= (others => '0');
+            rx_tgl <= '0';
+        end if;
+        if resetn = '0' or clr_rxfull = '1' then rxfull_flag <= '0'; end if;
+    end process;
+
+    ibi_rx_proc: process(resetn, clk_baud, q_en)
+    begin
+        if resetn = '0' or q_en = '0' then
+            t_ibien      <= '0';
+            ibi_acc      <= (others => '0');
+            ibi_mdb_acc  <= (others => '0');
+            ibi_addr_cap <= (others => '0');
+        elsif rising_edge(clk_baud) then
+            if ph = P_IDLE and i3c_launch = '0' and ibi_req_s2 = '1' then
+                t_ibien     <= cr_q(I3CIBIEN_LSB);
+                ibi_acc     <= (others => '0');
+                ibi_mdb_acc <= (others => '0');
+            elsif ph = P_IBI_HDR and sub = 2 then
+                ibi_acc <= ibi_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
+            elsif ph = P_IBI_HDR and sub = 3 and bitno = 7 then
+                ibi_addr_cap <= ibi_acc(7 downto 1);
+            elsif ph = P_IBI_MDB and sub = 2 then
+                ibi_mdb_acc <= ibi_mdb_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
+            end if;
+        end if;
+    end process;
+
+    ibi_result_proc: process(resetn, clk_baud, clr_ibip)
+    begin
+        if resetn = '0' or clr_ibip = '1' then
+            ibip_flag   <= '0';
+            ibi_valid   <= '0';
+            ibi_hasdata <= '0';
+            ibi_acked   <= '0';
+            ibi_addr    <= (others => '0');
+            ibi_mdb     <= (others => '0');
+        elsif rising_edge(clk_baud) then
+            if ph = P_IBI_CAP and live = '1' then
+                ibip_flag   <= '1';
+                ibi_valid   <= '1';
+                ibi_hasdata <= ibi_bcr2;
+                ibi_acked   <= '1';
+                ibi_addr    <= ibi_addr_cap;
+                ibi_mdb     <= ibi_mdb_acc;
+            end if;
+        end if;
+    end process;
+
+    fsm_proc: process(resetn, clk_baud, q_en, clr_tcif, clr_txeif, clr_anack, clr_eodf,
+                      clr_arblost, clr_daadone, clr_daafull)
 
         procedure release_sda is
         begin
@@ -413,12 +501,17 @@ begin
 
         procedure next_bit(nxt : ph_t) is
         begin
+            bitno <= (bitno + 1) mod 8;
             if bitno = 7 then
-                bitno <= 0;
-                ph    <= nxt;
-            else
-                bitno <= bitno + 1;
+                ph <= nxt;
             end if;
+        end procedure;
+
+        procedure send(b : std_logic_vector(7 downto 0); nxt : ph_t) is
+        begin
+            shift <= b;
+            bitno <= 0;
+            ph    <= nxt;
         end procedure;
 
         procedure shift_out(pp : std_logic; nxt : ph_t) is
@@ -427,6 +520,15 @@ begin
                 drive_sda(shift(7), pp);
             elsif sub = 3 then
                 shift <= shift(6 downto 0) & '0';
+                next_bit(nxt);
+            end if;
+        end procedure;
+
+        procedure shift_in(nxt : ph_t) is
+        begin
+            if sub = 0 then
+                release_sda;
+            elsif sub = 3 then
                 next_bit(nxt);
             end if;
         end procedure;
@@ -452,11 +554,16 @@ begin
         procedure finish is
         begin
             tcif_flag <= '1';
+            ph        <= P_DONE;
             if t_stopen = '1' then
                 ph <= P_STOP;
-            else
-                ph <= P_DONE;
             end if;
+        end procedure;
+
+        procedure finish_daa is
+        begin
+            daadone_flag <= '1';
+            finish;
         end procedure;
 
         procedure start_data is
@@ -477,6 +584,7 @@ begin
             sub         <= 0;
             bitno       <= 0;
             dbyte       <= 0;
+            daa_bit     <= 0;
             scl_r       <= '1';
             sda_release <= '1';
             sda_pp      <= '0';
@@ -484,19 +592,14 @@ begin
             pp_rate     <= '0';
             eod         <= '0';
             ack_r       <= '0';
+            in_ccc_hdr  <= '0';
             clr_launch  <= '0';
             clr_tx_arm  <= '0';
-            in_ccc_hdr  <= '0';
+            clr_ibi_req <= '0';
             dat_cap_req <= '0';
             dat_dv_req  <= '0';
-            daa_bit     <= 0;
             daa_cap_idx <= 0;
             dat_dv_idx  <= 0;
-            clr_ibi_req <= '0';
-            t_ibien     <= '0';
-            ibi_acc     <= (others => '0');
-            ibi_mdb_acc <= (others => '0');
-            ibi_addr_cap <= (others => '0');
         elsif rising_edge(clk_baud) then
             clr_launch  <= '0';
             clr_tx_arm  <= '0';
@@ -520,43 +623,13 @@ begin
                     if i3c_launch = '1' then
                         clr_launch <= '1';
                         eod        <= '0';
-                        bitno      <= 0;
-                        t_addr     <= regs_q(SLOT_CMD)(I3CADDR_MSB downto I3CADDR_LSB);
-                        t_rnw      <= regs_q(SLOT_CMD)(I3CRNW_LSB);
-                        t_stopen   <= regs_q(SLOT_CMD)(I3CSTOPEN_LSB);
-                        t_dlen     <= slv2uint(regs_q(SLOT_CMD)(I3CDLEN_MSB downto I3CDLEN_LSB));
-                        t_ccc      <= regs_q(SLOT_CMD)(I3CCCC_LSB);
-                        t_cccdir   <= regs_q(SLOT_CMD)(I3CCCCDIR_LSB);
-                        t_daarun   <= regs_q(SLOT_CMD)(I3CDAARUN_LSB);
-                        t_dasa     <= regs_q(SLOT_CMD)(I3CDASA_LSB);
-                        t_cccop    <= regs_q(SLOT_CMD)(I3CCCCOP_MSB downto I3CCCCOP_LSB);
-                        t_busmode  <= regs_q(SLOT_CR)(I3CBUSMODE_LSB);
-                        t_ppdata   <= regs_q(SLOT_CR)(I3CSDAPP_LSB) and not regs_q(SLOT_CR)(I3CBUSMODE_LSB);
-                        t_odbr     <= regs_q(SLOT_CR)(I3CODBR_MSB downto I3CODBR_LSB);
-                        t_ppbr     <= regs_q(SLOT_CR)(I3CPPBR_MSB downto I3CPPBR_LSB);
-                        if (regs_q(SLOT_CMD)(I3CCCC_LSB) or regs_q(SLOT_CMD)(I3CDAARUN_LSB)
-                            or regs_q(SLOT_CMD)(I3CDASA_LSB)) = '1' then
-                            shift      <= x"FC";
-                            in_ccc_hdr <= '1';
-                        else
-                            shift      <= regs_q(SLOT_CMD)(I3CADDR_MSB downto I3CADDR_LSB)
-                                          & regs_q(SLOT_CMD)(I3CRNW_LSB);
-                            in_ccc_hdr <= '0';
-                        end if;
-                        if regs_q(SLOT_CMD)(I3CREPSTART_LSB) = '1' then
+                        in_ccc_hdr <= cmd_7e;
+                        send(hdr_byte, P_START);
+                        if cmd_q(I3CREPSTART_LSB) = '1' then
                             ph <= P_SR;
-                        else
-                            ph <= P_START;
                         end if;
                     elsif ibi_req_s2 = '1' then
                         clr_ibi_req <= '1';
-                        t_busmode   <= '0';
-                        t_ppdata    <= '0';
-                        t_odbr      <= regs_q(SLOT_CR)(I3CODBR_MSB downto I3CODBR_LSB);
-                        t_ppbr      <= regs_q(SLOT_CR)(I3CPPBR_MSB downto I3CPPBR_LSB);
-                        t_ibien     <= ibien;
-                        ibi_acc     <= (others => '0');
-                        ibi_mdb_acc <= (others => '0');
                         bitno       <= 0;
                         ph          <= P_IBI_HDR;
                     end if;
@@ -594,11 +667,9 @@ begin
                             finish;
                         elsif in_ccc_hdr = '1' then
                             in_ccc_hdr <= '0';
-                            shift      <= t_cccop;
-                            tx_byte    <= t_cccop;
                             pp_rate    <= '0';
-                            bitno      <= 0;
-                            ph         <= P_CCCOP;
+                            tx_byte    <= t_cccop;
+                            send(t_cccop, P_CCCOP);
                         else
                             start_data;
                         end if;
@@ -608,13 +679,11 @@ begin
                     release_sda;
                     scl_r <= '0';
                     if tx_arm = '1' then
-                        shift      <= regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB);
-                        tx_byte    <= regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB);
                         clr_tx_arm <= '1';
                         txeif_flag <= '1';
-                        bitno      <= 0;
                         sub        <= 0;
-                        ph         <= P_WDATA;
+                        tx_byte    <= regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB);
+                        send(regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB), P_WDATA);
                     end if;
 
                 when P_WDATA =>
@@ -630,7 +699,7 @@ begin
                     elsif sub = 2 and t_busmode = '1' and SDA_IN /= '0' then
                         anack_flag <= '1';
                     elsif sub = 3 then
-                        if dbyte = t_dlen - 1 then
+                        if last_byte = '1' then
                             finish;
                         else
                             dbyte <= dbyte + 1;
@@ -639,30 +708,19 @@ begin
                     end if;
 
                 when P_RDATA =>
-                    if sub = 0 then
-                        release_sda;
-                    elsif sub = 2 then
-                        rx_acc <= rx_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
-                    elsif sub = 3 then
-                        if bitno = 7 then
-                            I3CxRX      <= rx_acc;
-                            rxfull_flag <= '1';
-                            rx_tgl      <= not rx_tgl;
-                        end if;
-                        next_bit(P_RT);
-                    end if;
+                    shift_in(P_RT);
 
                 when P_RT =>
                     if sub = 0 then
-                        if dbyte = t_dlen - 1 then
+                        if last_byte = '1' then
                             drive_sda('0', '1');
                         else
                             release_sda;
                         end if;
-                    elsif sub = 2 and dbyte /= t_dlen - 1 and SDA_IN = '0' then
+                    elsif sub = 2 and last_byte = '0' and SDA_IN = '0' then
                         eod <= '1';
                     elsif sub = 3 then
-                        if dbyte = t_dlen - 1 then
+                        if last_byte = '1' then
                             finish;
                         elsif eod = '1' then
                             eodf_flag <= '1';
@@ -711,19 +769,14 @@ begin
                             ph <= P_DAA_SR;
                         elsif t_dasa = '1' then
                             if dasa_match = '1' then
-                                shift <= t_addr & '0';
-                                bitno <= 0;
-                                ph    <= P_DASA_SR;
+                                send(t_addr & '0', P_DASA_SR);
                             else
-                                anack_flag   <= '1';
-                                daadone_flag <= '1';
-                                finish;
+                                anack_flag <= '1';
+                                finish_daa;
                             end if;
                         elsif t_cccdir = '1' then
-                            shift      <= t_addr & t_rnw;
-                            bitno      <= 0;
                             in_ccc_hdr <= '0';
-                            ph         <= P_SR;
+                            send(t_addr & t_rnw, P_SR);
                         else
                             start_data;
                         end if;
@@ -732,9 +785,7 @@ begin
                 when P_DAA_SR =>
                     start_cond;
                     if sub = 3 then
-                        shift <= x"FD";
-                        bitno <= 0;
-                        ph    <= P_DAA_HDR;
+                        send(x"FD", P_DAA_HDR);
                     end if;
 
                 when P_DAA_HDR =>
@@ -745,25 +796,19 @@ begin
                     if sub = 3 then
                         if ack_r = '0' and daa_has_free = '1' then
                             daa_bit <= 0;
-                            daa_acc <= (others => '0');
                             ph      <= P_DAA_ARB;
                         else
-                            daadone_flag <= '1';
-                            finish;
+                            finish_daa;
                         end if;
                     end if;
 
                 when P_DAA_ARB =>
                     if sub = 0 then
                         release_sda;
-                    elsif sub = 2 then
-                        daa_acc <= daa_acc(62 downto 0) & bool2sl(SDA_IN /= '0');
                     elsif sub = 3 then
+                        daa_bit <= (daa_bit + 1) mod 64;
                         if daa_bit = 63 then
-                            daa_bit <= 0;
-                            ph      <= P_DAA_CAPTURE;
-                        else
-                            daa_bit <= daa_bit + 1;
+                            ph <= P_DAA_CAPTURE;
                         end if;
                     end if;
 
@@ -771,10 +816,8 @@ begin
                     daa_cap_idx  <= daa_free_idx;
                     dat_cap_req  <= '1';
                     daafull_flag <= '1';
-                    shift        <= daa_assign_addr & daa_addr_parity;
-                    bitno        <= 0;
                     sub          <= 0;
-                    ph           <= P_DAA_ASSIGN;
+                    send(daa_assign_addr & daa_addr_parity, P_DAA_ASSIGN);
 
                 when P_DAA_ASSIGN =>
                     shift_out('1', P_DAA_AACK);
@@ -786,8 +829,7 @@ begin
                         if ack_r = '0' then
                             ph <= P_DAA_SR;
                         else
-                            daadone_flag <= '1';
-                            finish;
+                            finish_daa;
                         end if;
                     end if;
 
@@ -807,14 +849,11 @@ begin
                         if ack_r = '0' then
                             dat_dv_req <= '1';
                             dat_dv_idx <= dasa_idx;
-                            shift      <= dat_dynaddr(dasa_idx) & '0';
                             tx_byte    <= dat_dynaddr(dasa_idx) & '0';
-                            bitno      <= 0;
-                            ph         <= P_DASA_DATA;
+                            send(dat_dynaddr(dasa_idx) & '0', P_DASA_DATA);
                         else
-                            anack_flag   <= '1';
-                            daadone_flag <= '1';
-                            finish;
+                            anack_flag <= '1';
+                            finish_daa;
                         end if;
                     end if;
 
@@ -832,16 +871,7 @@ begin
                     end if;
 
                 when P_IBI_HDR =>
-                    if sub = 0 then
-                        release_sda;
-                    elsif sub = 2 then
-                        ibi_acc <= ibi_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
-                    elsif sub = 3 then
-                        if bitno = 7 then
-                            ibi_addr_cap <= ibi_acc(7 downto 1);
-                        end if;
-                        next_bit(P_IBI_ACK);
-                    end if;
+                    shift_in(P_IBI_ACK);
 
                 when P_IBI_ACK =>
                     if sub = 0 then
@@ -851,26 +881,18 @@ begin
                             release_sda;
                         end if;
                     elsif sub = 3 then
-                        if t_ibien = '1' then
-                            if ibi_bcr2 = '1' then
-                                bitno <= 0;
-                                ph    <= P_IBI_MDB;
-                            else
-                                ph <= P_IBI_CAP;
-                            end if;
-                        else
+                        if t_ibien = '0' then
                             ph <= P_STOP;
+                        elsif ibi_bcr2 = '1' then
+                            bitno <= 0;
+                            ph    <= P_IBI_MDB;
+                        else
+                            ph <= P_IBI_CAP;
                         end if;
                     end if;
 
                 when P_IBI_MDB =>
-                    if sub = 0 then
-                        release_sda;
-                    elsif sub = 2 then
-                        ibi_mdb_acc <= ibi_mdb_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
-                    elsif sub = 3 then
-                        next_bit(P_IBI_MDBT);
-                    end if;
+                    shift_in(P_IBI_MDBT);
 
                 when P_IBI_MDBT =>
                     if sub = 0 then
@@ -880,38 +902,17 @@ begin
                     end if;
 
                 when P_IBI_CAP =>
-                    ibi_addr    <= ibi_addr_cap;
-                    ibi_mdb     <= ibi_mdb_acc;
-                    ibi_hasdata <= ibi_bcr2;
-                    ibi_acked   <= '1';
-                    ibi_valid   <= '1';
-                    ibip_flag   <= '1';
-                    ph          <= P_STOP;
+                    ph <= P_STOP;
             end case;
         end if;
 
-        if resetn = '0' then
-            I3CxRX <= (others => '0');
-            rx_tgl <= '0';
-        end if;
-
         if resetn = '0' or clr_tcif = '1'    then tcif_flag    <= '0'; end if;
-        if resetn = '0' or clr_rxfull = '1'  then rxfull_flag  <= '0'; end if;
         if resetn = '0' or clr_txeif = '1'   then txeif_flag   <= '0'; end if;
         if resetn = '0' or clr_anack = '1'   then anack_flag   <= '0'; end if;
         if resetn = '0' or clr_eodf = '1'    then eodf_flag    <= '0'; end if;
         if resetn = '0' or clr_arblost = '1' then arblost_flag <= '0'; end if;
         if resetn = '0' or clr_daadone = '1' then daadone_flag <= '0'; end if;
         if resetn = '0' or clr_daafull = '1' then daafull_flag <= '0'; end if;
-
-        if resetn = '0' or clr_ibip = '1' then
-            ibip_flag   <= '0';
-            ibi_valid   <= '0';
-            ibi_hasdata <= '0';
-            ibi_acked   <= '0';
-            ibi_addr    <= (others => '0');
-            ibi_mdb     <= (others => '0');
-        end if;
     end process;
 
     pin_sync_d <= SDA_IN & SCL_IN;
@@ -955,13 +956,13 @@ begin
     SCL_OUT <= '0' when t_busmode = '1' else scl_r;
     SCL_DIR <= not scl_r when t_busmode = '1' else '1';
 
-    irq_tc   <= tcif_flag    and tcie;
-    irq_rxf  <= rxfull_flag  and rxfie;
-    irq_txe  <= txeif_flag   and txeie;
-    irq_nack <= anack_flag   and errie;
-    irq_eod  <= eodf_flag    and errie;
-    irq_arb  <= arblost_flag and errie;
-    irq_daa  <= daadone_flag and daaie;
-    irq_ibi  <= ibip_flag    and ibiie;
+    irq_tc   <= tcif_flag    and cr_q(I3CTCIE_LSB);
+    irq_rxf  <= rxfull_flag  and cr_q(I3CRXFIE_LSB);
+    irq_txe  <= txeif_flag   and cr_q(I3CTXEIE_LSB);
+    irq_nack <= anack_flag   and cr_q(I3CERRIE_LSB);
+    irq_eod  <= eodf_flag    and cr_q(I3CERRIE_LSB);
+    irq_arb  <= arblost_flag and cr_q(I3CERRIE_LSB);
+    irq_daa  <= daadone_flag and cr_q(I3CDAAIE_LSB);
+    irq_ibi  <= ibip_flag    and cr_q(I3CIBIIE_LSB);
 
 end behavioral;

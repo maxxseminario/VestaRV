@@ -566,9 +566,9 @@
           "sync": true
         },
         "clk_baud": {
-          "main": false,
+          "main": true,
           "port": false,
-          "processes": 1,
+          "processes": 5,
           "sync": false
         },
         "clk_baud_src": {
@@ -578,13 +578,13 @@
           "sync": false
         },
         "clkmem": {
-          "main": true,
+          "main": false,
           "port": true,
           "processes": 4,
           "sync": true
         }
       },
-      "main_clock": "clkmem",
+      "main_clock": "clk_baud",
       "syncs": [
         {
           "areset": "resetn",
@@ -593,7 +593,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 190,
+          "line": 184,
           "name": "u_sync_I3CxSR",
           "q": [
             "I3CxSR_mem"
@@ -608,7 +608,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 919,
+          "line": 920,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -623,7 +623,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 195,
+          "line": 189,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
