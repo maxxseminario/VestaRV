@@ -1,5 +1,6 @@
 -- VestaRV: event and trigger fabric
--- N_CH channels each route one of N_EV events to one of N_TASK task pulses, with fired, overrun and event sticky flags. EnMemPeriph and WEn are active-low.
+-- N_CH channels each route one of N_EV events to one of N_TASK task pulses, with fired, overrun and event sticky flags.
+-- EnMemPeriph and WEn are active-low.
 -- The fabric runs on the free-running clk and the registers on ClkMem, a gated copy of the same clock.
 
 library ieee;

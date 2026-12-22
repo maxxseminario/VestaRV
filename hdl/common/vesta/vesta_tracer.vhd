@@ -1,5 +1,6 @@
 -- VestaRV: retire-event trace writer for lockstep co-simulation, one ASCII file per hart
--- A pure observer: no output ports, elaborated only when TRACE_ENABLE is set; it logs what committed, sampled on clk_cpu.
+-- A pure observer: no output ports, elaborated only when TRACE_ENABLE is set; it logs what committed, sampled on
+-- clk_cpu.
 -- Restricted to VHDL-2002 and std.textio.
 library ieee;
 use ieee.std_logic_1164.all;

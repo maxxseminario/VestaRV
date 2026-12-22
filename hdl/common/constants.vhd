@@ -1,4 +1,4 @@
--- Shared constants package: core widths, instruction and CSR encodings, watchdog passwords, common subtypes and helpers.
+-- Shared constants package: core widths, instruction and CSR encodings, watchdog passwords, subtypes and helpers.
 -- Only XLEN = 32 is implemented: the SoC fabric is a fixed 32-bit bus.
 
 library ieee;

@@ -1,6 +1,7 @@
 -- VestaRV: 1-Wire master
--- Reset/presence, bit and byte slots at standard and overdrive speed on one open-drain DQ pin. EnMemPeriph and WEn are active-low.
--- The protocol runs on the free-running clk, the registers on the gated ClkMem; every hand-off is a toggle or a held level.
+-- Reset/presence, bit and byte slots at standard and overdrive speed on one open-drain DQ pin.
+-- EnMemPeriph and WEn are active-low.
+-- The protocol runs on the free-running clk, the registers on the gated ClkMem; hand-offs are toggles or held levels.
 
 library ieee;
 use ieee.std_logic_1164.all;

@@ -1,6 +1,7 @@
 -- VestaRV: real-time clock
 -- 32.768 kHz wall clock with a one-shot alarm and a periodic tick on one IRQ. EnMemPeriph and WEn are active-low.
--- Counters run on lfxt_in, flags on the free-running clk, registers on the gated ClkMem; domains exchange toggles and held levels.
+-- Counters run on lfxt_in, flags on the free-running clk, registers on the gated ClkMem; domains exchange toggles and
+-- held levels.
 
 library ieee;
 use ieee.std_logic_1164.all;

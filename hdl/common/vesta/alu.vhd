@@ -238,11 +238,14 @@ begin
                 when "0000101" =>
                     ResultSignal(0) <= bool2sl(signed(a) < signed(b));
                 when "0000110" =>
-                    ResultSignal <= std_logic_vector(shift_left(unsigned(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
+                    ResultSignal <= std_logic_vector(shift_left(unsigned(a),
+                                                                to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
                 when "0000111" =>
-                    ResultSignal <= std_logic_vector(shift_right(unsigned(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
+                    ResultSignal <= std_logic_vector(shift_right(unsigned(a),
+                                                                 to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
                 when "0001000" =>
-                    ResultSignal <= std_logic_vector(shift_right(signed(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
+                    ResultSignal <= std_logic_vector(shift_right(signed(a),
+                                                                 to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
                 when "0001001" =>
                     ResultSignal(0) <= bool2sl(unsigned(a) < unsigned(b));
                 when "0001010" =>
@@ -311,11 +314,13 @@ begin
                     end if;
                 when "0100010" =>
                     if isa.bitmanip or isa.zbkb then
-                        ResultSignal <= std_logic_vector(rotate_left(unsigned(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
+                        ResultSignal <= std_logic_vector(rotate_left(unsigned(a),
+                                                                     to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
                     end if;
                 when "0100011" =>
                     if isa.bitmanip or isa.zbkb then
-                        ResultSignal <= std_logic_vector(rotate_right(unsigned(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
+                        ResultSignal <= std_logic_vector(rotate_right(unsigned(a),
+                                                                      to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
                     end if;
                 when "0100100" =>
                     if isa.bitmanip then
@@ -472,7 +477,8 @@ begin
                     end if;
                 when "1000110" =>
                     if isa.zkn then
-                        ResultSignal <= shl(a, 3) xor shr(a, 6) xor shr(a, 19) xor shr(b, 29) xor shl(b, 26) xor shl(b, 13);
+                        ResultSignal <= shl(a, 3) xor shr(a, 6) xor shr(a, 19) xor
+                                        shr(b, 29) xor shl(b, 26) xor shl(b, 13);
                     end if;
                 when "1000111" =>
                     if isa.zkn then
@@ -480,11 +486,13 @@ begin
                     end if;
                 when "1001000" =>
                     if isa.zkn then
-                        ResultSignal <= shl(a, 25) xor shl(a, 30) xor shr(a, 28) xor shr(b, 7) xor shr(b, 2) xor shl(b, 4);
+                        ResultSignal <= shl(a, 25) xor shl(a, 30) xor shr(a, 28) xor
+                                        shr(b, 7) xor shr(b, 2) xor shl(b, 4);
                     end if;
                 when "1001001" =>
                     if isa.zkn then
-                        ResultSignal <= shl(a, 23) xor shr(a, 14) xor shr(a, 18) xor shr(b, 9) xor shl(b, 18) xor shl(b, 14);
+                        ResultSignal <= shl(a, 23) xor shr(a, 14) xor shr(a, 18) xor
+                                        shr(b, 9) xor shl(b, 18) xor shl(b, 14);
                     end if;
                 when others =>
                     null;

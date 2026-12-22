@@ -1,5 +1,6 @@
 -- VestaRV: quad-SPI controller
--- A write to CMD runs one transaction on CS0: command, address, dummy and data phases, each 1, 2 or 4 lines wide. EnMemPeriph and WEn are active-low.
+-- A write to CMD runs one transaction on CS0: command, address, dummy and data phases, each 1, 2 or 4 lines wide.
+-- EnMemPeriph and WEn are active-low.
 -- The registers run on the gated ClkMem and the serial core on a baud clock gated from the inverted clk.
 
 library ieee;

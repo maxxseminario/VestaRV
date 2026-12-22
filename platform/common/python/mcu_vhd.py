@@ -30,6 +30,17 @@ def _clog2(n):
 	return w
 
 
+def wrapAssign(line, width=120):
+	'''Split an over-long "target <= a op b ...;" after an operator, aligned with the first operand.'''
+	pad = ' ' * (line.index('<= ') + 3)
+	out = []
+	while len(line) > width:
+		cut = max(line.rfind(op, 0, width) + len(op) - 1 for op in (' & ', ' and ', ' or '))
+		out.append(line[:cut])
+		line = pad + line[cut + 1:]
+	return out + [line]
+
+
 # Address-bus width of the rom2k_hvt_pg macro rom0 instantiates in the fixed region of
 # MCU.template.vhd: 2048 x 32, A(10:0), which is 8 KiB. This is a macro fact, not a knob:
 # memory.romSize may ask for any 1 KiB multiple up to 0x4000 and the entity at rom0 answers
@@ -1924,11 +1935,16 @@ class McuVhdEmitter():
 			'    signal pmx_slot_ren     : std_logic_vector(' + str(w - 1) + ' downto 0);',
 			'    signal pmx_slot_in      : std_logic_vector(' + str(w - 1) + ' downto 0);',
 			'    signal pmx_sel          : std_logic_vector(' + str(4 * n - 1) + ' downto 0);',
-			'    constant PMX_MENU_LEN   : std_logic_vector(' + str(4 * n - 1) + ' downto 0) := "' + lenBits + '";',
-			'    constant PMX_POL_INONLY : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, inonly) + '";',
-			'    constant PMX_POL_OD     : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, od) + '";',
-			'    constant PMX_POL_REN    : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, pren) + '";',
-			'    constant PMX_SLOT_IDLE  : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, idle) + '";',
+			'    constant PMX_MENU_LEN   : std_logic_vector(' + str(4 * n - 1) + ' downto 0) :=',
+			'        "' + lenBits + '";',
+			'    constant PMX_POL_INONLY : std_logic_vector(' + str(w - 1) + ' downto 0) :=',
+			'        "' + self.pinmuxBits(w, inonly) + '";',
+			'    constant PMX_POL_OD     : std_logic_vector(' + str(w - 1) + ' downto 0) :=',
+			'        "' + self.pinmuxBits(w, od) + '";',
+			'    constant PMX_POL_REN    : std_logic_vector(' + str(w - 1) + ' downto 0) :=',
+			'        "' + self.pinmuxBits(w, pren) + '";',
+			'    constant PMX_SLOT_IDLE  : std_logic_vector(' + str(w - 1) + ' downto 0) :=',
+			'        "' + self.pinmuxBits(w, idle) + '";',
 		]
 		merges = self.pinmuxMergeNets()
 		if merges:
@@ -1966,7 +1982,7 @@ class McuVhdEmitter():
 					src = fn.get(key, "'0'")
 					b = self.pinmuxSlotBit(slot, pad)
 					entry = '        %d => %s,' % (b, src)
-					lines.append('    ' + entry.ljust(44))
+					lines.append('    ' + entry)
 			lines.append('        others => ' + dflt + ');')
 		lines.extend([
 			'    pinmux0: entity work.PINMUX',
@@ -2008,7 +2024,7 @@ class McuVhdEmitter():
 				op = ' and ' if spec['idle'] == '1' else ' or '
 				if spec['width'] == 1:
 					terms = ['pmx_slot_in(%d)' % self.pinmuxSlotBit(sl, pd) for sl, pd, _ in taps]
-					lines.append('    pmx_' + net + ' <= ' + op.join(terms) + ';')
+					lines.extend(wrapAssign('    pmx_' + net + ' <= ' + op.join(terms) + ';'))
 					lines.append('    ' + net + ' <= ' + net + '_home ' + op.strip()
 						+ ' pmx_' + net + ';')
 				else:
@@ -2016,7 +2032,7 @@ class McuVhdEmitter():
 						terms = ['pmx_slot_in(%d)' % self.pinmuxSlotBit(sl, pd)
 							for sl, pd, ib in taps if ib == bit]
 						if terms:
-							lines.append('    pmx_%s(%d) <= %s;' % (net, bit, op.join(terms)))
+							lines.extend(wrapAssign('    pmx_%s(%d) <= %s;' % (net, bit, op.join(terms))))
 						else:
 							lines.append("    pmx_%s(%d) <= '%s';" % (net, bit, spec['idle']))
 					lines.append('    ' + net + ' <= ' + net + '_home ' + op.strip()
@@ -2337,7 +2353,7 @@ class McuVhdEmitter():
 	def emitGpioBusInstance(self, port, af1Lines, muxLines):
 		'''Common tail: AF-plane flatten + the GPIO instance + shim.'''
 		gi = port - 1
-		flat = lambda sfx: ('    afunc%d_all_%s <= ' % (port, sfx)
+		flat = lambda sfx: wrapAssign('    afunc%d_all_%s <= ' % (port, sfx)
 			+ ' & '.join(['afunc_none'] * 6 + ['afunc%d_af1_%s' % (port, sfx), 'afunc%d_%s' % (port, sfx)]) + ';')
 		lines = []
 		lines.append('    gpio%d_sh_en_n <= not shslv_gpio%d_en;' % (gi, gi))
@@ -2345,9 +2361,7 @@ class McuVhdEmitter():
 		lines.append('    afunc%d_dir <= p%d_dir;' % (port, port))
 		lines.append('    afunc%d_ren <= p%d_ren;' % (port, port))
 		lines += af1Lines
-		lines.append(flat('out'))
-		lines.append(flat('dir'))
-		lines.append(flat('ren'))
+		lines += flat('out') + flat('dir') + flat('ren')
 		lines += muxLines
 		lines.append('    gpio%d: entity work.GPIO' % gi)
 		lines.append('        generic map (')
@@ -2516,9 +2530,9 @@ class McuVhdEmitter():
 			lines.append('    irq_gf' + str(i) + ' : entity work.GlitchFilter')
 			lines.append('        port map')
 			lines.append('        (')
-			lines.append('            IrqGlitchy\t\t=> irq_comb(' + hi + ' downto ' + lo + '),')
-			lines.append('            IrqDeglitched\t=> gf_out(' + hi + ' downto ' + lo + ')')
-			lines.append('\t);')
+			lines.append('            IrqGlitchy    => irq_comb(' + hi + ' downto ' + lo + '),')
+			lines.append('            IrqDeglitched => gf_out(' + hi + ' downto ' + lo + ')')
+			lines.append('        );')
 		lines.append('    irq_deglitch <= gf_out(NUM_IRQ_SRCS-1 downto 0);')
 		return lines
 
@@ -3075,8 +3089,8 @@ class McuVhdEmitter():
 		# //hdl/common/tb:irq_router_rtl, so its 83 and 84 declaration defaults only happen to match
 		# today's map. See irq_router.vhd:152.
 		lines.append('        generic map (NHARTS => ' + str(n) + ', NUM_SRCS => NUM_IRQ_SRCS'
-			+ ('' if mw == 2 else ', MW => ' + str(mw))
-			+ ', CLINT_SIP => IRQB_CLINT_MSIP, CLINT_TIP => IRQB_CLINT_MTIP)')
+			+ ('' if mw == 2 else ', MW => ' + str(mw)) + ',')
+		lines.append(' ' * 21 + 'CLINT_SIP => IRQB_CLINT_MSIP, CLINT_TIP => IRQB_CLINT_MTIP)')
 		lines.append('        port map (')
 		lines.append('            clk          => mclk,')
 		lines.append('            resetn       => resetn,')
@@ -3326,7 +3340,7 @@ class McuVhdEmitter():
 		for sfx in ('out', 'dir', 'ren'):
 			parts = ['afunc%d_af%d_%s' % (n, k, sfx) for k in range(7, 0, -1)]
 			parts.append('afunc%d_%s' % (n, sfx))
-			lines.append('    afunc%d_all_%s <= ' % (n, sfx) + ' & '.join(parts) + ';')
+			lines.extend(wrapAssign('    afunc%d_all_%s <= ' % (n, sfx) + ' & '.join(parts) + ';'))
 		return lines
 
 	def emitAnalogTieOffs(self):
@@ -3840,14 +3854,14 @@ class McuVhdEmitter():
 		ind = ' ' * 12
 		lines = []
 		if spec.get('style') == 'i2c':
-			# I2C.vhd port names, tab-aligned like the RTL
+			# I2C.vhd port names
 			en = self.shslv[name]['shim'] + '_sh_en_n'
-			lines.append(ind + 'ClkMem\t\t\t=> mclk,')
-			lines.append(ind + 'EnMemPeriph\t\t=> ' + en + ',')
-			lines.append(ind + 'WEn\t\t\t\t=> sh_wen_n,')
-			lines.append(ind + 'MABPart\t\t\t=> sh_addr(5 downto 0),')
-			lines.append(ind + 'wdata\t\t\t=> sh_wdata,')
-			lines.append(ind + 'rdata_out\t\t=> ' + self.rdataSignal(name) + ',')
+			lines.append(ind + 'ClkMem          => mclk,')
+			lines.append(ind + 'EnMemPeriph     => ' + en + ',')
+			lines.append(ind + 'WEn             => sh_wen_n,')
+			lines.append(ind + 'MABPart         => sh_addr(5 downto 0),')
+			lines.append(ind + 'wdata           => sh_wdata,')
+			lines.append(ind + 'rdata_out       => ' + self.rdataSignal(name) + ',')
 			return lines
 		if spec.get('style') == 'npu':
 			en = self.shslv[name]['shim'] + '_sh_en_n'

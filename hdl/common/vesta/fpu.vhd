@@ -215,7 +215,8 @@ architecture rtl of fpu is
             end if;
             return (packed => sign & INF_MAG, flags => "00101");
         end if;
-        return (packed => sign & std_logic_vector(to_unsigned(be, 8)) & std_logic_vector(to_unsigned(mant mod 2**23, 23)),
+        return (packed => sign & std_logic_vector(to_unsigned(be, 8)) &
+                          std_logic_vector(to_unsigned(mant mod 2**23, 23)),
                 flags  => "000" & (to_sl(be = 0) and nx) & nx);
     end function;
 

@@ -1,5 +1,7 @@
--- Power controller: one gate bit and one MTCMOS sequencer per tile hart, plus the field-power boot gate. Hart 0 is always on.
--- Gating is isolate, reset, switch off; waking is switch on, wait T_RAIL, un-isolate, release reset. A gated tile loses all state.
+-- Power controller: one gate bit and one MTCMOS sequencer per tile hart, plus the field-power boot gate. Hart 0 is
+-- always on.
+-- Gating is isolate, reset, switch off; waking is switch on, wait T_RAIL, un-isolate, release reset. A gated tile loses
+-- all state.
 -- PWRSR reports the sequencer state one nibble per hart.
 
 library ieee;

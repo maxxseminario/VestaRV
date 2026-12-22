@@ -1,6 +1,8 @@
 -- VestaRV: true random number generator
--- Samples a ring-oscillator tap, assembles 32-bit words and runs a repetition-count health test; one combined data-ready and alarm IRQ. EnMemPeriph and WEn are active-low.
--- The harvest engine runs on clk and the registers on the gated ClkMem; ro_raw is asynchronous data and must never be used as a clock.
+-- Samples a ring-oscillator tap, assembles 32-bit words and runs a repetition-count health test; one combined
+-- data-ready and alarm IRQ. EnMemPeriph and WEn are active-low.
+-- The harvest engine runs on clk and the registers on the gated ClkMem; ro_raw is asynchronous data and must never be
+-- used as a clock.
 
 library ieee;
 use ieee.std_logic_1164.all;

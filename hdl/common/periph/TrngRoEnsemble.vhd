@@ -1,6 +1,8 @@
 -- VestaRV: TRNG ring-oscillator ensemble, synthesis and gate flows only
--- The ring feedback loops are deliberate and hang an RTL simulator: elaborate TrngRoEnsemble_sim.vhd there instead, and never list both files together.
--- Ring lengths must stay odd and pairwise coprime; the synthesis script holds the dont_touch and false-path constraints.
+-- The ring feedback loops are deliberate and hang an RTL simulator: elaborate TrngRoEnsemble_sim.vhd there instead, and
+-- never list both files together.
+-- Ring lengths must stay odd and pairwise coprime; the synthesis script holds the dont_touch and false-path
+-- constraints.
 
 library ieee;
 use ieee.std_logic_1164.all;

@@ -1,5 +1,6 @@
 -- VestaRV: I2C target
--- Autonomous 7-bit slave with address mask, general call, optional clock stretching and an SCL-low watchdog. EnMemPeriph and WEn are active-low.
+-- Autonomous 7-bit slave with address mask, general call, optional clock stretching and an SCL-low watchdog.
+-- EnMemPeriph and WEn are active-low.
 -- The engine runs on the free-running clk; SDA and SCL are sampled data, never clocks, and DIR '1' pulls a line low.
 
 library ieee;

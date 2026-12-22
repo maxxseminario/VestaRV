@@ -1,6 +1,8 @@
 -- VestaRV: NFC controller
--- ISO/IEC 14443-3 Type A tag emulation: the digital protocol engine only, the RF front end being off-die behind the rf_* pins. EnMemPeriph and WEn are active-low.
--- Domains: ClkMem (gated bus and registers), clk (flags and synchronizers) and rf_clk (carrier-derived protocol core), joined by levels, toggles and handshakes.
+-- ISO/IEC 14443-3 Type A tag emulation: the digital protocol engine only, the RF front end being off-die behind the
+-- rf_* pins. EnMemPeriph and WEn are active-low.
+-- Domains: ClkMem (gated bus and registers), clk (flags and synchronizers) and rf_clk (carrier-derived protocol core),
+-- joined by levels, toggles and handshakes.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -97,7 +99,8 @@ architecture behavioral of NFC is
     signal rxst_mem                                                   : std_logic_vector(17 downto 0);
     signal dbg_mem                                                    : std_logic_vector(31 downto 0);
     signal data_rd                                                    : std_logic_vector(7 downto 0);
-    signal NFCxSR_rd, sr_clr_now, sr_clr, sr_clr_pipe0, sr_clr_pipe1  : std_logic_vector(NFCSTATE_MSB downto NFCBUSY_LSB);
+    signal NFCxSR_rd, sr_clr_now, sr_clr,
+           sr_clr_pipe0, sr_clr_pipe1 : std_logic_vector(NFCSTATE_MSB downto NFCBUSY_LSB);
     signal state_mcap, state_m2                                       : std_logic_vector(3 downto 0);
     signal state_mreq, state_mack, state_mreq_prev, rx_pub_ev, dbg_ev : std_logic;
     signal rx_pub_tgl, dbg_tgl, nfcen_rprev, rx_pub_prev, dbg_prev    : std_logic;

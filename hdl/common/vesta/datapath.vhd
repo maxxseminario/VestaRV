@@ -1,5 +1,5 @@
 -- VestaRV: core datapath
--- Register file, immediate extender, ALU, load/store formatting, AMO/CAS staging registers and the optional Zfinx units.
+-- Register file, immediate extender, ALU, load/store formatting, AMO/CAS staging registers and optional Zfinx units.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -120,7 +120,8 @@ architecture struct of datapath is
     signal fp_s_flags         : std_logic_vector(4 downto 0);
 
     -- Sign-extends a byte or halfword AMO operand; word operands pass through.
-    function amo_sext(x : std_logic_vector(31 downto 0); width : std_logic_vector(2 downto 0)) return std_logic_vector is
+    function amo_sext(x : std_logic_vector(31 downto 0);
+                      width : std_logic_vector(2 downto 0)) return std_logic_vector is
     begin
         case width is
             when AMO_WIDTH_B => return std_logic_vector(resize(signed(x(7 downto 0)), 32));

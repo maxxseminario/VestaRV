@@ -1,5 +1,6 @@
 -- VestaRV: GPIO port
--- Data, direction, resistor and alternate-function registers with per-pin edge interrupts. The register bits are positive logic; the Pad*PosLogic generics give the pad polarity.
+-- Data, direction, resistor and alternate-function registers with per-pin edge interrupts. The register bits are
+-- positive logic; the Pad*PosLogic generics give the pad polarity.
 -- Alternate-function plane k of pin i is bit k * num_pins + i of the alt_func_* vectors. en and wen are active-low.
 
 library ieee;

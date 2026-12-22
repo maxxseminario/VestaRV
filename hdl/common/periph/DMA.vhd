@@ -1,6 +1,8 @@
 -- VestaRV: DMA controller
--- NCH (1 to 4) single-shot word-copy channels, software or trigger paced, with a CRC16 ride-along. EnMemPeriph and WEn are active-low.
--- The registers run on the gated ClkMem and the arbiter-master engine on clk; m_req must drop for one cycle between transfers.
+-- NCH (1 to 4) single-shot word-copy channels, software or trigger paced, with a CRC16 ride-along.
+-- EnMemPeriph and WEn are active-low.
+-- The registers run on the gated ClkMem and the arbiter-master engine on clk; m_req must drop for one cycle between
+-- transfers.
 
 library ieee;
 use ieee.std_logic_1164.all;

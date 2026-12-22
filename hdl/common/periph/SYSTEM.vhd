@@ -1,5 +1,6 @@
 -- VestaRV: system controller
--- Clock selection and division, system reset, watchdog, CRC, DCO bias trim and memory power gating. en_mem and wen are active-low.
+-- Clock selection and division, system reset, watchdog, CRC, DCO bias trim and memory power gating.
+-- en_mem and wen are active-low.
 -- A gated memory bank loses its contents: running software must keep its stack and code banks on.
 
 library ieee;
@@ -88,7 +89,8 @@ architecture rtl of SYSTEM is
     signal clk_unlock, unlock, unlocked                   : std_logic;
     signal unlock_timer                                   : std_logic_vector(5 downto 0);
 
-    -- These levels leave the clk_mem domain, where the held strobe alone could be a runt; two clk_mem stages widen each.
+    -- These levels leave the clk_mem domain, where the held strobe alone could be a runt; two clk_mem stages widen
+    -- each.
     constant LVL_UNLOCK : natural := 0;
     constant LVL_CLRWDT : natural := 1;
     constant LVL_WDTRF  : natural := 2;

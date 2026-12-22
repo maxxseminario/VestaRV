@@ -1,5 +1,5 @@
 -- Hart address decoder: the private TCM at 0x08000-0x0BFFF and, when enabled, extended flash.
--- Every other address belongs to the shared window, which hart_tile claims with sh_sel, so no enable asserts for it here.
+-- Every other address belongs to the shared window, which hart_tile claims with sh_sel; no enable asserts for it here.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -80,7 +80,7 @@ begin
 
     mem_en_flash_sig <= not is_flash_access;
 
-    -- The staging registers need their reset: an X here reaches the RAM pins through the clock gates and corrupts the arrays.
+    -- These registers need their reset: an X here reaches the RAM pins through the clock gates and corrupts the arrays.
     process (clk, resetn)
     begin
         if resetn = '0' then

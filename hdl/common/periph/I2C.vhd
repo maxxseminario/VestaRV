@@ -63,12 +63,14 @@ architecture behavioral of I2C is
 
     type MasterState_t is (
         MasterStateStart1, MasterStateStart2,
-        MasterStateDataTransmitter1, MasterStateDataTransmitter2, MasterStateDataTransmitter3, MasterStateDataTransmitter4,
+        MasterStateDataTransmitter1, MasterStateDataTransmitter2,
+        MasterStateDataTransmitter3, MasterStateDataTransmitter4,
         MasterStateAckTransmitter1, MasterStateAckTransmitter2, MasterStateAckTransmitter3, MasterStateAckTransmitter4,
         MasterStateDataReceiver1, MasterStateDataReceiver2, MasterStateDataReceiver3, MasterStateDataReceiver4,
         MasterStateAckReceiver1, MasterStateAckReceiver2, MasterStateAckReceiver3, MasterStateAckReceiver4,
         MasterStateStop1, MasterStateStop2, MasterStateStop3);
-    type SlaveState_t is (SlaveStateAddr, SlaveStateAck, SlaveStateReceiver, SlaveStateTransmitter, SlaveStateNotAddressed);
+    type SlaveState_t is (SlaveStateAddr, SlaveStateAck, SlaveStateReceiver,
+                          SlaveStateTransmitter, SlaveStateNotAddressed);
 
     signal regs_q, hw_rd_s, w1c_s : reg_arr_t;
     signal acc_s, wrh_s, wr_inh   : std_logic_vector(0 to NWORDS-1);
@@ -466,7 +468,8 @@ begin
     SlaveSDA <= I2CSN when (SlaveJustAddressed = '1' or I2CSTM = '0') and SlaveState = SlaveStateAck else SlaveFsmSDA;
     SlaveSCL <= '0' when I2CSCS = '1' and I2CSC = '0' and SlaveState = SlaveStateAck else '1';
 
-    process(resetn, I2CSEN, I2CBS, StartSlaveRX, I2CMCB, ClearI2CSXC, ClearI2CSNR, ClearI2CSOVF, ClearI2CSTXE, ClearI2CSA, smclk)
+    process(resetn, I2CSEN, I2CBS, StartSlaveRX, I2CMCB, ClearI2CSXC,
+            ClearI2CSNR, ClearI2CSOVF, ClearI2CSTXE, ClearI2CSA, smclk)
     begin
         if resetn = '0' or I2CSEN = '0' or I2CBS = '0' or StartSlaveRX = '1' or I2CMCB = '1' then
             SlaveState         <= SlaveStateAddr;
@@ -646,24 +649,38 @@ begin
 
     wr_inh <= (RegSlotI2CxMTX => not I2CMEN, others => '0');
 
-    ClearI2CSPR  <= w1c_s(RegSlotI2CxSR)(I2CSPR_LSB)  or sr_clr_now(I2CSPR_LSB)  or sr_clr_pipe0(I2CSPR_LSB)  or sr_clr_pipe1(I2CSPR_LSB);
-    ClearI2CSTR  <= w1c_s(RegSlotI2CxSR)(I2CSTR_LSB)  or sr_clr_now(I2CSTR_LSB)  or sr_clr_pipe0(I2CSTR_LSB)  or sr_clr_pipe1(I2CSTR_LSB);
-    ClearI2CMXC  <= w1c_s(RegSlotI2CxSR)(I2CMXC_LSB)  or sr_clr_now(I2CMXC_LSB)  or sr_clr_pipe0(I2CMXC_LSB)  or sr_clr_pipe1(I2CMXC_LSB);
-    ClearI2CMNR  <= w1c_s(RegSlotI2CxSR)(I2CMNR_LSB)  or sr_clr_now(I2CMNR_LSB)  or sr_clr_pipe0(I2CMNR_LSB)  or sr_clr_pipe1(I2CMNR_LSB);
-    ClearI2CMTXE <= w1c_s(RegSlotI2CxSR)(I2CMTXE_LSB) or sr_clr_now(I2CMTXE_LSB) or sr_clr_pipe0(I2CMTXE_LSB) or sr_clr_pipe1(I2CMTXE_LSB);
-    ClearI2CMARB <= w1c_s(RegSlotI2CxSR)(I2CMARB_LSB) or sr_clr_now(I2CMARB_LSB) or sr_clr_pipe0(I2CMARB_LSB) or sr_clr_pipe1(I2CMARB_LSB);
-    ClearI2CMSPS <= w1c_s(RegSlotI2CxSR)(I2CMSPS_LSB) or sr_clr_now(I2CMSPS_LSB) or sr_clr_pipe0(I2CMSPS_LSB) or sr_clr_pipe1(I2CMSPS_LSB);
-    ClearI2CMSTS <= w1c_s(RegSlotI2CxSR)(I2CMSTS_LSB) or sr_clr_now(I2CMSTS_LSB) or sr_clr_pipe0(I2CMSTS_LSB) or sr_clr_pipe1(I2CMSTS_LSB);
-    ClearI2CSXC  <= w1c_s(RegSlotI2CxSR)(I2CSXC_LSB)  or sr_clr_now(I2CSXC_LSB)  or sr_clr_pipe0(I2CSXC_LSB)  or sr_clr_pipe1(I2CSXC_LSB);
-    ClearI2CSNR  <= w1c_s(RegSlotI2CxSR)(I2CSNR_LSB)  or sr_clr_now(I2CSNR_LSB)  or sr_clr_pipe0(I2CSNR_LSB)  or sr_clr_pipe1(I2CSNR_LSB);
-    ClearI2CSOVF <= w1c_s(RegSlotI2CxSR)(I2CSOVF_LSB) or sr_clr_now(I2CSOVF_LSB) or sr_clr_pipe0(I2CSOVF_LSB) or sr_clr_pipe1(I2CSOVF_LSB);
-    ClearI2CSTXE <= w1c_s(RegSlotI2CxSR)(I2CSTXE_LSB) or sr_clr_now(I2CSTXE_LSB) or sr_clr_pipe0(I2CSTXE_LSB) or sr_clr_pipe1(I2CSTXE_LSB);
-    ClearI2CSA   <= w1c_s(RegSlotI2CxSR)(I2CSA_LSB)   or sr_clr_now(I2CSA_LSB)   or sr_clr_pipe0(I2CSA_LSB)   or sr_clr_pipe1(I2CSA_LSB);
+    ClearI2CSPR  <= w1c_s(RegSlotI2CxSR)(I2CSPR_LSB)  or sr_clr_now(I2CSPR_LSB)
+                    or sr_clr_pipe0(I2CSPR_LSB)  or sr_clr_pipe1(I2CSPR_LSB);
+    ClearI2CSTR  <= w1c_s(RegSlotI2CxSR)(I2CSTR_LSB)  or sr_clr_now(I2CSTR_LSB)
+                    or sr_clr_pipe0(I2CSTR_LSB)  or sr_clr_pipe1(I2CSTR_LSB);
+    ClearI2CMXC  <= w1c_s(RegSlotI2CxSR)(I2CMXC_LSB)  or sr_clr_now(I2CMXC_LSB)
+                    or sr_clr_pipe0(I2CMXC_LSB)  or sr_clr_pipe1(I2CMXC_LSB);
+    ClearI2CMNR  <= w1c_s(RegSlotI2CxSR)(I2CMNR_LSB)  or sr_clr_now(I2CMNR_LSB)
+                    or sr_clr_pipe0(I2CMNR_LSB)  or sr_clr_pipe1(I2CMNR_LSB);
+    ClearI2CMTXE <= w1c_s(RegSlotI2CxSR)(I2CMTXE_LSB) or sr_clr_now(I2CMTXE_LSB)
+                    or sr_clr_pipe0(I2CMTXE_LSB) or sr_clr_pipe1(I2CMTXE_LSB);
+    ClearI2CMARB <= w1c_s(RegSlotI2CxSR)(I2CMARB_LSB) or sr_clr_now(I2CMARB_LSB)
+                    or sr_clr_pipe0(I2CMARB_LSB) or sr_clr_pipe1(I2CMARB_LSB);
+    ClearI2CMSPS <= w1c_s(RegSlotI2CxSR)(I2CMSPS_LSB) or sr_clr_now(I2CMSPS_LSB)
+                    or sr_clr_pipe0(I2CMSPS_LSB) or sr_clr_pipe1(I2CMSPS_LSB);
+    ClearI2CMSTS <= w1c_s(RegSlotI2CxSR)(I2CMSTS_LSB) or sr_clr_now(I2CMSTS_LSB)
+                    or sr_clr_pipe0(I2CMSTS_LSB) or sr_clr_pipe1(I2CMSTS_LSB);
+    ClearI2CSXC  <= w1c_s(RegSlotI2CxSR)(I2CSXC_LSB)  or sr_clr_now(I2CSXC_LSB)
+                    or sr_clr_pipe0(I2CSXC_LSB)  or sr_clr_pipe1(I2CSXC_LSB);
+    ClearI2CSNR  <= w1c_s(RegSlotI2CxSR)(I2CSNR_LSB)  or sr_clr_now(I2CSNR_LSB)
+                    or sr_clr_pipe0(I2CSNR_LSB)  or sr_clr_pipe1(I2CSNR_LSB);
+    ClearI2CSOVF <= w1c_s(RegSlotI2CxSR)(I2CSOVF_LSB) or sr_clr_now(I2CSOVF_LSB)
+                    or sr_clr_pipe0(I2CSOVF_LSB) or sr_clr_pipe1(I2CSOVF_LSB);
+    ClearI2CSTXE <= w1c_s(RegSlotI2CxSR)(I2CSTXE_LSB) or sr_clr_now(I2CSTXE_LSB)
+                    or sr_clr_pipe0(I2CSTXE_LSB) or sr_clr_pipe1(I2CSTXE_LSB);
+    ClearI2CSA   <= w1c_s(RegSlotI2CxSR)(I2CSA_LSB)   or sr_clr_now(I2CSA_LSB)
+                    or sr_clr_pipe0(I2CSA_LSB)   or sr_clr_pipe1(I2CSA_LSB);
 
     fcr_wr <= acc_s(RegSlotI2CxFCR) and not WEn(0);
     mtx_wr <= acc_s(RegSlotI2CxMTX) and not WEn(0);
 
-    cmd_proc: process(resetn, ClkMem, I2CMEN, I2CMCB, ClearI2CMST, ClearI2CMSP, ClearI2CMRB, ClearMasterWrite, ClearI2CSC, I2CSCS)
+    cmd_proc: process(resetn, ClkMem, I2CMEN, I2CMCB, ClearI2CMST, ClearI2CMSP, ClearI2CMRB,
+                      ClearMasterWrite, ClearI2CSC, I2CSCS)
     begin
         if rising_edge(ClkMem) then
             if fcr_wr = '1' then

@@ -1,6 +1,8 @@
 -- VestaRV: neural-network accelerator
--- Fixed-point MLP, CONV1D and GEMM on one MAC plus binary XNOR-popcount, chosen by NPUCR.MODE, with operands and results in the staging RAM it borrows while THINK is set.
--- MabMmrCLK and Clk must be the same clock: the THINKDONE clear is decoded on Clk. MabMmrCEN and MabMmrWEN are active-low.
+-- Fixed-point MLP, CONV1D and GEMM on one MAC plus binary XNOR-popcount, chosen by NPUCR.MODE, with operands and
+-- results in the staging RAM it borrows while THINK is set.
+-- MabMmrCLK and Clk must be the same clock: the THINKDONE clear is decoded on Clk. MabMmrCEN and MabMmrWEN are
+-- active-low.
 
 library ieee;
 use ieee.std_logic_1164.all;

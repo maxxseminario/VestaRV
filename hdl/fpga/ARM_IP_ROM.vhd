@@ -34,7 +34,8 @@ architecture fpga of rom_hvt_pg is
     begin
         file_open(status, f, fname, read_mode);
         if status /= open_ok then
-            report "rom_hvt_pg: could not open InitFile '" & fname & "', the boot ROM will read as all zeros" severity warning;
+            report "rom_hvt_pg: could not open InitFile '" & fname & "', the boot ROM will read as all zeros"
+                severity warning;
             return m;
         end if;
         while not endfile(f) and i < m'length loop

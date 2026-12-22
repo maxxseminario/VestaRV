@@ -45,7 +45,8 @@ begin
         elsif rising_edge(Clk) then
             EnLat <= En;
             if En = '1' then
-                ClkStagesFF(ClkStagesFF'high downto 1) <= uint2slv(slv2uint(ClkStagesFF(ClkStagesFF'high downto 1)) + 1, 2**nbits - 1);
+                ClkStagesFF(ClkStagesFF'high downto 1) <= uint2slv(slv2uint(ClkStagesFF(ClkStagesFF'high downto 1)) + 1,
+                                                                   2**nbits - 1);
             end if;
         end if;
 

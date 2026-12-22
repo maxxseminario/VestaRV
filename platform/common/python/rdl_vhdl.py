@@ -1072,8 +1072,12 @@ def _regfileFnBody(pkg, name, spec):
                     lines.append('            r(%s) := %s;' % (idx, _cellVhdl(row[table])))
                 lines.append('        end loop;')
         if not lines:
-            L.append('    function %-6s %s return word_array is begin '
-                     'return zero_table(NWORDS%s); end function;' % (table, args, call))
+            head = '    function %-6s %s return word_array is' % (table, args)
+            body = 'begin return zero_table(NWORDS%s); end function;' % call
+            if len(head) + 1 + len(body) <= 120:
+                L.append(head + ' ' + body)
+            else:
+                L.extend([head, '    ' + body])
             continue
         if L[-1]:
             L.append('')

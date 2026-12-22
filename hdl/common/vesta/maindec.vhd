@@ -252,7 +252,8 @@ begin
                 (isa.trapcsr and dret_op = '1')                                 when SYSTEM_OPCODE,
             (lr_op or sc_op or amo_op) = '1'                                    when AMO_OPCODE,
             is_fp_single or is_fp_arith_mc                                      when OPFP_OPCODE,
-            is_fp_fma_op                                                        when FMADD_OPCODE | FMSUB_OPCODE | FNMSUB_OPCODE | FNMADD_OPCODE,
+            is_fp_fma_op                                                        when FMADD_OPCODE | FMSUB_OPCODE |
+                                                                                     FNMSUB_OPCODE | FNMADD_OPCODE,
             true                                                                when others;
 
     trap <= bool2sl(not (valid_opcode and valid_funct));
@@ -284,7 +285,8 @@ begin
            "0000" when sc_op = '1' or amo_op = '1' else
            "1111";
 
-    result_src <= "000"          when op = S_OPCODE or is_r or op = B_OPCODE or is_i or op = U_LUI_OPCODE or sc_op = '1' else
+    result_src <= "000"          when op = S_OPCODE or is_r or op = B_OPCODE or is_i or
+                                      op = U_LUI_OPCODE or sc_op = '1' else
                   "010"          when op = J_OPCODE or op = I_JALR_OPCODE else
                   "011"          when op = U_AUIPC_OPCODE else
                   "101"          when is_zimop else

@@ -1,6 +1,7 @@
 -- VestaRV: PWM generator
 -- Two buffered channels with a software fault trip and a period-event tick. EnMemPeriph and WEn are active-low.
--- The engine runs on clk, the registers on the gated ClkMem; both are mclk at integration, so toggles cross unsynchronized.
+-- The engine runs on clk, the registers on the gated ClkMem; both are mclk at integration, so toggles cross
+-- unsynchronized.
 
 library ieee;
 use ieee.std_logic_1164.all;

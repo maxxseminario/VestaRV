@@ -1,5 +1,6 @@
 -- VestaRV: timer
--- 32-bit timer with a selectable divided clock, three compare channels, two captures and one IRQ per event. en_mem and wen are active-low.
+-- 32-bit timer with a selectable divided clock, three compare channels, two captures and one IRQ per event.
+-- en_mem and wen are active-low.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -473,7 +474,8 @@ begin
             wr_strobe   => wr_str,
             w1c_hit     => w1c_s);
 
-    -- The load and clears are asynchronous in timer_clock, where the strobe alone could be a runt; two stages widen each.
+    -- The load and clears are asynchronous in timer_clock, where the strobe alone could be a runt; two stages widen
+    -- each.
     val_wr_now        <= wrh_s(RegSlotTIMxVAL);
     latch_timer_value <= wr_str(RegSlotTIMxVAL) or val_wr_now or val_wr_pipe(0) or val_wr_pipe(1);
 
@@ -490,11 +492,17 @@ begin
         end if;
     end process;
 
-    clear_compare0_flag <= w1c_s(RegSlotTIMxSR)(CMP0IF_LSB) or sr_clr_now(CMP0IF_LSB) or sr_clr_pipe0(CMP0IF_LSB) or sr_clr_pipe1(CMP0IF_LSB);
-    clear_compare1_flag <= w1c_s(RegSlotTIMxSR)(CMP1IF_LSB) or sr_clr_now(CMP1IF_LSB) or sr_clr_pipe0(CMP1IF_LSB) or sr_clr_pipe1(CMP1IF_LSB);
-    clear_compare2_flag <= w1c_s(RegSlotTIMxSR)(CMP2IF_LSB) or sr_clr_now(CMP2IF_LSB) or sr_clr_pipe0(CMP2IF_LSB) or sr_clr_pipe1(CMP2IF_LSB);
-    clear_overflow_flag <= w1c_s(RegSlotTIMxSR)(OVIF_LSB)   or sr_clr_now(OVIF_LSB)   or sr_clr_pipe0(OVIF_LSB)   or sr_clr_pipe1(OVIF_LSB);
-    clear_capture0_flag <= w1c_s(RegSlotTIMxSR)(CAP0IF_LSB) or sr_clr_now(CAP0IF_LSB) or sr_clr_pipe0(CAP0IF_LSB) or sr_clr_pipe1(CAP0IF_LSB);
-    clear_capture1_flag <= w1c_s(RegSlotTIMxSR)(CAP1IF_LSB) or sr_clr_now(CAP1IF_LSB) or sr_clr_pipe0(CAP1IF_LSB) or sr_clr_pipe1(CAP1IF_LSB);
+    clear_compare0_flag <= w1c_s(RegSlotTIMxSR)(CMP0IF_LSB) or sr_clr_now(CMP0IF_LSB)
+                           or sr_clr_pipe0(CMP0IF_LSB) or sr_clr_pipe1(CMP0IF_LSB);
+    clear_compare1_flag <= w1c_s(RegSlotTIMxSR)(CMP1IF_LSB) or sr_clr_now(CMP1IF_LSB)
+                           or sr_clr_pipe0(CMP1IF_LSB) or sr_clr_pipe1(CMP1IF_LSB);
+    clear_compare2_flag <= w1c_s(RegSlotTIMxSR)(CMP2IF_LSB) or sr_clr_now(CMP2IF_LSB)
+                           or sr_clr_pipe0(CMP2IF_LSB) or sr_clr_pipe1(CMP2IF_LSB);
+    clear_overflow_flag <= w1c_s(RegSlotTIMxSR)(OVIF_LSB)   or sr_clr_now(OVIF_LSB)
+                           or sr_clr_pipe0(OVIF_LSB)   or sr_clr_pipe1(OVIF_LSB);
+    clear_capture0_flag <= w1c_s(RegSlotTIMxSR)(CAP0IF_LSB) or sr_clr_now(CAP0IF_LSB)
+                           or sr_clr_pipe0(CAP0IF_LSB) or sr_clr_pipe1(CAP0IF_LSB);
+    clear_capture1_flag <= w1c_s(RegSlotTIMxSR)(CAP1IF_LSB) or sr_clr_now(CAP1IF_LSB)
+                           or sr_clr_pipe0(CAP1IF_LSB) or sr_clr_pipe1(CAP1IF_LSB);
 
 end rtl;

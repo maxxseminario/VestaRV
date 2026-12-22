@@ -1,5 +1,7 @@
--- One hart: a vesta core, its address decoder and its private TCM; everything else goes out through the shared-window master port.
--- Every hart is the same netlist, one hardened macro: instances differ only in wiring, so the generic and port lists are a physical boundary.
+-- One hart: a vesta core, its address decoder and its private TCM; everything else goes out through the shared-window
+-- master port.
+-- Every hart is the same netlist, one hardened macro: instances differ only in wiring, so the generic and port lists
+-- are a physical boundary.
 -- The tile edge is registered on the free-running clk, and the TCM has a second, read-only slave port.
 
 library ieee;
@@ -470,7 +472,7 @@ begin
 
     mem_ready_sh <= (not sh_sel or sh_ack_ok) and not tx_busy;
 
-    -- sh_rdata_cpu is needed when executing from the shared window: the next completion would overwrite sh_rdata_reg mid-cycle.
+    -- sh_rdata_cpu serves execution from the shared window: the next completion would overwrite sh_rdata_reg mid-cycle.
     sh_dphase_reg: process (clk_cpu, resetn)
     begin
         if resetn = '0' then

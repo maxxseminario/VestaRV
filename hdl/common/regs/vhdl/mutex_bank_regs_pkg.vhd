@@ -127,11 +127,16 @@ package body mutex_bank_regs_pkg is
         return r;
     end function IMPL;
 
-    function W1C    (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
-    function WOSET  (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
-    function WOT    (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
-    function PULSE  (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
-    function RCLR   (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function W1C    (NMUTEX, MW : natural) return word_array is
+    begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function WOSET  (NMUTEX, MW : natural) return word_array is
+    begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function WOT    (NMUTEX, MW : natural) return word_array is
+    begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function PULSE  (NMUTEX, MW : natural) return word_array is
+    begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function RCLR   (NMUTEX, MW : natural) return word_array is
+    begin return zero_table(NWORDS(NMUTEX, MW)); end function;
 
     function HWOWN  (NMUTEX, MW : natural) return word_array is
         variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));

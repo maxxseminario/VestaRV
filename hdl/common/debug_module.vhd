@@ -1,4 +1,5 @@
--- Debug Module, one per chip: DMI registers, per-hart run control, abstract commands, two-word program buffer, halt groups.
+-- Debug Module, one per chip: DMI registers, per-hart run control, abstract commands, two-word program buffer and
+-- halt groups.
 -- An mp_arbiter master, because an abstract command is code the halted hart runs from the shared window.
 -- No system bus access and no triggers; with ENABLE_DEBUG false every output is tied off.
 
@@ -823,7 +824,7 @@ begin
                             end if;
                         end if;
 
-                    -- Wait to see HALTED before writing GO or RESUME: the hart's own late store would overwrite the token.
+                    -- Wait for HALTED before writing GO or RESUME: the hart's own late store would overwrite the token.
                     when S_WAITH =>
                         if m_ack = '1' then
                             step <= 0;

@@ -43,7 +43,8 @@ architecture behav of mp_arbiter is
     signal rr_ptr : natural range 0 to N-1 := 0;
     signal cur_we : std_logic_vector(3 downto 0) := (others => '0');
 
-    -- A served master stays masked until its req is seen low, never for a fixed time: its stale req would run a ghost transaction.
+    -- A served master stays masked until its req is seen low, never for a fixed time: its stale req would run a ghost
+    -- transaction.
     signal need_release : std_logic_vector(N-1 downto 0) := (others => '0');
 
     -- One helper per width: Genus rejects a slice whose width is a function argument (CDFG-231).
@@ -142,7 +143,8 @@ begin
 
                 when LOCKED =>
                     if lock(cur) = '0' then
-                        -- Release valve: the AMO flow ended without a write (trap or IRQ divert), and the bus must never deadlock.
+                        -- Release valve: the AMO flow ended without a write (trap or IRQ divert), and the bus must
+                        -- never deadlock.
                         state <= IDLE;
                     elsif req(cur) = '1' and need_release(cur) = '0' then
                         gnt(cur) <= '1';

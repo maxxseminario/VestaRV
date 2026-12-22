@@ -1,5 +1,6 @@
 -- VestaRV: TRNG ring-oscillator ensemble, behavioral model
--- A deterministic 32-bit Galois LFSR in place of the rings. Never list it together with TrngRoEnsemble.vhd, the real architecture of the same entity.
+-- A deterministic 32-bit Galois LFSR in place of the rings. Never list it together with TrngRoEnsemble.vhd, the real
+-- architecture of the same entity.
 
 library ieee;
 use ieee.std_logic_1164.all;

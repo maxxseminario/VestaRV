@@ -1,5 +1,6 @@
 -- VestaRV: 32-entry architectural register file, shadow-bank IRQ variant
--- Two asynchronous read ports, one synchronous write port, and a side channel that reads and writes the stack pointer (x2) directly.
+-- Two asynchronous read ports, one synchronous write port, and a side channel that reads and writes the stack pointer
+-- (x2) directly.
 library ieee;
 use ieee.std_logic_1164.all;
 use work.constants.all;

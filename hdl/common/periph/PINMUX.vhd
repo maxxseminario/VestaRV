@@ -1,6 +1,8 @@
 -- VestaRV: pin multiplexer for the spare digital pads
--- Each of NPADS pads takes one function from its own menu of up to MAXMENU slots, chosen by a register nibble: code c selects slot c-1, and 0 or a code past the menu disables the pad. en and wen are active-low.
--- Slot j of pad p is bit j * NPADS + p of the slot_* and policy vectors: POL_INONLY never drives, POL_OD drives low only, POL_REN enables the resistor, SLOT_IDLE is the level an unselected input reads.
+-- Each of NPADS pads takes one function from its own menu of up to MAXMENU slots, chosen by a register nibble: code c
+-- selects slot c-1, and 0 or a code past the menu disables the pad. en and wen are active-low.
+-- Slot j of pad p is bit j * NPADS + p of the slot_* and policy vectors: POL_INONLY never drives, POL_OD drives low
+-- only, POL_REN enables the resistor, SLOT_IDLE is the level an unselected input reads.
 
 library ieee;
 use ieee.std_logic_1164.all;

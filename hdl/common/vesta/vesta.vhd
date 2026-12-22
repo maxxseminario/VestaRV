@@ -591,10 +591,12 @@ begin
     zcm_loadwb_sel <= '1' when ENABLE_ZCM and current_state = ZCM_POP_WB else '0';
     dp_result_src  <= "010" when ENABLE_ZCMT and current_state = ZCM_JT_WB else result_src;
 
-    fp_op_latch <= '1' when current_state = EXECUTE and (is_fp_multicycle = '1' or is_fp_fma = '1') and fetch_bubble = '0' else '0';
+    fp_op_latch <= '1' when current_state = EXECUTE and (is_fp_multicycle = '1' or is_fp_fma = '1') and
+                            fetch_bubble = '0' else '0';
     fp_fetch3   <= '1' when current_state = FPU_FETCH3 else '0';
     fpu_start   <= '1' when current_state = FPU_WAIT else '0';
-    fp_flags_we <= '1' when current_state = FPU_DONE or (dec_dispatch = '1' and is_fp_singlecycle = '1' and trap = '0') else '0';
+    fp_flags_we <= '1' when current_state = FPU_DONE or
+                            (dec_dispatch = '1' and is_fp_singlecycle = '1' and trap = '0') else '0';
 
     state_reg: process(clk_cpu, resetn)
     begin
@@ -661,7 +663,8 @@ begin
     quadrant_lower <= instr(1 downto 0);
     split_ready    <= repeat_if or if_ahead;
     fetch_bubble   <= '1' when pc(1) = '1' and quadrant_upper = "11" and split_ready = '0' else '0';
-    fetch_ok       <= '1' when current_state = EXECUTE and pmp_f_deny_r = '0' and (ENABLE_COMPRESSED or pc(1) = '0') else '0';
+    fetch_ok       <= '1' when current_state = EXECUTE and pmp_f_deny_r = '0' and
+                               (ENABLE_COMPRESSED or pc(1) = '0') else '0';
     instr_is_32    <= '1' when (pc(1) = '1' and split_ready = '1') or (pc(1) = '0' and quadrant_lower = "11") else '0';
 
     repeat_if_req <= fetch_ok and fetch_bubble;
@@ -696,8 +699,10 @@ begin
     fetch_addr    <= if_ahead_addr when if_ahead_req = '1' or (current_state = MEMORY_WAIT and if_ahead = '1') else
                      pc_next;
 
-    instr_to_decomp <= instr(15 downto 0) & instr_lower_half when current_state = EXECUTE and pc(1) = '1' and split_ready = '1' else
-                       x"0000" & instr(31 downto 16) when current_state = EXECUTE and pc(1) = '1' and is_compressed = '1' else
+    instr_to_decomp <= instr(15 downto 0) & instr_lower_half when current_state = EXECUTE and pc(1) = '1' and
+                                                                  split_ready = '1' else
+                       x"0000" & instr(31 downto 16) when current_state = EXECUTE and pc(1) = '1' and
+                                                          is_compressed = '1' else
                        instr;
 
     -- verification/formal/run_core_commit.py deletes the FPU_DONE line as a mutant: keep it verbatim.
@@ -737,8 +742,10 @@ begin
                  zcm_mem_addr when (current_state = ZCM_PUSH_ST or current_state = ZCM_POP_LD) and d_fault = '0' else
                  zcm_jt_addr when current_state = ZCM_JT_LD and d_fault = '0' else
                  rs1_value when (current_state = SC_CHECK and sc_local_ok = '1') or current_state = LR_READ or
-                                (current_state = EXECUTE and (amo_op = '1' or lr_op = '1') and mem_access_instr = '1') else
-                 ALU_result_base when mem_access_instr = '1' or current_state = AMO_READ or current_state = AMO_WRITE else
+                                (current_state = EXECUTE and (amo_op = '1' or lr_op = '1') and
+                                 mem_access_instr = '1') else
+                 ALU_result_base when mem_access_instr = '1' or current_state = AMO_READ or
+                                      current_state = AMO_WRITE else
                  std_logic_vector(unsigned(stack_pointer) - 4) when current_state = IRQ_SV else
                  stack_pointer when next_state = IRQ_REST else
                  PC_RST_VAL when pmp_if_park = '1' else
@@ -866,7 +873,8 @@ begin
              & "SYSTEM PRIV arm do not decode without it)"
         severity failure;
 
-    -- No asynchronous divert mid-stall: it would move data_addr under an outstanding shared request, whose ack then never matches.
+    -- No asynchronous divert mid-stall: it would move data_addr under an outstanding shared request, whose ack then
+    -- never matches.
     stall_mask: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -884,7 +892,8 @@ begin
     dbg_step_take <= '1' when ENABLE_DEBUG and debug_mode = '0' and dbg_step_armed = '1' else '0';
     dbg_exc_take  <= '1' when ENABLE_DEBUG and debug_mode = '1' else '0';
     dbg_ebreak_take <= '1' when ENABLE_DEBUG and (debug_mode = '1' or dcsr_ebreakm = '1' or
-                                                  (ENABLE_UMODE and trap_priv_mode = '0' and dcsr_ebreaku = '1')) else '0';
+                                                  (ENABLE_UMODE and trap_priv_mode = '0' and
+                                                   dcsr_ebreaku = '1')) else '0';
 
     dbg_disp_cause <= "001" when current_state = EXECUTE and ebreak_op = '1' and dbg_ebreak_take = '1' else
                       "101" when dbg_rsthalt_r = '1' else
@@ -991,7 +1000,8 @@ begin
                              (opcode = AMO_OPCODE and (sc_op = '1' or amo_op = '1')) else '0';
 
     pmp_d_rd <= '1' when current_state = EXECUTE and (lr_op = '1' or sc_op = '1' or amo_op = '1' or
-                                                      (mem_access_controller = '1' and st_lanes_dec = '0' and isr_ret = '0')) else
+                                                      (mem_access_controller = '1' and st_lanes_dec = '0' and
+                                                       isr_ret = '0')) else
                 '1' when current_state = ZCM_POP_LD or current_state = ZCM_JT_LD else
                 '0';
     pmp_d_st_class <= '1' when current_state = EXECUTE and (sc_op = '1' or amo_op = '1' or
@@ -1003,13 +1013,15 @@ begin
     pmp_d_deny   <= '1' when ENABLE_PMP and pmp_d_active = '1' and pmp_d_grant = '0' else '0';
     mis_d_fault  <= '1' when ENABLE_TRAPCSR and pmp_d_active = '1' and
                              ((current_state = EXECUTE and funct3(1 downto 0) = "01" and pmp_d_addr(0) = '1') or
-                              ((current_state /= EXECUTE or funct3(1 downto 0) = "10") and pmp_d_addr(1 downto 0) /= "00")) else '0';
+                              ((current_state /= EXECUTE or funct3(1 downto 0) = "10") and
+                               pmp_d_addr(1 downto 0) /= "00")) else '0';
     d_fault <= pmp_d_deny or mis_d_fault;
 
     pmp_f_priv  <= mret_priv_m when current_state = MTRAP_RET else trap_priv_mode;
     pmp_f_deny  <= '1' when ENABLE_PMP and pmp_f_grant = '0' else '0';
     pmp_if_park <= '1' when ENABLE_PMP and (pmp_f_deny = '1' or pmp_if_squash = '1' or
-                                            (current_state = MTRAP_SV and mtrap_cause_int = '0' and mtrap_cause_code = x"1")) else '0';
+                                            (current_state = MTRAP_SV and mtrap_cause_int = '0' and
+                                             mtrap_cause_code = x"1")) else '0';
 
     mtrap_disp_val <= pmp_f_addr_r when current_state = EXECUTE and pmp_f_deny_r = '1' else pmp_d_addr;
 

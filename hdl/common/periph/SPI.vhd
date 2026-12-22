@@ -242,7 +242,8 @@ begin
 
     m_len <= spi_dl when spi_fen = '0' else FlashDL & '0';
 
-    process(resetn, clk_baud, spi_en, spi_mode, tx_in_progress, start_tx, StartTXFlash, clr_spi_teif, clr_spi_tcif, spi_cpol)
+    process(resetn, clk_baud, spi_en, spi_mode, tx_in_progress, start_tx, StartTXFlash,
+            clr_spi_teif, clr_spi_tcif, spi_cpol)
         variable load : boolean;
     begin
         if resetn = '0' or spi_en = '0' or spi_mode = '1' then

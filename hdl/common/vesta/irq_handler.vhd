@@ -1,6 +1,8 @@
 -- VestaRV: the core's vectored interrupt controller
--- Picks the highest-priority enabled request (irq_pri = 1 first, then the lowest index) and runs the save, vector and restore handshakes with the core.
--- irq_recursion_en lets a higher-priority source preempt a running ISR; with it low, one ISR runs to completion before any other is admitted.
+-- Picks the highest-priority enabled request (irq_pri = 1 first, then the lowest index) and runs the save, vector and
+-- restore handshakes with the core.
+-- irq_recursion_en lets a higher-priority source preempt a running ISR; with it low, one ISR runs to completion before
+-- any other is admitted.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -123,7 +125,8 @@ begin
 
             case current_state is
                 when IDLE =>
-                    -- Latch the registered winner, never the live encoder: IDLE leaves on irq_found_reg, and only the registered id agrees with it.
+                    -- Latch the registered winner, never the live encoder: IDLE leaves on irq_found_reg, and only the
+                    -- registered id agrees with it.
                     if next_state = ISR_TRIGGERED then
                         latched_irq <= highest_priority_irq_reg;
                         if highest_priority_irq_reg < NUM_IRQS then
@@ -255,8 +258,10 @@ begin
         end case;
     end process;
 
-    irq_save <= '1' when (current_state = ISR_TRIGGERED or current_state = WAIT_SAVE_ACK) and context_saved = '0' else '0';
-    irq_restore <= '1' when current_state = IRQ_REST or (current_state = WAIT_RESTORE_ACK and context_restored = '0') else '0';
+    irq_save <= '1' when (current_state = ISR_TRIGGERED or current_state = WAIT_SAVE_ACK) and
+                         context_saved = '0' else '0';
+    irq_restore <= '1' when current_state = IRQ_REST or
+                            (current_state = WAIT_RESTORE_ACK and context_restored = '0') else '0';
     ivt_jump <= '1' when current_state = JUMP_TO_IVT or current_state = DIRECT_JUMP else '0';
     ivt_entry <= std_logic_vector(to_unsigned(IVT_BASE_ADDR + latched_irq * 4, 32)) when latched_irq < NUM_IRQS else
                  (others => '0');

@@ -1,6 +1,8 @@
 -- VestaRV: I3C controller
--- MIPI I3C Basic controller: SDR private transfers, common command codes, dynamic address assignment with a four-entry device table, in-band interrupts and legacy I2C. EnMemPeriph and WEn are active-low.
--- The registers run on the gated ClkMem, the device table and the interrupt sensor on clk, the framer on a baud clock gated from the inverted clk.
+-- MIPI I3C Basic controller: SDR private transfers, common command codes, dynamic address assignment with a four-entry
+-- device table, in-band interrupts and legacy I2C. EnMemPeriph and WEn are active-low.
+-- The registers run on the gated ClkMem, the device table and the interrupt sensor on clk, the framer on a baud clock
+-- gated from the inverted clk.
 
 library ieee;
 use ieee.std_logic_1164.all;

@@ -254,10 +254,14 @@ begin
             when CSR_DPC                               => csr_read_val <= dpc_r & '0';
             when CSR_DSCRATCH0                         => csr_read_val <= dscratch0_r;
             when CSR_DSCRATCH1                         => csr_read_val <= dscratch1_r;
-            when CSR_PMPCFG0                           => csr_read_val <= pmp_cfg(3) & pmp_cfg(2) & pmp_cfg(1) & pmp_cfg(0);
-            when CSR_PMPCFG1                           => csr_read_val <= pmp_cfg(7) & pmp_cfg(6) & pmp_cfg(5) & pmp_cfg(4);
-            when CSR_PMPCFG2                           => csr_read_val <= pmp_cfg(11) & pmp_cfg(10) & pmp_cfg(9) & pmp_cfg(8);
-            when CSR_PMPCFG3                           => csr_read_val <= pmp_cfg(15) & pmp_cfg(14) & pmp_cfg(13) & pmp_cfg(12);
+            when CSR_PMPCFG0                           => csr_read_val <= pmp_cfg(3) & pmp_cfg(2) &
+                                                                          pmp_cfg(1) & pmp_cfg(0);
+            when CSR_PMPCFG1                           => csr_read_val <= pmp_cfg(7) & pmp_cfg(6) &
+                                                                          pmp_cfg(5) & pmp_cfg(4);
+            when CSR_PMPCFG2                           => csr_read_val <= pmp_cfg(11) & pmp_cfg(10) &
+                                                                          pmp_cfg(9) & pmp_cfg(8);
+            when CSR_PMPCFG3                           => csr_read_val <= pmp_cfg(15) & pmp_cfg(14) &
+                                                                          pmp_cfg(13) & pmp_cfg(12);
             when CSR_PMPADDR0                          => csr_read_val <= "00" & pmp_addr(0);
             when CSR_PMPADDR1                          => csr_read_val <= "00" & pmp_addr(1);
             when CSR_PMPADDR2                          => csr_read_val <= "00" & pmp_addr(2);
@@ -329,7 +333,7 @@ begin
             pmp_cfg         <= (others => (others => '0'));
             pmp_addr        <= (others => (others => '0'));
         elsif rising_edge(clk) then
-            -- Later assignments win: increments, then CSR writes, then trap and debug strobes, then the absent-extension pins.
+            -- Later assignments win: increments, CSR writes, trap and debug strobes, then the absent-extension pins.
             if fp_flags_we = '1' then
                 fp_csr(4 downto 0) <= fp_csr(4 downto 0) or fp_flags_val;
             end if;
@@ -408,7 +412,8 @@ begin
                         if i < PMP_MAX_ENTRIES-1 then
                             next_cfg := pmp_cfg(i+1);
                         end if;
-                        if unsigned(csr_addr) = unsigned(CSR_PMPADDR0) + i and pmp_addr_writable(pmp_cfg(i), next_cfg) then
+                        if unsigned(csr_addr) = unsigned(CSR_PMPADDR0) + i and
+                           pmp_addr_writable(pmp_cfg(i), next_cfg) then
                             pmp_addr(i) <= csr_new_val(29 downto 0);
                         end if;
                     end if;
@@ -510,7 +515,8 @@ begin
     csr_read_data <= csr_read_val;
     jvt_value     <= jvt;
     frm_value     <= fp_csr(7 downto 5);
-    frm_valid     <= '0' when fp_csr(7 downto 5) = "101" or fp_csr(7 downto 5) = "110" or fp_csr(7 downto 5) = "111" else '1';
+    frm_valid     <= '0' when fp_csr(7 downto 5) = "101" or fp_csr(7 downto 5) = "110" or
+                              fp_csr(7 downto 5) = "111" else '1';
 
     mtvec_value <= mtvec_base & "00";
     mepc_value  <= mepc_r & '0';

@@ -1,4 +1,5 @@
--- Shared memory-mapped register file: address decode, byte-lane writes, registered read mux, write-1 arms and access strobes.
+-- Shared memory-mapped register file: address decode, byte-lane writes, registered read mux, write-1 arms and access
+-- strobes.
 -- Each peripheral instantiates it with the tables of its generated <block>_regs_pkg; see hdl/common/regs/REGFILE.md.
 -- It stores only the IMPL bits; flags set by hardware stay in the peripheral.
 
