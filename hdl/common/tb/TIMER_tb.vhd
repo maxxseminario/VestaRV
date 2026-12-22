@@ -213,6 +213,8 @@ begin
     -- stimulus
     stim_proc : process
         variable rdw, rdw2 : std_logic_vector(31 downto 0);
+        variable sr        : std_logic_vector(31 downto 0);
+        variable first, last0, last1 : std_logic_vector(31 downto 0);
         variable ok        : boolean;
 
         -- Reset pulse: resetn low for a few PERIODs, then back high.
@@ -541,6 +543,36 @@ begin
         wait_edges(40);
         bus_read(clk, pbus, read_data, RegSlotTIMxSR, rdw);
         sb.check_bit("G6p: the unselected cap0 edge leaves CAP0IF clear", rdw(4), '0');
+
+        -- GROUP G7: a driver clears the capture flag, then reads the capture register. A capture on any cycle around
+        -- that clear is either the value read or raises the flag again.
+        report "=== GROUP G7: a capture around the clear of the one before ===" severity note;
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000D70");   -- both captures and their interrupts, rising edge
+        for d in 0 to 20 loop
+            cap0_in <= '0';
+            cap1_in <= '0';
+            wait_edges(8);
+            bus_write(clk, pbus, RegSlotTIMxSR, x"00000030");
+            cap0_in <= '1', '0' after 5 * PERIOD, '1' after (12 + d) * PERIOD;
+            cap1_in <= '1', '0' after 5 * PERIOD, '1' after (12 + d) * PERIOD;
+            wait_edges(10);
+            bus_read(clk, pbus, read_data, RegSlotTIMxCAP0, first);
+            wait_edges(12);
+            bus_write(clk, pbus, RegSlotTIMxSR, x"00000030");
+            wait_edges(1);
+            bus_read(clk, pbus, read_data, RegSlotTIMxCAP0, rdw);
+            bus_read(clk, pbus, read_data, RegSlotTIMxCAP1, rdw2);
+            wait_edges(20);
+            bus_read(clk, pbus, read_data, RegSlotTIMxSR, sr);
+            bus_read(clk, pbus, read_data, RegSlotTIMxCAP0, last0);
+            bus_read(clk, pbus, read_data, RegSlotTIMxCAP1, last1);
+            sb.check_true("G7: both captures at offset " & integer'image(d) & " are recorded",
+                          unsigned(last0) = unsigned(first) + 12 + d and last1 = last0);
+            sb.check_true("G7: capture 0 at offset " & integer'image(d) & " is read or flagged",
+                          rdw = last0 or (sr(4) = '1' and irq_cap0 = '1'));
+            sb.check_true("G7: capture 1 at offset " & integer'image(d) & " is read or flagged",
+                          rdw2 = last1 or (sr(5) = '1' and irq_cap1 = '1'));
+        end loop;
 
         bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");   -- disable
         cap0_in <= '0';

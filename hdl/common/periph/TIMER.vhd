@@ -115,6 +115,7 @@ architecture rtl of TIMER is
     signal capture0_mem, capture1_mem                         : std_logic_vector(31 downto 0);
     signal capture0_tgl, capture1_tgl                         : std_logic;
     signal cap0_tgl_prev, cap1_tgl_prev                       : std_logic;
+    signal capture0_late, capture1_late                       : std_logic;
     signal cap_tgl_d, cap_tgl_q                               : std_logic_vector(1 downto 0);
 
 begin
@@ -151,8 +152,8 @@ begin
     cmp0_out <= compare0_output;
     cmp1_out <= compare1_output;
 
-    irq_cap0 <= capture0_int_flag and cr(CAP0IE_LSB);
-    irq_cap1 <= capture1_int_flag and cr(CAP1IE_LSB);
+    irq_cap0 <= (capture0_int_flag or capture0_late) and cr(CAP0IE_LSB);
+    irq_cap1 <= (capture1_int_flag or capture1_late) and cr(CAP1IE_LSB);
     irq_ovf  <= overflow_int_flag and cr(OVIE_LSB);
     irq_cmp0 <= compare0_int_flag and cr(CMP0IE_LSB);
     irq_cmp1 <= compare1_int_flag and cr(CMP1IE_LSB);
@@ -274,17 +275,18 @@ begin
     capture0_process: process(resetn, clear_capture0_flag, timer_clock)
     begin
         if resetn = '0' then
-            capture0_reg      <= (others => '0');
-            capture0_int_flag <= '0';
-            capture0_tgl      <= '0';
-        elsif clear_capture0_flag = '1' then
-            capture0_int_flag <= '0';
+            capture0_reg <= (others => '0');
+            capture0_tgl <= '0';
         elsif rising_edge(timer_clock) then
             if capture0_edge = '1' then
                 capture0_reg      <= timer_value;
                 capture0_int_flag <= '1';
                 capture0_tgl      <= not capture0_tgl;
             end if;
+        end if;
+
+        if resetn = '0' or clear_capture0_flag = '1' then
+            capture0_int_flag <= '0';
         end if;
     end process;
 
@@ -308,17 +310,18 @@ begin
     capture1_process: process(resetn, clear_capture1_flag, timer_clock)
     begin
         if resetn = '0' then
-            capture1_reg      <= (others => '0');
-            capture1_int_flag <= '0';
-            capture1_tgl      <= '0';
-        elsif clear_capture1_flag = '1' then
-            capture1_int_flag <= '0';
+            capture1_reg <= (others => '0');
+            capture1_tgl <= '0';
         elsif rising_edge(timer_clock) then
             if capture1_edge = '1' then
                 capture1_reg      <= timer_value;
                 capture1_int_flag <= '1';
                 capture1_tgl      <= not capture1_tgl;
             end if;
+        end if;
+
+        if resetn = '0' or clear_capture1_flag = '1' then
+            capture1_int_flag <= '0';
         end if;
     end process;
 
@@ -399,9 +402,12 @@ begin
         generic map (WIDTH => 2, DEPTH => 2)
         port map (clk => clk_mem, areset => resetn, d => cap_tgl_d, q => cap_tgl_q);
 
+    -- The late flags keep a capture whose flag the clear of the one before swallows.
     cap_cap_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then
+            capture0_late <= '0';
+            capture1_late <= '0';
             cap0_tgl_prev <= '0';
             cap1_tgl_prev <= '0';
             capture0_mem  <= (others => '0');
@@ -409,11 +415,15 @@ begin
         elsif rising_edge(clk_mem) then
             cap0_tgl_prev <= cap_tgl_q(0);
             cap1_tgl_prev <= cap_tgl_q(1);
+            capture0_late <= capture0_late and not sr_clr_now(CAP0IF_LSB);
+            capture1_late <= capture1_late and not sr_clr_now(CAP1IF_LSB);
             if cap_tgl_q(0) /= cap0_tgl_prev then
-                capture0_mem <= capture0_reg;
+                capture0_late <= '1';
+                capture0_mem  <= capture0_reg;
             end if;
             if cap_tgl_q(1) /= cap1_tgl_prev then
-                capture1_mem <= capture1_reg;
+                capture1_late <= '1';
+                capture1_mem  <= capture1_reg;
             end if;
         end if;
     end process;
@@ -432,7 +442,8 @@ begin
         end if;
     end process;
 
-    status_reg_rd <= status_reg_mem and not (sr_clr_pipe0 or sr_clr_pipe1);
+    status_reg_rd <= (status_reg_mem and not (sr_clr_pipe0 or sr_clr_pipe1))
+                     or ("00" & capture1_late & capture0_late & "0000");
 
     sr_rd   <= (31 downto status_reg_rd'high + 1 => '0') & status_reg_rd;
     hw_rd_s <= (RegSlotTIMxSR   => sr_rd,
