@@ -55,7 +55,8 @@ MUTANTS = [
      "                        state <= IDLE;", [V["LOCK"]]),
     ("f_valve_stuck", "fab", ARB,
      "                    if lock(cur) = '0' then\n"
-     "                        -- Release valve: the AMO flow ended without a write (trap or IRQ divert), and the bus must never deadlock.\n"
+     "                        -- Release valve: the AMO flow ended without a write (trap or IRQ divert), and the bus must\n"
+     "                        -- never deadlock.\n"
      "                        state <= IDLE;",
      "                    if lock(cur) = '0' then\n"
      "                        state <= LOCKED;", [V["STARVE"]]),
