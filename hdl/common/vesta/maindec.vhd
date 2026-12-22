@@ -207,7 +207,7 @@ begin
 
     -- zext.h is pack with rs2 = x0, so it needs rs2_zero or it would admit the whole pack space.
     r_legal <=
-        funct7 = BASE_FN7 or funct7 = ALT_FN7 or is_aes or is_sha512 or
+        funct7 = BASE_FN7 or r_fn = ALT_FN7 & ADD_FN3 or r_fn = ALT_FN7 & SRL_FN3 or is_aes or is_sha512 or
         (isa.mul and funct7 = MULT_FN7 and funct3(2) = '0') or
         (isa.div and funct7 = MULT_FN7 and funct3(2) = '1') or
         (isa.bitmanip and
@@ -216,27 +216,24 @@ begin
           r_fn = BCLR_FN7 & "001" or r_fn = BEXT_FN7 & "101" or
           r_fn = BINV_FN7 & "001" or r_fn = BSET_FN7 & "001" or
           (r_fn = ZEXT_FN7 & "100" and rs2_zero = '1'))) or
-        ((isa.bitmanip or isa.zbkb) and (r_fn = ROL_FN7 & "001" or r_fn = ROR_FN7 & "101")) or
+        ((isa.bitmanip or isa.zbkb) and
+         ((funct7 = ANDN_FN7 and funct3(2) = '1') or r_fn = ROL_FN7 & "001" or r_fn = ROR_FN7 & "101")) or
         ((isa.bitmanip or isa.zbkc) and (r_fn = CLMUL_FN7 & CLMUL_FN3 or r_fn = CLMULH_FN7 & CLMULH_FN3)) or
         (isa.zicond and (r_fn = ZICOND_FN7 & CZERO_EQZ_FN3 or r_fn = ZICOND_FN7 & CZERO_NEZ_FN3)) or
         (isa.zbkb and (r_fn = PACK_FN7 & PACK_FN3 or r_fn = PACK_FN7 & PACKH_FN3)) or
         (isa.zbkx and (r_fn = XPERM_FN7 & XPERM8_FN3 or r_fn = XPERM_FN7 & XPERM4_FN3));
 
-    -- shamt[5] (funct7(0)) is reserved on RV32 and must trap.
+    -- Exact matches only: shamt[5] (funct7(0)) is reserved on RV32 and must trap.
     i_legal <=
         (funct3 /= SLL_FN3 and funct3 /= SRL_FN3) or is_sha256 or
+        funct7 = BASE_FN7 or (funct3 = SRL_FN3 and funct7 = ALT_FN7) or
         (isa.bitmanip and funct3 = "001" and
-         (imm12 = CLZ_IMM12    or imm12 = CTZ_IMM12    or imm12 = CPOP_IMM12  or imm12 = SEXT_B_IMM12 or
-          imm12 = SEXT_H_IMM12 or imm12 = ORC_B_IMM12  or imm12 = REV8_IMM12  or
-          funct7 = BCLRI_FN7   or funct7 = BINVI_FN7   or funct7 = BSETI_FN7)) or
-        (isa.zbkb and
-         ((funct3 = "001" and imm12 = ZIP_IMM12) or
-          (funct3 = "101" and (imm12 = BREV8_IMM12 or imm12 = UNZIP_IMM12 or
-                               imm12 = REV8_IMM12  or funct7 = RORI_FN7)))) or
-        (funct3 = SRL_FN3 and funct7(6) = '0' and funct7(0) = '0' and
-         (isa.bitmanip or funct7 = BASE_FN7 or funct7 = ALT_FN7)) or
-        (funct3 = SLL_FN3 and funct7(6 downto 5) = "00" and funct7(0) = '0' and funct7 /= SHA256_FN7 and
-         (isa.bitmanip or funct7 = BASE_FN7));
+         (imm12 = CLZ_IMM12    or imm12 = CTZ_IMM12  or imm12 = CPOP_IMM12 or imm12 = SEXT_B_IMM12 or
+          imm12 = SEXT_H_IMM12 or funct7 = BCLRI_FN7 or funct7 = BINVI_FN7 or funct7 = BSETI_FN7)) or
+        (isa.bitmanip and funct3 = "101" and (imm12 = ORC_B_IMM12 or funct7 = BEXTI_FN7)) or
+        ((isa.bitmanip or isa.zbkb) and funct3 = "101" and (imm12 = REV8_IMM12 or funct7 = RORI_FN7)) or
+        (isa.zbkb and ((funct3 = "001" and imm12 = ZIP_IMM12) or
+                       (funct3 = "101" and (imm12 = BREV8_IMM12 or imm12 = UNZIP_IMM12))));
 
     with op select
         valid_funct <=

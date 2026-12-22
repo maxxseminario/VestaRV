@@ -3,7 +3,7 @@
 
 load("@rules_python//python:defs.bzl", "py_test")
 load("//opensource_sim/pmp:defs.bzl", "VESTA_PMP_RTL")
-load("//toolchains/ghdl:defs.bzl", "vhdl_source_manifest", "vhdl_source_set")
+load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_manifest", "vhdl_source_set")
 
 vhdl_source_set(
     name = "isa_config_srcs",
@@ -35,5 +35,28 @@ py_test(
         "@ghdl//:ghdl",
         "@ghdl//:vhdl_libs_v08",
     ],
+    tags = ["ghdl"],
+)
+
+vhdl_source_set(
+    name = "decode_srcs",
+    paths = [
+        "hdl/common/constants.vhd",
+        "hdl/common/vesta/maindec.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# Every OP and OP-IMM encoding against a table from the specifications, for all 256 feature sets.
+ghdl_test(
+    name = "decode_legality_test",
+    size = "medium",
+    srcs = [
+        ":decode_srcs",
+        "decode_legality_tb.vhd",
+    ],
+    entity = "decode_legality_tb",
+    pass_pattern = "traps exactly when its feature is off",
+    sim_timeout_s = 280,
     tags = ["ghdl"],
 )
