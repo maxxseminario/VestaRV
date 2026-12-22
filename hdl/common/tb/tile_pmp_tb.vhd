@@ -5,6 +5,8 @@
 --   a fetch that faults is forbidden, so no legal one is refused;
 --   an address put on the bus for a fetch is allowed for the privilege it will run with, or is the parking address 0;
 --   a request on the tile boundary never changes before it is released.
+-- In debug mode the code of the debugger, and nothing else, can be fetched whatever the PMP says. Entries 0 to 2, often
+-- locked, begin and end in and around that code, and returns and dret also lead there.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -22,7 +24,7 @@ end entity;
 architecture sim of tile_pmp_tb is
     constant AW : natural := 15;
     constant N  : natural := 4;          -- masters: the tile and three sources of contention
-    constant ENTRIES : natural := 8;     -- PMP entries in use
+    constant ENTRIES : natural := 11;    -- PMP entries in use
 
     subtype word_t is std_logic_vector(31 downto 0);
     subtype half_t is std_logic_vector(15 downto 0);
@@ -32,8 +34,11 @@ architecture sim of tile_pmp_tb is
     type starts_t is array (0 to 255) of natural;
 
     -- Program map, in bytes; the TCM holds a copy of the handler and the field at the same offsets.
-    constant DEBUG_AT   : natural := 16#180#;
     constant HANDLER_AT : natural := 16#200#;
+    constant BUFFER_AT  : natural := 16#484#;    -- the program buffer, 17 words
+    constant BUFFER_END : natural := BUFFER_AT + 17 * 4;
+    constant DEBUG_AT   : natural := 16#580#;    -- the debug entry page, 64 words
+    constant DEBUG_END  : natural := DEBUG_AT + 64 * 4;
     constant FIELD_AT   : natural := 16#800#;    -- the code that traps, halts and interrupts land in
     constant FIELD_LEN  : natural := 16#100#;
     constant TCM        : natural := 16#8000#;
@@ -42,7 +47,7 @@ architecture sim of tile_pmp_tb is
 
     -- Bench registers: each read returns a new random value.
     constant R_CFG     : natural := 16#00#;
-    constant R_ADDR    : natural := 16#20#;
+    constant R_ADDR    : natural := 16#80#;
     constant R_MEPC    : natural := 16#40#;
     constant R_MSTATUS : natural := 16#44#;
     constant R_POINTER : natural := 16#48#;
@@ -50,7 +55,9 @@ architecture sim of tile_pmp_tb is
     constant R_DPC     : natural := 16#50#;      -- a write tells the bench where the hart halted
     constant R_CAUSE   : natural := 16#54#;      -- a write drops the interrupt lines
     constant R_START   : natural := 16#58#;
-    constant R_LOCK    : natural := 16#5C#;      -- a cfg word that locks entry 3 without permissions
+    constant R_LOCK    : natural := 16#5C#;      -- a cfg word that locks entry 6 without permissions
+    constant R_PEEK    : natural := 16#60#;      -- an address for the debugger to read
+    constant R_LEAP    : natural := 16#64#;      -- and one to go on at, sometimes just outside its code
 
     type event_t is (BOOT, TRAP_ENTRY, MRET_M, MRET_U, DEBUG_ENTRY, DRET_M, DRET_U);
     type counts_t is array (event_t) of natural;
@@ -61,6 +68,8 @@ architecture sim of tile_pmp_tb is
     signal image   : image_t := (others => x"0001");
     signal starts  : starts_t;
     signal n_starts : natural := 1;
+    signal borders  : starts_t;             -- instructions in and around the debugger's code
+    signal n_borders : natural := 1;
     signal locked  : boolean := false;      -- this run locks the entries of the handlers
     signal line    : std_logic_vector(0 to 2) := "000";
     signal haltreq, halted : std_logic := '0';
@@ -154,6 +163,13 @@ architecture sim of tile_pmp_tb is
         end loop;
         return m;
     end function;
+
+    function of_debugger(a : word_t) return boolean is
+        variable n : natural;
+    begin
+        n := to_integer(unsigned(a(30 downto 0)));
+        return a(31) = '0' and ((n >= BUFFER_AT and n < BUFFER_END) or (n >= DEBUG_AT and n < DEBUG_END));
+    end function;
 begin
     clk <= not clk after 5 ns when not stopped;
     req(N-1 downto 1)      <= other_req;
@@ -207,12 +223,23 @@ begin
             return '0';
         end function;
 
-        -- Entries 0 to 2 hide the handlers and the bench registers from U-mode, or lock them open.
+        -- Entries 0 to 2 cover the debugger's code, 3 to 5 hide the handlers and the bench registers from U-mode, or
+        -- lock them open.
         impure function rnd_cfg(i : natural) return byte_t is
             variable x : byte_t;
         begin
+            if i >= ENTRIES then
+                return x"00";
+            end if;
             if i < 3 then
-                x := x"18" when i > 0 else x"08";
+                x := one_in(3) & "00" & u(rnd(0, 3), 2) & one_in(4) & u(rnd(0, 3), 2);
+                if i = 0 and x(4 downto 3) = "01" then
+                    x(4 downto 3) := "10";                      -- a range from 0 would cover the trap handler
+                end if;
+                return x;
+            end if;
+            if i < 6 then
+                x := x"18";
                 if locked then
                     x := x or x"87";
                 end if;
@@ -225,7 +252,7 @@ begin
                 return x"00";
             end if;
             x := u(rnd(0, 255), 8) and x"1F";
-            if i > 3 then
+            if i > 6 then
                 x(7) := one_in(8);
             end if;
             x(2) := x(2) or x(0);                               -- executable more often than not
@@ -236,9 +263,22 @@ begin
             variable w, n : natural;
         begin
             case i is
-                when 0 => return 16#200#;
-                when 1 => return 16#20FF#;
-                when 2 => return 16#40FF#;
+                when 0 to 2 =>
+                    case rnd(0, 4) is
+                        when 0      => w := BUFFER_AT / 4 + rnd(-2, 2);
+                        when 1      => w := BUFFER_END / 4 + rnd(-2, 2);
+                        when 2      => w := DEBUG_AT / 4 + rnd(-2, 2);
+                        when 3      => w := DEBUG_END / 4 + rnd(-2, 2);
+                        when others => w := rnd(BUFFER_AT / 4, DEBUG_END / 4);
+                    end case;
+                    n := rnd(0, 14);
+                    if n > 7 then
+                        return w;
+                    end if;
+                    return (w / 2 ** (n + 1)) * 2 ** (n + 1) + 2 ** n - 1;
+                when 3 => return 16#FF#;
+                when 4 => return 16#20FF#;
+                when 5 => return 16#40FF#;
                 when ENTRIES - 1 =>
                     return 2 ** 30 - 1;
                 when others =>
@@ -259,6 +299,9 @@ begin
         impure function rnd_pc return natural is
             variable from : natural := edge - rnd(0, 12);
         begin
+            if rnd(0, 3) = 0 then
+                return borders(rnd(0, n_borders - 1));
+            end if;
             if rnd(0, 3) > 0 then
                 for i in 0 to n_starts - 1 loop
                     if starts(i) >= from mod TCM and from mod TCM >= FIELD_AT then
@@ -305,14 +348,29 @@ begin
                 s_rdata <= image(a / 2 + 1) & image(a / 2);
             elsif a < IO then
                 s_rdata <= ram(a / 4 mod 64);
-            elsif a >= IO + R_CFG and a < IO + R_ADDR then
+            elsif a >= IO + R_CFG and a < IO + R_CFG + 16 then
                 for b in 0 to 3 loop
                     s_rdata(8*b+7 downto 8*b) <= rnd_cfg((a - IO - R_CFG) mod 16 + b);
                 end loop;
-            elsif a >= IO + R_ADDR and a < IO + R_MEPC then
+            elsif a >= IO + R_ADDR and a < IO + R_ADDR + 64 then
                 s_rdata <= u(rnd_addr((a - IO - R_ADDR) / 4), 32);
             elsif a = IO + R_LOCK then
-                s_rdata <= x"98" & rnd_cfg(2) & rnd_cfg(1) & rnd_cfg(0);
+                s_rdata <= rnd_cfg(7) & x"98" & rnd_cfg(5) & rnd_cfg(4);
+            elsif a = IO + R_PEEK then
+                s_rdata <= u(IO + R_START, 32) when rnd(0, 1) = 0 else
+                           u(4 * rnd(BUFFER_AT / 4 - 2, DEBUG_END / 4 + 1), 32);
+            elsif a = IO + R_LEAP then
+                s_rdata <= u(BUFFER_END - 4, 32);
+                case rnd(0, 7) is
+                    when 0      => s_rdata <= u(BUFFER_AT - 4, 32);
+                    when 1      => s_rdata <= u(BUFFER_END, 32);
+                    when 2      => s_rdata <= u(DEBUG_AT - 4, 32);
+                    when 3      =>
+                        if image(DEBUG_END / 2) = x"0001" then
+                            s_rdata <= u(DEBUG_END, 32);
+                        end if;
+                    when others => null;
+                end case;
             elsif a = IO + R_MEPC then
                 s_rdata <= u(rnd_pc, 32);
             elsif a = IO + R_MSTATUS then
@@ -398,6 +456,8 @@ begin
     monitor: process
 
         variable m, next_m, wide : boolean := true;    -- the model's privilege, now and after a return
+        variable d, next_d : boolean := false;         -- and debug mode
+        variable exempted, barred : natural := 0;      -- the debugger's code: ran against the PMP, refused to others
         variable first_clk : boolean := true;          -- of a state
         variable last      : event_t := BOOT;
         variable seen      : counts_t := (others => 0);
@@ -412,19 +472,26 @@ begin
                 fails := fails + 1;
                 model_fails <= fails;
                 report "CHECK FAILED: " & msg & ", pc " & hex(pc) & ", bus " & hex(bus_addr) &
-                       ", M-mode " & boolean'image(m) & ", after " & event_t'image(last) & " at " & time'image(now)
+                       ", M-mode " & boolean'image(m) & ", debug " & boolean'image(d) & ", after " &
+                       event_t'image(last) & " at " & time'image(now)
                        severity warning;
             end if;
         end procedure;
-        impure function runs(a : word_t; as_m : boolean) return boolean is
+        impure function runs(a : word_t; as_m, as_d : boolean) return boolean is
         begin
-            return allowed(cfg, addrs, a, as_m, '0', '0', '1');
+            return (as_d and of_debugger(a)) or allowed(cfg, addrs, a, as_m, '0', '0', '1');
         end function;
     begin
         wait until rising_edge(clk) or stopped;
         if stopped then
             report "ran " & integer'image(ran_m) & " in M-mode, " & integer'image(ran_u) & " in U-mode, " &
                    integer'image(denied) & " fetches refused";
+            report integer'image(exempted) & " words of the debugger ran against the PMP, " & integer'image(barred) &
+                   " were refused to others";
+            if exempted = 0 or barred = 0 then
+                report "CHECK FAILED: never happened" severity warning;
+                model_fails <= fails + 1;
+            end if;
             for e in event_t loop
                 report event_t'image(e) & " " & integer'image(seen(e));
                 if seen(e) = 0 then
@@ -436,6 +503,7 @@ begin
 
         if core_resetn = '0' then
             m := true;
+            d := false;
             last := BOOT;
             seen(BOOT) := seen(BOOT) + 1;
             first_clk := true;
@@ -443,6 +511,7 @@ begin
             -- Each clk: what the bus carries, stalled or not. Trap entry fetches one word that nobody runs.
             if first_clk then
                 next_m := m;
+                next_d := (d or in_halt = '1') and in_dret = '0';
                 if in_mret = '1' then
                     next_m := mpp = "11";
                 elsif in_dret = '1' then
@@ -453,7 +522,7 @@ begin
             end if;
             if in_mret = '1' or in_dret = '1' or in_halt = '1' or in_vector = '1' or
                ((dispatch = '1' or half_fetch = '1' or refused = '1') and memory_op = '0' and data_op = '0') then
-                ok(bus_addr = x"00000000" or runs(bus_addr, next_m), "a forbidden fetch was issued");
+                ok(bus_addr = x"00000000" or runs(bus_addr, next_m, next_d), "a forbidden fetch was issued");
             end if;
             first_clk := core_en = '1';
 
@@ -464,7 +533,9 @@ begin
                 wide   := low(1 downto 0) = "11";
                 if dispatch = '1' then
                     ok((priv_m = '1') = m, "wrong privilege");
-                    ok(runs(pc, m) and (not wide or runs(second, m)), "a forbidden instruction ran");
+                    ok((debugging = '1') = d, "wrong debug mode");
+                    ok(runs(pc, m, d) and (not wide or runs(second, m, d)), "a forbidden instruction ran");
+                    exempted := exempted + 1 when not runs(pc, m, false);
                     ok((wide and word32 = high & low) or (not wide and word16(15 downto 0) = low),
                        "wrong instruction " & hex(word32));
                     ok(m or mprv = '0', "MPRV set in U-mode");
@@ -473,7 +544,9 @@ begin
                 end if;
                 if refused = '1' then
                     target := pc when refused_at(31 downto 2) = pc(31 downto 2) else second;
-                    ok(refused_at(31 downto 2) = target(31 downto 2) and not runs(target, m), "a legal fetch was refused");
+                    ok(refused_at(31 downto 2) = target(31 downto 2) and not runs(target, m, d),
+                       "a legal fetch was refused");
+                    barred := barred + 1 when of_debugger(target);
                     denied := denied + 1;
                 end if;
                 if data_op = '1' then
@@ -483,6 +556,7 @@ begin
                 end if;
 
                 m := next_m;
+                d := next_d;
                 if in_trap = '1' then
                     m := true;
                     last := TRAP_ENTRY;
@@ -505,7 +579,8 @@ begin
         variable s2    : positive := 90001;
         variable code  : image_t;
         variable pc    : natural;
-        variable n     : natural;
+        variable n, k  : natural;
+        variable gap   : natural range 0 to 1;
         variable stuck : natural := 0;
 
         impure function rnd(lo, hi : integer) return integer is
@@ -559,6 +634,17 @@ begin
             op32(u((v + 16#800#) / 16#1000#, 20) & u(rd, 5) & u(16#37#, 7));
             itype(to_integer(signed(u(v mod 16#1000#, 12))), rd, 0, rd);
         end procedure;
+        procedure jump(target : natural) is
+            variable i : std_logic_vector(20 downto 0);
+        begin
+            i := s(target - pc, 21);
+            op32(i(20) & i(10 downto 1) & i(11) & i(19 downto 12) & "00000" & u(16#6F#, 7));
+        end procedure;
+        procedure border(a : natural) is
+        begin
+            borders(k) <= a;
+            k := k + 1;
+        end procedure;
         procedure load_csr(csr, reg, tmp : natural) is
         begin
             lw(tmp, 27, reg);
@@ -598,13 +684,56 @@ begin
             csrw(16#304#, 20);                       -- mie
             sw(0, 27, R_START);
             op32(x"00000073");
-            assert pc <= DEBUG_AT severity failure;
+            assert pc <= HANDLER_AT severity failure;
 
+            -- The debug handler: from the entry page to the program buffer and back, with dret in the last words of the
+            -- page. With gap = 1 an instruction of somebody else begins or ends in the first and last word.
+            k   := 0;
+            gap := rnd(0, 1);
+            for i in 0 to 2 loop
+                border(BUFFER_AT - 8 + 2 * i);
+                border(BUFFER_END + 2 * i);
+                border(DEBUG_AT - 6 + 2 * i);
+            end loop;
+            border(BUFFER_AT - 2);
+            border(BUFFER_AT + 4 * gap);
+            border(BUFFER_AT + 4 * gap + 4);
+            border(BUFFER_END - 4);
+            border(DEBUG_AT);
+            border(DEBUG_AT + 4);
+            border(DEBUG_AT + 16#80#);
+            border(DEBUG_END - 4 - 4 * gap);
+            border(DEBUG_END - 4 + 2 * gap);
+            border(DEBUG_END + 2);
+            if gap = 1 then
+                pc := BUFFER_AT - 2;
+                itype(rnd(0, 2047), 10, 0, 10);
+                pc := DEBUG_END - 2;
+                itype(rnd(0, 2047), 10, 0, 10);
+            else
+                border(DEBUG_END);
+            end if;
+            n_borders <= k;
+            for a in 0 to 1 loop                     -- stop whoever runs on behind the code
+                pc := BUFFER_END + 16#10# + a * (DEBUG_END - BUFFER_END);
+                op32(x"00000073");
+            end loop;
             pc := DEBUG_AT;
             csrr(31, 16#7B1#);
             sw(31, 27, R_DPC);
+            jump(BUFFER_AT + 4 * gap);
+            pc := BUFFER_AT + 4 * gap;
             load_csr(16#7B1#, R_DPC, 31);
+            lw(30, 27, R_PEEK);
+            lw(30, 30, 0);
+            lw(30, 27, R_LEAP);
+            itype(0, 30, 0, 0, 16#67#);
+            pc := BUFFER_END - 4;
+            jump(DEBUG_AT + 16#7C#);
+            pc := DEBUG_AT + 16#7C#;
             load_csr(16#7B0#, R_DCSR, 31);
+            jump(DEBUG_END - 4 - 4 * gap);
+            pc := DEBUG_END - 4 - 4 * gap;
             op32(x"7B200073");                       -- dret
 
             pc := HANDLER_AT;
@@ -614,9 +743,10 @@ begin
                 load_csr(16#3B0# + i, R_ADDR + 4 * i, 28);
             end loop;
             load_csr(16#3A0#, R_CFG, 28);
+            lw(18, 27, R_LOCK);                      -- before entries 8 to 10 can lock: the field code may run next
+            lw(19, 27, R_ADDR + 4 * 6);
             load_csr(16#3A1#, R_CFG + 4, 28);
-            lw(18, 27, R_LOCK);
-            lw(19, 27, R_ADDR + 4 * 3);
+            load_csr(16#3A2#, R_CFG + 8, 28);
             load_csr(16#341#, R_MEPC, 28);
             lw(29, 27, R_POINTER);
             load_csr(16#300#, R_MSTATUS, 28);
@@ -639,8 +769,8 @@ begin
                     when 19       => op32(x"00100073");                                                 -- ebreak
                     when 20       => op32(x"0000000F");                                                 -- fence
                     when 21       => op32(x"30200073");                                                 -- mret
-                    when 22       => csrw(16#3A0#, 18);
-                    when others   => csrw(16#3B3#, 19);
+                    when 22       => csrw(16#3A1#, 18);
+                    when others   => csrw(16#3B6#, 19);
                 end case;
             end loop;
             for i in 0 to 5 loop

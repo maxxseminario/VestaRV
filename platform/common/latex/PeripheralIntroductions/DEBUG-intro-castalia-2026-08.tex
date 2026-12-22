@@ -312,6 +312,10 @@ Because a halted hart executes code, the debug system owns one 512-byte region o
 
 The boot ROM zeroes \texttt{0x10000} to \texttt{0x107FF} at every boot, so every Debug Module data word below \texttt{0x10800} starts from a known value; above \texttt{0x10800} nothing is zero-filled, and every word there (the last eight words of the entry stub, the command body and the exit sequence) is code the Debug Module writes before anything reads it. The Debug Module writes the entry page itself, once when \bitfield{dmactive} is raised and again before acting on any hart it has just seen halt, so nothing is staged in advance and the page cannot be read-only memory. The page is assembled without compressed instructions, because execution of compressed or misaligned instructions from the shared window is outside the tested envelope (Section \ref{s:multicore}).
 
+\ifprivpmp
+In debug mode, instruction fetches from the program buffer and its exit code (\texttt{0x10684} to \texttt{0x106C7}) and from the entry page are never refused by physical memory protection (Section \ref{ss:priv-pmp}), not even by a locked entry. Loads and stores in debug mode are checked as in machine mode, so a locked entry that covers \texttt{0x10680} to \texttt{0x1077F} must grant both \texttt{R} and \texttt{W}, or halted harts cannot be debugged.
+\fi
+
 While a hart is halted, the single home of the interrupted program's \asminline{s0} and \asminline{s1} is the CSR pair \register{dscratch0} and \register{dscratch1}: a debugger that reads or writes \asminline{s0} reads or writes \register{dscratch0}, and a program-buffer change to \asminline{s0} survives to the next read because the exit sequence adopts the architectural pair into the CSRs first. The two words at \texttt{0x106F0} and \texttt{0x106F4} are the stub's own repair copies for a hart that re-enters debug mode from inside the page; the Debug Module writes them only when it authored a new value, and nothing else reads them. A plain halt and resume with no register writes leaves \asminline{s0} and \asminline{s1} as it found them.
 
 \subsection{DMI register map, field by field} \label{ss:debug-dmi-fields}

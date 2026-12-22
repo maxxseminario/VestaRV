@@ -355,10 +355,15 @@ architecture struct of vesta is
     signal dbg_sv_lvl, dbg_ret_lvl      : std_logic;
     signal dbg_entry_we_sig, dbg_ret_we_sig             : std_logic;
 
+    constant DBG_PAGE_HI : std_logic_vector(24 downto 0) :=
+        std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) + 1);
+    constant DBG_PROGBUF : std_logic_vector(24 downto 0) :=
+        std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) - 2);
     signal pmp_cfg_flat_sig     : std_logic_vector(127 downto 0);
     signal pmp_addr_flat_sig    : std_logic_vector(479 downto 0);
     signal eff_data_priv_m, mret_priv_m, dret_priv_m, pmp_f_priv : std_logic;
     signal pmp_f_grant, pmp_f_deny, pmp_f_deny_r        : std_logic;
+    signal dbg_code_fetch                               : std_logic;
     signal pmp_if_squash, pmp_if_park, pmp_csr_op       : std_logic;
     signal pmp_f_addr_r, pmp_d_addr                     : std_logic_vector(XLEN-1 downto 0);
     signal pmp_d_grant, pmp_d_rd, pmp_d_wr, pmp_d_active, pmp_d_st_class : std_logic;
@@ -981,7 +986,16 @@ begin
                    dret_priv_m when current_state = DBG_RET else
                    '1' when current_state = DBG_SV else
                    trap_priv_mode;
-    pmp_f_deny  <= '1' when ENABLE_PMP and pmp_f_grant = '0' else '0';
+    -- In debug mode the PMP cannot refuse the Debug Module's code: the entry page, 64 words, and the program buffer with
+    -- its two stubs, words 1 to 17 of the 128 bytes that start 0x100 below it (see debug_module.vhd).
+    dbg_code_fetch <= '1' when ENABLE_PMP and ENABLE_DEBUG and
+                               (current_state = DBG_SV or (debug_mode = '1' and current_state /= DBG_RET)) and
+                               (fetch_addr(31 downto 7) = DEBUG_ENTRY_ADDR(31 downto 7) or
+                                fetch_addr(31 downto 7) = DBG_PAGE_HI or
+                                (fetch_addr(31 downto 7) = DBG_PROGBUF and
+                                 unsigned(fetch_addr(6 downto 2)) >= 1 and unsigned(fetch_addr(6 downto 2)) <= 17))
+                      else '0';
+    pmp_f_deny  <= '1' when ENABLE_PMP and pmp_f_grant = '0' and dbg_code_fetch = '0' else '0';
     pmp_if_park <= '1' when ENABLE_PMP and (pmp_f_deny = '1' or pmp_if_squash = '1' or
                                             (current_state = MTRAP_SV and mtrap_cause_int = '0' and
                                              mtrap_cause_code = x"1")) else '0';
