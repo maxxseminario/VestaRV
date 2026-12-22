@@ -82,27 +82,17 @@
 #define r_type_insn(_f7, _rs2, _rs1, _f3, _rd, _opc) \
 .word (((_f7) << 25) | ((_rs2) << 20) | ((_rs1) << 15) | ((_f3) << 12) | ((_rd) << 7) | ((_opc) << 0))
 
-#define picorv32_getq_insn(_rd, _qs) \
-r_type_insn(0b0000000, 0, regnum_ ## _qs, 0b100, regnum_ ## _rd, 0b0001011)
+// The custom instructions of the VestaRV core
+#define smrv32_retirq_insn() \
+r_type_insn(0b0000000, 0, 0, 0b000, 0, 0b0001011)
 
-#define picorv32_setq_insn(_qd, _rs) \
-r_type_insn(0b0000001, 0, regnum_ ## _rs, 0b010, regnum_ ## _qd, 0b0001011)
+#define smrv32_sleep_insn() \
+r_type_insn(0b0000000, 0, 0, 0b001, 0, 0b0001011)
 
-#define picorv32_retirq_insn() \
-r_type_insn(0b0000010, 0, 0, 0b000, 0, 0b0001011)
+#define smrv32_wake_insn() \
+r_type_insn(0b0000001, 0, 0, 0b001, 0, 0b0001011)
 
-#define picorv32_maskirq_insn(_rd, _rs) \
-r_type_insn(0b0000011, 0, regnum_ ## _rs, 0b110, regnum_ ## _rd, 0b0001011)
-
-#define picorv32_waitirq_insn(_rd) \
-r_type_insn(0b0000100, 0, 0, 0b100, regnum_ ## _rd, 0b0001011)
-
-#define picorv32_sleep_insn() \
-r_type_insn(0b0000100, 0, 0, 0b101, 0, 0b0001011)
-
-#define picorv32_wake_insn() \
-r_type_insn(0b0000100, 0, 0, 0b111, 0, 0b0001011)
-
-#define picorv32_timer_insn(_rd, _rs) \
-r_type_insn(0b0000101, 0, regnum_ ## _rs, 0b110, regnum_ ## _rd, 0b0001011)
-
+// Older names of the same instructions
+#define picorv32_retirq_insn()	smrv32_retirq_insn()
+#define picorv32_sleep_insn()	smrv32_sleep_insn()
+#define picorv32_wake_insn()	smrv32_wake_insn()

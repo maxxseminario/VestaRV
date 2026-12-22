@@ -229,7 +229,8 @@ def myshkin_app(name, srcs = None, hdrs = [], copts = [], visibility = None):
     rv32_firmware(
         name = name,
         srcs = (srcs if srcs else ["src/start.S", "src/main.c"]) + ["//toolchains/riscv:app_base.S"],
-        march = "rv32ima",
+        # Without hardware division, which has an erratum on Myshkin.
+        march = "rv32ia_zmmul",
         mabi = "ilp32",
         copts = ["-Wall", "-O2", "-g", "-ffreestanding", "-nostdlib"] + copts,
         hdrs = hdrs + [PLATFORM_HEADERS, "//software/commune:chip_headers"],

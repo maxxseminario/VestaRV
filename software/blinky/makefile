@@ -7,7 +7,7 @@ TARGET = blinky
 # WARNING: start.S must be first
 SRC_SOURCES = start.S main.c
 LIB_SOURCES =
-EXTENSIONS = ima
+EXTENSIONS = ia_zmmul
 
 # Directories
 LIB_DIR = ../commune

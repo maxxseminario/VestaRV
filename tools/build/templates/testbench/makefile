@@ -5,8 +5,7 @@
 TARGET      = main
 
 # Project sources from SRC_DIR and shared library sources from LIB_DIR/src.
-# start.S must come first in LIB_SOURCES: start and IRQ_master_handler_asm have
-# to land at exactly their reset and vector addresses.
+# start.S holds the first instruction of the program.
 SRC_SOURCES	= main.cpp
 LIB_SOURCES	= start.S irq.c uart.c spi.c flash_memory.c
 EXTENSIONS	= i
@@ -35,7 +34,7 @@ ROM_START	= `cat $(LD_DIR)/ROM_START.txt`
 ROM_SIZE	= `cat $(LD_DIR)/ROM_SIZE.txt`
 
 # Compiler flags. -flto drops every function the main path and the interrupts do
-# not reach, so an interrupt handler must carry its __attribute__ or it is
+# not reach, so connect an interrupt function with RVISR, or it is
 # discarded. Set NOSTDLIB to true to link without the standard library.
 OPTIMIZATION_FLAGS = -Os -flto
 NOSTDLIB	= false
