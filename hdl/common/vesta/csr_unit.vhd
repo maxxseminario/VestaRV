@@ -504,6 +504,9 @@ begin
                     priv_m <= '1';
                 elsif isa.debug and dbg_ret_we = '1' then
                     priv_m <= bool2sl(dcsr_prv_r = MPP_M);
+                    if dcsr_prv_r /= MPP_M then
+                        mst_mprv <= '0';
+                    end if;
                 end if;
             end if;
         end process;
@@ -626,7 +629,7 @@ begin
     mcounteren_bits <= mcounteren_r;
     mret_priv_m     <= '1' when mst_mpp = MPP_M else '0';
     dret_priv_m     <= '1' when dcsr_prv_r = MPP_M else '0';
-    data_priv_m     <= priv_m when mst_mprv = '0' else
+    data_priv_m     <= priv_m when mst_mprv = '0' or debug_mode_r = '1' else
                        '1' when mst_mpp = MPP_M else
                        '0';
 

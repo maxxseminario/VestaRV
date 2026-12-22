@@ -1,5 +1,5 @@
 -- VestaRV: PMP and privilege checks of the instruction fetch, on a hart_tile behind the real arbiter
--- Random PMP settings, privilege changes (mret, dret with a new prv, traps, halts, single steps), interrupts and
+-- Random PMP settings, privilege changes (mret, dret with a new prv, traps, halts, single steps), MPRV, interrupts and
 -- bus stalls. A model written from the privileged specification judges every fetch and every data access:
 --   an instruction that runs is allowed for the hart's privilege and is the one stored at its pc;
 --   a fetch that faults is forbidden, so no legal one is refused;
@@ -313,7 +313,7 @@ begin
             elsif a = IO + R_MEPC then
                 s_rdata <= u(rnd_pc, 32);
             elsif a = IO + R_MSTATUS then
-                s_rdata <= (12 | 11 => one_in(3), 7 => not one_in(4), others => '0');
+                s_rdata <= (17 => one_in(4), 12 | 11 => one_in(3), 7 => not one_in(4), others => '0');
             elsif a = IO + R_POINTER then
                 s_rdata <= u(DATA_AT + 4 * rnd(0, 63) + rnd(0, 1) * (TCM - 16#C00#), 32);
             elsif a = IO + R_DCSR then
