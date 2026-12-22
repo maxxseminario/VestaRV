@@ -26,8 +26,8 @@ and a last resort after `entity work.sync` (`hdl/common/sync.vhd`).
 
 - Name registers, never a block: `*`, `*/*` and globs ending in `/*` are refused.
 - Escape brackets as `\[*\]`; a bare `[*]` is a Tcl character class and matches nothing.
-- The justification cites the RTL or constraint, with file and line; under 24
-  characters is refused.
+- The justification cites the RTL or constraint by file and process or signal name;
+  under 24 characters is refused.
 - No comments inside the `return {...}` list: each word of a `#` line becomes a list
   element, and the first becomes a live waiver glob. Comments go above the proc.
 - Check each run's `waiver '<glob>' matched N endpoint(s)` line; N = 0 means a dead
