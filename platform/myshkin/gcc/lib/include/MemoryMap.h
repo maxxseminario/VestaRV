@@ -2,7 +2,7 @@
  **	MemoryMap.h
  **	Memory map definition header file
  **	Defines the microcontroller peripheral and register addresses, as well as the bit field bit masks
- **	Generated on 2026/04/20 at 19:01:23 with the MemoryMap.py memory map generator
+ **	Generated on 2026/12/22 at 15:26:46 with the MemoryMap.py memory map generator
  **	WARNING: Do not edit or modify this file!
  **		If you need to change it, use the MemoryMap.py memory map generator tool
  **/
@@ -47,14 +47,40 @@ extern "C" {
 #define MACRO_TO_STRING(_tok)	STR_EXPAND_MACRO(_tok)
 
 // Interrupt Macros
+// RVISR(vector, function) calls a C function, void function(void), when the interrupt occurs. Use it at file scope.
+// The CPU executes the IVT entry and saves only the program counter. The macro puts a jump in the IVT entry, and code that
+// saves the caller-saved registers, calls the function and ends with retirq. Do not add the interrupt attribute to the function.
 #ifdef __cplusplus
-#define RVISR(_vect_number, _func_name)	extern "C" { __attribute__((used)) void _func_name(); __attribute__((used)) __attribute__((section(".__interrupt_vector_" MACRO_TO_STRING(_vect_number)))) void (*__IVT_vector_##_vect_number##_##_func_name##__)(void) = _func_name; }
+#define _RVISR_C_LINKAGE	extern "C"
 #else	// #ifdef __cplusplus
-#define RVISR(_vect_number, _func_name)	__attribute__((used)) void _func_name(); __attribute__((used)) __attribute__((section(".__interrupt_vector_" MACRO_TO_STRING(_vect_number)))) void (*__IVT_vector_##_vect_number##_##_func_name##__)(void) = _func_name;
+#define _RVISR_C_LINKAGE	extern
 #endif	// #ifdef __cplusplus
-#define cpu_sleep()	asm volatile(MACRO_TO_STRING(smrv32_sleep_insn()) "\n")
-#define cpu_wake()	asm volatile(MACRO_TO_STRING(smrv32_wake_insn()) "\n")
-#define irq_return()	asm volatile(MACRO_TO_STRING(smrv32_retirq_insn()) "\n")
+#define RVISR(_vect_number, _func_name)	\
+	_RVISR_C_LINKAGE __attribute__((used)) void _func_name(void);	\
+	_RVISR_C_LINKAGE __attribute__((used, naked, section(".text.isr_entry"))) void __ISR_entry_##_vect_number##_##_func_name(void)	\
+	{	\
+		__asm__ volatile(	\
+			"addi sp, sp, -76\n"	\
+			"sw ra, 0(sp); sw t0, 4(sp); sw t1, 8(sp); sw t2, 12(sp)\n"	\
+			"sw t3, 16(sp); sw t4, 20(sp); sw t5, 24(sp); sw t6, 28(sp)\n"	\
+			"sw a0, 32(sp); sw a1, 36(sp); sw a2, 40(sp); sw a3, 44(sp)\n"	\
+			"sw a4, 48(sp); sw a5, 52(sp); sw a6, 56(sp); sw a7, 60(sp)\n"	\
+			"call %0\n"	\
+			"lw ra, 0(sp); lw t0, 4(sp); lw t1, 8(sp); lw t2, 12(sp)\n"	\
+			"lw t3, 16(sp); lw t4, 20(sp); lw t5, 24(sp); lw t6, 28(sp)\n"	\
+			"lw a0, 32(sp); lw a1, 36(sp); lw a2, 40(sp); lw a3, 44(sp)\n"	\
+			"lw a4, 48(sp); lw a5, 52(sp); lw a6, 56(sp); lw a7, 60(sp)\n"	\
+			"addi sp, sp, 76\n"	\
+			".word 0x0000000B\n"	/* retirq */	\
+			: : "i"(_func_name));	\
+	}	\
+	_RVISR_C_LINKAGE __attribute__((used, naked, section(".__interrupt_vector_" MACRO_TO_STRING(_vect_number)))) void __IVT_vector_##_vect_number##_##_func_name(void)	\
+	{	\
+		__asm__ volatile(".option push\n.option norvc\nj %0\n.option pop\n" : : "i"(__ISR_entry_##_vect_number##_##_func_name));	\
+	}
+#define cpu_sleep()	__asm__ volatile(".word 0x0000100B")	// sleep: stop MCLK to the CPU until an ISR executes cpu_wake()
+#define cpu_wake()	__asm__ volatile(".word 0x0200100B")	// wake: use in an ISR, the CPU stays awake after it
+#define irq_return()	__asm__ volatile(".word 0x0000000B")	// retirq: only for an interrupt entry in assembly, RVISR contains it
 
 
 
@@ -65,18 +91,17 @@ extern "C" {
 #define RAM_SIZE							(0x8000)
 #define INTERRUPT_VECTOR_TABLE_START		(0x8000)
 #define INTERRUPT_VECTOR_TABLE_SIZE			(0x014C)
-#define RAM_PROGRAM_START_ADDRESS			(0x814C)
-#define INTERRUPT_HANDLER_ADDRESS			(0x9000)
+#define RAM_PROGRAM_START_ADDRESS			(0x8200)
 #define PERIPHERAL_SPACING					(0x0100)	// The number of bytes between each adjacent peripheral base address
 #define STACK_POINTER_INIT					(0x10000)
 #define BOOTLOADER_USES_SPI_FLASH_COMMANDS
 
 #define RAM_SLOT_SIZE						(16384)
 #define LAST_RAM_SLOT_SIZE					(16384)
-#define SRAM03_ADDRESS						(0x0C000)
-#define SRAM04_ADDRESS						(0x10000)
+#define SRAM03_ADDRESS						(0x08000)
+#define SRAM04_ADDRESS						(0x0C000)
 
-#define SPI_FLASH_PROGRAM_ADDRESS			(0x8200)
+#define SPI_FLASH_PROGRAM_ADDRESS			(0x0000)
 
 #define HAS_NATIVE_SPI_FLASH_MEMORY_READ_ACCESS
 // Does not have native SPI Flash memory write access
@@ -520,50 +545,52 @@ extern "C" {
 #define SYSIRQGEN_BIT	(0x01)	// bit 0
 #define SYSIRQGEN_LSB	(0)
 
+// WDTPASS
+#define WDTPASS_OFFSET				(48)
+#define WDTPASS_PTR(_SYSTEM_BASE)	MMR_32_PTR(_SYSTEM_BASE, WDTPASS_OFFSET)
+
+#define SYSWDTPASS_MASK		(0xFFFFFFFF)	// bits 31 downto 0
+#define SYSWDTPASS_LSB		(0)
+#define SYSWDTPASS_UNLOCK	(0x5F3759DF)
+#define SYSWDTPASS_CLEAR	(0xA0C8A620)
+
 // WDTCR
-#define WDTCR_OFFSET			(48)
+#define WDTCR_OFFSET			(52)
 #define WDTCR_PTR(_SYSTEM_BASE)	MMR_08_PTR(_SYSTEM_BASE, WDTCR_OFFSET)
 
-#define SYSWDTEN_BIT			(0x80)	// bit 7
-#define SYSWDTEN_LSB			(7)
-#define SYSWDTCDIV_MASK			(0x3C)	// bits 5 downto 2
-#define SYSWDTCDIV_LSB			(2)
-#define SYSWDTCDIV_65536		(0x00)
-#define SYSWDTCDIV_131072		(0x04)
-#define SYSWDTCDIV_262144		(0x08)
-#define SYSWDTCDIV_524288		(0x0C)
-#define SYSWDTCDIV_1048576		(0x10)
-#define SYSWDTCDIV_2097152		(0x14)
-#define SYSWDTCDIV_4194304		(0x18)
-#define SYSWDTCDIV_8388608		(0x1C)
-#define SYSWDTCDIV_16777216		(0x20)
-#define SYSWDTCDIV_33554432		(0x24)
-#define SYSWDTCDIV_67108864		(0x28)
-#define SYSWDTCDIV_134217728	(0x2C)
-#define SYSWDTCDIV_268435456	(0x30)
-#define SYSWDTCDIV_536870912	(0x34)
-#define SYSWDTCDIV_1073741824	(0x38)
-#define SYSWDTCDIV_2147483648	(0x3C)
-#define SYSWDTIE_BIT			(0x02)	// bit 1
-#define SYSWDTIE_LSB			(1)
-#define SYSWDTHWRST_BIT			(0x01)	// bit 0
-#define SYSWDTHWRST_LSB			(0)
+#define SYSWDTEN_BIT		(0x80)	// bit 7
+#define SYSWDTEN_LSB		(7)
+#define SYSWDTCDIV_MASK		(0x3C)	// bits 5 downto 2
+#define SYSWDTCDIV_LSB		(2)
+#define SYSWDTCDIV_1		(0x00)
+#define SYSWDTCDIV_2		(0x04)
+#define SYSWDTCDIV_4		(0x08)
+#define SYSWDTCDIV_8		(0x0C)
+#define SYSWDTCDIV_16		(0x10)
+#define SYSWDTCDIV_32		(0x14)
+#define SYSWDTCDIV_64		(0x18)
+#define SYSWDTCDIV_128		(0x1C)
+#define SYSWDTCDIV_256		(0x20)
+#define SYSWDTCDIV_512		(0x24)
+#define SYSWDTCDIV_1024		(0x28)
+#define SYSWDTCDIV_2048		(0x2C)
+#define SYSWDTCDIV_4096		(0x30)
+#define SYSWDTCDIV_8192		(0x34)
+#define SYSWDTCDIV_16384	(0x38)
+#define SYSWDTCDIV_32768	(0x3C)
+#define SYSWDTIE_BIT		(0x02)	// bit 1
+#define SYSWDTIE_LSB		(1)
+#define SYSWDTHWRST_BIT		(0x01)	// bit 0
+#define SYSWDTHWRST_LSB		(0)
 
 // WDTSR
-#define WDTSR_OFFSET			(52)
+#define WDTSR_OFFSET			(56)
 #define WDTSR_PTR(_SYSTEM_BASE)	MMR_08_PTR(_SYSTEM_BASE, WDTSR_OFFSET)
 
 #define SYSWDTIF_BIT	(0x02)	// bit 1
 #define SYSWDTIF_LSB	(1)
 #define SYSWDTRF_BIT	(0x01)	// bit 0
 #define SYSWDTRF_LSB	(0)
-
-// WDTPASS
-#define WDTPASS_OFFSET				(56)
-#define WDTPASS_PTR(_SYSTEM_BASE)	MMR_32_PTR(_SYSTEM_BASE, WDTPASS_OFFSET)
-
-#define SYSWDTPASS_MASK	(0xFFFFFFFF)	// bits 31 downto 0
-#define SYSWDTPASS_LSB	(0)
 
 // WDTVAL
 #define WDTVAL_OFFSET				(60)
@@ -1118,9 +1145,9 @@ extern "C" {
 #define IRQPRIM_ADDRESS			(0x4924)
 #define IRQPRIU_ADDRESS			(0x4928)
 #define IRQCR_ADDRESS			(0x492C)
-#define WDTCR_ADDRESS			(0x4930)
-#define WDTSR_ADDRESS			(0x4934)
-#define WDTPASS_ADDRESS			(0x4938)
+#define WDTPASS_ADDRESS			(0x4930)
+#define WDTCR_ADDRESS			(0x4934)
+#define WDTSR_ADDRESS			(0x4938)
 #define WDTVAL_ADDRESS			(0x493C)
 #define DCO0BIAS_ADDRESS		(0x4940)
 #define DCO1BIAS_ADDRESS		(0x4944)
@@ -1817,6 +1844,16 @@ typedef union
 	};
 } IRQCR_Register_t;
 
+// Bit fields structure for register WDTPASS
+typedef union
+{
+	volatile uint32_t value;
+	struct
+	{
+		volatile uint32_t WDTPASS	: 32;	// bits 31 downto 0
+	};
+} WDTPASS_Register_t;
+
 // Bit fields structure for register WDTCR
 typedef union
 {
@@ -1842,16 +1879,6 @@ typedef union
 		volatile uint8_t __unused0	: 6;	// bits 7 downto 2
 	};
 } WDTSR_Register_t;
-
-// Bit fields structure for register WDTPASS
-typedef union
-{
-	volatile uint32_t value;
-	struct
-	{
-		volatile uint32_t WDTPASS	: 32;	// bits 31 downto 0
-	};
-} WDTPASS_Register_t;
 
 // Bit fields structure for register WDTVAL
 typedef union
@@ -1913,13 +1940,13 @@ typedef struct
 	volatile IRQCR_Register_t		IRQCR_;
 	volatile uint8_t				__unused8;
 	volatile uint16_t				__unused9;
+	volatile WDTPASS_Register_t		WDTPASS_;
 	volatile WDTCR_Register_t		WDTCR_;
 	volatile uint8_t				__unused10;
 	volatile uint16_t				__unused11;
 	volatile WDTSR_Register_t		WDTSR_;
 	volatile uint8_t				__unused12;
 	volatile uint16_t				__unused13;
-	volatile WDTPASS_Register_t		WDTPASS_;
 	volatile WDTVAL_Register_t		WDTVAL_;
 	volatile DCO0BIAS_Register_t	DCO0BIAS_;
 	volatile uint16_t				__unused14;
@@ -3250,16 +3277,23 @@ typedef struct
 
 
 /********** Interrupt Vectors **********/
+// IRQ_<peripheral>_VECTOR is the first vector of the peripheral
 
 #define IRQ_SYSTEM_VECTOR			0	// 0x8000
-#define IRQ_EBREAK_VECTOR			1	// 0x8004 (called when EBREAK, ECALL, or illegal instruction occurrs)
-#define IRQ_BUS_ERROR_VECTOR		2	// 0x8008 (called when an unaligned memory access occurs)
+#define IRQ_GPIO0_VECTOR			1	// 0x8004
 #define IRQ_SPI0_VECTOR				9	// 0x8024
 #define IRQ_SPI1_VECTOR				11	// 0x802C
 #define IRQ_UART0_VECTOR			13	// 0x8034
 #define IRQ_TIMER0_VECTOR			16	// 0x8040
 #define IRQ_TIMER1_VECTOR			22	// 0x8058
 #define IRQ_GPIO1_VECTOR			28	// 0x8070
+#define IRQ_GPIO2_VECTOR			36	// 0x8090
+#define IRQ_GPIO3_VECTOR			44	// 0x80B0
+#define IRQ_UART1_VECTOR			52	// 0x80D0
+#define IRQ_AFE_VECTOR				55	// 0x80DC
+#define IRQ_SARADC_VECTOR			56	// 0x80E0
+#define IRQ_I2C0_VECTOR				57	// 0x80E4
+#define IRQ_I2C1_VECTOR				70	// 0x8118
 
 
 
@@ -3295,8 +3329,59 @@ typedef struct
 #define IRQ_29_VECTOR				29	// 0x8074
 #define IRQ_30_VECTOR				30	// 0x8078
 #define IRQ_31_VECTOR				31	// 0x807C
+#define IRQ_32_VECTOR				32	// 0x8080
+#define IRQ_33_VECTOR				33	// 0x8084
+#define IRQ_34_VECTOR				34	// 0x8088
+#define IRQ_35_VECTOR				35	// 0x808C
+#define IRQ_36_VECTOR				36	// 0x8090
+#define IRQ_37_VECTOR				37	// 0x8094
+#define IRQ_38_VECTOR				38	// 0x8098
+#define IRQ_39_VECTOR				39	// 0x809C
+#define IRQ_40_VECTOR				40	// 0x80A0
+#define IRQ_41_VECTOR				41	// 0x80A4
+#define IRQ_42_VECTOR				42	// 0x80A8
+#define IRQ_43_VECTOR				43	// 0x80AC
+#define IRQ_44_VECTOR				44	// 0x80B0
+#define IRQ_45_VECTOR				45	// 0x80B4
+#define IRQ_46_VECTOR				46	// 0x80B8
+#define IRQ_47_VECTOR				47	// 0x80BC
+#define IRQ_48_VECTOR				48	// 0x80C0
+#define IRQ_49_VECTOR				49	// 0x80C4
+#define IRQ_50_VECTOR				50	// 0x80C8
+#define IRQ_51_VECTOR				51	// 0x80CC
+#define IRQ_52_VECTOR				52	// 0x80D0
+#define IRQ_53_VECTOR				53	// 0x80D4
+#define IRQ_54_VECTOR				54	// 0x80D8
+#define IRQ_55_VECTOR				55	// 0x80DC
+#define IRQ_56_VECTOR				56	// 0x80E0
+#define IRQ_57_VECTOR				57	// 0x80E4
+#define IRQ_58_VECTOR				58	// 0x80E8
+#define IRQ_59_VECTOR				59	// 0x80EC
+#define IRQ_60_VECTOR				60	// 0x80F0
+#define IRQ_61_VECTOR				61	// 0x80F4
+#define IRQ_62_VECTOR				62	// 0x80F8
+#define IRQ_63_VECTOR				63	// 0x80FC
+#define IRQ_64_VECTOR				64	// 0x8100
+#define IRQ_65_VECTOR				65	// 0x8104
+#define IRQ_66_VECTOR				66	// 0x8108
+#define IRQ_67_VECTOR				67	// 0x810C
+#define IRQ_68_VECTOR				68	// 0x8110
+#define IRQ_69_VECTOR				69	// 0x8114
+#define IRQ_70_VECTOR				70	// 0x8118
+#define IRQ_71_VECTOR				71	// 0x811C
+#define IRQ_72_VECTOR				72	// 0x8120
+#define IRQ_73_VECTOR				73	// 0x8124
+#define IRQ_74_VECTOR				74	// 0x8128
+#define IRQ_75_VECTOR				75	// 0x812C
+#define IRQ_76_VECTOR				76	// 0x8130
+#define IRQ_77_VECTOR				77	// 0x8134
+#define IRQ_78_VECTOR				78	// 0x8138
+#define IRQ_79_VECTOR				79	// 0x813C
+#define IRQ_80_VECTOR				80	// 0x8140
+#define IRQ_81_VECTOR				81	// 0x8144
+#define IRQ_82_VECTOR				82	// 0x8148
 
-#define LAST_POPULATED_IRQ_VECTOR	28
+#define LAST_POPULATED_IRQ_VECTOR	82
 
 
 

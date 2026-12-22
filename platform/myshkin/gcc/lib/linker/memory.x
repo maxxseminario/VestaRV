@@ -2,7 +2,7 @@
  **	memory.x
  **	Memory map linker file
  **	Defines the microcontroller linker memory, including the RAM, ROM, peripheral, and vector spaces
- **	Generated on 2026/03/18 at 17:29:58 with the MemoryMap.py memory map generator
+ **	Generated on 2026/12/22 at 15:26:46 with the MemoryMap.py memory map generator
  **	WARNING: Do not edit or modify this file!
  **		If you need to change it, use the MemoryMap.py memory map generator tool
  **/
@@ -47,10 +47,10 @@ MEMORY
 	VECT30				: ORIGIN = 0x08078, LENGTH = 0x00004
 	VECT31				: ORIGIN = 0x0807C, LENGTH = 0x00004
 
-	RAM (rwx)			: ORIGIN = 0x0814C, LENGTH = 0x07EB4	/* END = 0x0FFFF, SIZE = 32436 bytes */
-	RAM_NOT_MUXED (rwx)	: ORIGIN = 0x0814C, LENGTH = 0x07EB4	/* END = 0x0FFFF, SIZE = 32436 bytes */
+	RAM (rwx)			: ORIGIN = 0x08200, LENGTH = 0x07E00	/* END = 0x0FFFF, SIZE = 32256 bytes */
+	RAM_NOT_MUXED (rwx)	: ORIGIN = 0x08200, LENGTH = 0x07E00	/* END = 0x0FFFF, SIZE = 32256 bytes */
 
-	SRAM03 (rwx)		: ORIGIN = 0x0814C, LENGTH = 0x03EB4	/* END = 0x0BFFF, SIZE = 16052 bytes */
+	SRAM03 (rwx)		: ORIGIN = 0x08200, LENGTH = 0x03E00	/* END = 0x0BFFF, SIZE = 15872 bytes */
 	SRAM04 (rwx)		: ORIGIN = 0x0C000, LENGTH = 0x04000	/* END = 0x0FFFF, SIZE = 16 KiB */
 
 

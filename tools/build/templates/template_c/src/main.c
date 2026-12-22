@@ -24,7 +24,10 @@
 int main()
 {
 	// Power down the ROM
-	MEMPWRCR |= ROMOFF;
+	BLOCKPWR_PTR(SYSTEM_BASE) |= SYSROMOFF_BIT;
+
+	// To use interrupts, set them up with RVISR above and in the peripheral, then call
+	// enable_all_interrupts() from irq.h, or write IRQCR before IRQENL, IRQENM and IRQENU
 	
 	// Put your code here
 
@@ -39,7 +42,7 @@ int main()
 
 /** Interrupt Service Routines **/
 /*
-void ISR_name()
+void ISR_name(void)
 {
 
 }

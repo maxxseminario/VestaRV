@@ -168,7 +168,7 @@ To place the MCU in reset mode, drive the \pin{resetn} pin LOW (asserted). To ta
 
 When the MCU is first powered up, a power-on reset (POR) circuit resets the MCU. As the core voltage, beginning at 0~V, begins to climb, the POR circuit does not assert the internal reset. Once the core voltage reaches a particular value (which is temperature and process dependent, but typically around 0.7~V), the POR circuit asserts the internal reset signal for about 20 ns and then deasserts it. If either the \pin{resetn} pin or the POR reset signal is asserted, the MCU will be in reset mode. In reset, the memory mapped registers and CPU state variables are all reset to their powerup values.
 
-When the MCU comes out of reset, it immediately begins to execute the bootloader stored in the ROM, setting the program counter to address \texttt{0x0000}. If the \pin{BOOT} pin is LOW, the bootloader launches a Forth interpreter which communicates over \peripheral{UART0} at 115,200 baud (see Section \ref{s:forth} for details concerning the Forth interpreter). If the \pin{BOOT} pin is HIGH, the bootloader reads and executes the program stored on an external SPI flash on \peripheral{SPI0} (see Section \ref{s:programming} for details on how to program the MCU). When the bootloader reads the program stored in the SPI flash, it dumps the contents of the SPI flash directly into RAM, completely filling the RAM from beginning to end using an address-to-address copy. After the bootloader has copied the program stored in the SPI flash into RAM, it jumps (moves the program counter) to address \texttt{\RamProgramStartAddress} and begins executing the code.
+When the MCU comes out of reset, it immediately begins to execute the bootloader stored in the ROM, setting the program counter to address \texttt{0x0000}. If the \pin{BOOT} pin is LOW, the bootloader launches a Forth interpreter which communicates over \peripheral{UART0} at 115,200 baud (see Section \ref{s:forth} for details concerning the Forth interpreter). If the \pin{BOOT} pin is HIGH, the bootloader reads and executes the program stored on an external SPI flash on \peripheral{SPI0} (see Section \ref{s:programming} for details on how to program the MCU). The bootloader copies the program from the SPI flash into RAM, then jumps (moves the program counter) to address \texttt{\RamProgramStartAddress} and begins executing the code.
 
 \newpage
 
@@ -185,15 +185,50 @@ The VestaRV CPU implements a priority-based interrupt system supporting 83 disti
 
 The interrupt vector table (IVT) is located at the base of RAM, beginning at address \texttt{\VectorsStartAddress}. Unlike traditional pointer-based interrupt vector tables, the VestaRV IVT contains direct jump instructions to the interrupt service routines (ISRs). Each entry in the IVT is a 4-byte RISC-V jump instruction (e.g., \asminline{j handler}) that vectors execution immediately to the corresponding ISR when an interrupt occurs. This architecture eliminates the indirection overhead of loading function pointers and provides deterministic, low-latency interrupt response.
 
-While the VestaRV hardware does not mandate a specific IVT structure, it is strongly recommended to populate the IVT with jump instructions during system initialization. The automatic code generation tools produce linker scripts and initialization code that configure the IVT at the beginning of RAM. The memory map header files provide macros to facilitate proper ISR placement and IVT entry configuration.
+While the VestaRV hardware does not mandate a specific IVT structure, it is strongly recommended to populate the IVT with jump instructions during system initialization. The linker script \bashinline{MCU.ld} places the section \texttt{.\_\_interrupt\_vector\_}\textit{n} at IVT entry \textit{n}, for vectors 0 to 82. In C and C++, the macro \texttt{RVISR(}\textit{vector}\texttt{, }\textit{function}\texttt{)} of \texttt{MemoryMap.h} fills this section, as in Listing \ref{lst:rvisr}. The library file \texttt{start.S} only starts the program and contains no interrupt handler.
 
-\subsection{Recursive Interrupt Handling}
+\begin{lstlisting}[style=customC, label=lst:rvisr, caption={Interrupt service routine in C}]
+#include <MemoryMap.h>
 
-The VestaRV CPU supports recursive interrupt handling through hardware-assisted context preservation. When an interrupt occurs, the CPU automatically saves the complete processor context—including all 32 general-purpose registers and the program counter—onto the system stack. This automatic context switching enables nested interrupts, allowing higher-priority interrupts to preempt lower-priority interrupt handlers without software intervention for register preservation.
+RVISR(IRQ_25_VECTOR, timer1_isr)	// TIMER1 compare 0
 
-Upon entering an ISR, the stack pointer references the saved context, and the ISR may execute normally without concern for register conflicts with the interrupted code. When the ISR completes and executes the \asminline{retirq} instruction, the CPU automatically restores the saved context from the stack and resumes execution at the interrupted location. If a higher-priority interrupt occurs during ISR execution, the current ISR context is saved and the new ISR begins execution, creating a stack of nested interrupt contexts. This mechanism allows for efficient, deterministic handling of complex interrupt scenarios while maintaining system responsiveness.
+void timer1_isr(void)
+{
+	TIMxSR_PTR(TIMER1_BASE) = CMP0IF_BIT;	// Clear the interrupt flag
+}
+\end{lstlisting}
 
-The depth of interrupt nesting is limited only by available stack space. Programmers must ensure sufficient stack allocation to accommodate the maximum anticipated nesting level, accounting for both interrupt contexts (120 bytes per level) and local variables used within ISRs.
+\subsection{Interrupt Entry and Return} \label{ss:isr}
+
+When an interrupt is taken, the CPU subtracts 4 from the stack pointer, writes the program counter to the stack and jumps to the IVT entry. It saves nothing else. The \asminline{retirq} instruction (\texttt{0x0000000B}) loads the program counter from the stack and adds 4 to the stack pointer.
+
+The ISR must therefore save every register that it changes and restore it before \asminline{retirq}, with \asminline{sp} back at its value on entry. An ISR that calls a C function must save the 16 caller-saved registers \asminline{ra}, \asminline{t0-t6} and \asminline{a0-a7}; the C function itself preserves \asminline{s0-s11}. The macro \texttt{RVISR} makes such an entry for a plain C function. Listing \ref{lst:isr} shows the same entry in assembly. Do not put the address of a C function, or a jump to it, in the IVT: the CPU executes the IVT entry, and a C function changes registers without saving them and does not end with \asminline{retirq}. The compiler attribute \cinline{interrupt} does not help, because it ends the function with \asminline{mret}.
+
+\begin{lstlisting}[style=customC, label=lst:isr, caption={Interrupt entry in assembly that calls a C function}]
+// IVT entry of TIMER1 compare 0 (vector 25): one uncompressed jump
+.section .__interrupt_vector_25, "ax"
+.option norvc
+	j timer1_entry
+
+.text
+timer1_entry:
+	addi sp, sp, -76	// 16 registers, and 12 bytes to align sp to 16
+	sw ra, 0(sp); sw t0, 4(sp); sw t1, 8(sp); sw t2, 12(sp)
+	sw t3, 16(sp); sw t4, 20(sp); sw t5, 24(sp); sw t6, 28(sp)
+	sw a0, 32(sp); sw a1, 36(sp); sw a2, 40(sp); sw a3, 44(sp)
+	sw a4, 48(sp); sw a5, 52(sp); sw a6, 56(sp); sw a7, 60(sp)
+	call timer1_isr	// void timer1_isr(void), in C
+	lw ra, 0(sp); lw t0, 4(sp); lw t1, 8(sp); lw t2, 12(sp)
+	lw t3, 16(sp); lw t4, 20(sp); lw t5, 24(sp); lw t6, 28(sp)
+	lw a0, 32(sp); lw a1, 36(sp); lw a2, 40(sp); lw a3, 44(sp)
+	lw a4, 48(sp); lw a5, 52(sp); lw a6, 56(sp); lw a7, 60(sp)
+	addi sp, sp, 76
+	.word 0x0000000B	// retirq
+\end{lstlisting}
+
+Each interrupt needs 4 bytes of stack for the program counter, plus the registers that the ISR saves, plus the stack of the functions that it calls. The entry in Listing \ref{lst:isr} uses 80 bytes in total before \cinline{timer1_isr}.
+
+With \bitfield{IRQRECEN} set, a higher-priority interrupt can preempt a running ISR, and every level needs its own stack space. \textbf{Nested interrupts do not work on this MCU.} Write \bitfield{IRQRECEN} as 0 (see Section \ref{s:errata}).
 
 \subsection{Sleep Mode and Interrupt Wake-Up}
 
@@ -513,7 +548,7 @@ The Myshkin MCU's VestaRV core implements several standard and extended instruct
 	\item \textbf{Zbs Extension (Single-Bit Manipulation):} Offers single-bit set, clear, invert, and extract operations (\asminline{bset}, \asminline{bclr}, \asminline{binv}, \asminline{bext}) with both register and immediate variants, facilitating efficient manipulation of bit fields and flags.
 \end{itemize}
 
-When compiling for the Myshkin MCU, use \\ \bashinline{-march=rv32im\_zba\_zbb\_zbc\_zbs -mno-div}. The core also implements the A and C extensions, but this build avoids the core errata (Section~\ref{s:errata}). Individual extensions may be selectively disabled by omitting them from the \bashinline{-march} flag if desired for compatibility testing or code size optimization.
+When compiling for the Myshkin MCU, use \\ \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs} to compile and to link. Zmmul is the M extension without division, and needs GCC 13 or later. The core also implements division and the A and C extensions, but this build avoids the core errata (Section~\ref{s:errata}). Individual extensions may be selectively disabled by omitting them from the \bashinline{-march} flag if desired for compatibility testing or code size optimization.
 
 \subsection{Getting the RISC-V Toolchain on Linux} \label{ss:linuxinstall}
 There are two primary methods for obtaining the RISC-V toolchain on Linux: installing a prebuilt binary distribution or building from source. For most users, the prebuilt xPack distribution is recommended due to its simplicity and time savings.
@@ -576,12 +611,12 @@ The instructions are as follows:
 and go into it with
 
 \bashinlinehl{cd riscv-download}
-\item Download the RV32IMC toolchain with
+\item Download the RISC-V toolchain with
 
-\bashinline{git clone --recursive https://github.com/riscv/riscv-gnu-toolchain riscv-gnu-toolchain-rv32imc}
+\bashinline{git clone --recursive https://github.com/riscv/riscv-gnu-toolchain riscv-gnu-toolchain-rv32i}
 \item Enter into the new directory with
 
-\bashinlinehl{cd riscv-gnu-toolchain-rv32imc}
+\bashinlinehl{cd riscv-gnu-toolchain-rv32i}
 \item Create a build directory with
 
 \bashinlinehl{mkdir build}
@@ -589,18 +624,18 @@ and go into it with
 Enter into the new build directory with \bashinlinehl{cd build}
 \item Configure the build with
 
-\bashinlinehl{../configure --with-arch=rv32imc --prefix=/opt/riscv/rv32imc}
+\bashinlinehl{../configure --with-arch=rv32i_zmmul --with-abi=ilp32 --prefix=/opt/riscv/rv32i}
 \item Begin the build process with
 
 \bashinlinehl{sudo make}
 
-This will take quite a while. If you wish to speed up the process, you can allocate more CPU cores to the build process by using \bashinlinehl{make -jn} instead of \bashinlinehl{make} where \bashinline{n} can be replaced by the number of CPU cores you want to use to build the toolchain.). Once the build process has finished successfully, the toolchan will be located at \bashinline{/opt/riscv/rv32imc}
+This will take quite a while. If you wish to speed up the process, you can allocate more CPU cores to the build process by using \bashinlinehl{make -jn} instead of \bashinlinehl{make} where \bashinline{n} can be replaced by the number of CPU cores you want to use to build the toolchain.). Once the build process has finished successfully, the toolchan will be located at \bashinline{/opt/riscv/rv32i}
 
 \item Add a permanent environment variable to your system that defines the location of the \bashinlinehl{riscv} directory (perhaps in your \bashinline{.bashrc} script) with something like
 
 \bashinlinehl{export RISCV=/opt/riscv}
 
-You may also wish to add the \bashinline{/opt/riscv/rv32imc/bin} directory to your PATH, though this is optional.
+You may also wish to add the \bashinline{/opt/riscv/rv32i/bin} directory to your PATH, though this is optional.
 \item You may now safely delete the \bashinline{riscv-download} directory with
 
 \bashinlinehl{sudo rm -rf \~/riscv-download}
@@ -625,7 +660,7 @@ The RISC-V toolchain includes a GCC compiler. Thus, the compilation process is s
 
 There are several compilation flags that are suggested:
 \begin{itemize}
-\item \bashinlinehl{-march=rv32im\_zba\_zbb\_zbc\_zbs -mno-div} Architecture flags. These specify which ISA extensions are enabled during compilation: the base integer instructions (I), multiplication (M), and all bit manipulation extensions (Zba, Zbb, Zbc, Zbs). Compressed instructions (C) are left out and \bashinline{-mno-div} replaces hardware division with library calls, because of the core errata (Section~\ref{s:errata}). Other extensions may be disabled by omitting them from the string (e.g., \bashinline{-march=rv32im} to exclude bit manipulation).
+\item \bashinlinehl{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs} Architecture flag. This specifies which ISA extensions are enabled during compilation: the base integer instructions (I), multiplication (Zmmul), and all bit manipulation extensions (Zba, Zbb, Zbc, Zbs). Compressed instructions (C) are left out and library calls replace hardware division, because of the core errata (Section~\ref{s:errata}). Other extensions may be disabled by omitting them from the string (e.g., \bashinline{-march=rv32i\_zmmul} to exclude bit manipulation).
 
 \item \bashinlinehl{-mabi=ilp32} Application Binary Interface (ABI) flag. Specifies the calling convention and data model. Use \bashinline{ilp32} for integer-only ABI without floating point support, which is appropriate for the VestaRV core.
 
@@ -644,17 +679,17 @@ There are several compilation flags that are suggested:
 
 \begin{lstlisting}[language=bash]
 riscv-none-elf-gcc -c \
-  -march=rv32im_zba_zbb_zbc_zbs -mno-div \
+  -march=rv32i_zmmul_zba_zbb_zbc_zbs \
   -mabi=ilp32 -O2 -Wall -Wextra \
   -I./include -g \
   main.c -o main.o
 \end{lstlisting}
 
-You must compile every source file that you wish to use in your project. If your project is in C or C++, it is suggested that you use the provided \bashinline{start.S} assembly file to call your main function. This assembly file needs to have its first instruction at address \texttt{\SpiFlashProgramAddress}, so it must be the first file to be given to the linker. You must have one and only one \bashinline{int main()} function throughout all of your source files in a single project. For C++ projects, you need to start the main function with \bashinline{extern "C" int main()} to prevent the C++ compiler from name-mangling the main function.
+You must compile every source file that you wish to use in your project. If your project is in C or C++, it is suggested that you use the provided \bashinline{start.S} assembly file to call your main function. This assembly file needs to have its first instruction at address \texttt{\RamProgramStartAddress}, so it must be the first file to be given to the linker. You must have one and only one \bashinline{int main()} function throughout all of your source files in a single project. For C++ projects, you need to start the main function with \bashinline{extern "C" int main()} to prevent the C++ compiler from name-mangling the main function.
 
 
 \subsection{Linking}
-Once all source files have been compiled, they must be linked to produce the output program binary file, the \bashinline{.elf} file. The linker assigns memory addresses to every variable and function. The MCU contains no writable non-volatile memory, so the program and the variables all share the RAM (with a notable exception for the bootloader and Forth interpreter stored on the ROM). The linker must be aware of the RAM and ROM start address and size, the interrupt vector table (IVT) start address and size (along with the address of each ISR pointer within the IVT), the first program instruction address that the bootloader jumps to after loading the program into RAM, and the address of the master interrupt handler. 
+Once all source files have been compiled, they must be linked to produce the output program binary file, the \bashinline{.elf} file. The linker assigns memory addresses to every variable and function. The MCU contains no writable non-volatile memory, so the program and the variables all share the RAM (with a notable exception for the bootloader and Forth interpreter stored on the ROM). The linker must be aware of the RAM and ROM start address and size, the interrupt vector table (IVT) start address and size (along with the address of each jump instruction within the IVT), and the first program instruction address that the bootloader jumps to after loading the program into RAM.
 
 Defining the aforementioned memory segments and addresses is done using a linker script. It is highly suggested to use the provided linker script \bashinline{MCU.ld} and its include files and tweak it to suit your need.
 
@@ -666,7 +701,7 @@ To execute the linker, use:
 
 There are several linker flags that are suggested:
 \begin{itemize}
-\item \bashinlinehl{-march=rv32im_zba_zbb_zbc_zbs} Architecture flag. This specifies which extensions are enabled in the linking process. The VestaRV core supports the RV32IMAC instruction set plus the Zba, Zbb, Zbc, and Zbs bit manipulation extensions. This flag must match the architecture flags used during compilation.
+\item \bashinlinehl{-march=rv32i_zmmul_zba_zbb_zbc_zbs} Architecture flag. This selects the libraries, which must contain no hardware division because of the core errata (Section~\ref{s:errata}). Do not link with \bashinline{rv32im}: \bashinline{-mno-div} has no effect on the libraries. This flag must match the architecture flag used during compilation.
 \item \bashinlinehl{-flto} Link-time optimization flag. This instructs the linker to perform optimizations to the final binary.
 \item \bashinlinehl{-nostdlib} Disables the use of the standard library for linking, decreasing software bloat. However, using the flag precludes using standard library functions such as software emulation of integer multiplication and division, floating point numbers, initialization routines, memory allocation, etc. It is suggested that you only use this flag if you have a specific need to reduce the software size.
 \item \bashinlinehl{-T linker_script.ld} Path to the linker script
@@ -695,7 +730,13 @@ C++ generates some extra data sections that C and assembly do not use. In partic
 \section{Uploading Program to SPI Flash} \label{s:programming}
 
 \subsection{SPI Flash Boot Process}
-In order to boot in SPI flash mode, there must first be a vaild program stored in the SPI flash memory in the proper location. In SPI flash mode, the bootloader reads the data in the SPI flash memory starting at address \texttt{\SpiFlashProgramAddress} and copies every 32-bit word into RAM, also starting at address \texttt{\RamStartAddress}. This particular address is the beginning of the RAM on the MCU. The bootloader stops copying from the SPI flash once completely fills the RAM.
+In order to boot in SPI flash mode, there must first be a vaild program stored in the SPI flash memory in the proper location. In SPI flash mode, the bootloader reads 32-bit words from the SPI flash memory, starting at flash address \texttt{\SpiFlashProgramAddress}. The first word of each group is a command:
+\begin{itemize}
+\item \texttt{0x10ADBEEF}, start address, end address, data words: copy the data words to RAM, from the start address up to but not including the end address.
+\item \texttt{0xDEADBEEF}, start address, end address, value: write the value to every word of this range.
+\item \texttt{0xCAFEBABE}: the program is complete. The bootloader jumps to address \texttt{\RamProgramStartAddress}.
+\end{itemize}
+The start address must be at least \texttt{\RamStartAddress} and less than the end address, and the end address must be at most \texttt{0xFFFC}. Any other command or address stops the MCU.
 
 Note the distinction between copying 32-bit words as opposed to 8-bit bytes. Though bytes and words are both MSB-first, they are also transmitted starting with the lowest address to the greatest address from the SPI flash. If the bootloader copied every 8-bit byte, the transmission sequence it would expect would be:
 
@@ -724,7 +765,7 @@ If the \forthinline{conf} parameter is equal to 123, the function will erase the
 
 You may read back the data stored on the SPI flash with the \forthinlinehl{fr} function. See Section \ref{ss:forthflash} for details.
 
-In order to write an entire program to the SPI flash, you must write/erase a total of \RamNumPages\ pages (each with a length of 256 bytes) beginning with page address \RamStartAddress. After the data is written, you may execute the newly uploaded program by putting the MCU in reset, setting the \pin{BOOT} pin to SPI flash mode, and taking the chip out of reset. Or, you can simply set the \pin{BOOT} pin and move the program counter to address 0x0000, which may be done with the \forthinlinehl{rst} Forth function.
+In order to write an entire program to the SPI flash, you must write its commands and data to pages (each with a length of 256 bytes) beginning with page address \SpiFlashProgramAddress. After the data is written, you may execute the newly uploaded program by putting the MCU in reset, setting the \pin{BOOT} pin to SPI flash mode, and taking the chip out of reset. Or, you can simply set the \pin{BOOT} pin and move the program counter to address 0x0000, which may be done with the \forthinlinehl{rst} Forth function.
 
 It is highly suggested to use the provided Python program \bashinline{forthprog.py} to upload new programs to the SPI flash, which takes an Intel hex file containing the new program and sends it to the MCU and the SPI flash using the process described above.
 
@@ -745,7 +786,7 @@ It is highly suggested to use the provided Python program \bashinline{forthprog.
 
 % Errata
 \section{Errata} \label{s:errata}
-Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten are digital defects found after tape-out. All but the last were reproduced by simulating the tape-out netlist with sign-off timing, and the last was found in the tape-out RTL. None has been tested on silicon. All are corrected in the RTL for subsequent chips.
+Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten in this list are digital defects found after tape-out. All but the last were reproduced by simulating the tape-out netlist with sign-off timing, and the last was found in the tape-out RTL. None has been tested on silicon. All are corrected in the RTL for subsequent chips.
 
 \begin{itemize}
 	\item \textbf{\peripheral{SARADC} converts at one quarter of the intended rate.}
@@ -828,14 +869,15 @@ Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten a
 	\item \textbf{\asminline{div}, \asminline{divu}, \asminline{rem} and \asminline{remu} fail when \asminline{rd} equals a source register.}
 	With \asminline{rd} equal to \asminline{rs1} the result is 0. With \asminline{rd} equal to
 	\asminline{rs2} the result is that of a division by zero. GCC emits these forms routinely.
-	To avoid it, compile with \bashinline{-mno-div}, which uses the software routines in
-	libgcc, and keep \asminline{rd} distinct in hand-written assembly.
+	To avoid it, compile and link with \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs},
+	which uses software routines. \bashinline{-march=rv32im -mno-div} is not enough: the libraries
+	of that build contain these instructions. Keep \asminline{rd} distinct in hand-written assembly.
 
 	\item \textbf{Compressed stack adjustments and calls are wrong.}
 	\asminline{c.addi16sp} with a negative immediate adds 15 too much, so \asminline{sp} is
 	wrong after a normal function prologue. \asminline{c.jal} and \asminline{c.jalr} save
 	\asminline{pc+4} instead of \asminline{pc+2}, so the return lands 2 bytes too far. To avoid
-	it, do not build with the C extension: use \bashinline{-march=rv32im\_zba\_zbb\_zbc\_zbs}.
+	it, do not build with the C extension: use \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs}.
 	The code in the mask ROM contains no compressed instructions.
 
 	\item \textbf{\asminline{xori} with immediate \texttt{0x80} executes as \asminline{zext.h}.}
@@ -884,6 +926,113 @@ Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten a
 	The bit is missing from the \register{NPUCR} readback. This is harmless, because the CPU is
 	stopped while the \peripheral{NPU} runs, so polling still returns only after it finishes.
 
+\end{itemize}
+
+% ERRATA2 2026-12-22
+\subsection*{Peripheral, clock and interrupt defects}
+The sixteen defects below were found after tape-out. All were reproduced by simulating the tape-out RTL
+and the tape-out netlist with sign-off timing, with the mask ROM, except the short clock pulses and the
+stop of MCLK on a return to /1, which were reproduced in the RTL only. The netlist run that moves input
+edges across the clock edge had the timing checks switched off; it covers the SPI slave, input capture,
+I2C, clock, timer source and reserved encoding defects. None has been tested on silicon.
+
+\begin{itemize}
+	\item \textbf{A word written to \register{SPIxTX} just after \bitfield{SPITEIF} sets is lost.}
+	The flag sets half an SCK period before the transmitter is ready for the next word. A word
+	written in that time is never sent, and no flag shows it. After \bitfield{SPITEIF} sets, wait half an SCK period before writing, or wait for
+	\bitfield{SPIBUSY} to be 0. The listings in this manual do the latter. The flash loader in the
+	boot ROM writes as soon as \bitfield{SPITEIF} sets, but it cannot work in any case (see above).
+
+	\item \textbf{A byte written to \register{UARTxTX} just after \bitfield{TEIF} sets is lost.}
+	The flag sets one bit time before the transmitter is ready for the next byte. A byte written in
+	that time is never sent. After \bitfield{TEIF} sets, wait one bit time before writing, or wait
+	for \bitfield{TXBF} to be 0. The listings in this manual and the mask ROM do the latter.
+
+	\item \textbf{Clearing a UART flag also clears the next one.}
+	A clear, by reading \register{UARTxRX} or by writing to \register{UARTxSR}, stays active until
+	the next access to a register of the same UART. If the next frame ends before that access, its
+	\bitfield{RCIF} or \bitfield{TCIF} does not set and there is no interrupt. A receive ISR that
+	only reads \register{UARTxRX} therefore stops after one byte. The byte itself is still in
+	\register{UARTxRX}. Read \register{UARTxSR} once after every read of \register{UARTxRX} and
+	after every flag clear. Code that polls \register{UARTxSR}, as the listings in this manual and
+	the mask ROM do, is not affected.
+
+	\item \textbf{\bitfield{SPITCIF} is lost when a frame ends while \register{SPIxRX} is read.}
+	If a frame ends within about one MCLK cycle of a read of \register{SPIxRX}, the flag of that
+	frame does not set and there is no interrupt. The received word is still in \register{SPIxRX}.
+	In master mode, start a frame only after reading the word of the frame before it. In slave
+	mode, read \register{SPIxRX} between two frames.
+
+	\item \textbf{A SPI slave loses the received word when the next frame starts or \pin{CSx} rises.}
+	The first SCK cycle of the next frame can shift the word in \register{SPIxRX} by one bit, for
+	example from \texttt{0xA5} to \texttt{0x52}, and \register{SPIxRX} reads 0 after \pin{CSx} rises. No
+	flag shows it. The master must pause after each frame, with \pin{CSx} low, until the slave has read
+	\register{SPIxRX}.
+
+	\item \textbf{An input capture during the clear of its flag is lost.}
+	If a capture edge arrives within the half MCLK cycle in which \bitfield{TCAPyIF} is cleared,
+	\register{TIMxCAPy} keeps its old value and \bitfield{TCAPyIF} stays 0. Where no edge may be
+	missed, connect the signal to both capture inputs of the timer and clear the two flags with
+	separate writes. An edge is then lost on one channel at most.
+
+	\item \textbf{\bitfield{I2CSXC} is lost when a byte ends during its clear.}
+	If the slave finishes receiving a byte within the half MCLK cycle in which \bitfield{I2CSXC} is
+	cleared, neither \bitfield{I2CSXC} nor \bitfield{I2CSOVF} sets. The byte is still in
+	\register{I2CxSRX}. Clear \bitfield{I2CSXC} well before the next byte ends.
+
+	\item \textbf{Loads from the I2C registers return \register{I2CxCR}.}
+	\asminline{lw}, \asminline{lh} and \asminline{lb} from any \peripheral{I2Cx} register return the
+	contents of \register{I2CxCR}, so C code can read neither the flags nor the received data.
+	Writes and interrupts are not affected. Read these registers with
+	\asminline{lr.w rd, (rs1)}, which returns the correct value. The assembler accepts it with
+	\bashinline{-march=rv32ia\_zmmul\_zba\_zbb\_zbc\_zbs}. Do not use \asminline{sc.w} (see below).
+
+	\item \textbf{Setting \bitfield{SMCLKDIV} back to 0 stops SMCLK.}
+	Once \bitfield{SMCLKDIV} has been nonzero, writing 0 (/1) stops SMCLK until a nonzero divider
+	is written or the MCU is reset. If MCLK is sourced from SMCLK, the CPU stops too, and only a
+	reset recovers. After the first change, keep the divider at /2 or more.
+
+	\item \textbf{\bitfield{SMCLKOFF} can stop the CPU.}
+	If MCLK is sourced from SMCLK and \bitfield{SMCLKDIV} is not 0, setting \bitfield{SMCLKOFF}
+	stops MCLK, and only a reset recovers. Select another source for MCLK first.
+
+	\item \textbf{A clock selection that is changed back too soon gives short clock pulses.}
+	If \bitfield{MCLKSEL}, \bitfield{SMCLKSEL} or \bitfield{TSSEL} is changed again before the
+	previous change has finished, the output clock can have pulses shorter than those of either
+	source. The CPU or the peripherals may then fail. After every change, wait at least four periods
+	of the slower of the two clocks before the next one.
+
+	\item \textbf{Turning off a clock source stops a timer that uses it.}
+	\bitfield{LFXTOFF}, \bitfield{HFXTOFF} and \bitfield{SMCLKOFF} do not check the timers. A timer
+	that runs from the source stops, and changing \bitfield{TSSEL} does not restart it, because the
+	multiplexer needs the old clock to leave it. Change \bitfield{TSSEL} first, wait four
+	periods of the slower clock, and then turn the source off. Turning the source back on
+	restarts the timer.
+
+	\item \textbf{Some reserved instruction encodings execute.}
+	\asminline{sll} and \asminline{sltu} with \texttt{funct7}~=~\texttt{0x20}, and \asminline{slli}
+	with bit 5 of the shift amount set, run as the normal instruction and do not halt the core. Compilers
+	and assemblers do not emit them. Do not rely on an illegal instruction halt to catch bad code.
+
+	\item \textbf{Nested interrupts do not work.}
+	With \bitfield{IRQRECEN} set, an ISR that has been preempted is marked as running forever:
+	its interrupt is never taken again, and if \bitfield{IRQRECEN} is then cleared, no interrupt
+	is taken until a reset. A second interrupt that arrives while the first ISR returns can also leave
+	\asminline{sp} wrong by 4, or restart the CPU at address \texttt{0x0000}. Write
+	\bitfield{IRQRECEN} as 0 and keep every ISR short. Interrupts that arrive during an ISR are
+	then taken after it returns.
+
+	\item \textbf{An interrupt during execution from flash extended memory stops the CPU.}
+	An interrupt taken while the CPU waits for an instruction from flash makes it execute a wrong
+	word. An instruction of the program is skipped, and the CPU then stops until a reset. This
+	also happens when the ISR and the vector table are in RAM. Clear \bitfield{IRQGEN} before
+	jumping to code in flash and set it after returning to RAM.
+
+	\item \textbf{\register{IRQCR} is unknown after power-up.}
+	A reset does not change \bitfield{IRQGEN} and \bitfield{IRQRECEN}. The boot ROM tries to clear them, but
+	the CPU skips the second instruction after a reset, so the write goes to address \texttt{0x502C}
+	and has no effect. An interrupt can therefore be taken as soon as its enable bit is set.
+	Write \register{IRQCR} at the start of every program, before \register{IRQENL}, \register{IRQENM} and \register{IRQENU}.
 \end{itemize}
 
 % B16 2026-11-28 + IRQFIX 2026-11-29: approved by the owner 2026-11-29.

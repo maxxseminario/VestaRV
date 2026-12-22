@@ -1,7 +1,7 @@
 // periph.S
 // Peripheral and register address assembly header
 // Defines the microcontroller peipheral and register addresses
-// Generated on 2026/03/18 at 17:29:58 with the MemoryMap.py memory map generator
+// Generated on 2026/12/22 at 15:26:46 with the MemoryMap.py memory map generator
 // WARNING: Do not edit or modify this file!
 //   If you need to change it, use the MemoryMap.py memory map generator tool
 
@@ -11,12 +11,11 @@
 #define PeripheralMemorySize				0x1000
 #define RamStartAddress						0x8000
 #define RamSize								0x8000
-#define RamProgramStartAddress				0x814C
-#define InterruptHandlerAddress				0x9000
+#define RamProgramStartAddress				0x8200
 #define ProgramCounterInit					0x0000
 #define StackPointerInit					0x10000
 #define BOOTLOADER_USES_SPI_FLASH_COMMANDS
-#define SpiFlashProgramAddress				0x8200
+#define SpiFlashProgramAddress				0x0000
 
 #define CS_FLASH_MASK						0x01
 #define P1SEL_BOOT_VAL						0x7E
@@ -47,20 +46,20 @@
 // PxDIR
 #define PxDIR_OFFSET	20
 
-// PxREN
-#define PxREN_OFFSET	24
-
-// PxSEL
-#define PxSEL_OFFSET	28
-
 // PxIF
-#define PxIF_OFFSET	32
+#define PxIF_OFFSET	24
 
 // PxIES
-#define PxIES_OFFSET	36
+#define PxIES_OFFSET	28
 
 // PxIE
-#define PxIE_OFFSET	40
+#define PxIE_OFFSET	32
+
+// PxSEL
+#define PxSEL_OFFSET	36
+
+// PxREN
+#define PxREN_OFFSET	40
 
 
 
@@ -68,23 +67,23 @@
 // SPIxCR
 #define SPIxCR_OFFSET	0
 
-#define SPIFEN		0x00080000	// bit 19
+#define SPIFEN_BIT	0x00080000	// bit 19
 #define SPIFEN_LSB	19
-#define SPISM		0x00040000	// bit 18
+#define SPISM_BIT	0x00040000	// bit 18
 #define SPISM_LSB	18
-#define SPITXSB		0x00020000	// bit 17
+#define SPITXSB_BIT	0x00020000	// bit 17
 #define SPITXSB_LSB	17
-#define SPIRXSB		0x00010000	// bit 16
+#define SPIRXSB_BIT	0x00010000	// bit 16
 #define SPIRXSB_LSB	16
 #define SPIBR_MASK	0x0000FF00	// bits 15 downto 8
 #define SPIBR_LSB	8
-#define SPIEN		0x00000080	// bit 7
+#define SPIEN_BIT	0x00000080	// bit 7
 #define SPIEN_LSB	7
-#define SPIMSB		0x00000040	// bit 6
+#define SPIMSB_BIT	0x00000040	// bit 6
 #define SPIMSB_LSB	6
-#define SPITCIE		0x00000020	// bit 5
+#define SPITCIE_BIT	0x00000020	// bit 5
 #define SPITCIE_LSB	5
-#define SPITEIE		0x00000010	// bit 4
+#define SPITEIE_BIT	0x00000010	// bit 4
 #define SPITEIE_LSB	4
 #define SPIDL_MASK	0x0000000C	// bits 3 downto 2
 #define SPIDL_LSB	2
@@ -92,19 +91,19 @@
 #define SPIDL_16	0x00000004
 #define SPIDL_32	0x00000008
 #define SPIDL_RES	0x0000000C
-#define SPICPOL		0x00000002	// bit 1
+#define SPICPOL_BIT	0x00000002	// bit 1
 #define SPICPOL_LSB	1
-#define SPICPHA		0x00000001	// bit 0
+#define SPICPHA_BIT	0x00000001	// bit 0
 #define SPICPHA_LSB	0
 
 // SPIxSR
 #define SPIxSR_OFFSET	4
 
-#define SPIBUSY		0x04	// bit 2
+#define SPIBUSY_BIT	0x04	// bit 2
 #define SPIBUSY_LSB	2
-#define SPITCIF		0x02	// bit 1
+#define SPITCIF_BIT	0x02	// bit 1
 #define SPITCIF_LSB	1
-#define SPITEIF		0x01	// bit 0
+#define SPITEIF_BIT	0x01	// bit 0
 #define SPITEIF_LSB	0
 
 // SPIxTX
@@ -131,37 +130,37 @@
 // UARTxCR
 #define UARTxCR_OFFSET	0
 
-#define UEN			0x20	// bit 5
+#define UEN_BIT		0x20	// bit 5
 #define UEN_LSB		5
-#define UPEN		0x10	// bit 4
+#define UPEN_BIT	0x10	// bit 4
 #define UPEN_LSB	4
-#define PSEL		0x08	// bit 3
+#define PSEL_BIT	0x08	// bit 3
 #define PSEL_LSB	3
-#define CIE			0x04	// bit 2
+#define CIE_BIT		0x04	// bit 2
 #define CIE_LSB		2
-#define TEIE		0x02	// bit 1
+#define TEIE_BIT	0x02	// bit 1
 #define TEIE_LSB	1
-#define TCIE		0x01	// bit 0
+#define TCIE_BIT	0x01	// bit 0
 #define TCIE_LSB	0
 
 // UARTxSR
 #define UARTxSR_OFFSET	4
 
-#define RXBF		0x80	// bit 7
+#define RXBF_BIT	0x80	// bit 7
 #define RXBF_LSB	7
-#define TXBF		0x40	// bit 6
+#define TXBF_BIT	0x40	// bit 6
 #define TXBF_LSB	6
-#define FEF			0x20	// bit 5
+#define FEF_BIT		0x20	// bit 5
 #define FEF_LSB		5
-#define PEF			0x10	// bit 4
+#define PEF_BIT		0x10	// bit 4
 #define PEF_LSB		4
-#define OVF			0x08	// bit 3
+#define OVF_BIT		0x08	// bit 3
 #define OVF_LSB		3
-#define RCIF		0x04	// bit 2
+#define RCIF_BIT	0x04	// bit 2
 #define RCIF_LSB	2
-#define TEIF		0x02	// bit 1
+#define TEIF_BIT	0x02	// bit 1
 #define TEIF_LSB	1
-#define TCIF		0x01	// bit 0
+#define TCIF_BIT	0x01	// bit 0
 #define TCIF_LSB	0
 
 // UARTxBR
@@ -206,17 +205,17 @@
 #define DIV_8192	0x000D0000
 #define DIV_16384	0x000E0000
 #define DIV_32768	0x000F0000
-#define CMP1IH		0x00008000	// bit 15
+#define CMP1IH_BIT	0x00008000	// bit 15
 #define CMP1IH_LSB	15
-#define CMP0IH		0x00004000	// bit 14
+#define CMP0IH_BIT	0x00004000	// bit 14
 #define CMP0IH_LSB	14
-#define CAP1FE		0x00002000	// bit 13
+#define CAP1FE_BIT	0x00002000	// bit 13
 #define CAP1FE_LSB	13
-#define CAP0FE		0x00001000	// bit 12
+#define CAP0FE_BIT	0x00001000	// bit 12
 #define CAP0FE_LSB	12
-#define CAP1EN		0x00000800	// bit 11
+#define CAP1EN_BIT	0x00000800	// bit 11
 #define CAP1EN_LSB	11
-#define CAP0EN		0x00000400	// bit 10
+#define CAP0EN_BIT	0x00000400	// bit 10
 #define CAP0EN_LSB	10
 #define SSEL_MASK	0x00000300	// bits 9 downto 8
 #define SSEL_LSB	8
@@ -224,41 +223,41 @@
 #define SSEL_MCLK	0x00000100
 #define SSEL_LFXT	0x00000200
 #define SSEL_HFXT	0x00000300
-#define CMP2RST		0x00000080	// bit 7
+#define CMP2RST_BIT	0x00000080	// bit 7
 #define CMP2RST_LSB	7
-#define TEN			0x00000040	// bit 6
+#define TEN_BIT		0x00000040	// bit 6
 #define TEN_LSB		6
-#define CAP1IE		0x00000020	// bit 5
+#define CAP1IE_BIT	0x00000020	// bit 5
 #define CAP1IE_LSB	5
-#define CAP0IE		0x00000010	// bit 4
+#define CAP0IE_BIT	0x00000010	// bit 4
 #define CAP0IE_LSB	4
-#define OVIE		0x00000008	// bit 3
+#define OVIE_BIT	0x00000008	// bit 3
 #define OVIE_LSB	3
-#define CMP2IE		0x00000004	// bit 2
+#define CMP2IE_BIT	0x00000004	// bit 2
 #define CMP2IE_LSB	2
-#define CMP1IE		0x00000002	// bit 1
+#define CMP1IE_BIT	0x00000002	// bit 1
 #define CMP1IE_LSB	1
-#define CMP0IE		0x00000001	// bit 0
+#define CMP0IE_BIT	0x00000001	// bit 0
 #define CMP0IE_LSB	0
 
 // TIMxSR
 #define TIMxSR_OFFSET	4
 
-#define CMP1OUT		0x80	// bit 7
+#define CMP1OUT_BIT	0x80	// bit 7
 #define CMP1OUT_LSB	7
-#define CMP0OUT		0x40	// bit 6
+#define CMP0OUT_BIT	0x40	// bit 6
 #define CMP0OUT_LSB	6
-#define CAP1IF		0x20	// bit 5
+#define CAP1IF_BIT	0x20	// bit 5
 #define CAP1IF_LSB	5
-#define CAP0IF		0x10	// bit 4
+#define CAP0IF_BIT	0x10	// bit 4
 #define CAP0IF_LSB	4
-#define OVIF		0x08	// bit 3
+#define OVIF_BIT	0x08	// bit 3
 #define OVIF_LSB	3
-#define CMP2IF		0x04	// bit 2
+#define CMP2IF_BIT	0x04	// bit 2
 #define CMP2IF_LSB	2
-#define CMP1IF		0x02	// bit 1
+#define CMP1IF_BIT	0x02	// bit 1
 #define CMP1IF_LSB	1
-#define CMP0IF		0x01	// bit 0
+#define CMP0IF_BIT	0x01	// bit 0
 #define CMP0IF_LSB	0
 
 // TIMxVAL
@@ -303,15 +302,15 @@
 // SYSCLKCR
 #define SYSCLKCR_OFFSET	0
 
-#define DCO1ON			0x0100	// bit 8
+#define DCO1ON_BIT		0x0100	// bit 8
 #define DCO1ON_LSB		8
-#define DCO0ON			0x0080	// bit 7
+#define DCO0ON_BIT		0x0080	// bit 7
 #define DCO0ON_LSB		7
-#define HFXTOFF			0x0040	// bit 6
+#define HFXTOFF_BIT		0x0040	// bit 6
 #define HFXTOFF_LSB		6
-#define LFXTOFF			0x0020	// bit 5
+#define LFXTOFF_BIT		0x0020	// bit 5
 #define LFXTOFF_LSB		5
-#define SMCLKOFF		0x0010	// bit 4
+#define SMCLKOFF_BIT	0x0010	// bit 4
 #define SMCLKOFF_LSB	4
 #define SMCLKSEL_MASK	0x000C	// bits 3 downto 2
 #define SMCLKSEL_LSB	2
@@ -353,11 +352,11 @@
 // BLOCKPWR
 #define BLOCKPWR_OFFSET	8
 
-#define SYSRAM1OFF		0x04	// bit 2
+#define SYSRAM1OFF_BIT	0x04	// bit 2
 #define SYSRAM1OFF_LSB	2
-#define SYSRAM0OFF		0x02	// bit 1
+#define SYSRAM0OFF_BIT	0x02	// bit 1
 #define SYSRAM0OFF_LSB	1
-#define SYSROMOFF		0x01	// bit 0
+#define SYSROMOFF_BIT	0x01	// bit 0
 #define SYSROMOFF_LSB	0
 
 // CRCDATA
@@ -411,52 +410,54 @@
 // IRQCR
 #define IRQCR_OFFSET	44
 
-#define SYSIRQRECEN		0x02	// bit 1
+#define SYSIRQRECEN_BIT	0x02	// bit 1
 #define SYSIRQRECEN_LSB	1
-#define SYSIRQGEN		0x01	// bit 0
+#define SYSIRQGEN_BIT	0x01	// bit 0
 #define SYSIRQGEN_LSB	0
 
-// WDTCR
-#define WDTCR_OFFSET	48
+// WDTPASS
+#define WDTPASS_OFFSET	48
 
-#define SYSWDTEN				0x80	// bit 7
-#define SYSWDTEN_LSB			7
-#define SYSWDTCDIV_MASK			0x3C	// bits 5 downto 2
-#define SYSWDTCDIV_LSB			2
-#define SYSWDTCDIV_65536		0x00
-#define SYSWDTCDIV_131072		0x04
-#define SYSWDTCDIV_262144		0x08
-#define SYSWDTCDIV_524288		0x0C
-#define SYSWDTCDIV_1048576		0x10
-#define SYSWDTCDIV_2097152		0x14
-#define SYSWDTCDIV_4194304		0x18
-#define SYSWDTCDIV_8388608		0x1C
-#define SYSWDTCDIV_16777216		0x20
-#define SYSWDTCDIV_33554432		0x24
-#define SYSWDTCDIV_67108864		0x28
-#define SYSWDTCDIV_134217728	0x2C
-#define SYSWDTCDIV_268435456	0x30
-#define SYSWDTCDIV_536870912	0x34
-#define SYSWDTCDIV_1073741824	0x38
-#define SYSWDTCDIV_2147483648	0x3C
-#define SYSWDTIE				0x02	// bit 1
-#define SYSWDTIE_LSB			1
-#define SYSWDTHWRST				0x01	// bit 0
-#define SYSWDTHWRST_LSB			0
+#define SYSWDTPASS_MASK		0xFFFFFFFF	// bits 31 downto 0
+#define SYSWDTPASS_LSB		0
+#define SYSWDTPASS_UNLOCK	0x5F3759DF
+#define SYSWDTPASS_CLEAR	0xA0C8A620
+
+// WDTCR
+#define WDTCR_OFFSET	52
+
+#define SYSWDTEN_BIT		0x80	// bit 7
+#define SYSWDTEN_LSB		7
+#define SYSWDTCDIV_MASK		0x3C	// bits 5 downto 2
+#define SYSWDTCDIV_LSB		2
+#define SYSWDTCDIV_1		0x00
+#define SYSWDTCDIV_2		0x04
+#define SYSWDTCDIV_4		0x08
+#define SYSWDTCDIV_8		0x0C
+#define SYSWDTCDIV_16		0x10
+#define SYSWDTCDIV_32		0x14
+#define SYSWDTCDIV_64		0x18
+#define SYSWDTCDIV_128		0x1C
+#define SYSWDTCDIV_256		0x20
+#define SYSWDTCDIV_512		0x24
+#define SYSWDTCDIV_1024		0x28
+#define SYSWDTCDIV_2048		0x2C
+#define SYSWDTCDIV_4096		0x30
+#define SYSWDTCDIV_8192		0x34
+#define SYSWDTCDIV_16384	0x38
+#define SYSWDTCDIV_32768	0x3C
+#define SYSWDTIE_BIT		0x02	// bit 1
+#define SYSWDTIE_LSB		1
+#define SYSWDTHWRST_BIT		0x01	// bit 0
+#define SYSWDTHWRST_LSB		0
 
 // WDTSR
-#define WDTSR_OFFSET	52
+#define WDTSR_OFFSET	56
 
-#define SYSWDTIF		0x02	// bit 1
+#define SYSWDTIF_BIT	0x02	// bit 1
 #define SYSWDTIF_LSB	1
-#define SYSWDTRF		0x01	// bit 0
+#define SYSWDTRF_BIT	0x01	// bit 0
 #define SYSWDTRF_LSB	0
-
-// WDTPASS
-#define WDTPASS_OFFSET	56
-
-#define SYSWDTPASS_MASK	0xFFFFFFFF	// bits 31 downto 0
-#define SYSWDTPASS_LSB	0
 
 // WDTVAL
 #define WDTVAL_OFFSET	60
@@ -482,11 +483,11 @@
 // NPUCR
 #define NPUCR_OFFSET	0
 
-#define NPUBEN			0x00040000	// bit 18
+#define NPUBEN_BIT		0x00040000	// bit 18
 #define NPUBEN_LSB		18
-#define NPUAEN			0x00020000	// bit 17
+#define NPUAEN_BIT		0x00020000	// bit 17
 #define NPUAEN_LSB		17
-#define NPUTHINK		0x00010000	// bit 16
+#define NPUTHINK_BIT	0x00010000	// bit 16
 #define NPUTHINK_LSB	16
 #define NPUNI_MASK		0x0000FF00	// bits 15 downto 8
 #define NPUNI_LSB		8
@@ -508,17 +509,17 @@
 // SARADC_CR
 #define SARADC_CR_OFFSET	0
 
-#define SARADCCONTMEAS			0x0100	// bit 8
+#define SARADCCONTMEAS_BIT		0x0100	// bit 8
 #define SARADCCONTMEAS_LSB		8
-#define SARADCDATAIE			0x0080	// bit 7
+#define SARADCDATAIE_BIT		0x0080	// bit 7
 #define SARADCDATAIE_LSB		7
-#define SARADCDEBUG				0x0040	// bit 6
+#define SARADCDEBUG_BIT			0x0040	// bit 6
 #define SARADCDEBUG_LSB			6
-#define SARADCEN				0x0020	// bit 5
+#define SARADCEN_BIT			0x0020	// bit 5
 #define SARADCEN_LSB			5
 #define SARADCSAMPLESTEP_MASK	0x001E	// bits 4 downto 1
 #define SARADCSAMPLESTEP_LSB	1
-#define SARADCRESET				0x0001	// bit 0
+#define SARADCRESET_BIT			0x0001	// bit 0
 #define SARADCRESET_LSB			0
 
 // SARADC_CDIV
@@ -530,13 +531,13 @@
 // SARADC_SR
 #define SARADC_SR_OFFSET	8
 
-#define SARADCRDY			0x08	// bit 3
+#define SARADCRDY_BIT		0x08	// bit 3
 #define SARADCRDY_LSB		3
-#define SARADCOVF			0x04	// bit 2
+#define SARADCOVF_BIT		0x04	// bit 2
 #define SARADCOVF_LSB		2
-#define SARADCDATAVALID		0x02	// bit 1
+#define SARADCDATAVALID_BIT	0x02	// bit 1
 #define SARADCDATAVALID_LSB	1
-#define SARADCBUSY			0x01	// bit 0
+#define SARADCBUSY_BIT		0x01	// bit 0
 #define SARADCBUSY_LSB		0
 
 // SARADC_DATA
@@ -561,23 +562,23 @@
 
 #define AFE_RAMPNUM_MASK	0x00FFF000	// bits 23 downto 12
 #define AFE_RAMPNUM_LSB		12
-#define AFE_ADCSEL			0x00000800	// bit 11
+#define AFE_ADCSEL_BIT		0x00000800	// bit 11
 #define AFE_ADCSEL_LSB		11
-#define AFE_ATPSEL			0x00000400	// bit 10
+#define AFE_ATPSEL_BIT		0x00000400	// bit 10
 #define AFE_ATPSEL_LSB		10
-#define AFE_ATPEN			0x00000200	// bit 9
+#define AFE_ATPEN_BIT		0x00000200	// bit 9
 #define AFE_ATPEN_LSB		9
-#define AFE_ADCEXTIN		0x00000100	// bit 8
+#define AFE_ADCEXTIN_BIT	0x00000100	// bit 8
 #define AFE_ADCEXTIN_LSB	8
-#define AFE_CONTMEAS		0x00000010	// bit 4
+#define AFE_CONTMEAS_BIT	0x00000010	// bit 4
 #define AFE_CONTMEAS_LSB	4
-#define AFE_DACEN			0x00000008	// bit 3
+#define AFE_DACEN_BIT		0x00000008	// bit 3
 #define AFE_DACEN_LSB		3
-#define AFE_DATARDYIE		0x00000004	// bit 2
+#define AFE_DATARDYIE_BIT	0x00000004	// bit 2
 #define AFE_DATARDYIE_LSB	2
-#define AFE_EN				0x00000002	// bit 1
+#define AFE_EN_BIT			0x00000002	// bit 1
 #define AFE_EN_LSB			1
-#define AFE_ADCEN			0x00000001	// bit 0
+#define AFE_ADCEN_BIT		0x00000001	// bit 0
 #define AFE_ADCEN_LSB		0
 
 // AFE_TPR
@@ -595,11 +596,11 @@
 // AFE_SR
 #define AFE_SR_OFFSET	8
 
-#define AFE_OVFIF			0x04	// bit 2
+#define AFE_OVFIF_BIT		0x04	// bit 2
 #define AFE_OVFIF_LSB		2
-#define AFE_DATARDYIF		0x02	// bit 1
+#define AFE_DATARDYIF_BIT	0x02	// bit 1
 #define AFE_DATARDYIF_LSB	1
-#define AFE_ADCACTIVE		0x01	// bit 0
+#define AFE_ADCACTIVE_BIT	0x01	// bit 0
 #define AFE_ADCACTIVE_LSB	0
 
 // AFE_ADC_VAL
@@ -611,11 +612,11 @@
 // BIAS_CR
 #define BIAS_CR_OFFSET	16
 
-#define USEDAC		0x10	// bit 4
+#define USEDAC_BIT	0x10	// bit 4
 #define USEDAC_LSB	4
-#define BUFEN		0x08	// bit 3
+#define BUFEN_BIT	0x08	// bit 3
 #define BUFEN_LSB	3
-#define EN			0x04	// bit 2
+#define EN_BIT		0x04	// bit 2
 #define EN_LSB		2
 
 // BIAS_ADJ
@@ -708,15 +709,15 @@
 // I2CxCR
 #define I2CxCR_OFFSET	0
 
-#define I2CMEN			0x00200000	// bit 21
+#define I2CMEN_BIT		0x00200000	// bit 21
 #define I2CMEN_LSB		21
-#define I2CSEN			0x00100000	// bit 20
+#define I2CSEN_BIT		0x00100000	// bit 20
 #define I2CSEN_LSB		20
-#define I2CSN			0x00080000	// bit 19
+#define I2CSN_BIT		0x00080000	// bit 19
 #define I2CSN_LSB		19
-#define I2CSCS			0x00040000	// bit 18
+#define I2CSCS_BIT		0x00040000	// bit 18
 #define I2CSCS_LSB		18
-#define I2CGCE			0x00020000	// bit 17
+#define I2CGCE_BIT		0x00020000	// bit 17
 #define I2CGCE_LSB		17
 #define I2CMDIV_MASK	0x0001E000	// bits 16 downto 13
 #define I2CMDIV_LSB		13
@@ -736,79 +737,79 @@
 #define I2CMDIV_8192	0x0001A000
 #define I2CMDIV_16384	0x0001C000
 #define I2CMDIV_32768	0x0001E000
-#define I2CSAIE			0x00001000	// bit 12
+#define I2CSAIE_BIT		0x00001000	// bit 12
 #define I2CSAIE_LSB		12
-#define I2CSTXEIE		0x00000800	// bit 11
+#define I2CSTXEIE_BIT	0x00000800	// bit 11
 #define I2CSTXEIE_LSB	11
-#define I2CSOVFIE		0x00000400	// bit 10
+#define I2CSOVFIE_BIT	0x00000400	// bit 10
 #define I2CSOVFIE_LSB	10
-#define I2CSNRIE		0x00000200	// bit 9
+#define I2CSNRIE_BIT	0x00000200	// bit 9
 #define I2CSNRIE_LSB	9
-#define I2CSXCIE		0x00000100	// bit 8
+#define I2CSXCIE_BIT	0x00000100	// bit 8
 #define I2CSXCIE_LSB	8
-#define I2CMSTSIE		0x00000080	// bit 7
+#define I2CMSTSIE_BIT	0x00000080	// bit 7
 #define I2CMSTSIE_LSB	7
-#define I2CMSPSIE		0x00000040	// bit 6
+#define I2CMSPSIE_BIT	0x00000040	// bit 6
 #define I2CMSPSIE_LSB	6
-#define I2CMARBIE		0x00000020	// bit 5
+#define I2CMARBIE_BIT	0x00000020	// bit 5
 #define I2CMARBIE_LSB	5
-#define I2CMTXEIE		0x00000010	// bit 4
+#define I2CMTXEIE_BIT	0x00000010	// bit 4
 #define I2CMTXEIE_LSB	4
-#define I2CMNRIE		0x00000008	// bit 3
+#define I2CMNRIE_BIT	0x00000008	// bit 3
 #define I2CMNRIE_LSB	3
-#define I2CMXCIE		0x00000004	// bit 2
+#define I2CMXCIE_BIT	0x00000004	// bit 2
 #define I2CMXCIE_LSB	2
-#define I2CSTRIE		0x00000002	// bit 1
+#define I2CSTRIE_BIT	0x00000002	// bit 1
 #define I2CSTRIE_LSB	1
-#define I2CSPRIE		0x00000001	// bit 0
+#define I2CSPRIE_BIT	0x00000001	// bit 0
 #define I2CSPRIE_LSB	0
 
 // I2CxFCR
 #define I2CxFCR_OFFSET	4
 
-#define I2CSC		0x08	// bit 3
+#define I2CSC_BIT	0x08	// bit 3
 #define I2CSC_LSB	3
-#define I2CMST		0x04	// bit 2
+#define I2CMST_BIT	0x04	// bit 2
 #define I2CMST_LSB	2
-#define I2CMSP		0x02	// bit 1
+#define I2CMSP_BIT	0x02	// bit 1
 #define I2CMSP_LSB	1
-#define I2CMRB		0x01	// bit 0
+#define I2CMRB_BIT	0x01	// bit 0
 #define I2CMRB_LSB	0
 
 // I2CxSR
 #define I2CxSR_OFFSET	8
 
-#define I2CBS		0x8000	// bit 15
+#define I2CBS_BIT	0x8000	// bit 15
 #define I2CBS_LSB	15
-#define I2CMCB		0x4000	// bit 14
+#define I2CMCB_BIT	0x4000	// bit 14
 #define I2CMCB_LSB	14
-#define I2CSTM		0x2000	// bit 13
+#define I2CSTM_BIT	0x2000	// bit 13
 #define I2CSTM_LSB	13
-#define I2CSA		0x1000	// bit 12
+#define I2CSA_BIT	0x1000	// bit 12
 #define I2CSA_LSB	12
-#define I2CSTXE		0x0800	// bit 11
+#define I2CSTXE_BIT	0x0800	// bit 11
 #define I2CSTXE_LSB	11
-#define I2CSOVF		0x0400	// bit 10
+#define I2CSOVF_BIT	0x0400	// bit 10
 #define I2CSOVF_LSB	10
-#define I2CSNR		0x0200	// bit 9
+#define I2CSNR_BIT	0x0200	// bit 9
 #define I2CSNR_LSB	9
-#define I2CSXC		0x0100	// bit 8
+#define I2CSXC_BIT	0x0100	// bit 8
 #define I2CSXC_LSB	8
-#define I2CMSTS		0x0080	// bit 7
+#define I2CMSTS_BIT	0x0080	// bit 7
 #define I2CMSTS_LSB	7
-#define I2CMSPS		0x0040	// bit 6
+#define I2CMSPS_BIT	0x0040	// bit 6
 #define I2CMSPS_LSB	6
-#define I2CMARB		0x0020	// bit 5
+#define I2CMARB_BIT	0x0020	// bit 5
 #define I2CMARB_LSB	5
-#define I2CMTXE		0x0010	// bit 4
+#define I2CMTXE_BIT	0x0010	// bit 4
 #define I2CMTXE_LSB	4
-#define I2CMNR		0x0008	// bit 3
+#define I2CMNR_BIT	0x0008	// bit 3
 #define I2CMNR_LSB	3
-#define I2CMXC		0x0004	// bit 2
+#define I2CMXC_BIT	0x0004	// bit 2
 #define I2CMXC_LSB	2
-#define I2CSTR		0x0002	// bit 1
+#define I2CSTR_BIT	0x0002	// bit 1
 #define I2CSTR_LSB	1
-#define I2CSPR		0x0001	// bit 0
+#define I2CSPR_BIT	0x0001	// bit 0
 #define I2CSPR_LSB	0
 
 // I2CxMTX

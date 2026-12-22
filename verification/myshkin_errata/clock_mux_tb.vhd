@@ -1,0 +1,76 @@
+-- The Myshkin clock multiplexer: input 0 is selected, then input 1, then input 0 again after a while.
+-- Graded: no phase of the output is shorter than the shortest phase of an input.
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.math_real.all;
+
+entity clock_mux_tb is
+    generic (
+        SETTLE : natural := 0       -- periods of the slower clock before the select is taken back; 0 is 0 to 3 at random
+    );
+end entity;
+
+architecture tb of clock_mux_tb is
+    constant EPISODES : natural := 2000;
+    type time_arr is array (0 to 1) of time;
+    signal half    : time_arr := (20 ns, 500 ns);
+    signal clk     : std_logic_vector(1 downto 0) := "00";
+    signal sel     : std_logic_vector(0 downto 0) := "0";
+    signal resetn  : std_logic := '0';
+    signal q       : std_logic;
+    signal episode : natural := 0;
+    signal running : boolean := true;
+    signal shorts  : natural := 0;
+    signal bad     : natural := 0;
+begin
+    osc: for i in 0 to 1 generate
+        clk(i) <= not clk(i) after half(i) when running;
+    end generate;
+
+    dut: entity work.ClockMuxGlitchFree
+        generic map (CLK_COUNT => 2, SEL_WIDTH => 1, CLK_DEFAULT => 0)
+        port map (resetn => resetn, Sel => sel, ClkIn => clk, ClkEn => open, ClkOut => q);
+
+    watch: process (q)
+        variable last  : time := 0 ns;
+        variable in_ep : natural := 0;
+    begin
+        if resetn = '1' and last > 0 ns and now - last < half(0) - 1 ps then
+            shorts <= shorts + 1;
+            if in_ep /= episode then
+                in_ep := episode;
+                bad   <= bad + 1;
+            end if;
+        end if;
+        last := now;
+    end process;
+
+    stim: process
+        variable s1, s2 : positive := 1;
+        variable r      : real;
+    begin
+        wait for 3 us;
+        resetn <= '1';
+        for i in 1 to EPISODES loop
+            episode <= i;
+            uniform(s1, s2, r);
+            half(1) <= 50 ns + r * 1 us;
+            wait for 8 * half(1);
+            wait until rising_edge(clk(0));       -- a register write
+            sel <= "1";
+            uniform(s1, s2, r);
+            if SETTLE = 0 then
+                wait for r * 6.0 * half(1);
+            else
+                wait for 2 * SETTLE * half(1);
+            end if;
+            wait until rising_edge(clk(0));
+            sel <= "0";
+            wait for 12 * half(1);
+        end loop;
+        report "END SETTLE " & integer'image(SETTLE) & ": " & integer'image(bad) & " of " & integer'image(EPISODES)
+               & " passes with a short phase, " & integer'image(shorts) & " short phases" severity note;
+        running <= false;
+        wait;
+    end process;
+end architecture;

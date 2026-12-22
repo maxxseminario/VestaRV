@@ -2,7 +2,7 @@
  **	periph.x
  **	Peripheral and register address linker file
  **	Defines the microcontroller peipheral and register addresses
- **	Generated on 2026/03/18 at 17:29:58 with the MemoryMap.py memory map generator
+ **	Generated on 2026/12/22 at 15:26:46 with the MemoryMap.py memory map generator
  **	WARNING: Do not edit or modify this file!
  **		If you need to change it, use the MemoryMap.py memory map generator tool
  **/
@@ -11,8 +11,7 @@ __RomStartAddress			= 0x0000;
 __RomSize					= 0x4000;
 __RamStartAddress			= 0x8000;
 __RamSize					= 0x8000;
-__RamProgramStartAddress	= 0x814C;
-__InterruptHandlerAddress	= 0x9000;
+__RamProgramStartAddress	= 0x8200;
 __ProgramCounterInit		= 0x0000;
 __StackPointerInit			= 0x10000;
 
@@ -22,22 +21,22 @@ __P0OUTS					= 0x4008;
 __P0OUTC					= 0x400C;
 __P0OUTT					= 0x4010;
 __P0DIR						= 0x4014;
-__P0REN						= 0x4018;
-__P0SEL						= 0x401C;
-__P0IF						= 0x4020;
-__P0IES						= 0x4024;
-__P0IE						= 0x4028;
+__P0IF						= 0x4018;
+__P0IES						= 0x401C;
+__P0IE						= 0x4020;
+__P0SEL						= 0x4024;
+__P0REN						= 0x4028;
 __P1IN						= 0x4100;
 __P1OUT						= 0x4104;
 __P1OUTS					= 0x4108;
 __P1OUTC					= 0x410C;
 __P1OUTT					= 0x4110;
 __P1DIR						= 0x4114;
-__P1REN						= 0x4118;
-__P1SEL						= 0x411C;
-__P1IF						= 0x4120;
-__P1IES						= 0x4124;
-__P1IE						= 0x4128;
+__P1IF						= 0x4118;
+__P1IES						= 0x411C;
+__P1IE						= 0x4120;
+__P1SEL						= 0x4124;
+__P1REN						= 0x4128;
 __SPI0CR					= 0x4200;
 __SPI0SR					= 0x4204;
 __SPI0TX					= 0x4208;
@@ -80,11 +79,11 @@ __P2OUTS					= 0x4808;
 __P2OUTC					= 0x480C;
 __P2OUTT					= 0x4810;
 __P2DIR						= 0x4814;
-__P2REN						= 0x4818;
-__P2SEL						= 0x481C;
-__P2IF						= 0x4820;
-__P2IES						= 0x4824;
-__P2IE						= 0x4828;
+__P2IF						= 0x4818;
+__P2IES						= 0x481C;
+__P2IE						= 0x4820;
+__P2SEL						= 0x4824;
+__P2REN						= 0x4828;
 __SYSCLKCR					= 0x4900;
 __CLKDIVCR					= 0x4904;
 __BLOCKPWR					= 0x4908;
@@ -97,9 +96,9 @@ __IRQPRIL					= 0x4920;
 __IRQPRIM					= 0x4924;
 __IRQPRIU					= 0x4928;
 __IRQCR						= 0x492C;
-__WDTCR						= 0x4930;
-__WDTSR						= 0x4934;
-__WDTPASS					= 0x4938;
+__WDTPASS					= 0x4930;
+__WDTCR						= 0x4934;
+__WDTSR						= 0x4938;
 __WDTVAL					= 0x493C;
 __DCO0BIAS					= 0x4940;
 __DCO1BIAS					= 0x4944;
@@ -137,11 +136,11 @@ __P3OUTS					= 0x4D08;
 __P3OUTC					= 0x4D0C;
 __P3OUTT					= 0x4D10;
 __P3DIR						= 0x4D14;
-__P3REN						= 0x4D18;
-__P3SEL						= 0x4D1C;
-__P3IF						= 0x4D20;
-__P3IES						= 0x4D24;
-__P3IE						= 0x4D28;
+__P3IF						= 0x4D18;
+__P3IES						= 0x4D1C;
+__P3IE						= 0x4D20;
+__P3SEL						= 0x4D24;
+__P3REN						= 0x4D28;
 __I2C0CR					= 0x4E00;
 __I2C0FCR					= 0x4E04;
 __I2C0SR					= 0x4E08;

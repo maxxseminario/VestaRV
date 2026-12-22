@@ -21,38 +21,91 @@ SECTIONS
 	} > vectors
 
 	/* Each memory-mapped interrupt vector */
-	.__interrupt_vector_0	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT0
-	.__interrupt_vector_1	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT1
-	.__interrupt_vector_2	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT2
-	.__interrupt_vector_3	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT3
-	.__interrupt_vector_4	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT4
-	.__interrupt_vector_5	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT5
-	.__interrupt_vector_6	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT6
-	.__interrupt_vector_7	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT7
-	.__interrupt_vector_8	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT8
-	.__interrupt_vector_9	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT9
-	.__interrupt_vector_10	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT10
-	.__interrupt_vector_11	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT11
-	.__interrupt_vector_12	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT12
-	.__interrupt_vector_13	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT13
-	.__interrupt_vector_14	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT14
-	.__interrupt_vector_15	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT15
-	.__interrupt_vector_16	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT16
-	.__interrupt_vector_17	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT17
-	.__interrupt_vector_18	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT18
-	.__interrupt_vector_19	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT19
-	.__interrupt_vector_20	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT20
-	.__interrupt_vector_21	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT21
-	.__interrupt_vector_22	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT22
-	.__interrupt_vector_23	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT23
-	.__interrupt_vector_24	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT24
-	.__interrupt_vector_25	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT25
-	.__interrupt_vector_26	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT26
-	.__interrupt_vector_27	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT27
-	.__interrupt_vector_28	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT28
-	.__interrupt_vector_29	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT29
-	.__interrupt_vector_30	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT30
-	.__interrupt_vector_31	: { PROVIDE (_start = .); . = ALIGN(4); } > VECT31
+	.__interrupt_vector_0	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_0)) } > VECT0
+	.__interrupt_vector_1	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_1)) } > VECT1
+	.__interrupt_vector_2	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_2)) } > VECT2
+	.__interrupt_vector_3	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_3)) } > VECT3
+	.__interrupt_vector_4	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_4)) } > VECT4
+	.__interrupt_vector_5	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_5)) } > VECT5
+	.__interrupt_vector_6	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_6)) } > VECT6
+	.__interrupt_vector_7	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_7)) } > VECT7
+	.__interrupt_vector_8	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_8)) } > VECT8
+	.__interrupt_vector_9	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_9)) } > VECT9
+	.__interrupt_vector_10	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_10)) } > VECT10
+	.__interrupt_vector_11	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_11)) } > VECT11
+	.__interrupt_vector_12	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_12)) } > VECT12
+	.__interrupt_vector_13	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_13)) } > VECT13
+	.__interrupt_vector_14	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_14)) } > VECT14
+	.__interrupt_vector_15	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_15)) } > VECT15
+	.__interrupt_vector_16	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_16)) } > VECT16
+	.__interrupt_vector_17	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_17)) } > VECT17
+	.__interrupt_vector_18	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_18)) } > VECT18
+	.__interrupt_vector_19	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_19)) } > VECT19
+	.__interrupt_vector_20	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_20)) } > VECT20
+	.__interrupt_vector_21	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_21)) } > VECT21
+	.__interrupt_vector_22	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_22)) } > VECT22
+	.__interrupt_vector_23	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_23)) } > VECT23
+	.__interrupt_vector_24	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_24)) } > VECT24
+	.__interrupt_vector_25	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_25)) } > VECT25
+	.__interrupt_vector_26	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_26)) } > VECT26
+	.__interrupt_vector_27	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_27)) } > VECT27
+	.__interrupt_vector_28	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_28)) } > VECT28
+	.__interrupt_vector_29	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_29)) } > VECT29
+	.__interrupt_vector_30	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_30)) } > VECT30
+	.__interrupt_vector_31	: { PROVIDE (_start = .); . = ALIGN(4); KEEP(*(.__interrupt_vector_31)) } > VECT31
+
+	/* Vectors with no region of their own in memory.x */
+	.__interrupt_vector_32	ORIGIN(vectors) + 4 * 32	: { KEEP(*(.__interrupt_vector_32)) }
+	.__interrupt_vector_33	ORIGIN(vectors) + 4 * 33	: { KEEP(*(.__interrupt_vector_33)) }
+	.__interrupt_vector_34	ORIGIN(vectors) + 4 * 34	: { KEEP(*(.__interrupt_vector_34)) }
+	.__interrupt_vector_35	ORIGIN(vectors) + 4 * 35	: { KEEP(*(.__interrupt_vector_35)) }
+	.__interrupt_vector_36	ORIGIN(vectors) + 4 * 36	: { KEEP(*(.__interrupt_vector_36)) }
+	.__interrupt_vector_37	ORIGIN(vectors) + 4 * 37	: { KEEP(*(.__interrupt_vector_37)) }
+	.__interrupt_vector_38	ORIGIN(vectors) + 4 * 38	: { KEEP(*(.__interrupt_vector_38)) }
+	.__interrupt_vector_39	ORIGIN(vectors) + 4 * 39	: { KEEP(*(.__interrupt_vector_39)) }
+	.__interrupt_vector_40	ORIGIN(vectors) + 4 * 40	: { KEEP(*(.__interrupt_vector_40)) }
+	.__interrupt_vector_41	ORIGIN(vectors) + 4 * 41	: { KEEP(*(.__interrupt_vector_41)) }
+	.__interrupt_vector_42	ORIGIN(vectors) + 4 * 42	: { KEEP(*(.__interrupt_vector_42)) }
+	.__interrupt_vector_43	ORIGIN(vectors) + 4 * 43	: { KEEP(*(.__interrupt_vector_43)) }
+	.__interrupt_vector_44	ORIGIN(vectors) + 4 * 44	: { KEEP(*(.__interrupt_vector_44)) }
+	.__interrupt_vector_45	ORIGIN(vectors) + 4 * 45	: { KEEP(*(.__interrupt_vector_45)) }
+	.__interrupt_vector_46	ORIGIN(vectors) + 4 * 46	: { KEEP(*(.__interrupt_vector_46)) }
+	.__interrupt_vector_47	ORIGIN(vectors) + 4 * 47	: { KEEP(*(.__interrupt_vector_47)) }
+	.__interrupt_vector_48	ORIGIN(vectors) + 4 * 48	: { KEEP(*(.__interrupt_vector_48)) }
+	.__interrupt_vector_49	ORIGIN(vectors) + 4 * 49	: { KEEP(*(.__interrupt_vector_49)) }
+	.__interrupt_vector_50	ORIGIN(vectors) + 4 * 50	: { KEEP(*(.__interrupt_vector_50)) }
+	.__interrupt_vector_51	ORIGIN(vectors) + 4 * 51	: { KEEP(*(.__interrupt_vector_51)) }
+	.__interrupt_vector_52	ORIGIN(vectors) + 4 * 52	: { KEEP(*(.__interrupt_vector_52)) }
+	.__interrupt_vector_53	ORIGIN(vectors) + 4 * 53	: { KEEP(*(.__interrupt_vector_53)) }
+	.__interrupt_vector_54	ORIGIN(vectors) + 4 * 54	: { KEEP(*(.__interrupt_vector_54)) }
+	.__interrupt_vector_55	ORIGIN(vectors) + 4 * 55	: { KEEP(*(.__interrupt_vector_55)) }
+	.__interrupt_vector_56	ORIGIN(vectors) + 4 * 56	: { KEEP(*(.__interrupt_vector_56)) }
+	.__interrupt_vector_57	ORIGIN(vectors) + 4 * 57	: { KEEP(*(.__interrupt_vector_57)) }
+	.__interrupt_vector_58	ORIGIN(vectors) + 4 * 58	: { KEEP(*(.__interrupt_vector_58)) }
+	.__interrupt_vector_59	ORIGIN(vectors) + 4 * 59	: { KEEP(*(.__interrupt_vector_59)) }
+	.__interrupt_vector_60	ORIGIN(vectors) + 4 * 60	: { KEEP(*(.__interrupt_vector_60)) }
+	.__interrupt_vector_61	ORIGIN(vectors) + 4 * 61	: { KEEP(*(.__interrupt_vector_61)) }
+	.__interrupt_vector_62	ORIGIN(vectors) + 4 * 62	: { KEEP(*(.__interrupt_vector_62)) }
+	.__interrupt_vector_63	ORIGIN(vectors) + 4 * 63	: { KEEP(*(.__interrupt_vector_63)) }
+	.__interrupt_vector_64	ORIGIN(vectors) + 4 * 64	: { KEEP(*(.__interrupt_vector_64)) }
+	.__interrupt_vector_65	ORIGIN(vectors) + 4 * 65	: { KEEP(*(.__interrupt_vector_65)) }
+	.__interrupt_vector_66	ORIGIN(vectors) + 4 * 66	: { KEEP(*(.__interrupt_vector_66)) }
+	.__interrupt_vector_67	ORIGIN(vectors) + 4 * 67	: { KEEP(*(.__interrupt_vector_67)) }
+	.__interrupt_vector_68	ORIGIN(vectors) + 4 * 68	: { KEEP(*(.__interrupt_vector_68)) }
+	.__interrupt_vector_69	ORIGIN(vectors) + 4 * 69	: { KEEP(*(.__interrupt_vector_69)) }
+	.__interrupt_vector_70	ORIGIN(vectors) + 4 * 70	: { KEEP(*(.__interrupt_vector_70)) }
+	.__interrupt_vector_71	ORIGIN(vectors) + 4 * 71	: { KEEP(*(.__interrupt_vector_71)) }
+	.__interrupt_vector_72	ORIGIN(vectors) + 4 * 72	: { KEEP(*(.__interrupt_vector_72)) }
+	.__interrupt_vector_73	ORIGIN(vectors) + 4 * 73	: { KEEP(*(.__interrupt_vector_73)) }
+	.__interrupt_vector_74	ORIGIN(vectors) + 4 * 74	: { KEEP(*(.__interrupt_vector_74)) }
+	.__interrupt_vector_75	ORIGIN(vectors) + 4 * 75	: { KEEP(*(.__interrupt_vector_75)) }
+	.__interrupt_vector_76	ORIGIN(vectors) + 4 * 76	: { KEEP(*(.__interrupt_vector_76)) }
+	.__interrupt_vector_77	ORIGIN(vectors) + 4 * 77	: { KEEP(*(.__interrupt_vector_77)) }
+	.__interrupt_vector_78	ORIGIN(vectors) + 4 * 78	: { KEEP(*(.__interrupt_vector_78)) }
+	.__interrupt_vector_79	ORIGIN(vectors) + 4 * 79	: { KEEP(*(.__interrupt_vector_79)) }
+	.__interrupt_vector_80	ORIGIN(vectors) + 4 * 80	: { KEEP(*(.__interrupt_vector_80)) }
+	.__interrupt_vector_81	ORIGIN(vectors) + 4 * 81	: { KEEP(*(.__interrupt_vector_81)) }
+	.__interrupt_vector_82	ORIGIN(vectors) + 4 * 82	: { KEEP(*(.__interrupt_vector_82)) }
 	
 	
 	/* The text section, where the program is stored */

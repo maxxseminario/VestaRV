@@ -31,7 +31,8 @@ m = ChipGenerator(
 	ramMemorySlotsAvailable=[3, 4],
 	ramMemorySlotsUsed=[3, 4],
 	ramMemorySlotsMuxed={},	# TODO: MUXed RAM slots
-	spiFlashProgramAddress=0x8200, 
+	spiFlashProgramAddress=0,
+	ramProgramStartAddress=0x8200,	# The mask ROM jumps here after it has loaded the program
 	nativeSpiFlashMemoryReadAccess=True,
 	nativeSpiFlashMemoryWriteAccess=False,
 	stackPointerInit=0x10000,	# Stack pointer at top of RAM slots 3-4 (32 KiB total)
@@ -132,54 +133,54 @@ p.AddRegisterTemplate(r)
 r.AddBitField(BitField(name='SYSIRQENU', msb=31, lsb=0, accessibility='rw', description='IRQ enable bits for IRQ vectors 64 and above. Set bit to 1 to enable corresponding IRQ.'))
 
 # IRQPRIL
-r = RegisterTemplate(nameTemplate='IRQPRIL', registerMemorySlot=8, size=32, description='IRQ priority register (lower 32 bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 0-31. Priority determined first by tier (0=high, 1=low), then by IRQ number (lower number = higher priority within tier).')
+r = RegisterTemplate(nameTemplate='IRQPRIL', registerMemorySlot=8, size=32, description='IRQ priority register (lower 32 bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 0-31. Priority determined first by tier (1=high, 0=low), then by IRQ number (lower number = higher priority within tier).')
 p.AddRegisterTemplate(r)
 
-r.AddBitField(BitField(name='SYSIRQPRIL', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 0-31. Clear bit (0) for high priority tier, set bit (1) for low priority tier.'))
+r.AddBitField(BitField(name='SYSIRQPRIL', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 0-31. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.'))
 
 # IRQPRIM
 r = RegisterTemplate(nameTemplate='IRQPRIM', registerMemorySlot=9, size=32, description='IRQ priority register (middle 32 bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 32-63.')
 p.AddRegisterTemplate(r)
 
-r.AddBitField(BitField(name='SYSIRQPRIM', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 32-63. Clear bit (0) for high priority tier, set bit (1) for low priority tier.'))
+r.AddBitField(BitField(name='SYSIRQPRIM', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 32-63. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.'))
 
 # IRQPRIU
 r = RegisterTemplate(nameTemplate='IRQPRIU', registerMemorySlot=10, size=32, description='IRQ priority register (upper bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 64 and above.')
 p.AddRegisterTemplate(r)
 
-r.AddBitField(BitField(name='SYSIRQPRIU', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 64 and above. Clear bit (0) for high priority tier, set bit (1) for low priority tier.'))
+r.AddBitField(BitField(name='SYSIRQPRIU', msb=31, lsb=0, accessibility='rw', description='IRQ priority bits for IRQ vectors 64 and above. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.'))
 
 # IRQCR
 r = RegisterTemplate(nameTemplate='IRQCR', registerMemorySlot=11, size=8, description='IRQ control register. Controls global IRQ enable and interrupt recursion settings.')
 p.AddRegisterTemplate(r)
 
 r.AddBitField(BitField(unused=True, msb=7, lsb=2))
-r.AddBitField(BitField(name='SYSIRQRECEN', msb=1, accessibility='rw', description='IRQ recursion enable. When set, allows interrupt service routines to be interrupted by higher priority IRQs.', valueDescriptions=[(0b0, 'IRQ recursion disabled'), (0b1, 'IRQ recursion enabled')]))
+r.AddBitField(BitField(name='SYSIRQRECEN', msb=1, accessibility='rw', description='IRQ recursion enable. When set, allows interrupt service routines to be interrupted by higher priority IRQs. Must be 0 (see Section \\ref{s:errata}).', valueDescriptions=[(0b0, 'IRQ recursion disabled'), (0b1, 'IRQ recursion enabled')]))
 r.AddBitField(BitField(name='SYSIRQGEN', msb=0, accessibility='rw', description='Global IRQ enable. Master enable for all interrupts. When cleared, all IRQs are disabled regardless of individual enable bits.', valueDescriptions=[(0b0, 'All IRQs globally disabled'), (0b1, 'IRQs enabled per IRQEN registers')]))
 
+# WDTPASS
+r = RegisterTemplate(nameTemplate='WDTPASS', registerMemorySlot=12, size=32, description='Watchdog timer password register. Write-only register for two security functions, each a single 32-bit write: (1) Write 0x5F3759DF to unlock WDTCR for 64 MCLK cycles, enabling writes to watchdog configuration. (2) Write 0xA0C8A620 to clear watchdog counter to 0, preventing timeout. Reading always returns 0.')
+p.AddRegisterTemplate(r)
+
+r.AddBitField(BitField(name='SYSWDTPASS', msb=31, lsb=0, accessibility='w', description='Watchdog password. Each password must be written with one 32-bit store.', valueDescriptions=[(0x5F3759DF, 'Enable WDTCR writes for 64 MCLK cycles', '_UNLOCK'), (0xA0C8A620, 'Reset watchdog counter to 0', '_CLEAR')]))
+
 # WDTCR
-r = RegisterTemplate(nameTemplate='WDTCR', registerMemorySlot=12, size=8, description='Watchdog timer control register. This register is protected and requires password unlock via WDTPASS before writing. Configures watchdog operation mode and timeout period.')
+r = RegisterTemplate(nameTemplate='WDTCR', registerMemorySlot=13, size=8, description='Watchdog timer control register. This register is protected and requires password unlock via WDTPASS before writing. Configures watchdog operation mode and timeout period.')
 p.AddRegisterTemplate(r)
 
 r.AddBitField(BitField(name='SYSWDTEN', msb=7, accessibility='rw', description='Watchdog timer enable. When set, watchdog counter increments on MCLK. Watchdog generates interrupt and/or reset when counter bit selected by WDTCDIV transitions from 0 to 1. Register is write-protected; unlock with WDTPASS first.', valueDescriptions=[(0b0, 'Watchdog disabled'), (0b1, 'Watchdog enabled')]))
 r.AddBitField(BitField(unused=True, msb=6))
-r.AddBitField(BitField(name='SYSWDTCDIV', msb=5, lsb=2, accessibility='rw', description='Watchdog timer clock divider select. Selects which bit of the 24-bit counter triggers watchdog event. Event occurs when selected bit transitions from 0 to 1. Timeout period = 2^(WDTCDIV+16) MCLK cycles.', valueDescriptions=[(0b0000, 'Bit 16: 65,536 MCLK cycles', '_65536'), (0b0001, 'Bit 17: 131,072 MCLK cycles', '_131072'), (0b0010, 'Bit 18: 262,144 MCLK cycles', '_262144'), (0b0011, 'Bit 19: 524,288 MCLK cycles', '_524288'), (0b0100, 'Bit 20: 1,048,576 MCLK cycles', '_1048576'), (0b0101, 'Bit 21: 2,097,152 MCLK cycles', '_2097152'), (0b0110, 'Bit 22: 4,194,304 MCLK cycles', '_4194304'), (0b0111, 'Bit 23: 8,388,608 MCLK cycles', '_8388608'), (0b1000, 'Bit 24: 16,777,216 MCLK cycles', '_16777216'), (0b1001, 'Bit 25: 33,554,432 MCLK cycles', '_33554432'), (0b1010, 'Bit 26: 67,108,864 MCLK cycles', '_67108864'), (0b1011, 'Bit 27: 134,217,728 MCLK cycles', '_134217728'), (0b1100, 'Bit 28: 268,435,456 MCLK cycles', '_268435456'), (0b1101, 'Bit 29: 536,870,912 MCLK cycles', '_536870912'), (0b1110, 'Bit 30: 1,073,741,824 MCLK cycles', '_1073741824'), (0b1111, 'Bit 31: 2,147,483,648 MCLK cycles', '_2147483648')]))
+r.AddBitField(BitField(name='SYSWDTCDIV', msb=5, lsb=2, accessibility='rw', description='Watchdog timer clock divider select. Selects which bit of the 24-bit counter, 0 to 15, triggers watchdog event. Event occurs when selected bit transitions from 0 to 1. Timeout period = 2^WDTCDIV MCLK cycles.', valueDescriptions=[(0b0000, 'Bit 0: 1 MCLK cycle', '_1'), (0b0001, 'Bit 1: 2 MCLK cycles', '_2'), (0b0010, 'Bit 2: 4 MCLK cycles', '_4'), (0b0011, 'Bit 3: 8 MCLK cycles', '_8'), (0b0100, 'Bit 4: 16 MCLK cycles', '_16'), (0b0101, 'Bit 5: 32 MCLK cycles', '_32'), (0b0110, 'Bit 6: 64 MCLK cycles', '_64'), (0b0111, 'Bit 7: 128 MCLK cycles', '_128'), (0b1000, 'Bit 8: 256 MCLK cycles', '_256'), (0b1001, 'Bit 9: 512 MCLK cycles', '_512'), (0b1010, 'Bit 10: 1,024 MCLK cycles', '_1024'), (0b1011, 'Bit 11: 2,048 MCLK cycles', '_2048'), (0b1100, 'Bit 12: 4,096 MCLK cycles', '_4096'), (0b1101, 'Bit 13: 8,192 MCLK cycles', '_8192'), (0b1110, 'Bit 14: 16,384 MCLK cycles', '_16384'), (0b1111, 'Bit 15: 32,768 MCLK cycles', '_32768')]))
 r.AddBitField(BitField(name='SYSWDTIE', msb=1, accessibility='rw', description='Watchdog timer interrupt enable. When set, watchdog timeout generates an interrupt before reset. If SYSWDTEN is also set and SYSIRQEN is enabled for watchdog IRQ, system executes watchdog ISR. Upon ISR return, system resets if SYSWDTHWRST is set.', valueDescriptions=[(0b0, 'Watchdog interrupt disabled'), (0b1, 'Watchdog interrupt enabled')]))
 r.AddBitField(BitField(name='SYSWDTHWRST', msb=0, accessibility='rw', description='Watchdog hardware reset enable. When set, watchdog timeout causes system reset. If WDTIE is set, reset occurs after interrupt service routine completes. If WDTIE is cleared or IRQ is not enabled, reset occurs immediately on timeout.', valueDescriptions=[(0b0, 'Watchdog reset disabled'), (0b1, 'Watchdog reset enabled')]))
 
 # WDTSR
-r = RegisterTemplate(nameTemplate='WDTSR', registerMemorySlot=13, size=8, description='Watchdog timer status register. Contains flags indicating watchdog reset and interrupt events. Flags are cleared by writing 1 to the respective bit.')
+r = RegisterTemplate(nameTemplate='WDTSR', registerMemorySlot=14, size=8, description='Watchdog timer status register. Contains flags indicating watchdog reset and interrupt events. Flags are cleared by writing 1 to the respective bit.')
 p.AddRegisterTemplate(r)
 
 r.AddBitField(BitField(unused=True, msb=7, lsb=2))
 r.AddBitField(BitField(name='SYSWDTIF', msb=1, accessibility='rw1', description='Watchdog timer interrupt flag. Set when watchdog timeout occurs and WDTIE is enabled. Cleared by writing 1 to this bit. If not cleared before next timeout, indicates watchdog event occurred.', valueDescriptions=[(0b0, 'No watchdog interrupt pending'), (0b1, 'Watchdog interrupt occurred')]))
 r.AddBitField(BitField(name='SYSWDTRF', msb=0, accessibility='rw1', description='Watchdog timer reset flag. Set when system reset was caused by watchdog timer. Persists across resets until cleared by software. Cleared by writing 1 to this bit.', valueDescriptions=[(0b0, 'Reset not caused by watchdog'), (0b1, 'Reset caused by watchdog')]))
-
-# WDTPASS
-r = RegisterTemplate(nameTemplate='WDTPASS', registerMemorySlot=14, size=32, description='Watchdog timer password register. Write-only register for two security functions: (1) Write 0x3FB0AD1C to unlock WDTCR for 64 MCLK cycles, enabling writes to watchdog configuration. (2) Write 0xD6F402BC to clear watchdog counter to 0, preventing timeout. Reading always returns 0.')
-p.AddRegisterTemplate(r)
-
-r.AddBitField(BitField(name='SYSWDTPASS', msb=31, lsb=0, accessibility='w', description='Watchdog password. Write 0x3FB0AD1C (unlock password) to enable WDTCR writes for 64 MCLK cycles. Write 0xD6F402BC (clear password) to reset watchdog counter to 0.'))
 
 # WDTVAL
 r = RegisterTemplate(nameTemplate='WDTVAL', registerMemorySlot=15, size=32, description='Watchdog timer value register. Read-only register containing current watchdog counter value. Counter increments on MCLK when watchdog is enabled. Returns 0 when watchdog is disabled.')
@@ -459,7 +460,7 @@ r.AddBitField(BitField(name='CAP1', msb=31, lsb=0, description='Captured timer v
 
 
 ''' I2Cx '''
-i2cDescription = 'I2C serial port interface. The master and slave I2C interfaces are split between two sets of registers.\n\n'
+i2cDescription = 'I2C serial port interface. The master and slave I2C interfaces are split between two sets of registers.\n\nLoad instructions do not return the contents of these registers. Read them with lr.w (see Section \\ref{s:errata}).\n\n'
 i2cDescription += 'To use master transmitter mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (0 for write/master transmitter) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, send the slave a byte of data by writing the desired data to I2CxMTX. When the I2C peripheral is ready for another byte of data to be queued for transmission, the I2CMTXE flag will be set. Again, wait for I2CMXC or I2CMARB, then check I2CMARB and I2CMNR, and finally clear the status register. Once finished sending all of the desired bytes, either send a stop condition to release control of the bus by setting I2CMSP, or send a repeated start condition to retain control of the bus with a new transmission (and possibly a new slave and read/write mode) by setting I2CMST. Once a stop condition is sent, wait for I2CMSTS to be set, indicating that a stop condition has been sent. Clear the status register.\n\n'
 i2cDescription += 'To use master receiver mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (1 for read/master receiver) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, begin to receive a byte of data from the slave by setting I2CMRB. Wait for I2CMXC to be set. Clear the status register. Read I2CxMRX to get the byte of data received from the slave. To send the slave an ACK and begin to read another byte from the slave, set I2CMRB. Or, to send the slave a NACK and send a stop condition, set I2CMSP. Or, to send the slave a NACK and send a repeated start condition, set I2CMST. Wait for the appropriate flag, then clear the status register.\n\n'
 i2cDescription += 'To use slave receiver mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Note that if I2CGCE is set, the I2C peripheral will be addressed if either its address is received or if the general call is received. Wait for the I2C peripheral to be addressed when I2CSA is set. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (0 indicates slave receiver). Clear the status register. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for the slave to receive a data byte from the master when I2CSXC is set. If I2CSOVF is set, then the MCU has failed to read one of the bytes sent by the master in the past. Clear the status register, and then read I2CSRX to get the data byte sent from the master. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for I2CSXC, I2CSPR, or I2CSTR to be set, indicating the I2C peripheral has received a new byte of data, a stop condition, or a repeated start condition. If a stop or start condition has been received, clear the status register.\n\n'

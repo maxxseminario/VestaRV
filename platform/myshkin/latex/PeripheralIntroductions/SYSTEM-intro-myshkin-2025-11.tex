@@ -7,9 +7,9 @@ The Myshkin MCU is designed and characterised for operation with a maximum clock
 
 \textbf{Note on overclocking:} It is possible to operate the Myshkin MCU beyond 24~\si{\mega\hertz} by supplying a higher-frequency signal on the \pin{ClkHFXT} pin or by configuring the internal DCOs to produce frequencies above 24~\si{\mega\hertz}. As with any digital circuit operated beyond its rated frequency, doing so may produce setup-time violations, incorrect computational results, and unpredictable behaviour. Operation above 24~\si{\mega\hertz} is \textbf{not guaranteed} and is undertaken entirely at the user's risk.
 
-Two clocks, the main clock (MCLK) and the submain clock (SMCLK), form the roots of the MCU clock tree, shown in Figure \ref{fig:mcu-clock-system}. MCLK and SMCLK can each select one of the four source clocks as their base and optionally divide the frequency further using \register{CLKDIVCR}. MCLK drives the CPU, while SMCLK drives most of the peripherals. Both clocks use glitch-free multiplexers to prevent spurious transitions when switching sources.
+Two clocks, the main clock (MCLK) and the submain clock (SMCLK), form the roots of the MCU clock tree, shown in Figure \ref{fig:mcu-clock-system}. MCLK and SMCLK can each select one of the four source clocks as their base and optionally divide the frequency further using \register{CLKDIVCR}. MCLK drives the CPU, while SMCLK drives most of the peripherals. Both clocks use glitch-free multiplexers to prevent spurious transitions when switching sources, provided that each switch finishes before the next one starts. Section \ref{s:errata} describes this and a limit of the SMCLK divider.
 
-MCLK cannot be turned off, but SMCLK and individual source clocks can be independently disabled via \register{SYSCLKCR}. DCO0 and DCO1 are off by default and must be explicitly powered on by setting \bitfield{DCO0ON} or \bitfield{DCO1ON}. HFXT and LFXT are enabled by default and may be disabled with \bitfield{HFXTOFF} and \bitfield{LFXTOFF}. If a source clock is currently selected by MCLK or SMCLK, that source will be automatically kept enabled regardless of its disable bit in \register{SYSCLKCR}.
+MCLK cannot be turned off, but SMCLK and individual source clocks can be independently disabled via \register{SYSCLKCR}. DCO0 and DCO1 are off by default and must be explicitly powered on by setting \bitfield{DCO0ON} or \bitfield{DCO1ON}. HFXT and LFXT are enabled by default and may be disabled with \bitfield{HFXTOFF} and \bitfield{LFXTOFF}. If a source clock is currently selected by MCLK or SMCLK, that source will be automatically kept enabled regardless of its disable bit in \register{SYSCLKCR}. A source that is selected only by a timer is not kept enabled (see Section \ref{s:errata}).
 
 \begin{figure}[htpb]
 \centering
@@ -38,23 +38,22 @@ $$P_\textrm{CPU} = P_\textrm{CPU,\,100\%} \times \frac{t_\textrm{on}}{t_\textrm{
 
 Sleep mode is activated with the custom \asminline{sleep} instruction, which gates off the CPU clock and reduces its dynamic power to zero. The CPU can only be woken by an interrupt or a system reset. When an interrupt fires, the CPU clock is re-enabled for the duration of that interrupt service routine (ISR). Once all pending interrupts have been serviced the CPU returns to sleep, unless one of the ISRs executed the custom \asminline{wake} instruction, in which case the CPU remains awake and returns to the point in the main program where it went to sleep.
 
-A code example to put the CPU to sleep is included in Listing \ref{lst:sleep}.
+A code example to put the CPU to sleep is included in Listing \ref{lst:sleep}. \texttt{MemoryMap.h} defines \texttt{cpu\_sleep()} (\texttt{0x0000100B}), \texttt{cpu\_wake()} (\texttt{0x0200100B}) and \texttt{RVISR} (Section \ref{ss:isr}).
 
 \begin{lstlisting}[style=customC, label=lst:sleep, caption={Example program to use CPU sleep mode}]
 /** Includes **/
 #include <MemoryMap.h>
-#include <irq.h>
 
-/** Interrupt Service Routine Declaration Macros **/
-RVISR(IRQ_TIMER1_VECTOR, ISR_TIMER1)
+RVISR(IRQ_25_VECTOR, timer1_isr)	// TIMER1 compare 0
 
 /** Main Function **/
 int main()
 {
-	// Set up TIMER1 here
+	// Set up TIMER1 with a periodic compare 0 interrupt here
 
-	// Enable interrupts by unmasking them
-	enable_all_interrupts();
+	// Enable the global interrupt, then TIMER1 compare 0 (vector 25)
+	IRQCR_PTR(SYSTEM_BASE) = SYSIRQGEN_BIT;
+	IRQENL_PTR(SYSTEM_BASE) = 1 << 25;
 
 	// Go to sleep
 	cpu_sleep();
@@ -65,10 +64,10 @@ int main()
 	while (1) {}
 }
 
-/** Interrupt Service Routines **/
-void ISR_TIMER1()
+/** Interrupt Service Routine **/
+void timer1_isr(void)
 {
-	// Do ISR processing here
+	// Clear the interrupt flag and do ISR processing here
 
 	// Wake the CPU
 	cpu_wake();
@@ -96,11 +95,11 @@ To compute a CRC over a byte array, first write \texttt{0xFFFF} to \register{CRC
 
 \subsection{Interrupt Control}
 
-The \peripheral{SYSTEM} peripheral manages global interrupt control. The \register{IRQCR} register contains the global interrupt enable bit \bitfield{IRQGEN}, which must be set before any interrupt can fire. It also contains \bitfield{IRQRECEN}, the interrupt recursion enable, which permits a running ISR to be preempted by a higher-priority interrupt when set.
+The \peripheral{SYSTEM} peripheral manages global interrupt control. The \register{IRQCR} register contains the global interrupt enable bit \bitfield{IRQGEN}, which must be set before any interrupt can fire. Its value is unknown after power-up, so write \register{IRQCR} before enabling any interrupt (see Section \ref{s:errata}). It also contains \bitfield{IRQRECEN}, the interrupt recursion enable, which permits a running ISR to be preempted by a higher-priority interrupt when set. Preemption does not work correctly, so \bitfield{IRQRECEN} must be 0 (see Section \ref{s:errata}).
 
 Individual interrupt enables are controlled through the three 32-bit registers \register{IRQENL}, \register{IRQENM}, and \register{IRQENU}, providing enable bits for up to 96 interrupt vectors (83 are used on the Myshkin MCU). Each bit position corresponds directly to an IRQ vector number. An interrupt request will only trigger its ISR if both its individual enable bit and the global enable \bitfield{IRQGEN} are set.
 
-Interrupt priority is managed through the three 32-bit registers \register{IRQPRIL}, \register{IRQPRIM}, and \register{IRQPRIU}. Each bit determines the priority tier of the corresponding IRQ: a \textbf{0} places the IRQ in the high-priority tier, a \textbf{1} places it in the low-priority tier. Within each tier, lower IRQ vector numbers carry higher priority. A high-priority interrupt (bit = 0) will always preempt a low-priority ISR (bit = 1) that is currently executing, regardless of vector number. Interrupt nesting to arbitrary depth is supported when \bitfield{IRQRECEN} is set, limited only by available stack space.
+Interrupt priority is managed through the three 32-bit registers \register{IRQPRIL}, \register{IRQPRIM}, and \register{IRQPRIU}. Each bit determines the priority tier of the corresponding IRQ: a \textbf{1} places the IRQ in the high-priority tier, a \textbf{0} places it in the low-priority tier. All bits are 0 after reset. Within each tier, lower IRQ vector numbers carry higher priority. A high-priority interrupt (bit = 1) will always preempt a low-priority ISR (bit = 0) that is currently executing, regardless of vector number. This needs \bitfield{IRQRECEN} to be set, which must not be used on this MCU (see Section \ref{s:errata}).
 
 
 
@@ -108,7 +107,7 @@ Interrupt priority is managed through the three 32-bit registers \register{IRQPR
 
 The watchdog timer improves system reliability by automatically taking corrective action if software fails to service the watchdog within a configurable timeout period. The watchdog is controlled by \register{WDTCR}, which is write-protected and must be unlocked via \register{WDTPASS} before any configuration change.
 
-The watchdog uses a 24-bit up-counter that increments on every MCLK cycle when enabled via \bitfield{WDTEN}. The timeout period is selected by \bitfield{WDTCDIV}, which chooses which bit of the counter triggers the watchdog event. A watchdog event occurs on the 0-to-1 transition of the selected bit, giving a timeout of $2^{\texttt{WDTCDIV}+16}$ MCLK cycles. At 24~\si{\mega\hertz} the timeout ranges from approximately 2.73~\si{\milli\second} (\texttt{WDTCDIV = 0000}, bit 16) to approximately 89.5~\si{\second} (\texttt{WDTCDIV = 1111}, bit 31).
+The watchdog uses a 24-bit up-counter that increments on every MCLK cycle when enabled via \bitfield{WDTEN}. The timeout period is selected by \bitfield{WDTCDIV}, which chooses which bit of the counter triggers the watchdog event. A watchdog event occurs on the 0-to-1 transition of the selected bit, giving a timeout of $2^{\texttt{WDTCDIV}}$ MCLK cycles. The selected bit is bit 0 (\texttt{WDTCDIV = 0000}) to bit 15 (\texttt{WDTCDIV = 1111}). The longest timeout is 32,768 MCLK cycles, or 1.37~\si{\milli\second} at 24~\si{\mega\hertz}. On this MCU the watchdog event never occurs (see Section \ref{s:errata}).
 
 On a watchdog event, the response depends on the configuration:
 \begin{itemize}
@@ -116,6 +115,6 @@ On a watchdog event, the response depends on the configuration:
   \item If \bitfield{WDTIE} is clear or the IRQ is disabled in \register{IRQENL}, the system resets immediately on timeout provided \bitfield{WDTHWRST} is set.
 \end{itemize}
 
-To prevent timeout, software must periodically write the clear password (\texttt{0xD6F402BC}) to \register{WDTPASS}, which resets the counter to zero. To modify \register{WDTCR}, first write the unlock password (\texttt{0x3FB0AD1C}) to \register{WDTPASS}; this opens a 64-MCLK-cycle window during which \register{WDTCR} is writable.
+To prevent timeout, software must periodically write the clear password (\texttt{0xA0C8A620}) to \register{WDTPASS}, which resets the counter to zero. To modify \register{WDTCR}, first write the unlock password (\texttt{0x5F3759DF}) to \register{WDTPASS}; this opens a 64-MCLK-cycle window during which \register{WDTCR} is writable. Each password must be written with one 32-bit store.
 
 The \register{WDTSR} status register holds two sticky flags. \bitfield{WDTRF} is set when the last system reset was caused by the watchdog and persists across resets; it is cleared by writing 1 to the bit. \bitfield{WDTIF} is set when a watchdog timeout event occurs and is likewise cleared by writing 1. The current counter value is readable at any time from \register{WDTVAL}; the register reads as zero when the watchdog is disabled.

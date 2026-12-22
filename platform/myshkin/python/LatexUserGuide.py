@@ -909,7 +909,7 @@ class LatexUserGuide():
 							if thisRowColored:
 								s += '\\cellcolor{tablehighlightcolor}'
 							
-							s += '\\texttt{' + fmtbin(value, minDigits=bf.Size, usePrefix=False) + '} & '
+							s += '\\texttt{' + (fmtbin(value, minDigits=bf.Size, usePrefix=False) if bf.Size <= 16 else fmthex(value)) + '} & '
 
 							if thisRowColored:
 								s += '\\cellcolor{tablehighlightcolor}'

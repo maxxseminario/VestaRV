@@ -33,7 +33,7 @@ The \pin{TxCAP0} pin is an input that waits for a pin state change and then noti
 	\label{fig:timer-clock-diagram}
 \end{figure}
 
-The clock source for the \peripheral{TIMERx} peripheral can be selected using \bitfield{TSSEL} from four options: SMCLK, MCLK, LFXT (low frequency external clock), and HFXT (high frequency external clock). A glitch-free clock multiplexer built into the clock source selector prevents spurious clock transitions on the timer clock, allowing the user to switch clock sources freely even while the timer is enabled. However, switching clocks will cause the timer clock to be inactive for several clock cycles of the clock that is being switched from or to, whichever has a smaller frequency.
+The clock source for the \peripheral{TIMERx} peripheral can be selected using \bitfield{TSSEL} from four options: SMCLK, MCLK, LFXT (low frequency external clock), and HFXT (high frequency external clock). A glitch-free clock multiplexer built into the clock source selector prevents spurious clock transitions on the timer clock, allowing the user to switch clock sources while the timer is enabled. The old and the new source must both run until the switch has finished, and the selection must not change again before then (see Section \ref{s:errata}). In addition, switching clocks will cause the timer clock to be inactive for several clock cycles of the clock that is being switched from or to, whichever has a smaller frequency.
 
 After the clock multiplexer, the timer clock frequency may optionally be reduced with a clock divider controlled by \bitfield{TDIV}. The timer value register \register{TIMxVAL} increments by 1 on every rising edge of the divided timer clock when \peripheral{TIMERx} is enabled with \bitfield{TEN}.
 
@@ -80,7 +80,7 @@ The \peripheral{TIMERx} peripheral contains two output compare units that can be
 
 \subsection{Input Capture Units}
 
-The \peripheral{TIMERx} peripheral contains two input capture units which allow the precise timestamping of pin change events. When enabled with \bitfield{TCAPyEN}, the input capture unit waits for the \pin{TxCAPy} pin to toggle in the appropriate edge direction. The \bitfield{TCAPyFE} bit selects either rising edge or falling edge sensitivity. When the pin toggles in the appropriate edge direction, the input capture unit stores the current timer value in the \register{TIMxCAPy} register and sets the \bitfield{TCAPyIF} interrupt flag. The \bitfield{TCAPyIF} flag must be cleared before the next input capture event by writing a 1 to it in the \register{TIMxSR} register.
+The \peripheral{TIMERx} peripheral contains two input capture units which allow the precise timestamping of pin change events. When enabled with \bitfield{TCAPyEN}, the input capture unit waits for the \pin{TxCAPy} pin to toggle in the appropriate edge direction. The \bitfield{TCAPyFE} bit selects either rising edge or falling edge sensitivity. When the pin toggles in the appropriate edge direction, the input capture unit stores the current timer value in the \register{TIMxCAPy} register and sets the \bitfield{TCAPyIF} interrupt flag. The \bitfield{TCAPyIF} flag must be cleared before the next input capture event by writing a 1 to it in the \register{TIMxSR} register. A capture event that arrives during this write is lost (see Section \ref{s:errata}).
 
 Note: changing the value of \bitfield{TCAPyFE} while \bitfield{TCAPyEN} is enabled can inadvertently cause false input capture triggers. The user should not change \bitfield{TCAPyFE} while \bitfield{TCAPyEN} is enabled.
 
