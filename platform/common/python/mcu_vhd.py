@@ -3477,7 +3477,7 @@ class McuVhdEmitter():
 			lines.append(ind + ('tcmw_dark(' + str(h) + ')').ljust(16) + ' <= pd_iso_en(' + str(h)
 				+ ') or not tile_rstn(' + str(h) + ');')
 		lines.append(ind + 'tcmw_launch'.ljust(16) + ' <= tcmw_en_any when sh_we = "0000"')
-		lines.append(ind + ' ' * 16 + '   and conv_integer(sh_master) = 0')
+		lines.append(ind + ' ' * 16 + '   and slv2uint(sh_master) = 0')
 		lines.append(ind + ' ' * 16 + '   and (tcmw_target and tcmw_dark) = "' + '0' * n + '"')
 		lines.append(ind + ' ' * 16 + "   else '0';")
 		lines.append(ind + 'tcmw_stall'.ljust(16) + ' <= tcmw_launch or tcmw_busy;')
@@ -4001,6 +4001,9 @@ class McuVhdEmitter():
 			return self.emitOwDecls()
 		if name == 'ow-instance':
 			return self.emitOwInstance()
+		if name == 'arith-libs':
+			# Only the frozen Argus output keeps the Synopsys packages.
+			return ['use ieee.std_logic_arith.all;', 'use ieee.std_logic_unsigned.all;'] if self.isArgusFamily() else []
 		if name == 'dmi-ports':
 			return self.emitDmiPorts()
 		if name == 'jtag-ports':
@@ -4152,7 +4155,7 @@ def generateMcuVhd(gen, templatePath, outPath):
 		# debug.enable is off. The same knob adds the JTAG port group, which becomes the last entity
 		# port group and so carries the no-trailing-semicolon responsibility, with the DTM instance
 		# riding the debug-instance marker beside dm0.
-		'dmi-ports', 'jtag-ports', 'debug-decls', 'debug-instance',
+		'arith-libs', 'dmi-ports', 'jtag-ports', 'debug-decls', 'debug-instance',
 		# Overlay: three generic extension markers, being an entity port group (last in the entity,
 		# after jtag-ports), architecture declarations and architecture body. All three emit nothing
 		# with no overlay.

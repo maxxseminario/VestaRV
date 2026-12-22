@@ -4,8 +4,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 
 entity afe_stub is
     generic (
@@ -49,8 +48,8 @@ begin
             rdata_reg <= (others => '0');
         elsif rising_edge(clk) then
             if en = '1' then
-                idx := conv_integer(addr);
-                if conv_integer(master) = OWNER_HART or conv_integer(master) = MGMT_HART then
+                idx := to_integer(unsigned(addr));
+                if unsigned(master) = OWNER_HART or unsigned(master) = MGMT_HART then
                     rdata_reg <= regs(idx);
                     for l in 0 to 3 loop
                         if we(l) = '1' then

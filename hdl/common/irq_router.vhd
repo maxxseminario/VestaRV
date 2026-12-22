@@ -4,8 +4,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.irq_router_regs_pkg.all;
 
 entity irq_router is
@@ -173,7 +172,7 @@ begin
         elsif rising_edge(clk) then
             wdt_cpl_r <= '0';
             if en = '1' then
-                widx := conv_integer(addr);
+                widx := to_integer(unsigned(addr));
                 hidx := widx / 4;
                 wsub := widx mod 4;
                 rd   := (others => '0');
@@ -191,7 +190,7 @@ begin
                     end if;
                 elsif widx = W_CLAIM then
                     if we = "0000" then
-                        mst  := conv_integer(master);
+                        mst  := to_integer(unsigned(master));
                         pend := (others => '0');
                         if mst < NHARTS then
                             for i in 0 to NUM_SRCS-1 loop
@@ -203,14 +202,14 @@ begin
                         end if;
                         lowest_set(pend, pfound, pidx);
                         if pfound = '1' then
-                            cid := conv_integer(pidx);
+                            cid := to_integer(unsigned(pidx));
                             in_service(cid) <= '1';
-                            rd := conv_std_logic_vector(cid, 32);
+                            rd := std_logic_vector(resize(unsigned(pidx), 32));
                         else
                             rd := CLAIM_NONE;
                         end if;
                     elsif wdata(31 downto 7) = CPL_HI_ZERO then
-                        cid := conv_integer(wdata(6 downto 0));
+                        cid := to_integer(unsigned(wdata(6 downto 0)));
                         if cid < NUM_SRCS then
                             in_service(cid) <= '0';
                         end if;

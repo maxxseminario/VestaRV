@@ -5,8 +5,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 
 entity debug_module is
     generic (
@@ -48,7 +47,7 @@ end entity;
 architecture rtl of debug_module is
     function w(a : std_logic_vector(31 downto 0)) return integer is
     begin
-        return conv_integer(a(SH_AW+1 downto 2));
+        return to_integer(unsigned(a(SH_AW+1 downto 2)));
     end function;
 
     constant W_DATA0     : integer := w(DATA0_ADDR);
@@ -169,17 +168,21 @@ architecture rtl of debug_module is
     constant CSR_DSCRATCH1 : integer := 16#7B3#;
     constant CSR_MHARTID   : integer := 16#F14#;
 
+    function u32(n : integer) return std_logic_vector is
+    begin
+        return std_logic_vector(to_signed(n, 32));
+    end function;
     function u5(n : integer) return std_logic_vector is
     begin
-        return conv_std_logic_vector(n, 5);
+        return u32(n)(4 downto 0);
     end function;
     function u12(n : integer) return std_logic_vector is
     begin
-        return conv_std_logic_vector(n, 12);
+        return u32(n)(11 downto 0);
     end function;
     function u20(n : integer) return std_logic_vector is
     begin
-        return conv_std_logic_vector(n, 20);
+        return u32(n)(19 downto 0);
     end function;
 
     function i_lui(rd : integer; imm20 : integer) return std_logic_vector is
@@ -208,7 +211,7 @@ architecture rtl of debug_module is
         return o(11 downto 5) & u5(rs2) & u5(rs1) & "010" & o(4 downto 0) & "0100011";
     end function;
     function i_jal(rd, off : integer) return std_logic_vector is
-        variable o : std_logic_vector(20 downto 0) := conv_std_logic_vector(off, 21);
+        variable o : std_logic_vector(20 downto 0) := u32(off)(20 downto 0);
     begin
         return o(20) & o(10 downto 1) & o(11) & o(19 downto 12) & u5(rd) & "1101111";
     end function;
@@ -222,10 +225,10 @@ architecture rtl of debug_module is
     end function;
     constant I_EBREAK : std_logic_vector(31 downto 0) := x"00100073";
 
-    constant HI20     : integer := conv_integer(DATA0_ADDR(31 downto 12));
-    constant OFF_BASE : integer := conv_integer(DATA0_ADDR(31 downto 12)) * 4096;
-    constant O_DATA0  : integer := conv_integer(DATA0_ADDR) - OFF_BASE;
-    constant O_FLAGS  : integer := conv_integer(FLAGS_ADDR) - OFF_BASE;
+    constant HI20     : integer := to_integer(unsigned(DATA0_ADDR(31 downto 12)));
+    constant OFF_BASE : integer := HI20 * 4096;
+    constant O_DATA0  : integer := to_integer(unsigned(DATA0_ADDR)) - OFF_BASE;
+    constant O_FLAGS  : integer := to_integer(unsigned(FLAGS_ADDR)) - OFF_BASE;
     constant O_MIRROR0: integer := 16#6F0#;
     constant O_MIRROR1: integer := 16#6F4#;
 
@@ -328,7 +331,7 @@ begin
     end generate;
 
     gen_dm: if ENABLE_DEBUG generate
-        sel_idx     <= conv_integer(hartsel_r);
+        sel_idx     <= to_integer(unsigned(hartsel_r));
         sel_exists  <= '1' when sel_idx < NHARTS else '0';
         sel_safe    <= sel_idx when sel_idx < NHARTS else 0;
         sel_unavail <= hart_unavail(sel_safe) and sel_exists;
@@ -370,7 +373,7 @@ begin
                                 report "debug_module: master address outside the claimed debug band (mutex-page guard)"
                                 severity failure;
                             m_we_r   <= m_go_we;
-                            m_addr_r <= conv_std_logic_vector(m_go_a, SH_AW);
+                            m_addr_r <= std_logic_vector(to_unsigned(m_go_a, SH_AW));
                             m_wd_r   <= m_go_d;
                             m_req_r  <= '1';
                             m_state  <= MS_REQ;
@@ -396,7 +399,7 @@ begin
             variable n     : integer;
         begin
             body_w <= (others => i_addi(0, 0, 0));
-            regno  := conv_integer(cmd_r(15 downto 0));
+            regno  := to_integer(unsigned(cmd_r(15 downto 0)));
             isgpr  := regno >= 16#1000# and regno <= 16#101F#;
             n      := regno - 16#1000#;
 
@@ -640,7 +643,7 @@ begin
                     resume_pend <= (others => '0');
                     rsthalt_r   <= (others => '0');
                 elsif ctl_write = '1' then
-                    hs := conv_integer(dmi_req_data(25 downto 16));
+                    hs := to_integer(unsigned(dmi_req_data(25 downto 16)));
                     if hs < NHARTS then
                         if dmi_req_data(30) = '1' and dbg_halted(hs) = '1' and hart_unavail(hs) = '0' then
                             resume_pend(hs) <= '1';
@@ -666,7 +669,7 @@ begin
                 cmderr_r <= ERR_NONE;
             elsif rising_edge(clk) then
                 -- A module reset drops the command (busy_r = 0); its result must not surface later.
-                if busy_r = '1' and s_state = S_POLL and m_ack = '1' and m_rd_r = conv_std_logic_vector(TOK_HALTED, 32) then
+                if busy_r = '1' and s_state = S_POLL and m_ack = '1' and m_rd_r = u32(TOK_HALTED) then
                     cmderr_r <= ERR_EXCEPT;
                 elsif busy_r = '1' and timed_out = '1' and (s_state = S_POLL or (s_state = S_WAITH and waith_go = '1')) then
                     cmderr_r <= ERR_OTHER;
@@ -830,7 +833,7 @@ begin
                     when S_WAITH =>
                         if m_ack = '1' then
                             step <= 0;
-                            if m_rd_r = conv_std_logic_vector(TOK_HALTED, 32) then
+                            if m_rd_r = u32(TOK_HALTED) then
                                 if waith_go = '1' then
                                     s_state <= S_GO;
                                 else
@@ -851,7 +854,7 @@ begin
 
                     when S_GO =>
                         if step = 0 then
-                            master_write(W_FLAGS0 + cmd_hart, conv_std_logic_vector(TOK_GO, 32));
+                            master_write(W_FLAGS0 + cmd_hart, u32(TOK_GO));
                             step <= 1;
                         elsif m_ack = '1' then
                             poll_to <= 0;
@@ -860,9 +863,9 @@ begin
 
                     when S_POLL =>
                         if m_ack = '1' then
-                            if m_rd_r = conv_std_logic_vector(TOK_DONE, 32)
-                               or m_rd_r = conv_std_logic_vector(TOK_PBDONE, 32)
-                               or m_rd_r = conv_std_logic_vector(TOK_HALTED, 32) then
+                            if m_rd_r = u32(TOK_DONE)
+                               or m_rd_r = u32(TOK_PBDONE)
+                               or m_rd_r = u32(TOK_HALTED) then
                                 s_state <= S_FIN;
                             else
                                 step <= 0;
@@ -883,7 +886,7 @@ begin
                             poll_to <= 0;
                             next_state(S_RESWAIT);
                         elsif step = 0 then
-                            master_write(W_FLAGS0 + res_hart, conv_std_logic_vector(TOK_RESUME, 32));
+                            master_write(W_FLAGS0 + res_hart, u32(TOK_RESUME));
                             step <= 1;
                         end if;
 

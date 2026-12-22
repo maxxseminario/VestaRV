@@ -4,8 +4,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 use work.constants.all;
 use work.clint_regs_pkg.all;
 
@@ -68,7 +67,7 @@ begin
     mtip <= mtip_reg;
 
     mtime      <= regs_q(MTIME_W + 1) & regs_q(MTIME_W);
-    mtime_next <= mtime + 1;
+    mtime_next <= slv(unsigned(mtime) + 1);
     mtime_wr   <= wr_hit_s(MTIME_W) or wr_hit_s(MTIME_W + 1);
 
     -- A write to either half costs one tick: pre-adding it would lose or duplicate the carry between the halves.
@@ -90,7 +89,8 @@ begin
             mtip_reg <= (others => '0');
         elsif rising_edge(clk) then
             for h in 0 to NHARTS-1 loop
-                mtip_reg(h) <= bool2sl(mtime >= (regs_q(CMP_W + 2*h + 1) & regs_q(CMP_W + 2*h)));
+                mtip_reg(h) <= bool2sl(unsigned(mtime) >=
+                                       unsigned(slv'(regs_q(CMP_W + 2*h + 1) & regs_q(CMP_W + 2*h))));
             end loop;
         end if;
     end process;

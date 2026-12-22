@@ -3,8 +3,6 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
 library work;
 use work.constants.all;
 use work.MemoryMap.all;
@@ -2408,7 +2406,7 @@ begin
     tcmw_dark(3)     <= pd_iso_en(3) or not tile_rstn(3);
     tcmw_dark(4)     <= pd_iso_en(4) or not tile_rstn(4);
     tcmw_launch      <= tcmw_en_any when sh_we = "0000"
-                       and conv_integer(sh_master) = 0
+                       and slv2uint(sh_master) = 0
                        and (tcmw_target and tcmw_dark) = "00000"
                        else '0';
     tcmw_stall       <= tcmw_launch or tcmw_busy;

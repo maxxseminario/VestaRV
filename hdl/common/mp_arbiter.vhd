@@ -4,8 +4,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 
 entity mp_arbiter is
     generic (
@@ -111,7 +110,7 @@ begin
                         cur          <= winner;
                         gnt(winner)  <= '1';
                         s_en         <= '1';
-                        s_master     <= conv_std_logic_vector(winner, MW);
+                        s_master     <= std_logic_vector(to_unsigned(winner, MW));
                         s_we         <= we_of(we, winner);
                         cur_we       <= we_of(we, winner);
                         s_addr       <= addr_of(addr, winner);
@@ -149,7 +148,7 @@ begin
                     elsif req(cur) = '1' and need_release(cur) = '0' then
                         gnt(cur) <= '1';
                         s_en     <= '1';
-                        s_master <= conv_std_logic_vector(cur, MW);
+                        s_master <= std_logic_vector(to_unsigned(cur, MW));
                         s_we     <= we_of(we, cur);
                         cur_we   <= we_of(we, cur);
                         s_addr   <= addr_of(addr, cur);

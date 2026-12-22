@@ -6,8 +6,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
+use ieee.numeric_std.all;
 
 entity jtag_dtm is
     generic (
@@ -75,7 +74,7 @@ architecture rtl of jtag_dtm is
     constant ST_FAILED : std_logic_vector(1 downto 0) := "10";
     constant ST_BUSY   : std_logic_vector(1 downto 0) := "11";
 
-    constant IDLE_SLV : std_logic_vector(2 downto 0) := conv_std_logic_vector(IDLE_CYCLES, 3);
+    constant IDLE_SLV : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(IDLE_CYCLES, 3));
 
     constant M_IDLE : integer := 0;
     constant M_REQ  : integer := 1;

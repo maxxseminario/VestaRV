@@ -4,8 +4,6 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
 use work.constants.all;
 use work.mutex_bank_regs_pkg.all;
 
@@ -61,14 +59,14 @@ begin
 
     inhib_s <= (others => '0') when wdata = x"00000000" else (others => '1');
     -- The arbiter serializes accesses, and the read returns the owner from before the claim.
-    own_new <= conv_std_logic_vector(conv_integer(master) + 1, 32);
+    own_new <= uint2slv(slv2uint(master) + 1, 32);
 
     claim_proc: process (rd_hit_s, regs_q, own_new, addr)
         variable idx : integer range 0 to NMUTEX-1;
     begin
         hw_we_s    <= (others => (others => '0'));
         hw_wdata_s <= (others => own_new);
-        idx := conv_integer(addr);
+        idx := slv2uint(addr);
         if rd_hit_s(idx) = '1' and regs_q(idx)(MW downto 0) = OWNER_FREE then
             hw_we_s(idx) <= OWNER_MASK;
         end if;
