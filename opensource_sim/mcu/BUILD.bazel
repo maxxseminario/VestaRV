@@ -214,12 +214,18 @@ ghdl_test(
 )
 
 # Interrupts and debug halts at every point of random programs, and in endless
-# loops without loads, on a hart_tile behind the real arbiter. The header of
+# loops, on a hart_tile behind the real arbiter. The header of
 # hdl/common/tb/tile_divert_tb.vhd says what is compared.
 #
 # Name of the test: generics. About 40 s each.
 _TILE_DIVERT = {
     "tcm": {"FROM_SHARED": "false"},
+    "shared": {"RUNS": "40"},
+    "shared_no_ahead": {
+        "IF_AHEAD": "false",
+        "RUNS": "40",
+        "SEED": "2",
+    },
 }
 
 vhdl_source_set(

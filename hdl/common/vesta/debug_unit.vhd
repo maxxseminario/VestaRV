@@ -14,7 +14,6 @@ entity debug_unit is
 
         dbg_haltreq      : in  std_logic;
         dbg_resethaltreq : in  std_logic;
-        stall_r          : in  std_logic;
 
         debug_mode       : in  std_logic;
         priv_m           : in  std_logic;
@@ -42,7 +41,7 @@ architecture behave of debug_unit is
     signal dbg_step_armed, dbg_sv_d, dbg_ret_d         : std_logic;
     signal dbg_disp_cause                              : std_logic_vector(2 downto 0);
 begin
-    dbg_haltreq_eff <= dbg_haltreq and not dbg_req_mask and not stall_r;
+    dbg_haltreq_eff <= dbg_haltreq and not dbg_req_mask;
     dbg_halt_take   <= not debug_mode and (dbg_haltreq_eff or dbg_rsthalt_r or dbg_step_armed);
     dbg_ebreak_take <= '1' when debug_mode = '1' or dcsr_ebreakm = '1' or
                                 (ENABLE_UMODE and priv_m = '0' and dcsr_ebreaku = '1') else '0';

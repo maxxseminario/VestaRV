@@ -86,6 +86,8 @@ jobs:
             //opensource_sim/pmp:pmp \
             //opensource_sim/isa_config:all \
             //opensource_sim/mcu:mcu_elaborate \
+            //opensource_sim/mcu:tile_divert_shared \
+            //opensource_sim/mcu:tile_divert_shared_no_ahead \
             //opensource_sim/mcu:tile_divert_tcm \
             //opensource_sim/castalia_b:castalia_b_elaborate \
             //opensource_sim/fpga_default:fpga_default_elaborate \

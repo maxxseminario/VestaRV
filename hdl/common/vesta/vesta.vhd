@@ -278,11 +278,10 @@ architecture struct of vesta is
     signal sp_write_data, stack_pointer : std_logic_vector(XLEN-1 downto 0);
     signal sp_write_en  : std_logic;
 
-    signal irq_save, irq_save_raw, irq_save_ack : std_logic;
+    signal irq_save, irq_save_ack : std_logic;
     signal irq_restore, irq_restore_ack, irq_active           : std_logic;
     signal ivt_entry    : std_logic_vector(XLEN-1 downto 0);
     signal irq_en_eff   : std_logic_vector(NUM_IRQS-1 downto 0);
-    signal stall_r      : std_logic := '0';
 
     signal en_clk_cpu, sleep_rq, wake_rq, sleep_cpu : std_logic;
     signal wfi_op, wfi_slept, std_wfi_pend, std_wfi_wake : std_logic;
@@ -643,7 +642,7 @@ begin
             end if;
 
             if not (current_state = MEMORY_WAIT and next_state = EXECUTE) then
-                if_ahead <= if_ahead_req;
+                if_ahead <= if_ahead_req and not (exec_divert and divert);
             end if;
         end if;
     end process;
@@ -703,8 +702,8 @@ begin
                  pc_plus_4;
 
     if_ahead_req <= '1' when ENABLE_IF_AHEAD and ENABLE_COMPRESSED
-                             and dec_dispatch = '1' and d_fault = '0' and pc_src = '0'
-                             and (next_state = MEMORY_WAIT or (next_state = EXECUTE and pc_en = '1'))
+                             and resetn = '1' and dec_dispatch = '1' and d_fault = '0' and pc_src = '0'
+                             and (exec_next = MEMORY_WAIT or (exec_next = EXECUTE and exec_advance = '1'))
                              and quadrant_upper = "11"
                              and instr_is_32 = pc(1) else
                     '0';
@@ -751,6 +750,8 @@ begin
     cboz_zero_addr <= std_logic_vector(unsigned(cboz_base) + to_unsigned(cboz_idx * 4, 32));
 
     -- The tile requests on the address alone, so a denied or locally failed access must drop out of this mux.
+    -- Nothing asynchronous may reach it: an interrupt or halt that moved the address of an outstanding shared request
+    -- would leave it without a matching ack, and the arbiter waiting for its release.
     -- ALU_result_base excludes the multiplier: this is a half-cycle path.
     data_addr <= cboz_zero_addr when current_state = CBOZ_WRITE and d_fault = '0' else
                  zcm_mem_addr when (current_state = ZCM_PUSH_ST or current_state = ZCM_POP_LD) and d_fault = '0' else
@@ -761,7 +762,7 @@ begin
                  ALU_result_base when mem_access_instr = '1' or current_state = AMO_READ or
                                       current_state = AMO_WRITE else
                  std_logic_vector(unsigned(stack_pointer) - 4) when current_state = IRQ_SV else
-                 stack_pointer when next_state = IRQ_REST else
+                 stack_pointer when current_state = MEMORY_WAIT and isr_ret = '1' else
                  PC_RST_VAL when pmp_if_park = '1' else
                  fetch_addr;
 
@@ -810,7 +811,7 @@ begin
                              (trap_irq_msip = '1' and trap_mie_bits(0) = '1') or
                              (trap_irq_mtip = '1' and trap_mie_bits(1) = '1') else '0';
     std_wfi_wake <= '1' when ENABLE_TRAPCSR and wfi_slept = '1' and std_wfi_pend = '1' else '0';
-    std_irq_take <= '1' when std_mode = '1' and dbg_exc_take = '0' and stall_r = '0' and
+    std_irq_take <= '1' when std_mode = '1' and dbg_exc_take = '0' and
                              trap_mstatus_mie = '1' and std_wfi_pend = '1' else '0';
     irq_en_eff   <= irq_en when std_mode = '0' and dbg_exc_take = '0' else (others => '0');
 
@@ -903,18 +904,6 @@ begin
              & "SYSTEM PRIV arm do not decode without it)"
         severity failure;
 
-    -- No asynchronous divert mid-stall: it would move data_addr under an outstanding shared request, whose ack then
-    -- never matches.
-    stall_mask: process(clk, resetn)
-    begin
-        if resetn = '0' then
-            stall_r <= '0';
-        elsif rising_edge(clk) then
-            stall_r <= not mem_ready;
-        end if;
-    end process;
-    irq_save <= irq_save_raw and not stall_r;
-
     dbg_halted   <= debug_mode;
     dbg_pc_val   <= pc when dbg_cause_r = "001" else pc_next_reg;
     dbg_ebreak   <= '1' when current_state = EXECUTE and ebreak_op = '1' else '0';
@@ -932,7 +921,6 @@ begin
                 resetn           => resetn,
                 dbg_haltreq      => dbg_haltreq,
                 dbg_resethaltreq => dbg_resethaltreq,
-                stall_r          => stall_r,
                 debug_mode       => debug_mode,
                 priv_m           => trap_priv_mode,
                 dcsr_ebreakm     => dcsr_ebreakm,
@@ -1054,7 +1042,8 @@ begin
     fault_state  <= DBG_JUMP when dbg_exc_take = '1' else
                     MTRAP_SV when std_mode = '1' else
                     TRAP_STATE;
-    divert       <= dbg_halt_take or irq_save or std_irq_take;
+    -- In debug mode the interrupt handler may still hold a request it latched before the halt.
+    divert       <= not dbg_exc_take and (dbg_halt_take or irq_save or std_irq_take);
     divert_state <= DBG_SV when dbg_halt_take = '1' else
                     IRQ_SV when irq_save = '1' else
                     MTRAP_SV;
@@ -1468,7 +1457,7 @@ begin
             irq_recursion_en => irq_recursion_en,
             irq_active      => irq_active,
             isr_ret         => isr_ret_eff,
-            irq_save        => irq_save_raw,
+            irq_save        => irq_save,
             irq_save_ack    => irq_save_ack,
             irq_restore     => irq_restore,
             irq_restore_ack => irq_restore_ack,

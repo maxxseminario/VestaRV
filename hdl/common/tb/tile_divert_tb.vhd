@@ -1,6 +1,6 @@
 -- VestaRV: asynchronous diverts (interrupts, debug halts) against shared-memory stalls
--- Directed part: endless loops without loads, in shared memory and in TCM; every request must be recognised within a
--- few fabric accesses, with every loop counter intact.
+-- Directed part: endless loops, in shared memory and in TCM; every request must be recognised within a few fabric
+-- accesses, with every loop counter intact.
 -- Random part: one random program on two tiles. Tile 0 gets interrupts, halts, single steps, contention and stalls;
 -- tile 1 runs undisturbed. Registers and the sequence of shared stores must match.
 -- Throughout: a request on the tile boundary never changes before it is released.
@@ -53,6 +53,11 @@ architecture sim of tile_divert_tb is
     constant MTI : natural := 1;
     constant MEI : natural := 2;
     constant HALT : natural := 3;
+
+    function num(v : std_logic_vector) return string is
+    begin
+        return integer'image(to_integer(unsigned(v)));
+    end function;
 
     signal clk     : std_logic := '0';
     signal stopped : boolean := false;
@@ -258,8 +263,8 @@ begin
                 now_v(31 downto 0) := (others => '0');
             end if;
             if was = '1' and req(0) = '1' and resetn(t) = '1' and now_v /= old then
-                report "CHECK FAILED: the request changed from 0x" & to_hstring("0" & old(AW + 37 downto 38)) & " to 0x" &
-                       to_hstring("0" & now_v(AW + 37 downto 38)) & " before its release" severity error;
+                report "CHECK FAILED: the request changed from word " & num(old(AW + 37 downto 38)) & " to word " &
+                       num(now_v(AW + 37 downto 38)) & " before its release" severity error;
                 bus_fails(t) <= bus_fails(t) + 1;
             end if;
             was := req(0);
@@ -456,7 +461,8 @@ begin
             op32(x"0000006F");
         end procedure;
 
-        -- An endless loop without loads: every pass adds one to each of x10, x11 and x12.
+        -- An endless loop: every pass adds one to each of x10, x11 and x12, polls a shared word (kind 9) or tries to
+        -- take a spin lock (kind 10).
         procedure endless_loop(kind : natural; legacy : boolean) is
             variable top : natural;
         begin
@@ -475,7 +481,11 @@ begin
                     end if;
                 end loop;
             end if;
-            if kind = 7 and legacy then
+            if kind = 9 then
+                lw(13, 16, 0);
+            elsif kind = 10 then
+                rtype(4, 0, 16, 2, 13, 16#2F#);      -- amoswap.w
+            elsif kind = 7 and legacy then
                 op32(x"0000100B");                   -- extinguish
             elsif kind = 7 then
                 op32(x"10500073");                   -- wfi
@@ -622,8 +632,8 @@ begin
                 exit when idle = 200 or trapped /= "00";
             end loop;
             ok(idle = 200, "run " & integer'image(run) & " ends, legacy " & boolean'image(legacy) & " halts " &
-               boolean'image(halts) & ", finished " & to_string(finished) & " lines " & to_string(line) & " halt " &
-               std_logic'image(haltreq) & std_logic'image(halted(0)) & " trapped " & to_string(trapped));
+               boolean'image(halts) & ", finished " & num(finished) & " lines " & num(line) & " halt " &
+               std_logic'image(haltreq) & std_logic'image(halted(0)) & " trapped " & num(trapped));
             ok(trapped = "00", "run " & integer'image(run) & " trapped");
             if idle = 200 then
                 ok(result(0) = result(1), "run " & integer'image(run) & " registers");
@@ -632,7 +642,7 @@ begin
         end procedure;
     begin
         for r in 1 to REPEATS loop
-            for kind in 0 to 8 loop
+            for kind in 0 to 10 loop
                 for event in MSI to HALT loop
                     for v in 0 to 3 loop
                         next when fails > 20 or (v >= 2 and not FROM_SHARED);
