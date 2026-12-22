@@ -434,13 +434,13 @@
         "clkmem": {
           "main": false,
           "port": true,
-          "processes": 4,
+          "processes": 3,
           "sync": true
         },
         "smclk": {
           "main": true,
           "port": true,
-          "processes": 7,
+          "processes": 8,
           "sync": true
         }
       },
@@ -450,16 +450,16 @@
           "areset": "resetn",
           "clk": "ClkMem",
           "d": [
-            "sr_sync_d"
+            "level_d"
           ],
           "depth": "2",
           "line": 557,
-          "name": "u_sync_I2CxSR",
+          "name": "u_sync_level",
           "q": [
-            "I2CxSR_mem"
+            "level_q"
           ],
           "rst_val": "",
-          "width": "16"
+          "width": "3"
         },
         {
           "areset": "resetn",
@@ -489,7 +489,7 @@
             "rx_tgl_q"
           ],
           "rst_val": "",
-          "width": "3"
+          "width": "2"
         }
       ]
     },

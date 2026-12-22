@@ -11,6 +11,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.env.all;
+use ieee.math_real.uniform;
 use work.constants.all;
 use work.MemoryMap.all;
 use work.periph_tb_pkg.all;
@@ -67,9 +68,55 @@ architecture sim of I2C_tb is
     signal mem_per     : time      := 0 ns;   -- ClkMem period, 0 for smclk itself
     signal clk_mem_alt : std_logic := '0';
 
+    -- GROUP 13: a second bus master, and how often each I2CxSR flag was seen set by a ClkMem edge. A flag that a clear
+    -- finds already seen must be gone after it, so that every event counts once.
+    type nat_arr is array (natural range <>) of natural;
+    signal i2cb       : i2c_master_t := I2C_MASTER_IDLE;
+    signal slave_go   : boolean      := false;
+    signal slave_done : boolean      := false;
+    signal irqs       : std_logic_vector(12 downto 0);
+    signal n_seen     : nat_arr(12 downto 0) := (others => 0);
+
     shared variable sb : scoreboard;
 
 begin
+
+    irqs <= irq_sa & irq_stxe & irq_sovf & irq_snr & irq_sxc & irq_msts & irq_msps & irq_marb & irq_mtxe & irq_mnr
+            & irq_mxc & irq_str & irq_spr;
+
+    count_proc : process(ClkMem)
+        variable seen, was : std_logic_vector(12 downto 0) := (others => '0');
+    begin
+        if rising_edge(ClkMem) then
+            was  := seen;
+            seen := irqs;
+            for i in irqs'range loop
+                if irqs(i) = '1' and was(i) = '0' then
+                    n_seen(i) <= n_seen(i) + 1;
+                end if;
+                if pbus.en_mem = '0' and pbus.wen(0) = '0' and pbus.write_data(i) = '1' and was(i) = '1'
+                    and to_integer(unsigned(pbus.addr_periph)) = RegSlotI2CxSR then
+                    seen(i) := '0';
+                end if;
+            end loop;
+        end if;
+    end process;
+
+    -- One read of the slave: START, address, one byte that ends in a NACK, STOP.
+    slave_read_proc : process
+        variable ackbit : std_logic;
+        variable b      : std_logic_vector(7 downto 0);
+    begin
+        wait until slave_go;
+        slave_done <= false;
+        i2c_start(i2cb, T);
+        i2c_byte(i2cb, SLAVE_ADDR & '1', T);
+        i2c_get_ack(i2cb, SDA_IN, ackbit, T);
+        i2c_read_byte(i2cb, SDA_IN, SCL_IN, b, T);
+        i2c_put_ack(i2cb, SCL_IN, '1', T);
+        i2c_stop(i2cb, T);
+        slave_done <= true;
+    end process;
 
     smclk  <= not smclk after PERIOD / 2;
 
@@ -86,8 +133,8 @@ begin
     end process alt_clk;
 
     -- Open-drain wired-AND with pull-up
-    SDA_IN <= '0' when (SDA_DIR = '1' or i2cm.sda_low = '1') else '1';
-    SCL_IN <= '0' when (SCL_DIR = '1' or i2cm.scl_low = '1') else '1';
+    SDA_IN <= '0' when (SDA_DIR = '1' or i2cm.sda_low = '1' or i2cb.sda_low = '1') else '1';
+    SCL_IN <= '0' when (SCL_DIR = '1' or i2cm.scl_low = '1' or i2cb.scl_low = '1') else '1';
 
     -- DUT with a zero power-on slave address; GROUP 2 programs the real one into AR
     dut : entity work.I2C
@@ -121,6 +168,32 @@ begin
         variable rbyte  : std_logic_vector(7 downto 0);
         variable t0     : time;
         variable good, kept, overrun : boolean;
+        variable n0     : nat_arr(12 downto 0);
+        variable s1, s2 : positive := 11;
+
+        -- Blind clears of every flag at random intervals, for a time or, with 0 ns, until the slave read is over.
+        procedure clear_storm(length : in time) is
+            variable r     : real;
+            variable t_end : time := now + length;
+        begin
+            while now < t_end or (length = 0 ns and not slave_done) loop
+                uniform(s1, s2, r);
+                for i in 1 to integer(r * 6.0) loop
+                    wait until rising_edge(ClkMem);
+                end loop;
+                bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
+            end loop;
+        end procedure;
+
+        procedure check_seen(name : in string; bits : in std_logic_vector(12 downto 0); n : in natural) is
+        begin
+            for i in bits'range loop
+                if bits(i) = '1' then
+                    sb.check_true("G13 " & name & ": I2CxSR bit " & integer'image(i) & " seen " & integer'image(n_seen(i) - n0(i))
+                                  & " times, events " & integer'image(n), n_seen(i) - n0(i) = n);
+                end if;
+            end loop;
+        end procedure;
 
         -- periph_tb_pkg.bus_write always asserts all four lanes, so it cannot
         -- express a byte lane. This is that procedure with the lanes exposed.
@@ -521,6 +594,73 @@ begin
             sb.check_true("G12 the sweep covers both sides, ratio " & integer'image(k), kept and overrun);
         end loop;
         mem_per <= 0 ns;
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
+
+        /* GROUP 13: clears at random times all through a transaction. Each event is seen exactly once. */
+        report "=== GROUP 13: every flag event is seen once, whatever the clears ===" severity note;
+        for k in 0 to 4 loop
+            mem_per <= PERIOD / 4 * 2 ** k + 300 ps;
+            wait for 10 * PERIOD;
+            for n in 0 to 11 loop
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00101FFF");      -- SEN=1 and every interrupt
+                bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
+                wait for 40 * PERIOD;
+                n0       := n_seen;
+                slave_go <= true, false after 1 ns;
+                wait until not slave_done for 1 ns;
+                clear_storm(0 ns);
+                clear_storm(60 * PERIOD);
+                check_seen("slave read, ratio " & integer'image(k), "1001100000011", 1);
+                check_seen("slave read, ratio " & integer'image(k), "0100000000000", 2);
+
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00205FFF");      -- MEN=1, SMCLK / 4 and every interrupt
+                clear_storm(60 * PERIOD);
+                n0 := n_seen;
+                bus_write(ClkMem, pbus, RegSlotI2CxFCR, x"00000004");
+                clear_storm(60 * PERIOD);
+                bus_write(ClkMem, pbus, RegSlotI2CxMTX, x"000000C3");
+                clear_storm(200 * PERIOD);
+                bus_write(ClkMem, pbus, RegSlotI2CxFCR, x"00000002");
+                clear_storm(100 * PERIOD);
+                check_seen("master write, ratio " & integer'image(k), "0000011011111", 1);
+
+                n0 := n_seen;
+                bus_write(ClkMem, pbus, RegSlotI2CxFCR, x"00000004");
+                clear_storm(60 * PERIOD);
+                i2cm.sda_low <= '1';                                      -- another master holds SDA low
+                bus_write(ClkMem, pbus, RegSlotI2CxMTX, x"000000FF");
+                clear_storm(80 * PERIOD);
+                i2cm.sda_low <= '0';
+                clear_storm(80 * PERIOD);
+                check_seen("lost arbitration, ratio " & integer'image(k), "0000011110000", 1);
+            end loop;
+        end loop;
+        mem_per <= 0 ns;
+        wait for 10 * PERIOD;
+
+        -- I2CSNR follows the last acknowledge bit. I2CSTR and I2CSPR stay clear while both sides are off.
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
+        bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
+        slave_go <= true, false after 1 ns;
+        wait until slave_done;
+        bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
+        sb.check_bit("G13 the NACK sets I2CSNR", rdw(9), '1');
+        i2c_start(i2cm, T);
+        i2c_byte(i2cm, SLAVE_ADDR & '1', T);
+        i2c_get_ack(i2cm, SDA_IN, ackbit, T);
+        wait for T;
+        bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
+        sb.check_bit("G13 the next ACK clears I2CSNR", rdw(9), '0');
+        sb.check_slv("G13 I2CSTR and I2CSPR are set", rdw(1 downto 0), "11");
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
+        bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
+        sb.check_slv("G13 both are clear once the slave is off", rdw(1 downto 0), "00");
+        i2c_stop(i2cm, T);
+        i2c_start(i2cm, T);
+        i2c_stop(i2cm, T);
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
+        bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
+        sb.check_slv("G13 a START and a STOP while it was off set nothing", rdw(1 downto 0), "00");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
         -- Final verdict

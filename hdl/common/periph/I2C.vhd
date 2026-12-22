@@ -72,34 +72,31 @@ architecture behavioral of I2C is
     type SlaveState_t is (SlaveStateAddr, SlaveStateAck, SlaveStateReceiver,
                           SlaveStateTransmitter, SlaveStateNotAddressed);
 
-    signal regs_q, hw_rd_s, w1c_s : reg_arr_t;
+    signal regs_q, hw_rd_s        : reg_arr_t;
     signal acc_s, wrh_s, wr_inh   : std_logic_vector(0 to NWORDS-1);
     signal fcr_wr, mtx_wr         : std_logic;
 
     signal I2CxCR                                : std_logic_vector(21 downto 0);
-    signal I2CxSR, I2CxSR_mem, I2CxSR_rd         : std_logic_vector(15 downto 0);
-    signal sr_sync_d                             : std_logic_vector(15 downto 0);
-    signal sr_clr_now, sr_clr_pipe0, sr_clr_pipe1 : std_logic_vector(15 downto 0);
+    signal I2CxSR, sr_clr                        : std_logic_vector(15 downto 0);
+    signal level_d, level_q                      : std_logic_vector(2 downto 0);
+    signal evt_tgl, evt_tgl_d                    : std_logic_vector(I2CMSPS_LSB downto I2CMXC_LSB);
+    signal bus_evt, bus_clr, bus_new, bus_flags  : std_logic_vector(I2CMSTS_LSB downto I2CSPR_LSB);
+    signal slv_evt, slv_new, slv_flags           : std_logic_vector(I2CSA_LSB downto I2CSTXE_LSB);
+    signal start2, start2_d, sja_d, mcb_d        : std_logic;
+    signal snr_q, snr_rd                         : std_logic;
     signal I2CxMTX, I2CxMRX, I2CxMRX_mem         : std_logic_vector(7 downto 0);
     signal I2CxSTX, I2CxSRX, I2CxSRX_mem         : std_logic_vector(7 downto 0);
     signal I2CxAR, I2CxAMR                       : std_logic_vector(6 downto 0);
-    signal srx_tgl, mrx_tgl, sxc_tgl             : std_logic;
-    signal srx_tgl_prev, mrx_tgl_prev            : std_logic;
+    signal srx_tgl, sxc_tgl, srx_tgl_prev        : std_logic;
     signal sxc_tgl_prev                          : std_logic_vector(1 downto 0);
-    signal rx_tgl_d, rx_tgl_q                    : std_logic_vector(2 downto 0);
+    signal rx_tgl_d, rx_tgl_q                    : std_logic_vector(1 downto 0);
 
     signal I2CMDIV                               : std_logic_vector(3 downto 0);
     signal I2CGCE, I2CSN, I2CSCS, I2CSEN, I2CMEN : std_logic;
     signal I2CSC, I2CMRB, I2CMSP, I2CMST         : std_logic;
-    signal I2CSTR, I2CSPR, I2CMXC, I2CMNR        : std_logic;
-    signal I2CMTXE, I2CMARB, I2CMSPS, I2CMSTS    : std_logic;
-    signal I2CSXC, I2CSNR, I2CSOVF, I2CSTXE      : std_logic;
-    signal I2CSA, I2CSTM, I2CMCB, I2CBS          : std_logic;
+    signal I2CSXC, I2CSNR, I2CSOVF               : std_logic;
+    signal I2CSTM, I2CMCB, I2CBS                 : std_logic;
 
-    signal ClearI2CSPR, ClearI2CSTR              : std_logic;
-    signal ClearI2CMXC, ClearI2CMNR, ClearI2CMTXE : std_logic;
-    signal ClearI2CMARB, ClearI2CMSPS, ClearI2CMSTS : std_logic;
-    signal ClearI2CSNR, ClearI2CSTXE, ClearI2CSA : std_logic;
     signal ClearI2CMST, ClearI2CMSP, ClearI2CMRB : std_logic;
     signal MasterWrite, ClearMasterWrite         : std_logic;
     signal StartSlaveRX, ClearStartSlaveRX       : std_logic;
@@ -144,8 +141,11 @@ begin
     I2CSEN  <= I2CxCR(I2CSEN_LSB);
     I2CMEN  <= I2CxCR(I2CMEN_LSB);
 
-    I2CxSR <= I2CBS & I2CMCB & I2CSTM & I2CSA & I2CSTXE & I2CSOVF & I2CSNR & I2CSXC &
-              I2CMSTS & I2CMSPS & I2CMARB & I2CMTXE & I2CMNR & I2CMXC & I2CSTR & I2CSPR;
+    I2CxSR <= level_q & slv_flags & I2CSOVF & snr_rd & I2CSXC &
+              bus_flags(I2CMSTS_LSB downto I2CMXC_LSB) &
+              (bus_flags(I2CSTR_LSB downto I2CSPR_LSB) and (1 downto 0 => I2CMEN or I2CSEN));
+
+    snr_rd <= I2CSNR when slv_new(I2CSTXE_LSB) = '1' else snr_q;
 
     SDA_OUT <= '0';
     SCL_OUT <= '0';
@@ -154,19 +154,19 @@ begin
     SDA_DIR <= not MasterSDA when I2CMCB = '1' else not SlaveSDA;
     SCL_DIR <= not MasterSCL when I2CMCB = '1' else not SlaveSCL;
 
-    irq_str  <= I2CSTR  and I2CxCR(I2CSTRIE_LSB);
-    irq_spr  <= I2CSPR  and I2CxCR(I2CSPRIE_LSB);
-    irq_msts <= I2CMSTS and I2CxCR(I2CMSTSIE_LSB);
-    irq_msps <= I2CMSPS and I2CxCR(I2CMSPSIE_LSB);
-    irq_marb <= I2CMARB and I2CxCR(I2CMARBIE_LSB);
-    irq_mtxe <= I2CMTXE and I2CxCR(I2CMTXEIE_LSB);
-    irq_mnr  <= I2CMNR  and I2CxCR(I2CMNRIE_LSB);
-    irq_mxc  <= I2CMXC  and I2CxCR(I2CMXCIE_LSB);
-    irq_sa   <= I2CSA   and I2CxCR(I2CSAIE_LSB);
-    irq_stxe <= I2CSTXE and I2CxCR(I2CSTXEIE_LSB);
-    irq_sovf <= I2CSOVF and I2CxCR(I2CSOVFIE_LSB);
-    irq_snr  <= I2CSNR  and I2CxCR(I2CSNRIE_LSB);
-    irq_sxc  <= I2CSXC  and I2CxCR(I2CSXCIE_LSB);
+    irq_str  <= I2CxSR(I2CSTR_LSB)  and I2CxCR(I2CSTRIE_LSB);
+    irq_spr  <= I2CxSR(I2CSPR_LSB)  and I2CxCR(I2CSPRIE_LSB);
+    irq_msts <= I2CxSR(I2CMSTS_LSB) and I2CxCR(I2CMSTSIE_LSB);
+    irq_msps <= I2CxSR(I2CMSPS_LSB) and I2CxCR(I2CMSPSIE_LSB);
+    irq_marb <= I2CxSR(I2CMARB_LSB) and I2CxCR(I2CMARBIE_LSB);
+    irq_mtxe <= I2CxSR(I2CMTXE_LSB) and I2CxCR(I2CMTXEIE_LSB);
+    irq_mnr  <= I2CxSR(I2CMNR_LSB)  and I2CxCR(I2CMNRIE_LSB);
+    irq_mxc  <= I2CxSR(I2CMXC_LSB)  and I2CxCR(I2CMXCIE_LSB);
+    irq_sa   <= I2CxSR(I2CSA_LSB)   and I2CxCR(I2CSAIE_LSB);
+    irq_stxe <= I2CxSR(I2CSTXE_LSB) and I2CxCR(I2CSTXEIE_LSB);
+    irq_sovf <= I2CxSR(I2CSOVF_LSB) and I2CxCR(I2CSOVFIE_LSB);
+    irq_snr  <= I2CxSR(I2CSNR_LSB)  and I2CxCR(I2CSNRIE_LSB);
+    irq_sxc  <= I2CxSR(I2CSXC_LSB)  and I2CxCR(I2CSXCIE_LSB);
 
     pin_sync_d <= SDA_IN & SCL_IN;
 
@@ -220,17 +220,6 @@ begin
         end if;
     end process;
 
-    process(resetn, I2CMEN, I2CSEN, ClearI2CSTR, smclk)
-    begin
-        if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') or ClearI2CSTR = '1' then
-            I2CSTR <= '0';
-        elsif rising_edge(smclk) then
-            if start_det = '1' then
-                I2CSTR <= '1';
-            end if;
-        end if;
-    end process;
-
     process(resetn, I2CMEN, I2CSEN, smclk)
     begin
         if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') then
@@ -242,7 +231,7 @@ begin
         end if;
     end process;
 
-    process(resetn, I2CMEN, I2CSEN, StartSlaveRX, ClearI2CSPR, smclk)
+    process(resetn, I2CMEN, I2CSEN, StartSlaveRX, smclk)
     begin
         if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') then
             I2CBS <= '0';
@@ -251,12 +240,7 @@ begin
         elsif rising_edge(smclk) then
             if stop_det = '1' then
                 I2CBS <= '0';
-                I2CSPR <= '1';
             end if;
-        end if;
-
-        if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') or ClearI2CSPR = '1' then
-            I2CSPR <= '0';
         end if;
     end process;
 
@@ -266,7 +250,13 @@ begin
         generic map (nbits => 4)
         port map (resetn => resetn, En => EnClkMaster, ClkIn => smclk, DivSel => I2CMDIV, ClkOut => ClkMaster);
 
-    process(resetn, I2CMEN, ClearI2CMXC, ClearI2CMNR, ClearI2CMTXE, ClearI2CMARB, ClearI2CMSPS, ClearI2CMSTS, ClkMaster)
+    process(resetn, I2CMEN, ClkMaster)
+
+        procedure raise(flag : in natural) is
+        begin
+            evt_tgl(flag) <= not evt_tgl(flag);
+        end procedure;
+
     begin
         if resetn = '0' or I2CMEN = '0' then
             MasterState      <= MasterStateStart1;
@@ -291,7 +281,6 @@ begin
                     MasterBit   <= "111";
                     MasterSCL   <= '1';
                     if (I2CMCB = '1' or I2CBS = '0') and MasterSCL = '1' then
-                        I2CMSTS     <= '1';
                         I2CMCB      <= '1';
                         MasterSDA   <= '0';
                         MasterState <= MasterStateStart2;
@@ -307,7 +296,7 @@ begin
                     MasterSDA  <= MasterData(7);
                     MasterData <= MasterData(6 downto 0) & '1';
                     if ClearMasterWrite = '1' then
-                        I2CMTXE <= '1';
+                        raise(I2CMTXE_LSB);
                     end if;
                     MasterState <= MasterStateDataTransmitter2;
                 when MasterStateDataTransmitter2 =>
@@ -316,7 +305,7 @@ begin
                 when MasterStateDataTransmitter3 =>
                     if SCL_IN = '1' then
                         if SDA_IN /= MasterSDA then
-                            I2CMARB     <= '1';
+                            raise(I2CMARB_LSB);
                             MasterSDA   <= '1';
                             MasterState <= MasterStateStop1;
                         else
@@ -340,14 +329,14 @@ begin
                 when MasterStateAckTransmitter3 =>
                     if SCL_IN = '1' then
                         if SDA_IN = '1' then
-                            I2CMNR <= '1';
+                            raise(I2CMNR_LSB);
                         end if;
                         MasterState <= MasterStateAckTransmitter4;
                     end if;
                 when MasterStateAckTransmitter4 =>
                     MasterSCL <= '0';
                     if MasterSCL = '1' then
-                        I2CMXC <= '1';
+                        raise(I2CMXC_LSB);
                     end if;
                     if I2CMSP = '1' then
                         MasterState <= MasterStateStop1;
@@ -377,9 +366,8 @@ begin
                     MasterBit <= MasterBit - 1;
                     if MasterBit = "000" then
                         if MasterSCL = '1' then
-                            I2CMXC  <= '1';
+                            raise(I2CMXC_LSB);
                             I2CxMRX <= MasterData;
-                            mrx_tgl <= not mrx_tgl;
                         end if;
                         if I2CMRB = '1' or I2CMST = '1' or I2CMSP = '1' then
                             MasterState <= MasterStateAckReceiver1;
@@ -397,7 +385,7 @@ begin
                     MasterState <= MasterStateAckReceiver3;
                 when MasterStateAckReceiver3 =>
                     if SDA_IN = '1' then
-                        I2CMNR <= '1';
+                        raise(I2CMNR_LSB);
                     end if;
                     MasterState <= MasterStateAckReceiver4;
                 when MasterStateAckReceiver4 =>
@@ -424,33 +412,15 @@ begin
                     MasterState      <= MasterStateStop3;
                 when MasterStateStop3 =>
                     MasterSDA   <= '1';
-                    I2CMSPS     <= '1';
+                    raise(I2CMSPS_LSB);
                     I2CMCB      <= '0';
                     MasterState <= MasterStateStart1;
             end case;
         end if;
 
-        if resetn = '0' or ClearI2CMXC = '1' then
-            I2CMXC <= '0';
-        end if;
-        if resetn = '0' or ClearI2CMNR = '1' then
-            I2CMNR <= '0';
-        end if;
-        if resetn = '0' or ClearI2CMTXE = '1' then
-            I2CMTXE <= '0';
-        end if;
-        if resetn = '0' or ClearI2CMARB = '1' then
-            I2CMARB <= '0';
-        end if;
-        if resetn = '0' or ClearI2CMSPS = '1' then
-            I2CMSPS <= '0';
-        end if;
-        if resetn = '0' or ClearI2CMSTS = '1' then
-            I2CMSTS <= '0';
-        end if;
         if resetn = '0' then
             I2CxMRX <= (others => '0');
-            mrx_tgl <= '0';
+            evt_tgl <= (others => '0');
         end if;
     end process;
 
@@ -468,7 +438,7 @@ begin
     SlaveSDA <= I2CSN when (SlaveJustAddressed = '1' or I2CSTM = '0') and SlaveState = SlaveStateAck else SlaveFsmSDA;
     SlaveSCL <= '0' when I2CSCS = '1' and I2CSC = '0' and SlaveState = SlaveStateAck else '1';
 
-    process(resetn, I2CSEN, I2CBS, StartSlaveRX, I2CMCB, ClearI2CSNR, ClearI2CSTXE, ClearI2CSA, smclk)
+    process(resetn, I2CSEN, I2CBS, StartSlaveRX, I2CMCB, smclk)
     begin
         if resetn = '0' or I2CSEN = '0' or I2CBS = '0' or StartSlaveRX = '1' or I2CMCB = '1' then
             SlaveState         <= SlaveStateAddr;
@@ -489,7 +459,6 @@ begin
                         if SlaveBit = "000" then
                             if ((SlaveData(6 downto 0) xnor I2CxAR) or I2CxAMR) = "1111111"
                                 or (I2CGCE = '1' and SlaveData(6 downto 0) = "0000000" and SDA_LAT = '0') then
-                                I2CSA   <= '1';
                                 I2CxSRX <= SlaveData(6 downto 0) & SDA_LAT;
                                 srx_tgl <= not srx_tgl;
                                 I2CSTM             <= SDA_LAT;
@@ -506,7 +475,6 @@ begin
                         if I2CSTM = '1' then
                             I2CSNR      <= SDA_LAT;
                             SlaveData   <= I2CxSTX(6 downto 0) & '0';
-                            I2CSTXE     <= '1';
                             SlaveFsmSDA <= I2CxSTX(7) or SDA_LAT;
                             SlaveState  <= SlaveStateTransmitter;
                         else
@@ -536,16 +504,8 @@ begin
             end if;
         end if;
 
-        if resetn = '0' or ClearI2CSNR = '1' then
-            I2CSNR <= '0';
-        end if;
-        if resetn = '0' or ClearI2CSTXE = '1' then
-            I2CSTXE <= '0';
-        end if;
-        if resetn = '0' or ClearI2CSA = '1' then
-            I2CSA <= '0';
-        end if;
         if resetn = '0' then
+            I2CSNR    <= '0';
             I2CxSRX   <= (others => '0');
             srx_tgl   <= '0';
             sxc_tgl   <= '0';
@@ -553,30 +513,75 @@ begin
         end if;
     end process;
 
-    sr_sync_d <= I2CxSR;
-    u_sync_I2CxSR : entity work.sync
-        generic map (WIDTH => 16, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => sr_sync_d, q => I2CxSR_mem);
+    -- mcb_d falls together with the I2CMSPS event, so that a read of I2CMCB = 0 finds I2CMSPS set.
+    evt_proc: process(smclk, resetn, I2CMEN)
+    begin
+        if resetn = '0' then
+            evt_tgl_d <= (others => '0');
+            start2_d  <= '0';
+            sja_d     <= '0';
+        elsif rising_edge(smclk) then
+            evt_tgl_d <= evt_tgl;
+            start2_d  <= start2;
+            sja_d     <= SlaveJustAddressed;
+        end if;
+        if resetn = '0' or I2CMEN = '0' then
+            mcb_d <= '0';
+        elsif rising_edge(smclk) then
+            mcb_d <= I2CMCB;
+        end if;
+    end process;
 
-    rx_tgl_d <= sxc_tgl & srx_tgl & mrx_tgl;
-    u_sync_rx_tgl : entity work.sync
+    start2  <= bool2sl(MasterState = MasterStateStart2);
+    bus_evt <= (start2 and not start2_d) & (evt_tgl xor evt_tgl_d) & start_det & (stop_det and not StartSlaveRX);
+    slv_evt <= (SlaveJustAddressed and not sja_d) & (scl_fall and I2CSTM and bool2sl(SlaveState = SlaveStateAck));
+
+    sr_clr <= ((W1C(RegSlotI2CxSR)(15 downto 8) and wdata(15 downto 8) and (15 downto 8 => not WEn(1))) &
+               (W1C(RegSlotI2CxSR)(7 downto 0) and wdata(7 downto 0) and (7 downto 0 => not WEn(0))))
+              and (15 downto 0 => wrh_s(RegSlotI2CxSR));
+
+    bus_clr <= sr_clr(I2CMSTS_LSB downto I2CMXC_LSB) &
+               (sr_clr(I2CSTR_LSB downto I2CSPR_LSB) or (1 downto 0 => I2CMEN nor I2CSEN));
+
+    u_bus_flags: entity work.w1c_flags
+        generic map (WIDTH => bus_evt'length)
+        port map (clk => smclk, ClkMem => ClkMem, resetn => resetn,
+                  evt => bus_evt, clr => bus_clr, new_q => bus_new, flags => bus_flags);
+
+    u_slave_flags: entity work.w1c_flags
+        generic map (WIDTH => slv_evt'length)
+        port map (clk => smclk, ClkMem => ClkMem, resetn => resetn,
+                  evt => slv_evt, clr => sr_clr(slv_evt'range), new_q => slv_new, flags => slv_flags);
+
+    level_d <= I2CBS & mcb_d & I2CSTM;
+    u_sync_level : entity work.sync
         generic map (WIDTH => 3, DEPTH => 2)
+        port map (clk => ClkMem, areset => resetn, d => level_d, q => level_q);
+
+    rx_tgl_d <= sxc_tgl & srx_tgl;
+    u_sync_rx_tgl : entity work.sync
+        generic map (WIDTH => 2, DEPTH => 2)
         port map (clk => ClkMem, areset => resetn, d => rx_tgl_d, q => rx_tgl_q);
 
+    -- I2CSNR holds the acknowledge bit of the last I2CSTXE event.
     rx_cap_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
-            mrx_tgl_prev <= '0';
             srx_tgl_prev <= '0';
+            snr_q        <= '0';
             I2CxMRX_mem  <= (others => '0');
             I2CxSRX_mem  <= (others => '0');
         elsif rising_edge(ClkMem) then
-            mrx_tgl_prev <= rx_tgl_q(0);
-            srx_tgl_prev <= rx_tgl_q(1);
-            if rx_tgl_q(0) /= mrx_tgl_prev then
+            srx_tgl_prev <= rx_tgl_q(0);
+            if slv_new(I2CSTXE_LSB) = '1' then
+                snr_q <= I2CSNR;
+            elsif sr_clr(I2CSNR_LSB) = '1' then
+                snr_q <= '0';
+            end if;
+            if bus_new(I2CMXC_LSB) = '1' then
                 I2CxMRX_mem <= I2CxMRX;
             end if;
-            if rx_tgl_q(1) /= srx_tgl_prev then
+            if rx_tgl_q(0) /= srx_tgl_prev then
                 I2CxSRX_mem <= I2CxSRX;
             end if;
         end if;
@@ -591,14 +596,14 @@ begin
             I2CSXC       <= '0';
             I2CSOVF      <= '0';
         elsif rising_edge(ClkMem) then
-            sxc_tgl_prev <= sxc_tgl_prev(0) & rx_tgl_q(2);
-            if sr_clr_now(I2CSXC_LSB) = '1' then
+            sxc_tgl_prev <= sxc_tgl_prev(0) & rx_tgl_q(1);
+            if sr_clr(I2CSXC_LSB) = '1' then
                 I2CSXC <= '0';
             end if;
-            if sr_clr_now(I2CSOVF_LSB) = '1' then
+            if sr_clr(I2CSOVF_LSB) = '1' then
                 I2CSOVF <= '0';
             end if;
-            if rx_tgl_q(1) /= srx_tgl_prev and I2CSXC = '1' and sr_clr_now(I2CSXC_LSB) = '0' then
+            if rx_tgl_q(0) /= srx_tgl_prev and I2CSXC = '1' and sr_clr(I2CSXC_LSB) = '0' then
                 I2CSOVF <= '1';
             end if;
             if sxc_tgl_prev(0) /= sxc_tgl_prev(1) then
@@ -606,24 +611,6 @@ begin
             end if;
         end if;
     end process;
-
-    -- A cleared flag is masked from reads for the two ClkMem edges its clear takes to cross back.
-    sr_clr_now <= (W1C(RegSlotI2CxSR)(15 downto 8) and wdata(15 downto 8) and (15 downto 8 => not WEn(1))) &
-                  (W1C(RegSlotI2CxSR)(7 downto 0) and wdata(7 downto 0) and (7 downto 0 => not WEn(0)))
-                  when wrh_s(RegSlotI2CxSR) = '1' else (others => '0');
-
-    sr_shadow_proc: process(ClkMem, resetn)
-    begin
-        if resetn = '0' then
-            sr_clr_pipe0 <= (others => '0');
-            sr_clr_pipe1 <= (others => '0');
-        elsif rising_edge(ClkMem) then
-            sr_clr_pipe0 <= sr_clr_now;
-            sr_clr_pipe1 <= sr_clr_pipe0;
-        end if;
-    end process;
-
-    I2CxSR_rd <= I2CxSR_mem and not (sr_clr_pipe0 or sr_clr_pipe1);
 
     -- REGISTERED_READ false: the shared-bus bridge samples rdata_out combinationally.
     u_regs: entity work.periph_regs
@@ -652,38 +639,14 @@ begin
             wr_inhibit  => wr_inh,
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s,
-            wr_hit      => wrh_s,
-            w1c_hit     => w1c_s);
+            wr_hit      => wrh_s);
 
-    hw_rd_s <= (RegSlotI2CxSR  => pad(I2CxSR_rd),
+    hw_rd_s <= (RegSlotI2CxSR  => pad(I2CxSR),
                 RegSlotI2CxMRX => pad(I2CxMRX_mem),
                 RegSlotI2CxSRX => pad(I2CxSRX_mem),
                 others         => (others => '0'));
 
     wr_inh <= (RegSlotI2CxMTX => not I2CMEN, others => '0');
-
-    ClearI2CSPR  <= w1c_s(RegSlotI2CxSR)(I2CSPR_LSB)  or sr_clr_now(I2CSPR_LSB)
-                    or sr_clr_pipe0(I2CSPR_LSB)  or sr_clr_pipe1(I2CSPR_LSB);
-    ClearI2CSTR  <= w1c_s(RegSlotI2CxSR)(I2CSTR_LSB)  or sr_clr_now(I2CSTR_LSB)
-                    or sr_clr_pipe0(I2CSTR_LSB)  or sr_clr_pipe1(I2CSTR_LSB);
-    ClearI2CMXC  <= w1c_s(RegSlotI2CxSR)(I2CMXC_LSB)  or sr_clr_now(I2CMXC_LSB)
-                    or sr_clr_pipe0(I2CMXC_LSB)  or sr_clr_pipe1(I2CMXC_LSB);
-    ClearI2CMNR  <= w1c_s(RegSlotI2CxSR)(I2CMNR_LSB)  or sr_clr_now(I2CMNR_LSB)
-                    or sr_clr_pipe0(I2CMNR_LSB)  or sr_clr_pipe1(I2CMNR_LSB);
-    ClearI2CMTXE <= w1c_s(RegSlotI2CxSR)(I2CMTXE_LSB) or sr_clr_now(I2CMTXE_LSB)
-                    or sr_clr_pipe0(I2CMTXE_LSB) or sr_clr_pipe1(I2CMTXE_LSB);
-    ClearI2CMARB <= w1c_s(RegSlotI2CxSR)(I2CMARB_LSB) or sr_clr_now(I2CMARB_LSB)
-                    or sr_clr_pipe0(I2CMARB_LSB) or sr_clr_pipe1(I2CMARB_LSB);
-    ClearI2CMSPS <= w1c_s(RegSlotI2CxSR)(I2CMSPS_LSB) or sr_clr_now(I2CMSPS_LSB)
-                    or sr_clr_pipe0(I2CMSPS_LSB) or sr_clr_pipe1(I2CMSPS_LSB);
-    ClearI2CMSTS <= w1c_s(RegSlotI2CxSR)(I2CMSTS_LSB) or sr_clr_now(I2CMSTS_LSB)
-                    or sr_clr_pipe0(I2CMSTS_LSB) or sr_clr_pipe1(I2CMSTS_LSB);
-    ClearI2CSNR  <= w1c_s(RegSlotI2CxSR)(I2CSNR_LSB)  or sr_clr_now(I2CSNR_LSB)
-                    or sr_clr_pipe0(I2CSNR_LSB)  or sr_clr_pipe1(I2CSNR_LSB);
-    ClearI2CSTXE <= w1c_s(RegSlotI2CxSR)(I2CSTXE_LSB) or sr_clr_now(I2CSTXE_LSB)
-                    or sr_clr_pipe0(I2CSTXE_LSB) or sr_clr_pipe1(I2CSTXE_LSB);
-    ClearI2CSA   <= w1c_s(RegSlotI2CxSR)(I2CSA_LSB)   or sr_clr_now(I2CSA_LSB)
-                    or sr_clr_pipe0(I2CSA_LSB)   or sr_clr_pipe1(I2CSA_LSB);
 
     fcr_wr <= acc_s(RegSlotI2CxFCR) and not WEn(0);
     mtx_wr <= acc_s(RegSlotI2CxMTX) and not WEn(0);

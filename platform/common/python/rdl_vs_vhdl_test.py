@@ -513,7 +513,9 @@ GENERIC_BLOCKS = {
                          r'RSTVAL_OR       => RSTVAL_OR_I2C',
                          r'RegSlotI2CxAR => pad\(default_SAD\)',
                          r"wr_inh <= \(RegSlotI2CxMTX => not I2CMEN, others => '0'\);",
-                         r'ClearI2CSTR\s*<=\s*w1c_s\(RegSlotI2CxSR\)\(I2CSTR_LSB\)']),
+                         r"(?s)irq_str  <= I2CxSR\(I2CSTR_LSB\).*W1C\(RegSlotI2CxSR\)\(7 downto 0\) and "
+                         r"wdata\(7 downto 0\) .*and \(15 downto 0 => wrh_s\(RegSlotI2CxSR\)\);.*"
+                         r"sr_clr\(I2CSTR_LSB downto I2CSPR_LSB\)"]),
     # CLINT is a periph_regs block. Its register SET is a function of
     # NHARTS and its layout of MTIME_W / CMP_W, so clint_regs_pkg carries the eight
     # tables as FUNCTIONS of all three; rdl_vhdl._checkRegfileFn grades them
