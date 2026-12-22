@@ -505,32 +505,29 @@ begin
                         end if;
                         newlen := len_work(cur_ch) - 1;
                         len_work(cur_ch) <= newlen;
-                        if abort_req(cur_ch) = '1' then
-                            busy(cur_ch)      <= '0';
-                            abort_req(cur_ch) <= '0';
-                            dstate <= M_IDLE;
-                        else
-                            lenzero := newlen = X"00000000";
-                            trg := cfg_work(cur_ch)(5 downto 2);
-                            if trg = "0010" or (trg = "0011" and lenzero) then
-                                -- write the pacing peripheral's W1C status word
-                                m_req_r <= '1';
-                                m_we_r  <= "1111";
-                                if trg = "0010" then
-                                    m_addr_r <= src_work(cur_ch)(16 downto 8) & "000101";
-                                else
-                                    m_addr_r <= src_work(cur_ch)(16 downto 8) & "000001";
-                                end if;
-                                m_wdata_r <= X"00000004";
-                                in_clr    <= '1';
-                                dstate    <= M_CLR;
+                        lenzero := newlen = X"00000000";
+                        trg := cfg_work(cur_ch)(5 downto 2);
+                        if trg = "0010" or (trg = "0011" and lenzero) then
+                            -- write the pacing peripheral's W1C status word
+                            m_req_r <= '1';
+                            m_we_r  <= "1111";
+                            if trg = "0010" then
+                                m_addr_r <= src_work(cur_ch)(16 downto 8) & "000101";
                             else
-                                if lenzero then
-                                    done_flag(cur_ch)  <= '1';
-                                    busy(cur_ch)       <= '0';
-                                    evt_done_p(cur_ch) <= '1';
-                                end if;
-                                dstate <= M_IDLE;
+                                m_addr_r <= src_work(cur_ch)(16 downto 8) & "000001";
+                            end if;
+                            m_wdata_r <= X"00000004";
+                            in_clr    <= '1';
+                            dstate    <= M_CLR;
+                        else
+                            dstate <= M_IDLE;
+                            if abort_req(cur_ch) = '1' then
+                                busy(cur_ch)      <= '0';
+                                abort_req(cur_ch) <= '0';
+                            elsif lenzero then
+                                done_flag(cur_ch)  <= '1';
+                                busy(cur_ch)       <= '0';
+                                evt_done_p(cur_ch) <= '1';
                             end if;
                         end if;
                     end if;

@@ -1321,6 +1321,34 @@ begin
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         dma_w1c(pbus, x"000001FE");
 
+        -- GROUP G-RESUME: abort a two-word QSPI drain at every cycle, then run the words LEN says are left.
+        -- The two words must arrive once each.
+        report "=== GROUP G-RESUME: abort and resume a paced drain ===" severity note;
+        for d in 0 to 60 loop
+            prog_ch(pbus, 0, DMA_QSPI_RX_BYTE, DSTQ, 2, dma_mk_cfg('0','1', DMA_TRIG_QSPI, '0','0'));
+            wait until clk = '0'; arm_qspi <= '1';
+            wait until clk = '1'; wait until clk = '0'; arm_qspi <= '0';
+            dma_go(pbus, "0001", '0', '0');
+            wait for d * PERIOD;
+            bus_write(clk, pbus, DMA_SLOT_CR, dma_mk_cr('1', "0000", "0001", '0', '0'));
+            dma_wait_busy_clear(clk, pbus, rdata, ok);
+            sb.check_true("G-RESUME: abort ends the channel", ok);
+            bus_read(clk, pbus, rdata, dma_ch_slot(0, 2), rdw);
+            if rdw /= x"00000000" then
+                prog_ch(pbus, 0, DMA_QSPI_RX_BYTE, DSTQ + 4 * (2 - to_integer(unsigned(rdw))),
+                        to_integer(unsigned(rdw)), dma_mk_cfg('0','1', DMA_TRIG_QSPI, '0','0'));
+                dma_go(pbus, "0001", '0', '0');
+                dma_wait_busy_clear(clk, pbus, rdata, ok);
+                sb.check_true("G-RESUME: resumed channel ends", ok);
+            end if;
+            for k in 0 to 1 loop
+                ram_peek1(dma_word_idx(DSTQ) + k, got);
+                sb.check_slv("G-RESUME: word " & integer'image(k) & " after an abort at cycle " & integer'image(d),
+                             got, std_logic_vector(to_unsigned(DMA_QSPI_SEED + k, 32)));
+            end loop;
+        end loop;
+        dma_w1c(pbus, x"000001FE");
+
         /* GROUP G-SEL: every command lands on a MINIMUM-WIDTH select.
            periph_regs runs with STROBE_HOLD = true here, and a held strobe is retired
            ASYNCHRONOUSLY on deselect, so it lasts only as long as the fabric holds the
