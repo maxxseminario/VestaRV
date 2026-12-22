@@ -124,6 +124,16 @@ chip_artifacts(
     out_of_tree_srcs = ["//hdl:vhdl_sources"],
 )
 
+# ArgusDebug: Argus plus the Debug Module, on the package that bonds the JTAG TAP.
+# Generation only, like Argus above (:argus_debug_generation_test).
+chip_artifacts(
+    name = "chip_artifacts_argus_debug",
+    srcs = ["//platform/common/python:generator_srcs"],
+    chip_root_srcs = CHIP_ROOT_SRCS,
+    config = "config/argus_debug.json",
+    out_of_tree_srcs = ["//hdl:vhdl_sources"],
+)
+
 # asic_default (1 hart, no orchestrator, minimal peripheral set). The MINIMAL
 # ASIC STARTING POINT, and the DRC/LVS vehicle it grew out of: one hardened
 # hart_tile, the shared fabric it masters, and the AFE stub bank, with
@@ -528,6 +538,26 @@ py_test(
         "platform/common/chip_artifacts_argus/latex/TRM/",
     ],
     data = [":chip_artifacts_argus"],
+    main = "assert_artifacts.py",
+)
+
+py_test(
+    name = "argus_debug_generation_test",
+    size = "small",
+    srcs = ["//platform/common/bazel:assert_artifacts.py"],
+    args = [
+        "platform/common/chip_artifacts_argus_debug/out/hdl/MCU.vhd",
+        "platform/common/chip_artifacts_argus_debug/out/hdl/MemoryMap.vhd",
+        "platform/common/chip_artifacts_argus_debug/out/hdl/riscv_tb.vhd",
+        "platform/common/chip_artifacts_argus_debug/out/software/include/MemoryMap.h",
+        "platform/common/chip_artifacts_argus_debug/out/software/include/periph.S",
+        "platform/common/chip_artifacts_argus_debug/out/web/chip_data.js",
+        "platform/common/chip_artifacts_argus_debug/out/web/MemoryMap.json",
+        "platform/common/chip_artifacts_argus_debug/config/ChipConfig.resolved.json",
+        "platform/common/chip_artifacts_argus_debug/config/PadRing.json",
+        "platform/common/chip_artifacts_argus_debug/latex/TRM/",
+    ],
+    data = [":chip_artifacts_argus_debug"],
     main = "assert_artifacts.py",
 )
 

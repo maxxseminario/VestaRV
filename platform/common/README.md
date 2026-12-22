@@ -51,7 +51,7 @@ regression.
 | Target / output | Content |
 |---|---|
 | `//platform/common:chip_artifacts_castalia` | Full tree for the default chip, `config/castalia.json` |
-| `//platform/common:chip_artifacts_{argus,castalia_b,asic_default,fpga_default}` | Same for the other configurations |
+| `//platform/common:chip_artifacts_{argus,argus_debug,castalia_b,asic_default,fpga_default}` | Same for the other configurations |
 | `//platform/common:castalia_*` | Single-file filegroups: `_mcu_vhd`, `_memorymap_vhd`, `_memorymap_h`, `_periph_s`, `_linker_scripts`, `_padring_tcl`, `_chip_data_js`, `_resolved_config`, … |
 | `//platform/common:trm_latex_tree` | Generated TRM LaTeX tree |
 | `//platform/common/latex/bazel:trm_pdf_local` | TRM PDF (host TeX, tagged `manual`) |
@@ -72,7 +72,7 @@ regression.
 | `check_memorymap_h_test` | `MemoryMap.h` compiles with the hermetic riscv-gcc |
 | `check_intro_names_test` | Every register/field named in the intro chapters exists |
 | `generation_determinism_test` | Two generations are byte-identical |
-| `argus_generation_test`, `trm_latex_tree_test` | Argus generates; TRM tree is complete |
+| `argus_generation_test`, `argus_debug_generation_test`, `trm_latex_tree_test` | Both Argus configurations generate; TRM tree is complete |
 | `//platform/common/python:check_config_defaults_test` | Each knob's schema default equals its `_cfg()` fallback |
 | `//platform/common/latex/bazel:check_publish_test` | Published TRM is current (red until `make publish`) |
 
@@ -86,6 +86,7 @@ in `python/generate.py`; unknown keys and out-of-range values are hard errors.
 | `castalia.json` | Tape-out chip; equal to the built-in defaults |
 | `castalia_b.json` | Castalia with hart 0's ISA fully enabled |
 | `argus.json` | 18-hart Argus |
+| `argus_debug.json` | Argus plus the Debug Module, on the LQFP-100 that bonds JTAG |
 | `asic_default.json`, `fpga_default.json` | Minimal ASIC / FPGA starting points |
 
 Rules that change results:
@@ -97,6 +98,7 @@ Rules that change results:
 - `isa.minimalTiles` builds harts 1..N-1 as rv32iac: tile code must be built without M/B
   and no binary may migrate between hart 0 and a tile.
 - `peripherals.cqAfeStubs` and `peripherals.qspi` share slot 12; set at most one.
+- `peripherals.cqAfeStubs` and `peripherals.pinmux` (on by default) both claim 0x7C00; set at most one.
 - `debug.enable` requires `package.model` `castalia-lqfp100`, the only model bonding JTAG.
 - `memory.romSize` and `memory.tcmSizePerHart` must match the 8 KiB ROM and SRAM macros;
   RTL asserts fail at elaboration otherwise.
