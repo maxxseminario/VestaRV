@@ -17,6 +17,8 @@ end entity QSPI_tb;
 
 architecture sim of QSPI_tb is
 
+    type int_arr is array (natural range <>) of natural;
+
     constant PERIOD : time := 40 ns;   -- ~25 MHz smclk-domain serial-clock reference
 
     -- DUT declared as a component so this bench compiles standalone; default binding resolves it to the QSPI entity in work.
@@ -45,6 +47,8 @@ architecture sim of QSPI_tb is
     -- clocks / reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
+    signal mem_per     : time      := 0 ns;   -- ClkMem period, 0 for clk itself
+    signal clk_mem_alt : std_logic := '0';
     signal resetn : std_logic := '0';
 
     -- interrupts
@@ -86,7 +90,16 @@ begin
 
     -- clock / free-running register-bus clock, as mclk is at the MCU
     clk    <= not clk after PERIOD / 2;
-    ClkMem <= clk;
+    ClkMem <= clk when mem_per = 0 ns else clk_mem_alt;
+    alt_clk : process
+    begin
+        wait until mem_per /= 0 ns;
+        while mem_per /= 0 ns loop
+            clk_mem_alt <= not clk_mem_alt;
+            wait for mem_per / 2;
+        end loop;
+        clk_mem_alt <= '0';
+    end process alt_clk;
 
     -- io_bus resolution: the DUT drives io_out(i) when io_dir(i)='1', otherwise the flash model drives when it owns that bit (model_io_oe(i)='1'), otherwise the line is released (weak 'H').
     -- Both DUT and model see the SAME resolved bus on their io_in ports.
@@ -151,6 +164,41 @@ begin
         variable txn_before : natural;
         variable expected_byte : std_logic_vector(7 downto 0);
         variable expected_word : std_logic_vector(31 downto 0);
+
+        variable checks : natural := 0;
+        variable frame  : time;
+        variable step   : time;
+        variable txns   : natural;
+        constant BR_C   : int_arr := (0, 1, 6);
+
+        -- Only a failure prints, so a sweep stays readable.
+        procedure swept(ok : boolean; k, i, d : integer; what : string) is
+        begin
+            checks := checks + 1;
+            if not ok then
+                sb.check_true("ratio " & integer'image(k) & " divider " & integer'image(i) & " step " & integer'image(d)
+                              & ": " & what, false);
+            end if;
+        end procedure;
+
+        -- Read SR on every ClkMem edge from the one after the access just made until BUSY reads 0.
+        procedure hold_sr_until_idle(ok : out boolean) is
+            variable limit : time;
+        begin
+            pbus.addr_periph <= std_logic_vector(to_unsigned(SlotQSPIxSR, 6));
+            pbus.en_mem      <= '0';
+            ok    := false;
+            limit := now + 3 * frame + 30 * step;
+            while now < limit loop
+                wait until ClkMem = '1';
+                wait until ClkMem = '0';
+                if rdata_out(0) = '0' then
+                    ok := true;
+                    exit;
+                end if;
+            end loop;
+            pbus.en_mem <= '1';
+        end procedure;
 
         -- Program the flash model's shape for the NEXT transaction, then drive ADR/TX/CR/CMD to launch it.
         -- CR is always written with QSPIEN=1, so the launch-guard checks (QSPIEN=0 or BUSY=1) drive the registers directly instead of calling this.
@@ -510,6 +558,54 @@ begin
         sb.check_slv("GROUP8d: RX matches HAND-COMPUTED literal 0xA5A4A7A6",
                      rdw, x"A5A4A7A6");
         qspi_w1c_clear(x"0000000E");
+
+        -- GROUP 10: BUSY reads 1 from an accepted launch to the end of its transaction, wherever the launch lands around
+        -- the end of the one before, with MCLK from 8 times faster to 64 times slower than SMCLK.
+        report "=== GROUP 10: a launch on every cycle around the end of a transaction ===" severity note;
+        cfg_cmd_lanes  <= 1;
+        cfg_cmd_edges  <= 8;
+        cfg_addr_edges <= 0;
+        cfg_data_edges <= 0;
+        for k in 0 to 9 loop
+            mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;   -- never a whole ratio, so the phases drift
+            wait for 10 * PERIOD;
+            step := maximum(PERIOD, mem_per) / 3;
+            for i in BR_C'range loop
+                bus_write(ClkMem, pbus, SlotQSPIxCR,
+                          qspi_mk_cr('1', '0', '0', '0', '0', "00", "00", "00", "00", "00000",
+                                     std_logic_vector(to_unsigned(BR_C(i), 8))));
+                frame := 18 * (BR_C(i) + 1) * PERIOD;   -- 16 SCK edges, the launch and the return to idle
+                for d in -12 to 12 loop
+                    txns := obs_txn_count;
+                    bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
+                    if frame + d * step > 0 ns then
+                        wait for frame + d * step;
+                    end if;
+                    bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
+                    hold_sr_until_idle(done_ok);
+                    swept(done_ok, k, i, d, "BUSY ends");
+                    swept(obs_txn_count > txns and cs_out = '1', k, i, d, "BUSY reads 0 in a transaction");
+                    txns := obs_txn_count;
+                    wait for 40 * (BR_C(i) + 1) * PERIOD + 8 * step;
+                    swept(obs_txn_count = txns, k, i, d, "BUSY reads 0 before an accepted launch has run");
+                end loop;
+                -- Software that clears the flags, launches and waits for a flag.
+                for d in 1 to 3 loop
+                    bus_write(ClkMem, pbus, SlotQSPIxSR, x"0000000E");
+                    bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
+                    for n in 1 to 1000 loop
+                        bus_read(ClkMem, pbus, rdata_out, SlotQSPIxSR, rdw);
+                        exit when rdw(3) = '1';
+                    end loop;
+                    swept(rdw(3) = '1', k, i, d, "TCIF comes after a clear and a launch");
+                    hold_sr_until_idle(done_ok);
+                end loop;
+            end loop;
+        end loop;
+        mem_per <= 0 ns;
+        wait for 10 * PERIOD;
+        qspi_w1c_clear(x"0000000E");
+        sb.check_true("GROUP10: " & integer'image(checks) & " swept checks", checks > 0);
 
         -- GROUP 9: NEGATIVE CONTROL (mandatory, last), a deliberately wrong expectation that MUST report a mismatch, proving the checkers can fail.
         -- Counted as exactly 1 expected failure in the final banner.

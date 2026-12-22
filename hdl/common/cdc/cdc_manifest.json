@@ -1004,7 +1004,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 165,
+          "line": 166,
           "name": "u_sync_QSPIxSR",
           "q": [
             "sr_sync_q"
@@ -1019,7 +1019,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 170,
+          "line": 171,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"

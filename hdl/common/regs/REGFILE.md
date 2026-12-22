@@ -84,10 +84,11 @@ each block does instead:
 
 - **A launch the firmware polls for.** `SPIxSR.SPIBUSY` and `QSPIxSR/I3CxSR.BUSY`
   must read 1 on the access right after the write that launched the transfer.
-  Each block ORs a **launch-pending** bit into the read: a `ClkMem` flop set by
-  the same `wr_hit`/`acc_hit` the launch takes and retired at the first `ClkMem`
-  edge where the synchronized BUSY reads high. The two overlap, so the level
-  never dips mid-transfer.
+  Each block ORs a **launch-pending** pair into the read: two `ClkMem` flops in
+  line, fed by the same `wr_hit`/`acc_hit` the launch takes, which cover exactly
+  the two edges the launch needs to come back through the synchroniser. They are
+  not retired on the synchronized BUSY, which can still be the previous
+  transfer's.
 - **A write-1-to-clear the firmware reads back.** The flags are cleared
   ASYNCHRONOUSLY in their own domains, so a clear needs the same two `ClkMem`
   edges to travel back through the synchroniser that the set needed coming in.

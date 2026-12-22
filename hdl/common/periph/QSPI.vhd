@@ -88,7 +88,8 @@ architecture behavioral of QSPI is
     signal QSPIxSR_rd, sr_sync_d, sr_sync_q : std_logic_vector(3 downto 0);
     signal sr_clr_now, sr_clr               : std_logic_vector(3 downto 0);
     signal sr_clr_pipe0, sr_clr_pipe1       : std_logic_vector(3 downto 0);
-    signal rx_tgl, rx_tgl_prev, busy_pend   : std_logic;
+    signal rx_tgl, rx_tgl_prev              : std_logic;
+    signal busy_pend, busy_pend_d           : std_logic;
     signal rx_tgl_d, rx_tgl_q               : std_logic_vector(0 downto 0);
 
     signal q_en, q_cpol, q_cpha, q_tcie, q_rxfie : std_logic;
@@ -184,18 +185,16 @@ begin
         end if;
     end process;
 
+    -- Covers the two edges a launch needs to come back through u_sync_QSPIxSR. Do not end it on the synchronized BUSY,
+    -- which can still be the previous transaction's.
     busy_pend_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
-            busy_pend <= '0';
+            busy_pend   <= '0';
+            busy_pend_d <= '0';
         elsif rising_edge(ClkMem) then
-            if q_en = '0' then
-                busy_pend <= '0';
-            elsif acc_s(SLOT_CMD) = '1' and WEn(0) = '0' and busy = '0' then
-                busy_pend <= '1';
-            elsif sr_sync_q(QSPIBUSY_LSB) = '1' then
-                busy_pend <= '0';
-            end if;
+            busy_pend   <= acc_s(SLOT_CMD) and not WEn(0) and q_en and not busy;
+            busy_pend_d <= busy_pend;
         end if;
     end process;
 
@@ -213,7 +212,7 @@ begin
         end if;
     end process;
 
-    QSPIxSR_rd <= (sr_sync_q and not (sr_clr_pipe0 or sr_clr_pipe1)) or ("000" & busy_pend);
+    QSPIxSR_rd <= (sr_sync_q and not (sr_clr_pipe0 or sr_clr_pipe1)) or ("000" & (busy_pend or busy_pend_d));
     sr_rd      <= (31 downto QSPIxSR_rd'high + 1 => '0') & QSPIxSR_rd;
 
     hw_rd_s <= (SLOT_RX => QSPIxRX_mem,
