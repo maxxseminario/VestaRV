@@ -1010,7 +1010,6 @@ begin
             variable running  : boolean := false;
             variable t_launch : time;
             variable full     : std_logic_vector(31 downto 0);
-            variable mdb      : byte2_t := dev_mdb;
             variable limit    : natural;
         begin
             limit   := cyc + 4000 * slow(t) * (na + nb + launches + 1);
@@ -1037,9 +1036,8 @@ begin
                         if snap(6 downto 0) = std_logic_vector(to_unsigned(8 + 4 * i, 7)) then
                             full(17 downto 0) := "10" & x"00" & '1' & snap(6 downto 0);
                             if i = 0 or b_data then
-                                full(16 downto 8) := '1' & mdb(i);
+                                full(16 downto 8) := '1' & std_logic_vector(to_unsigned((128 * i + taken(i)) mod 256, 8));
                             end if;
-                            mdb(i)   := std_logic_vector(unsigned(mdb(i)) + 1);
                             taken(i) := taken(i) + 1;
                         end if;
                     end loop;
