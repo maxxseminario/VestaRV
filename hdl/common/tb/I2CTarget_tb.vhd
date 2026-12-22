@@ -682,6 +682,20 @@ begin
         sb.check_true("G-EV e1: evt_amf stays 0 over a quiet window with no transaction",
                       evt_amf_starts = 0 and evt_amf_highs = 0);
 
+        -- GROUP G-CSEN: stretching switched off while the target waits for a transmit byte.
+        -- SCL must be released and the host reads 0xFF.
+        report "=== GROUP G-CSEN: CSEN cleared during a transmit stretch ===" severity note;
+        set_cr('1', '0', '1', '0', '0', SAD, "0000000");
+        cfg_rd_ack(0) <= '0';
+        launch(I2CT_OP_XFER, false, true, SAD, '1', 1);
+        wait_stretch(ok);
+        sb.check_true("G-CSEN: target stretches with no byte loaded", ok);
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
+        finish;
+        sb.check_bit("G-CSEN: SCL released after CSEN is cleared", to_X01(obs_timeout), '0');
+        sb.check_slv("G-CSEN: host reads the underrun byte", obs_rdata(0), x"FF");
+        w1c(x"000007DC");
+
         -- GROUP G-NEG: negative control, LAST, with exactly ONE deliberately-wrong expected value: a wrong RX byte after a clean, known host write.
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");

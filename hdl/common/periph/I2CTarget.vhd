@@ -350,6 +350,7 @@ begin
                         elsif cr(I2CTCSEN_LSB) = '1' then
                             scl_hold <= '1';
                         else
+                            scl_hold <= '0';
                             sda_drv  <= '0';
                             tx_shift <= "11111110";
                             bit_cnt  <= 1;
