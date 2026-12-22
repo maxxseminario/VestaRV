@@ -29,6 +29,7 @@ FILES=(
     "${COMMON}/vesta/c_dec.vhd"
     "${COMMON}/vesta/csr_unit.vhd"
     "${COMMON}/vesta/irq_handler.vhd"
+    "${COMMON}/vesta/debug_unit.vhd"
     "${COMMON}/vesta/controller.vhd"
     "${COMMON}/vesta/datapath.vhd"
     "${COMMON}/sim/ClkGate.vhd"

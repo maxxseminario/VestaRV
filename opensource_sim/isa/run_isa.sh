@@ -47,6 +47,7 @@ SOURCES=(
     "$COMMON/vesta/c_dec.vhd"
     "$COMMON/vesta/csr_unit.vhd"
     "$COMMON/vesta/irq_handler.vhd"
+    "$COMMON/vesta/debug_unit.vhd"
     # X4 Zfinx single-precision FPU (behind datapath's gen_fpu:if ENABLE_ZFINX).
     # These MUST be analyzed whenever the TB sets ENABLE_ZFINX=true — otherwise
     # the fpu/fpu_simple component instances are UNBOUND, fpu_done floats, and

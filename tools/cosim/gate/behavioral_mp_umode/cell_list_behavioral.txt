@@ -36,6 +36,7 @@ umode_hdl/MemoryMap.vhd
 ../../../hdl/common/vesta/extend.vhd
 ../../../hdl/common/vesta/regfile_sbirq.vhd
 ../../../hdl/common/vesta/irq_handler.vhd
+../../../hdl/common/vesta/debug_unit.vhd
 ../../../hdl/common/vesta/loadext.vhd
 ../../../hdl/common/vesta/store_ext.vhd
 ../../../hdl/common/vesta/branch_valid.vhd

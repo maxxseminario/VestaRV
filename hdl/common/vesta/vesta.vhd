@@ -349,11 +349,11 @@ architecture struct of vesta is
     constant MTRAP_RSVD27   : std_logic_vector(26 downto 0) := (others => '0');
 
     signal debug_mode, dcsr_ebreakm, dcsr_ebreaku, dcsr_step, dret_op : std_logic;
-    signal dbg_halt_take, dbg_step_take, dbg_ebreak_take, dbg_exc_take : std_logic;
-    signal dbg_req_mask, dbg_haltreq_eff, dbg_rsthalt_r, dbg_rst_armed, dbg_step_armed : std_logic;
-    signal dbg_disp_cause, dbg_cause_r  : std_logic_vector(2 downto 0);
+    signal dbg_halt_take, dbg_ebreak_take, dbg_exc_take : std_logic;
+    signal dbg_ebreak, dbg_dispatch     : std_logic;
+    signal dbg_cause_r                  : std_logic_vector(2 downto 0);
     signal dbg_dpc_value, dbg_pc_val    : std_logic_vector(XLEN-1 downto 0);
-    signal dbg_sv_lvl, dbg_sv_d, dbg_ret_lvl, dbg_ret_d : std_logic;
+    signal dbg_sv_lvl, dbg_ret_lvl      : std_logic;
     signal dbg_entry_we_sig, dbg_ret_we_sig             : std_logic;
 
     signal pmp_cfg_flat_sig     : std_logic_vector(127 downto 0);
@@ -832,6 +832,25 @@ begin
         end if;
     end process;
 
+    mtrap_disp_val <= pmp_f_addr_r when current_state = EXECUTE and pmp_f_deny_r = '1' else pmp_d_addr;
+
+    gen_mtval: if ENABLE_TRAPCSR generate
+        mtval_proc: process(clk_cpu, resetn)
+        begin
+            if resetn = '0' then
+                mtrap_val_r <= (others => '0');
+            elsif rising_edge(clk_cpu) then
+                if next_state = MTRAP_SV then
+                    mtrap_val_r <= mtrap_disp_val;
+                end if;
+            end if;
+        end process;
+    end generate;
+
+    gen_mtval_off: if not ENABLE_TRAPCSR generate
+        mtrap_val_r <= (others => '0');
+    end generate;
+
     trap_pc_val    <= pc_next_reg when mtrap_cause_int = '1' else pc;
     trap_cause_val <= mtrap_cause_int & MTRAP_RSVD27 & mtrap_cause_code;
     trap_value_val <= (others => '0') when mtrap_cause_int = '1' else
@@ -883,103 +902,50 @@ begin
             stall_r <= not mem_ready;
         end if;
     end process;
-    irq_save        <= irq_save_raw and not stall_r;
-    dbg_haltreq_eff <= dbg_haltreq and not dbg_req_mask and not stall_r;
+    irq_save <= irq_save_raw and not stall_r;
 
-    dbg_halted    <= debug_mode;
-    dbg_halt_take <= '1' when ENABLE_DEBUG and debug_mode = '0' and
-                              (dbg_haltreq_eff = '1' or dbg_rsthalt_r = '1' or dbg_step_armed = '1') else '0';
-    dbg_step_take <= '1' when ENABLE_DEBUG and debug_mode = '0' and dbg_step_armed = '1' else '0';
-    dbg_exc_take  <= '1' when ENABLE_DEBUG and debug_mode = '1' else '0';
-    dbg_ebreak_take <= '1' when ENABLE_DEBUG and (debug_mode = '1' or dcsr_ebreakm = '1' or
-                                                  (ENABLE_UMODE and trap_priv_mode = '0' and
-                                                   dcsr_ebreaku = '1')) else '0';
-
-    dbg_disp_cause <= "001" when current_state = EXECUTE and ebreak_op = '1' and dbg_ebreak_take = '1' else
-                      "101" when dbg_rsthalt_r = '1' else
-                      "100" when dbg_haltreq_eff = '0' and dbg_step_take = '1' else
-                      "011";
-    dbg_pc_val  <= pc when dbg_cause_r = "001" else pc_next_reg;
-    dbg_sv_lvl  <= '1' when current_state = DBG_SV else '0';
-    dbg_ret_lvl <= '1' when current_state = DBG_RET else '0';
+    dbg_halted   <= debug_mode;
+    dbg_pc_val   <= pc when dbg_cause_r = "001" else pc_next_reg;
+    dbg_ebreak   <= '1' when current_state = EXECUTE and ebreak_op = '1' else '0';
+    dbg_dispatch <= '1' when next_state = DBG_SV else '0';
+    dbg_sv_lvl   <= '1' when current_state = DBG_SV else '0';
+    dbg_ret_lvl  <= '1' when current_state = DBG_RET else '0';
 
     gen_debug: if ENABLE_DEBUG generate
-        dbg_cause_proc: process(clk_cpu, resetn)
-        begin
-            if resetn = '0' then
-                dbg_cause_r <= (others => '0');
-            elsif rising_edge(clk_cpu) then
-                if next_state = DBG_SV then
-                    dbg_cause_r <= dbg_disp_cause;
-                end if;
-            end if;
-        end process;
-
-        dbg_we_proc: process(clk, resetn)
-        begin
-            if resetn = '0' then
-                dbg_sv_d <= '0';
-                dbg_ret_d <= '0';
-            elsif rising_edge(clk) then
-                dbg_sv_d <= dbg_sv_lvl;
-                dbg_ret_d <= dbg_ret_lvl;
-            end if;
-        end process;
-        dbg_entry_we_sig <= dbg_sv_lvl and not dbg_sv_d;
-        dbg_ret_we_sig   <= dbg_ret_lvl and not dbg_ret_d;
-
-        dbg_reqmask_proc: process(clk, resetn)
-        begin
-            if resetn = '0' then
-                dbg_req_mask <= '0';
-            elsif rising_edge(clk) then
-                if dbg_haltreq = '0' then
-                    dbg_req_mask <= '0';
-                elsif dbg_entry_we_sig = '1' then
-                    dbg_req_mask <= '1';
-                end if;
-            end if;
-        end process;
-
-        dbg_rsthalt_proc: process(clk, resetn)
-        begin
-            if resetn = '0' then
-                dbg_rsthalt_r <= '0';
-                dbg_rst_armed <= '1';
-            elsif rising_edge(clk) then
-                if dbg_rst_armed = '1' then
-                    dbg_rsthalt_r <= dbg_resethaltreq;
-                    dbg_rst_armed <= '0';
-                elsif dbg_entry_we_sig = '1' then
-                    dbg_rsthalt_r <= '0';
-                end if;
-            end if;
-        end process;
-
-        dbg_step_proc: process(clk_cpu, resetn)
-        begin
-            if resetn = '0' then
-                dbg_step_armed <= '0';
-            elsif rising_edge(clk_cpu) then
-                if current_state = DBG_RET then
-                    dbg_step_armed <= dcsr_step;
-                elsif next_state = DBG_SV then
-                    dbg_step_armed <= '0';
-                end if;
-            end if;
-        end process;
+        dbg_exc_take <= debug_mode;
+        debug_unit_inst: entity work.debug_unit
+            generic map (ENABLE_UMODE => ENABLE_UMODE)
+            port map (
+                clk              => clk,
+                clk_cpu          => clk_cpu,
+                resetn           => resetn,
+                dbg_haltreq      => dbg_haltreq,
+                dbg_resethaltreq => dbg_resethaltreq,
+                stall_r          => stall_r,
+                debug_mode       => debug_mode,
+                priv_m           => trap_priv_mode,
+                dcsr_ebreakm     => dcsr_ebreakm,
+                dcsr_ebreaku     => dcsr_ebreaku,
+                dcsr_step        => dcsr_step,
+                dbg_ebreak       => dbg_ebreak,
+                dbg_dispatch     => dbg_dispatch,
+                dbg_sv_lvl       => dbg_sv_lvl,
+                dbg_ret_lvl      => dbg_ret_lvl,
+                dbg_halt_take    => dbg_halt_take,
+                dbg_ebreak_take  => dbg_ebreak_take,
+                dbg_cause_r      => dbg_cause_r,
+                dbg_entry_we     => dbg_entry_we_sig,
+                dbg_ret_we       => dbg_ret_we_sig
+            );
     end generate;
 
     gen_debug_off: if not ENABLE_DEBUG generate
-        dbg_sv_d         <= '0';
-        dbg_ret_d        <= '0';
+        dbg_exc_take     <= '0';
+        dbg_halt_take    <= '0';
+        dbg_ebreak_take  <= '0';
+        dbg_cause_r      <= (others => '0');
         dbg_entry_we_sig <= '0';
         dbg_ret_we_sig   <= '0';
-        dbg_rsthalt_r    <= '0';
-        dbg_rst_armed    <= '0';
-        dbg_step_armed   <= '0';
-        dbg_cause_r      <= (others => '0');
-        dbg_req_mask     <= '0';
     end generate;
 
     trap_entry_seq <= '1' when ENABLE_TRAPCSR and (current_state = MTRAP_SV or current_state = MTRAP_JUMP) else '0';
@@ -1023,8 +989,6 @@ begin
                                             (current_state = MTRAP_SV and mtrap_cause_int = '0' and
                                              mtrap_cause_code = x"1")) else '0';
 
-    mtrap_disp_val <= pmp_f_addr_r when current_state = EXECUTE and pmp_f_deny_r = '1' else pmp_d_addr;
-
     gen_pmp: if ENABLE_PMP generate
         pmp_inst: pmp_unit
             generic map (
@@ -1054,23 +1018,6 @@ begin
                 pmp_f_addr_r <= fetch_addr;
             end if;
         end process;
-    end generate;
-
-    gen_mtval: if ENABLE_TRAPCSR generate
-        mtval_proc: process(clk_cpu, resetn)
-        begin
-            if resetn = '0' then
-                mtrap_val_r <= (others => '0');
-            elsif rising_edge(clk_cpu) then
-                if next_state = MTRAP_SV then
-                    mtrap_val_r <= mtrap_disp_val;
-                end if;
-            end if;
-        end process;
-    end generate;
-
-    gen_mtval_off: if not ENABLE_TRAPCSR generate
-        mtrap_val_r <= (others => '0');
     end generate;
 
     gen_pmp_off: if not ENABLE_PMP generate

@@ -44,6 +44,7 @@ xrun -V200X -q \
     "$HDL/vesta/extend.vhd" \
     "$HDL/vesta/regfile_sbirq.vhd" \
     "$HDL/vesta/irq_handler.vhd" \
+    "$HDL/vesta/debug_unit.vhd" \
     "$HDL/vesta/loadext.vhd" \
     "$HDL/vesta/store_ext.vhd" \
     "$HDL/vesta/branch_valid.vhd" \

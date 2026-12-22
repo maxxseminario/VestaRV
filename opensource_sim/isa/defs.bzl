@@ -25,6 +25,7 @@ VESTA_ISA_RTL = [
     "hdl/common/vesta/c_dec.vhd",
     "hdl/common/vesta/csr_unit.vhd",
     "hdl/common/vesta/irq_handler.vhd",
+    "hdl/common/vesta/debug_unit.vhd",
     "hdl/common/vesta/fpu_simple.vhd",
     "hdl/common/vesta/fpu.vhd",
     "hdl/common/vesta/controller.vhd",

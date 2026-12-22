@@ -1623,6 +1623,24 @@
       "main_clock": "clk",
       "syncs": []
     },
+    "hdl/common/vesta/debug_unit.vhd": {
+      "clocks": {
+        "clk": {
+          "main": true,
+          "port": true,
+          "processes": 3,
+          "sync": false
+        },
+        "clk_cpu": {
+          "main": false,
+          "port": true,
+          "processes": 2,
+          "sync": false
+        }
+      },
+      "main_clock": "clk",
+      "syncs": []
+    },
     "hdl/common/vesta/div.vhd": {
       "clocks": {
         "clk": {
@@ -1688,13 +1706,13 @@
         "clk": {
           "main": false,
           "port": true,
-          "processes": 6,
+          "processes": 3,
           "sync": false
         },
         "clk_cpu": {
           "main": true,
           "port": true,
-          "processes": 16,
+          "processes": 14,
           "sync": false
         }
       },
