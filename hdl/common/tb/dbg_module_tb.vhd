@@ -938,7 +938,6 @@ begin
         f_start := fails;
         -- K: two operations, the second at every delay after the first.
         for kind in 1 to 9 loop
-            next when kind = 2;
             f0 := fails;
             k  := 0;
             while k < 240 loop
@@ -1096,6 +1095,101 @@ begin
         chk(fails = f_start, "L: a hung command leaves nothing behind");
         f_start := fails;
 
+        -- M: random operations, latencies and gaps.
+        for it in 1 to ITERS loop
+            where_v := 20000 + it;
+            recover;
+            rnd_bus <= rnd(0, 1) = 1;
+            rnd_lat <= rnd(0, 1) = 1;
+            for h in 0 to NH - 1 loop
+                if rnd(0, 3) /= 0 then
+                    halt(h);
+                end if;
+            end loop;
+            mark;
+            want    := (others => 0);
+            cmd_h   := -1;
+            err_may := false;
+            reset_dm:= false;
+            for n in 1 to rnd(2, 8) loop
+                if rnd(0, 1) = 0 then
+                    ticks(rnd(0, 10));
+                else
+                    ticks(rnd(0, 200));
+                end if;
+                hh := rnd(0, NH - 1);
+                case rnd(0, 12) is
+                    when 0 | 1 | 2 =>
+                        if dbg_halted(hh) = '1' and want(hh) = 0 then
+                            want(hh) := 1;
+                            sel(hh, x"40000000");
+                        end if;
+                    when 3 | 4 | 5 =>
+                        if dbg_halted(hh) = '1' and want(hh) = 0 and cmd_h < 0 and not reset_dm then
+                            cmd_fault(hh) <= '0';
+                            if rnd(0, 4) = 0 then
+                                cmd_fault(hh) <= '1';
+                            end if;
+                            sel(hh);
+                            clear_cmderr;
+                            dmi_wr(A_COMMAND, CMD_READ_A0);
+                            dmi_rd(A_ABSTRACTCS, d, rop);
+                            if fld(d, 10, 8) = CMDERR_BUSY then
+                                clear_cmderr;
+                            else
+                                ok(fld(d, 12, 12) = 1 and fld(d, 10, 8) = 0, "a command is accepted or refused as busy");
+                                cmd_h   := hh;
+                                err_may := false;
+                            end if;
+                        end if;
+                    when 6 | 7 =>
+                        dmi_rd(A_DATA0, d, rop);
+                        err_may := true;
+                    when 8 =>
+                        dmi_wr(A_PROGBUF0, x"00000013");
+                        err_may := true;
+                    when 9 =>
+                        if dbg_halted(hh) = '0' then
+                            halt(hh);
+                        end if;
+                    when 10 =>
+                        if hh /= cmd_h and want(hh) = 0 then
+                            hart_unavail(hh) <= '1';
+                            ticks(rnd(1, 10));
+                            hart_unavail(hh) <= '0';
+                        end if;
+                    when 11 =>
+                        dmi_rd(A_DMSTATUS, d, rop);
+                    when others =>
+                        if rnd(0, 3) = 0 then
+                            toggle_dm;
+                            reset_dm := true;
+                        end if;
+                end case;
+            end loop;
+            idle_dm(e);
+            if reset_dm then
+                ticks(3000);
+                for h in 0 to NH - 1 loop
+                    ok(res_count(h) <= r0(h) + want(h), "no extra resume");
+                end loop;
+            else
+                for h in 0 to NH - 1 loop
+                    wait_resumes(h, r0(h) + want(h));
+                end loop;
+                if cmd_h < 0 then
+                    ok(go_count = g0 and exc_count = e0, "no command, no run");
+                elsif cmd_fault(cmd_h) = '1' then
+                    ok(go_count = g0 and exc_count = e0 + 1 and (e = 3 or (err_may and e = CMDERR_BUSY)), "a failed command is reported");
+                else
+                    ok(go_count = g0 + 1 and exc_count = e0 and (e = 0 or (err_may and e = CMDERR_BUSY)), "an accepted command runs once");
+                end if;
+            end if;
+            exit when fails > 40;
+        end loop;
+        where_v := 20000;
+        recover;
+        chk(fails = f_start, "M: random operations");
         report "dbg_module_tb: stress seed " & integer'image(SEED) severity note;
 
         wait for clk_period * 20;

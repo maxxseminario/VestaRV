@@ -665,9 +665,10 @@ begin
             if resetn = '0' then
                 cmderr_r <= ERR_NONE;
             elsif rising_edge(clk) then
-                if s_state = S_POLL and m_ack = '1' and m_rd_r = conv_std_logic_vector(TOK_HALTED, 32) then
+                -- A module reset drops the command (busy_r = 0); its result must not surface later.
+                if busy_r = '1' and s_state = S_POLL and m_ack = '1' and m_rd_r = conv_std_logic_vector(TOK_HALTED, 32) then
                     cmderr_r <= ERR_EXCEPT;
-                elsif timed_out = '1' and (s_state = S_POLL or (s_state = S_WAITH and waith_go = '1')) then
+                elsif busy_r = '1' and timed_out = '1' and (s_state = S_POLL or (s_state = S_WAITH and waith_go = '1')) then
                     cmderr_r <= ERR_OTHER;
                 end if;
 
