@@ -16,6 +16,7 @@ entity tile_divert_tb is
         IF_AHEAD : boolean  := true;
         RUNS     : natural  := 60;       -- random programs
         REPEATS  : positive := 2;        -- of every directed case
+        UMODE    : boolean  := false;    -- a core with U-mode; half of the programs run there, with MIE = 0
         FROM_SHARED : boolean := true    -- also run loops, handlers and the stack from shared memory
     );
 end entity;
@@ -116,7 +117,8 @@ begin
 
         tile: entity work.hart_tile
             generic map (SH_AW => AW, ENABLE_IF_AHEAD => IF_AHEAD, ENABLE_ZIHINT => true, ENABLE_TRAPCSR => true,
-                         ENABLE_DEBUG => true, ENABLE_ZCMT => true, DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32))
+                         ENABLE_DEBUG => true, ENABLE_ZCMT => true, ENABLE_UMODE => UMODE,
+                         DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32))
             port map (
                 clk => clk, resetn => resetn(t), hart_id => x"00000000",
                 msip_in => lines(MSI), mtip_in => lines(MTI), meip_in => lines(MEI),
@@ -192,7 +194,7 @@ begin
                 elsif a >= IO + DATA_AT then
                     s_rdata <= ram(a / 4 mod 128);
                 elsif a = IO + R_STEP then
-                    s_rdata <= (2 => step, 1 | 0 => '1', others => '0');
+                    s_rdata <= (2 => step, others => '0');
                     stepped := step = '1';
                 else
                     s_rdata <= (others => '0');
@@ -222,16 +224,16 @@ begin
                             dbg_fails(t) <= dbg_fails(t) + 1;
                         end if;
                     elsif a = IO + R_INSTR then
-                        -- A step retires one instruction. The other ten, or twelve with a new dpc, are the
+                        -- A step retires one instruction. The other 11, or 13 with a new dpc, are the
                         -- debug handler's.
-                        if stepped and unsigned(s_wdata) - instret /= 11 and unsigned(s_wdata) - instret /= 13 then
+                        if stepped and unsigned(s_wdata) - instret /= 12 and unsigned(s_wdata) - instret /= 14 then
                             report "CHECK FAILED: a step retired " &
-                                   integer'image(to_integer(unsigned(s_wdata) - instret) - 10) severity error;
+                                   integer'image(to_integer(unsigned(s_wdata) - instret) - 11) severity error;
                             dbg_fails(t) <= dbg_fails(t) + 1;
                         end if;
                         instret := unsigned(s_wdata);
                     elsif a = IO + R_MSTATUS then
-                        enabled := s_wdata(7) = '1';
+                        enabled := s_wdata(7) = '1' or s_wdata(12 downto 11) = "00";
                     elsif a = IO + R_MIE then
                         if not enabled or s_wdata(4 * source + 3) = '0' then
                             report "CHECK FAILED: a disabled interrupt was taken, line " & integer'image(source) severity error;
@@ -401,7 +403,7 @@ begin
 
         -- x8 loop count, x9 set by every handler, x10-x15 work, x16 shared data, x17 TCM data,
         -- x18 x19 see redirect, x24 x25 halts and interrupts taken, x23 x26 x28 x29 handler scratch, x27 bench registers
-        procedure boot(legacy, body_tcm, handler_tcm : boolean; body_end : natural) is
+        procedure boot(legacy, user, body_tcm, handler_tcm : boolean; body_end : natural) is
             variable handler, loop_at : natural;
         begin
             stack := u(IO + 16#400#, 32) when FROM_SHARED and rnd(0, 1) = 1 else x"00009F00";
@@ -440,11 +442,19 @@ begin
                 csr(16#305#, 20, 1, 0);              -- mtvec
                 li(20, x"00000888");
                 csr(16#304#, 20, 1, 0);              -- mie
-                csr(16#300#, 8, 6, 0);               -- mstatus.MIE
+                if not user then
+                    csr(16#300#, 8, 6, 0);           -- mstatus.MIE
+                end if;
             end if;
             sw(0, 27, R_START);
             li(20, u(BODY_AT + TCM * boolean'pos(body_tcm), 32));
-            itype(0, 20, 0, 0, 16#67#);
+            if user then
+                csr(16#341#, 20, 1, 0);
+                csr(16#300#, 0, 1, 0);               -- MPP = U, MIE = MPIE = 0
+                op32(x"30200073");
+            else
+                itype(0, 20, 0, 0, 16#67#);
+            end if;
             assert pc <= DEBUG_AT report "boot code overruns the debug handler" severity failure;
 
             pc := DEBUG_AT;
@@ -455,7 +465,8 @@ begin
             csr(16#B02#, 0, 2, 29);                  -- minstret
             sw(29, 27, R_INSTR);
             lw(28, 27, R_STEP);
-            csr(16#7B0#, 28, 1, 0);
+            csr(16#7B0#, 4, 7, 0);
+            csr(16#7B0#, 28, 2, 0);
             redirect(16#7B1#);
             op32(x"7B200073");                       -- dret
 
@@ -503,7 +514,7 @@ begin
         end procedure;
 
         -- An endless loop: every pass adds one to each of x10, x11 and x12, polls a shared word (kind 9), tries to
-        -- take a spin lock (kind 10), or enables interrupts and disables them at once (kinds 14 and 15).
+        -- take a spin lock (kind 10), enables interrupts and disables them at once (kinds 14 and 15), or is an ecall that its handler repeats (16).
         procedure endless_loop(kind : natural; legacy : boolean) is
             variable top : natural;
         begin
@@ -539,13 +550,17 @@ begin
             elsif kind = 15 then
                 csr(16#304#, 21, 2, 0);              -- mie
                 csr(16#304#, 21, 3, 0);
+            elsif kind = 16 then
+                op32(x"00000073");
             end if;
             if kind = 2 or kind = 8 or (kind > 5 and rnd(0, 1) = 0) then
                 c_beqz_x9(top);
             else
                 branch(0, 9, 0, top);
             end if;
-            op32(x"0200100B");                       -- ignite
+            if legacy then
+                op32(x"0200100B");                   -- ignite
+            end if;
             epilogue;
         end procedure;
 
@@ -583,7 +598,8 @@ begin
             pc := BODY_AT + 16#84#;
         end procedure;
 
-        procedure random_loop(passes : natural; legacy : boolean) is
+        -- Without the CSR instructions if plain.
+        procedure random_loop(passes : natural; plain : boolean) is
             variable top, rd, r1, r2, off : natural;
         begin
             code := (others => x"0001");
@@ -620,15 +636,16 @@ begin
                     when 18       => branch(rnd(4, 7), r1, r2, pc + 6); c_addi(rd, 7);
                     when 19       => op32(x"0000000F"); c_addi(rd, 1);                         -- fence
                     when 20 =>                                                                 -- mret to the next one
-                        next when legacy;
+                        next when plain;
                         csr(16#300#, 8, 7, 0);
-                        addi(31, 0, 16#80#);
-                        if rnd(0, 1) = 0 then
-                            csr(16#300#, 31, 2, 0);  -- it enables interrupts
+                        li(31, x"00001880");
+                        csr(16#300#, 31, 2, 0);      -- to M-mode
+                        if rnd(0, 1) = 0 then        -- it enables interrupts
                             la(30, pc + 16);
                             csr(16#341#, 30, 1, 0);
                         else
-                            csr(16#300#, 31, 3, 0);  -- it disables them; one before it changes mepc
+                            addi(31, 0, 16#80#);     -- it disables them; one before it changes mepc
+                            csr(16#300#, 31, 3, 0);
                             la(30, pc + 24);
                             addi(19, 30, 0);
                             csr(16#341#, 19, 1, 0);
@@ -639,12 +656,12 @@ begin
                         c_addi(rd, 1);
                         csr(16#300#, 8, 6, 0);
                     when 21 =>                                                                 -- a critical section
-                        next when legacy;
+                        next when plain;
                         csr(16#300#, 8, 7, 0);
                         c_addi(rd, 1);
                         csr(16#300#, 8, 6, 0);
                     when others =>                                                             -- some lines masked
-                        next when legacy;
+                        next when plain;
                         li(31, u(8 * rnd(0, 1) + 128 * rnd(0, 1) + 2048 * rnd(0, 1), 32));
                         csr(16#304#, 31, 3, 0);
                         c_addi(rd, 1);
@@ -673,13 +690,14 @@ begin
         end procedure;
 
         procedure directed(kind, event : natural; legacy, body_tcm, handler_tcm : boolean) is
+            constant user : boolean := UMODE and not legacy and (kind = 16 or (kind < 11 and rnd(0, 1) = 1));
         begin
             if kind > 10 and kind < 14 then
                 self_loop(kind);
             else
                 endless_loop(kind, legacy);
             end if;
-            boot(legacy, body_tcm, handler_tcm, pc);
+            boot(legacy, user, body_tcm, handler_tcm, pc);
             start(false);
             load <= rnd(0, 3);
             -- The second request is for a loop that sleeps: the first may come just before the instruction that does.
@@ -696,6 +714,10 @@ begin
                     line(event) <= '1';
                     wait until ack(event) = '1' for 20 us;
                     line(event) <= '0';
+                    if kind = 16 then
+                        ok(ack(event) = '1', "an interrupt at an endless ecall in U-mode is not taken");
+                        return;
+                    end if;
                 end if;
                 since := accesses(0) - before;
                 wait until finished(0) = '1' for 20 us;
@@ -703,8 +725,8 @@ begin
             end loop;
             if finished(0) = '0' then
                 ok(false, "kind " & integer'image(kind) & " event " & integer'image(event) & " legacy " &
-                   boolean'image(legacy) & " TCM " & boolean'image(body_tcm) & ": not taken in " &
-                   integer'image(accesses(0) - before) & " accesses");
+                   boolean'image(legacy) & " U-mode " & boolean'image(user) & " TCM " & boolean'image(body_tcm) &
+                   ": not taken in " & integer'image(accesses(0) - before) & " accesses");
             else
                 worst := maximum(worst, since);
                 ok(since <= 20, "recognition took " & integer'image(since) & " accesses");
@@ -717,13 +739,14 @@ begin
 
         procedure random_run(run : natural) is
             variable legacy : boolean := rnd(0, 1) = 1;
+            variable user   : boolean := UMODE and not legacy and rnd(0, 1) = 1;
             variable gap    : natural;               -- mean distance of the requests, redrawn all the time
             variable halts  : boolean := rnd(0, 2) > 0;
             variable idle   : natural := 0;
             variable seen   : boolean := false;     -- the hart halted for the pending request
         begin
-            random_loop(rnd(3, 15), legacy);
-            boot(legacy, not FROM_SHARED or rnd(0, 1) = 1, not FROM_SHARED or rnd(0, 1) = 1, pc);
+            random_loop(rnd(3, 15), legacy or user);
+            boot(legacy, user, not FROM_SHARED or rnd(0, 1) = 1, not FROM_SHARED or rnd(0, 1) = 1, pc);
             start(true);
             for c in 1 to 400000 loop
                 wait until rising_edge(clk);
@@ -761,10 +784,12 @@ begin
         end procedure;
     begin
         for r in 1 to REPEATS loop
-            for kind in 0 to 15 loop
+            for kind in 0 to 16 loop
                 for event in MSI to HALT loop
                     for v in 0 to 3 loop
                         next when kind > 10 and (v mod 2 = 1 or r > 1);   -- no legacy mode
+                        next when kind = 11 and UMODE;            -- the second mret would be illegal
+                        next when kind = 16 and (event = HALT or not UMODE);
                         next when kind = 12 and event /= HALT;    -- a trap disables interrupts
                         next when fails > 20 or (v >= 2 and not FROM_SHARED);
                         directed(kind, event, v mod 2 = 1, v >= 2 or not FROM_SHARED, not FROM_SHARED or rnd(0, 1) = 1);

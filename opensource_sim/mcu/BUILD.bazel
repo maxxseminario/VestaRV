@@ -260,6 +260,10 @@ _TILE_DIVERT = {
         "RUNS": "40",
         "SEED": "2",
     },
+    "umode": {
+        "RUNS": "40",
+        "UMODE": "true",
+    },
 }
 
 vhdl_source_set(

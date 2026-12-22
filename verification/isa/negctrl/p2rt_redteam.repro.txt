@@ -96,12 +96,11 @@ PERMISSIVE direction of the TW rule — the P2 agent's p2_twignore seed only
 covers the DENIED direction (TW = 1 must trap), so before this control a core
 that simply outlawed WFI in U would have passed every test.
 
-privrt2 PHASE E is the catcher: U with TW = 0, mie.MSIE armed and CLINT
-msip[0] ALREADY raised, mstatus.MIE = 0.  The WFI must be legal, enter
-SLEEPING, wake immediately on the pending source (std_wfi_wake) and resume at
-WFI+4 with NOTHING delivered.  Seeded, it traps instead, the handler skips it,
-s3 advances and CHECK 78's bounded `bne s3, s7` fires.  It can never hang: the
-wake source is pending before the WFI issues.
+privrt2 PHASE E is the catcher: U with TW = 0 and mstatus.MIE = 0.  The msip
+that is pending at the MRET is taken before the first U instruction.  The WFI
+must then be legal, enter SLEEPING and wake on the timer, whose handler sets the
+next deadline and returns to WFI+4 without counting.  Seeded, it traps instead,
+the handler skips it, s3 advances and CHECK 78's bounded `bne s3, s7` fires.
 
 Proven results (ON build, CORE_ENABLE_TRAPCSR = CORE_ENABLE_UMODE = true)
   clean RTL                     -> TEST PASSED - ../rcf/xxrv32ua-p-privrt1.rcf

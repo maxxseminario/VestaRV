@@ -3,15 +3,22 @@
 # VestaRV: red team, privilege-state integrity and the mcounteren surface
 # ON-ONLY, needing a trapCsr and umode build. Companion to privrt1, which owns the trap-entry side-effect class; this file owns the state machine around priv and the counter-access surface. Every failure path is a bounded compare and branch, and the U code carries its own expected trap count in s11 and re-checks it after each poison, so a poison that failed to trap is caught in U immediately.
 # PHASE A: MPP IS PUSHED FROM THE LIVE PRIVILEGE, NOT LEFT ALONE. csr_unit's trap-entry arm sets mst_mpp from priv_m, so a trap taken IN M must overwrite a previously staged MPP = 00 with 11. Nothing else pins that direction, because the other tests only ever trap from U, where the push happens to agree with the staged value. This is also the spec's "an inner trap destroys the outer mstatus", so software must save it.
-# PHASE B: AN INTERRUPT DELIVERED TO A U-MODE HART, uncovered before this file, since privirq takes msip in M only. It proves mcause = 0x80000003, that the PUSHED mstatus carries MPP = 00 because the interrupted privilege was U and MPIE = 1 because U was running with MIE set, and that the handler MRETs and U resumes. mepc is a resume PC, so it is checked as a RANGE inside the U block rather than an exact word, since the interrupt is taken at whichever U instruction retires first.
+# PHASE B: AN INTERRUPT DELIVERED TO A U-MODE HART, uncovered before this file, since privirq takes msip in M only. It proves mcause = 0x80000003, that the PUSHED mstatus carries MPP = 00 because the interrupted privilege was U and MPIE = 1 because U was running with MIE set (phase E has the MIE = 0 case), and that the handler MRETs and U resumes. mepc is a resume PC, so it is checked as a RANGE inside the U block rather than an exact word, since the interrupt is taken at whichever U instruction retires first.
 # PHASE C: the csr_addr(9:8) comparator against a fully open mcounteren. With mcounteren = 0x1F every USER view that exists, cycle, instret, hpmcounter3 and hpmcounter4 with their h-forms, must read in U, while the MACHINE views of the same counters, 0xB00 mcycle and 0xB80 mcycleh, and mcountinhibit at 0x320 must still trap. hpmcounter5 and hpmcounter5h are the contract-silent case: mcounteren bits 5-31 are WARL 0, so those addresses can never be enabled and must trap even at 0x1F.
 # PHASE D: mcounteren bit independence. TM and HPM4 are written together while CY, IR and HPM3 stay off, then IR alone, so across this file and privucsr each bit that still gates anything is shown to gate its own CSR and only its own. TM GATES NOTHING NOW and is carried only to prove that setting it changes nothing.
+# PHASE E: U-MODE CANNOT MASK INTERRUPTS, AND WFI IS LEGAL IN U WHEN mstatus.TW = 0. U is entered with MIE = MPIE = 0 and an enabled msip pending, which must be taken before the first U instruction, with mcause 0x80000003, mepc at that instruction and MPP = 00 and MPIE = 0 pushed. The WFI after it is woken by the timer, whose handler sets the next deadline and returns without counting, so a timer that comes before the WFI changes nothing.
 # time (0xC01) and timeh (0xC81) ARE NO LONGER KNOWN CSRs IN ANY BUILD: maindec's csr_addr_valid dropped them, because no real time source is wired to the core and reading zero was a wrong answer to a legal question. They raise illegal-instruction BEFORE the mcounteren gate is consulted, so they trap in M and U alike at every value of mcounteren.TM, and the TM = 1 leg here is the only place in the tree proving that an enabled mcounteren.TM does not rescue them.
 # REGISTER CONTRACT, standard mode pushing nothing and M and U sharing the register file: s0 the poison's own address, published by the U code and checked as mepc; s1 the U-mode witness word; s2 the handler address; s3 the trap counter; s4 mcause; s5 mepc; s6 the mstatus captured INSIDE the trap; s7 the trap-count snapshot around must-not-trap reads; s8 CLINT msip[hart 0] at 0x5000; s9 the M-mode continuation on a U ECALL; s11 the U code's expected trap count; t4 the CHECK ID at every comparison.
 # BUILD-TIME DISPATCH: assembled only with both -DCORE_ENABLE_TRAPCSR and -DCORE_ENABLE_UMODE; this file is deliberately not in the default runner array.
 
 #include "riscv_test.h"
 #include "test_macros.h"
+#include "mp_boot.h"                    /* NHARTS (defaults to 4) */
+
+/* The CLINT layout depends on NHARTS, see privrt1.S. */
+#define CLINT_BASE      0x00005000
+#define MTIME_LO        (CLINT_BASE + ((4*NHARTS + 15) & ~15))
+#define MTIMECMP0_LO    (MTIME_LO + 0x10)
 
 .option norvc
 .option norelax
@@ -401,21 +408,20 @@ pv2_md2:
     bne  s3, t3, pv2_fail
 
     # =====================================================================
-    # PHASE E — WFI IS LEGAL IN U WHEN mstatus.TW = 0.  privucsr only covers
-    # the DENIED direction (TW = 1); nothing proved the permitted one, and
-    # nothing exercised the `wfi_slept` entry marker from U at all.
+    # PHASE E — U-mode takes an enabled interrupt with MIE = 0, and WFI IS
+    # LEGAL IN U WHEN mstatus.TW = 0.  privucsr only covers the DENIED
+    # direction (TW = 1).
     #
-    # BOUNDEDNESS BY CONSTRUCTION: mie.MSIE and CLINT msip[0] are both raised
-    # BEFORE the WFI, so (mip and mie) /= 0 already holds and the standard
-    # wake rule fires immediately.  mstatus.MIE stays 0, so nothing may be
-    # DELIVERED -- "resumed at WFI+4 with no trap" is the exact observable.
-    # A WFI wrongly denied in U traps instead, s3 advances, and the bounded
-    # `bne s3, s7` catches it.  Neither path can hang.
+    # The pending msip is taken on the way into U.  The WFI then sleeps until
+    # the timer, whose handler does not count in s3.  A WFI wrongly denied in U
+    # traps instead, s3 advances, and the bounded `bne s3, s7` catches it.
+    # Neither path can hang.
     # =====================================================================
     li   t4, 76
     csrw 0x306, x0                  # mcounteren = 0
-    li   t1, 0x00000008
-    csrw 0x304, t1                  # mie.MSIE
+    jal  t6, pv2_rearm
+    li   t1, 0x00000088
+    csrw 0x304, t1                  # mie.MSIE and MTIE
     li   t1, 1
     sw   t1, 0(s8)                  # raise msip[0]
     li   t2, 4096
@@ -433,12 +439,18 @@ pv2_armed2:
     li   s3, 0
     li   s11, 0
     li   s1, 0
+    li   a1, 0
+    li   a2, -1
+    li   a3, 0
     la   s9, pv2_me
     la   t0, pv2_ue
     csrw 0x341, t0
     mret                            # ---- U-MODE, TW = 0, MIE = 0 ----
 
 pv2_ue:
+    li   t4, 81                     # MIE = 0 does not mask it in U: the pending
+    beqz s3, pv2_fail               #   software interrupt has been taken
+
     li   t4, 78
     mv   s7, s3
     la   s0, pv2_uew                # publish the WFI's own pc so that a WRONGLY
@@ -453,17 +465,32 @@ pv2_me:
     li   t4, 79
     li   t3, 0x22220000
     bne  s1, t3, pv2_fail           # the instruction after WFI really ran
-    bne  s3, x0, pv2_fail           # and nothing was delivered (MIE was 0)
+    li   t3, 1                      # and only the software interrupt was counted
+    bne  s3, t3, pv2_fail
+
+    li   t4, 82                     # it was the machine software interrupt
+    li   t3, 0x80000003
+    bne  a1, t3, pv2_fail
+
+    li   t4, 83                     # taken before the first U instruction
+    la   t3, pv2_ue
+    bne  a3, t3, pv2_fail
+
+    li   t4, 84                     # pushed: MPP = 00, MPIE = 0
+    bne  a2, x0, pv2_fail
 
     # =====================================================================
     # Restore and finish.  Clear every source BEFORE returning to LEGACY.
     # =====================================================================
     li   t4, 80
-    sw   x0, 0(s8)                  # drop msip[0]
+    sw   x0, 0(s8)                  # drop msip[0] and mtip
+    li   t0, MTIMECMP0_LO
+    li   t1, -1
+    sw   t1, 4(t0)
     li   t2, 4096
 pv2_wait_clr:
     csrr t0, 0x344
-    andi t0, t0, 0x8
+    andi t0, t0, 0x88
     beqz t0, pv2_quiet
     addi t2, t2, -1
     bnez t2, pv2_wait_clr
@@ -483,8 +510,8 @@ pv2_quiet:
 
     # =====================================================================
     # The mtvec handler.  Captures cause/mepc/pushed-mstatus for the M-mode
-    # checks, verifies every U-mode poison in place, and services the one
-    # machine software interrupt.
+    # checks, verifies every U-mode poison in place, and services the machine
+    # software interrupts and the timer.
     # =====================================================================
     .align 2
 pv2_handler:
@@ -493,6 +520,8 @@ pv2_handler:
     csrr s6, 0x300                  # the PUSHED mstatus (MPP = trapped priv)
     li   t3, 0x80000003
     beq  s4, t3, pv2_h_msi          # machine software interrupt
+    li   t3, 0x80000007
+    beq  s4, t3, pv2_h_mti          # the timer that wakes the WFI of phase E
     li   t3, 8
     beq  s4, t3, pv2_h_tom          # ECALL from U = "give me M-mode back"
     li   t3, 2                      # everything else must be illegal-instruction
@@ -505,6 +534,7 @@ pv2_handler:
 
 pv2_h_msi:
     mv   a1, s4                     # snapshot cause + pushed mstatus into a1/a2:
+    mv   a3, s5                     #   and the resume pc into a3:
     mv   a2, s6                     #   s4/s5/s6 are clobbered by every later trap
                                     #   (the U ECALL that hands M-mode back)
     sw   x0, 0(s8)                  # clear msip[0] at the source
@@ -520,6 +550,24 @@ pv2_h_mw:
 pv2_h_mq:
     addi s3, s3, 1
     mret                            # resume U at mepc
+
+pv2_h_mti:
+    jal  t6, pv2_rearm
+    mret
+
+    # mtimecmp[0] = mtime + 0x2000, the high word all-ones meanwhile. Link in t6; clobbers t3 and t5.
+pv2_rearm:
+    li   t3, MTIMECMP0_LO
+    li   t5, -1
+    sw   t5, 4(t3)
+    li   t5, MTIME_LO
+    lw   t5, 0(t5)
+    li   t3, 0x2000
+    add  t5, t5, t3
+    li   t3, MTIMECMP0_LO
+    sw   t5, 0(t3)
+    sw   x0, 4(t3)
+    jr   t6
 
 pv2_h_tom:
     jr   s9

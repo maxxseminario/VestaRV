@@ -811,10 +811,10 @@ begin
                              (trap_irq_msip = '1' and trap_mie_bits(0) = '1') or
                              (trap_irq_mtip = '1' and trap_mie_bits(1) = '1') else '0';
     std_wfi_wake <= '1' when ENABLE_TRAPCSR and wfi_slept = '1' and std_wfi_pend = '1' else '0';
-    -- An interrupt taken on the way out of an mret sees the MIE that the mret restores.
+    -- U-mode cannot mask interrupts. One taken on the way out of an mret sees the MIE and privilege that it restores.
     std_irq_take <= '1' when std_mode = '1' and dbg_exc_take = '0' and std_wfi_pend = '1' and
-                             ((current_state /= MTRAP_RET and trap_mstatus_mie = '1') or
-                              (current_state = MTRAP_RET and trap_mstatus_mpie = '1')) else '0';
+                             ((current_state /= MTRAP_RET and (trap_mstatus_mie = '1' or trap_priv_mode = '0')) or
+                              (current_state = MTRAP_RET and (trap_mstatus_mpie = '1' or mret_priv_m = '0'))) else '0';
     -- mstatus and mie: an extra state decides about interrupts, with the new values.
     irq_csr_op   <= '1' when std_mode = '1' and csr_valid = '1' and
                              (csr_addr = x"300" or csr_addr = x"304") else '0';

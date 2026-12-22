@@ -40,11 +40,11 @@ Both mstatus.TW consumers are neutered (`if false then` in the SYSTEM PRIV
 WFI arm, and `not false` in the wfi_op output qualifier), i.e. WFI is legal
 in U-mode regardless of TW.
 
-BOUNDEDNESS BY CONSTRUCTION: privucsr arms mie.MSIE and raises CLINT msip[0]
-before the TW phase, so (mip and mie) /= 0 already holds. Seeded, the U-mode
-WFI is legal, enters SLEEPING, and wakes IMMEDIATELY on that pending source
-(mstatus.MIE stays 0, so nothing is delivered) — it resumes at WFI+4, lands
-on `bne s3, s11`, and FAILs at CHECK 33. It can never hang.
+BOUNDEDNESS BY CONSTRUCTION: privucsr arms mie.MTIE and mtimecmp[0] before the
+TW phase. Seeded, the U-mode WFI is legal, enters SLEEPING, and wakes on the
+timer. U-mode takes that interrupt whatever mstatus.MIE says; the handler sets
+the next deadline and returns to WFI+4, which lands on `bne s3, s11` and FAILs
+at CHECK 33. A timer that comes before the WFI changes nothing.
 
 (d) p2_csrcommit_seed.patch — hdl/common/vesta/maindec.vhd   [EXTRA]
 Not in the p0_specs.md §3 list — added because it guards a REAL ESCAPE found
