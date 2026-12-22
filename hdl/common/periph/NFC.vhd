@@ -876,6 +876,10 @@ begin
                     tx_done   <= '1';
                     txph      <= TXP_IDLE;
             end case;
+            if field_r2 = '0' then
+                txph      <= TXP_IDLE;
+                tx_active <= '0';
+            end if;
         end if;
     end process;
 

@@ -1164,6 +1164,24 @@ begin
         sb.check_true("GROUP13a: BUSY never dropped before the reply, " & integer'image(guard) & " reads of 0", guard = 0);
         w1c(x"0000003E");
 
+        -- GROUP 13b: a field loss stops the reply, and the next session gets its own.
+        cfg_bytes(0) <= x"52";
+        launch_frame(true, 1, false, true, 0, false, false);
+        wait until rf_tx_en = '1' for 500 us;
+        wait for 40 * RF_HALF;
+        cfg_field <= '0';
+        wait for 10 * PERIOD;
+        sb.check_bit("GROUP13b: the reply stops with the field", rf_tx_en, '0');
+        bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
+        wait for 4 * PERIOD;
+        bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
+        sb.check_bit("GROUP13b: BUSY falls with it", rdw(SrBitBUSY), '0');
+        wait until obs_txn_count = txn_tgt for 500 us;
+        cfg_field <= '1';
+        wait for 30 * PERIOD;
+        send((0 => x"52"), true, false);
+        sb.check_true("GROUP13b: ATQA in the next field", obs_saw_response = '1' and obs_nbytes = 2);
+
         -- GROUP-NEG: NEGATIVE CONTROL, one deliberately wrong expected READ byte.
         -- It MUST report exactly one mismatch, which is how the scoreboard proves it can fail.
         report "=== GROUP-NEG: NEGATIVE CONTROL ===" severity note;
