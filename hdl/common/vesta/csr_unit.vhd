@@ -288,63 +288,44 @@ begin
                        csr_read_val and not csr_write_data  when CSRRC_FN3 | CSRRCI_FN3,
                        csr_read_val                         when others;
 
-    process(clk, resetn)
-        variable ev       : std_logic_vector(4 downto 1);
-        variable next_cfg : std_logic_vector(7 downto 0);
+    -- In each process below later assignments win: hardware updates, CSR writes, then trap and debug strobes.
+    counters: process(clk, resetn)
     begin
         if resetn = '0' then
-            mcycle          <= (others => '0');
-            minstret        <= (others => '0');
-            hpm3            <= (others => '0');
-            hpm4            <= (others => '0');
-            mhpmevent3      <= (others => '0');
-            mhpmevent4      <= (others => '0');
-            mcountinhibit   <= (others => '0');
-            prev_stall      <= '0';
-            prev_trap       <= '0';
-            jvt             <= (others => '0');
-            fp_csr          <= (others => '0');
-            mst_mie         <= '0';
-            mst_mpie        <= '0';
-            mst_mpp         <= MPP_M;
-            mst_tw          <= '0';
-            mst_mprv        <= '0';
-            mtvec_base      <= (others => '0');
-            mie_msie        <= '0';
-            mie_mtie        <= '0';
-            mie_meie        <= '0';
-            mscratch        <= (others => '0');
-            mepc_r          <= (others => '0');
-            mcause_int      <= '0';
-            mcause_code     <= (others => '0');
-            mtval_r         <= (others => '0');
-            mtrapctl_legacy <= '1';
-            priv_m          <= '1';
-            mcounteren_r    <= (others => '0');
-            dcsr_ebreakm_r  <= '0';
-            dcsr_ebreaku_r  <= '0';
-            dcsr_step_r     <= '0';
-            dcsr_cause_r    <= (others => '0');
-            dcsr_prv_r      <= MPP_M;
-            dpc_r           <= (others => '0');
-            dscratch0_r     <= (others => '0');
-            dscratch1_r     <= (others => '0');
-            debug_mode_r    <= '0';
-            pmp_cfg         <= (others => (others => '0'));
-            pmp_addr        <= (others => (others => '0'));
+            mcycle   <= (others => '0');
+            minstret <= (others => '0');
         elsif rising_edge(clk) then
-            -- Later assignments win: increments, CSR writes, trap and debug strobes, then the absent-extension pins.
-            if fp_flags_we = '1' then
-                fp_csr(4 downto 0) <= fp_csr(4 downto 0) or fp_flags_val;
-            end if;
-
-            if not (isa.zihpm and mcountinhibit(0) = '1') then
+            if mcountinhibit(0) = '0' then
                 mcycle <= std_logic_vector(unsigned(mcycle) + 1);
             end if;
-            if inst_retired = '1' and not (isa.zihpm and mcountinhibit(2) = '1') then
+            if inst_retired = '1' and mcountinhibit(2) = '0' then
                 minstret <= std_logic_vector(unsigned(minstret) + 1);
             end if;
-            if isa.zihpm then
+            if csr_write_en = '1' then
+                case csr_addr is
+                    when CSR_MCYCLE    => mcycle(31 downto 0) <= csr_new_val;
+                    when CSR_MCYCLEH   => mcycle(63 downto 32) <= csr_new_val;
+                    when CSR_MINSTRET  => minstret(31 downto 0) <= csr_new_val;
+                    when CSR_MINSTRETH => minstret(63 downto 32) <= csr_new_val;
+                    when others        => null;
+                end case;
+            end if;
+        end if;
+    end process;
+
+    gen_hpm: if isa.zihpm generate
+        process(clk, resetn)
+            variable ev : std_logic_vector(4 downto 1);
+        begin
+            if resetn = '0' then
+                hpm3          <= (others => '0');
+                hpm4          <= (others => '0');
+                mhpmevent3    <= (others => '0');
+                mhpmevent4    <= (others => '0');
+                mcountinhibit <= (others => '0');
+                prev_stall    <= '0';
+                prev_trap     <= '0';
+            elsif rising_edge(clk) then
                 ev := (ev_trap_entry and not prev_trap) & ev_sleep & (prev_stall and not ev_bus_stall) & ev_bus_stall;
                 prev_stall <= ev_bus_stall;
                 prev_trap  <= ev_trap_entry;
@@ -354,57 +335,263 @@ begin
                 if mcountinhibit(4) = '0' and hpm_fires(mhpmevent4, ev) then
                     hpm4 <= std_logic_vector(unsigned(hpm4) + 1);
                 end if;
+                if csr_write_en = '1' then
+                    case csr_addr is
+                        when CSR_MHPMEVENT3    => mhpmevent3 <= csr_new_val;
+                        when CSR_MHPMEVENT4    => mhpmevent4 <= csr_new_val;
+                        when CSR_MHPMCOUNTER3  => hpm3(31 downto 0) <= csr_new_val;
+                        when CSR_MHPMCOUNTER3H => hpm3(63 downto 32) <= csr_new_val;
+                        when CSR_MHPMCOUNTER4  => hpm4(31 downto 0) <= csr_new_val;
+                        when CSR_MHPMCOUNTER4H => hpm4(63 downto 32) <= csr_new_val;
+                        when CSR_MCOUNTINHIBIT => mcountinhibit <= csr_new_val and MCOUNTINHIBIT_MASK;
+                        when others            => null;
+                    end case;
+                end if;
             end if;
+        end process;
+    end generate;
 
-            if csr_write_en = '1' then
-                case csr_addr is
-                    when CSR_MCYCLE        => mcycle(31 downto 0) <= csr_new_val;
-                    when CSR_MCYCLEH       => mcycle(63 downto 32) <= csr_new_val;
-                    when CSR_MINSTRET      => minstret(31 downto 0) <= csr_new_val;
-                    when CSR_MINSTRETH     => minstret(63 downto 32) <= csr_new_val;
-                    when CSR_MHPMEVENT3    => mhpmevent3 <= csr_new_val;
-                    when CSR_MHPMEVENT4    => mhpmevent4 <= csr_new_val;
-                    when CSR_MHPMCOUNTER3  => hpm3(31 downto 0) <= csr_new_val;
-                    when CSR_MHPMCOUNTER3H => hpm3(63 downto 32) <= csr_new_val;
-                    when CSR_MHPMCOUNTER4  => hpm4(31 downto 0) <= csr_new_val;
-                    when CSR_MHPMCOUNTER4H => hpm4(63 downto 32) <= csr_new_val;
-                    when CSR_MCOUNTINHIBIT => mcountinhibit <= csr_new_val and MCOUNTINHIBIT_MASK;
-                    when CSR_JVT           => jvt <= csr_new_val(31 downto 6) & "000000";
-                    when CSR_FFLAGS        => fp_csr(4 downto 0) <= csr_new_val(4 downto 0);
-                    when CSR_FRM           => fp_csr(7 downto 5) <= csr_new_val(2 downto 0);
-                    when CSR_FCSR          => fp_csr <= csr_new_val(7 downto 0);
-                    when CSR_MSTATUS =>
-                        mst_mie  <= csr_new_val(3);
-                        mst_mpie <= csr_new_val(7);
-                        mst_mpp  <= mpp_warl(csr_new_val(12 downto 11));
-                        mst_tw   <= csr_new_val(21);
-                        mst_mprv <= csr_new_val(17);
-                    when CSR_MCOUNTEREN    => mcounteren_r <= csr_new_val(4 downto 0);
-                    when CSR_MTVEC         => mtvec_base <= csr_new_val(31 downto 2);
-                    when CSR_MIE =>
-                        mie_msie <= csr_new_val(3);
-                        mie_mtie <= csr_new_val(7);
-                        mie_meie <= csr_new_val(11);
-                    when CSR_MSCRATCH      => mscratch <= csr_new_val;
-                    when CSR_MEPC          => mepc_r <= csr_new_val(31 downto 1);
-                    when CSR_MCAUSE =>
-                        mcause_int  <= csr_new_val(31);
-                        mcause_code <= csr_new_val(3 downto 0);
-                    when CSR_MTVAL         => mtval_r <= csr_new_val;
-                    when CSR_MTRAPCTL      => mtrapctl_legacy <= csr_new_val(0);
-                    when CSR_DCSR =>
-                        dcsr_ebreakm_r <= csr_new_val(15);
-                        dcsr_ebreaku_r <= csr_new_val(12);
-                        dcsr_step_r    <= csr_new_val(2);
-                        dcsr_prv_r     <= mpp_warl(csr_new_val(1 downto 0));
-                    when CSR_DPC           => dpc_r <= csr_new_val(31 downto 1);
-                    when CSR_DSCRATCH0     => dscratch0_r <= csr_new_val;
-                    when CSR_DSCRATCH1     => dscratch1_r <= csr_new_val;
-                    when others            => null;
-                end case;
+    gen_no_hpm: if not isa.zihpm generate
+        hpm3          <= (others => '0');
+        hpm4          <= (others => '0');
+        mhpmevent3    <= (others => '0');
+        mhpmevent4    <= (others => '0');
+        mcountinhibit <= (others => '0');
+    end generate;
 
-                for i in 0 to PMP_MAX_ENTRIES-1 loop
-                    if isa.pmp and i < PMP_ENTRIES then
+    gen_jvt: if isa.zcmt generate
+        process(clk, resetn)
+        begin
+            if resetn = '0' then
+                jvt <= (others => '0');
+            elsif rising_edge(clk) then
+                if csr_write_en = '1' and csr_addr = CSR_JVT then
+                    jvt <= csr_new_val(31 downto 6) & "000000";
+                end if;
+            end if;
+        end process;
+    end generate;
+
+    gen_no_jvt: if not isa.zcmt generate
+        jvt <= (others => '0');
+    end generate;
+
+    gen_fcsr: if isa.zfinx generate
+        process(clk, resetn)
+        begin
+            if resetn = '0' then
+                fp_csr <= (others => '0');
+            elsif rising_edge(clk) then
+                if fp_flags_we = '1' then
+                    fp_csr(4 downto 0) <= fp_csr(4 downto 0) or fp_flags_val;
+                end if;
+                if csr_write_en = '1' then
+                    case csr_addr is
+                        when CSR_FFLAGS => fp_csr(4 downto 0) <= csr_new_val(4 downto 0);
+                        when CSR_FRM    => fp_csr(7 downto 5) <= csr_new_val(2 downto 0);
+                        when CSR_FCSR   => fp_csr <= csr_new_val(7 downto 0);
+                        when others     => null;
+                    end case;
+                end if;
+            end if;
+        end process;
+    end generate;
+
+    gen_no_fcsr: if not isa.zfinx generate
+        fp_csr <= (others => '0');
+    end generate;
+
+    gen_trap: if isa.trapcsr generate
+        process(clk, resetn)
+        begin
+            if resetn = '0' then
+                mst_mie         <= '0';
+                mst_mpie        <= '0';
+                mtvec_base      <= (others => '0');
+                mie_msie        <= '0';
+                mie_mtie        <= '0';
+                mie_meie        <= '0';
+                mscratch        <= (others => '0');
+                mepc_r          <= (others => '0');
+                mcause_int      <= '0';
+                mcause_code     <= (others => '0');
+                mtval_r         <= (others => '0');
+                mtrapctl_legacy <= '1';
+            elsif rising_edge(clk) then
+                if csr_write_en = '1' then
+                    case csr_addr is
+                        when CSR_MSTATUS =>
+                            mst_mie  <= csr_new_val(3);
+                            mst_mpie <= csr_new_val(7);
+                        when CSR_MTVEC    => mtvec_base <= csr_new_val(31 downto 2);
+                        when CSR_MIE =>
+                            mie_msie <= csr_new_val(3);
+                            mie_mtie <= csr_new_val(7);
+                            mie_meie <= csr_new_val(11);
+                        when CSR_MSCRATCH => mscratch <= csr_new_val;
+                        when CSR_MEPC     => mepc_r <= csr_new_val(31 downto 1);
+                        when CSR_MCAUSE =>
+                            mcause_int  <= csr_new_val(31);
+                            mcause_code <= csr_new_val(3 downto 0);
+                        when CSR_MTVAL    => mtval_r <= csr_new_val;
+                        when CSR_MTRAPCTL => mtrapctl_legacy <= csr_new_val(0);
+                        when others       => null;
+                    end case;
+                end if;
+
+                if trap_entry_we = '1' then
+                    mepc_r      <= trap_pc(31 downto 1);
+                    mcause_int  <= trap_cause(31);
+                    mcause_code <= trap_cause(3 downto 0);
+                    mtval_r     <= trap_value;
+                    mst_mpie    <= mst_mie;
+                    mst_mie     <= '0';
+                elsif mret_we = '1' then
+                    mst_mie  <= mst_mpie;
+                    mst_mpie <= '1';
+                end if;
+
+                if not isa.compressed then
+                    mepc_r(1) <= '0';
+                end if;
+            end if;
+        end process;
+    end generate;
+
+    gen_no_trap: if not isa.trapcsr generate
+        mst_mie         <= '0';
+        mst_mpie        <= '0';
+        mtvec_base      <= (others => '0');
+        mie_msie        <= '0';
+        mie_mtie        <= '0';
+        mie_meie        <= '0';
+        mscratch        <= (others => '0');
+        mepc_r          <= (others => '0');
+        mcause_int      <= '0';
+        mcause_code     <= (others => '0');
+        mtval_r         <= (others => '0');
+        mtrapctl_legacy <= '1';
+    end generate;
+
+    gen_umode: if isa.umode generate
+        process(clk, resetn)
+        begin
+            if resetn = '0' then
+                mst_mpp      <= MPP_M;
+                mst_tw       <= '0';
+                mst_mprv     <= '0';
+                priv_m       <= '1';
+                mcounteren_r <= (others => '0');
+            elsif rising_edge(clk) then
+                if csr_write_en = '1' then
+                    case csr_addr is
+                        when CSR_MSTATUS =>
+                            mst_mpp  <= mpp_warl(csr_new_val(12 downto 11));
+                            mst_tw   <= csr_new_val(21);
+                            mst_mprv <= csr_new_val(17);
+                        when CSR_MCOUNTEREN => mcounteren_r <= csr_new_val(4 downto 0);
+                        when others         => null;
+                    end case;
+                end if;
+
+                if trap_entry_we = '1' then
+                    mst_mpp <= priv_m & priv_m;
+                    priv_m  <= '1';
+                elsif mret_we = '1' then
+                    mst_mpp <= MPP_U;
+                    priv_m  <= bool2sl(mst_mpp = MPP_M);
+                    if mst_mpp /= MPP_M then
+                        mst_mprv <= '0';
+                    end if;
+                end if;
+
+                if isa.debug and dbg_entry_we = '1' then
+                    priv_m <= '1';
+                elsif isa.debug and dbg_ret_we = '1' then
+                    priv_m <= bool2sl(dcsr_prv_r = MPP_M);
+                end if;
+            end if;
+        end process;
+    end generate;
+
+    gen_no_umode: if not isa.umode generate
+        mst_mpp      <= MPP_M;
+        mst_tw       <= '0';
+        mst_mprv     <= '0';
+        priv_m       <= '1';
+        mcounteren_r <= (others => '0');
+    end generate;
+
+    gen_dcsr: if isa.debug generate
+        process(clk, resetn)
+        begin
+            if resetn = '0' then
+                dcsr_ebreakm_r <= '0';
+                dcsr_ebreaku_r <= '0';
+                dcsr_step_r    <= '0';
+                dcsr_cause_r   <= (others => '0');
+                dcsr_prv_r     <= MPP_M;
+                dpc_r          <= (others => '0');
+                dscratch0_r    <= (others => '0');
+                dscratch1_r    <= (others => '0');
+                debug_mode_r   <= '0';
+            elsif rising_edge(clk) then
+                if csr_write_en = '1' then
+                    case csr_addr is
+                        when CSR_DCSR =>
+                            dcsr_ebreakm_r <= csr_new_val(15);
+                            dcsr_ebreaku_r <= csr_new_val(12);
+                            dcsr_step_r    <= csr_new_val(2);
+                            dcsr_prv_r     <= mpp_warl(csr_new_val(1 downto 0));
+                        when CSR_DPC       => dpc_r <= csr_new_val(31 downto 1);
+                        when CSR_DSCRATCH0 => dscratch0_r <= csr_new_val;
+                        when CSR_DSCRATCH1 => dscratch1_r <= csr_new_val;
+                        when others        => null;
+                    end case;
+                end if;
+
+                if dbg_entry_we = '1' then
+                    dpc_r        <= dbg_pc(31 downto 1);
+                    dcsr_cause_r <= dbg_cause;
+                    dcsr_prv_r   <= priv_m & priv_m;
+                    debug_mode_r <= '1';
+                elsif dbg_ret_we = '1' then
+                    debug_mode_r <= '0';
+                end if;
+
+                if not isa.compressed then
+                    dpc_r(1) <= '0';
+                end if;
+                if not isa.umode then
+                    dcsr_ebreaku_r <= '0';
+                    dcsr_prv_r     <= MPP_M;
+                end if;
+            end if;
+        end process;
+    end generate;
+
+    gen_no_dcsr: if not isa.debug generate
+        dcsr_ebreakm_r <= '0';
+        dcsr_ebreaku_r <= '0';
+        dcsr_step_r    <= '0';
+        dcsr_cause_r   <= (others => '0');
+        dcsr_prv_r     <= MPP_M;
+        dpc_r          <= (others => '0');
+        dscratch0_r    <= (others => '0');
+        dscratch1_r    <= (others => '0');
+        debug_mode_r   <= '0';
+    end generate;
+
+    gen_pmp_csr: if isa.pmp generate
+        process(clk, resetn)
+            variable next_cfg : std_logic_vector(7 downto 0);
+        begin
+            if resetn = '0' then
+                pmp_cfg  <= (others => (others => '0'));
+                pmp_addr <= (others => (others => '0'));
+            elsif rising_edge(clk) then
+                if csr_write_en = '1' then
+                    for i in 0 to PMP_ENTRIES-1 loop
                         if unsigned(csr_addr) = unsigned(CSR_PMPCFG0) + i/4 and pmp_cfg(i)(7) = '0' then
                             pmp_cfg(i) <= pmp_cfg_warl(csr_new_val(8*(i mod 4)+7 downto 8*(i mod 4)));
                         end if;
@@ -416,101 +603,16 @@ begin
                            pmp_addr_writable(pmp_cfg(i), next_cfg) then
                             pmp_addr(i) <= csr_new_val(29 downto 0);
                         end if;
-                    end if;
-                end loop;
-            end if;
-
-            if isa.trapcsr and trap_entry_we = '1' then
-                mepc_r      <= trap_pc(31 downto 1);
-                mcause_int  <= trap_cause(31);
-                mcause_code <= trap_cause(3 downto 0);
-                mtval_r     <= trap_value;
-                mst_mpie    <= mst_mie;
-                mst_mie     <= '0';
-                mst_mpp     <= priv_m & priv_m;
-                priv_m      <= '1';
-            elsif isa.trapcsr and mret_we = '1' then
-                mst_mie  <= mst_mpie;
-                mst_mpie <= '1';
-                mst_mpp  <= MPP_U;
-                priv_m   <= bool2sl(mst_mpp = MPP_M);
-                if mst_mpp /= MPP_M then
-                    mst_mprv <= '0';
+                    end loop;
                 end if;
             end if;
+        end process;
+    end generate;
 
-            if isa.debug and dbg_entry_we = '1' then
-                dpc_r        <= dbg_pc(31 downto 1);
-                dcsr_cause_r <= dbg_cause;
-                dcsr_prv_r   <= priv_m & priv_m;
-                priv_m       <= '1';
-                debug_mode_r <= '1';
-            elsif isa.debug and dbg_ret_we = '1' then
-                debug_mode_r <= '0';
-                priv_m       <= bool2sl(dcsr_prv_r = MPP_M);
-            end if;
-
-            -- State of an absent extension is pinned to its reset value on the clock, so no latch is inferred.
-            if not isa.zihpm then
-                hpm3          <= (others => '0');
-                hpm4          <= (others => '0');
-                mhpmevent3    <= (others => '0');
-                mhpmevent4    <= (others => '0');
-                mcountinhibit <= (others => '0');
-            end if;
-            if not isa.zcmt then
-                jvt <= (others => '0');
-            end if;
-            if not isa.zfinx then
-                fp_csr <= (others => '0');
-            end if;
-            if not isa.compressed then
-                mepc_r(1) <= '0';
-                dpc_r(1)  <= '0';
-            end if;
-            if not isa.trapcsr then
-                mst_mie         <= '0';
-                mst_mpie        <= '0';
-                mst_mpp         <= MPP_M;
-                mst_tw          <= '0';
-                mst_mprv        <= '0';
-                mtvec_base      <= (others => '0');
-                mie_msie        <= '0';
-                mie_mtie        <= '0';
-                mie_meie        <= '0';
-                mscratch        <= (others => '0');
-                mepc_r          <= (others => '0');
-                mcause_int      <= '0';
-                mcause_code     <= (others => '0');
-                mtval_r         <= (others => '0');
-                mtrapctl_legacy <= '1';
-            end if;
-            if not isa.umode then
-                mst_mpp        <= MPP_M;
-                mst_tw         <= '0';
-                mst_mprv       <= '0';
-                priv_m         <= '1';
-                mcounteren_r   <= (others => '0');
-                dcsr_ebreaku_r <= '0';
-                dcsr_prv_r     <= MPP_M;
-            end if;
-            if not isa.debug then
-                dcsr_ebreakm_r <= '0';
-                dcsr_ebreaku_r <= '0';
-                dcsr_step_r    <= '0';
-                dcsr_cause_r   <= (others => '0');
-                dcsr_prv_r     <= MPP_M;
-                dpc_r          <= (others => '0');
-                dscratch0_r    <= (others => '0');
-                dscratch1_r    <= (others => '0');
-                debug_mode_r   <= '0';
-            end if;
-            if not isa.pmp then
-                pmp_cfg  <= (others => (others => '0'));
-                pmp_addr <= (others => (others => '0'));
-            end if;
-        end if;
-    end process;
+    gen_no_pmp_csr: if not isa.pmp generate
+        pmp_cfg  <= (others => (others => '0'));
+        pmp_addr <= (others => (others => '0'));
+    end generate;
 
     csr_read_data <= csr_read_val;
     jvt_value     <= jvt;
