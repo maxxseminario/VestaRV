@@ -83,6 +83,21 @@ architecture behavioral of NFC is
     type txph_t is (TXP_IDLE, TXP_SOF, TXP_DATA, TXP_EOF, TXP_DONE);
     type tfeed_t is (TF_BYTES, TF_CRCLO, TF_CRCHI, TF_DONE);
 
+    type decision_t is record
+        reply  : std_logic;
+        src    : rsrc_t;
+        len    : natural range 0 to 32;
+        start  : natural range 0 to 4;
+        split  : std_logic;
+        splitb : natural range 0 to 7;
+        appcrc : std_logic;
+        crcerr : std_logic;
+        state  : iso_t;
+    end record;
+    constant DEC_NONE : decision_t :=
+        (reply => '0', src => RS_ATQA, len => 0, start => 0, split => '0', splitb => 0,
+         appcrc => '0', crcerr => '0', state => POWER_OFF);
+
     signal regs_q, hw_rd_s, hw_we_s, hw_wdata_s, w1c_s : reg_arr_t;
     signal acc_s                                       : std_logic_vector(0 to NWORDS-1);
     signal idx_inc                                     : std_logic;
@@ -133,6 +148,7 @@ architecture behavioral of NFC is
     signal rx_s2                                                             : std_logic_vector(0 downto 0);
     signal rx_prev, rx_rstn, rx_active, soc_period, pause_seen, pause_second : std_logic;
     signal prev_nopause, rx_soc, rx_eoc, last_rx_bit, rx_par_acc             : std_logic;
+    signal rx_pause, rx_open, rx_bound, rx_defer, rx_bit, rx_close           : std_logic;
     signal etu_cnt, t_etu, t_etu_half, crc_run, crc_m1, crc_m2               : std_logic_vector(15 downto 0);
     signal since_pause, t_eoc_thresh                                         : std_logic_vector(16 downto 0);
     signal rx_win                                                            : std_logic_vector(8 downto 0);
@@ -163,6 +179,11 @@ architecture behavioral of NFC is
     signal pay_ptr                                                            : natural range 0 to 63;
     signal pay_wi                                                             : natural range 0 to 15;
     signal shortval                                                           : std_logic_vector(6 downto 0);
+
+    signal dec                                                : decision_t;
+    signal ac_match, sel_match, respond, fdt_done, reply_drop : std_logic;
+    signal ac_nfull                                           : natural range 0 to 4;
+    signal ac_rbits                                           : natural range 0 to 7;
 
     signal cmp_ph  : cmp_t;
     signal cmp_k   : natural range 0 to 32;
@@ -575,9 +596,79 @@ begin
         generic map (WIDTH => 1, DEPTH => 2, RST_VAL => "1")
         port map (clk => rf_clk, areset => rx_rstn, d(0) => rf_rx, q => rx_s2);
 
+    -- Miller decoder: a pause in the second half of a bit period is a 1, in the first half a 0. A period without a
+    -- pause is a 0 deferred by one period, and two of them in a row end the frame.
+    rx_pause <= rx_prev and not rx_s2(0);
+    rx_open  <= field_r2 and not rx_active and rx_pause;
+    rx_bound <= field_r2 and rx_active and bool2sl(etu_cnt = t_etu - 1);
+    rx_defer <= rx_bound and not soc_period and prev_nopause;
+    rx_bit   <= rx_bound and not soc_period and pause_seen;
+    rx_close <= (rx_defer and not pause_seen) or (field_r2 and rx_active and bool2sl(since_pause >= t_eoc_thresh));
+
+    rx_timing: process(rf_clk, resetn, nfcen_r2)
+        variable etu16, half : std_logic_vector(15 downto 0);
+    begin
+        if resetn = '0' or nfcen_r2 = '0' then
+            rx_prev      <= '1';
+            rx_soc       <= '0';
+            rx_eoc       <= '0';
+            rx_active    <= '0';
+            soc_period   <= '0';
+            prev_nopause <= '0';
+            etu_cnt      <= (others => '0');
+            pause_seen   <= '0';
+            pause_second <= '0';
+            since_pause  <= (others => '0');
+            t_etu        <= x"0080";
+            t_etu_half   <= x"0040";
+            t_eoc_thresh <= '0' & x"0140";
+        elsif rising_edge(rf_clk) then
+            rx_prev <= rx_s2(0);
+            rx_soc  <= rx_open;
+            rx_eoc  <= rx_close;
+
+            if field_r2 = '0' or rx_open = '1' then
+                rx_active    <= rx_open;
+                soc_period   <= rx_open;
+                prev_nopause <= '0';
+                etu_cnt      <= (others => '0');
+                pause_seen   <= '0';
+                pause_second <= '0';
+                since_pause  <= (others => '0');
+            elsif rx_active = '1' then
+                rx_active <= not rx_close;
+                if rx_pause = '1' then
+                    pause_seen   <= '1';
+                    pause_second <= bool2sl(etu_cnt >= t_etu_half);
+                    since_pause  <= (others => '0');
+                else
+                    since_pause <= since_pause + 1;
+                end if;
+                if rx_bound = '1' then
+                    etu_cnt      <= (others => '0');
+                    soc_period   <= '0';
+                    prev_nopause <= not (soc_period or pause_seen or prev_nopause);
+                    pause_seen   <= '0';
+                    pause_second <= '0';
+                else
+                    etu_cnt <= etu_cnt + 1;
+                end if;
+            end if;
+
+            if rx_open = '1' then
+                etu16 := x"00" & NFCxTIM(NFCETU_MSB downto NFCETU_LSB);
+                half  := '0' & etu16(15 downto 1);
+                -- start at 4, not 0, so the bit boundary falls clear of a first-half pause
+                etu_cnt      <= x"0004";
+                t_etu        <= etu16;
+                t_etu_half   <= half;
+                t_eoc_thresh <= ('0' & etu16) + ('0' & etu16) + ('0' & half);
+            end if;
+        end if;
+    end process;
+
+    -- Collects the bits into bytes, checks parity and CRC as they arrive, and gives the verdict on the closing edge.
     rx_decode: process(rf_clk, resetn, nfcen_r2)
-        variable pedge, eocv  : boolean;
-        variable etu16, half  : std_logic_vector(15 downto 0);
         variable w            : std_logic_vector(8 downto 0);
         variable wn, wk       : natural range 0 to 8;
         variable nbits        : natural range 0 to 256;
@@ -586,6 +677,45 @@ begin
         variable cv, cv1, cv2 : std_logic_vector(15 downto 0);
         variable par, lastb   : std_logic;
 
+        procedure open_frame is
+        begin
+            w     := (others => '0');
+            wn    := 0;
+            nbits := 0;
+            nby   := 0;
+            cv    := x"6363";
+            cv1   := x"6363";
+            cv2   := x"6363";
+            bm1   := (others => '0');
+            bm2   := (others => '0');
+            par   := '1';
+            lastb := '0';
+        end procedure;
+
+        -- Bytes past the ninth are counted, but not stored or checked, and enter the CRC as zeros.
+        procedure close_byte is
+        begin
+            bb := (others => '0');
+            if nby <= 8 then
+                wk := nby;
+                bb := w(7 downto 0);
+                rxbuf_mem(wk) <= bb;
+                if odd_parity(bb) /= w(8) then
+                    par := '0';
+                end if;
+            end if;
+            cv2 := cv1;
+            cv1 := cv;
+            cv  := crc_a_byte(cv, bb);
+            bm2 := bm1;
+            bm1 := bb;
+            if nby < 32 then
+                nby := nby + 1;
+            end if;
+            w  := (others => '0');
+            wn := 0;
+        end procedure;
+
         procedure insert_bit(b : std_logic) is
         begin
             if nbits < 256 then
@@ -593,25 +723,7 @@ begin
                 nbits := nbits + 1;
                 lastb := b;
                 if wn = 8 then
-                    wn := 0;
-                    bb := (others => '0');
-                    if nby <= 8 then
-                        wk := nby;
-                        bb := w(7 downto 0);
-                        rxbuf_mem(wk) <= bb;
-                        if odd_parity(bb) /= w(8) then
-                            par := '0';
-                        end if;
-                    end if;
-                    cv2 := cv1;
-                    cv1 := cv;
-                    cv  := crc_a_byte(cv, bb);
-                    bm2 := bm1;
-                    bm1 := bb;
-                    if nby < 32 then
-                        nby := nby + 1;
-                    end if;
-                    w := (others => '0');
+                    close_byte;
                 else
                     wn := wn + 1;
                 end if;
@@ -619,42 +731,25 @@ begin
         end procedure;
     begin
         if resetn = '0' or nfcen_r2 = '0' then
-            rx_prev      <= '1';
-            rx_active    <= '0';
-            soc_period   <= '0';
-            prev_nopause <= '0';
-            etu_cnt      <= (others => '0');
-            pause_seen   <= '0';
-            pause_second <= '0';
-            since_pause  <= (others => '0');
-            rx_soc       <= '0';
-            rx_eoc       <= '0';
-            t_etu        <= x"0080";
-            t_etu_half   <= x"0040";
-            t_eoc_thresh <= '0' & x"0140";
-            rx_win       <= (others => '0');
-            rx_wn        <= 0;
-            rx_nbits     <= 0;
-            rx_nbytes    <= 0;
-            crc_run      <= (others => '0');
-            crc_m1       <= (others => '0');
-            crc_m2       <= (others => '0');
-            rxb_m1       <= (others => '0');
-            rxb_m2       <= (others => '0');
-            rx_par_acc   <= '1';
-            last_rx_bit  <= '0';
-            rx_cmd       <= (others => '0');
-            rx_len       <= (others => '0');
-            rx_crcok     <= '0';
-            rx_parok     <= '0';
-            is_short     <= '0';
-            shortval     <= (others => '0');
-            rxbuf_mem    <= (others => (others => '0'));
+            rx_win      <= (others => '0');
+            rx_wn       <= 0;
+            rx_nbits    <= 0;
+            rx_nbytes   <= 0;
+            crc_run     <= (others => '0');
+            crc_m1      <= (others => '0');
+            crc_m2      <= (others => '0');
+            rxb_m1      <= (others => '0');
+            rxb_m2      <= (others => '0');
+            rx_par_acc  <= '1';
+            last_rx_bit <= '0';
+            rx_cmd      <= (others => '0');
+            rx_len      <= (others => '0');
+            rx_crcok    <= '0';
+            rx_parok    <= '0';
+            is_short    <= '0';
+            shortval    <= (others => '0');
+            rxbuf_mem   <= (others => (others => '0'));
         elsif rising_edge(rf_clk) then
-            rx_soc  <= '0';
-            rx_eoc  <= '0';
-            rx_prev <= rx_s2(0);
-
             w     := rx_win;
             wn    := rx_wn;
             nbits := rx_nbits;
@@ -666,82 +761,15 @@ begin
             bm2   := rxb_m2;
             par   := rx_par_acc;
             lastb := last_rx_bit;
-            eocv  := false;
-            pedge := rx_prev = '1' and rx_s2(0) = '0';
 
-            if field_r2 = '0' then
-                rx_active    <= '0';
-                soc_period   <= '0';
-                prev_nopause <= '0';
-                etu_cnt      <= (others => '0');
-                pause_seen   <= '0';
-                pause_second <= '0';
-                since_pause  <= (others => '0');
-            elsif rx_active = '0' then
-                if pedge then
-                    etu16 := x"00" & NFCxTIM(NFCETU_MSB downto NFCETU_LSB);
-                    half  := '0' & etu16(15 downto 1);
-                    rx_active    <= '1';
-                    soc_period   <= '1';
-                    rx_soc       <= '1';
-                    -- start at 4, not 0, so the bit boundary falls clear of a first-half pause
-                    etu_cnt      <= x"0004";
-                    pause_seen   <= '0';
-                    pause_second <= '0';
-                    prev_nopause <= '0';
-                    since_pause  <= (others => '0');
-                    t_etu        <= etu16;
-                    t_etu_half   <= half;
-                    t_eoc_thresh <= ('0' & etu16) + ('0' & etu16) + ('0' & half);
-                    w     := (others => '0');
-                    wn    := 0;
-                    nbits := 0;
-                    nby   := 0;
-                    cv    := x"6363";
-                    cv1   := x"6363";
-                    cv2   := x"6363";
-                    bm1   := (others => '0');
-                    bm2   := (others => '0');
-                    par   := '1';
-                    lastb := '0';
-                end if;
-            else
-                if pedge then
-                    pause_seen   <= '1';
-                    pause_second <= bool2sl(etu_cnt >= t_etu_half);
-                    since_pause  <= (others => '0');
-                else
-                    since_pause <= since_pause + 1;
-                end if;
-
-                if etu_cnt = t_etu - 1 then
-                    etu_cnt <= (others => '0');
-                    if soc_period = '1' then
-                        soc_period   <= '0';
-                        prev_nopause <= '0';
-                    else
-                        if prev_nopause = '1' then
-                            insert_bit('0');
-                        end if;
-                        if pause_seen = '1' then
-                            insert_bit(pause_second);
-                            prev_nopause <= '0';
-                        elsif prev_nopause = '1' then
-                            eocv := true;
-                            prev_nopause <= '0';
-                        else
-                            prev_nopause <= '1';
-                        end if;
-                    end if;
-                    pause_seen   <= '0';
-                    pause_second <= '0';
-                else
-                    etu_cnt <= etu_cnt + 1;
-                end if;
-
-                if since_pause >= t_eoc_thresh then
-                    eocv := true;
-                end if;
+            if rx_open = '1' then
+                open_frame;
+            end if;
+            if rx_defer = '1' then
+                insert_bit('0');
+            end if;
+            if rx_bit = '1' then
+                insert_bit(pause_second);
             end if;
 
             rx_win      <= w;
@@ -756,9 +784,7 @@ begin
             rx_par_acc  <= par;
             last_rx_bit <= lastb;
 
-            if eocv then
-                rx_eoc    <= '1';
-                rx_active <= '0';
+            if rx_close = '1' then
                 if nbits <= 8 then
                     is_short <= '1';
                     shortval <= w(6 downto 0);
@@ -889,84 +915,144 @@ begin
     rf_txmod <= subc_lvl when tx_modnow = '1' else '0';
     rf_tx_en <= '1' when txph = TXP_SOF or txph = TXP_DATA or txph = TXP_EOF else '0';
 
-    bfsm: process(rf_clk, resetn, nfcen_r2)
-        variable respond_v, matchv : std_logic;
-        variable nstate_v          : iso_t;
-        variable nvb, tailref      : std_logic_vector(7 downto 0);
-        variable bytecnt, nvbits   : natural;
-        variable nfull             : natural range 0 to 4;
-        variable rbits             : natural range 0 to 7;
+    cfg_latch: process(rf_clk, resetn, nfcen_r2)
     begin
         if resetn = '0' or nfcen_r2 = '0' then
-            iso_state      <= POWER_OFF;
-            act            <= ACT_LISTEN;
-            rf_rxframe_lvl <= '0';
-            rf_txdone_lvl  <= '0';
-            rf_crcerr_lvl  <= '0';
-            rf_parerr_lvl  <= '0';
-            tx_start       <= '0';
-            do_respond     <= '0';
-            next_state     <= POWER_OFF;
-            resp_src       <= RS_ATQA;
-            resp_len       <= 0;
-            resp_start     <= 0;
-            resp_split     <= '0';
-            resp_splitb    <= 0;
-            resp_appcrc    <= '0';
-            tx_nbits       <= 0;
-            pay_copy       <= '0';
-            pay_mark       <= '0';
-            pay_dirty      <= '0';
-            pay_wait       <= 0;
-            pay_ptr        <= 0;
-            pay_wi         <= 0;
-            pay_busy       <= '0';
-            paybuf         <= (others => (others => '0'));
-            fdt_cnt        <= (others => '0');
-            cmp_ph         <= CMP_BYTES;
-            cmp_k          <= 0;
-            cmp_wr         <= 0;
-            crc_cmp        <= (others => '0');
-            t_uid          <= (others => '0');
-            t_atqa         <= x"0044";
-            t_sak          <= x"00";
-            t_fdt          <= x"04D4";
-            t_autoread     <= '1';
-            rx_frame_count <= (others => '0');
-            tx_frame_count <= (others => '0');
-            rx_pub_ev      <= '0';
-            dbg_ev         <= '0';
+            t_uid      <= (others => '0');
+            t_atqa     <= x"0044";
+            t_sak      <= x"00";
+            t_fdt      <= x"04D4";
+            t_autoread <= '1';
         elsif rising_edge(rf_clk) then
-            tx_start  <= '0';
-            rx_pub_ev <= '0';
-            dbg_ev    <= '0';
-
             if rx_soc = '1' then
-                rf_rxframe_lvl <= '0';
-                rf_txdone_lvl  <= '0';
-                rf_crcerr_lvl  <= '0';
-                rf_parerr_lvl  <= '0';
-                t_uid          <= NFCxUID;
-                t_atqa         <= NFCxCFG(NFCATQA_MSB downto NFCATQA_LSB);
-                t_sak          <= NFCxCFG(NFCSAK_MSB downto NFCSAK_LSB);
-                t_fdt          <= NFCxTIM(NFCFDT_MSB downto NFCFDT_LSB);
-                t_autoread     <= autoread_bit;
+                t_uid      <= NFCxUID;
+                t_atqa     <= NFCxCFG(NFCATQA_MSB downto NFCATQA_LSB);
+                t_sak      <= NFCxCFG(NFCSAK_MSB downto NFCSAK_LSB);
+                t_fdt      <= NFCxTIM(NFCFDT_MSB downto NFCFDT_LSB);
+                t_autoread <= autoread_bit;
             end if;
+        end if;
+    end process;
 
+    -- The UID bits a reader already knows, as claimed by the frame's NVB byte.
+    anticoll: process(rxbuf_mem, rx_nbytes, rx_win, t_uid)
+        variable nvb, tailref    : std_logic_vector(7 downto 0);
+        variable bytecnt, nvbits : natural;
+        variable nfull           : natural range 0 to 4;
+        variable rbits           : natural range 0 to 7;
+    begin
+        nvb     := rxbuf_mem(1);
+        bytecnt := slv2uint(nvb(7 downto 4));
+        nvbits  := 0;
+        if bytecnt >= 2 then
+            nvbits := (bytecnt - 2) * 8 + slv2uint(nvb(3 downto 0));
+        end if;
+        if nvbits > 32 then
+            nvbits := 32;
+        end if;
+        nfull := nvbits / 8;
+        rbits := nvbits mod 8;
+
+        ac_match <= bool2sl(rx_nbytes = bytecnt);
+        for b in 0 to 3 loop
+            if b < nfull and rxbuf_mem(2 + b) /= t_uid(8*b + 7 downto 8*b) then
+                ac_match <= '0';
+            end if;
+        end loop;
+        case nfull is
+            when 0      => tailref := t_uid(7 downto 0);
+            when 1      => tailref := t_uid(15 downto 8);
+            when 2      => tailref := t_uid(23 downto 16);
+            when others => tailref := t_uid(31 downto 24);
+        end case;
+        for j in 0 to 6 loop
+            if j < rbits and rx_win(j) /= tailref(j) then
+                ac_match <= '0';
+            end if;
+        end loop;
+        ac_nfull <= nfull;
+        ac_rbits <= rbits;
+    end process;
+
+    sel_match <= bool2sl(rxbuf_mem(2) = t_uid(7 downto 0) and rxbuf_mem(3) = t_uid(15 downto 8)
+                         and rxbuf_mem(4) = t_uid(23 downto 16) and rxbuf_mem(5) = t_uid(31 downto 24)
+                         and rxbuf_mem(6) = bcc_s);
+
+    -- What the received frame asks for; registered in ACT_DECIDE.
+    decide: process(iso_state, halt_pulse, is_short, shortval, rx_parok, rx_crcok, rx_cmd, rx_nbytes, rxbuf_mem,
+                    sel_match, ac_match, ac_nfull, ac_rbits, t_autoread)
+    begin
+        dec <= DEC_NONE;
+        dec.state <= iso_state;
+        if halt_pulse = '1' and iso_state = ISO_HALT then
+            dec.state <= ISO_IDLE;
+        end if;
+
+        if is_short = '1' then
+            -- REQA, or WUPA which also wakes a halted tag
+            if ((shortval = "0100110" or shortval = "1010010") and (iso_state = ISO_IDLE or iso_state = ISO_READY))
+               or (shortval = "1010010" and iso_state = ISO_HALT) then
+                dec.reply <= '1';
+                dec.src   <= RS_ATQA;
+                dec.len   <= 2;
+                dec.state <= ISO_READY;
+            end if;
+        elsif rx_parok = '1' then
+            if iso_state = ISO_READY and rx_cmd = x"93" and rx_nbytes >= 2 then
+                if rxbuf_mem(1) /= x"70" then
+                    if ac_match = '1' then
+                        dec.reply  <= '1';
+                        dec.src    <= RS_UID;
+                        dec.len    <= 5;
+                        dec.start  <= ac_nfull;
+                        dec.split  <= bool2sl(ac_rbits /= 0);
+                        dec.splitb <= ac_rbits;
+                    end if;
+                elsif rx_crcok = '0' then
+                    dec.crcerr <= '1';
+                elsif sel_match = '1' then
+                    dec.reply  <= '1';
+                    dec.src    <= RS_SAK;
+                    dec.len    <= 1;
+                    dec.appcrc <= '1';
+                    dec.state  <= ISO_ACTIVE;
+                end if;
+            elsif iso_state = ISO_ACTIVE and (rx_cmd = x"30" or rx_cmd = x"50") then
+                if rx_crcok = '0' then
+                    dec.crcerr <= '1';
+                elsif rx_cmd = x"30" and t_autoread = '1' then
+                    dec.reply  <= '1';
+                    dec.src    <= RS_PAY;
+                    dec.len    <= 16;
+                    dec.appcrc <= '1';
+                elsif rx_cmd = x"50" and rxbuf_mem(1) = x"00" then
+                    dec.state <= ISO_HALT;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    respond    <= dec.reply and listen_r2;
+    fdt_done   <= bool2sl(field_r2 = '1' and act = ACT_FDT and fdt_cnt = 0 and pay_wait = 0 and pay_busy = '0');
+    reply_drop <= pay_copy and pay_dirty;
+
+    bfsm: process(rf_clk, resetn, nfcen_r2)
+    begin
+        if resetn = '0' or nfcen_r2 = '0' then
+            iso_state  <= POWER_OFF;
+            next_state <= POWER_OFF;
+            act        <= ACT_LISTEN;
+            do_respond <= '0';
+            tx_start   <= '0';
+            fdt_cnt    <= (others => '0');
+        elsif rising_edge(rf_clk) then
+            tx_start <= '0';
             if field_r2 = '0' then
                 iso_state <= POWER_OFF;
                 act       <= ACT_LISTEN;
             else
                 if iso_state = POWER_OFF or (halt_pulse = '1' and iso_state = ISO_HALT) then
                     iso_state <= ISO_IDLE;
-                end if;
-
-                -- firmware wrote the payload window while it was being copied: drop the response
-                if pay_copy = '1' then
-                    if pay_wr_s2(0) /= pay_mark then
-                        pay_dirty <= '1';
-                    end if;
-                    pay_mark <= pay_wr_s2(0);
                 end if;
 
                 case act is
@@ -976,124 +1062,156 @@ begin
                         end if;
 
                     when ACT_PARSE =>
-                        rf_rxframe_lvl <= '1';
-                        rx_frame_count <= rx_frame_count + 1;
-                        dbg_ev         <= '1';
-                        if is_short = '0' and rx_parok = '0' then
-                            rf_parerr_lvl <= '1';
-                        end if;
-                        pay_busy  <= '0';
-                        rx_pub_ev <= '1';
-                        act       <= ACT_DECIDE;
+                        act <= ACT_DECIDE;
 
                     when ACT_DECIDE =>
-                        pay_copy    <= '0';
-                        respond_v   := '0';
-                        nstate_v    := iso_state;
-                        if halt_pulse = '1' and iso_state = ISO_HALT then
-                            nstate_v := ISO_IDLE;
-                        end if;
-                        resp_split  <= '0';
-                        resp_start  <= 0;
-                        resp_appcrc <= '0';
-                        resp_splitb <= 0;
-
-                        if is_short = '1' then
-                            -- REQA, or WUPA which also wakes a halted tag
-                            if ((shortval = "0100110" or shortval = "1010010")
-                                and (iso_state = ISO_IDLE or iso_state = ISO_READY))
-                               or (shortval = "1010010" and iso_state = ISO_HALT) then
-                                resp_src  <= RS_ATQA;
-                                resp_len  <= 2;
-                                nstate_v  := ISO_READY;
-                                respond_v := listen_r2;
-                            end if;
-                        elsif rx_parok = '1' then
-                            if iso_state = ISO_READY and rx_cmd = x"93" and rx_nbytes >= 2 then
-                                nvb := rxbuf_mem(1);
-                                if nvb = x"70" then
-                                    if rx_crcok = '0' then
-                                        rf_crcerr_lvl <= '1';
-                                    elsif rxbuf_mem(2) = t_uid(7 downto 0) and rxbuf_mem(3) = t_uid(15 downto 8)
-                                       and rxbuf_mem(4) = t_uid(23 downto 16) and rxbuf_mem(5) = t_uid(31 downto 24)
-                                       and rxbuf_mem(6) = bcc_s then
-                                        resp_src    <= RS_SAK;
-                                        resp_len    <= 1;
-                                        resp_appcrc <= '1';
-                                        nstate_v    := ISO_ACTIVE;
-                                        respond_v   := listen_r2;
-                                    end if;
-                                else
-                                    bytecnt := slv2uint(nvb(7 downto 4));
-                                    nvbits  := 0;
-                                    if bytecnt >= 2 then
-                                        nvbits := (bytecnt - 2) * 8 + slv2uint(nvb(3 downto 0));
-                                    end if;
-                                    if nvbits > 32 then
-                                        nvbits := 32;
-                                    end if;
-                                    nfull  := nvbits / 8;
-                                    rbits  := nvbits mod 8;
-                                    matchv := bool2sl(rx_nbytes = bytecnt);
-                                    for b in 0 to 3 loop
-                                        if b < nfull and rxbuf_mem(2 + b) /= t_uid(8*b + 7 downto 8*b) then
-                                            matchv := '0';
-                                        end if;
-                                    end loop;
-                                    case nfull is
-                                        when 0      => tailref := t_uid(7 downto 0);
-                                        when 1      => tailref := t_uid(15 downto 8);
-                                        when 2      => tailref := t_uid(23 downto 16);
-                                        when others => tailref := t_uid(31 downto 24);
-                                    end case;
-                                    for j in 0 to 6 loop
-                                        if j < rbits and rx_win(j) /= tailref(j) then
-                                            matchv := '0';
-                                        end if;
-                                    end loop;
-                                    if matchv = '1' then
-                                        resp_src    <= RS_UID;
-                                        resp_len    <= 5;
-                                        resp_start  <= nfull;
-                                        resp_split  <= bool2sl(rbits /= 0);
-                                        resp_splitb <= rbits;
-                                        nstate_v    := ISO_READY;
-                                        respond_v   := listen_r2;
-                                    end if;
-                                end if;
-                            elsif iso_state = ISO_ACTIVE and (rx_cmd = x"30" or rx_cmd = x"50") then
-                                if rx_crcok = '0' then
-                                    rf_crcerr_lvl <= '1';
-                                elsif rx_cmd = x"30" and t_autoread = '1' then
-                                    resp_src    <= RS_PAY;
-                                    resp_len    <= 16;
-                                    resp_appcrc <= '1';
-                                    respond_v   := listen_r2;
-                                    pay_ptr     <= slv2uint(rxbuf_mem(1)(3 downto 0)) * 4;
-                                    pay_wi      <= 0;
-                                    pay_busy    <= '1';
-                                    pay_copy    <= '1';
-                                    pay_mark    <= pay_wr_s2(0);
-                                    pay_dirty   <= '0';
-                                    pay_wait    <= 4;
-                                elsif rx_cmd = x"50" and rxbuf_mem(1) = x"00" then
-                                    nstate_v := ISO_HALT;
-                                end if;
-                            end if;
-                        end if;
-
-                        do_respond <= respond_v;
-                        next_state <= nstate_v;
-                        if respond_v = '1' then
+                        do_respond <= respond;
+                        next_state <= dec.state;
+                        if respond = '1' then
+                            act     <= ACT_FDT;
+                            fdt_cnt <= '0' & t_fdt;
                             if last_rx_bit = '1' then
                                 fdt_cnt <= ('0' & t_fdt) + ('0' & t_etu_half);
-                            else
-                                fdt_cnt <= '0' & t_fdt;
                             end if;
-                            act <= ACT_FDT;
                         else
-                            iso_state <= nstate_v;
                             act       <= ACT_LISTEN;
+                            iso_state <= dec.state;
+                        end if;
+
+                    when ACT_FDT =>
+                        if fdt_cnt /= 0 then
+                            fdt_cnt <= fdt_cnt - 1;
+                        end if;
+                        if fdt_done = '1' then
+                            act <= ACT_COMPOSE;
+                            if reply_drop = '1' then
+                                act        <= ACT_LISTEN;
+                                do_respond <= '0';
+                                iso_state  <= next_state;
+                            end if;
+                        end if;
+
+                    when ACT_COMPOSE =>
+                        if cmp_ph = CMP_FIN then
+                            act <= ACT_TX;
+                        end if;
+
+                    when ACT_TX =>
+                        tx_start <= '1';
+                        act      <= ACT_TXWAIT;
+
+                    when ACT_TXWAIT =>
+                        if tx_done = '1' then
+                            iso_state <= next_state;
+                            act       <= ACT_LISTEN;
+                        end if;
+                end case;
+            end if;
+        end if;
+    end process;
+
+    resp_regs: process(rf_clk, resetn, nfcen_r2)
+    begin
+        if resetn = '0' or nfcen_r2 = '0' then
+            resp_src    <= RS_ATQA;
+            resp_len    <= 0;
+            resp_start  <= 0;
+            resp_split  <= '0';
+            resp_splitb <= 0;
+            resp_appcrc <= '0';
+        elsif rising_edge(rf_clk) then
+            if field_r2 = '1' and act = ACT_DECIDE then
+                if dec.reply = '1' then
+                    resp_src <= dec.src;
+                    resp_len <= dec.len;
+                end if;
+                resp_start  <= dec.start;
+                resp_split  <= dec.split;
+                resp_splitb <= dec.splitb;
+                resp_appcrc <= dec.appcrc;
+            end if;
+        end if;
+    end process;
+
+    -- The event levels hold until the next frame starts, so clk sees each one as a single edge.
+    rf_events: process(rf_clk, resetn, nfcen_r2)
+    begin
+        if resetn = '0' or nfcen_r2 = '0' then
+            rf_rxframe_lvl <= '0';
+            rf_txdone_lvl  <= '0';
+            rf_crcerr_lvl  <= '0';
+            rf_parerr_lvl  <= '0';
+            rx_frame_count <= (others => '0');
+            tx_frame_count <= (others => '0');
+            rx_pub_ev      <= '0';
+            dbg_ev         <= '0';
+        elsif rising_edge(rf_clk) then
+            rx_pub_ev <= '0';
+            dbg_ev    <= '0';
+            if rx_soc = '1' then
+                rf_rxframe_lvl <= '0';
+                rf_txdone_lvl  <= '0';
+                rf_crcerr_lvl  <= '0';
+                rf_parerr_lvl  <= '0';
+            end if;
+            if field_r2 = '1' then
+                if act = ACT_PARSE then
+                    rf_rxframe_lvl <= '1';
+                    rx_frame_count <= rx_frame_count + 1;
+                    rx_pub_ev      <= '1';
+                    dbg_ev         <= '1';
+                    if is_short = '0' and rx_parok = '0' then
+                        rf_parerr_lvl <= '1';
+                    end if;
+                end if;
+                if act = ACT_DECIDE and dec.crcerr = '1' then
+                    rf_crcerr_lvl <= '1';
+                end if;
+                if act = ACT_TXWAIT and tx_done = '1' then
+                    rf_txdone_lvl  <= '1';
+                    tx_frame_count <= tx_frame_count + 1;
+                    dbg_ev         <= '1';
+                end if;
+            end if;
+        end if;
+    end process;
+
+    -- Copies the addressed payload block under the frame delay. A firmware write to the window from the start of the
+    -- copy until pay_wait has run out marks it dirty, and the reply is dropped.
+    pay_stage: process(rf_clk, resetn, nfcen_r2)
+    begin
+        if resetn = '0' or nfcen_r2 = '0' then
+            pay_copy  <= '0';
+            pay_mark  <= '0';
+            pay_dirty <= '0';
+            pay_busy  <= '0';
+            pay_wait  <= 0;
+            pay_ptr   <= 0;
+            pay_wi    <= 0;
+            paybuf    <= (others => (others => '0'));
+        elsif rising_edge(rf_clk) then
+            if field_r2 = '1' then
+                if pay_copy = '1' then
+                    if pay_wr_s2(0) /= pay_mark then
+                        pay_dirty <= '1';
+                    end if;
+                    pay_mark <= pay_wr_s2(0);
+                end if;
+
+                case act is
+                    when ACT_PARSE =>
+                        pay_busy <= '0';
+
+                    when ACT_DECIDE =>
+                        pay_copy <= '0';
+                        if dec.reply = '1' and dec.src = RS_PAY then
+                            pay_copy  <= '1';
+                            pay_mark  <= pay_wr_s2(0);
+                            pay_dirty <= '0';
+                            pay_busy  <= '1';
+                            pay_wait  <= 4;
+                            pay_ptr   <= slv2uint(rxbuf_mem(1)(3 downto 0)) * 4;
+                            pay_wi    <= 0;
                         end if;
 
                     when ACT_FDT =>
@@ -1108,65 +1226,59 @@ begin
                         elsif pay_wait /= 0 then
                             pay_wait <= pay_wait - 1;
                         end if;
-                        if fdt_cnt /= 0 then
-                            fdt_cnt <= fdt_cnt - 1;
-                        elsif pay_wait = 0 and pay_busy = '0' then
-                            if pay_copy = '1' and pay_dirty = '1' then
-                                pay_copy   <= '0';
-                                do_respond <= '0';
-                                iso_state  <= next_state;
-                                act        <= ACT_LISTEN;
+                        if fdt_done = '1' and reply_drop = '1' then
+                            pay_copy <= '0';
+                        end if;
+
+                    when others =>
+                        null;
+                end case;
+            end if;
+        end if;
+    end process;
+
+    -- Counts the reply's bits and folds its CRC, one byte per cycle on purpose: composing in parallel costs an order of
+    -- magnitude more area.
+    compose: process(rf_clk, resetn, nfcen_r2)
+    begin
+        if resetn = '0' or nfcen_r2 = '0' then
+            cmp_ph   <= CMP_BYTES;
+            cmp_k    <= 0;
+            cmp_wr   <= 0;
+            crc_cmp  <= (others => '0');
+            tx_nbits <= 0;
+        elsif rising_edge(rf_clk) then
+            if fdt_done = '1' and reply_drop = '0' then
+                cmp_ph  <= CMP_BYTES;
+                cmp_k   <= resp_start;
+                cmp_wr  <= 0;
+                crc_cmp <= x"6363";
+            elsif field_r2 = '1' and act = ACT_COMPOSE then
+                case cmp_ph is
+                    when CMP_BYTES =>
+                        if cmp_k < resp_len then
+                            cmp_k <= cmp_k + 1;
+                            if cmp_k = resp_start and resp_split = '1' then
+                                cmp_wr <= cmp_wr + (8 - resp_splitb);
                             else
-                                cmp_k   <= resp_start;
-                                cmp_wr  <= 0;
-                                crc_cmp <= x"6363";
-                                cmp_ph  <= CMP_BYTES;
-                                act     <= ACT_COMPOSE;
+                                cmp_wr <= cmp_wr + 9;
                             end if;
+                            if resp_appcrc = '1' then
+                                crc_cmp <= crc_a_byte(crc_cmp, src_byte);
+                            end if;
+                        elsif resp_appcrc = '1' then
+                            cmp_ph <= CMP_CRCLO;
+                        else
+                            cmp_ph <= CMP_FIN;
                         end if;
-
-                    -- one byte per cycle on purpose: composing in parallel costs an order of magnitude more area
-                    when ACT_COMPOSE =>
-                        case cmp_ph is
-                            when CMP_BYTES =>
-                                if cmp_k < resp_len then
-                                    if cmp_k = resp_start and resp_split = '1' then
-                                        cmp_wr <= cmp_wr + (8 - resp_splitb);
-                                    else
-                                        cmp_wr <= cmp_wr + 9;
-                                    end if;
-                                    if resp_appcrc = '1' then
-                                        crc_cmp <= crc_a_byte(crc_cmp, src_byte);
-                                    end if;
-                                    cmp_k <= cmp_k + 1;
-                                elsif resp_appcrc = '1' then
-                                    cmp_ph <= CMP_CRCLO;
-                                else
-                                    cmp_ph <= CMP_FIN;
-                                end if;
-                            when CMP_CRCLO =>
-                                cmp_wr <= cmp_wr + 9;
-                                cmp_ph <= CMP_CRCHI;
-                            when CMP_CRCHI =>
-                                cmp_wr <= cmp_wr + 9;
-                                cmp_ph <= CMP_FIN;
-                            when CMP_FIN =>
-                                tx_nbits <= cmp_wr;
-                                act      <= ACT_TX;
-                        end case;
-
-                    when ACT_TX =>
-                        tx_start <= '1';
-                        act      <= ACT_TXWAIT;
-
-                    when ACT_TXWAIT =>
-                        if tx_done = '1' then
-                            rf_txdone_lvl  <= '1';
-                            tx_frame_count <= tx_frame_count + 1;
-                            dbg_ev         <= '1';
-                            iso_state      <= next_state;
-                            act            <= ACT_LISTEN;
-                        end if;
+                    when CMP_CRCLO =>
+                        cmp_wr <= cmp_wr + 9;
+                        cmp_ph <= CMP_CRCHI;
+                    when CMP_CRCHI =>
+                        cmp_wr <= cmp_wr + 9;
+                        cmp_ph <= CMP_FIN;
+                    when CMP_FIN =>
+                        tx_nbits <= cmp_wr;
                 end case;
             end if;
         end if;

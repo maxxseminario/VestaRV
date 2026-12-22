@@ -650,7 +650,7 @@
         "rf_clk": {
           "main": true,
           "port": true,
-          "processes": 6,
+          "processes": 12,
           "sync": true
         }
       },
@@ -663,7 +663,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 254,
+          "line": 275,
           "name": "u_sync_NFCxSR",
           "q": [
             "sr_sync_q"
@@ -678,7 +678,7 @@
             "field_detect"
           ],
           "depth": "2",
-          "line": 415,
+          "line": 436,
           "name": "u_sync_field_detect",
           "q": [
             "field_s2"
@@ -693,7 +693,7 @@
             "pay_wr_tgl"
           ],
           "depth": "2",
-          "line": 551,
+          "line": 572,
           "name": "u_sync_pay_wr_tgl",
           "q": [
             "pay_wr_s2"
@@ -708,7 +708,7 @@
             "evt_lvl_d"
           ],
           "depth": "2",
-          "line": 421,
+          "line": 442,
           "name": "u_sync_rf_evt_lvl",
           "q": [
             "evt_lvl_q"
@@ -723,7 +723,7 @@
             "pub_tgl_d"
           ],
           "depth": "2",
-          "line": 260,
+          "line": 281,
           "name": "u_sync_rf_pub",
           "q": [
             "pub_tgl_q"
@@ -738,7 +738,7 @@
             "rf_rx"
           ],
           "depth": "2",
-          "line": 574,
+          "line": 595,
           "name": "u_sync_rf_rx",
           "q": [
             "rx_s2"
@@ -753,7 +753,7 @@
             "stat_lvl_d"
           ],
           "depth": "2",
-          "line": 427,
+          "line": 448,
           "name": "u_sync_rf_status",
           "q": [
             "stat_lvl_q"
@@ -768,7 +768,7 @@
             "state_ack"
           ],
           "depth": "2",
-          "line": 493,
+          "line": 514,
           "name": "u_sync_state_ack",
           "q": [
             "state_ack_q"
@@ -783,7 +783,7 @@
             "state_mack"
           ],
           "depth": "2",
-          "line": 289,
+          "line": 310,
           "name": "u_sync_state_mack",
           "q": [
             "state_mack_q"
@@ -798,7 +798,7 @@
             "state_mreq"
           ],
           "depth": "2",
-          "line": 285,
+          "line": 306,
           "name": "u_sync_state_mreq",
           "q": [
             "state_mreq_q"
@@ -813,7 +813,7 @@
             "state_req"
           ],
           "depth": "2",
-          "line": 489,
+          "line": 510,
           "name": "u_sync_state_req",
           "q": [
             "state_req_q"
