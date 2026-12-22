@@ -6,7 +6,7 @@
 # U-MODE CANNOT MASK INTERRUPTS: machine interrupts are always enabled there, whatever mstatus.MIE says. Phase 3 enters U with MIE = MPIE = 0 and an enabled msip pending; it must be taken before the first U instruction, with mcause 0x80000003, mepc at that instruction and MPP = 00 and MPIE = 0 pushed.
 # THE WFI POISON IS BOUNDED BY THE TIMER: the pending msip is served before the WFI, so mie.MTIE and mtimecmp[0] give a later wake source. If TW were ignored the WFI would sleep, the timer would wake it, and the count check after it would fail. The timer handler sets the next deadline and returns without counting, so a timer that comes before the WFI changes nothing.
 # REGISTER CONTRACT, standard mode pushing nothing and M and U sharing the register file: s0 the poison's own address, published by the U code and checked as mepc; s3 the poison-trap counter, read by both U and M; s4 the software interrupts taken; s5 the rdcycle result from the enabled-counter phase; s6 the hpmcounter3 result; s7 the trap-count snapshot around the must-not-trap counter reads; s8 the CLINT msip[hart 0] address; s9 the M-mode continuation on a U ECALL; s11 the U code's expected trap count; t3, t5 and t6 handler scratch; t4 the CHECK ID at every comparison.
-# BUILD-TIME DISPATCH: assembled only with both -DCORE_ENABLE_TRAPCSR and -DCORE_ENABLE_UMODE on a staged build; this file is deliberately not in the default runner array, so the #else arm must never execute.
+# BUILD-TIME DISPATCH: assembled only with both -DCORE_ENABLE_TRAPCSR and -DCORE_ENABLE_UMODE on a staged build, so the #else arm must never execute.
 
 #include "riscv_test.h"
 #include "test_macros.h"

@@ -9,7 +9,7 @@
 # PHASE E: U-MODE CANNOT MASK INTERRUPTS, AND WFI IS LEGAL IN U WHEN mstatus.TW = 0. U is entered with MIE = MPIE = 0 and an enabled msip pending, which must be taken before the first U instruction, with mcause 0x80000003, mepc at that instruction and MPP = 00 and MPIE = 0 pushed. The WFI after it is woken by the timer, whose handler sets the next deadline and returns without counting, so a timer that comes before the WFI changes nothing.
 # time (0xC01) and timeh (0xC81) ARE NO LONGER KNOWN CSRs IN ANY BUILD: maindec's csr_addr_valid dropped them, because no real time source is wired to the core and reading zero was a wrong answer to a legal question. They raise illegal-instruction BEFORE the mcounteren gate is consulted, so they trap in M and U alike at every value of mcounteren.TM, and the TM = 1 leg here is the only place in the tree proving that an enabled mcounteren.TM does not rescue them.
 # REGISTER CONTRACT, standard mode pushing nothing and M and U sharing the register file: s0 the poison's own address, published by the U code and checked as mepc; s1 the U-mode witness word; s2 the handler address; s3 the trap counter; s4 mcause; s5 mepc; s6 the mstatus captured INSIDE the trap; s7 the trap-count snapshot around must-not-trap reads; s8 CLINT msip[hart 0] at 0x5000; s9 the M-mode continuation on a U ECALL; s11 the U code's expected trap count; t4 the CHECK ID at every comparison.
-# BUILD-TIME DISPATCH: assembled only with both -DCORE_ENABLE_TRAPCSR and -DCORE_ENABLE_UMODE; this file is deliberately not in the default runner array.
+# BUILD-TIME DISPATCH: assembled only with both -DCORE_ENABLE_TRAPCSR and -DCORE_ENABLE_UMODE.
 
 #include "riscv_test.h"
 #include "test_macros.h"

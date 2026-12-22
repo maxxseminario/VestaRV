@@ -472,6 +472,8 @@ CATALOG = [
     # Standard trap delivery: these have no OFF arm.
     T('rv32ua-p-privcsr', 'atomics trapCsr'), T('rv32ua-p-privecall', 'atomics trapCsr'),
     T('rv32ua-p-privirq', 'atomics trapCsr'), T('rv32ua-p-privwfi', 'atomics trapCsr'),
+    # U-mode: CSR access, privilege state and interrupt delivery. They need the CLINT.
+    T('rv32ua-p-privucsr', 'atomics trapCsr umode', True), T('rv32ua-p-privrt2', 'atomics trapCsr umode', True),
     # rv32uscar: bugs that reached silicon, one test per Myshkin erratum. See its README.
     T('rv32uscar-p-divrd', 'atomics div'),
     T('rv32uscar-p-caddsp', 'atomics compressed'),
