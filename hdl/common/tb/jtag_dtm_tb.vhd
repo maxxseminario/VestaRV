@@ -10,9 +10,12 @@ library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
+use IEEE.MATH_REAL.ALL;
 
 entity jtag_dtm_tb is
     generic (
+        SEED  : positive := 1;     -- seed of section L, printed with every failure
+        ITERS : natural  := 600;   -- random sessions in section L
         -- STRICT_TRSTN_GUARD selects which contract section H grades.
         -- false (default): the guard's MEASURED behaviour, with the escape
         -- bounded (report P3, finding P3-1).
@@ -103,10 +106,65 @@ architecture tb of jtag_dtm_tb is
     signal checks : integer := 0;
     signal fails  : integer := 0;
     signal done   : boolean := false;
+    signal ref_errs : natural := 0;                             -- tdo bits that differ from tap_ref
 
 begin
 
     clk <= not clk after MCLK_PERIOD / 2 when not done else '0';
+
+    -- An independent TAP: it follows the pins and checks every tdo bit of an IR, IDCODE, BYPASS or dtmcs scan.
+    tap_ref: process(tck, trstn)
+        type tap_t is (tlr, rti, seldr, capdr, shdr, ex1dr, pdr, ex2dr, updr, selir, capir, shir, ex1ir, pir, ex2ir, upir);
+        type next_t is array (tap_t, std_logic range '0' to '1') of tap_t;
+        constant NXT : next_t := (
+            tlr   => (rti, tlr),    rti   => (rti, seldr),   seldr => (capdr, selir), capdr => (shdr, ex1dr),
+            shdr  => (shdr, ex1dr), ex1dr => (pdr, updr),    pdr   => (pdr, ex2dr),   ex2dr => (shdr, updr),
+            updr  => (rti, seldr),  selir => (capir, tlr),   capir => (shir, ex1ir),  shir  => (shir, ex1ir),
+            ex1ir => (pir, upir),   pir   => (pir, ex2ir),   ex2ir => (shir, upir),   upir  => (rti, seldr));
+        variable st   : tap_t := tlr;
+        variable ir   : std_logic_vector(4 downto 0) := IR_IDCODE;
+        variable ish  : std_logic_vector(4 downto 0);
+        variable dsh  : std_logic_vector(31 downto 0);
+        variable care : std_logic_vector(31 downto 0);
+    begin
+        if trstn = '0' then
+            st := tlr;
+            ir := IR_IDCODE;
+        elsif rising_edge(tck) then
+            if st = shir then
+                if tdo /= ish(0) then
+                    ref_errs <= ref_errs + 1;
+                end if;
+                ish := tdi & ish(4 downto 1);
+            elsif st = shdr and ir /= IR_DMI then
+                if care(0) = '1' and tdo /= dsh(0) then
+                    ref_errs <= ref_errs + 1;
+                end if;
+                care := '1' & care(31 downto 1);
+                if ir = IR_IDCODE or ir = IR_DTMCS then
+                    dsh := tdi & dsh(31 downto 1);
+                else
+                    dsh(0) := tdi;
+                end if;
+            end if;
+            st := NXT(st, tms);
+            case st is
+                when tlr   => ir := IR_IDCODE;
+                when capir => ish := "00001";
+                when upir  => ir := ish;
+                when capdr =>
+                    care := (others => '1');
+                    dsh  := (others => '0');
+                    if ir = IR_IDCODE then
+                        dsh := IDCODE_VAL;
+                    elsif ir = IR_DTMCS then
+                        dsh := DTMCS_BASE;
+                        care(11 downto 10) := "00";   -- dmistat is graded by the scans that read it
+                    end if;
+                when others => null;
+            end case;
+        end if;
+    end process;
 
     dut: entity work.jtag_dtm
         generic map (
@@ -254,6 +312,30 @@ begin
 
     stim: process
 
+        variable tck_half : time := TCK_PERIOD / 2;
+        variable s1       : positive := SEED;
+        variable s2       : positive := 2203;
+        variable pauses   : boolean := false;             -- DR scans take random trips through Pause-DR
+
+        impure function rnd(lo, hi : integer) return integer is
+            variable r : real;
+        begin
+            uniform(s1, s2, r);
+            return lo + integer(floor(r * real(hi - lo + 1)));
+        end function;
+
+        impure function rbits(n : natural) return std_logic_vector is
+            variable v : std_logic_vector(n - 1 downto 0);
+        begin
+            for i in v'range loop
+                v(i) := '0';
+                if rnd(0, 1) = 1 then
+                    v(i) := '1';
+                end if;
+            end loop;
+            return v;
+        end function;
+
         -- Record a failed expectation and keep going, so one run reports every defect.
         procedure check(cond : boolean; msg : string) is
         begin
@@ -273,10 +355,10 @@ begin
         begin
             tms <= t;
             tdi <= d;
-            wait for TCK_PERIOD / 2;
+            wait for tck_half;
             q := tdo;
             tck <= '1';
-            wait for TCK_PERIOD / 2;
+            wait for tck_half;
             tck <= '0';
         end procedure;
 
@@ -333,6 +415,7 @@ begin
             variable dv : std_logic_vector(din'length - 1 downto 0) := din;
             variable ov : std_logic_vector(din'length - 1 downto 0) := (others => '0');
             variable q  : std_logic;
+            variable leave : std_logic;
         begin
             tck_cycle('1', '0', q);   -- Select-DR
             tck_cycle('0', '0', q);   -- Capture-DR
@@ -341,13 +424,22 @@ begin
                 if i = dv'high then
                     tck_cycle('1', dv(i), q);
                 else
-                    tck_cycle('0', dv(i), q);
+                    leave := '0';
+                    if pauses and rnd(0, 20) = 0 then
+                        leave := '1';
+                    end if;
+                    tck_cycle(leave, dv(i), q);
                 end if;
                 ov(i) := q;
+                if i < dv'high and leave = '1' then
+                    tck_n('0', rnd(1, 3));       -- Pause-DR
+                    tck_cycle('1', '0', q);      -- Exit2-DR
+                    tck_cycle('0', '0', q);      -- Shift-DR
+                end if;
             end loop;
             tck_cycle('1', '0', q);   -- Update-DR
             -- tck_cycle returns half a period after the rising edge it drove.
-            upd_at <= now - TCK_PERIOD / 2;
+            upd_at <= now - tck_half;
             tck_cycle('0', '0', q);   -- Run-Test/Idle
             dout := ov;
         end procedure;
@@ -380,6 +472,93 @@ begin
         variable a0, a1 : natural;
         variable ill0   : natural;
         variable qv     : std_logic;
+
+        -- Section L.
+        variable case_v : natural := 0;
+        variable known  : boolean;                              -- the last_* result is what the next scan must return
+        variable last_op, w_op : std_logic_vector(1 downto 0);
+        variable last_addr, w_addr : std_logic_vector(6 downto 0);
+        variable last_data, w_data : std_logic_vector(31 downto 0);
+        variable sent   : natural;                              -- slv_accepts once everything has settled
+        variable failed : boolean;                              -- the last request fails and its flag is not cleared
+
+        procedure ok(cond : boolean; msg : string) is
+        begin
+            if not cond then
+                check(false, "seed " & integer'image(SEED) & " case " & integer'image(case_v) & ": " & msg);
+            end if;
+        end procedure;
+
+        -- Long enough for the slave to finish and for its answer to cross back.
+        procedure settle is
+        begin
+            wait for (slv_rdy_lat + slv_rsp_lat + 12) * MCLK_PERIOD;
+            tck_n('0', 6);
+        end procedure;
+
+        -- After a reset or an abandoned transaction: nothing outstanding, no flag, an empty result.
+        procedure clean_start is
+        begin
+            goto_rti;
+            settle;
+            scan_ir(IR_DTMCS, cap5);
+            scan_dr(x"00020000", w32);
+            scan_dr(x"00000000", w32);
+            ok(w32 = DTMCS_BASE, "dmihardreset clears dmistat");
+            scan_ir(IR_DMI, cap5);
+            known     := true;
+            failed    := false;
+            sent      := slv_accepts;
+            last_op   := "00";
+            last_addr := (others => '0');
+            last_data := (others => '0');
+        end procedure;
+
+        -- One access; its request must reach the slave once, unchanged, unless the last one is still out.
+        procedure access_dmi is
+            variable busy : boolean;
+        begin
+            w_op   := OP_READ;
+            if rnd(0, 1) = 1 then
+                w_op := OP_WRITE;
+            end if;
+            w_addr := rbits(7);
+            w_data := rbits(32);
+            dmi_scan(w_op, w_addr, w_data, rop, raddr, rdata);
+            busy := rop = OP_BUSY;
+            if known then
+                ok(rop = last_op and raddr = last_addr and rdata = last_data, "a settled scan returns the last result");
+            elsif not busy then
+                ok(rop = last_op and raddr = last_addr and rdata = last_data, "a scan returns the last result or busy");
+            end if;
+            if busy or failed then
+                settle;
+                ok(slv_accepts = sent, "a refused request does not reach the slave");
+                scan_ir(IR_DTMCS, cap5);
+                scan_dr(x"00010000", w32);
+                if busy then
+                    ok(w32 = (DTMCS_BASE or STICKY_BUSY) or (failed and w32 = (DTMCS_BASE or STICKY_FAILED)), "dmistat after busy");
+                else
+                    ok(w32 = (DTMCS_BASE or STICKY_FAILED), "dmistat is failed");
+                end if;
+                scan_dr(x"00000000", w32);
+                ok(w32 = DTMCS_BASE, "dmireset clears dmistat");
+                scan_ir(IR_DMI, cap5);
+                known  := true;                                 -- dmireset keeps the result
+                failed := false;
+                return;
+            end if;
+            sent      := sent + 1;
+            failed    := slv_fail = '1';
+            last_op   := slv_fail & '0';
+            last_addr := w_addr;
+            last_data := slv_rdata;
+            known     := rnd(0, 1) = 1;
+            if known then
+                settle;
+                ok(slv_accepts = sent and slv_op_q = w_op and slv_addr_q = w_addr and slv_data_q = w_data, "the request arrives unchanged");
+            end if;
+        end procedure;
 
     begin
         -- A. TRSTn reset and the IDCODE default
@@ -771,6 +950,85 @@ begin
         check(req_op_off = "00", "K4: the folded instance drives dmi_req_op");
         check(req_addr_off = "0000000", "K5: the folded instance drives dmi_req_addr");
         check(req_data_off = x"00000000", "K6: the folded instance drives dmi_req_data");
+
+        -- L. random sessions: any TCK rate, slave latency, pauses, stray TAP walks, and resets in the middle of a scan
+        pauses := true;
+        n0 := fails;
+        for it in 1 to ITERS loop
+            case_v := it;
+            case rnd(0, 2) is
+                when 0      => tck_half := rnd(1, 20) * 1 ns + rnd(0, 9) * 100 ps;
+                when 1      => tck_half := rnd(5, 6) * 1 ns;
+                when others => tck_half := rnd(20, 200) * 1 ns;
+            end case;
+            clean_start;
+            for n in 1 to rnd(1, 8) loop
+                if known then
+                    -- The slave takes its settings at the accept, so they move only while it is idle.
+                    slv_rdy_lat <= rnd(0, 6);
+                    slv_rsp_lat <= rnd(0, 1) * rnd(0, 300);
+                    slv_rdata   <= rbits(32);
+                    slv_fail    <= '0';
+                    if rnd(0, 5) = 0 then
+                        slv_fail <= '1';
+                    end if;
+                    wait for 0 ns;
+                end if;
+                access_dmi;
+                tck_n('0', rnd(0, 10));
+            end loop;
+            settle;
+
+            case rnd(0, 3) is
+                when 0 =>                                       -- a random walk, then five ones
+                    for i in 1 to rnd(1, 300) loop
+                        tck_cycle(rbits(1)(0), rbits(1)(0), qv);
+                    end loop;
+                when 1 | 2 =>                                   -- TRSTn anywhere in a scan, off both clock grids
+                    scan_ir(IR_DTMCS, cap5);
+                    scan_dr(x"00010000", w32);
+                    scan_ir(IR_DMI, cap5);
+                    if rnd(0, 1) = 1 then
+                        dmi_scan(OP_READ, rbits(7), rbits(32), rop, raddr, rdata);
+                        tck_n('0', rnd(0, 4));
+                    end if;
+                    a1 := slv_accepts;
+                    n1 := req_rises;
+                    tck_cycle('1', '0', qv);
+                    for i in 1 to rnd(0, 42) loop
+                        tck_cycle('0', rbits(1)(0), qv);
+                    end loop;
+                    wait for rnd(0, 20000) * 1 ps;
+                    trstn <= '0';
+                    wait for 4 * MCLK_PERIOD + rnd(0, 60000) * 1 ps;
+                    ok(tdo = '0', "tdo is low in TRSTn");
+                    trstn <= '1';
+                    wait for (slv_rdy_lat + slv_rsp_lat + 12) * MCLK_PERIOD;
+                    ok(req_rises <= n1 + 1 and slv_accepts <= a1 + 1, "TRSTn makes no request");
+                    ok(dmi_req_valid = '0', "no request is left");
+                    goto_rti;
+                    scan_dr(x"00000000", w32);
+                    ok(w32 = IDCODE_VAL, "IDCODE after TRSTn");
+                    scan_ir(IR_DTMCS, cap5);
+                    scan_dr(x"00000000", w32);
+                    ok(w32 = DTMCS_BASE, "dtmcs after TRSTn");
+                when others =>                                  -- resetn alone, anywhere in a scan
+                    tck_cycle('1', '0', qv);
+                    for i in 1 to rnd(0, 42) loop
+                        tck_cycle('0', rbits(1)(0), qv);
+                    end loop;
+                    wait for rnd(0, 20000) * 1 ps;
+                    resetn <= '0';
+                    wait for 3 * MCLK_PERIOD + rnd(0, 20000) * 1 ps;
+                    resetn <= '1';
+                    wait for 20 * MCLK_PERIOD;
+                    ok(req_rises = 0, "resetn makes no request");
+            end case;
+            exit when fails > n0 + 20;
+        end loop;
+        check(ref_errs = 0, "L: " & integer'image(ref_errs) & " tdo bits differ from the reference TAP");
+        check(fails = n0, "L: random sessions");
+        report "jtag_dtm_tb: stress seed " & integer'image(SEED) severity note;
 
         -- verdict
         idle(4);

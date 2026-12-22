@@ -195,7 +195,7 @@ ghdl_test(
 # jtag_dtm_trstn_guard_strict_tb target below.
 ghdl_test(
     name = "jtag_dtm_tb",
-    size = "small",
+    size = "medium",
     srcs = [
         ":jtag_dtm_rtl",
         "jtag_dtm_tb.vhd",
@@ -220,7 +220,7 @@ ghdl_test(
 #   tools/bin/bazel test //hdl/common/tb:jtag_dtm_trstn_guard_strict_tb
 ghdl_test(
     name = "jtag_dtm_trstn_guard_strict_tb",
-    size = "small",
+    size = "medium",
     srcs = [
         ":jtag_dtm_rtl",
         "jtag_dtm_tb.vhd",
