@@ -1297,6 +1297,30 @@ begin
         sb.check_bit("G-EV g: irq_done still asserts normally on the register path", to_X01(irq_done), '1');
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
 
+        -- GROUP G-ACK: a paced channel ends only after its source flag is acknowledged.
+        -- A task GO chained on the done pulse must wait for new data instead of taking the old flag again.
+        report "=== GROUP G-ACK: chained paced launches ===" severity note;
+        dma_enable(pbus, '1', '1');
+        prog_ch(pbus, 0, DMA_QSPI_RX_BYTE, DSTQ, 1, dma_mk_cfg('0','0', DMA_TRIG_QSPI, '0','0'));
+        dma_go(pbus, "0001", '1', '0');
+        wait until clk = '0'; arm_qspi <= '1';
+        wait until clk = '1'; wait until clk = '0'; arm_qspi <= '0';
+        wait until evt_done(0) = '1' for 200 * PERIOD;
+        sb.check_bit("G-ACK: no bus request is left at the QSPI done pulse", m_req, '0');
+        dma_wait_busy_clear(clk, pbus, rdata, ok);
+
+        prog_ch(pbus, 0, DMA_NFC_DATA_BYTE, DSTN, 2, dma_mk_cfg('0','1', DMA_TRIG_NFC, '0','0'));
+        dma_go(pbus, "0001", '1', '0');
+        wait until clk = '0'; arm_nfc <= '1';
+        wait until clk = '1'; wait until clk = '0'; arm_nfc <= '0';
+        wait until evt_done(0) = '1' for 200 * PERIOD;
+        pulse_task_go(0);
+        wait for 60 * PERIOD;
+        sb.check_true("G-ACK: a chained NFC run waits for the next frame", nfc_reads = 2);
+        bus_write(clk, pbus, DMA_SLOT_CR, dma_mk_cr('1', "0000", "0001", '0', '0'));
+        dma_wait_busy_clear(clk, pbus, rdata, ok);
+        dma_w1c(pbus, x"000001FE");
+
         /* GROUP G-SEL: every command lands on a MINIMUM-WIDTH select.
            periph_regs runs with STROBE_HOLD = true here, and a held strobe is retired
            ASYNCHRONOUSLY on deselect, so it lasts only as long as the fabric holds the

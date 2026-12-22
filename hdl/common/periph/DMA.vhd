@@ -491,6 +491,11 @@ begin
                     if in_clr = '1' then
                         in_clr <= '0';
                         dstate <= M_IDLE;
+                        if len_work(cur_ch) = X"00000000" and abort_req(cur_ch) = '0' then
+                            done_flag(cur_ch)  <= '1';
+                            busy(cur_ch)       <= '0';
+                            evt_done_p(cur_ch) <= '1';
+                        end if;
                     else
                         if cfg_work(cur_ch)(0) = '1' then
                             src_work(cur_ch) <= src_work(cur_ch) + 4;
@@ -506,11 +511,6 @@ begin
                             dstate <= M_IDLE;
                         else
                             lenzero := newlen = X"00000000";
-                            if lenzero then
-                                done_flag(cur_ch)  <= '1';
-                                busy(cur_ch)       <= '0';
-                                evt_done_p(cur_ch) <= '1';
-                            end if;
                             trg := cfg_work(cur_ch)(5 downto 2);
                             if trg = "0010" or (trg = "0011" and lenzero) then
                                 -- write the pacing peripheral's W1C status word
@@ -525,6 +525,11 @@ begin
                                 in_clr    <= '1';
                                 dstate    <= M_CLR;
                             else
+                                if lenzero then
+                                    done_flag(cur_ch)  <= '1';
+                                    busy(cur_ch)       <= '0';
+                                    evt_done_p(cur_ch) <= '1';
+                                end if;
                                 dstate <= M_IDLE;
                             end if;
                         end if;
