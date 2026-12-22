@@ -87,18 +87,6 @@ end package pwr_ctrl_regs_pkg;
 
 package body pwr_ctrl_regs_pkg is
 
-    -- Bits hi downto lo; zero when the range is empty.
-    function bitRun (hi, lo : integer) return word is
-        variable r : word := (others => '0');
-    begin
-        for b in 0 to 31 loop
-            if b >= lo and b <= hi then
-                r(b) := '1';
-            end if;
-        end loop;
-        return r;
-    end function bitRun;
-
     function NWORDS (NHARTS : natural) return natural is
     begin
         return 8;
@@ -117,51 +105,27 @@ package body pwr_ctrl_regs_pkg is
     function IMPL   (NHARTS : natural) return word_array is
         variable r : word_array(0 to NWORDS(NHARTS) - 1) := (others => (others => '0'));
     begin
-        r(0) := bitRun(NHARTS-1, 1);
+        r(0) := bit_run(NHARTS-1, 1);
         r(PWRWAKE_WORD) := PWRWAKE_IMPL;
         r(PWRSTS_WORD) := PWRSTS_IMPL;
-        r(TASKWKM_WORD) := bitRun(NHARTS-1, 1);
+        r(TASKWKM_WORD) := bit_run(NHARTS-1, 1);
         return r;
     end function IMPL;
 
-    function W1C    (NHARTS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function W1C;
-
-    function WOSET  (NHARTS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function WOSET;
-
-    function WOT    (NHARTS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function WOT;
-
-    function PULSE  (NHARTS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function PULSE;
-
-    function RCLR   (NHARTS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function RCLR;
+    function W1C    (NHARTS : natural) return word_array is begin return zero_table(NWORDS(NHARTS)); end function;
+    function WOSET  (NHARTS : natural) return word_array is begin return zero_table(NWORDS(NHARTS)); end function;
+    function WOT    (NHARTS : natural) return word_array is begin return zero_table(NWORDS(NHARTS)); end function;
+    function PULSE  (NHARTS : natural) return word_array is begin return zero_table(NWORDS(NHARTS)); end function;
+    function RCLR   (NHARTS : natural) return word_array is begin return zero_table(NWORDS(NHARTS)); end function;
 
     function HWOWN  (NHARTS : natural) return word_array is
         variable r : word_array(0 to NWORDS(NHARTS) - 1) := (others => (others => '0'));
     begin
-        r(0) := bitRun(NHARTS-1, 1) or bitRun(PWRH0_MSB, PWRH0_LSB);
+        r(0) := bit_run(NHARTS-1, 1) or bit_run(PWRH0_MSB, PWRH0_LSB);
         for k in 0 to (NHARTS + 7) / 8 - 1 loop
-            r(1 + k) := bitRun(4*(NHARTS - 8*k) - 1, 0);
+            r(1 + k) := bit_run(4*(NHARTS - 8*k) - 1, 0);
         end loop;
-        r(PWRSTS_WORD) := bitRun(PWRRLSLATCH_MSB, PWPGOODLIV_LSB);
+        r(PWRSTS_WORD) := bit_run(PWRRLSLATCH_MSB, PWPGOODLIV_LSB);
         return r;
     end function HWOWN;
 

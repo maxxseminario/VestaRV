@@ -461,7 +461,7 @@ register, and what each of the eight rows is -- lives in `rdl_vhdl._REGFILE_FN`,
 which is Python beside the `.rdl` rather than in it. Two things stop it drifting:
 
 - every row value is either a constant the package ALREADY emits (`MSIP0_RESET`,
-  `PWRWAKE_IMPL`, `MTXOWN0_LSB`) or a `bitRun` of the function's arguments, so
+  `PWRWAKE_IMPL`, `MTXOWN0_LSB`) or a `bit_run` of the function's arguments, so
   the numbers still come from the description;
 - `_checkRegfileFn` re-elaborates the `.rdl` at EVERY configuration in the
   block's `variants` entry -- the same list `rdl_vs_vhdl_<block>_test`

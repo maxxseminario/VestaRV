@@ -76,18 +76,6 @@ end package pinmux_regs_pkg;
 
 package body pinmux_regs_pkg is
 
-    -- Bits hi downto lo; zero when the range is empty.
-    function bitRun (hi, lo : integer) return word is
-        variable r : word := (others => '0');
-    begin
-        for b in 0 to 31 loop
-            if b >= lo and b <= hi then
-                r(b) := '1';
-            end if;
-        end loop;
-        return r;
-    end function bitRun;
-
     function NWORDS (NPADS : natural) return natural is
     begin
         return 1 + (NPADS + 31) / 32 + (NPADS + 7) / 8;
@@ -119,42 +107,18 @@ package body pinmux_regs_pkg is
         return r;
     end function IMPL;
 
-    function W1C    (NPADS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function W1C;
-
-    function WOSET  (NPADS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function WOSET;
-
-    function WOT    (NPADS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function WOT;
-
-    function PULSE  (NPADS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function PULSE;
-
-    function RCLR   (NPADS : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function RCLR;
+    function W1C    (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
+    function WOSET  (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
+    function WOT    (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
+    function PULSE  (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
+    function RCLR   (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
 
     function HWOWN  (NPADS : natural) return word_array is
         variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
     begin
-        r(0) := bitRun(PMXREV_MSB, PMXNPADS_LSB);
+        r(0) := bit_run(PMXREV_MSB, PMXNPADS_LSB);
         for k in 0 to (NPADS + 31) / 32 - 1 loop
-            r(1 + k) := bitRun(PMXPIN0_MSB, PMXPIN0_LSB);
+            r(1 + k) := bit_run(PMXPIN0_MSB, PMXPIN0_LSB);
         end loop;
         return r;
     end function HWOWN;

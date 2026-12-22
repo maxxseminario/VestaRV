@@ -356,6 +356,8 @@ package constants is
     function pad(v : slv) return word;
     function odd_parity(v : slv) return sl;
     function count_ones(v : slv) return integer;
+    function bit_run(hi, lo : integer) return word;
+    function zero_table(rows : natural) return word_array;
 end constants;
 
 package body constants is
@@ -447,4 +449,22 @@ package body constants is
         end loop;
         return count;
     end count_ones;
+
+    -- Bits hi downto lo; zero when the range is empty.
+    function bit_run(hi, lo : integer) return word is
+        variable r : word := (others => '0');
+    begin
+        for b in 0 to 31 loop
+            if b >= lo and b <= hi then
+                r(b) := '1';
+            end if;
+        end loop;
+        return r;
+    end bit_run;
+
+    function zero_table(rows : natural) return word_array is
+        variable r : word_array(0 to rows - 1) := (others => (others => '0'));
+    begin
+        return r;
+    end zero_table;
 end constants;

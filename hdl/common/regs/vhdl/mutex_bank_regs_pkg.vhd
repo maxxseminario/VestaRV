@@ -104,18 +104,6 @@ end package mutex_bank_regs_pkg;
 
 package body mutex_bank_regs_pkg is
 
-    -- Bits hi downto lo; zero when the range is empty.
-    function bitRun (hi, lo : integer) return word is
-        variable r : word := (others => '0');
-    begin
-        for b in 0 to 31 loop
-            if b >= lo and b <= hi then
-                r(b) := '1';
-            end if;
-        end loop;
-        return r;
-    end function bitRun;
-
     function NWORDS (NMUTEX, MW : natural) return natural is
     begin
         return NMUTEX;
@@ -134,46 +122,22 @@ package body mutex_bank_regs_pkg is
         variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
     begin
         for k in 0 to NMUTEX - 1 loop
-            r(k) := bitRun(MW, MTXOWN0_LSB);
+            r(k) := bit_run(MW, MTXOWN0_LSB);
         end loop;
         return r;
     end function IMPL;
 
-    function W1C    (NMUTEX, MW : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function W1C;
-
-    function WOSET  (NMUTEX, MW : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function WOSET;
-
-    function WOT    (NMUTEX, MW : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function WOT;
-
-    function PULSE  (NMUTEX, MW : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function PULSE;
-
-    function RCLR   (NMUTEX, MW : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function RCLR;
+    function W1C    (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function WOSET  (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function WOT    (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function PULSE  (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
+    function RCLR   (NMUTEX, MW : natural) return word_array is begin return zero_table(NWORDS(NMUTEX, MW)); end function;
 
     function HWOWN  (NMUTEX, MW : natural) return word_array is
         variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
     begin
         for k in 0 to NMUTEX - 1 loop
-            r(k) := bitRun(MW, MTXOWN0_LSB);
+            r(k) := bit_run(MW, MTXOWN0_LSB);
         end loop;
         return r;
     end function HWOWN;

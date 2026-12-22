@@ -91,35 +91,11 @@ package body clint_regs_pkg is
         return r;
     end function IMPL;
 
-    function W1C    (NHARTS, MTIME_W, CMP_W : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function W1C;
-
-    function WOSET  (NHARTS, MTIME_W, CMP_W : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function WOSET;
-
-    function WOT    (NHARTS, MTIME_W, CMP_W : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function WOT;
-
-    function PULSE  (NHARTS, MTIME_W, CMP_W : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function PULSE;
-
-    function RCLR   (NHARTS, MTIME_W, CMP_W : natural) return word_array is
-        variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));
-    begin
-        return r;
-    end function RCLR;
+    function W1C    (NHARTS, MTIME_W, CMP_W : natural) return word_array is begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
+    function WOSET  (NHARTS, MTIME_W, CMP_W : natural) return word_array is begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
+    function WOT    (NHARTS, MTIME_W, CMP_W : natural) return word_array is begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
+    function PULSE  (NHARTS, MTIME_W, CMP_W : natural) return word_array is begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
+    function RCLR   (NHARTS, MTIME_W, CMP_W : natural) return word_array is begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
 
     function HWOWN  (NHARTS, MTIME_W, CMP_W : natural) return word_array is
         variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));

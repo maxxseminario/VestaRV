@@ -772,7 +772,7 @@ def _regfileLines(block, pkgSpec=None):
 # A recipe below says, per block, how a word index maps onto a register and what
 # each of the eight rows is. Two things keep it honest:
 #   * every row value is either a CONSTANT THIS PACKAGE ALREADY EMITS
-#     (`MSIP0_RESET`, `PWRWAKE_IMPL`, `MTXOWN0_LSB`) or a `bitRun` of the
+#     (`MSIP0_RESET`, `PWRWAKE_IMPL`, `MTXOWN0_LSB`) or a `bit_run` of the
 #     generics, so the numbers still come from the .rdl and not from here;
 #   * _checkRegfileFn re-elaborates the .rdl at EVERY configuration in
 #     `variants` and compares the recipe's rows against the description's, word
@@ -796,10 +796,10 @@ def _ex(vhdl, fn):
     return ('expr', vhdl, fn)
 
 
-# `bitRun(hi, lo)` is emitted into every such package body: bits hi downto lo
-# set, all zero when the range is empty (hi < lo, which is NHARTS = 1's gate
-# mask) and saturating at bit 31 (which is what lets the last PWRSR word be
-# written as one expression whatever the hart count).
+# `bit_run(hi, lo)` lives in hdl/common/constants.vhd: bits hi downto lo set, all
+# zero when the range is empty (hi < lo, which is NHARTS = 1's gate mask) and
+# saturating at bit 31 (which is what lets the last PWRSR word be written as one
+# expression whatever the hart count).
 def _bitRun(hi, lo):
     if hi < lo:
         return 0
@@ -851,9 +851,9 @@ _REGFILE_FN = {
              'count': ('NMUTEX', lambda p: p['NMUTEX']),
              'rows': ({'name': 'MUTEX{i}',
                        'RSTVAL': _ref('MUTEX0', 'RESET'),
-                       'IMPL': _ex('bitRun(MW, MTXOWN0_LSB)',
+                       'IMPL': _ex('bit_run(MW, MTXOWN0_LSB)',
                                    lambda p, k: _bitRun(p['MW'], 0)),
-                       'HWOWN': _ex('bitRun(MW, MTXOWN0_LSB)',
+                       'HWOWN': _ex('bit_run(MW, MTXOWN0_LSB)',
                                     lambda p, k: _bitRun(p['MW'], 0))},)},
         ),
     },
@@ -867,15 +867,15 @@ _REGFILE_FN = {
              'count': ('1', lambda p: 1),
              'rows': ({'name': 'PWRCR',
                        'RSTVAL': _ref('PWRCR', 'RESET'),
-                       'IMPL': _ex('bitRun(NHARTS-1, 1)',
+                       'IMPL': _ex('bit_run(NHARTS-1, 1)',
                                    lambda p, k: _bitRun(p['NHARTS'] - 1, 1)),
-                       'HWOWN': _ex('bitRun(NHARTS-1, 1) or bitRun(PWRH0_MSB, PWRH0_LSB)',
+                       'HWOWN': _ex('bit_run(NHARTS-1, 1) or bit_run(PWRH0_MSB, PWRH0_LSB)',
                                     lambda p, k: _bitRun(p['NHARTS'] - 1, 1) | 1)},)},
             {'note': 'PWRSR: ceil(NHARTS/8) read-only words of one 4-bit state nibble per hart',
              'first': ('1', lambda p: 1),
              'count': ('(NHARTS + 7) / 8', lambda p: (p['NHARTS'] + 7) // 8),
              'rows': ({'name': 'PWRSR{k}',
-                       'HWOWN': _ex('bitRun(4*(NHARTS - 8*k) - 1, 0)',
+                       'HWOWN': _ex('bit_run(4*(NHARTS - 8*k) - 1, 0)',
                                     lambda p, k: _bitRun(4 * (p['NHARTS'] - 8 * k) - 1, 0))},)},
             {'note': 'PWRWAKE: the boot-gate and wake-source control, at a fixed word',
              'first': ('PWRWAKE_WORD', lambda p: 5),
@@ -889,14 +889,14 @@ _REGFILE_FN = {
              'rows': ({'name': 'PWRSTS',
                        'RSTVAL': _ref('PWRSTS', 'RESET'),
                        'IMPL': _ref('PWRSTS', 'IMPL'),
-                       'HWOWN': _ex('bitRun(PWRRLSLATCH_MSB, PWPGOODLIV_LSB)',
+                       'HWOWN': _ex('bit_run(PWRRLSLATCH_MSB, PWPGOODLIV_LSB)',
                                     lambda p, k: _bitRun(5, 0))},)},
             {'note': 'TASKWKM: the event-fabric task-wake mask, PWRCR bit for bit',
              'first': ('TASKWKM_WORD', lambda p: 7),
              'count': ('1', lambda p: 1),
              'rows': ({'name': 'TASKWKM',
                        'RSTVAL': _ref('TASKWKM', 'RESET'),
-                       'IMPL': _ex('bitRun(NHARTS-1, 1)',
+                       'IMPL': _ex('bit_run(NHARTS-1, 1)',
                                    lambda p, k: _bitRun(p['NHARTS'] - 1, 1))},)},
         ),
     },
@@ -913,7 +913,7 @@ _REGFILE_FN = {
              'rows': ({'name': 'PMXCAP',
                        'RSTVAL': _ref('PMXCAP', 'RESET'),
                        'IMPL': _ref('PMXCAP', 'IMPL'),
-                       'HWOWN': _ex('bitRun(PMXREV_MSB, PMXNPADS_LSB)',
+                       'HWOWN': _ex('bit_run(PMXREV_MSB, PMXNPADS_LSB)',
                                     lambda p, k: _bitRun(15, 0))},)},
             {'note': 'PMXIN{k}: the synchronised pad levels, read-only, 32 bits per word',
              'first': ('1', lambda p: 1),
@@ -921,7 +921,7 @@ _REGFILE_FN = {
              'rows': ({'name': 'PMXIN{k}',
                        'RSTVAL': _ref('PMXIN0', 'RESET'),
                        'IMPL': _ref('PMXIN0', 'IMPL'),
-                       'HWOWN': _ex('bitRun(PMXPIN0_MSB, PMXPIN0_LSB)',
+                       'HWOWN': _ex('bit_run(PMXPIN0_MSB, PMXPIN0_LSB)',
                                     lambda p, k: _bitRun(31, 0))},)},
             {'note': 'PMXCFG{k}: eight select nibbles, all eight stored at every pad count',
              'first': ('1 + (NPADS + 31) / 32', lambda p: 1 + (p['NPADS'] + 31) // 32),
@@ -1039,26 +1039,12 @@ def _regfileFnDecls(name, spec):
 
 
 def _regfileFnBody(pkg, name, spec):
-    """The package body: bitRun, then one function per table."""
+    """The package body: one function per table, a one-liner where no row sets a bit."""
     args = _fnArgs(spec)
     call = '(' + ', '.join(spec['args']) + ')'
     L = []
     L.append('package body ' + pkg + ' is')
     L.append('')
-    if any('bitRun(' in c[1] for seg in spec['segments'] for row in seg['rows']
-           for c in row.values() if isinstance(c, tuple)):
-        L.append('    -- Bits hi downto lo; zero when the range is empty.')
-        L.append('    function bitRun (hi, lo : integer) return word is')
-        L.append('        variable r : word := (others => \'0\');')
-        L.append('    begin')
-        L.append('        for b in 0 to 31 loop')
-        L.append('            if b >= lo and b <= hi then')
-        L.append('                r(b) := \'1\';')
-        L.append('            end if;')
-        L.append('        end loop;')
-        L.append('        return r;')
-        L.append('    end function bitRun;')
-        L.append('')
     L.append('    function NWORDS ' + args + ' return natural is')
     L.append('    begin')
     L.append('        return ' + spec['nwords'][0] + ';')
@@ -1085,6 +1071,12 @@ def _regfileFnBody(pkg, name, spec):
                                                (' + %d' % j) if j else '')
                     lines.append('            r(%s) := %s;' % (idx, _cellVhdl(row[table])))
                 lines.append('        end loop;')
+        if not lines:
+            L.append('    function %-6s %s return word_array is begin '
+                     'return zero_table(NWORDS%s); end function;' % (table, args, call))
+            continue
+        if L[-1]:
+            L.append('')
         L.append('    function %-6s %s return word_array is' % (table, args))
         L.append('        variable r : word_array(0 to NWORDS%s - 1) := '
                  '(others => (others => \'0\'));' % call)
@@ -1092,6 +1084,8 @@ def _regfileFnBody(pkg, name, spec):
         L.extend(lines)
         L.append('        return r;')
         L.append('    end function ' + table + ';')
+        L.append('')
+    if L[-1]:
         L.append('')
     L.append('end package body ' + pkg + ';')
     L.append('')
