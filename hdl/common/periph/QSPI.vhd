@@ -80,26 +80,21 @@ architecture behavioral of QSPI is
         return ST_DONE;
     end function;
 
-    signal regs_q, hw_rd_s, w1c_s : reg_arr_t;
-    signal acc_s                  : std_logic_vector(0 to NWORDS-1);
-    signal sr_rd                  : word;
+    signal regs_q, hw_rd_s : reg_arr_t;
+    signal acc_s           : std_logic_vector(0 to NWORDS-1);
 
     signal QSPIxRX, QSPIxRX_mem             : word;
-    signal QSPIxSR_rd, sr_sync_d, sr_sync_q : std_logic_vector(3 downto 0);
-    signal sr_clr_now, sr_clr               : std_logic_vector(3 downto 0);
-    signal sr_clr_pipe0, sr_clr_pipe1       : std_logic_vector(3 downto 0);
-    signal rx_tgl, rx_tgl_prev              : std_logic;
-    signal busy_pend, busy_pend_d           : std_logic;
-    signal rx_tgl_d, rx_tgl_q               : std_logic_vector(0 downto 0);
+    signal evt_tgl, evt_tgl_d, sr_evt       : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+    signal sr_clr, sr_new, sr_flags         : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+    signal busy_run, busy_pend, busy_pend_d : std_logic;
+    signal busy_run_q                       : std_logic_vector(0 downto 0);
 
     signal q_en, q_cpol, q_cpha, q_tcie, q_rxfie : std_logic;
     signal q_cmdw, q_adrw, q_datw, q_awid        : std_logic_vector(1 downto 0);
     signal q_dummy                               : std_logic_vector(4 downto 0);
     signal q_br                                  : std_logic_vector(7 downto 0);
 
-    signal clr_txeif, clr_rxfull, clr_tcif          : std_logic;
-    signal txeif_flag, rxfull_flag, tcif_flag, busy : std_logic;
-    signal qspi_launch, clr_qspi_launch             : std_logic;
+    signal busy, qspi_launch, clr_qspi_launch : std_logic;
 
     signal en_clk_baud_src, clk_baud_src : std_logic;
     signal en_clk_baud, clk_baud         : std_logic;
@@ -136,11 +131,12 @@ begin
     cs_dir  <= '1';
     cs_out  <= not busy;
 
-    irq_tc  <= tcif_flag  and q_tcie;
-    irq_rxf <= rxfull_flag and q_rxfie;
+    irq_tc  <= sr_flags(QSPITCIF_LSB) and q_tcie;
+    irq_rxf <= sr_flags(QSPIRXFULL_LSB) and q_rxfie;
 
     -- both gates take the inverted clk so clk_baud rises half a cycle away from the ClkMem-side levels it samples
-    en_clk_baud_src <= q_en and (busy or qspi_launch);
+    busy_run        <= busy or qspi_launch;
+    en_clk_baud_src <= q_en and busy_run;
 
     cg_clk_baud_src: entity work.ClkGate
         port map (ClkIn => not clk, En => en_clk_baud_src, ClkOut => clk_baud_src);
@@ -162,30 +158,39 @@ begin
     cg_clk_baud: entity work.ClkGate
         port map (ClkIn => not clk, En => en_clk_baud, ClkOut => clk_baud);
 
-    sr_sync_d <= tcif_flag & rxfull_flag & txeif_flag & (busy or qspi_launch);
-    u_sync_QSPIxSR : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => sr_sync_d, q => sr_sync_q);
+    evt_proc: process(clk, resetn)
+    begin
+        if resetn = '0' then
+            evt_tgl_d <= (others => '0');
+        elsif rising_edge(clk) then
+            evt_tgl_d <= evt_tgl;
+        end if;
+    end process;
 
-    rx_tgl_d(0) <= rx_tgl;
-    u_sync_rx_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => rx_tgl_d, q => rx_tgl_q);
+    sr_evt <= evt_tgl xor evt_tgl_d;
+    sr_clr <= W1C(SLOT_SR)(sr_clr'range) and wdata(sr_clr'range) and (sr_clr'range => acc_s(SLOT_SR) and not WEn(0));
+
+    u_flags: entity work.w1c_flags
+        generic map (WIDTH => sr_evt'length)
+        port map (clk => clk, ClkMem => ClkMem, resetn => resetn,
+                  evt => sr_evt, clr => sr_clr, new_q => sr_new, flags => sr_flags);
 
     rx_cap_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
-            rx_tgl_prev <= '0';
             QSPIxRX_mem <= (others => '0');
         elsif rising_edge(ClkMem) then
-            rx_tgl_prev <= rx_tgl_q(0);
-            if rx_tgl_q(0) /= rx_tgl_prev then
+            if sr_new(QSPIRXFULL_LSB) = '1' then
                 QSPIxRX_mem <= QSPIxRX;
             end if;
         end if;
     end process;
 
-    -- Covers the two edges a launch needs to come back through u_sync_QSPIxSR. Do not end it on the synchronized BUSY,
+    u_sync_busy_run : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2)
+        port map (clk => ClkMem, areset => resetn, d(0) => busy_run, q => busy_run_q);
+
+    -- Covers the two edges a launch needs to come back through u_sync_busy_run. Do not end it on the synchronized BUSY,
     -- which can still be the previous transaction's.
     busy_pend_proc: process(ClkMem, resetn)
     begin
@@ -198,25 +203,8 @@ begin
         end if;
     end process;
 
-    sr_clr_now <= wdata(QSPITCIF_LSB downto QSPITXEIF_LSB) & '0' when acc_s(SLOT_SR) = '1' and WEn(0) = '0'
-                  else (others => '0');
-
-    sr_shadow_proc: process(ClkMem, resetn)
-    begin
-        if resetn = '0' then
-            sr_clr_pipe0 <= (others => '0');
-            sr_clr_pipe1 <= (others => '0');
-        elsif rising_edge(ClkMem) then
-            sr_clr_pipe0 <= sr_clr_now;
-            sr_clr_pipe1 <= sr_clr_pipe0;
-        end if;
-    end process;
-
-    QSPIxSR_rd <= (sr_sync_q and not (sr_clr_pipe0 or sr_clr_pipe1)) or ("000" & (busy_pend or busy_pend_d));
-    sr_rd      <= (31 downto QSPIxSR_rd'high + 1 => '0') & QSPIxSR_rd;
-
     hw_rd_s <= (SLOT_RX => QSPIxRX_mem,
-                SLOT_SR => sr_rd,
+                SLOT_SR => pad(sr_flags & (busy_run_q(0) or busy_pend or busy_pend_d)),
                 others  => (others => '0'));
 
     u_regs: entity work.periph_regs
@@ -241,13 +229,7 @@ begin
             rdata_out   => rdata_out,
             regs        => regs_q,
             hw_rd       => hw_rd_s,
-            acc_hit     => acc_s,
-            w1c_hit     => w1c_s);
-
-    sr_clr     <= sr_clr_now or sr_clr_pipe0 or sr_clr_pipe1;
-    clr_txeif  <= w1c_s(SLOT_SR)(QSPITXEIF_LSB) or sr_clr(QSPITXEIF_LSB);
-    clr_rxfull <= w1c_s(SLOT_SR)(QSPIRXFULL_LSB) or sr_clr(QSPIRXFULL_LSB);
-    clr_tcif   <= w1c_s(SLOT_SR)(QSPITCIF_LSB) or sr_clr(QSPITCIF_LSB);
+            acc_hit     => acc_s);
 
     launch_proc: process(resetn, ClkMem, clr_qspi_launch)
     begin
@@ -262,7 +244,12 @@ begin
         end if;
     end process;
 
-    fsm_proc: process(resetn, clk_baud, q_en, qspi_launch, clr_txeif, clr_rxfull, clr_tcif, q_cpol)
+    fsm_proc: process(resetn, clk_baud, q_en)
+        procedure raise(flag : in natural) is
+        begin
+            evt_tgl(flag) <= not evt_tgl(flag);
+        end procedure;
+
         procedure fold_from(from_st : in QState_t) is
         begin
             case next_phase(t_awid, t_dummy_val, t_dlen, from_st) is
@@ -291,8 +278,8 @@ begin
                     edge_cnt <= 2 * (dlen_bits_f(t_dlen) / width_bits(t_datw));
                     state    <= ST_DATA;
                 when others =>
-                    tcif_flag <= '1';
-                    state     <= ST_DONE;
+                    raise(QSPITCIF_LSB);
+                    state <= ST_DONE;
             end case;
         end procedure;
     begin
@@ -308,7 +295,7 @@ begin
                 when ST_IDLE =>
                     sck <= q_cpol;
                     if qspi_launch = '1' then
-                        txeif_flag      <= '1';
+                        raise(QSPITXEIF_LSB);
                         clr_qspi_launch <= '1';
                         if q_cpha = '1' then
                             sck <= not q_cpol;
@@ -347,12 +334,11 @@ begin
                     sck <= not sck;
                     if edge_cnt = 1 then
                         if t_dir = '1' then
-                            QSPIxRX     <= rx_sreg;
-                            rx_tgl      <= not rx_tgl;
-                            rxfull_flag <= '1';
+                            QSPIxRX <= rx_sreg;
+                            raise(QSPIRXFULL_LSB);
                         end if;
-                        tcif_flag <= '1';
-                        state     <= ST_DONE;
+                        raise(QSPITCIF_LSB);
+                        state <= ST_DONE;
                     else
                         edge_cnt <= edge_cnt - 1;
                         if t_dir = '1' and edge_cnt mod 2 = 0 then
@@ -371,17 +357,7 @@ begin
 
         if resetn = '0' then
             QSPIxRX <= (others => '0');
-            rx_tgl  <= '0';
-        end if;
-
-        if resetn = '0' or clr_txeif = '1' then
-            txeif_flag <= '0';
-        end if;
-        if resetn = '0' or clr_rxfull = '1' then
-            rxfull_flag <= '0';
-        end if;
-        if resetn = '0' or clr_tcif = '1' then
-            tcif_flag <= '0';
+            evt_tgl <= (others => '0');
         end if;
     end process;
 

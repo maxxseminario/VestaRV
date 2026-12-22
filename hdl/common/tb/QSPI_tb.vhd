@@ -168,6 +168,8 @@ begin
         variable checks : natural := 0;
         variable frame  : time;
         variable step   : time;
+        variable t_clr  : time;
+        variable t_tcif : time;
         variable txns   : natural;
         constant BR_C   : int_arr := (0, 1, 6);
 
@@ -599,6 +601,25 @@ begin
                     end loop;
                     swept(rdw(3) = '1', k, i, d, "TCIF comes after a clear and a launch");
                     hold_sr_until_idle(done_ok);
+                end loop;
+                -- A clear on every cycle around TCIF, which rises one bit clock before CS: a later TCIF is kept, and one
+                -- that was readable is cleared.
+                for d in -12 to 12 loop
+                    bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
+                    if frame + d * step > 0 ns then
+                        wait for frame + d * step;
+                    end if;
+                    bus_write(ClkMem, pbus, SlotQSPIxSR, x"0000000E");
+                    t_clr := now - mem_per / 2;
+                    hold_sr_until_idle(done_ok);
+                    wait for 40 * (BR_C(i) + 1) * PERIOD + 8 * step;
+                    t_tcif := now - cs_out'last_event - (BR_C(i) + 1) * PERIOD;
+                    bus_read(ClkMem, pbus, rdata_out, SlotQSPIxSR, rdw);
+                    if t_tcif > t_clr then
+                        swept(rdw(3) = '1', k, i, d, "a TCIF after the clear is kept");
+                    elsif t_tcif < t_clr - 4 * mem_per - 2 * PERIOD then
+                        swept(rdw(3) = '0', k, i, d, "TCIF is cleared");
+                    end if;
                 end loop;
             end loop;
         end loop;

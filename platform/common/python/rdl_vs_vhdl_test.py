@@ -498,7 +498,8 @@ GENERIC_BLOCKS = {
     'qspi': dict(vhdl='QSPI.vhd', regfile='qspi_regs_pkg',
                  require=[r'u_regs\s*:\s*entity work\.periph_regs',
                           r'STROBE_HOLD => true',
-                          r'clr_tcif\s+<= w1c_s\(SLOT_SR\)\(QSPITCIF_LSB\)',
+                          r"(?s)irq_tc  <= sr_flags\(QSPITCIF_LSB\).*sr_clr <= W1C\(SLOT_SR\)\(sr_clr'range\) and "
+                          r"wdata\(sr_clr'range\) and \(sr_clr'range => acc_s\(SLOT_SR\)",
                           r"acc_s\(SLOT_CMD\) = '1' and WEn\(0\) = '0'",
                           r'constant SLOT_SR\s*:\s*natural\s*:=\s*5;']),
     # I2C is on periph_regs. Its read stays COMBINATIONAL and
