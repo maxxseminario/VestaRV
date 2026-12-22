@@ -26,8 +26,12 @@ In `errata_periph.S` the comment at each `PUT n` gives the value of a chip witho
 lines marked "workaround" use the same setup. The last step stops MCLK, so `a0` stays at `600D0001`.
 Options: `LAST=1` (divider back to /1) or `LAST=2` (`SMCLKOFF`) selects that step, and `DEFS` takes
 `-DSLAVE` (SPI slave checks only), `-DSHORT` (clock and encoding checks only) or `-DFIRST=k` (one
-nested interrupt, `k` cycles after the first). `errata_flash_irq.S` stops in its third pass, so it needs the `RUN` limit.
-On the netlist the sweeps from result 19 on place edges inside setup and hold windows, which spreads X, so
-run them with `XRUN_OPTS=-notimingchecks`; results 0 to 18 hold with the checks on. The `periph` netlist
-run takes about 40 minutes.
+nested interrupt, `k` cycles after the first). `errata_flash_irq.S` stops in its third pass, so it needs
+the `RUN` limit.
+
+On the netlist, results 0 to 18, `-DFIRST=k` and `flash_irq` were run with the timing checks on. The edge
+sweeps that start at result 19 place edges inside setup and hold windows, which spreads X, so all results
+from 19 on were run with `XRUN_OPTS=-notimingchecks`. `clock_mux` and the MCLK stop of `LAST=1` were run
+on the RTL only. The `periph` netlist run takes about 40 minutes.
+
 Do not edit `chip.sh` while it runs: bash reads the script as it goes.

@@ -891,8 +891,10 @@ Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten i
 % ERRATA2 2026-12-22
 \subsection*{Peripheral, clock and interrupt defects}
 The sixteen defects below were found after tape-out. All were reproduced by simulating the tape-out RTL
-and the tape-out netlist with sign-off timing, with the mask ROM, except the short clock pulses, which
-were reproduced in the RTL only. None has been tested on silicon.
+and the tape-out netlist with sign-off timing, with the mask ROM, except the short clock pulses and the
+stop of MCLK on a return to /1, which were reproduced in the RTL only. The netlist run that moves input
+edges across the clock edge had the timing checks switched off; it covers the SPI slave, input capture,
+I2C, clock, timer source and reserved encoding defects. None has been tested on silicon.
 
 \begin{itemize}
 	\item \textbf{A word written to \register{SPIxTX} just after \bitfield{SPITEIF} sets is lost.}
