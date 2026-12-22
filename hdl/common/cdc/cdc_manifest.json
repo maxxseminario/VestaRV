@@ -1406,7 +1406,7 @@
         "clk_mem": {
           "main": false,
           "port": true,
-          "processes": 4,
+          "processes": 3,
           "sync": true
         },
         "divider_input": {
@@ -1418,7 +1418,7 @@
         "timer_clock": {
           "main": true,
           "port": false,
-          "processes": 10,
+          "processes": 8,
           "sync": true
         }
       },
@@ -1426,27 +1426,12 @@
       "syncs": [
         {
           "areset": "resetn",
-          "clk": "clk_mem",
-          "d": [
-            "cap_tgl_d"
-          ],
-          "depth": "2",
-          "line": 409,
-          "name": "u_sync_cap_tgl",
-          "q": [
-            "cap_tgl_q"
-          ],
-          "rst_val": "",
-          "width": "2"
-        },
-        {
-          "areset": "resetn",
           "clk": "timer_clock",
           "d": [
             "capture0_lvl"
           ],
           "depth": "2",
-          "line": 268,
+          "line": 246,
           "name": "u_sync_capture0_lvl",
           "q": [
             "capture0_s2"
@@ -1461,7 +1446,7 @@
             "capture1_lvl"
           ],
           "depth": "2",
-          "line": 303,
+          "line": 274,
           "name": "u_sync_capture1_lvl",
           "q": [
             "capture1_s2"
@@ -1473,16 +1458,16 @@
           "areset": "resetn",
           "clk": "clk_mem",
           "d": [
-            "status_reg"
+            "outputs"
           ],
           "depth": "2",
-          "line": 404,
-          "name": "u_sync_status_reg",
+          "line": 349,
+          "name": "u_sync_outputs",
           "q": [
-            "status_reg_mem"
+            "outputs_mem"
           ],
           "rst_val": "",
-          "width": "8"
+          "width": "2"
         },
         {
           "areset": "resetn",
@@ -1491,7 +1476,7 @@
             "timer_gray"
           ],
           "depth": "2",
-          "line": 252,
+          "line": 231,
           "name": "u_sync_timer_gray",
           "q": [
             "timer_gray_s2"

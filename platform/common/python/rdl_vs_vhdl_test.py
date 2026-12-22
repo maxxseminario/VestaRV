@@ -462,7 +462,8 @@ GENERIC_BLOCKS = {
                            r'WIDEWR      => "00100000"',
                            r'RDTHRU      => "00100000"',
                            r'latch_timer_value <= wr_str\(RegSlotTIMxVAL\)',
-                           r'clear_compare0_flag <= w1c_s\(RegSlotTIMxSR\)\(CMP0IF_LSB\)']),
+                           r"(?s)irq_cmp0 <= sr_flags\(CMP0IF_LSB\).*sr_clr <= \(W1C\(RegSlotTIMxSR\)\(sr_clr'range\) and "
+                           r"write_data\(sr_clr'range\) and\s+\(sr_clr'range => wrh_s\(RegSlotTIMxSR\)"]),
     # SYSTEM is on periph_regs, and is the first block whose table
     # is SPARSE: eleven registers over eighteen words, the seven retired SYS_IRQ
     # slots emitted as all-zero _reserved_ rows so a row index is still a word

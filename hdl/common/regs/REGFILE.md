@@ -264,8 +264,9 @@ express them:
 `periph_regs` holds exactly the `IMPL` bits - the software-written storage. It does
 NOT hold a W1C flag, because a flag is set by hardware, frequently on another
 clock, and its set/clear ordering is the peripheral's business. The module emits
-`w1c_hit` and the peripheral clears its own flop with it, which is byte for byte
-what `clr_UTCIF` and `clear_compare0_flag` already are.
+`w1c_hit` and the peripheral clears its own flop with it, as `clr_UTCIF` does. Flags
+set from another clock belong in `w1c_flags.vhd`, whose clears are decoded in the access
+cycle: with `STROBE_HOLD`, `w1c_hit` can be a runt.
 
 What stays in the peripheral:
 

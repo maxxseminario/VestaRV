@@ -79,17 +79,17 @@ architecture rtl of TIMER is
         return b;
     end function;
 
-    signal regs_q, hw_rd_s, hw_set_s, hw_clr_s, w1c_s : reg_arr_t;
-    signal wr_str, wrh_s                              : std_logic_vector(0 to NWORDS-1);
-    signal cr, sr_rd                                  : std_logic_vector(31 downto 0);
+    signal regs_q, hw_rd_s, hw_set_s, hw_clr_s : reg_arr_t;
+    signal wr_str, wrh_s                       : std_logic_vector(0 to NWORDS-1);
+    signal cr, sr_rd                           : std_logic_vector(31 downto 0);
 
     signal clock_divider                                      : std_logic_vector(3 downto 0);
     signal timer_enable                                       : std_logic;
     signal compare0_init_level, compare1_init_level           : std_logic;
     signal compare0_reg, compare1_reg, compare2_reg           : std_logic_vector(31 downto 0);
     signal timer_value_write                                  : std_logic_vector(31 downto 0);
-    signal status_reg, status_reg_mem, status_reg_rd          : std_logic_vector(7 downto 0);
-    signal sr_clr_now, sr_clr_pipe0, sr_clr_pipe1             : std_logic_vector(7 downto 0);
+    signal outputs, outputs_mem                               : std_logic_vector(CMP1OUT_LSB downto CMP0OUT_LSB);
+    signal sr_evt, sr_off, sr_clr, sr_new, sr_flags           : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
 
     signal clock_mux_output, clock_source, timer_clock        : std_logic;
     signal mux_en                                             : std_logic_vector(3 downto 0);
@@ -104,22 +104,12 @@ architecture rtl of TIMER is
     signal evt_cmp0_tgl, evt_ovf_tgl                          : std_logic;
 
     signal compare0_output, compare1_output                   : std_logic;
-    signal compare0_int_flag, compare1_int_flag               : std_logic;
-    signal compare2_int_flag, overflow_int_flag               : std_logic;
-    signal capture0_int_flag, capture1_int_flag               : std_logic;
-    signal clear_compare0_flag, clear_compare1_flag           : std_logic;
-    signal clear_compare2_flag, clear_overflow_flag           : std_logic;
-    signal clear_capture0_flag, clear_capture1_flag           : std_logic;
 
     signal capture0_lvl, capture0_s3, capture0_edge           : std_logic;
     signal capture1_lvl, capture1_s3, capture1_edge           : std_logic;
     signal capture0_s2, capture1_s2                           : std_logic_vector(0 downto 0);
     signal capture0_reg, capture1_reg                         : std_logic_vector(31 downto 0);
     signal capture0_mem, capture1_mem                         : std_logic_vector(31 downto 0);
-    signal capture0_tgl, capture1_tgl                         : std_logic;
-    signal cap0_tgl_prev, cap1_tgl_prev                       : std_logic;
-    signal capture0_late, capture1_late                       : std_logic;
-    signal cap_tgl_d, cap_tgl_q                               : std_logic_vector(1 downto 0);
 
 begin
 
@@ -133,17 +123,6 @@ begin
     compare2_reg        <= regs_q(RegSlotTIMxCMP2);
     timer_value_write   <= regs_q(RegSlotTIMxVAL);
 
-    status_reg <= (
-        CMP1OUT_LSB => compare1_output,
-        CMP0OUT_LSB => compare0_output,
-        CAP1IF_LSB  => capture1_int_flag,
-        CAP0IF_LSB  => capture0_int_flag,
-        OVIF_LSB    => overflow_int_flag,
-        CMP2IF_LSB  => compare2_int_flag,
-        CMP1IF_LSB  => compare1_int_flag,
-        CMP0IF_LSB  => compare0_int_flag
-    );
-
     cap0_dir <= '0';
     cap0_ren <= cap0_ren_in;
     cap1_dir <= '0';
@@ -155,12 +134,12 @@ begin
     cmp0_out <= compare0_output;
     cmp1_out <= compare1_output;
 
-    irq_cap0 <= (capture0_int_flag or capture0_late) and cr(CAP0IE_LSB);
-    irq_cap1 <= (capture1_int_flag or capture1_late) and cr(CAP1IE_LSB);
-    irq_ovf  <= overflow_int_flag and cr(OVIE_LSB);
-    irq_cmp0 <= compare0_int_flag and cr(CMP0IE_LSB);
-    irq_cmp1 <= compare1_int_flag and cr(CMP1IE_LSB);
-    irq_cmp2 <= compare2_int_flag and cr(CMP2IE_LSB);
+    irq_cap0 <= sr_flags(CAP0IF_LSB) and cr(CAP0IE_LSB);
+    irq_cap1 <= sr_flags(CAP1IF_LSB) and cr(CAP1IE_LSB);
+    irq_ovf  <= sr_flags(OVIF_LSB) and cr(OVIE_LSB);
+    irq_cmp0 <= sr_flags(CMP0IF_LSB) and cr(CMP0IE_LSB);
+    irq_cmp1 <= sr_flags(CMP1IF_LSB) and cr(CMP1IE_LSB);
+    irq_cmp2 <= sr_flags(CMP2IF_LSB) and cr(CMP2IE_LSB);
 
     clk_mux: entity work.ClockMuxGlitchFree
         generic map (CLK_COUNT => 4, SEL_WIDTH => 2, CLK_DEFAULT => 0)
@@ -262,7 +241,6 @@ begin
         end if;
     end process;
 
-    -- Each capture register and its toggle must be written on the same edge.
     capture0_lvl <= '0' when cr(CAP0EN_LSB) = '0' else cap0_in xor cr(CAP0FE_LSB);
 
     u_sync_capture0_lvl : entity work.sync
@@ -280,21 +258,14 @@ begin
 
     capture0_edge <= capture0_s2(0) and not capture0_s3;
 
-    capture0_process: process(resetn, clear_capture0_flag, timer_clock)
+    capture0_process: process(resetn, timer_clock)
     begin
         if resetn = '0' then
             capture0_reg <= (others => '0');
-            capture0_tgl <= '0';
         elsif rising_edge(timer_clock) then
             if capture0_edge = '1' then
-                capture0_reg      <= timer_value;
-                capture0_int_flag <= '1';
-                capture0_tgl      <= not capture0_tgl;
+                capture0_reg <= timer_value;
             end if;
-        end if;
-
-        if resetn = '0' or clear_capture0_flag = '1' then
-            capture0_int_flag <= '0';
         end if;
     end process;
 
@@ -315,31 +286,13 @@ begin
 
     capture1_edge <= capture1_s2(0) and not capture1_s3;
 
-    capture1_process: process(resetn, clear_capture1_flag, timer_clock)
+    capture1_process: process(resetn, timer_clock)
     begin
         if resetn = '0' then
             capture1_reg <= (others => '0');
-            capture1_tgl <= '0';
         elsif rising_edge(timer_clock) then
             if capture1_edge = '1' then
-                capture1_reg      <= timer_value;
-                capture1_int_flag <= '1';
-                capture1_tgl      <= not capture1_tgl;
-            end if;
-        end if;
-
-        if resetn = '0' or clear_capture1_flag = '1' then
-            capture1_int_flag <= '0';
-        end if;
-    end process;
-
-    overflow_process: process(resetn, timer_clock, clear_overflow_flag)
-    begin
-        if resetn = '0' or clear_overflow_flag = '1' then
-            overflow_int_flag <= '0';
-        elsif rising_edge(timer_clock) then
-            if timer_overflowing = '1' then
-                overflow_int_flag <= '1';
+                capture1_reg <= timer_value;
             end if;
         end if;
     end process;
@@ -350,110 +303,69 @@ begin
             evt_cmp0_tgl <= '0';
             evt_ovf_tgl  <= '0';
         elsif rising_edge(timer_clock) then
-            if timer_value = compare0_reg then
-                evt_cmp0_tgl <= not evt_cmp0_tgl;
-            end if;
-            if timer_overflowing = '1' then
-                evt_ovf_tgl <= not evt_ovf_tgl;
-            end if;
+            evt_cmp0_tgl <= evt_cmp0_tgl xor sr_evt(CMP0IF_LSB);
+            evt_ovf_tgl  <= evt_ovf_tgl xor sr_evt(OVIF_LSB);
         end if;
     end process;
     evt_compare0 <= evt_cmp0_tgl;
     evt_overflow <= evt_ovf_tgl;
 
-    compare_process: process(resetn, timer_clock, timer_enable, clear_compare0_flag, clear_compare1_flag,
-                             compare0_init_level, compare1_init_level)
+    compare_process: process(resetn, timer_clock, timer_enable, compare0_init_level, compare1_init_level)
     begin
         if resetn = '0' or timer_enable = '0' then
             compare0_output <= compare0_init_level;
             compare1_output <= compare1_init_level;
         elsif rising_edge(timer_clock) then
-            if timer_value = compare0_reg then
-                compare0_int_flag <= '1';
-                compare0_output   <= not compare0_init_level;
+            if sr_evt(CMP0IF_LSB) = '1' then
+                compare0_output <= not compare0_init_level;
             end if;
-            if timer_value = compare1_reg then
-                compare1_int_flag <= '1';
-                compare1_output   <= not compare1_init_level;
+            if sr_evt(CMP1IF_LSB) = '1' then
+                compare1_output <= not compare1_init_level;
             end if;
             if clear_timer_value = '1' or timer_overflowing = '1' then
                 compare0_output <= compare0_init_level;
                 compare1_output <= compare1_init_level;
             end if;
         end if;
-
-        if resetn = '0' or clear_compare0_flag = '1' then
-            compare0_int_flag <= '0';
-        end if;
-        if resetn = '0' or clear_compare1_flag = '1' then
-            compare1_int_flag <= '0';
-        end if;
     end process;
 
-    compare2_process: process(resetn, timer_clock, clear_compare2_flag, timer_enable)
-    begin
-        if resetn = '0' or clear_compare2_flag = '1' or timer_enable = '0' then
-            compare2_int_flag <= '0';
-        elsif rising_edge(timer_clock) then
-            if clear_timer_value = '1' then
-                compare2_int_flag <= '1';
-            end if;
-        end if;
-    end process;
+    sr_evt <= (CAP1IF_LSB => capture1_edge,
+               CAP0IF_LSB => capture0_edge,
+               OVIF_LSB   => timer_overflowing,
+               CMP2IF_LSB => clear_timer_value,
+               CMP1IF_LSB => bool2sl(timer_value = compare1_reg),
+               CMP0IF_LSB => bool2sl(timer_value = compare0_reg));
 
-    u_sync_status_reg : entity work.sync
-        generic map (WIDTH => 8, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => status_reg, q => status_reg_mem);
+    sr_off <= (CMP2IF_LSB => not timer_enable, others => '0');
+    sr_clr <= (W1C(RegSlotTIMxSR)(sr_clr'range) and write_data(sr_clr'range) and
+               (sr_clr'range => wrh_s(RegSlotTIMxSR) and not wen(0))) or sr_off;
 
-    cap_tgl_d <= capture1_tgl & capture0_tgl;
-    u_sync_cap_tgl : entity work.sync
+    u_flags: entity work.w1c_flags
+        generic map (WIDTH => sr_evt'length)
+        port map (clk => timer_clock, ClkMem => clk_mem, resetn => resetn,
+                  evt => sr_evt, clr => sr_clr, new_q => sr_new, flags => sr_flags);
+
+    outputs <= compare1_output & compare0_output;
+    u_sync_outputs : entity work.sync
         generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => cap_tgl_d, q => cap_tgl_q);
+        port map (clk => clk_mem, areset => resetn, d => outputs, q => outputs_mem);
 
-    -- The late flags keep a capture whose flag the clear of the one before swallows.
-    cap_cap_proc: process(clk_mem, resetn)
+    capture_mem_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then
-            capture0_late <= '0';
-            capture1_late <= '0';
-            cap0_tgl_prev <= '0';
-            cap1_tgl_prev <= '0';
-            capture0_mem  <= (others => '0');
-            capture1_mem  <= (others => '0');
+            capture0_mem <= (others => '0');
+            capture1_mem <= (others => '0');
         elsif rising_edge(clk_mem) then
-            cap0_tgl_prev <= cap_tgl_q(0);
-            cap1_tgl_prev <= cap_tgl_q(1);
-            capture0_late <= capture0_late and not sr_clr_now(CAP0IF_LSB);
-            capture1_late <= capture1_late and not sr_clr_now(CAP1IF_LSB);
-            if cap_tgl_q(0) /= cap0_tgl_prev then
-                capture0_late <= '1';
-                capture0_mem  <= capture0_reg;
+            if sr_new(CAP0IF_LSB) = '1' then
+                capture0_mem <= capture0_reg;
             end if;
-            if cap_tgl_q(1) /= cap1_tgl_prev then
-                capture1_late <= '1';
-                capture1_mem  <= capture1_reg;
+            if sr_new(CAP1IF_LSB) = '1' then
+                capture1_mem <= capture1_reg;
             end if;
         end if;
     end process;
 
-    sr_clr_now <= W1C(RegSlotTIMxSR)(7 downto 0) and write_data(7 downto 0)
-                  when wrh_s(RegSlotTIMxSR) = '1' and wen(0) = '0' else (others => '0');
-
-    sr_shadow_proc: process(clk_mem, resetn)
-    begin
-        if resetn = '0' then
-            sr_clr_pipe0 <= (others => '0');
-            sr_clr_pipe1 <= (others => '0');
-        elsif rising_edge(clk_mem) then
-            sr_clr_pipe0 <= sr_clr_now;
-            sr_clr_pipe1 <= sr_clr_pipe0;
-        end if;
-    end process;
-
-    status_reg_rd <= (status_reg_mem and not (sr_clr_pipe0 or sr_clr_pipe1))
-                     or ("00" & capture1_late & capture0_late & "0000");
-
-    sr_rd   <= (31 downto status_reg_rd'high + 1 => '0') & status_reg_rd;
+    sr_rd   <= (31 downto CMP1OUT_LSB + 1 => '0') & outputs_mem & sr_flags;
     hw_rd_s <= (RegSlotTIMxSR   => sr_rd,
                 RegSlotTIMxVAL  => timer_value_mem,
                 RegSlotTIMxCAP0 => capture0_mem,
@@ -490,11 +402,9 @@ begin
             hw_set      => hw_set_s,
             hw_clr      => hw_clr_s,
             wr_hit      => wrh_s,
-            wr_strobe   => wr_str,
-            w1c_hit     => w1c_s);
+            wr_strobe   => wr_str);
 
-    -- The load and clears are asynchronous in timer_clock, where the strobe alone could be a runt; two stages widen
-    -- each.
+    -- The load is asynchronous in timer_clock, where the strobe alone could be a runt; two stages widen it.
     val_wr_now        <= wrh_s(RegSlotTIMxVAL);
     latch_timer_value <= wr_str(RegSlotTIMxVAL) or val_wr_now or val_wr_pipe(0) or val_wr_pipe(1);
 
@@ -510,18 +420,5 @@ begin
             end if;
         end if;
     end process;
-
-    clear_compare0_flag <= w1c_s(RegSlotTIMxSR)(CMP0IF_LSB) or sr_clr_now(CMP0IF_LSB)
-                           or sr_clr_pipe0(CMP0IF_LSB) or sr_clr_pipe1(CMP0IF_LSB);
-    clear_compare1_flag <= w1c_s(RegSlotTIMxSR)(CMP1IF_LSB) or sr_clr_now(CMP1IF_LSB)
-                           or sr_clr_pipe0(CMP1IF_LSB) or sr_clr_pipe1(CMP1IF_LSB);
-    clear_compare2_flag <= w1c_s(RegSlotTIMxSR)(CMP2IF_LSB) or sr_clr_now(CMP2IF_LSB)
-                           or sr_clr_pipe0(CMP2IF_LSB) or sr_clr_pipe1(CMP2IF_LSB);
-    clear_overflow_flag <= w1c_s(RegSlotTIMxSR)(OVIF_LSB)   or sr_clr_now(OVIF_LSB)
-                           or sr_clr_pipe0(OVIF_LSB)   or sr_clr_pipe1(OVIF_LSB);
-    clear_capture0_flag <= w1c_s(RegSlotTIMxSR)(CAP0IF_LSB) or sr_clr_now(CAP0IF_LSB)
-                           or sr_clr_pipe0(CAP0IF_LSB) or sr_clr_pipe1(CAP0IF_LSB);
-    clear_capture1_flag <= w1c_s(RegSlotTIMxSR)(CAP1IF_LSB) or sr_clr_now(CAP1IF_LSB)
-                           or sr_clr_pipe0(CAP1IF_LSB) or sr_clr_pipe1(CAP1IF_LSB);
 
 end rtl;

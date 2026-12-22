@@ -109,6 +109,7 @@ architecture sim of TIMER_tb is
     signal evt_cmp0_flips, evt_ovf_flips : natural := 0;
     signal evt_cmp0_prev, evt_ovf_prev   : std_logic := '0';
     signal evt_mon_clear : std_logic := '0';
+    signal evt_ovf_time  : time := 0 ns;   -- timer clock edge of the last overflow
 
     signal tb_done : boolean := false;
 
@@ -144,6 +145,7 @@ begin
                     evt_cmp0_flips <= evt_cmp0_flips + 1;
                 end if;
                 if o_lvl /= evt_ovf_prev then
+                    evt_ovf_time  <= now - PERIOD;
                     evt_ovf_flips <= evt_ovf_flips + 1;
                 end if;
                 evt_cmp0_prev <= c_lvl;
@@ -216,6 +218,8 @@ begin
         variable sr        : std_logic_vector(31 downto 0);
         variable first, last0, last1 : std_logic_vector(31 downto 0);
         variable ok        : boolean;
+        variable t_clr     : time;
+        variable met       : natural := 0;
 
         -- Reset pulse: resetn low for a few PERIODs, then back high.
         -- Leaves the bus idle and the flip monitor un-cleared; callers call evt_mon_reset when they start a window of interest.
@@ -577,6 +581,40 @@ begin
         bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");   -- disable
         cap0_in <= '0';
         cap1_in <= '0';
+
+        -- GROUP G8: the three compares and the overflow match on one timer clock edge, swept across a clear. An event
+        -- after the clear must be flagged, and a flag that was readable before it must be gone. TEN = 0 clears CMP2IF.
+        report "=== GROUP G8: compare and overflow events around a clear ===" severity note;
+        bus_write(clk, pbus, RegSlotTIMxCMP0, x"FFFFFFFF");
+        bus_write(clk, pbus, RegSlotTIMxCMP1, x"FFFFFFFF");
+        bus_write(clk, pbus, RegSlotTIMxCMP2, x"FFFFFFFF");
+        for d in 0 to 30 loop
+            bus_write(clk, pbus, RegSlotTIMxVAL, std_logic_vector(to_unsigned(d, 32) - 40));
+            wait_edges(4);
+            bus_write(clk, pbus, RegSlotTIMxSR, x"0000000F");
+            evt_mon_reset;
+            bus_write(clk, pbus, RegSlotTIMxCR, x"000001CF");   -- TEN, CMP2RST, mclk and the four interrupts
+            wait_edges(25);
+            bus_write(clk, pbus, RegSlotTIMxSR, x"0000000F");
+            t_clr := now - PERIOD / 2;
+            wait_edges(40);
+            bus_read(clk, pbus, read_data, RegSlotTIMxSR, sr);
+            sb.check_true("G8: one overflow at offset " & integer'image(d), evt_ovf_flips = 1);
+            if evt_ovf_time > t_clr then
+                sb.check_true("G8: the events at offset " & integer'image(d) & " are flagged",
+                              sr(3 downto 0) = "1111" and irq_ovf = '1' and
+                              irq_cmp0 = '1' and irq_cmp1 = '1' and irq_cmp2 = '1');
+                if evt_ovf_time < t_clr + 3 * PERIOD then
+                    met := met + 1;
+                end if;
+            elsif evt_ovf_time < t_clr - 4 * PERIOD then
+                sb.check_true("G8: the events at offset " & integer'image(d) & " are cleared", sr(3 downto 0) = "0000");
+            end if;
+            bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
+            bus_read(clk, pbus, read_data, RegSlotTIMxSR, rdw);
+            sb.check_slv("G8: stopping the timer clears CMP2IF only", rdw, sr and x"0000003B");
+        end loop;
+        sb.check_true("G8: some events fell just after the clear", met >= 2);
 
         -- GROUP G-NEG: NEGATIVE CONTROL (mandatory, LAST).
         -- Exactly ONE deliberately wrong expected value (a wrong compare0 flip count), so the scoreboard proves it can fail.
