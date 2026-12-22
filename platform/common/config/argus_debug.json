@@ -42,7 +42,8 @@
   },
 
   "testPorts": {
-    "rawDmi": true
+    "rawDmi": true,
+    "a0": true
   },
 
   "package": {

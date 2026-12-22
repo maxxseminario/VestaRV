@@ -844,6 +844,7 @@ class McuVhdEmitter():
 		# testPorts.rawDmi adds the DM's own ports to the entity.
 		self.debug = geo.get('debug', False)
 		self.rawDmi = geo.get('rawDmi', False)
+		self.a0Ports = geo.get('a0Ports', False)
 		# The config file's chipName, never the CHIP_NAME environment override, which is
 		# documentation-only. One half of the IDCODE chip-identity discriminator in jtagIdcode().
 		self.chipNameConfigured = geo.get('chipNameConfigured', '')
@@ -2633,24 +2634,13 @@ class McuVhdEmitter():
 		return _clog2(maxSlot + 1)
 
 	def emitA0Ports(self):
-		'''The pass/fail observation ports: hart 0's plain `a0`, then one a0_h per tile hart. Hart 0's
-		port is emitted here rather than from the template because its trailing separator is not a
-		property of the port: at N = 1 with debug off, `a0` is the entity's last port.
+		'''The pass/fail observation ports of testPorts.a0: hart 0's plain `a0`, then one a0_h per
+		tile hart. Without the option emitTileRawDecls declares them as signals of the same names.
 		'''
-		n = self.nHarts()
-		# When the DMI ports follow, under debug.enable, the last port emitted here is no longer
-		# the last port in the entity and needs its separator. An overlay's port group is emitted
-		# after the JTAG group, last in the entity, so when there is one the groups before it keep
-		# their separators.
-		last = ';' if (self.debug or self.overlay.call('mcuEntityTail', default=False, emitter=self)) else ''
-		lines = [
-			' ' * 8 + 'a0  : out std_logic_vector(31 downto 0)' + (';' if n > 1 else last)]
-		if n == 1:
-			return lines
-		lines.append('')
-		for h in range(1, n):
-			lines.append(' ' * 8 + 'a0_' + str(h) + ' : out std_logic_vector(31 downto 0)' + (';' if h != n - 1 else last))
-		return lines
+		if not self.a0Ports:
+			return []
+		return [' ' * 8 + 'a0  : out std_logic_vector(31 downto 0);', ''] + [
+			' ' * 8 + 'a0_' + str(h) + ' : out std_logic_vector(31 downto 0);' for h in range(1, self.nHarts())]
 
 	def emitArbFabricDecls(self):
 		# Bus widths follow nMasters = numHarts, plus the DMA engine at index numHarts when
@@ -2726,6 +2716,10 @@ class McuVhdEmitter():
 				lines.append(self.sigDecl('tile' + str(h) + '_tcmdone_raw', 'std_logic;'))
 		for h in range(1, n):
 			lines.append(self.sigDecl('a0_' + str(h) + '_raw', 'std_logic_vector(31 downto 0);'))
+		if not self.a0Ports:
+			# The benches read each hart's a0 here, by external name.
+			for a0 in ['a0'] + ['a0_' + str(h) for h in range(1, self.nHarts())]:
+				lines.append(self.sigDecl(a0, 'std_logic_vector(31 downto 0);'))
 		return lines
 
 	def emitShMasterDecl(self):
@@ -2877,7 +2871,6 @@ class McuVhdEmitter():
 
 	def emitJtagPorts(self):
 		'''The five JTAG pins on the MCU entity, with debug.enable.
-		This is the last entity port group, so it carries the no-trailing-';' responsibility.
 		trstn defaults '0', holding the TAP in reset, which makes the DTM inert in every bench.
 		'''
 		if not self.debug:
@@ -2888,8 +2881,7 @@ class McuVhdEmitter():
 			' ' * 8 + "tms   : in  std_logic := '0';",
 			' ' * 8 + "tdi   : in  std_logic := '0';",
 			' ' * 8 + 'tdo   : out std_logic;',
-			' ' * 8 + "trstn : in  std_logic := '0'"
-				+ (';' if self.overlay.call('mcuEntityTail', default=False, emitter=self) else ''),
+			' ' * 8 + "trstn : in  std_logic := '0';",
 		]
 
 	def emitDebugDecls(self):
@@ -4092,6 +4084,13 @@ def loadSideBlocks(path, tag):
 	return blocks
 
 
+def dropLastSeparator(lines):
+	'''End a port list or port map: remove the blank lines and the separator before its ");".'''
+	while lines[-1].strip() == '':
+		lines.pop()
+	lines[-1] = lines[-1].rstrip(';,')
+
+
 def generateMcuVhd(gen, templatePath, outPath):
 	'''Fill hdl_templates/MCU.template.vhd markers from the description; write outPath.'''
 	tplDir = os.path.dirname(templatePath)
@@ -4114,6 +4113,8 @@ def generateMcuVhd(gen, templatePath, outPath):
 	for line in templateLines:
 		m = marker.match(line)
 		if m is None:
+			if line.strip() == ');':
+				dropLastSeparator(out)
 			out.append(line)
 			continue
 		name = m.group(1)

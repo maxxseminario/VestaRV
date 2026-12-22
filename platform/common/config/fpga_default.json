@@ -35,6 +35,10 @@
     "enable": false
   },
 
+  "testPorts": {
+    "a0": true
+  },
+
   "package": {
     "model": "myshkin-qfn44"
   }

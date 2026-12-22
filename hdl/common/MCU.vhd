@@ -46,13 +46,6 @@ entity MCU is
         prt6_dir        : out   std_logic_vector(7 downto 0);
         prt6_ren        : out   std_logic_vector(7 downto 0);
 
-        a0  : out std_logic_vector(31 downto 0);
-
-        a0_1 : out std_logic_vector(31 downto 0);
-        a0_2 : out std_logic_vector(31 downto 0);
-        a0_3 : out std_logic_vector(31 downto 0);
-        a0_4 : out std_logic_vector(31 downto 0);
-
         tck   : in  std_logic := '0';
         tms   : in  std_logic := '0';
         tdi   : in  std_logic := '0';
@@ -302,6 +295,11 @@ architecture behav of MCU is
     signal a0_2_raw         : std_logic_vector(31 downto 0);
     signal a0_3_raw         : std_logic_vector(31 downto 0);
     signal a0_4_raw         : std_logic_vector(31 downto 0);
+    signal a0               : std_logic_vector(31 downto 0);
+    signal a0_1             : std_logic_vector(31 downto 0);
+    signal a0_2             : std_logic_vector(31 downto 0);
+    signal a0_3             : std_logic_vector(31 downto 0);
+    signal a0_4             : std_logic_vector(31 downto 0);
     signal shslv_tim0_sel,  shslv_tim0_en   : std_logic;
     signal shslv_tim1_sel,  shslv_tim1_en   : std_logic;
     signal shslv_gpio1_sel, shslv_gpio1_en  : std_logic;

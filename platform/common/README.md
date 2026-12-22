@@ -105,6 +105,8 @@ Rules that change results:
   a model that does must set it.
 - `debug.enable` requires `package.model` `castalia-lqfp100`, the only model bonding JTAG.
 - `testPorts.rawDmi` (off by default) adds the Debug Module's own `dmi_*` ports to `MCU`, for simulation.
+- `testPorts.a0` (off by default) makes each hart's `a0` a port of `MCU`. Without it the RTL benches read the
+  signals `a0` and `a0_<h>` inside `MCU` by external name; a gate-level bench needs the ports.
 - `memory.romSize` and `memory.tcmSizePerHart` must match the 8 KiB ROM and SRAM macros;
   RTL asserts fail at elaboration otherwise.
 - A `CONFIG=` run leaves `out/` on that chip and writes its resolved config and pad ring to

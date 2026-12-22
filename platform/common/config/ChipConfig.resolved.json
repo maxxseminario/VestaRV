@@ -47,7 +47,8 @@
     "enable": true
   },
   "testPorts": {
-    "rawDmi": false
+    "rawDmi": false,
+    "a0": false
   },
   "memory": {
     "romSize": 8192,
@@ -150,6 +151,7 @@
       "priv.pmpEntries",
       "priv.trapCsr",
       "priv.umode",
+      "testPorts.a0",
       "testPorts.rawDmi"
     ]
   },

@@ -39,7 +39,6 @@ OVERLAY_STAGES = (
 	'mcuInit',            # (emitter, geo) -> None
 	'mcuSlaves',          # (emitter) -> None; extend shslv / nativeOrder
 	'mcuSubdecode',       # (emitter, indent, pageBits) -> [str]
-	'mcuEntityTail',      # (emitter) -> bool; more entity ports follow
 	'mcuRegion',          # (emitter, region) -> [str]; the three overlay markers
 	'mcuIsoClamps',       # (emitter, hart) -> [row]; extra clamp rows
 	'mcuTileEntity',      # (emitter) -> str; the channel-tile entity

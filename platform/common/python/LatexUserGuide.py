@@ -1378,6 +1378,7 @@ class LatexUserGuide():
 			'priv.trapCsr', 'priv.umode', 'priv.pmp', 'priv.pmpEntries',
 			'debug.enable',
 			'testPorts.rawDmi',
+			'testPorts.a0',
 			'memory.romSize', 'memory.tcmSizePerHart', 'memory.sharedBulkRamSize',
 			'memory.npuStagingRamSize',
 			'peripherals.npu', 'peripherals.i2c1', 'peripherals.uart1',

@@ -1,10 +1,11 @@
 {
-  "_comment": "CastaliaBench: Castalia plus the ports that reach no pin, for benches that drive them (hdl/common/tb/dbg_dmi_tb.vhd, dbg_tap_tb.vhd, the DMI Tcl harnesses), and PINMUX, whose pads no public package bonds. Stage it with: make verify CONFIG=config/castalia_bench.json",
+  "_comment": "CastaliaBench: Castalia plus the ports that reach no pin, for benches that drive them (hdl/common/tb/dbg_dmi_tb.vhd, dbg_tap_tb.vhd, the DMI Tcl harnesses), PINMUX, whose pads no public package bonds, and the a0 ports a gate-level bench needs. Stage it with: make verify CONFIG=config/castalia_bench.json",
 
   "chipName": "CastaliaBench",
 
   "testPorts": {
-    "rawDmi": true
+    "rawDmi": true,
+    "a0": true
   },
 
   "peripherals": {

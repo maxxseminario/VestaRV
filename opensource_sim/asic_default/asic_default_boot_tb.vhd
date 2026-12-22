@@ -1,5 +1,5 @@
 -- VestaRV: single-hart boot testbench (config/asic_default.json)
--- Boots the MCU out of the real mask-ROM image and grades the boot banner it prints on UART0. It is rv4th_tb reduced to its first check, against an MCU whose entity has no a0_1..a0_N-1 ports because the chip has no tile harts.
+-- Boots the MCU out of the real mask-ROM image and grades the boot banner it prints on UART0. It is rv4th_tb reduced to its first check, against the single-hart MCU.
 -- BOOT (P1.7) is held low, which selects the ROM-resident Forth monitor, so the run needs no SPI flash image and executes nothing but the ROM.
 -- A pass proves reset release, the boot fetch from the shared ROM through the one-master arbiter, the tile's adddec and TCM (the monitor's stack lives there), the SYSTEM block's clock tree and UART0, on a chip built with numHarts = 1.
 library ieee;
@@ -72,9 +72,6 @@ architecture behavior of asic_default_boot_tb is
     signal prt6_dir : std_logic_vector(7 downto 0);
     signal prt6_ren : std_logic_vector(7 downto 0);
 
-    -- Hart 0's a0, the chip's only one. The monitor is graded over UART0, not through it.
-    signal a0 : std_logic_vector(31 downto 0);
-
     -- UART helper signals
     signal TXing		: std_logic := '0';	-- '1' when MCU is sending data over UART, '0' otherwise
     signal TXStr		: string(1 to StringTotalLength) := (others => nul);	-- Data sent from the MCU UART
@@ -92,8 +89,6 @@ architecture behavior of asic_default_boot_tb is
     signal TX0			: std_logic;	        -- P2.4
     signal RX0			: std_logic := '1';	    -- P2.5 (idle high)
 
-    /* The single-hart MCU's entity, which is the point of this bench.
-       At numHarts = 1 there are no a0_1..a0_N-1 ports, so a bench written for the five-hart chip cannot bind this component and this one cannot bind that chip. */
     component MCU
         port (
 
@@ -135,11 +130,7 @@ architecture behavior of asic_default_boot_tb is
             prt6_in		    : in	std_logic_vector(7 downto 0);
             prt6_out		: out	std_logic_vector(7 downto 0);
             prt6_dir		: out	std_logic_vector(7 downto 0);
-            prt6_ren		: out	std_logic_vector(7 downto 0);
-
-            -- Test Port
-            a0  : out std_logic_vector(31 downto 0)
-
+            prt6_ren		: out	std_logic_vector(7 downto 0)
         );
     end component;
 
@@ -264,10 +255,7 @@ begin
         prt6_in		=> prt6_in,
         prt6_out	=> prt6_out,
         prt6_dir	=> prt6_dir,
-        prt6_ren	=> prt6_ren,
-
-        -- Test Port
-        a0          => a0
+        prt6_ren	=> prt6_ren
     );
 
     -- GPIO4/GPIO5 (prt5/prt6) have no package pads in this testbench.

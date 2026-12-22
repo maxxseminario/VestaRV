@@ -1,7 +1,7 @@
 -- VestaRV: harvested field-power board testbench
 -- Board-level bench for the harvested field-power / NFC path: field on, NTAG 5 harvests, the supercap charges, PGOOD (pin 69, P6.7) releases the boot gate, the chip cold-boots the harvested ROM path and serves an NFC Type-2 READ, then field off, re-hold, field back, cold re-boot.
 -- DUT is the full-peripheral-configuration MCU booting from the real shared ROM image; no firmware is downloaded on the harvested path, only the bootrom's harvested branch runs.
--- Every check is EXTERNALLY OBSERVABLE (package pins, board-model ports, tb edge counters) because VHDL hierarchical references are unavailable under -V200X.
+-- Every check is EXTERNALLY OBSERVABLE (package pins, board-model ports, tb edge counters), except those on hart 0's a0, which is read inside the DUT.
 -- The bench does NOT claim NFC service is lost during brownout: the boot gate folds only the hart resets and VDD collapse is not modelled, so the re-hold is proven by the cold-re-boot PWRSTS payload delta instead.
 -- NEGCTRL true selects the disarmed-board negative control; a bare boolean generic override is silently ignored by xmelab (EVBBOL warning only), so the literal must be QUOTED in the -generic argument.
 
@@ -62,12 +62,7 @@ architecture sim of board_harvest_tb is
             prt6_in  : in  std_logic_vector(7 downto 0);
             prt6_out : out std_logic_vector(7 downto 0);
             prt6_dir : out std_logic_vector(7 downto 0);
-            prt6_ren : out std_logic_vector(7 downto 0);
-
-            a0   : out std_logic_vector(31 downto 0);
-            a0_1 : out std_logic_vector(31 downto 0);
-            a0_2 : out std_logic_vector(31 downto 0);
-            a0_3 : out std_logic_vector(31 downto 0)
+            prt6_ren : out std_logic_vector(7 downto 0)
         );
     end component;
 
@@ -119,7 +114,7 @@ architecture sim of board_harvest_tb is
     signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
     signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
 
-    signal a0, a0_1, a0_2, a0_3 : std_logic_vector(31 downto 0);
+    signal a0 : std_logic_vector(31 downto 0);
 
     -- riscv_tb's pass/fail contract labels (a0 watch words)
     constant PASS_LABEL : std_logic_vector(31 downto 0) := x"CAFEBABE";
@@ -422,10 +417,10 @@ begin
             prt5_in => prt5_in, prt5_out => prt5_out,
             prt5_dir => prt5_dir, prt5_ren => prt5_ren,
             prt6_in => prt6_in, prt6_out => prt6_out,
-            prt6_dir => prt6_dir, prt6_ren => prt6_ren,
-
-            a0 => a0, a0_1 => a0_1, a0_2 => a0_2, a0_3 => a0_3
+            prt6_dir => prt6_dir, prt6_ren => prt6_ren
         );
+
+    a0 <= << signal dut.a0 : std_logic_vector(31 downto 0) >>;
 
     -- Pads, identical to riscv_tb: reset, P1 = SPI flash plus crystals, P2/P3 unused here, P4 = the I2C0 home pads the NTAG 5 hangs on.
     reset_pad : entity work.PDUW16SDGZ_G

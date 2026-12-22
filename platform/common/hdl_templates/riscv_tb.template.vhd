@@ -190,6 +190,7 @@ begin
 
         --@GEN:tb-a0-portmap@
     );
+    --@GEN:tb-a0-taps@
 
     prt5_in <= (prt5_out and not prt5_dir) when wgpio_test = '1' else (others => '0');
     prt6_in <= (prt6_out and not prt6_dir) when wgpio_test = '1' else (others => '0');

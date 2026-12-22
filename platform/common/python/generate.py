@@ -258,7 +258,10 @@ _CONFIG_SCHEMA = {
 	'debug.enable':         ('bool: debug mode, the Debug Module and the JTAG DTM; needs priv.trapCsr', _isBool),
 	# Ports that reach no pin, for simulation. rawDmi: the DM's own request and response ports,
 	# a second way into the debugger past the JTAG pins, merged with the DTM's requests.
+	# a0: each hart's a0, by which the benches judge a test. RTL benches read it inside the
+	# device; a netlist keeps no such signal, so a gate bench needs the ports.
 	'testPorts.rawDmi':     ('bool: the raw debug module interface on the MCU ports; needs debug.enable', _isBool),
+	'testPorts.a0':         ("bool: each hart's a0 register on the MCU ports", _isBool),
 	# User mode: the 1-bit privilege register (reset M) with the MPP push/pop on trap entry
 	# and MRET, mstatus.MPP WARL {00,11} (01/10 map to M), mstatus.TW, a real mcounteren
 	# (CY/TM/IR/HPM3/HPM4), misa.U, ECALL-from-U cause 8, the standard WFI encoding with its
@@ -529,6 +532,7 @@ _CONFIG_META = {
 	# below, and check_config_defaults.py keeps the two in step.
 	'debug.enable':         {'type': 'bool', 'default': True},
 	'testPorts.rawDmi':     {'type': 'bool', 'default': False},
+	'testPorts.a0':         {'type': 'bool', 'default': False},
 	# The ROM macro and this literal move together: MCU.template.vhd instantiates the 2048x32
 	# rom2k_hvt_pg and mcu_vhd.py's ROM_MACRO_ADDR_BITS is 11, and the concurrent assert at
 	# rom0 refuses to elaborate any other combination. The boot image is rv32ic and measures
@@ -1117,6 +1121,7 @@ if _debug['enable'] and not _priv['trapCsr']:
 
 _testPorts = {
 	'rawDmi': _cfg('testPorts.rawDmi', False),
+	'a0': _cfg('testPorts.a0', False),
 }
 if _testPorts['rawDmi'] and not _debug['enable']:
 	raise Exception('testPorts.rawDmi requires debug.enable (there is no Debug Module to reach)')
@@ -3178,6 +3183,7 @@ m.McuMpGeometry = {
 	'eventFabric': eventFabricPresent,  # True = the EVFAB0 event and trigger fabric in mutex-page sub-slot 11 (0x6B00): raw-strobe shim, vectorless, plus the producer and consumer tap port maps on RTC0, PWM0, TIMER0, TIMER1, UART0, NFC0, DMA0, TRNG0, I2CT0, GPIO0, NPU0 and pwr0, with every absent source tied '0'
 	'chipNameConfigured': (_cfg('chipName', None) or ''),  # the config file's chip name, never the CHIP_NAME environment override, which is documentation-only. One half of the JTAG IDCODE chip-identity discriminator (mcu_vhd.isArgusFamily); the other half is numHarts == 18. A docs-only switch must never change an RTL constant
 	'debug': _debug['enable'],  # True = the Debug Module dm0, the per-tile dbg_* hookup and DEBUG_ENTRY_ADDR => 0x00010780. dm0 is the second new arbiter master after the DMA, at index nMasters-1, so it drags the same fabric widening. False, the pre-debug default shape, emits no trace: no ports, no declarations, no instance, no clamp row, which check_mcu_vhd.py STRICT grades. The same knob carries JTAG: the five tck/tms/tdi/tdo/trstn pins (the last entity port group), and the dtm0 jtag_dtm instance beside dm0
+	'a0Ports': _testPorts['a0'],  # True = the MCU-entity a0 and a0_h ports; otherwise signals of the same names
 	'rawDmi': _testPorts['rawDmi'],  # True = the eight MCU-entity dmi_* ports, merged with the DTM's requests
 }
 # The emitters' knob dictionary is the only channel to mcu_vhd.py and tb_vhd.py, so an

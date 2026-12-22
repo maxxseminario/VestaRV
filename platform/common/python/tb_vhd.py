@@ -6,6 +6,8 @@
 # port map must list them by name, which is why the testbench is generated at large N.
 import re
 
+from mcu_vhd import dropLastSeparator
+
 REGION_NAMES = [
     'tb-a0-component-ports',
     'tb-a0-signals',
@@ -16,6 +18,7 @@ REGION_NAMES = [
     'tb-overlay-signals',
     'tb-hart-passfail-signals',
     'tb-a0-portmap',
+    'tb-a0-taps',
     'tb-overlay-models',
     'tb-hart-report',
     'tb-monitor-reset',
@@ -35,9 +38,7 @@ class TbVhdEmitter():
     # SINGLE HART IS ALLOWED (asic_default). The floor was 2 because
     # every region below iterates harts 1..N-1 and N = 1 produced empty joins
     # ("if  then", "signal  : boolean") rather than an error.
-    # Each region now folds away at N = 1, and the two regions that follow a
-    # separator-carrying line -- the component port list and the DUT port map --
-    # own that line so the separator can follow the hart count.
+    # Each region now folds away at N = 1.
     # OVERLAY: `geo` is the SAME McuMpGeometry dict mcu_vhd.py
     # reads, so whatever an overlay put on the entity it also declares and
     # associates here -- entity and testbench cannot disagree about the port
@@ -46,6 +47,7 @@ class TbVhdEmitter():
         if nHarts < 1:
             raise Exception('tb_vhd: numHarts must be >= 1 (got ' + str(nHarts) + ')')
         self.n = nHarts
+        self.a0Ports = (geo or {}).get('a0Ports', False)
         import overlay as _ovl
         self.overlay = _ovl
         _ovl.call('tbInit', emitter=self, geo=dict(geo or {}))
@@ -56,27 +58,20 @@ class TbVhdEmitter():
         if name.startswith('tb-overlay-'):     return self.overlay.lines('tbRegion', emitter=self, region=name)
         if name == 'tb-hart-passfail-signals': return self.emitPassFailSignals()
         if name == 'tb-a0-portmap':            return self.emitPortMap()
+        if name == 'tb-a0-taps':               return self.emitA0Taps()
         if name == 'tb-hart-report':           return self.emitReport()
         if name == 'tb-monitor-reset':         return self.emitMonitorReset()
         if name == 'tb-monitor-edge':          return self.emitMonitorEdge()
         raise Exception('tb_vhd: unknown region "' + name + '"')
 
-    # -- component ports: hart 0's a0, then a0_1..a0_(N-1); last has no ';'
-    # The hart-0 port line moved in here from the template so that its trailing
-    # semicolon can depend on whether any a0_h follows it. Emitted character for
-    # character as the template carried it, so N >= 2 is unchanged.
+    # -- component ports: hart 0's a0, then a0_1..a0_(N-1), with testPorts.a0
     def emitComponentPorts(self):
-        n = self.n
-        extra = self.overlay.lines('tbPorts', emitter=self, indent=12, decl=True)
-        lines = [' ' * 12 + 'a0  : out std_logic_vector(31 downto 0)'
-                 + (';' if (n > 1 or extra) else '')]
-        if n > 1:
-            lines.append('')
-            for h in range(1, n):
-                term = ';' if (h != n - 1 or extra) else ''
-                lines.append(' ' * 12 + 'a0_' + str(h) + ' : out std_logic_vector(31 downto 0)' + term)
-        lines.extend(extra)
-        return lines
+        lines = []
+        if self.a0Ports:
+            lines = [' ' * 12 + 'a0  : out std_logic_vector(31 downto 0);', '']
+            for h in range(1, self.n):
+                lines.append(' ' * 12 + 'a0_' + str(h) + ' : out std_logic_vector(31 downto 0);')
+        return lines + self.overlay.lines('tbPorts', emitter=self, indent=12, decl=True)
 
     # -- signal decl: signal a0_1, a0_2, ... : std_logic_vector(31 downto 0); ---
     def emitA0Signals(self):
@@ -100,20 +95,22 @@ class TbVhdEmitter():
             ' ' * 4 + 'signal ' + failn + ' : boolean := false;',
         ]
 
-    # -- DUT port map: hart 0's a0, then a0_h => a0_h; last has no ','
-    # As with the component ports, the hart-0 association line moved in here so
-    # its trailing comma can follow the hart count.
+    # -- DUT port map: hart 0's a0, then a0_h => a0_h, with testPorts.a0
     def emitPortMap(self):
-        n = self.n
-        extra = self.overlay.lines('tbPorts', emitter=self, indent=8, decl=False)
-        lines = [' ' * 8 + 'a0          => a0' + (',' if (n > 1 or extra) else '')]
-        if n > 1:
-            lines.append('')
-            for h in range(1, n):
-                term = ',' if (h != n - 1 or extra) else ''
-                lines.append(' ' * 8 + ('a0_' + str(h)).ljust(12) + '=> a0_' + str(h) + term)
-        lines.extend(extra)
-        return lines
+        lines = []
+        if self.a0Ports:
+            lines = [' ' * 8 + 'a0          => a0,', '']
+            for h in range(1, self.n):
+                lines.append(' ' * 8 + ('a0_' + str(h)).ljust(12) + '=> a0_' + str(h) + ',')
+        return lines + self.overlay.lines('tbPorts', emitter=self, indent=8, decl=False)
+
+    # -- without testPorts.a0 each hart's a0 is read inside the DUT
+    def emitA0Taps(self):
+        if self.a0Ports:
+            return []
+        names = ['a0'] + ['a0_' + str(h) for h in range(1, self.n)]
+        return [' ' * 4 + nm + ' <= << signal dut.' + nm + ' : std_logic_vector(31 downto 0) >>;'
+                for nm in names]
 
     # -- end-of-test report + fail/parked/pass verdict over all tiles
     def emitReport(self):
@@ -174,6 +171,8 @@ def generateRiscvTbVhd(nHarts, templatePath, outPath, withHeader=True, geo=None)
     for line in templateLines:
         m = marker.match(line)
         if m is None:
+            if line.strip() == ');':
+                dropLastSeparator(out)
             out.append(line)
             continue
         name = m.group(1)

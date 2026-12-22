@@ -55,14 +55,7 @@ architecture behavioral of riscv_tb is
             prt6_in         : in    std_logic_vector(7 downto 0);
             prt6_out        : out   std_logic_vector(7 downto 0);
             prt6_dir        : out   std_logic_vector(7 downto 0);
-            prt6_ren        : out   std_logic_vector(7 downto 0);
-
-            a0  : out std_logic_vector(31 downto 0);
-
-            a0_1 : out std_logic_vector(31 downto 0);
-            a0_2 : out std_logic_vector(31 downto 0);
-            a0_3 : out std_logic_vector(31 downto 0);
-            a0_4 : out std_logic_vector(31 downto 0)
+            prt6_ren        : out   std_logic_vector(7 downto 0)
         );
 end component;
 
@@ -194,15 +187,13 @@ begin
         prt6_in     => prt6_in,
         prt6_out    => prt6_out,
         prt6_dir    => prt6_dir,
-        prt6_ren    => prt6_ren,
-
-        a0          => a0,
-
-        a0_1        => a0_1,
-        a0_2        => a0_2,
-        a0_3        => a0_3,
-        a0_4        => a0_4
+        prt6_ren    => prt6_ren
     );
+    a0 <= << signal dut.a0 : std_logic_vector(31 downto 0) >>;
+    a0_1 <= << signal dut.a0_1 : std_logic_vector(31 downto 0) >>;
+    a0_2 <= << signal dut.a0_2 : std_logic_vector(31 downto 0) >>;
+    a0_3 <= << signal dut.a0_3 : std_logic_vector(31 downto 0) >>;
+    a0_4 <= << signal dut.a0_4 : std_logic_vector(31 downto 0) >>;
 
     prt5_in <= (prt5_out and not prt5_dir) when wgpio_test = '1' else (others => '0');
     prt6_in <= (prt6_out and not prt6_dir) when wgpio_test = '1' else (others => '0');

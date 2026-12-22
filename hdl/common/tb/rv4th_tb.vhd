@@ -80,15 +80,6 @@ architecture behavior of rv4th_tb is
     signal prt6_dir : std_logic_vector(7 downto 0);
     signal prt6_ren : std_logic_vector(7 downto 0);
 
-    -- Per hart pass/fail observation, unused here.
-    -- The Forth monitor runs on hart 0 and is graded over UART0, not through a0.
-    signal a0_1 : std_logic_vector(31 downto 0);
-    signal a0_2 : std_logic_vector(31 downto 0);
-    signal a0_3 : std_logic_vector(31 downto 0);
-    signal a0_4 : std_logic_vector(31 downto 0);
-
-    signal a0 : std_logic_vector(31 downto 0);
-
     -- UART helper signals
     signal TXing		: std_logic := '0';	-- '1' when MCU is sending data over UART, '0' otherwise
     signal RXing		: std_logic := '0';	-- '1' when MCU is receiving data over UART, '0' otherwise
@@ -150,18 +141,7 @@ architecture behavior of rv4th_tb is
             prt6_in		    : in	std_logic_vector(7 downto 0);
             prt6_out		: out	std_logic_vector(7 downto 0);
             prt6_dir		: out	std_logic_vector(7 downto 0);
-            prt6_ren		: out	std_logic_vector(7 downto 0);
-
-
-            -- Test Port
-            a0  : out std_logic_vector(31 downto 0);
-
-            -- Per-hart pass/fail observation (a0 of the 4 private-memory harts)
-            a0_1 : out std_logic_vector(31 downto 0);
-            a0_2 : out std_logic_vector(31 downto 0);
-            a0_3 : out std_logic_vector(31 downto 0);
-            a0_4 : out std_logic_vector(31 downto 0)
-
+            prt6_ren		: out	std_logic_vector(7 downto 0)
         );
 end component;
     
@@ -531,16 +511,7 @@ begin
         prt6_in		=> prt6_in,
         prt6_out	=> prt6_out,
         prt6_dir	=> prt6_dir,
-        prt6_ren	=> prt6_ren,
-
-        -- Test Port
-        a0          => a0,
-
-        -- Private-memory harts 1-4
-        a0_1        => a0_1,
-        a0_2        => a0_2,
-        a0_3        => a0_3,
-        a0_4        => a0_4
+        prt6_ren	=> prt6_ren
     );
 
     -- GPIO4/GPIO5 (prt5/prt6) have no package pads in this testbench.

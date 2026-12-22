@@ -89,7 +89,6 @@ architecture sim of dbg_dmi_tb is
     signal prt4_in, prt4_out, prt4_dir, prt4_ren : std_logic_vector(7 downto 0);
     signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
     signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
-    signal a0, a0_1, a0_2, a0_3 : std_logic_vector(31 downto 0);
 
     signal spi_miso, flash_awake : std_logic;
     -- Latched the first time the bootrom actually drives the SPI flash: the one check here that grades the CHIP rather than the DM, so a failing log separates plumbing from DM.
@@ -217,8 +216,7 @@ begin
             dmi_req_ready => dmi_req_ready,
             dmi_rsp_valid => dmi_rsp_valid,
             dmi_rsp_data  => dmi_rsp_data,
-            dmi_rsp_op    => dmi_rsp_op,
-            a0 => a0, a0_1 => a0_1, a0_2 => a0_2, a0_3 => a0_3
+            dmi_rsp_op    => dmi_rsp_op
         );
 
     -- The stimulus and grading process: boot the chip, then walk the checks in order.
