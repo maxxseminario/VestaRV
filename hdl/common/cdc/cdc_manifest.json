@@ -593,7 +593,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 177,
+          "line": 178,
           "name": "u_sync_I3CxSR",
           "q": [
             "I3CxSR_mem"
@@ -608,7 +608,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 928,
+          "line": 927,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -623,7 +623,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 182,
+          "line": 183,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"

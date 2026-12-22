@@ -82,7 +82,8 @@ architecture behavioral of I3C is
     signal I3CxSR, I3CxSR_mem, I3CxSR_rd, sr_sync_d : std_logic_vector(10 downto 0);
     signal sr_clr_now, sr_clr_pipe0, sr_clr_pipe1   : std_logic_vector(10 downto 0);
     signal sr_clr                                   : std_logic_vector(10 downto 0);
-    signal rx_tgl, rx_tgl_prev, busy_pend           : std_logic;
+    signal rx_tgl, rx_tgl_prev                      : std_logic;
+    signal busy_pend, busy_pend_d                   : std_logic;
     signal rx_tgl_d, rx_tgl_q                       : std_logic_vector(0 downto 0);
 
     signal i3c_launch, clr_launch, tx_arm, clr_tx_arm : std_logic;
@@ -196,18 +197,16 @@ begin
         end if;
     end process;
 
+    -- Covers the two edges a launch needs to come back through u_sync_I3CxSR. Do not end it on the synchronized BUSY,
+    -- which can still be the previous transaction's.
     busy_pend_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
-            busy_pend <= '0';
+            busy_pend   <= '0';
+            busy_pend_d <= '0';
         elsif rising_edge(ClkMem) then
-            if q_en = '0' then
-                busy_pend <= '0';
-            elsif acc_s(SLOT_CMD) = '1' and WEn(0) = '0' and busy = '0' then
-                busy_pend <= '1';
-            elsif I3CxSR_mem(I3CBUSY_LSB) = '1' then
-                busy_pend <= '0';
-            end if;
+            busy_pend   <= acc_s(SLOT_CMD) and not WEn(0) and q_en and not busy;
+            busy_pend_d <= busy_pend;
         end if;
     end process;
 
@@ -226,7 +225,7 @@ begin
         end if;
     end process;
 
-    I3CxSR_rd <= (I3CxSR_mem or ("0000000000" & busy_pend)) and not (sr_clr_pipe0 or sr_clr_pipe1);
+    I3CxSR_rd <= (I3CxSR_mem or ("0000000000" & (busy_pend or busy_pend_d))) and not (sr_clr_pipe0 or sr_clr_pipe1);
 
     sr_rd <= (31 downto I3CxSR_rd'high + 1 => '0') & I3CxSR_rd;
     rx_rd <= (31 downto I3CxRX_mem'high + 1 => '0') & I3CxRX_mem;

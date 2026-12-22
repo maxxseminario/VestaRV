@@ -480,6 +480,7 @@ begin
                                   od => 0, pp => 0, gap => 0, noise => false, stop_at => -1);
         type nat_arr is array (natural range <>) of natural;
         constant DIVS_A  : nat_arr := (0, 1, 3, 10, 30, 100, 255);
+        constant DIVS_C  : nat_arr := (0, 1, 5, 2, 13, 30);
         constant DIVS_B  : nat_arr := (0, 5, 12, 40, 120, 255);
         variable q       : txn_t;
         variable tx_b, rx_b : i3c_byte_array(0 to 15);
@@ -490,6 +491,7 @@ begin
         variable r_hit   : boolean;
         variable r_nread : natural;
         variable turned  : boolean;
+        variable r_len, r_first : natural;
         variable r_mdb   : std_logic_vector(7 downto 0);
 
         impure function rnd(lo, hi : integer) return integer is
@@ -609,8 +611,7 @@ begin
             rchk(ended, "the transaction ends");
         end procedure;
 
-        -- blind: the caller has not read BUSY = 0 first, so the write may meet the last cycle of an IBI and read BUSY = 0 once.
-        procedure launch(t : txn_t; sr : std_logic := '0'; blind : boolean := false) is
+        procedure launch(t : txn_t; sr : std_logic := '0') is
             variable d : std_logic_vector(31 downto 0);
         begin
             bus_write(clk, pbus, SlotI3CxCR, cr_of(t));
@@ -619,7 +620,7 @@ begin
             end if;
             bus_write(clk, pbus, SlotI3CxCMD, cmd_of(t, sr));
             c0 := cyc;
-            if not blind and (t.stop_at < 0 or t.stop_at > 6) then
+            if t.stop_at < 0 or t.stop_at > 6 then
                 bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
                 rchk(d(SrBitBUSY) = '1', "BUSY reads 1 right after the launch");
             end if;
@@ -834,7 +835,7 @@ begin
         procedure run_beside_ibi(t : txn_t; nread : natural; hit : boolean; mdb : std_logic_vector(7 downto 0)) is
             variable d : std_logic_vector(31 downto 0);
         begin
-            launch(t, blind => true);
+            launch(t);
             serve(t);
             if flags(SrBitTCIF) = '0' and flags(SrBitARBLOST) = '0' then
                 rchk(a_obs_ibi_count = ibi_cnt0 + 1, "a launch is refused only for an IBI");
@@ -1798,9 +1799,8 @@ begin
                         ticks(20);
                         rchk(ended and (model_obs_txn_count = txn_before + 2
                                         or (model_obs_txn_count = txn_before + 1 and not turned)), "none or one more frame");
-                        -- On the very cycle the controller goes idle BUSY still read 1, so software may not launch there.
-                        rchk(not turned or rdw(SrBitBUSY) = '1', "an accepted launch reads busy");
                         turned := model_obs_txn_count = txn_before + 2;
+                        rchk(not turned or rdw(SrBitBUSY) = '1', "an accepted launch reads busy");
                     when 1 =>                          -- a clear before the event leaves it, a clear after it takes it
                         bus_write(clk, pbus, SlotI3CxSR, x"00000002");
                         c0 := cyc;
@@ -1919,6 +1919,45 @@ begin
             exit when sb.errors > 20;
         end loop;
         cfg_daa_enable <= false;
+
+        report "=== GROUP 25: a launch on every cycle around the end of a transaction ===" severity note;
+        for k in 0 to 5 loop
+            r_len := 0;
+            for d in -8 to 4 * DIVS_C(k) + 12 loop
+                rcase := 1000 * k + d + 8;
+                q     := TXN0;
+                q.od  := DIVS_C(k);
+                q.pp  := q.od;
+                q.n   := 0;
+                i3c_cfg_model(q.addr, false, false, 1, rbyte, false);
+                txn_before := model_obs_txn_count;
+                launch(q);
+                if r_len = 0 then                              -- the first run measures the frame, up to its STOP
+                    wait until model_obs_txn_count /= txn_before;
+                    r_len := cyc - c0;
+                else
+                    ticks(r_len + d - 1);
+                    bus_write(clk, pbus, SlotI3CxCMD, cmd_of(q));
+                    -- Read I3CxSR on every cycle until BUSY falls: every accepted launch must have finished by then.
+                    pbus.addr_periph <= std_logic_vector(to_unsigned(SlotI3CxSR, 6));
+                    pbus.en_mem      <= '0';
+                    loop
+                        ticks(1);
+                        exit when rdata_out(SrBitBUSY) = '0';
+                    end loop;
+                    pbus.en_mem <= '1';
+                    r_first     := model_obs_txn_count - txn_before;
+                    ticks(4 * r_len / 2);
+                    rchk(model_obs_txn_count = txn_before + r_first, "BUSY fell before the launched frame ended");
+                    rchk(r_first = 1 or r_first = 2, "one or two frames");
+                    rchk(d > -8 or r_first = 1, "the sweep starts inside the frame");
+                    rchk(d < 4 * DIVS_C(k) + 12 or r_first = 2, "the sweep ends after it");
+                end if;
+                bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
+                quiet(q);
+            end loop;
+        end loop;
+
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "
                & integer'image(sb.errors) & " failed" severity note;
 
