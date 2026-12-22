@@ -50,6 +50,7 @@ architecture sim of tile_pmp_tb is
     constant R_DPC     : natural := 16#50#;      -- a write tells the bench where the hart halted
     constant R_CAUSE   : natural := 16#54#;      -- a write drops the interrupt lines
     constant R_START   : natural := 16#58#;
+    constant R_LOCK    : natural := 16#5C#;      -- a cfg word that locks entry 3 without permissions
 
     type event_t is (BOOT, TRAP_ENTRY, MRET_M, MRET_U, DEBUG_ENTRY, DRET_M, DRET_U);
     type counts_t is array (event_t) of natural;
@@ -310,6 +311,8 @@ begin
                 end loop;
             elsif a >= IO + R_ADDR and a < IO + R_MEPC then
                 s_rdata <= u(rnd_addr((a - IO - R_ADDR) / 4), 32);
+            elsif a = IO + R_LOCK then
+                s_rdata <= x"98" & rnd_cfg(2) & rnd_cfg(1) & rnd_cfg(0);
             elsif a = IO + R_MEPC then
                 s_rdata <= u(rnd_pc, 32);
             elsif a = IO + R_MSTATUS then
@@ -562,7 +565,7 @@ begin
             csrw(csr, tmp);
         end procedure;
 
-        -- x10-x15 work, x16 x17 data in shared memory and TCM,
+        -- x10-x15 work, x16 x17 data in shared memory and TCM, x18 x19 a cfg word and an address for the field,
         -- x27 bench registers, x28 x29 trap handler, x30 x31 debug handler
         procedure program is
             variable loop_at : natural;
@@ -612,6 +615,8 @@ begin
             end loop;
             load_csr(16#3A0#, R_CFG, 28);
             load_csr(16#3A1#, R_CFG + 4, 28);
+            lw(18, 27, R_LOCK);
+            lw(19, 27, R_ADDR + 4 * 3);
             load_csr(16#341#, R_MEPC, 28);
             lw(29, 27, R_POINTER);
             load_csr(16#300#, R_MSTATUS, 28);
@@ -624,7 +629,7 @@ begin
             while pc < FIELD_AT + FIELD_LEN - 24 loop
                 starts(n) <= pc;
                 n := n + 1;
-                case rnd(0, 22) is
+                case rnd(0, 23) is
                     when 0 to 8   => op16("000" & "0" & u(rnd(10, 15), 5) & u(rnd(0, 31), 5) & "01");   -- c.addi
                     when 9 to 13  => itype(rnd(0, 2047), rnd(10, 15), 0, rnd(10, 15));                  -- addi
                     when 14 | 15  => lw(rnd(10, 15), rnd(16, 17), 4 * rnd(0, 63));
@@ -634,7 +639,8 @@ begin
                     when 19       => op32(x"00100073");                                                 -- ebreak
                     when 20       => op32(x"0000000F");                                                 -- fence
                     when 21       => op32(x"30200073");                                                 -- mret
-                    when others   => op16(x"0001");                                                     -- c.nop
+                    when 22       => csrw(16#3A0#, 18);
+                    when others   => csrw(16#3B3#, 19);
                 end case;
             end loop;
             for i in 0 to 5 loop

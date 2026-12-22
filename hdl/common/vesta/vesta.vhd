@@ -359,7 +359,7 @@ architecture struct of vesta is
     signal pmp_addr_flat_sig    : std_logic_vector(479 downto 0);
     signal eff_data_priv_m, mret_priv_m, dret_priv_m, pmp_f_priv : std_logic;
     signal pmp_f_grant, pmp_f_deny, pmp_f_deny_r        : std_logic;
-    signal pmp_if_squash, pmp_if_park                   : std_logic;
+    signal pmp_if_squash, pmp_if_park, pmp_csr_op       : std_logic;
     signal pmp_f_addr_r, pmp_d_addr                     : std_logic_vector(XLEN-1 downto 0);
     signal pmp_d_grant, pmp_d_rd, pmp_d_wr, pmp_d_active, pmp_d_st_class : std_logic;
     signal pmp_d_deny, mis_d_fault, d_fault             : std_logic;
@@ -992,6 +992,8 @@ begin
     pmp_if_park <= '1' when ENABLE_PMP and (pmp_f_deny = '1' or pmp_if_squash = '1' or
                                             (current_state = MTRAP_SV and mtrap_cause_int = '0' and
                                              mtrap_cause_code = x"1")) else '0';
+    -- pmpcfg and pmpaddr: the next instruction was fetched under the old settings, so fetch it again.
+    pmp_csr_op  <= '1' when ENABLE_PMP and csr_valid = '1' and instr_curr(31 downto 25) = "0011101" else '0';
 
     gen_pmp: if ENABLE_PMP generate
         pmp_inst: pmp_unit
@@ -1113,7 +1115,7 @@ begin
             exec_mem  <= '1';
         elsif cboz_op = '1' then
             exec_next <= CBOZ_WRITE;
-        elsif fence_op = '1' then
+        elsif fence_op = '1' or pmp_csr_op = '1' then
             exec_commit <= '1';
             if ENABLE_ZIHINT and pause_hint = '1' and PAUSE_WINDOW_CYCLES > 0 then
                 exec_next <= PAUSE_WAIT;
