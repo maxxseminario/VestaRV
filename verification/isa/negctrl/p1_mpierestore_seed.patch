@@ -1,11 +1,13 @@
+diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
+index b05aad0..a762156 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -430,7 +430,7 @@
-                 mst_mpp     <= priv_m & priv_m;
-                 priv_m      <= '1';
-             elsif isa.trapcsr and mret_we = '1' then
--                mst_mie  <= mst_mpie;
-+                mst_mie  <= '0';  -- SEEDED BUG (p1_mpierestore): MPIE not restored
-                 mst_mpie <= '1';
-                 mst_mpp  <= MPP_U;
-                 priv_m   <= bool2sl(mst_mpp = MPP_M);
+@@ -447,7 +447,7 @@ begin
+                     mst_mpie    <= mst_mie;
+                     mst_mie     <= '0';
+                 elsif mret_we = '1' then
+-                    mst_mie  <= mst_mpie;
++                    mst_mie  <= '0';  -- SEEDED BUG (p1_mpierestore): MPIE not restored
+                     mst_mpie <= '1';
+                 end if;
+ 

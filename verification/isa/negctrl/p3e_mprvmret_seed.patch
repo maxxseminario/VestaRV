@@ -1,12 +1,14 @@
+diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
+index b05aad0..b3dd352 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -434,9 +434,6 @@
-                 mst_mpie <= '1';
-                 mst_mpp  <= MPP_U;
-                 priv_m   <= bool2sl(mst_mpp = MPP_M);
--                if mst_mpp /= MPP_M then
--                    mst_mprv <= '0';
--                end if;
-             end if;
+@@ -500,9 +500,6 @@ begin
+                 elsif mret_we = '1' then
+                     mst_mpp <= MPP_U;
+                     priv_m  <= bool2sl(mst_mpp = MPP_M);
+-                    if mst_mpp /= MPP_M then
+-                        mst_mprv <= '0';
+-                    end if;
+                 end if;
  
-             if isa.debug and dbg_entry_we = '1' then
+                 if isa.debug and dbg_entry_we = '1' then

@@ -1,16 +1,13 @@
---- a/hdl/common/vesta/alu.vhd
-+++ b/hdl/common/vesta/alu.vhd
-@@ -393,11 +393,11 @@
-                     end if;
-                 when "0110011" =>
-                     if isa.zicond then
--                        ResultSignal <= pick(b = ALU_ZERO_X, ALU_ZERO_X, a);
-+                        ResultSignal <= pick(b /= ALU_ZERO_X, ALU_ZERO_X, a);  -- NEGCTRL SEED: eqz/nez conditions swapped
-                     end if;
-                 when "0110100" =>
-                     if isa.zicond then
--                        ResultSignal <= pick(b /= ALU_ZERO_X, ALU_ZERO_X, a);
-+                        ResultSignal <= pick(b = ALU_ZERO_X, ALU_ZERO_X, a);  -- NEGCTRL SEED: eqz/nez conditions swapped
-                     end if;
-                 when "0110101" =>
-                     if isa.zbkb then
+diff --git a/hdl/common/vesta/alu_units.vhd b/hdl/common/vesta/alu_units.vhd
+index 1889ab1..ff016fc 100644
+--- a/hdl/common/vesta/alu_units.vhd
++++ b/hdl/common/vesta/alu_units.vhd
+@@ -103,7 +103,7 @@ end entity alu_zicond;
+ architecture rtl of alu_zicond is
+     constant ZERO : std_logic_vector(XLEN-1 downto 0) := (others => '0');
+ begin
+-    result <= a when (op = "0110011" and b /= ZERO) or (op = "0110100" and b = ZERO) else ZERO;
++    result <= a when (op = "0110011" and b = ZERO) or (op = "0110100" and b /= ZERO) else ZERO;  -- NEGCTRL SEED: eqz/nez conditions swapped
+ end architecture rtl;
+ 
+ -- Zba, Zbs and the part of Zbb that Zbkb lacks

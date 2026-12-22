@@ -1,13 +1,15 @@
---- a/hdl/common/vesta/alu.vhd
-+++ b/hdl/common/vesta/alu.vhd
-@@ -401,7 +401,9 @@
-                     end if;
-                 when "0110101" =>
-                     if isa.zbkb then
--                        ResultSignal <= b(15 downto 0) & a(15 downto 0);
-+                        -- NEGCTRL SEED (x3_zbkb_pack_swap): pack must place rs1 low,
-+                        -- rs2 high; this swaps the halves -> pack vector FAILs.
-+                        ResultSignal <= a(15 downto 0) & b(15 downto 0);
-                     end if;
-                 when "0110110" =>
-                     if isa.zbkb then
+diff --git a/hdl/common/vesta/alu_units.vhd b/hdl/common/vesta/alu_units.vhd
+index 1889ab1..604e4e0 100644
+--- a/hdl/common/vesta/alu_units.vhd
++++ b/hdl/common/vesta/alu_units.vhd
+@@ -240,7 +240,9 @@ begin
+     begin
+         result <= (others => '0');
+         case op is
+-            when "0110101" => result <= b(15 downto 0) & a(15 downto 0);
++            -- NEGCTRL SEED (x3_zbkb_pack_swap): pack must place rs1 low,
++            -- rs2 high; this swaps the halves -> pack vector FAILs.
++            when "0110101" => result <= a(15 downto 0) & b(15 downto 0);
+             when "0110110" => result <= x"0000" & b(7 downto 0) & a(7 downto 0);
+             when "0110111" =>
+                 for i in 0 to 31 loop

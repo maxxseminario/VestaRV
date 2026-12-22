@@ -1,9 +1,11 @@
+diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
+index b05aad0..d624796 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -405,7 +405,8 @@
- 
-                 for i in 0 to PMP_MAX_ENTRIES-1 loop
-                     if isa.pmp and i < PMP_ENTRIES then
+@@ -592,7 +592,8 @@ begin
+             elsif rising_edge(clk) then
+                 if csr_write_en = '1' then
+                     for i in 0 to PMP_ENTRIES-1 loop
 -                        if unsigned(csr_addr) = unsigned(CSR_PMPCFG0) + i/4 and pmp_cfg(i)(7) = '0' then
 +                        if (unsigned(csr_addr) = unsigned(CSR_PMPCFG0) + i/4 or (i < 4 and csr_addr = x"3A4")) and
 +                           pmp_cfg(i)(7) = '0' then

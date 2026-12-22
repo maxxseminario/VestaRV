@@ -1,9 +1,9 @@
 diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
-index 37bfbb5..7eb1dd0 100644
+index ec2ede1..9297cc6 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -156,7 +156,7 @@ begin
-     end process;
+@@ -166,7 +166,7 @@ begin
+     end generate;
  
      amo_addr_low <= amo_addr_reg(1 downto 0);
 -    cas_match    <= cas_match_reg;

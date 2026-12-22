@@ -1,11 +1,13 @@
+diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
+index b05aad0..02b8e8d 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -427,7 +427,7 @@
-                 mtval_r     <= trap_value;
-                 mst_mpie    <= mst_mie;
-                 mst_mie     <= '0';
--                mst_mpp     <= priv_m & priv_m;
-+                mst_mpp     <= MPP_M;  -- SEEDED BUG (p2rt_mppush): trap entry always records M, so a U-mode trap returns to M
-                 priv_m      <= '1';
-             elsif isa.trapcsr and mret_we = '1' then
-                 mst_mie  <= mst_mpie;
+@@ -495,7 +495,7 @@ begin
+                 end if;
+ 
+                 if trap_entry_we = '1' then
+-                    mst_mpp <= priv_m & priv_m;
++                    mst_mpp     <= MPP_M;  -- SEEDED BUG (p2rt_mppush): trap entry always records M, so a U-mode trap returns to M
+                     priv_m  <= '1';
+                 elsif mret_we = '1' then
+                     mst_mpp <= MPP_U;

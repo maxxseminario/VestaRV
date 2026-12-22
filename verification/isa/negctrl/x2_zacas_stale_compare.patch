@@ -1,17 +1,17 @@
 diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
-index 37bfbb5..25e5d30 100644
+index ec2ede1..db23b53 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -149,7 +149,7 @@ begin
-                 amo_cmp_reg <= write_data_reg_val;
+@@ -150,7 +150,7 @@ begin
+                     amo_cmp_reg <= write_data_reg_val;
+                 end if;
+                 if amo_phase = "010" and cas_op = '1' then
+-                    cas_match_reg <= bool2sl(rd_amo = amo_sext(amo_cmp_reg, funct3));
++                    cas_match_reg <= bool2sl(rd_amo = write_data_reg_val);
+                 end if;
+                 rd_amo <= Result;
              end if;
-             if amo_phase = "010" and cas_op = '1' then
--                cas_match_reg <= bool2sl(rd_amo = amo_sext(amo_cmp_reg, funct3));
-+                cas_match_reg <= bool2sl(rd_amo = write_data_reg_val);
-             end if;
-             rd_amo <= Result;
-         end if;
-@@ -160,7 +160,7 @@ begin
+@@ -170,7 +170,7 @@ begin
  
      rf_a1_addr <= zcm_rs_addr when zcm_rs_sel = '1' else instr(19 downto 15);
      rf_a2_addr <= instr(31 downto 27) when isa.zfinx and fp_fetch3 = '1' else

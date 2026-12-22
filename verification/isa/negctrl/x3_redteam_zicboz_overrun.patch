@@ -1,5 +1,5 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 2868406..65e30c7 100644
+index 8075e77..1e47f7d 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
 @@ -307,7 +307,7 @@ architecture struct of vesta is
@@ -11,16 +11,16 @@ index 2868406..65e30c7 100644
  
      constant ENABLE_ZCM : boolean := ENABLE_ZCMP or ENABLE_ZCMT;
      signal zcm_op       : std_logic;
-@@ -510,7 +510,7 @@ begin
-             if current_state = EXECUTE and next_state = CBOZ_WRITE then
-                 cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(CBOZ_BLOCK_SIZE - 1, 32));
-                 cboz_idx <= 0;
--            elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS - 1 then
-+            elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS then
-                 cboz_idx <= cboz_idx + 1;
+@@ -518,7 +518,7 @@ begin
+                 if current_state = EXECUTE and next_state = CBOZ_WRITE then
+                     cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(CBOZ_BLOCK_SIZE - 1, 32));
+                     cboz_idx <= 0;
+-                elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS - 1 then
++                elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS then
+                     cboz_idx <= cboz_idx + 1;
+                 end if;
              end if;
-         end if;
-@@ -1193,7 +1193,7 @@ begin
+@@ -1209,7 +1209,7 @@ begin
  
              when CBOZ_WRITE => step_to(CBOZ_GAP);
              when CBOZ_GAP =>

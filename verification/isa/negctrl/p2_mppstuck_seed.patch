@@ -1,11 +1,13 @@
+diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
+index b05aad0..586e82c 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -432,7 +432,7 @@
-             elsif isa.trapcsr and mret_we = '1' then
-                 mst_mie  <= mst_mpie;
-                 mst_mpie <= '1';
--                mst_mpp  <= MPP_U;
-+                -- SEEDED BUG (p2_mppstuck): MRET leaves MPP unchanged
-                 priv_m   <= bool2sl(mst_mpp = MPP_M);
-                 if mst_mpp /= MPP_M then
-                     mst_mprv <= '0';
+@@ -498,7 +498,7 @@ begin
+                     mst_mpp <= priv_m & priv_m;
+                     priv_m  <= '1';
+                 elsif mret_we = '1' then
+-                    mst_mpp <= MPP_U;
++                    -- SEEDED BUG (p2_mppstuck): MRET leaves MPP unchanged
+                     priv_m  <= bool2sl(mst_mpp = MPP_M);
+                     if mst_mpp /= MPP_M then
+                         mst_mprv <= '0';
