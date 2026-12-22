@@ -168,7 +168,7 @@ To place the MCU in reset mode, drive the \pin{resetn} pin LOW (asserted). To ta
 
 When the MCU is first powered up, a power-on reset (POR) circuit resets the MCU. As the core voltage, beginning at 0~V, begins to climb, the POR circuit does not assert the internal reset. Once the core voltage reaches a particular value (which is temperature and process dependent, but typically around 0.7~V), the POR circuit asserts the internal reset signal for about 20 ns and then deasserts it. If either the \pin{resetn} pin or the POR reset signal is asserted, the MCU will be in reset mode. In reset, the memory mapped registers and CPU state variables are all reset to their powerup values.
 
-When the MCU comes out of reset, it immediately begins to execute the bootloader stored in the ROM, setting the program counter to address \texttt{0x0000}. If the \pin{BOOT} pin is LOW, the bootloader launches a Forth interpreter which communicates over \peripheral{UART0} at 115,200 baud (see Section \ref{s:forth} for details concerning the Forth interpreter). If the \pin{BOOT} pin is HIGH, the bootloader reads and executes the program stored on an external SPI flash on \peripheral{SPI0} (see Section \ref{s:programming} for details on how to program the MCU). When the bootloader reads the program stored in the SPI flash, it dumps the contents of the SPI flash directly into RAM, completely filling the RAM from beginning to end using an address-to-address copy. After the bootloader has copied the program stored in the SPI flash into RAM, it jumps (moves the program counter) to address \texttt{\RamProgramStartAddress} and begins executing the code.
+When the MCU comes out of reset, it immediately begins to execute the bootloader stored in the ROM, setting the program counter to address \texttt{0x0000}. If the \pin{BOOT} pin is LOW, the bootloader launches a Forth interpreter which communicates over \peripheral{UART0} at 115,200 baud (see Section \ref{s:forth} for details concerning the Forth interpreter). If the \pin{BOOT} pin is HIGH, the bootloader reads and executes the program stored on an external SPI flash on \peripheral{SPI0} (see Section \ref{s:programming} for details on how to program the MCU). The bootloader copies the program from the SPI flash into RAM, then jumps (moves the program counter) to address \texttt{\RamProgramStartAddress} and begins executing the code.
 
 \newpage
 
@@ -185,13 +185,24 @@ The VestaRV CPU implements a priority-based interrupt system supporting 83 disti
 
 The interrupt vector table (IVT) is located at the base of RAM, beginning at address \texttt{\VectorsStartAddress}. Unlike traditional pointer-based interrupt vector tables, the VestaRV IVT contains direct jump instructions to the interrupt service routines (ISRs). Each entry in the IVT is a 4-byte RISC-V jump instruction (e.g., \asminline{j handler}) that vectors execution immediately to the corresponding ISR when an interrupt occurs. This architecture eliminates the indirection overhead of loading function pointers and provides deterministic, low-latency interrupt response.
 
-While the VestaRV hardware does not mandate a specific IVT structure, it is strongly recommended to populate the IVT with jump instructions during system initialization. The linker script \bashinline{MCU.ld} places the section \texttt{.\_\_interrupt\_vector\_}\textit{n} at IVT entry \textit{n}, for vectors 0 to 31. Listing \ref{lst:isr} uses it. Do not use the macro \texttt{RVISR} of \texttt{MemoryMap.h} or the interrupt handler in \texttt{start.S}: they treat the IVT as a table of function pointers, which this CPU would execute as instructions.
+While the VestaRV hardware does not mandate a specific IVT structure, it is strongly recommended to populate the IVT with jump instructions during system initialization. The linker script \bashinline{MCU.ld} places the section \texttt{.\_\_interrupt\_vector\_}\textit{n} at IVT entry \textit{n}, for vectors 0 to 82. In C and C++, the macro \texttt{RVISR(}\textit{vector}\texttt{, }\textit{function}\texttt{)} of \texttt{MemoryMap.h} fills this section, as in Listing \ref{lst:rvisr}. The library file \texttt{start.S} only starts the program and contains no interrupt handler.
+
+\begin{lstlisting}[style=customC, label=lst:rvisr, caption={Interrupt service routine in C}]
+#include <MemoryMap.h>
+
+RVISR(IRQ_25_VECTOR, timer1_isr)	// TIMER1 compare 0
+
+void timer1_isr(void)
+{
+	TIMxSR_PTR(TIMER1_BASE) = CMP0IF_BIT;	// Clear the interrupt flag
+}
+\end{lstlisting}
 
 \subsection{Interrupt Entry and Return} \label{ss:isr}
 
 When an interrupt is taken, the CPU subtracts 4 from the stack pointer, writes the program counter to the stack and jumps to the IVT entry. It saves nothing else. The \asminline{retirq} instruction (\texttt{0x0000000B}) loads the program counter from the stack and adds 4 to the stack pointer.
 
-The ISR must therefore save every register that it changes and restore it before \asminline{retirq}, with \asminline{sp} back at its value on entry. An ISR that calls a C function must save the 16 caller-saved registers \asminline{ra}, \asminline{t0-t6} and \asminline{a0-a7}; the C function itself preserves \asminline{s0-s11}. Listing \ref{lst:isr} shows such an entry. Do not use a plain C function as an ISR: it changes registers without saving them and does not end with \asminline{retirq}. The compiler attribute \cinline{interrupt} does not help, because it ends the function with \asminline{mret}.
+The ISR must therefore save every register that it changes and restore it before \asminline{retirq}, with \asminline{sp} back at its value on entry. An ISR that calls a C function must save the 16 caller-saved registers \asminline{ra}, \asminline{t0-t6} and \asminline{a0-a7}; the C function itself preserves \asminline{s0-s11}. The macro \texttt{RVISR} makes such an entry for a plain C function. Listing \ref{lst:isr} shows the same entry in assembly. Do not put the address of a C function, or a jump to it, in the IVT: the CPU executes the IVT entry, and a C function changes registers without saving them and does not end with \asminline{retirq}. The compiler attribute \cinline{interrupt} does not help, because it ends the function with \asminline{mret}.
 
 \begin{lstlisting}[style=customC, label=lst:isr, caption={Interrupt entry in assembly that calls a C function}]
 // IVT entry of TIMER1 compare 0 (vector 25): one uncompressed jump
@@ -537,7 +548,7 @@ The Myshkin MCU's VestaRV core implements several standard and extended instruct
 	\item \textbf{Zbs Extension (Single-Bit Manipulation):} Offers single-bit set, clear, invert, and extract operations (\asminline{bset}, \asminline{bclr}, \asminline{binv}, \asminline{bext}) with both register and immediate variants, facilitating efficient manipulation of bit fields and flags.
 \end{itemize}
 
-When compiling for the Myshkin MCU, use \\ \bashinline{-march=rv32im\_zba\_zbb\_zbc\_zbs -mno-div}. The core also implements the A and C extensions, but this build avoids the core errata (Section~\ref{s:errata}). Individual extensions may be selectively disabled by omitting them from the \bashinline{-march} flag if desired for compatibility testing or code size optimization.
+When compiling for the Myshkin MCU, use \\ \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs} to compile and to link. Zmmul is the M extension without division, and needs GCC 13 or later. The core also implements division and the A and C extensions, but this build avoids the core errata (Section~\ref{s:errata}). Individual extensions may be selectively disabled by omitting them from the \bashinline{-march} flag if desired for compatibility testing or code size optimization.
 
 \subsection{Getting the RISC-V Toolchain on Linux} \label{ss:linuxinstall}
 There are two primary methods for obtaining the RISC-V toolchain on Linux: installing a prebuilt binary distribution or building from source. For most users, the prebuilt xPack distribution is recommended due to its simplicity and time savings.
@@ -600,12 +611,12 @@ The instructions are as follows:
 and go into it with
 
 \bashinlinehl{cd riscv-download}
-\item Download the RV32IMC toolchain with
+\item Download the RISC-V toolchain with
 
-\bashinline{git clone --recursive https://github.com/riscv/riscv-gnu-toolchain riscv-gnu-toolchain-rv32imc}
+\bashinline{git clone --recursive https://github.com/riscv/riscv-gnu-toolchain riscv-gnu-toolchain-rv32i}
 \item Enter into the new directory with
 
-\bashinlinehl{cd riscv-gnu-toolchain-rv32imc}
+\bashinlinehl{cd riscv-gnu-toolchain-rv32i}
 \item Create a build directory with
 
 \bashinlinehl{mkdir build}
@@ -613,18 +624,18 @@ and go into it with
 Enter into the new build directory with \bashinlinehl{cd build}
 \item Configure the build with
 
-\bashinlinehl{../configure --with-arch=rv32imc --prefix=/opt/riscv/rv32imc}
+\bashinlinehl{../configure --with-arch=rv32i_zmmul --with-abi=ilp32 --prefix=/opt/riscv/rv32i}
 \item Begin the build process with
 
 \bashinlinehl{sudo make}
 
-This will take quite a while. If you wish to speed up the process, you can allocate more CPU cores to the build process by using \bashinlinehl{make -jn} instead of \bashinlinehl{make} where \bashinline{n} can be replaced by the number of CPU cores you want to use to build the toolchain.). Once the build process has finished successfully, the toolchan will be located at \bashinline{/opt/riscv/rv32imc}
+This will take quite a while. If you wish to speed up the process, you can allocate more CPU cores to the build process by using \bashinlinehl{make -jn} instead of \bashinlinehl{make} where \bashinline{n} can be replaced by the number of CPU cores you want to use to build the toolchain.). Once the build process has finished successfully, the toolchan will be located at \bashinline{/opt/riscv/rv32i}
 
 \item Add a permanent environment variable to your system that defines the location of the \bashinlinehl{riscv} directory (perhaps in your \bashinline{.bashrc} script) with something like
 
 \bashinlinehl{export RISCV=/opt/riscv}
 
-You may also wish to add the \bashinline{/opt/riscv/rv32imc/bin} directory to your PATH, though this is optional.
+You may also wish to add the \bashinline{/opt/riscv/rv32i/bin} directory to your PATH, though this is optional.
 \item You may now safely delete the \bashinline{riscv-download} directory with
 
 \bashinlinehl{sudo rm -rf \~/riscv-download}
@@ -649,7 +660,7 @@ The RISC-V toolchain includes a GCC compiler. Thus, the compilation process is s
 
 There are several compilation flags that are suggested:
 \begin{itemize}
-\item \bashinlinehl{-march=rv32im\_zba\_zbb\_zbc\_zbs -mno-div} Architecture flags. These specify which ISA extensions are enabled during compilation: the base integer instructions (I), multiplication (M), and all bit manipulation extensions (Zba, Zbb, Zbc, Zbs). Compressed instructions (C) are left out and \bashinline{-mno-div} replaces hardware division with library calls, because of the core errata (Section~\ref{s:errata}). Other extensions may be disabled by omitting them from the string (e.g., \bashinline{-march=rv32im} to exclude bit manipulation).
+\item \bashinlinehl{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs} Architecture flag. This specifies which ISA extensions are enabled during compilation: the base integer instructions (I), multiplication (Zmmul), and all bit manipulation extensions (Zba, Zbb, Zbc, Zbs). Compressed instructions (C) are left out and library calls replace hardware division, because of the core errata (Section~\ref{s:errata}). Other extensions may be disabled by omitting them from the string (e.g., \bashinline{-march=rv32i\_zmmul} to exclude bit manipulation).
 
 \item \bashinlinehl{-mabi=ilp32} Application Binary Interface (ABI) flag. Specifies the calling convention and data model. Use \bashinline{ilp32} for integer-only ABI without floating point support, which is appropriate for the VestaRV core.
 
@@ -668,13 +679,13 @@ There are several compilation flags that are suggested:
 
 \begin{lstlisting}[language=bash]
 riscv-none-elf-gcc -c \
-  -march=rv32im_zba_zbb_zbc_zbs -mno-div \
+  -march=rv32i_zmmul_zba_zbb_zbc_zbs \
   -mabi=ilp32 -O2 -Wall -Wextra \
   -I./include -g \
   main.c -o main.o
 \end{lstlisting}
 
-You must compile every source file that you wish to use in your project. If your project is in C or C++, it is suggested that you use the provided \bashinline{start.S} assembly file to call your main function. This assembly file needs to have its first instruction at address \texttt{\SpiFlashProgramAddress}, so it must be the first file to be given to the linker. You must have one and only one \bashinline{int main()} function throughout all of your source files in a single project. For C++ projects, you need to start the main function with \bashinline{extern "C" int main()} to prevent the C++ compiler from name-mangling the main function.
+You must compile every source file that you wish to use in your project. If your project is in C or C++, it is suggested that you use the provided \bashinline{start.S} assembly file to call your main function. This assembly file needs to have its first instruction at address \texttt{\RamProgramStartAddress}, so it must be the first file to be given to the linker. You must have one and only one \bashinline{int main()} function throughout all of your source files in a single project. For C++ projects, you need to start the main function with \bashinline{extern "C" int main()} to prevent the C++ compiler from name-mangling the main function.
 
 
 \subsection{Linking}
@@ -690,7 +701,7 @@ To execute the linker, use:
 
 There are several linker flags that are suggested:
 \begin{itemize}
-\item \bashinlinehl{-march=rv32im_zba_zbb_zbc_zbs} Architecture flag. This specifies which extensions are enabled in the linking process. The VestaRV core supports the RV32IMAC instruction set plus the Zba, Zbb, Zbc, and Zbs bit manipulation extensions. This flag must match the architecture flags used during compilation.
+\item \bashinlinehl{-march=rv32i_zmmul_zba_zbb_zbc_zbs} Architecture flag. This selects the libraries, which must contain no hardware division because of the core errata (Section~\ref{s:errata}). Do not link with \bashinline{rv32im}: \bashinline{-mno-div} has no effect on the libraries. This flag must match the architecture flag used during compilation.
 \item \bashinlinehl{-flto} Link-time optimization flag. This instructs the linker to perform optimizations to the final binary.
 \item \bashinlinehl{-nostdlib} Disables the use of the standard library for linking, decreasing software bloat. However, using the flag precludes using standard library functions such as software emulation of integer multiplication and division, floating point numbers, initialization routines, memory allocation, etc. It is suggested that you only use this flag if you have a specific need to reduce the software size.
 \item \bashinlinehl{-T linker_script.ld} Path to the linker script
@@ -719,7 +730,13 @@ C++ generates some extra data sections that C and assembly do not use. In partic
 \section{Uploading Program to SPI Flash} \label{s:programming}
 
 \subsection{SPI Flash Boot Process}
-In order to boot in SPI flash mode, there must first be a vaild program stored in the SPI flash memory in the proper location. In SPI flash mode, the bootloader reads the data in the SPI flash memory starting at address \texttt{\SpiFlashProgramAddress} and copies every 32-bit word into RAM, also starting at address \texttt{\RamStartAddress}. This particular address is the beginning of the RAM on the MCU. The bootloader stops copying from the SPI flash once completely fills the RAM.
+In order to boot in SPI flash mode, there must first be a vaild program stored in the SPI flash memory in the proper location. In SPI flash mode, the bootloader reads 32-bit words from the SPI flash memory, starting at flash address \texttt{\SpiFlashProgramAddress}. The first word of each group is a command:
+\begin{itemize}
+\item \texttt{0x10ADBEEF}, start address, end address, data words: copy the data words to RAM, from the start address up to but not including the end address.
+\item \texttt{0xDEADBEEF}, start address, end address, value: write the value to every word of this range.
+\item \texttt{0xCAFEBABE}: the program is complete. The bootloader jumps to address \texttt{\RamProgramStartAddress}.
+\end{itemize}
+The start address must be at least \texttt{\RamStartAddress} and less than the end address, and the end address must be at most \texttt{0xFFFC}. Any other command or address stops the MCU.
 
 Note the distinction between copying 32-bit words as opposed to 8-bit bytes. Though bytes and words are both MSB-first, they are also transmitted starting with the lowest address to the greatest address from the SPI flash. If the bootloader copied every 8-bit byte, the transmission sequence it would expect would be:
 
@@ -748,7 +765,7 @@ If the \forthinline{conf} parameter is equal to 123, the function will erase the
 
 You may read back the data stored on the SPI flash with the \forthinlinehl{fr} function. See Section \ref{ss:forthflash} for details.
 
-In order to write an entire program to the SPI flash, you must write/erase a total of \RamNumPages\ pages (each with a length of 256 bytes) beginning with page address \RamStartAddress. After the data is written, you may execute the newly uploaded program by putting the MCU in reset, setting the \pin{BOOT} pin to SPI flash mode, and taking the chip out of reset. Or, you can simply set the \pin{BOOT} pin and move the program counter to address 0x0000, which may be done with the \forthinlinehl{rst} Forth function.
+In order to write an entire program to the SPI flash, you must write its commands and data to pages (each with a length of 256 bytes) beginning with page address \SpiFlashProgramAddress. After the data is written, you may execute the newly uploaded program by putting the MCU in reset, setting the \pin{BOOT} pin to SPI flash mode, and taking the chip out of reset. Or, you can simply set the \pin{BOOT} pin and move the program counter to address 0x0000, which may be done with the \forthinlinehl{rst} Forth function.
 
 It is highly suggested to use the provided Python program \bashinline{forthprog.py} to upload new programs to the SPI flash, which takes an Intel hex file containing the new program and sends it to the MCU and the SPI flash using the process described above.
 
@@ -852,14 +869,15 @@ Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten i
 	\item \textbf{\asminline{div}, \asminline{divu}, \asminline{rem} and \asminline{remu} fail when \asminline{rd} equals a source register.}
 	With \asminline{rd} equal to \asminline{rs1} the result is 0. With \asminline{rd} equal to
 	\asminline{rs2} the result is that of a division by zero. GCC emits these forms routinely.
-	To avoid it, compile with \bashinline{-mno-div}, which uses the software routines in
-	libgcc, and keep \asminline{rd} distinct in hand-written assembly.
+	To avoid it, compile and link with \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs},
+	which uses software routines. \bashinline{-march=rv32im -mno-div} is not enough: the libraries
+	of that build contain these instructions. Keep \asminline{rd} distinct in hand-written assembly.
 
 	\item \textbf{Compressed stack adjustments and calls are wrong.}
 	\asminline{c.addi16sp} with a negative immediate adds 15 too much, so \asminline{sp} is
 	wrong after a normal function prologue. \asminline{c.jal} and \asminline{c.jalr} save
 	\asminline{pc+4} instead of \asminline{pc+2}, so the return lands 2 bytes too far. To avoid
-	it, do not build with the C extension: use \bashinline{-march=rv32im\_zba\_zbb\_zbc\_zbs}.
+	it, do not build with the C extension: use \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs}.
 	The code in the mask ROM contains no compressed instructions.
 
 	\item \textbf{\asminline{xori} with immediate \texttt{0x80} executes as \asminline{zext.h}.}
@@ -967,7 +985,7 @@ I2C, clock, timer source and reserved encoding defects. None has been tested on 
 	contents of \register{I2CxCR}, so C code can read neither the flags nor the received data.
 	Writes and interrupts are not affected. Read these registers with
 	\asminline{lr.w rd, (rs1)}, which returns the correct value. The assembler accepts it with
-	\bashinline{-march=rv32ima\_zba\_zbb\_zbc\_zbs}. Do not use \asminline{sc.w} (see below).
+	\bashinline{-march=rv32ia\_zmmul\_zba\_zbb\_zbc\_zbs}. Do not use \asminline{sc.w} (see below).
 
 	\item \textbf{Setting \bitfield{SMCLKDIV} back to 0 stops SMCLK.}
 	Once \bitfield{SMCLKDIV} has been nonzero, writing 0 (/1) stops SMCLK until a nonzero divider

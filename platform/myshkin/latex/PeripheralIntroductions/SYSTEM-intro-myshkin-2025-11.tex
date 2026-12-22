@@ -38,15 +38,13 @@ $$P_\textrm{CPU} = P_\textrm{CPU,\,100\%} \times \frac{t_\textrm{on}}{t_\textrm{
 
 Sleep mode is activated with the custom \asminline{sleep} instruction, which gates off the CPU clock and reduces its dynamic power to zero. The CPU can only be woken by an interrupt or a system reset. When an interrupt fires, the CPU clock is re-enabled for the duration of that interrupt service routine (ISR). Once all pending interrupts have been serviced the CPU returns to sleep, unless one of the ISRs executed the custom \asminline{wake} instruction, in which case the CPU remains awake and returns to the point in the main program where it went to sleep.
 
-A code example to put the CPU to sleep is included in Listing \ref{lst:sleep}. It needs the interrupt entry in Listing \ref{lst:isr}.
+A code example to put the CPU to sleep is included in Listing \ref{lst:sleep}. \texttt{MemoryMap.h} defines \texttt{cpu\_sleep()} (\texttt{0x0000100B}), \texttt{cpu\_wake()} (\texttt{0x0200100B}) and \texttt{RVISR} (Section \ref{ss:isr}).
 
 \begin{lstlisting}[style=customC, label=lst:sleep, caption={Example program to use CPU sleep mode}]
 /** Includes **/
 #include <MemoryMap.h>
 
-/** Custom Instructions **/
-#define cpu_sleep_insn()	asm volatile(".word 0x0000100B")
-#define cpu_wake_insn()	asm volatile(".word 0x0200100B")
+RVISR(IRQ_25_VECTOR, timer1_isr)	// TIMER1 compare 0
 
 /** Main Function **/
 int main()
@@ -58,7 +56,7 @@ int main()
 	IRQENL_PTR(SYSTEM_BASE) = 1 << 25;
 
 	// Go to sleep
-	cpu_sleep_insn();
+	cpu_sleep();
 
 	// Insert code to execute after ISR wakes the CPU
 
@@ -66,13 +64,13 @@ int main()
 	while (1) {}
 }
 
-/** Called by the interrupt entry in assembly **/
+/** Interrupt Service Routine **/
 void timer1_isr(void)
 {
 	// Clear the interrupt flag and do ISR processing here
 
 	// Wake the CPU
-	cpu_wake_insn();
+	cpu_wake();
 }
 \end{lstlisting}
 
@@ -109,7 +107,7 @@ Interrupt priority is managed through the three 32-bit registers \register{IRQPR
 
 The watchdog timer improves system reliability by automatically taking corrective action if software fails to service the watchdog within a configurable timeout period. The watchdog is controlled by \register{WDTCR}, which is write-protected and must be unlocked via \register{WDTPASS} before any configuration change.
 
-The watchdog uses a 24-bit up-counter that increments on every MCLK cycle when enabled via \bitfield{WDTEN}. The timeout period is selected by \bitfield{WDTCDIV}, which chooses which bit of the counter triggers the watchdog event. A watchdog event occurs on the 0-to-1 transition of the selected bit, giving a timeout of $2^{\texttt{WDTCDIV}+16}$ MCLK cycles. At 24~\si{\mega\hertz} the timeout ranges from approximately 2.73~\si{\milli\second} (\texttt{WDTCDIV = 0000}, bit 16) to approximately 89.5~\si{\second} (\texttt{WDTCDIV = 1111}, bit 31).
+The watchdog uses a 24-bit up-counter that increments on every MCLK cycle when enabled via \bitfield{WDTEN}. The timeout period is selected by \bitfield{WDTCDIV}, which chooses which bit of the counter triggers the watchdog event. A watchdog event occurs on the 0-to-1 transition of the selected bit, giving a timeout of $2^{\texttt{WDTCDIV}}$ MCLK cycles. The selected bit is bit 0 (\texttt{WDTCDIV = 0000}) to bit 15 (\texttt{WDTCDIV = 1111}). The longest timeout is 32,768 MCLK cycles, or 1.37~\si{\milli\second} at 24~\si{\mega\hertz}. On this MCU the watchdog event never occurs (see Section \ref{s:errata}).
 
 On a watchdog event, the response depends on the configuration:
 \begin{itemize}
