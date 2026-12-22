@@ -98,6 +98,7 @@ architecture behavioral of I3C is
     signal req_d, req_q                        : std_logic_vector(1 downto 0);
     signal ack_d, ack_q                        : std_logic_vector(1 downto 0);
     signal launch_done_d, launch_done_q        : std_logic_vector(0 downto 0);
+    signal ibip_d, ibip_q                      : std_logic_vector(0 downto 0);
     signal q_en, live, busy                    : std_logic;
 
     signal tcif_flag, rxfull_flag, txeif_flag, anack_flag, eodf_flag : std_logic;
@@ -469,6 +470,12 @@ begin
         if resetn = '0' or clr_rxfull = '1' then rxfull_flag <= '0'; end if;
     end process;
 
+    -- An unread IBI is kept: the next one is NACKed until I3CIBIP is clear, and its device tries again.
+    ibip_d(0) <= ibip_flag;
+    u_sync_ibip_flag : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2)
+        port map (clk => clk, areset => resetn, d => ibip_d, q => ibip_q);
+
     ibi_rx_proc: process(resetn, clk_baud, q_en)
     begin
         if resetn = '0' or q_en = '0' then
@@ -478,7 +485,7 @@ begin
             ibi_addr_cap <= (others => '0');
         elsif rising_edge(clk_baud) then
             if ph = P_IDLE and i3c_launch = '0' and ibi_req_s2 = '1' then
-                t_ibien     <= cr_q(I3CIBIEN_LSB);
+                t_ibien     <= cr_q(I3CIBIEN_LSB) and not ibip_q(0);
                 ibi_acc     <= (others => '0');
                 ibi_mdb_acc <= (others => '0');
             elsif ph = P_IBI_HDR and sub = 2 then

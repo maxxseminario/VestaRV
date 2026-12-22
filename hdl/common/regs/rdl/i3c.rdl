@@ -341,7 +341,7 @@ reg I3CxSR_t {
         reset = 1'h0;
         vesta_access = "rw1";
         encode = i3cxsr_i3cibip_e;
-        desc = "In-band interrupt pending flag. Set when an accepted IBI has been captured into I3CxIBI; drives vector 93 when I3CIBIIE is set. Write 1 to clear (which also releases the I3CxIBI snapshot).";
+        desc = "In-band interrupt pending flag. Set when an accepted IBI has been captured into I3CxIBI; drives vector 93 when I3CIBIIE is set. While it is set, further IBIs are NACKed and their devices try again. Write 1 to clear (which also releases the I3CxIBI snapshot).";
     } I3CIBIP[9:9];
     field {
         sw = rw; hw = w; onwrite = woclr;

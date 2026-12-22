@@ -29,6 +29,10 @@ For Dynamic Address Assignment, program the desired dynamic addresses into the D
 
 When \register{I3CIBIEN} is set, the controller ACKs a target-initiated In-Band Interrupt, captures it into \register{I3CxIBI} (the requesting device's address, its optional mandatory data byte, and the ACK result), and sets \register{I3CIBIP}. The handler reads \register{I3CxIBI}, services the device, and clears \register{I3CIBIP} (write 1), which releases the snapshot for the next IBI.
 
+The controller keeps one IBI at a time. While \register{I3CIBIP} is set it NACKs every further IBI, takes no data byte from it and ends the frame with a STOP; the first snapshot does not change. The refused device keeps its request and tries again, and is accepted once \register{I3CIBIP} has been cleared, so a handler should read \register{I3CxIBI} and clear \register{I3CIBIP} early.
+
+A launch written during a refused IBI waits for that frame only and starts right after its STOP. If the open-drain bit time is longer than about \SI{1}{\micro\second}, a device that tries again can drive its START first. The two headers then arbitrate: a launch to an address below the device's own still wins, but any other launch, including every one that starts with \texttt{0x7E}, ends with \register{I3CARBLOST}. Clear \register{I3CIBIP}, so that the device is served, before repeating such a launch.
+
 \section{Interrupts and events}
 
 The status flags \register{I3CTCIF}, \register{I3CRXFULL}, \register{I3CTXEIF}, \register{I3CANACK}, \register{I3CEODF}, \register{I3CARBLOST}, \register{I3CDAADONE}, \register{I3CDAAFULL}, and \register{I3CIBIP} are write-1-to-clear: write a 1 to a bit to clear it.

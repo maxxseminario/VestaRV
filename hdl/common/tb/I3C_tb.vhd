@@ -155,6 +155,27 @@ architecture sim of I3C_tb is
     -- A target may start an IBI once the bus has been idle for tAVAL.
     constant T_AVAL : time := 1 us;
 
+    -- ---- GROUP 28: devices A and B raise IBIs on their own and repeat a refused one once the bus is free.
+    type nat2_t  is array (0 to 1) of natural;
+    type time2_t is array (0 to 1) of time;
+    type byte2_t is array (0 to 1) of std_logic_vector(7 downto 0);
+    signal dev_on      : boolean := false;
+    signal dev_req     : nat2_t  := (0, 0);            -- IBIs asked for, and accepted, so far
+    signal dev_served  : nat2_t  := (0, 0);
+    signal dev_refused : nat2_t  := (0, 0);
+    signal dev_gap     : time2_t := (T_AVAL, T_AVAL);  -- bus free time before a START
+    signal dev_mdb     : byte2_t := (x"00", x"80");    -- counts the device's accepted IBIs
+    signal dev_trig    : std_logic_vector(0 to 1) := "00";
+    signal dev_count   : nat2_t;
+    signal dev_acked   : std_logic_vector(0 to 1);
+    signal a_mdb       : std_logic_vector(7 downto 0);
+    signal b_data      : boolean := true;
+    signal f_rises     : natural := 0;                 -- SCL rises, and SDA edges with SCL high, in the last frame
+    signal f_edges     : natural := 0;
+    signal dut_ibip    : std_logic;
+    signal ibip_fell   : time    := 0 ns;
+    signal tc_rose     : time    := 0 ns;
+
     shared variable sb : scoreboard;
 
 begin
@@ -192,7 +213,79 @@ begin
         end if;
     end process frame_proc;
 
-    ibi_trig <= a_ibi_trigger or ibi_trig2;
+    ibi_trig <= a_ibi_trigger or ibi_trig2 or dev_trig(0);
+    a_mdb    <= dev_mdb(0) when dev_on else a_ibi_mdb;
+
+    frame_mon : process (sda_x, scl_x)
+        variable rises, edges : natural := 0;
+    begin
+        if sda_x'event and scl_x = '1' and not scl_x'event then
+            if not in_frame then
+                rises := 0;
+                edges := 0;
+            end if;
+            edges := edges + 1;
+            if sda_x = '1' then
+                f_rises <= rises;
+                f_edges <= edges;
+            end if;
+        elsif scl_x'event and scl_x = '1' then
+            rises := rises + 1;
+        end if;
+    end process frame_mon;
+
+    dut_ibip  <= << signal dut.ibip_flag : std_logic >>;
+    ibip_fell <= now when falling_edge(dut_ibip);
+    tc_rose   <= now when rising_edge(irq_tc);
+
+    dev_count(0) <= a_obs_ibi_count;
+    dev_acked(0) <= a_obs_ibi_acked;
+
+    dev_gen : for i in 0 to 1 generate
+        dev_agent : process
+            variable n, want : natural;
+            variable t0      : time;
+
+            procedure dchk(cond : boolean; msg : string) is
+            begin
+                if not cond then
+                    sb.check_true("GROUP28 seed " & integer'image(STRESS_SEED) & " device " & integer'image(i) & ": " & msg, false);
+                end if;
+            end procedure;
+        begin
+            if dev_served(i) = dev_req(i) then
+                wait until dev_served(i) /= dev_req(i);
+            end if;
+            while in_frame or sda_x = '0' or scl_x = '0' or sda_x'last_event < dev_gap(i) or scl_x'last_event < dev_gap(i) loop
+                wait for 10 ns;
+            end loop;
+            n  := dev_count(i);
+            t0 := now;
+            dev_trig(i) <= '1';
+            wait for 1 ns;
+            dev_trig(i) <= '0';
+            if in_frame then
+                wait until not in_frame;
+            end if;
+            wait for 1 ns;
+            if dev_count(i) /= n then                          -- else its header lost to a lower one
+                want := 10;
+                if dev_acked(i) = '1' then
+                    if i = 0 or b_data then
+                        want := 19;
+                    end if;
+                    dev_served(i) <= dev_served(i) + 1;
+                    dev_mdb(i)    <= std_logic_vector(unsigned(dev_mdb(i)) + 1);
+                else
+                    dev_refused(i) <= dev_refused(i) + 1;
+                    dchk(dut_ibip = '1' or ibip_fell > t0, "refused although I3CIBIP is clear");
+                end if;
+                dchk(f_rises = want, "the IBI frame has " & integer'image(f_rises) & " SCL cycles, not " & integer'image(want));
+                dchk(f_edges = 2, "SDA moves with SCL high only at START and STOP");
+                wait for 0 ns;
+            end if;
+        end process dev_agent;
+    end generate dev_gen;
 
     ibi_agent : process
         variable t0 : time;
@@ -351,7 +444,7 @@ begin
             cfg_abort         => model_abort,
             cfg_forget        => model_forget,
             cfg_ibi_trigger   => ibi_trig,
-            cfg_ibi_mdb       => a_ibi_mdb,
+            cfg_ibi_mdb       => a_mdb,
             cfg_ibi_has_data  => a_ibi_has_data,
             obs_addr_acked    => a_obs_addr_acked,
             obs_wdata         => a_obs_wdata,
@@ -375,6 +468,11 @@ begin
             cfg_pid           => b_pid,
             cfg_bcr           => x"33",
             cfg_dcr           => x"44",
+            cfg_ibi_trigger   => dev_trig(1),
+            cfg_ibi_mdb       => dev_mdb(1),
+            cfg_ibi_has_data  => b_data,
+            obs_ibi_acked     => dev_acked(1),
+            obs_ibi_count     => dev_count(1),
             obs_daa_assigned  => b_daa_assigned,
             obs_daa_dynaddr   => b_daa_dynaddr,
             obs_daa_parity_ok => b_daa_parity_ok
@@ -528,6 +626,7 @@ begin
         variable kept, lost_ok : boolean;
         variable r_mdb   : std_logic_vector(7 downto 0);
         variable r_dat   : std_logic_vector(31 downto 0);
+        variable worst   : time := 0 ns;                     -- the longest a launch of GROUP 28 took
 
         impure function rnd(lo, hi : integer) return integer is
             variable r : real;
@@ -899,6 +998,70 @@ begin
                 release_targets;
             end if;
             finish_ibi(t, ibi_cnt0, mdb);
+        end procedure;
+
+        -- Both devices raise IBIs while software launches writes to 0x04, which beats either in the header.
+        -- hold is the longest time an answered I3CIBIP is left set; 0 leaves it set until the launches are done.
+        procedure two_devices(t : txn_t; na, nb, launches : natural; hold : time) is
+            variable d, snap  : std_logic_vector(31 downto 0);
+            variable goal     : nat2_t := (dev_req(0) + na, dev_req(1) + nb);
+            variable taken    : nat2_t := dev_served;
+            variable left     : natural := launches;
+            variable running  : boolean := false;
+            variable t_launch : time;
+            variable full     : std_logic_vector(31 downto 0);
+            variable mdb      : byte2_t := dev_mdb;
+            variable limit    : natural;
+        begin
+            limit   := cyc + 4000 * slow(t) * (na + nb + launches + 1);
+            dev_req <= goal;
+            loop
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, d);
+                if running and d(SrBitTCIF) = '1' then
+                    bus_write(ClkMem, pbus, SlotI3CxSR, x"00000002");
+                    running := false;
+                    left    := left - 1;
+                    -- One IBI frame may be in the way, never two.
+                    rchk(tc_rose - t_launch < (130 * slow(t) + 14) * PERIOD + 14 * mem_per,
+                         "a launch waits for one IBI at most, not " & time'image(tc_rose - t_launch));
+                    if tc_rose - t_launch > worst then
+                        worst := tc_rose - t_launch;
+                    end if;
+                end if;
+                rchk(d(SrBitARBLOST) = '0' and d(SrBitANACK) = '0', "every launch reaches its target");
+                if d(SrBitIBIP) = '1' and (hold > 0 ns or left = 0) then
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, snap);
+                    wait for real(rnd(0, 1000)) / 1000.0 * hold;
+                    full := x"00000000";
+                    for i in 0 to 1 loop
+                        if snap(6 downto 0) = std_logic_vector(to_unsigned(8 + 4 * i, 7)) then
+                            full(17 downto 0) := "10" & x"00" & '1' & snap(6 downto 0);
+                            if i = 0 or b_data then
+                                full(16 downto 8) := '1' & mdb(i);
+                            end if;
+                            mdb(i)   := std_logic_vector(unsigned(mdb(i)) + 1);
+                            taken(i) := taken(i) + 1;
+                        end if;
+                    end loop;
+                    rchk(snap = full, "every accepted IBI is read, in order: got " & hex(snap) & " want " & hex(full));
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, full);
+                    rchk(snap = full, "the snapshot keeps still while I3CIBIP is set, " & hex(snap) & " to " & hex(full));
+                    bus_write(ClkMem, pbus, SlotI3CxSR, x"00000200");
+                end if;
+                -- A launch is refused until the last one's STOP is over; behind an IBI it waits.
+                if left > 0 and not running and rnd(0, 7) = 0
+                   and now - tc_rose > (10 * slow(t) + 6) * PERIOD + 6 * mem_per then
+                    bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(t));
+                    t_launch := now;
+                    running  := true;
+                end if;
+                exit when (taken = goal and left = 0) or cyc > limit or sb.errors > 20;
+            end loop;
+            rchk(taken = goal and left = 0, "every IBI and every launch is done");
+            ticks(100 * slow(t));
+            rchk(dev_served = dev_req, "an IBI is accepted once");
+            bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, d);
+            rchk(d = x"00000000", "nothing is left, I3CxSR = " & hex(d));
         end procedure;
 
         -- READBACK NOTE: a slot-5 write carries IDX and the entry's firmware fields, so re-selecting an entry rewrites its EVALID/DYNADDR/DYNVALID/STAT while leaving PID/BCR/DCR in slots 6/7 untouched.
@@ -2033,6 +2196,10 @@ begin
                         t_clear := 0 ns;
                     end if;
                     ticks(10 + 4 * slow(q));
+                    if i = 1 then                              -- else the second one is refused
+                        bus_write(clk, pbus, SlotI3CxSR, x"00000200");
+                        ticks(10);
+                    end if;
                 end loop;
                 bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
                 rchk(ibi_cap_mdb = x"52", "a capture that meets the clear is lost");
@@ -2191,6 +2358,67 @@ begin
             end loop;
         end loop;
         mem_per <= 0 ns;
+        ticks(200);
+
+        report "=== GROUP 28: two devices with IBIs, seed " & integer'image(STRESS_SEED) & " ===" severity note;
+        -- ENTDAA gives A 0x08 in entry 0 and B 0x0C in entry 1.
+        rcase        := 0;
+        b_enable     <= true;
+        b_pid        <= x"B0000000000B";
+        model_forget <= '1';
+        release_targets;
+        model_forget <= '0';
+        prog_dat(0, '0', "0001000", '0', "0000000", '0');
+        prog_dat(1, '0', "0001100", '0', "0000000", '0');
+        q        := TXN0;
+        q.ccc    := '1';
+        q.daarun := '1';
+        q.op     := x"07";
+        q.n      := 0;
+        launch(q);
+        serve(q);
+        rchk(a_daa_dynaddr = "0001000" and b_daa_dynaddr = "0001100" and b_daa_assigned = '1', "both devices have an address");
+        dev_on <= true;
+        q      := TXN0;
+        q.addr := "0000100";
+        q.n    := 0;
+        i3c_cfg_model(q.addr, false, false, 1, x"00", false);
+        for it in 1 to 60 loop
+            rcase := it;
+            q.od  := (rnd(0, 1) + rnd(0, 1)) * rnd(0, 6);
+            if rnd(0, 7) = 0 then
+                q.od := rnd(20, 40);
+            end if;
+            q.pp    := q.od;
+            mem_per <= 0 ns;
+            ticks(200);
+            if rnd(0, 2) > 0 then
+                mem_per <= (PERIOD / 8) * 2 ** rnd(0, 6) + 200 ps;
+            end if;
+            for i in 0 to 1 loop
+                dev_gap(i) <= T_AVAL + rnd(0, 1) * rnd(0, 3000) * 1 ns;
+            end loop;
+            b_data <= rnd(0, 1) = 1;
+            ticks(200);
+            bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
+            prog_dat(0, '1', "0001000", '1', "0000000", '0');
+            bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"2204A000");
+            prog_dat(1, '1', "0001100", '1', "0000000", '0');
+            r_dat := x"4400B000";
+            if b_data then
+                r_dat := x"4404B000";
+            end if;
+            bus_write(ClkMem, pbus, SlotI3CxDATINFO, r_dat);
+            bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+            two_devices(q, rnd(0, 4), rnd(0, 4), rnd(0, 4), rnd(0, 1) * rnd(1, 200) * slow(q) * PERIOD);
+            exit when sb.errors > 20;
+        end loop;
+        rchk(dev_refused(0) > 20 and dev_refused(1) > 20, "both devices were refused, "
+             & integer'image(dev_refused(0)) & " and " & integer'image(dev_refused(1)) & " times");
+        report "GROUP 28: served " & integer'image(dev_served(0)) & "+" & integer'image(dev_served(1)) & ", refused "
+               & integer'image(dev_refused(0)) & "+" & integer'image(dev_refused(1)) & ", longest launch " & time'image(worst) severity note;
+        mem_per <= 0 ns;
+        dev_on  <= false;
         ticks(200);
 
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "

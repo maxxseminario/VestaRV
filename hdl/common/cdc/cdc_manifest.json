@@ -593,7 +593,7 @@
             "I3CxSR"
           ],
           "depth": "2",
-          "line": 184,
+          "line": 185,
           "name": "u_sync_I3CxSR",
           "q": [
             "I3CxSR_mem"
@@ -608,7 +608,7 @@
             "ack_d"
           ],
           "depth": "2",
-          "line": 316,
+          "line": 317,
           "name": "u_sync_ack",
           "q": [
             "ack_q"
@@ -623,7 +623,7 @@
             "hs_ack_d"
           ],
           "depth": "2",
-          "line": 334,
+          "line": 335,
           "name": "u_sync_hs_ack",
           "q": [
             "hs_ack_q"
@@ -638,7 +638,7 @@
             "hs_req"
           ],
           "depth": "2",
-          "line": 329,
+          "line": 330,
           "name": "u_sync_hs_req",
           "q": [
             "hs_req_q"
@@ -653,7 +653,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 972,
+          "line": 979,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -663,12 +663,27 @@
         },
         {
           "areset": "resetn",
+          "clk": "clk",
+          "d": [
+            "ibip_d"
+          ],
+          "depth": "2",
+          "line": 475,
+          "name": "u_sync_ibip_flag",
+          "q": [
+            "ibip_q"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "resetn",
           "clk": "ClkMem",
           "d": [
             "launch_done_d"
           ],
           "depth": "3",
-          "line": 322,
+          "line": 323,
           "name": "u_sync_launch_done",
           "q": [
             "launch_done_q"
@@ -683,7 +698,7 @@
             "req_d"
           ],
           "depth": "2",
-          "line": 308,
+          "line": 309,
           "name": "u_sync_req",
           "q": [
             "req_q"
@@ -698,7 +713,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 189,
+          "line": 190,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
