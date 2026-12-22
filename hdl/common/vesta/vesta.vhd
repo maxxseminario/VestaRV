@@ -1168,8 +1168,9 @@ begin
                 if std_wfi_wake = '0' then step_to(SLEEPING); end if;
                 may_divert := true;
             when MEMORY_WAIT =>
+                -- An iret finishes in IRQ_REST: a divert here would resume behind it.
                 if isr_ret = '1' then step_to(IRQ_REST); end if;
-                may_divert := true;
+                may_divert := isr_ret = '0';
 
             when DIV_WAIT =>
                 if alu_done = '1' then step_to(DIV_DONE); else step_to(DIV_WAIT); end if;
@@ -1265,9 +1266,8 @@ begin
         "0000"                      when others;
 
     with current_state select ci_sp_commit <=
-        '1'        when IRQ_SV | ZCM_SP_COMMIT,
-        not divert when IRQ_REST,
-        '0'        when others;
+        '1' when IRQ_SV | IRQ_REST | ZCM_SP_COMMIT,
+        '0' when others;
 
     with current_state select sp_write_data <=
         std_logic_vector(unsigned(stack_pointer) - 4) when IRQ_SV,
