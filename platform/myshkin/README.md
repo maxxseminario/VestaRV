@@ -53,7 +53,7 @@ peripheralMemorySlot=…, interruptPriority=…)`. Add the intro as
 | `0x00000–0x03FFF` | ROM, 16 KiB |
 | `0x04000–0x04FFF` | Peripherals |
 | `0x08000–0x0814B` | Interrupt vectors (83 × 4 B) |
-| `0x0814C–0x0BFFF` | RAM block 0 |
+| `0x0814C–0x0BFFF` | RAM block 0; the boot ROM jumps to `0x08200` |
 | `0x0C000–0x0FFFF` | RAM block 1, NPU DMA buffer |
 
 The stack pointer initialises to `0x10000`, inside the NPU DMA block; applications using

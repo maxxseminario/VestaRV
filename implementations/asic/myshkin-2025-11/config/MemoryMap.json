@@ -29,7 +29,7 @@
 	"VectorsSize": 332,
 	"VectorsCount": 83,
 	"VectorsEndAddress": 33099,
-	"RamProgramStartAddress": 33100,
+	"RamProgramStartAddress": 33280,
 	"ProgramCounterInit": 0,
 	"StackPointerInit": 65536,
 	"BootloaderUsesSpiFlashCommands": true,
@@ -184,52 +184,10 @@
 					]
 				},
 				{
-					"RegisterName": "P0REN",
+					"RegisterName": "P0IF",
 					"Address": 16408,
 					"Offset": 24,
 					"RegisterMemorySlot": 6,
-					"Size": 8,
-					"ResetValue": 0,
-					"Description": "GPIO resistor enable register. Each bit corresponds to the GPIO pin of the same number. Only has an effect if the pin is configured in GPIO (primary) mode in PxSEL. Write a 0 to the desired bit to disable the pin pullup/pulldown resistor; write a 1 to enable the pin pullup/pulldown resistor.",
-					"BitFields": [
-						{
-							"BitFieldName": "P0REN",
-							"MSB": 7,
-							"LSB": 0,
-							"Accessibility": "rw",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "",
-							"ValueDescriptions": []
-						}
-					]
-				},
-				{
-					"RegisterName": "P0SEL",
-					"Address": 16412,
-					"Offset": 28,
-					"RegisterMemorySlot": 7,
-					"Size": 8,
-					"ResetValue": 0,
-					"Description": "GPIO peripheral select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin to GPIO (primary) mode; write a 1 to set the pin to secondary function (peripheral) mode. When a pin is in secondary function (peripheral) mode, the governing peripheral takes control of the pin output, direction, and resistor enable states, and the PxOUT, PxDIR, and PxREN registers have no effect on the pin. Pin interrupts remain available when in secondary function (peripheral) mode in addition to any interrupts the secondary function/peripheral may generate. If a pin has no secondary function defined, setting PxSEL to 1 will configure the pin as a high-impedance input.",
-					"BitFields": [
-						{
-							"BitFieldName": "P0SEL",
-							"MSB": 7,
-							"LSB": 0,
-							"Accessibility": "rw",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "",
-							"ValueDescriptions": []
-						}
-					]
-				},
-				{
-					"RegisterName": "P0IF",
-					"Address": 16416,
-					"Offset": 32,
-					"RegisterMemorySlot": 8,
 					"Size": 32,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt flag register. Each bit corresponds to the GPIO pin of the same number. The register is latched on the falling edge of the memory enable signal. Reading a 0 in a bit indicates there is no pending interrupt for the corresponding pin; reading a 1 indicates there is a new interrupt pending for the corresponding pin. Write a 1 to each bit for which you wish to clear the interrupt flag. Writing 0 has no effect.",
@@ -248,9 +206,9 @@
 				},
 				{
 					"RegisterName": "P0IES",
-					"Address": 16420,
-					"Offset": 36,
-					"RegisterMemorySlot": 9,
+					"Address": 16412,
+					"Offset": 28,
+					"RegisterMemorySlot": 7,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt edge select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin interrupt to trigger on low-to-high (rising) edge; write a 1 to set to high-to-low (falling) edge triggering.",
@@ -269,15 +227,57 @@
 				},
 				{
 					"RegisterName": "P0IE",
-					"Address": 16424,
-					"Offset": 40,
-					"RegisterMemorySlot": 10,
+					"Address": 16416,
+					"Offset": 32,
+					"RegisterMemorySlot": 8,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt enable register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to disable the pin interrupt; write a 1 to enable the pin interrupt. Each pin has an individual interrupt output that connects to the system interrupt vector table. Interrupts function in both GPIO (primary) and secondary function (peripheral) modes.",
 					"BitFields": [
 						{
 							"BitFieldName": "P0IE",
+							"MSB": 7,
+							"LSB": 0,
+							"Accessibility": "rw",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "",
+							"ValueDescriptions": []
+						}
+					]
+				},
+				{
+					"RegisterName": "P0SEL",
+					"Address": 16420,
+					"Offset": 36,
+					"RegisterMemorySlot": 9,
+					"Size": 8,
+					"ResetValue": 0,
+					"Description": "GPIO peripheral select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin to GPIO (primary) mode; write a 1 to set the pin to secondary function (peripheral) mode. When a pin is in secondary function (peripheral) mode, the governing peripheral takes control of the pin output, direction, and resistor enable states, and the PxOUT, PxDIR, and PxREN registers have no effect on the pin. Pin interrupts remain available when in secondary function (peripheral) mode in addition to any interrupts the secondary function/peripheral may generate. If a pin has no secondary function defined, setting PxSEL to 1 will configure the pin as a high-impedance input.",
+					"BitFields": [
+						{
+							"BitFieldName": "P0SEL",
+							"MSB": 7,
+							"LSB": 0,
+							"Accessibility": "rw",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "",
+							"ValueDescriptions": []
+						}
+					]
+				},
+				{
+					"RegisterName": "P0REN",
+					"Address": 16424,
+					"Offset": 40,
+					"RegisterMemorySlot": 10,
+					"Size": 8,
+					"ResetValue": 0,
+					"Description": "GPIO resistor enable register. Each bit corresponds to the GPIO pin of the same number. Only has an effect if the pin is configured in GPIO (primary) mode in PxSEL. Write a 0 to the desired bit to disable the pin pullup/pulldown resistor; write a 1 to enable the pin pullup/pulldown resistor.",
+					"BitFields": [
+						{
+							"BitFieldName": "P0REN",
 							"MSB": 7,
 							"LSB": 0,
 							"Accessibility": "rw",
@@ -426,52 +426,10 @@
 					]
 				},
 				{
-					"RegisterName": "P1REN",
+					"RegisterName": "P1IF",
 					"Address": 16664,
 					"Offset": 24,
 					"RegisterMemorySlot": 6,
-					"Size": 8,
-					"ResetValue": 0,
-					"Description": "GPIO resistor enable register. Each bit corresponds to the GPIO pin of the same number. Only has an effect if the pin is configured in GPIO (primary) mode in PxSEL. Write a 0 to the desired bit to disable the pin pullup/pulldown resistor; write a 1 to enable the pin pullup/pulldown resistor.",
-					"BitFields": [
-						{
-							"BitFieldName": "P1REN",
-							"MSB": 7,
-							"LSB": 0,
-							"Accessibility": "rw",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "",
-							"ValueDescriptions": []
-						}
-					]
-				},
-				{
-					"RegisterName": "P1SEL",
-					"Address": 16668,
-					"Offset": 28,
-					"RegisterMemorySlot": 7,
-					"Size": 8,
-					"ResetValue": 0,
-					"Description": "GPIO peripheral select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin to GPIO (primary) mode; write a 1 to set the pin to secondary function (peripheral) mode. When a pin is in secondary function (peripheral) mode, the governing peripheral takes control of the pin output, direction, and resistor enable states, and the PxOUT, PxDIR, and PxREN registers have no effect on the pin. Pin interrupts remain available when in secondary function (peripheral) mode in addition to any interrupts the secondary function/peripheral may generate. If a pin has no secondary function defined, setting PxSEL to 1 will configure the pin as a high-impedance input.",
-					"BitFields": [
-						{
-							"BitFieldName": "P1SEL",
-							"MSB": 7,
-							"LSB": 0,
-							"Accessibility": "rw",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "",
-							"ValueDescriptions": []
-						}
-					]
-				},
-				{
-					"RegisterName": "P1IF",
-					"Address": 16672,
-					"Offset": 32,
-					"RegisterMemorySlot": 8,
 					"Size": 32,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt flag register. Each bit corresponds to the GPIO pin of the same number. The register is latched on the falling edge of the memory enable signal. Reading a 0 in a bit indicates there is no pending interrupt for the corresponding pin; reading a 1 indicates there is a new interrupt pending for the corresponding pin. Write a 1 to each bit for which you wish to clear the interrupt flag. Writing 0 has no effect.",
@@ -490,9 +448,9 @@
 				},
 				{
 					"RegisterName": "P1IES",
-					"Address": 16676,
-					"Offset": 36,
-					"RegisterMemorySlot": 9,
+					"Address": 16668,
+					"Offset": 28,
+					"RegisterMemorySlot": 7,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt edge select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin interrupt to trigger on low-to-high (rising) edge; write a 1 to set to high-to-low (falling) edge triggering.",
@@ -511,15 +469,57 @@
 				},
 				{
 					"RegisterName": "P1IE",
-					"Address": 16680,
-					"Offset": 40,
-					"RegisterMemorySlot": 10,
+					"Address": 16672,
+					"Offset": 32,
+					"RegisterMemorySlot": 8,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt enable register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to disable the pin interrupt; write a 1 to enable the pin interrupt. Each pin has an individual interrupt output that connects to the system interrupt vector table. Interrupts function in both GPIO (primary) and secondary function (peripheral) modes.",
 					"BitFields": [
 						{
 							"BitFieldName": "P1IE",
+							"MSB": 7,
+							"LSB": 0,
+							"Accessibility": "rw",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "",
+							"ValueDescriptions": []
+						}
+					]
+				},
+				{
+					"RegisterName": "P1SEL",
+					"Address": 16676,
+					"Offset": 36,
+					"RegisterMemorySlot": 9,
+					"Size": 8,
+					"ResetValue": 0,
+					"Description": "GPIO peripheral select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin to GPIO (primary) mode; write a 1 to set the pin to secondary function (peripheral) mode. When a pin is in secondary function (peripheral) mode, the governing peripheral takes control of the pin output, direction, and resistor enable states, and the PxOUT, PxDIR, and PxREN registers have no effect on the pin. Pin interrupts remain available when in secondary function (peripheral) mode in addition to any interrupts the secondary function/peripheral may generate. If a pin has no secondary function defined, setting PxSEL to 1 will configure the pin as a high-impedance input.",
+					"BitFields": [
+						{
+							"BitFieldName": "P1SEL",
+							"MSB": 7,
+							"LSB": 0,
+							"Accessibility": "rw",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "",
+							"ValueDescriptions": []
+						}
+					]
+				},
+				{
+					"RegisterName": "P1REN",
+					"Address": 16680,
+					"Offset": 40,
+					"RegisterMemorySlot": 10,
+					"Size": 8,
+					"ResetValue": 0,
+					"Description": "GPIO resistor enable register. Each bit corresponds to the GPIO pin of the same number. Only has an effect if the pin is configured in GPIO (primary) mode in PxSEL. Write a 0 to the desired bit to disable the pin pullup/pulldown resistor; write a 1 to enable the pin pullup/pulldown resistor.",
+					"BitFields": [
+						{
+							"BitFieldName": "P1REN",
 							"MSB": 7,
 							"LSB": 0,
 							"Accessibility": "rw",
@@ -3874,52 +3874,10 @@
 					]
 				},
 				{
-					"RegisterName": "P2REN",
+					"RegisterName": "P2IF",
 					"Address": 18456,
 					"Offset": 24,
 					"RegisterMemorySlot": 6,
-					"Size": 8,
-					"ResetValue": 0,
-					"Description": "GPIO resistor enable register. Each bit corresponds to the GPIO pin of the same number. Only has an effect if the pin is configured in GPIO (primary) mode in PxSEL. Write a 0 to the desired bit to disable the pin pullup/pulldown resistor; write a 1 to enable the pin pullup/pulldown resistor.",
-					"BitFields": [
-						{
-							"BitFieldName": "P2REN",
-							"MSB": 7,
-							"LSB": 0,
-							"Accessibility": "rw",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "",
-							"ValueDescriptions": []
-						}
-					]
-				},
-				{
-					"RegisterName": "P2SEL",
-					"Address": 18460,
-					"Offset": 28,
-					"RegisterMemorySlot": 7,
-					"Size": 8,
-					"ResetValue": 0,
-					"Description": "GPIO peripheral select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin to GPIO (primary) mode; write a 1 to set the pin to secondary function (peripheral) mode. When a pin is in secondary function (peripheral) mode, the governing peripheral takes control of the pin output, direction, and resistor enable states, and the PxOUT, PxDIR, and PxREN registers have no effect on the pin. Pin interrupts remain available when in secondary function (peripheral) mode in addition to any interrupts the secondary function/peripheral may generate. If a pin has no secondary function defined, setting PxSEL to 1 will configure the pin as a high-impedance input.",
-					"BitFields": [
-						{
-							"BitFieldName": "P2SEL",
-							"MSB": 7,
-							"LSB": 0,
-							"Accessibility": "rw",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "",
-							"ValueDescriptions": []
-						}
-					]
-				},
-				{
-					"RegisterName": "P2IF",
-					"Address": 18464,
-					"Offset": 32,
-					"RegisterMemorySlot": 8,
 					"Size": 32,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt flag register. Each bit corresponds to the GPIO pin of the same number. The register is latched on the falling edge of the memory enable signal. Reading a 0 in a bit indicates there is no pending interrupt for the corresponding pin; reading a 1 indicates there is a new interrupt pending for the corresponding pin. Write a 1 to each bit for which you wish to clear the interrupt flag. Writing 0 has no effect.",
@@ -3938,9 +3896,9 @@
 				},
 				{
 					"RegisterName": "P2IES",
-					"Address": 18468,
-					"Offset": 36,
-					"RegisterMemorySlot": 9,
+					"Address": 18460,
+					"Offset": 28,
+					"RegisterMemorySlot": 7,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt edge select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin interrupt to trigger on low-to-high (rising) edge; write a 1 to set to high-to-low (falling) edge triggering.",
@@ -3959,15 +3917,57 @@
 				},
 				{
 					"RegisterName": "P2IE",
-					"Address": 18472,
-					"Offset": 40,
-					"RegisterMemorySlot": 10,
+					"Address": 18464,
+					"Offset": 32,
+					"RegisterMemorySlot": 8,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt enable register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to disable the pin interrupt; write a 1 to enable the pin interrupt. Each pin has an individual interrupt output that connects to the system interrupt vector table. Interrupts function in both GPIO (primary) and secondary function (peripheral) modes.",
 					"BitFields": [
 						{
 							"BitFieldName": "P2IE",
+							"MSB": 7,
+							"LSB": 0,
+							"Accessibility": "rw",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "",
+							"ValueDescriptions": []
+						}
+					]
+				},
+				{
+					"RegisterName": "P2SEL",
+					"Address": 18468,
+					"Offset": 36,
+					"RegisterMemorySlot": 9,
+					"Size": 8,
+					"ResetValue": 0,
+					"Description": "GPIO peripheral select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin to GPIO (primary) mode; write a 1 to set the pin to secondary function (peripheral) mode. When a pin is in secondary function (peripheral) mode, the governing peripheral takes control of the pin output, direction, and resistor enable states, and the PxOUT, PxDIR, and PxREN registers have no effect on the pin. Pin interrupts remain available when in secondary function (peripheral) mode in addition to any interrupts the secondary function/peripheral may generate. If a pin has no secondary function defined, setting PxSEL to 1 will configure the pin as a high-impedance input.",
+					"BitFields": [
+						{
+							"BitFieldName": "P2SEL",
+							"MSB": 7,
+							"LSB": 0,
+							"Accessibility": "rw",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "",
+							"ValueDescriptions": []
+						}
+					]
+				},
+				{
+					"RegisterName": "P2REN",
+					"Address": 18472,
+					"Offset": 40,
+					"RegisterMemorySlot": 10,
+					"Size": 8,
+					"ResetValue": 0,
+					"Description": "GPIO resistor enable register. Each bit corresponds to the GPIO pin of the same number. Only has an effect if the pin is configured in GPIO (primary) mode in PxSEL. Write a 0 to the desired bit to disable the pin pullup/pulldown resistor; write a 1 to enable the pin pullup/pulldown resistor.",
+					"BitFields": [
+						{
+							"BitFieldName": "P2REN",
 							"MSB": 7,
 							"LSB": 0,
 							"Accessibility": "rw",
@@ -4496,7 +4496,7 @@
 					"RegisterMemorySlot": 8,
 					"Size": 32,
 					"ResetValue": 0,
-					"Description": "IRQ priority register (lower 32 bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 0-31. Priority determined first by tier (0=high, 1=low), then by IRQ number (lower number = higher priority within tier).",
+					"Description": "IRQ priority register (lower 32 bits). Each bit sets priority tier for corresponding IRQ. Bit position corresponds to IRQ vector number 0-31. Priority determined first by tier (1=high, 0=low), then by IRQ number (lower number = higher priority within tier).",
 					"BitFields": [
 						{
 							"BitFieldName": "SYSIRQPRIL",
@@ -4505,7 +4505,7 @@
 							"Accessibility": "rw",
 							"ResetValue": 0,
 							"Unused": false,
-							"Description": "IRQ priority bits for IRQ vectors 0-31. Clear bit (0) for high priority tier, set bit (1) for low priority tier.",
+							"Description": "IRQ priority bits for IRQ vectors 0-31. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.",
 							"ValueDescriptions": []
 						}
 					]
@@ -4526,7 +4526,7 @@
 							"Accessibility": "rw",
 							"ResetValue": 0,
 							"Unused": false,
-							"Description": "IRQ priority bits for IRQ vectors 32-63. Clear bit (0) for high priority tier, set bit (1) for low priority tier.",
+							"Description": "IRQ priority bits for IRQ vectors 32-63. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.",
 							"ValueDescriptions": []
 						}
 					]
@@ -4547,7 +4547,7 @@
 							"Accessibility": "rw",
 							"ResetValue": 0,
 							"Unused": false,
-							"Description": "IRQ priority bits for IRQ vectors 64 and above. Clear bit (0) for high priority tier, set bit (1) for low priority tier.",
+							"Description": "IRQ priority bits for IRQ vectors 64 and above. Set bit (1) for high priority tier, clear bit (0) for low priority tier. All bits are 0 after reset.",
 							"ValueDescriptions": []
 						}
 					]
@@ -4578,7 +4578,7 @@
 							"Accessibility": "rw",
 							"ResetValue": 0,
 							"Unused": false,
-							"Description": "IRQ recursion enable. When set, allows interrupt service routines to be interrupted by higher priority IRQs.",
+							"Description": "IRQ recursion enable. When set, allows interrupt service routines to be interrupted by higher priority IRQs. Must be 0 (see Section \\ref{s:errata}).",
 							"ValueDescriptions": [
 								[
 									0,
@@ -4616,10 +4616,42 @@
 					]
 				},
 				{
-					"RegisterName": "WDTCR",
+					"RegisterName": "WDTPASS",
 					"Address": 18736,
 					"Offset": 48,
 					"RegisterMemorySlot": 12,
+					"Size": 32,
+					"ResetValue": 0,
+					"Description": "Watchdog timer password register. Write-only register for two security functions, each a single 32-bit write: (1) Write 0x5F3759DF to unlock WDTCR for 64 MCLK cycles, enabling writes to watchdog configuration. (2) Write 0xA0C8A620 to clear watchdog counter to 0, preventing timeout. Reading always returns 0.",
+					"BitFields": [
+						{
+							"BitFieldName": "SYSWDTPASS",
+							"MSB": 31,
+							"LSB": 0,
+							"Accessibility": "w",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "Watchdog password. Each password must be written with one 32-bit store.",
+							"ValueDescriptions": [
+								[
+									1597463007,
+									"Enable WDTCR writes for 64 MCLK cycles",
+									"SYSWDTPASS_UNLOCK"
+								],
+								[
+									2697504288,
+									"Reset watchdog counter to 0",
+									"SYSWDTPASS_CLEAR"
+								]
+							]
+						}
+					]
+				},
+				{
+					"RegisterName": "WDTCR",
+					"Address": 18740,
+					"Offset": 52,
+					"RegisterMemorySlot": 13,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "Watchdog timer control register. This register is protected and requires password unlock via WDTPASS before writing. Configures watchdog operation mode and timeout period.",
@@ -4662,87 +4694,87 @@
 							"Accessibility": "rw",
 							"ResetValue": 0,
 							"Unused": false,
-							"Description": "Watchdog timer clock divider select. Selects which bit of the 24-bit counter triggers watchdog event. Event occurs when selected bit transitions from 0 to 1. Timeout period = 2^(WDTCDIV+16) MCLK cycles.",
+							"Description": "Watchdog timer clock divider select. Selects which bit of the 24-bit counter, 0 to 15, triggers watchdog event. Event occurs when selected bit transitions from 0 to 1. Timeout period = 2^WDTCDIV MCLK cycles.",
 							"ValueDescriptions": [
 								[
 									0,
-									"Bit 16: 65,536 MCLK cycles",
-									"SYSWDTCDIV_65536"
+									"Bit 0: 1 MCLK cycle",
+									"SYSWDTCDIV_1"
 								],
 								[
 									1,
-									"Bit 17: 131,072 MCLK cycles",
-									"SYSWDTCDIV_131072"
+									"Bit 1: 2 MCLK cycles",
+									"SYSWDTCDIV_2"
 								],
 								[
 									2,
-									"Bit 18: 262,144 MCLK cycles",
-									"SYSWDTCDIV_262144"
+									"Bit 2: 4 MCLK cycles",
+									"SYSWDTCDIV_4"
 								],
 								[
 									3,
-									"Bit 19: 524,288 MCLK cycles",
-									"SYSWDTCDIV_524288"
+									"Bit 3: 8 MCLK cycles",
+									"SYSWDTCDIV_8"
 								],
 								[
 									4,
-									"Bit 20: 1,048,576 MCLK cycles",
-									"SYSWDTCDIV_1048576"
+									"Bit 4: 16 MCLK cycles",
+									"SYSWDTCDIV_16"
 								],
 								[
 									5,
-									"Bit 21: 2,097,152 MCLK cycles",
-									"SYSWDTCDIV_2097152"
+									"Bit 5: 32 MCLK cycles",
+									"SYSWDTCDIV_32"
 								],
 								[
 									6,
-									"Bit 22: 4,194,304 MCLK cycles",
-									"SYSWDTCDIV_4194304"
+									"Bit 6: 64 MCLK cycles",
+									"SYSWDTCDIV_64"
 								],
 								[
 									7,
-									"Bit 23: 8,388,608 MCLK cycles",
-									"SYSWDTCDIV_8388608"
+									"Bit 7: 128 MCLK cycles",
+									"SYSWDTCDIV_128"
 								],
 								[
 									8,
-									"Bit 24: 16,777,216 MCLK cycles",
-									"SYSWDTCDIV_16777216"
+									"Bit 8: 256 MCLK cycles",
+									"SYSWDTCDIV_256"
 								],
 								[
 									9,
-									"Bit 25: 33,554,432 MCLK cycles",
-									"SYSWDTCDIV_33554432"
+									"Bit 9: 512 MCLK cycles",
+									"SYSWDTCDIV_512"
 								],
 								[
 									10,
-									"Bit 26: 67,108,864 MCLK cycles",
-									"SYSWDTCDIV_67108864"
+									"Bit 10: 1,024 MCLK cycles",
+									"SYSWDTCDIV_1024"
 								],
 								[
 									11,
-									"Bit 27: 134,217,728 MCLK cycles",
-									"SYSWDTCDIV_134217728"
+									"Bit 11: 2,048 MCLK cycles",
+									"SYSWDTCDIV_2048"
 								],
 								[
 									12,
-									"Bit 28: 268,435,456 MCLK cycles",
-									"SYSWDTCDIV_268435456"
+									"Bit 12: 4,096 MCLK cycles",
+									"SYSWDTCDIV_4096"
 								],
 								[
 									13,
-									"Bit 29: 536,870,912 MCLK cycles",
-									"SYSWDTCDIV_536870912"
+									"Bit 13: 8,192 MCLK cycles",
+									"SYSWDTCDIV_8192"
 								],
 								[
 									14,
-									"Bit 30: 1,073,741,824 MCLK cycles",
-									"SYSWDTCDIV_1073741824"
+									"Bit 14: 16,384 MCLK cycles",
+									"SYSWDTCDIV_16384"
 								],
 								[
 									15,
-									"Bit 31: 2,147,483,648 MCLK cycles",
-									"SYSWDTCDIV_2147483648"
+									"Bit 15: 32,768 MCLK cycles",
+									"SYSWDTCDIV_32768"
 								]
 							]
 						},
@@ -4792,9 +4824,9 @@
 				},
 				{
 					"RegisterName": "WDTSR",
-					"Address": 18740,
-					"Offset": 52,
-					"RegisterMemorySlot": 13,
+					"Address": 18744,
+					"Offset": 56,
+					"RegisterMemorySlot": 14,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "Watchdog timer status register. Contains flags indicating watchdog reset and interrupt events. Flags are cleared by writing 1 to the respective bit.",
@@ -4850,27 +4882,6 @@
 									""
 								]
 							]
-						}
-					]
-				},
-				{
-					"RegisterName": "WDTPASS",
-					"Address": 18744,
-					"Offset": 56,
-					"RegisterMemorySlot": 14,
-					"Size": 32,
-					"ResetValue": 0,
-					"Description": "Watchdog timer password register. Write-only register for two security functions: (1) Write 0x3FB0AD1C to unlock WDTCR for 64 MCLK cycles, enabling writes to watchdog configuration. (2) Write 0xD6F402BC to clear watchdog counter to 0, preventing timeout. Reading always returns 0.",
-					"BitFields": [
-						{
-							"BitFieldName": "SYSWDTPASS",
-							"MSB": 31,
-							"LSB": 0,
-							"Accessibility": "w",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "Watchdog password. Write 0x3FB0AD1C (unlock password) to enable WDTCR writes for 64 MCLK cycles. Write 0xD6F402BC (clear password) to reset watchdog counter to 0.",
-							"ValueDescriptions": []
 						}
 					]
 				},
@@ -6623,52 +6634,10 @@
 					]
 				},
 				{
-					"RegisterName": "P3REN",
+					"RegisterName": "P3IF",
 					"Address": 19736,
 					"Offset": 24,
 					"RegisterMemorySlot": 6,
-					"Size": 8,
-					"ResetValue": 0,
-					"Description": "GPIO resistor enable register. Each bit corresponds to the GPIO pin of the same number. Only has an effect if the pin is configured in GPIO (primary) mode in PxSEL. Write a 0 to the desired bit to disable the pin pullup/pulldown resistor; write a 1 to enable the pin pullup/pulldown resistor.",
-					"BitFields": [
-						{
-							"BitFieldName": "P3REN",
-							"MSB": 7,
-							"LSB": 0,
-							"Accessibility": "rw",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "",
-							"ValueDescriptions": []
-						}
-					]
-				},
-				{
-					"RegisterName": "P3SEL",
-					"Address": 19740,
-					"Offset": 28,
-					"RegisterMemorySlot": 7,
-					"Size": 8,
-					"ResetValue": 0,
-					"Description": "GPIO peripheral select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin to GPIO (primary) mode; write a 1 to set the pin to secondary function (peripheral) mode. When a pin is in secondary function (peripheral) mode, the governing peripheral takes control of the pin output, direction, and resistor enable states, and the PxOUT, PxDIR, and PxREN registers have no effect on the pin. Pin interrupts remain available when in secondary function (peripheral) mode in addition to any interrupts the secondary function/peripheral may generate. If a pin has no secondary function defined, setting PxSEL to 1 will configure the pin as a high-impedance input.",
-					"BitFields": [
-						{
-							"BitFieldName": "P3SEL",
-							"MSB": 7,
-							"LSB": 0,
-							"Accessibility": "rw",
-							"ResetValue": 0,
-							"Unused": false,
-							"Description": "",
-							"ValueDescriptions": []
-						}
-					]
-				},
-				{
-					"RegisterName": "P3IF",
-					"Address": 19744,
-					"Offset": 32,
-					"RegisterMemorySlot": 8,
 					"Size": 32,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt flag register. Each bit corresponds to the GPIO pin of the same number. The register is latched on the falling edge of the memory enable signal. Reading a 0 in a bit indicates there is no pending interrupt for the corresponding pin; reading a 1 indicates there is a new interrupt pending for the corresponding pin. Write a 1 to each bit for which you wish to clear the interrupt flag. Writing 0 has no effect.",
@@ -6687,9 +6656,9 @@
 				},
 				{
 					"RegisterName": "P3IES",
-					"Address": 19748,
-					"Offset": 36,
-					"RegisterMemorySlot": 9,
+					"Address": 19740,
+					"Offset": 28,
+					"RegisterMemorySlot": 7,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt edge select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin interrupt to trigger on low-to-high (rising) edge; write a 1 to set to high-to-low (falling) edge triggering.",
@@ -6708,15 +6677,57 @@
 				},
 				{
 					"RegisterName": "P3IE",
-					"Address": 19752,
-					"Offset": 40,
-					"RegisterMemorySlot": 10,
+					"Address": 19744,
+					"Offset": 32,
+					"RegisterMemorySlot": 8,
 					"Size": 8,
 					"ResetValue": 0,
 					"Description": "GPIO interrupt enable register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to disable the pin interrupt; write a 1 to enable the pin interrupt. Each pin has an individual interrupt output that connects to the system interrupt vector table. Interrupts function in both GPIO (primary) and secondary function (peripheral) modes.",
 					"BitFields": [
 						{
 							"BitFieldName": "P3IE",
+							"MSB": 7,
+							"LSB": 0,
+							"Accessibility": "rw",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "",
+							"ValueDescriptions": []
+						}
+					]
+				},
+				{
+					"RegisterName": "P3SEL",
+					"Address": 19748,
+					"Offset": 36,
+					"RegisterMemorySlot": 9,
+					"Size": 8,
+					"ResetValue": 0,
+					"Description": "GPIO peripheral select register. Each bit corresponds to the GPIO pin of the same number. Write a 0 to the desired bit to set the corresponding pin to GPIO (primary) mode; write a 1 to set the pin to secondary function (peripheral) mode. When a pin is in secondary function (peripheral) mode, the governing peripheral takes control of the pin output, direction, and resistor enable states, and the PxOUT, PxDIR, and PxREN registers have no effect on the pin. Pin interrupts remain available when in secondary function (peripheral) mode in addition to any interrupts the secondary function/peripheral may generate. If a pin has no secondary function defined, setting PxSEL to 1 will configure the pin as a high-impedance input.",
+					"BitFields": [
+						{
+							"BitFieldName": "P3SEL",
+							"MSB": 7,
+							"LSB": 0,
+							"Accessibility": "rw",
+							"ResetValue": 0,
+							"Unused": false,
+							"Description": "",
+							"ValueDescriptions": []
+						}
+					]
+				},
+				{
+					"RegisterName": "P3REN",
+					"Address": 19752,
+					"Offset": 40,
+					"RegisterMemorySlot": 10,
+					"Size": 8,
+					"ResetValue": 0,
+					"Description": "GPIO resistor enable register. Each bit corresponds to the GPIO pin of the same number. Only has an effect if the pin is configured in GPIO (primary) mode in PxSEL. Write a 0 to the desired bit to disable the pin pullup/pulldown resistor; write a 1 to enable the pin pullup/pulldown resistor.",
+					"BitFields": [
+						{
+							"BitFieldName": "P3REN",
 							"MSB": 7,
 							"LSB": 0,
 							"Accessibility": "rw",
@@ -6736,7 +6747,7 @@
 			"PeripheralMemorySlot": 14,
 			"isGPIO": false,
 			"InterruptPriority": 57,
-			"Description": "I2C serial port interface. The master and slave I2C interfaces are split between two sets of registers.\n\nTo use master transmitter mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (0 for write/master transmitter) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, send the slave a byte of data by writing the desired data to I2CxMTX. When the I2C peripheral is ready for another byte of data to be queued for transmission, the I2CMTXE flag will be set. Again, wait for I2CMXC or I2CMARB, then check I2CMARB and I2CMNR, and finally clear the status register. Once finished sending all of the desired bytes, either send a stop condition to release control of the bus by setting I2CMSP, or send a repeated start condition to retain control of the bus with a new transmission (and possibly a new slave and read/write mode) by setting I2CMST. Once a stop condition is sent, wait for I2CMSTS to be set, indicating that a stop condition has been sent. Clear the status register.\n\nTo use master receiver mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (1 for read/master receiver) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, begin to receive a byte of data from the slave by setting I2CMRB. Wait for I2CMXC to be set. Clear the status register. Read I2CxMRX to get the byte of data received from the slave. To send the slave an ACK and begin to read another byte from the slave, set I2CMRB. Or, to send the slave a NACK and send a stop condition, set I2CMSP. Or, to send the slave a NACK and send a repeated start condition, set I2CMST. Wait for the appropriate flag, then clear the status register.\n\nTo use slave receiver mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Note that if I2CGCE is set, the I2C peripheral will be addressed if either its address is received or if the general call is received. Wait for the I2C peripheral to be addressed when I2CSA is set. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (0 indicates slave receiver). Clear the status register. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for the slave to receive a data byte from the master when I2CSXC is set. If I2CSOVF is set, then the MCU has failed to read one of the bytes sent by the master in the past. Clear the status register, and then read I2CSRX to get the data byte sent from the master. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for I2CSXC, I2CSPR, or I2CSTR to be set, indicating the I2C peripheral has received a new byte of data, a stop condition, or a repeated start condition. If a stop or start condition has been received, clear the status register.\n\nTo use slave transmitter mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (1 indicates slave transmitter). Clear the status register. Queue the byte of data to transmit to the master by writing the byte to I2CSTX. If clock stretching is enabled, set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Wait for I2CSTXE to be set, indicating that the I2C peripheral is ready to queue the next byte to send to the master. Clear the status register, and write the next byte to send to the master to I2CxSTX. If clock stretching is enabled, wait for I2CSXC to be set, clear the status register, and set I2CSC. Wait for I2CSTXE, I2CSPR, or I2CSTR to be set, then clear the status register.",
+			"Description": "I2C serial port interface. The master and slave I2C interfaces are split between two sets of registers.\n\nLoad instructions do not return the contents of these registers. Read them with lr.w (see Section \\ref{s:errata}).\n\nTo use master transmitter mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (0 for write/master transmitter) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, send the slave a byte of data by writing the desired data to I2CxMTX. When the I2C peripheral is ready for another byte of data to be queued for transmission, the I2CMTXE flag will be set. Again, wait for I2CMXC or I2CMARB, then check I2CMARB and I2CMNR, and finally clear the status register. Once finished sending all of the desired bytes, either send a stop condition to release control of the bus by setting I2CMSP, or send a repeated start condition to retain control of the bus with a new transmission (and possibly a new slave and read/write mode) by setting I2CMST. Once a stop condition is sent, wait for I2CMSTS to be set, indicating that a stop condition has been sent. Clear the status register.\n\nTo use master receiver mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (1 for read/master receiver) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, begin to receive a byte of data from the slave by setting I2CMRB. Wait for I2CMXC to be set. Clear the status register. Read I2CxMRX to get the byte of data received from the slave. To send the slave an ACK and begin to read another byte from the slave, set I2CMRB. Or, to send the slave a NACK and send a stop condition, set I2CMSP. Or, to send the slave a NACK and send a repeated start condition, set I2CMST. Wait for the appropriate flag, then clear the status register.\n\nTo use slave receiver mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Note that if I2CGCE is set, the I2C peripheral will be addressed if either its address is received or if the general call is received. Wait for the I2C peripheral to be addressed when I2CSA is set. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (0 indicates slave receiver). Clear the status register. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for the slave to receive a data byte from the master when I2CSXC is set. If I2CSOVF is set, then the MCU has failed to read one of the bytes sent by the master in the past. Clear the status register, and then read I2CSRX to get the data byte sent from the master. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for I2CSXC, I2CSPR, or I2CSTR to be set, indicating the I2C peripheral has received a new byte of data, a stop condition, or a repeated start condition. If a stop or start condition has been received, clear the status register.\n\nTo use slave transmitter mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (1 indicates slave transmitter). Clear the status register. Queue the byte of data to transmit to the master by writing the byte to I2CSTX. If clock stretching is enabled, set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Wait for I2CSTXE to be set, indicating that the I2C peripheral is ready to queue the next byte to send to the master. Clear the status register, and write the next byte to send to the master to I2CxSTX. If clock stretching is enabled, wait for I2CSXC to be set, clear the status register, and set I2CSC. Wait for I2CSTXE, I2CSPR, or I2CSTR to be set, then clear the status register.",
 			"Registers": [
 				{
 					"RegisterName": "I2C0CR",
@@ -7835,7 +7846,7 @@
 			"PeripheralMemorySlot": 15,
 			"isGPIO": false,
 			"InterruptPriority": 70,
-			"Description": "I2C serial port interface. The master and slave I2C interfaces are split between two sets of registers.\n\nTo use master transmitter mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (0 for write/master transmitter) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, send the slave a byte of data by writing the desired data to I2CxMTX. When the I2C peripheral is ready for another byte of data to be queued for transmission, the I2CMTXE flag will be set. Again, wait for I2CMXC or I2CMARB, then check I2CMARB and I2CMNR, and finally clear the status register. Once finished sending all of the desired bytes, either send a stop condition to release control of the bus by setting I2CMSP, or send a repeated start condition to retain control of the bus with a new transmission (and possibly a new slave and read/write mode) by setting I2CMST. Once a stop condition is sent, wait for I2CMSTS to be set, indicating that a stop condition has been sent. Clear the status register.\n\nTo use master receiver mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (1 for read/master receiver) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, begin to receive a byte of data from the slave by setting I2CMRB. Wait for I2CMXC to be set. Clear the status register. Read I2CxMRX to get the byte of data received from the slave. To send the slave an ACK and begin to read another byte from the slave, set I2CMRB. Or, to send the slave a NACK and send a stop condition, set I2CMSP. Or, to send the slave a NACK and send a repeated start condition, set I2CMST. Wait for the appropriate flag, then clear the status register.\n\nTo use slave receiver mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Note that if I2CGCE is set, the I2C peripheral will be addressed if either its address is received or if the general call is received. Wait for the I2C peripheral to be addressed when I2CSA is set. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (0 indicates slave receiver). Clear the status register. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for the slave to receive a data byte from the master when I2CSXC is set. If I2CSOVF is set, then the MCU has failed to read one of the bytes sent by the master in the past. Clear the status register, and then read I2CSRX to get the data byte sent from the master. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for I2CSXC, I2CSPR, or I2CSTR to be set, indicating the I2C peripheral has received a new byte of data, a stop condition, or a repeated start condition. If a stop or start condition has been received, clear the status register.\n\nTo use slave transmitter mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (1 indicates slave transmitter). Clear the status register. Queue the byte of data to transmit to the master by writing the byte to I2CSTX. If clock stretching is enabled, set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Wait for I2CSTXE to be set, indicating that the I2C peripheral is ready to queue the next byte to send to the master. Clear the status register, and write the next byte to send to the master to I2CxSTX. If clock stretching is enabled, wait for I2CSXC to be set, clear the status register, and set I2CSC. Wait for I2CSTXE, I2CSPR, or I2CSTR to be set, then clear the status register.",
+			"Description": "I2C serial port interface. The master and slave I2C interfaces are split between two sets of registers.\n\nLoad instructions do not return the contents of these registers. Read them with lr.w (see Section \\ref{s:errata}).\n\nTo use master transmitter mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (0 for write/master transmitter) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, send the slave a byte of data by writing the desired data to I2CxMTX. When the I2C peripheral is ready for another byte of data to be queued for transmission, the I2CMTXE flag will be set. Again, wait for I2CMXC or I2CMARB, then check I2CMARB and I2CMNR, and finally clear the status register. Once finished sending all of the desired bytes, either send a stop condition to release control of the bus by setting I2CMSP, or send a repeated start condition to retain control of the bus with a new transmission (and possibly a new slave and read/write mode) by setting I2CMST. Once a stop condition is sent, wait for I2CMSTS to be set, indicating that a stop condition has been sent. Clear the status register.\n\nTo use master receiver mode, first configure the I2C peripheral by setting I2CMEN, clearing I2CSEN, and configuring I2CMDIV with the appropriate clock division factor, noting that the I2C clock source is SMCLK. To send a start condition, set I2CMST, wait for the I2CMSTS flag to be set (if the bus is busy, the I2C peripheral will wait for it to become idle and then send a start condition), and then clear the status register. I2CMCB will now indicate that the I2C peripheral now has control of the bus as its master. Next, write to I2CxMTX the desired slave address in the most significant 7 bits followed by the desired read/write bit (1 for read/master receiver) in the least significant bit. Then, wait for I2CMXC or I2CMARB to be set. If I2CMARB is set, then the I2C peripheral has lost the bus arbitration contest and has released control of the bus. If I2CMNR is set, then the desired slave has not acknowledged itself. Clear the status register. Next, begin to receive a byte of data from the slave by setting I2CMRB. Wait for I2CMXC to be set. Clear the status register. Read I2CxMRX to get the byte of data received from the slave. To send the slave an ACK and begin to read another byte from the slave, set I2CMRB. Or, to send the slave a NACK and send a stop condition, set I2CMSP. Or, to send the slave a NACK and send a repeated start condition, set I2CMST. Wait for the appropriate flag, then clear the status register.\n\nTo use slave receiver mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Note that if I2CGCE is set, the I2C peripheral will be addressed if either its address is received or if the general call is received. Wait for the I2C peripheral to be addressed when I2CSA is set. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (0 indicates slave receiver). Clear the status register. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for the slave to receive a data byte from the master when I2CSXC is set. If I2CSOVF is set, then the MCU has failed to read one of the bytes sent by the master in the past. Clear the status register, and then read I2CSRX to get the data byte sent from the master. If clock stretching is enabled, send an ACK or NACK by clearing or setting I2CSN, and then set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Next, wait for I2CSXC, I2CSPR, or I2CSTR to be set, indicating the I2C peripheral has received a new byte of data, a stop condition, or a repeated start condition. If a stop or start condition has been received, clear the status register.\n\nTo use slave transmitter mode, first configure the I2C peripheral by setting I2CSEN, clearing I2CSEN, clearing I2CSN, and configuring I2CSCS and I2CGCE to the desired values. Note that if clock stretching is enabled with I2CSCS, the I2C peripheral will seize control of the bus by driving SCL low during every ACK/NACK bit transfer (if the I2C peripheral was addressed) until I2CSC is set, which requires user intervention to prevent indefinite hold-ups of the I2C bus. But, if clock stretching is not enabled, the master will be allowed full control of the rate data is sent over the bus, which opens the possibility that the software running on this MCU does not notice that a byte has been transferred in time before the next is transferred. Check I2CSTM to see if the master has requested slave receiver or slave transmitter mode (1 indicates slave transmitter). Clear the status register. Queue the byte of data to transmit to the master by writing the byte to I2CSTX. If clock stretching is enabled, set I2CSC to release SDA and continue with the transfer. If clock stretching is not enabled, the I2C peripheral will automatically ACK or NACK depending on the value of I2CSN. Wait for I2CSTXE to be set, indicating that the I2C peripheral is ready to queue the next byte to send to the master. Clear the status register, and write the next byte to send to the master to I2CxSTX. If clock stretching is enabled, wait for I2CSXC to be set, clear the status register, and set I2CSC. Wait for I2CSTXE, I2CSPR, or I2CSTR to be set, then clear the status register.",
 			"Registers": [
 				{
 					"RegisterName": "I2C1CR",

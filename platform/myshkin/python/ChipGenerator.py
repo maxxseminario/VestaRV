@@ -101,7 +101,7 @@ class ChipGenerator():
 		ramMemorySlotsAvailable:int,
 		ramMemorySlotsUsed:int,
 		ramMemorySlotsMuxed,
-		spiFlashProgramAddress:int,
+		spiFlashProgramAddress:int,	# Address in the SPI flash that the bootloader reads from first
 		nativeSpiFlashMemoryReadAccess:bool,
 		nativeSpiFlashMemoryWriteAccess:bool,
 		stackPointerInit,
@@ -125,7 +125,8 @@ class ChipGenerator():
 		ENABLE_IRQ_TIMER:bool,
 		MASKED_IRQ:int,
 		PROGADDR_IRQ:int,
-		lastRamMemorySlotSize:int=None):
+		lastRamMemorySlotSize:int=None,
+		ramProgramStartAddress:int=None):	# Address that the bootloader jumps to (None: right after the interrupt vector table)
 		# Initialize lists
 		self.PeripheralTemplates = []
 		self.Peripherals = []
@@ -326,6 +327,10 @@ class ChipGenerator():
 		self.VectorsEndAddress = self.VectorsStartAddress + self.VectorsSize - 1
 
 		self.RamProgramStartAddress = self.VectorsEndAddress + 1
+		if ramProgramStartAddress is not None:
+			if ramProgramStartAddress < self.RamProgramStartAddress or (ramProgramStartAddress % 4) != 0:
+				raise Exception('ramProgramStartAddress must be after the interrupt vector table and must be divisible by 4')
+			self.RamProgramStartAddress = ramProgramStartAddress
 		
 		self.ProgramCounterInit = self.RomStartAddress
 
@@ -804,11 +809,37 @@ class ChipGenerator():
 		s += r'#define MACRO_TO_STRING(_tok)	STR_EXPAND_MACRO(_tok)' + '\n'
 		s += '\n'
 		s += '// Interrupt Macros\n'
+		s += r'// RVISR(vector, function) calls a C function, void function(void), when the interrupt occurs. Use it at file scope.' + '\n'
+		s += r'// The CPU executes the IVT entry and saves only the program counter. The macro puts a jump in the IVT entry, and code that' + '\n'
+		s += r'// saves the caller-saved registers, calls the function and ends with retirq. Do not add the interrupt attribute to the function.' + '\n'
 		s += r'#ifdef __cplusplus' + '\n'
-		s += r'#define RVISR(_vect_number, _func_name)	extern "C" { __attribute__((used)) void _func_name(); __attribute__((used)) __attribute__((section(".__interrupt_vector_" MACRO_TO_STRING(_vect_number)))) void (*__IVT_vector_##_vect_number##_##_func_name##__)(void) = _func_name; }' + '\n'
+		s += r'#define _RVISR_C_LINKAGE	extern "C"' + '\n'
 		s += r'#else	// #ifdef __cplusplus' + '\n'
-		s += r'#define RVISR(_vect_number, _func_name)	__attribute__((used)) void _func_name(); __attribute__((used)) __attribute__((section(".__interrupt_vector_" MACRO_TO_STRING(_vect_number)))) void (*__IVT_vector_##_vect_number##_##_func_name##__)(void) = _func_name;' + '\n'
+		s += r'#define _RVISR_C_LINKAGE	extern' + '\n'
 		s += r'#endif	// #ifdef __cplusplus' + '\n'
+		s += r'#define RVISR(_vect_number, _func_name)	' + '\\\n'
+		s += r'	_RVISR_C_LINKAGE __attribute__((used)) void _func_name(void);	' + '\\\n'
+		s += r'	_RVISR_C_LINKAGE __attribute__((used, naked, section(".text.isr_entry"))) void __ISR_entry_##_vect_number##_##_func_name(void)	' + '\\\n'
+		s += r'	{	' + '\\\n'
+		s += r'		__asm__ volatile(	' + '\\\n'
+		s += r'			"addi sp, sp, -76\n"	' + '\\\n'
+		s += r'			"sw ra, 0(sp); sw t0, 4(sp); sw t1, 8(sp); sw t2, 12(sp)\n"	' + '\\\n'
+		s += r'			"sw t3, 16(sp); sw t4, 20(sp); sw t5, 24(sp); sw t6, 28(sp)\n"	' + '\\\n'
+		s += r'			"sw a0, 32(sp); sw a1, 36(sp); sw a2, 40(sp); sw a3, 44(sp)\n"	' + '\\\n'
+		s += r'			"sw a4, 48(sp); sw a5, 52(sp); sw a6, 56(sp); sw a7, 60(sp)\n"	' + '\\\n'
+		s += r'			"call %0\n"	' + '\\\n'
+		s += r'			"lw ra, 0(sp); lw t0, 4(sp); lw t1, 8(sp); lw t2, 12(sp)\n"	' + '\\\n'
+		s += r'			"lw t3, 16(sp); lw t4, 20(sp); lw t5, 24(sp); lw t6, 28(sp)\n"	' + '\\\n'
+		s += r'			"lw a0, 32(sp); lw a1, 36(sp); lw a2, 40(sp); lw a3, 44(sp)\n"	' + '\\\n'
+		s += r'			"lw a4, 48(sp); lw a5, 52(sp); lw a6, 56(sp); lw a7, 60(sp)\n"	' + '\\\n'
+		s += r'			"addi sp, sp, 76\n"	' + '\\\n'
+		s += r'			".word 0x0000000B\n"	/* retirq */	' + '\\\n'
+		s += r'			: : "i"(_func_name));	' + '\\\n'
+		s += r'	}	' + '\\\n'
+		s += r'	_RVISR_C_LINKAGE __attribute__((used, naked, section(".__interrupt_vector_" MACRO_TO_STRING(_vect_number)))) void __IVT_vector_##_vect_number##_##_func_name(void)	' + '\\\n'
+		s += r'	{	' + '\\\n'
+		s += r'		__asm__ volatile(".option push\n.option norvc\nj %0\n.option pop\n" : : "i"(__ISR_entry_##_vect_number##_##_func_name));	' + '\\\n'
+		s += r'	}' + '\n'
 		
 		if self.AsicName in ['pingora', 'teewinot', 'pingora2', 'washakie']:
 			# Using the picorv32 core
@@ -818,9 +849,9 @@ class ChipGenerator():
 				s += r'#define cpu_wake()	asm volatile(MACRO_TO_STRING(picorv32_wake_insn()) "\n")' + '\n'
 		else:
 			# Using the smrv32 core
-			s += r'#define cpu_sleep()	asm volatile(MACRO_TO_STRING(smrv32_sleep_insn()) "\n")' + '\n'
-			s += r'#define cpu_wake()	asm volatile(MACRO_TO_STRING(smrv32_wake_insn()) "\n")' + '\n'
-			s += r'#define irq_return()	asm volatile(MACRO_TO_STRING(smrv32_retirq_insn()) "\n")' + '\n'
+			s += r'#define cpu_sleep()	__asm__ volatile(".word 0x0000100B")	// sleep: stop MCLK to the CPU until an ISR executes cpu_wake()' + '\n'
+			s += r'#define cpu_wake()	__asm__ volatile(".word 0x0200100B")	// wake: use in an ISR, the CPU stays awake after it' + '\n'
+			s += r'#define irq_return()	__asm__ volatile(".word 0x0000000B")	// retirq: only for an interrupt entry in assembly, RVISR contains it' + '\n'
 		
 
 		s += '\n\n\n'
@@ -838,7 +869,6 @@ class ChipGenerator():
 		t.AddRow(['#define INTERRUPT_VECTOR_TABLE_START', '(' + self.fmthex(self.VectorsStartAddress) + ')'])
 		t.AddRow(['#define INTERRUPT_VECTOR_TABLE_SIZE',  '(' + self.fmthex(self.VectorsSize) + ')'])
 		t.AddRow(['#define RAM_PROGRAM_START_ADDRESS',  '(' + self.fmthex(self.RamProgramStartAddress) + ')'])
-		t.AddRow(['#define INTERRUPT_HANDLER_ADDRESS',  '(' + self.fmthex(self.PROGADDR_IRQ) + ')'])
 		t.AddRow(['#define PERIPHERAL_SPACING',  '(' + self.fmthex(self.RegisterMemorySlotsPerPeripheralMemorySlot * 4) + ')', '// The number of bytes between each adjacent peripheral base address'])
 		t.AddRow(['#define STACK_POINTER_INIT', '(' + self.fmthex(self.StackPointerInit) + ')'])
 		if self.BootloaderUsesSpiFlashCommands:
@@ -851,7 +881,7 @@ class ChipGenerator():
 		# (Slot name (None if unused section), SRAM slot number (None if not SRAM), start address, end address)
 		slots = []
 		for ramSlot in self.RamMemorySlotsUsed:
-			addr = self.RamStartAddress + ((ramSlot - 2) * self.RamMemorySlotSize)
+			addr = self.RamStartAddress + ((ramSlot - min(self.RamMemorySlotsAvailable)) * self.RamMemorySlotSize)
 			slots += [('SRAM{:02d}'.format(ramSlot), ramSlot, addr, addr + self.RamMemorySlotSize - 1)]
 		for slot in slots:
 			t.AddRow(['#define ' + slot[0] + '_ADDRESS', '(' + self.fmthex(slot[2], minDigits=5) + ')'])
@@ -1225,9 +1255,10 @@ class ChipGenerator():
 		# Add the interrupt vectors
 		t = TabbedTable()
 		t.AddLine('/********** Interrupt Vectors **********/')
+		t.AddLine('// IRQ_<peripheral>_VECTOR is the first vector of the peripheral')
 		t.AddBlankLine()
 
-		populatedInterruptVectors = [1, 2]
+		populatedInterruptVectors = []
 		if self.ENABLE_COUNTERS or self.ENABLE_COUNTERS64:
 			t.AddRow(['#define IRQ_CPU_TIMER_VECTOR', '0', '// ' + self.fmthex(self.VectorsStartAddress + 0 * 4) + ' (called when CPU down-counting timer transitions from 1 to 0)'])
 			populatedInterruptVectors = [0] + populatedInterruptVectors
@@ -1237,10 +1268,8 @@ class ChipGenerator():
 					t.AddRow(['#define IRQ_' + p.Name + '_VECTOR', '0', '// ' + self.fmthex(self.VectorsStartAddress + 0 * 4)])
 					populatedInterruptVectors = [0] + populatedInterruptVectors
 					break
-		t.AddRow(['#define IRQ_EBREAK_VECTOR', '1', '// ' + self.fmthex(self.VectorsStartAddress + 1 * 4) + ' (called when EBREAK, ECALL, or illegal instruction occurrs)'])
-		t.AddRow(['#define IRQ_BUS_ERROR_VECTOR', '2', '// ' + self.fmthex(self.VectorsStartAddress + 2 * 4) + ' (called when an unaligned memory access occurs)'])
 
-		for i in range(3, 32):
+		for i in range(1, self.VectorsCount):
 			# Search for a peripheral with this interrupt priority (there are either 1 or 0 of them for each interrupt priority number)
 			for p in self.Peripherals:
 				if p.InterruptPriority == i:
@@ -1252,12 +1281,12 @@ class ChipGenerator():
 		t.AddBlankLine()
 		t.AddBlankLine()
 
-		for i in range(0, 32):
+		for i in range(0, self.VectorsCount):
 			t.AddRow(['#define IRQ_' + str(i) + '_VECTOR', str(i), '// ' + self.fmthex(self.VectorsStartAddress + i * 4)])
 		
 		t.AddBlankLine()
 
-		t.AddRow(['#define LAST_POPULATED_IRQ_VECTOR', str(max(populatedInterruptVectors))])
+		t.AddRow(['#define LAST_POPULATED_IRQ_VECTOR', str(self.VectorsCount - 1)])
 		
 		s += t.ToString()
 
@@ -1321,8 +1350,8 @@ class ChipGenerator():
 		t.AddBlankLine()
 
 		# Add the RAM memory
-		t.AddRow(['RAM (rwx)', ': ORIGIN = ' + self.fmthex(self.RamProgramStartAddress, 5) + ', LENGTH = ' + self.fmthex(self.RamSize - self.VectorsSize, 5), '/* END = ' + self.fmthex(self.RamEndAddress, 5) + ', SIZE = ' + str(self.RamSize - self.VectorsSize) + ' bytes */'], prefixTabs=1)
-		ramNotMuxedLength = self.RamSize - self.VectorsSize
+		t.AddRow(['RAM (rwx)', ': ORIGIN = ' + self.fmthex(self.RamProgramStartAddress, 5) + ', LENGTH = ' + self.fmthex(self.RamEndAddress + 1 - self.RamProgramStartAddress, 5), '/* END = ' + self.fmthex(self.RamEndAddress, 5) + ', SIZE = ' + str(self.RamEndAddress + 1 - self.RamProgramStartAddress) + ' bytes */'], prefixTabs=1)
+		ramNotMuxedLength = self.RamEndAddress + 1 - self.RamProgramStartAddress
 		if len(self.RamMemorySlotsMuxed) > 0:
 			ramNotMuxedLength = self.RamMemorySlotSize * min(self.RamMemorySlotsMuxed) - self.RamProgramStartAddress
 		t.AddRow(['RAM_NOT_MUXED (rwx)', ': ORIGIN = ' + self.fmthex(self.RamProgramStartAddress, 5) + ', LENGTH = ' + self.fmthex(ramNotMuxedLength, 5), '/* END = ' + self.fmthex(self.RamProgramStartAddress + ramNotMuxedLength - 1, 5) + ', SIZE = ' + str(ramNotMuxedLength) + ' bytes */'], prefixTabs=1)
@@ -1348,7 +1377,7 @@ class ChipGenerator():
 				# This SRAM cell contains the interrupt vector table
 				if self.VectorsStartAddress != slotStartAddress:
 					raise Exception('The start address of the SRAM cell that contains the interrupt vector table must equal the address of the interrupt vector table')
-				t.AddRow(['SRAM' + self.fmtint(slot, minDigits=2) + ' (rwx)', ': ORIGIN = ' + self.fmthex(slotStartAddress + self.VectorsSize, 5) + ', LENGTH = ' + self.fmthex(thisSlotSize - self.VectorsSize, 5), '/* END = ' + self.fmthex(slotEndAddress, 5) + ', SIZE = ' + str(thisSlotSize - self.VectorsSize) + ' bytes */'], prefixTabs=1)
+				t.AddRow(['SRAM' + self.fmtint(slot, minDigits=2) + ' (rwx)', ': ORIGIN = ' + self.fmthex(self.RamProgramStartAddress, 5) + ', LENGTH = ' + self.fmthex(slotEndAddress + 1 - self.RamProgramStartAddress, 5), '/* END = ' + self.fmthex(slotEndAddress, 5) + ', SIZE = ' + str(slotEndAddress + 1 - self.RamProgramStartAddress) + ' bytes */'], prefixTabs=1)
 			else:
 				# This SRAM cell does not contain the interrupt vector table
 				t.AddRow(['SRAM' + self.fmtint(slot, minDigits=2) + ' (rwx)', ': ORIGIN = ' + self.fmthex(slotStartAddress, 5) + ', LENGTH = ' + self.fmthex(thisSlotSize, 5), '/* END = ' + self.fmthex(slotEndAddress, 5) + ', SIZE = ' + str(thisSlotSize // 1024) + ' KiB */'], prefixTabs=1)
@@ -1399,7 +1428,6 @@ class ChipGenerator():
 		t.AddRow(['__RamStartAddress', '= ' + self.fmthex(self.RamStartAddress) + ';'])
 		t.AddRow(['__RamSize', '= ' + self.fmthex(self.RamSize) + ';'])
 		t.AddRow(['__RamProgramStartAddress', '= ' + self.fmthex(self.RamProgramStartAddress) + ';'])
-		t.AddRow(['__InterruptHandlerAddress', '= ' + self.fmthex(self.PROGADDR_IRQ) + ';'])
 		t.AddRow(['__ProgramCounterInit', '= ' + self.fmthex(self.ProgramCounterInit) + ';'])
 		t.AddRow(['__StackPointerInit', '= ' + self.fmthex(self.StackPointerInit) + ';'])
 		
@@ -1444,7 +1472,6 @@ class ChipGenerator():
 		t.AddRow(['#define RamStartAddress', self.fmthex(self.RamStartAddress)])
 		t.AddRow(['#define RamSize', self.fmthex(self.RamSize)])
 		t.AddRow(['#define RamProgramStartAddress', self.fmthex(self.RamProgramStartAddress)])
-		t.AddRow(['#define InterruptHandlerAddress', self.fmthex(self.PROGADDR_IRQ)])
 		t.AddRow(['#define ProgramCounterInit', self.fmthex(self.ProgramCounterInit)])
 		t.AddRow(['#define StackPointerInit', self.fmthex(self.StackPointerInit)])
 		if self.BootloaderUsesSpiFlashCommands:

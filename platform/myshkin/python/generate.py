@@ -31,7 +31,8 @@ m = ChipGenerator(
 	ramMemorySlotsAvailable=[3, 4],
 	ramMemorySlotsUsed=[3, 4],
 	ramMemorySlotsMuxed={},	# TODO: MUXed RAM slots
-	spiFlashProgramAddress=0x8200, 
+	spiFlashProgramAddress=0,
+	ramProgramStartAddress=0x8200,	# The mask ROM jumps here after it has loaded the program
 	nativeSpiFlashMemoryReadAccess=True,
 	nativeSpiFlashMemoryWriteAccess=False,
 	stackPointerInit=0x10000,	# Stack pointer at top of RAM slots 3-4 (32 KiB total)
@@ -161,7 +162,7 @@ r.AddBitField(BitField(name='SYSIRQGEN', msb=0, accessibility='rw', description=
 r = RegisterTemplate(nameTemplate='WDTPASS', registerMemorySlot=12, size=32, description='Watchdog timer password register. Write-only register for two security functions, each a single 32-bit write: (1) Write 0x5F3759DF to unlock WDTCR for 64 MCLK cycles, enabling writes to watchdog configuration. (2) Write 0xA0C8A620 to clear watchdog counter to 0, preventing timeout. Reading always returns 0.')
 p.AddRegisterTemplate(r)
 
-r.AddBitField(BitField(name='SYSWDTPASS', msb=31, lsb=0, accessibility='w', description='Watchdog password. Write 0x5F3759DF (unlock password) to enable WDTCR writes for 64 MCLK cycles. Write 0xA0C8A620 (clear password) to reset watchdog counter to 0.'))
+r.AddBitField(BitField(name='SYSWDTPASS', msb=31, lsb=0, accessibility='w', description='Watchdog password. Each password must be written with one 32-bit store.', valueDescriptions=[(0x5F3759DF, 'Enable WDTCR writes for 64 MCLK cycles', '_UNLOCK'), (0xA0C8A620, 'Reset watchdog counter to 0', '_CLEAR')]))
 
 # WDTCR
 r = RegisterTemplate(nameTemplate='WDTCR', registerMemorySlot=13, size=8, description='Watchdog timer control register. This register is protected and requires password unlock via WDTPASS before writing. Configures watchdog operation mode and timeout period.')
@@ -169,7 +170,7 @@ p.AddRegisterTemplate(r)
 
 r.AddBitField(BitField(name='SYSWDTEN', msb=7, accessibility='rw', description='Watchdog timer enable. When set, watchdog counter increments on MCLK. Watchdog generates interrupt and/or reset when counter bit selected by WDTCDIV transitions from 0 to 1. Register is write-protected; unlock with WDTPASS first.', valueDescriptions=[(0b0, 'Watchdog disabled'), (0b1, 'Watchdog enabled')]))
 r.AddBitField(BitField(unused=True, msb=6))
-r.AddBitField(BitField(name='SYSWDTCDIV', msb=5, lsb=2, accessibility='rw', description='Watchdog timer clock divider select. Selects which bit of the 24-bit counter triggers watchdog event. Event occurs when selected bit transitions from 0 to 1. Timeout period = 2^(WDTCDIV+16) MCLK cycles.', valueDescriptions=[(0b0000, 'Bit 16: 65,536 MCLK cycles', '_65536'), (0b0001, 'Bit 17: 131,072 MCLK cycles', '_131072'), (0b0010, 'Bit 18: 262,144 MCLK cycles', '_262144'), (0b0011, 'Bit 19: 524,288 MCLK cycles', '_524288'), (0b0100, 'Bit 20: 1,048,576 MCLK cycles', '_1048576'), (0b0101, 'Bit 21: 2,097,152 MCLK cycles', '_2097152'), (0b0110, 'Bit 22: 4,194,304 MCLK cycles', '_4194304'), (0b0111, 'Bit 23: 8,388,608 MCLK cycles', '_8388608'), (0b1000, 'Bit 24: 16,777,216 MCLK cycles', '_16777216'), (0b1001, 'Bit 25: 33,554,432 MCLK cycles', '_33554432'), (0b1010, 'Bit 26: 67,108,864 MCLK cycles', '_67108864'), (0b1011, 'Bit 27: 134,217,728 MCLK cycles', '_134217728'), (0b1100, 'Bit 28: 268,435,456 MCLK cycles', '_268435456'), (0b1101, 'Bit 29: 536,870,912 MCLK cycles', '_536870912'), (0b1110, 'Bit 30: 1,073,741,824 MCLK cycles', '_1073741824'), (0b1111, 'Bit 31: 2,147,483,648 MCLK cycles', '_2147483648')]))
+r.AddBitField(BitField(name='SYSWDTCDIV', msb=5, lsb=2, accessibility='rw', description='Watchdog timer clock divider select. Selects which bit of the 24-bit counter, 0 to 15, triggers watchdog event. Event occurs when selected bit transitions from 0 to 1. Timeout period = 2^WDTCDIV MCLK cycles.', valueDescriptions=[(0b0000, 'Bit 0: 1 MCLK cycle', '_1'), (0b0001, 'Bit 1: 2 MCLK cycles', '_2'), (0b0010, 'Bit 2: 4 MCLK cycles', '_4'), (0b0011, 'Bit 3: 8 MCLK cycles', '_8'), (0b0100, 'Bit 4: 16 MCLK cycles', '_16'), (0b0101, 'Bit 5: 32 MCLK cycles', '_32'), (0b0110, 'Bit 6: 64 MCLK cycles', '_64'), (0b0111, 'Bit 7: 128 MCLK cycles', '_128'), (0b1000, 'Bit 8: 256 MCLK cycles', '_256'), (0b1001, 'Bit 9: 512 MCLK cycles', '_512'), (0b1010, 'Bit 10: 1,024 MCLK cycles', '_1024'), (0b1011, 'Bit 11: 2,048 MCLK cycles', '_2048'), (0b1100, 'Bit 12: 4,096 MCLK cycles', '_4096'), (0b1101, 'Bit 13: 8,192 MCLK cycles', '_8192'), (0b1110, 'Bit 14: 16,384 MCLK cycles', '_16384'), (0b1111, 'Bit 15: 32,768 MCLK cycles', '_32768')]))
 r.AddBitField(BitField(name='SYSWDTIE', msb=1, accessibility='rw', description='Watchdog timer interrupt enable. When set, watchdog timeout generates an interrupt before reset. If SYSWDTEN is also set and SYSIRQEN is enabled for watchdog IRQ, system executes watchdog ISR. Upon ISR return, system resets if SYSWDTHWRST is set.', valueDescriptions=[(0b0, 'Watchdog interrupt disabled'), (0b1, 'Watchdog interrupt enabled')]))
 r.AddBitField(BitField(name='SYSWDTHWRST', msb=0, accessibility='rw', description='Watchdog hardware reset enable. When set, watchdog timeout causes system reset. If WDTIE is set, reset occurs after interrupt service routine completes. If WDTIE is cleared or IRQ is not enabled, reset occurs immediately on timeout.', valueDescriptions=[(0b0, 'Watchdog reset disabled'), (0b1, 'Watchdog reset enabled')]))
 
