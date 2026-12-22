@@ -272,9 +272,10 @@ begin
             ClkOut   => smclk_undiv);
 
     -- Counts on the falling edge so its outputs never toggle as smclk_div changes the mux select.
-    smclk_div_proc: process(resetn_sys, smclk_undiv, smclk_off, smclk_div)
+    -- It never stops: the divider mux needs the old output for three more edges to leave it.
+    smclk_div_proc: process(resetn_sys, smclk_undiv)
     begin
-        if resetn_sys = '0' or smclk_off = '1' or smclk_div = "000" then
+        if resetn_sys = '0' then
             smclk_divider <= (others => '0');
         elsif falling_edge(smclk_undiv) then
             smclk_divider <= smclk_divider + 1;

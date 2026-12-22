@@ -43,7 +43,6 @@ architecture sim of clock_select_tb is
 
     signal resetn_por, resetn : std_logic := '0';
     signal mclk, smclk, clk_lfxt, clk_hfxt : std_logic;
-    signal lfxt_req, hfxt_req : std_logic_vector(1 downto 0) := "00";
 
     type bus_arr is array (0 to 2) of periph_bus_t;
     signal pbus  : bus_arr := (others => PERIPH_BUS_IDLE);
@@ -241,7 +240,7 @@ begin
                 when 3 =>
                     -- MCLK select, taken back
                     src := 2 + rnd(2);
-                    wr(0, SLOT_CLK_CR, src, 4 + rnd(12));
+                    wr(0, SLOT_CLK_CR, src, rnd(16));
                     wr(0, SLOT_CLK_CR, 0);
                     wait for 8 * slow;
                     recover("MCLK select taken back");
@@ -317,10 +316,12 @@ begin
                     dead <= "0000";
 
                 when others =>
-                    -- any mix of selects and source on or off bits, at any spacing
+                    -- any mix of selects, dividers and on or off bits, at any spacing
                     for k in 1 to 6 + rnd(10) loop
-                        if rnd(2) = 0 then
-                            cr := rnd(16) + LFXTOFF * rnd(16);
+                        if rnd(5) = 0 then
+                            wr(0, SLOT_DIV_CR, rnd(4) + 8 * rnd(4));
+                        elsif rnd(2) = 0 then
+                            cr := rnd(16) + LFXTOFF * rnd(16) + SMCLKOFF * (rnd(3) / 2);
                             if (cr / 4) mod 4 = 1 and cr mod 4 = 1 and rnd(4) > 0 then
                                 cr := cr - 1;     -- MCLK from LFXT is legal but slow: keep it rare
                             end if;
@@ -332,6 +333,7 @@ begin
                             wait for rnd(5000) * 1 ns;
                         end if;
                     end loop;
+                    wr(0, SLOT_DIV_CR, 0);
                     recover("random walk");
             end case;
             armed <= false;

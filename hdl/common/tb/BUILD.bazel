@@ -654,6 +654,7 @@ vhdl_source_set(
     ("timer_retract", 2, 200),
     ("mclk_retract", 3, 200),
     ("random", 5, 400),
+    ("divider", 6, 100),
     ("source_missing", 8, 200),
 ]]
 
