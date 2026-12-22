@@ -394,6 +394,7 @@ begin
         variable d, d2 : std_logic_vector(31 downto 0);
         variable rop   : std_logic_vector(1 downto 0);
         variable g0, g1: integer;
+variable stuck : integer;
 
     begin
         hart_unavail <= (others => '0');
@@ -701,6 +702,54 @@ begin
             & "`command` write would have got");
         clear_cmderr;
         dmi_wr(A_ABSTAUTO, x"00000000");
+
+        -- J: a resume queued behind a running command must survive a DMI access accepted on the cycle it launches.
+        -- That cycle is not visible here, so sweep the access across the end of the command.
+        for kind in 0 to 2 loop
+            stuck := -1;
+            for delay in 0 to 60 loop
+                for h in 0 to 1 loop
+                    dmi_wr(A_DMCONTROL, dmcontrol_w(h, x"80000000"));
+                    for i in 0 to N_BUSY loop
+                        exit when dbg_halted(h) = '1';
+                        wait until falling_edge(clk);
+                    end loop;
+                end loop;
+                dmi_wr(A_DMCONTROL, dmcontrol_w(0, (others => '0')));
+                g0 := go_count;
+                dmi_wr(A_COMMAND, CMD_READ_A0);
+                dmi_wr(A_DMCONTROL, dmcontrol_w(1, x"40000000"));
+                dmi_wr(A_DMCONTROL, dmcontrol_w(0, (others => '0')));
+                for i in 0 to W_XACT loop
+                    exit when go_count /= g0;
+                    wait until falling_edge(clk);
+                end loop;
+                wait for clk_period * delay;
+                case kind is
+                    when 0      => dmi_rd(A_DATA0, d, rop);
+                    when 1      => dmi_wr(A_PROGBUF0, x"00000013");
+                    when others => dmi_wr(A_COMMAND, CMD_READ_A0);
+                end case;
+                for i in 0 to W_XACT loop
+                    exit when dbg_halted(1) = '0';
+                    wait until falling_edge(clk);
+                end loop;
+                if dbg_halted(1) = '1' then
+                    stuck := delay;
+                    exit;
+                end if;
+                wait_busy(d2);
+                clear_cmderr;
+            end loop;
+            chk(stuck < 0, "J" & integer'image(kind + 1) & ": a queued resume survives a colliding access"
+                & " (stuck at delay " & integer'image(stuck) & ")");
+            if stuck >= 0 then
+                resetn <= '0';
+                wait for clk_period * 5;
+                resetn <= '1';
+                wait for clk_period * 5;
+            end if;
+        end loop;
 
         wait for clk_period * 20;
         report "dbg_module_tb: " & integer'image(checks) & " checks, "

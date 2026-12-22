@@ -755,7 +755,7 @@ begin
                     when S_IDLE =>
                         if tramp_arm = '1' and dmactive = '1' then
                             next_state(S_TRAMP);
-                        elsif res_busy = '0' then
+                        elsif res_busy = '0' and cmd_go = '0' and proxy_go = '0' then
                             for i in 0 to NHARTS-1 loop
                                 if resume_pend(i) = '1' and dbg_halted(i) = '1' then
                                     res_hart <= i;
