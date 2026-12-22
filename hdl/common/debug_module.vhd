@@ -675,8 +675,8 @@ begin
                     cmderr_r <= ERR_NONE;
                 elsif dmi_write = '1' and dmi_req_addr = A_ABSTRACTCS and dmi_req_data(10 downto 8) /= "000" then
                     cmderr_r <= cmderr_r and not dmi_req_data(10 downto 8);
-                elsif (proxy_req = '1' and mst_free = '0')
-                      or (dmi_write = '1' and dmi_req_addr = A_ABSTAUTO and busy_r = '1') then
+                elsif cmderr_r = ERR_NONE and ((proxy_req = '1' and mst_free = '0')
+                      or (dmi_write = '1' and dmi_req_addr = A_ABSTAUTO and busy_r = '1')) then
                     cmderr_r <= ERR_BUSY;
                 elsif cmd_err /= ERR_NONE then
                     cmderr_r <= cmd_err;

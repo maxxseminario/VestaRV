@@ -936,6 +936,140 @@ begin
         end loop;
 
         f_start := fails;
+        -- K: two operations, the second at every delay after the first.
+        for kind in 1 to 9 loop
+            next when kind = 2;
+            f0 := fails;
+            k  := 0;
+            while k < 240 loop
+                where_v := 1000 * kind + k;
+                rnd_bus <= k mod 3 = 2;
+                recover;
+                for h in 0 to NH - 1 loop
+                    if (kind /= 8 and kind /= 9) or h = 0 then
+                        halt(h);
+                    elsif dbg_halted(h) = '1' then
+                        mark;
+                        sel(h, x"40000000");
+                        wait_resumes(h, r0(h) + 1);
+                    end if;
+                end loop;
+                sel(0);
+                mark;
+                case kind is
+                    when 1 =>                              -- a resume under a command
+                        dmi_wr(A_COMMAND, CMD_READ_A0);
+                        ticks(k);
+                        sel(1, x"40000000");
+                        idle_dm(e);
+                        wait_resumes(1, r0(1) + 1);
+                        dmi_rd(A_DMSTATUS, d, rop);
+                        ok(e = 0 and go_count = g0 + 1, "the command runs");
+                        ok(fld(d, 17, 17) = 1, "resumeack");
+                    when 2 =>                              -- a module reset under a command that will fail
+                        cmd_fault(0) <= '1';
+                        dmi_wr(A_COMMAND, CMD_READ_A0);
+                        ticks(2 * k);
+                        toggle_dm;
+                        ticks(2500);
+                        idle_dm(e);
+                        ok(e = 0, "a reset module does not report the old command, cmderr " & integer'image(e));
+                    when 3 =>                              -- a command under a resume
+                        sel(1, x"40000000");
+                        sel(0);
+                        ticks(k);
+                        for i in 0 to 200 loop
+                            dmi_wr(A_COMMAND, CMD_READ_A0);
+                            idle_dm(e);
+                            exit when e /= CMDERR_BUSY;
+                            clear_cmderr;
+                        end loop;
+                        wait_resumes(1, r0(1) + 1);
+                        ok(e = 0 and go_count = g0 + 1, "the command runs once");
+                    when 4 =>                              -- a module reset under a resume
+                        sel(1, x"40000000");
+                        ticks(k);
+                        toggle_dm;
+                        ticks(1500);
+                        ok(res_count(1) <= r0(1) + 1, "at most one resume");
+                    when 5 =>                              -- a resume and a halt under an autoexec access
+                        dmi_wr(A_COMMAND, CMD_READ_A0);
+                        idle_dm(e);
+                        dmi_wr(A_ABSTAUTO, x"00000001");
+                        dmi_rd(A_DATA0, d, rop);
+                        ticks(k);
+                        sel(1, x"40000000");
+                        ok(d = conv_std_logic_vector(DATA_BASE + g0 + 1, 32), "the access returns the first result");
+                        idle_dm(e);
+                        wait_resumes(1, r0(1) + 1);
+                        ok(e = 0 and go_count = g0 + 2, "the command runs twice");
+                    when 6 =>                              -- two resumes
+                        sel(0, x"40000000");
+                        ticks(k);
+                        sel(1, x"40000000");
+                        wait_resumes(0, r0(0) + 1);
+                        wait_resumes(1, r0(1) + 1);
+                        ok(res_count(2) = r0(2), "the third hart stays halted");
+                    when 7 =>                              -- a data access under a command that will fail
+                        cmd_fault(0) <= '1';
+                        g1 := err_swaps;
+                        dmi_wr(A_COMMAND, CMD_READ_A0);
+                        ticks(2 * k);
+                        dmi_rd(A_DATA0, d, rop);
+                        idle_dm(e);
+                        ok((e = CMDERR_BUSY or e = 3) and go_count = g0 and exc_count = e0 + 1, "the failure is reported");
+                        -- The error stands against an access the busy sequencer refuses.
+                        sel(1, x"40000000");
+                        dmi_rd(A_DATA0, d, rop);
+                        wait_resumes(1, r0(1) + 1);
+                        ok(err_swaps = g1, "busy does not replace another error");
+                    when 8 =>                              -- a halt group under a command
+                        for h in 1 to 2 loop
+                            sel(h);
+                            dmi_wr(16#32#, x"00000006");
+                        end loop;
+                        sel(0);
+                        dmi_wr(A_COMMAND, CMD_READ_A0);
+                        ticks(k);
+                        halt(1);
+                        idle_dm(e);
+                        for i in 0 to 200 loop
+                            exit when dbg_halted(2) = '1';
+                            ticks(1);
+                        end loop;
+                        ok(e = 0 and go_count = g0 + 1, "the command runs");
+                        ok(dbg_halted(2) = '1', "the group halts together");
+                        mark;
+                        sel(2, x"40000000");
+                        wait_resumes(2, r0(2) + 1);
+                        ticks(60);
+                        ok(dbg_halted(2) = '0', "a resumed member keeps running");
+                        for h in 1 to 2 loop
+                            sel(h);
+                            dmi_wr(16#32#, x"00000002");
+                        end loop;
+                    when others =>                         -- another hart resets under a command
+                        dmi_wr(A_COMMAND, CMD_READ_A0);
+                        sel(1, x"10000000");
+                        ticks(k);
+                        hart_unavail(1) <= '1';
+                        ticks(rnd(1, 20));
+                        hart_unavail(1) <= '0';
+                        ticks(2);
+                        dmi_rd(A_DMSTATUS, d, rop);
+                        idle_dm(e);
+                        ok(fld(d, 19, 19) = 1, "havereset");
+                        ok(e = 0 and go_count = g0 + 1, "the command runs");
+                end case;
+                k := k + rnd(1, 3);
+                exit when fails > 40;
+            end loop;
+            where_v := 1000 * kind;
+            recover;
+            chk(fails = f_start, "K" & integer'image(kind) & ": no collision breaks the pair");
+            f_start := fails;
+        end loop;
+
         -- L: a command that never finishes is given up, and the next access is not answered by its last poll.
         rnd_bus <= true;
         for i in 0 to 11 loop
