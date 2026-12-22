@@ -1,14 +1,13 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -2862,7 +2862,10 @@
-             -- P2: no sleep-state update while a trap is being entered (see
-             -- the trap_entry_seq block) -- a U-mode extinguish/ignite traps
-             -- illegal and must not touch this flop.
--            if trap_entry_seq = '0' then
-+            -- SEEDED BUG (p2rt_sleepentry): the trap-entry guard is dropped, so
-+            -- the faulting encoding still on read_data through MTRAP_SV/JUMP --
-+            -- decoded with priv ALREADY flipped to M -- moves this flop.
-+            if true then
+@@ -1293,7 +1293,9 @@
+         if resetn = '0' then
+             sleep_cpu <= '0';
+         elsif rising_edge(clk) then
+-            if dec_dispatch = '1' then
++            -- SEEDED BUG (p2rt_sleepentry): the faulting encoding, decoded during trap entry with
++            -- priv already flipped to M, moves this flop.
++            if dec_dispatch = '1' or trap_entry_seq = '1' then
                  if wake_rq = '1' then
                      sleep_cpu <= '0';
                  elsif sleep_rq = '1' then

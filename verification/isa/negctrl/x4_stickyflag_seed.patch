@@ -31,15 +31,15 @@
 #   seed replaces the OR with a plain assign (mutation semantics unchanged).
 #   Applies cleanly to the merged tree; detecting test rv32uzf-p-daccum unchanged.
 diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
-index b9f42c1..772d337 100644
+index 09b5112..c866c51 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -241,7 +241,7 @@ begin
-             -- A CSR-write instruction is never itself an FP op, so they never
-             -- collide within one instruction; the precedence is defined anyway.
-             if ENABLE_ZFINX and fp_flags_we = '1' then
+@@ -335,7 +335,7 @@ begin
+         elsif rising_edge(clk) then
+             -- Later assignments win: increments, CSR writes, trap and debug strobes, then the absent-extension pins.
+             if fp_flags_we = '1' then
 -                fp_csr(4 downto 0) <= fp_csr(4 downto 0) or fp_flags_val;
 +                fp_csr(4 downto 0) <= fp_flags_val;  -- SEED(b): assign, not OR (sticky-flag bug)
              end if;
  
-             -- Cycle counter: free-running, optionally inhibited by
+             if not (isa.zihpm and mcountinhibit(0) = '1') then

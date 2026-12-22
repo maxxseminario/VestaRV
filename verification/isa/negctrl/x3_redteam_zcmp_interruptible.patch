@@ -1,22 +1,21 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index be2cb32..d37b71c 100644
+index 2868406..2e9df74 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1633,6 +1633,8 @@ architecture struct of vesta is
-                     wen              <= (others => '1');
-                     if zcm_idx = zcm_nregs_val - 1 then
-                         next_state <= ZCM_SP_COMMIT;
-+                    elsif irq_save = '1' then
-+                        next_state <= IRQ_SV;
-                     else
-                         next_state <= ZCM_PUSH_ST;
-                     end if;
-@@ -1655,6 +1657,8 @@ architecture struct of vesta is
-                         else
-                             next_state <= ZCM_SP_COMMIT;
-                         end if;
-+                    elsif irq_save = '1' then
-+                        next_state <= IRQ_SV;
-                     else
-                         next_state <= ZCM_POP_LD;
-                     end if;
+@@ -1197,10 +1197,14 @@ begin
+ 
+             when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
+             when ZCM_PUSH_GAP =>
+-                if zcm_last = '1' then step_to(ZCM_SP_COMMIT); else step_to(ZCM_PUSH_ST); end if;
++                if zcm_last = '1' then step_to(ZCM_SP_COMMIT);
++                elsif irq_save = '1' then step_to(IRQ_SV);
++                else step_to(ZCM_PUSH_ST); end if;
+             when ZCM_POP_LD => step_to(ZCM_POP_WB);
+             when ZCM_POP_WB =>
+-                if zcm_last = '0' then
++                if zcm_last = '0' and irq_save = '1' then
++                    step_to(IRQ_SV);
++                elsif zcm_last = '0' then
+                     step_to(ZCM_POP_LD);
+                 elsif zcm_is_popretz = '1' then
+                     step_to(ZCM_A0Z);

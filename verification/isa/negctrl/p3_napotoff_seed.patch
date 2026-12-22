@@ -1,7 +1,7 @@
 --- a/hdl/common/vesta/pmp_unit.vhd
 +++ b/hdl/common/vesta/pmp_unit.vhd
-@@ -136,7 +136,10 @@
-     -- ----------------------------------------------------------------------
+@@ -37,7 +37,10 @@
+ 
      function napot_dontcare(p : pmp_word_t) return pmp_word_t is
      begin
 -        return p xor (p + 1);
@@ -11,4 +11,4 @@
 +        return shift_right(p xor (p + 1), 1);
      end function;
  
-     -- ----------------------------------------------------------------------
+     function pmp_match(cfgv      : std_logic_vector(7 downto 0);

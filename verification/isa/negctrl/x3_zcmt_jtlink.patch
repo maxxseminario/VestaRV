@@ -1,13 +1,13 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index be2cb32..dddc60f 100644
+index 2868406..d54722b 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1709,7 +1709,7 @@ architecture struct of vesta is
+@@ -1241,7 +1241,7 @@ begin
+         reg_write_ctrl and exec_commit when EXECUTE,
+         reg_write_ctrl when INITIALIZE | MEMORY_WAIT | DIV_DONE | FPU_DONE,
+         '1'            when AMO_WRITEBACK | LR_READ | SC_CHECK | ZCM_POP_WB | ZCM_A0Z | ZCM_MV1 | ZCM_MV2,
+-        zcm_jt_link    when ZCM_JT_WB,
++        '1'            when ZCM_JT_WB,  -- NEGCTRL: cm.jt wrongly links ra
+         '0'            when others;
  
-                 when ZCM_JT_WB =>
-                     pc_en            <= '1';
--                    reg_write_dp     <= zcm_jt_link;
-+                    reg_write_dp     <= '1';  -- NEGCTRL: cm.jt wrongly links ra
-                     mem_access_instr <= '0';
-                     wen              <= (others => '1');
-                     next_state       <= EXECUTE;
+     with current_state select ci_st_lanes <=

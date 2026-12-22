@@ -1,11 +1,21 @@
 --- a/hdl/common/vesta/maindec.vhd
 +++ b/hdl/common/vesta/maindec.vhd
-@@ -479,7 +479,7 @@
-     -- P2: csr_valid IS csr_unit's write enable, so a U-mode-DENIED access must
-     -- clear it or the trapping instruction still commits its write (see the
-     -- u_csr_denied comment above). Identity when ENABLE_UMODE is off.
--    csr_valid <= is_csr_instr and (not u_csr_denied);
-+    csr_valid <= is_csr_instr;  -- SEEDED BUG (p2_csrcommit): U-mode-denied CSR write still commits
+@@ -150,7 +150,7 @@
  
-     -- ==========================================
-     -- RV32A Atomic Operation Signals
+     -- csr_valid is csr_unit's write enable: every denial must drop it, or a trapping CSR write still commits.
+     csr_valid <= bool2sl(is_csr_instr and csr_addr_valid and
+-                         not (u_csr_denied or csr_ro_denied or dbg_csr_denied));
++                         not (csr_ro_denied or dbg_csr_denied));  -- SEEDED BUG (p2_csrcommit): U-mode-denied CSR write still commits
+     csr_op    <= funct3 when is_csr_instr else "000";
+ 
+     -- amo_op must never be high for an illegal encoding: the trap does not block the memory write.
+@@ -248,7 +248,8 @@
+             (isr_ret or sleep_rq or wake_rq) = '1'                              when CUSTOM_OPCODE,
+             funct3 = FENCE_FN3 or funct3 = FENCE_I_FN3 or cboz_op = '1'         when FENCE_OPCODE,
+             is_zimop or is_wrs_instr or
+-                (csr_valid or ecall_op or ebreak_op or mret_op or wfi_op) = '1' or
++                (csr_valid = '1' and not u_csr_denied) or  -- the denied access still traps
++                (ecall_op or ebreak_op or mret_op or wfi_op) = '1' or
+                 (isa.trapcsr and dret_op = '1')                                 when SYSTEM_OPCODE,
+             (lr_op or sc_op or amo_op) = '1'                                    when AMO_OPCODE,
+             is_fp_single or is_fp_arith_mc                                      when OPFP_OPCODE,

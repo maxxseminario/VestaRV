@@ -1,11 +1,21 @@
 --- a/hdl/common/vesta/maindec.vhd
 +++ b/hdl/common/vesta/maindec.vhd
-@@ -487,7 +487,7 @@
-     -- 16+4 new write arms, where any arm decoded wider than the exact address
-     -- set would otherwise be reachable from a trapping encoding. privcsr
-     -- CHECK 35 pins the trap-and-commit-nothing behavior.
--    csr_valid <= is_csr_instr and csr_addr_valid and (not u_csr_denied);
-+    csr_valid <= is_csr_instr and (not u_csr_denied);
+@@ -149,7 +149,7 @@
+     dbg_csr_denied <= imm12(11 downto 4) = x"7B" and debug_mode = '0';
  
-     -- ==========================================
-     -- RV32A Atomic Operation Signals
+     -- csr_valid is csr_unit's write enable: every denial must drop it, or a trapping CSR write still commits.
+-    csr_valid <= bool2sl(is_csr_instr and csr_addr_valid and
++    csr_valid <= bool2sl(is_csr_instr and
+                          not (u_csr_denied or csr_ro_denied or dbg_csr_denied));
+     csr_op    <= funct3 when is_csr_instr else "000";
+ 
+@@ -248,7 +248,8 @@
+             (isr_ret or sleep_rq or wake_rq) = '1'                              when CUSTOM_OPCODE,
+             funct3 = FENCE_FN3 or funct3 = FENCE_I_FN3 or cboz_op = '1'         when FENCE_OPCODE,
+             is_zimop or is_wrs_instr or
+-                (csr_valid or ecall_op or ebreak_op or mret_op or wfi_op) = '1' or
++                (csr_valid = '1' and csr_addr_valid) or  -- the unknown CSR still traps
++                (ecall_op or ebreak_op or mret_op or wfi_op) = '1' or
+                 (isa.trapcsr and dret_op = '1')                                 when SYSTEM_OPCODE,
+             (lr_op or sc_op or amo_op) = '1'                                    when AMO_OPCODE,
+             is_fp_single or is_fp_arith_mc                                      when OPFP_OPCODE,

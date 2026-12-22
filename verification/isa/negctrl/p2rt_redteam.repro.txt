@@ -14,6 +14,7 @@ watchdog hang.  The failing check id is left in t4 (x29) and a0 = 0xDEADBEEF.
   p2rt_mppush_seed.patch            privrt2       22   csr_unit trap-entry
                                                        privilege PUSH (MPP<=priv)
   p2rt_ucnttm_seed.patch            privrt2       71   maindec mcounteren.TM term
+                                                       (OBSOLETE, see (4))
   p2rt_wfiudeny_seed.patch          privrt2       78   maindec WFI TW qualifier,
                                                        PERMISSIVE direction
 
@@ -32,7 +33,8 @@ on the FREE-RUNNING clk.
 
 THE VEHICLE (this is the part that took work).  sleep_cpu has EXACTLY ONE
 architectural observation point in the whole core — the legacy IRQ_REST arm
-`elsif sleep_cpu = '1' then next_state <= SLEEPING` (vesta.vhd:~2750).  So the
+`elsif sleep_cpu = '1' then next_state <= SLEEPING` (in vesta.vhd's
+next_state_logic).  So the
 witness is an `iret` executed in STANDARD mode (P1 accepted deviation (b)):
 isr_ret still routes EXECUTE -> IRQ_REST, which pops a return PC from mem[sp]
 and resumes.  privrt1 sets sp = 0xBF00 and stores the resume label there.
@@ -53,8 +55,8 @@ PASSED with the seed applied.  extinguish must be the LAST custom-opcode
 poison before the witness.  The X3 `jvtmask` lesson, re-learned.
 
 (2) p2rt_csrentry_seed.patch — hdl/common/vesta/vesta.vhd
-`csr_valid_eff <= csr_valid and not trap_entry_seq` is reverted to a bare
-`csr_valid`, leaving maindec's u_csr_denied gate INTACT.  This is the exact
+`csr_valid_eff` is gated by `dec_dispatch`, which excludes trap entry.  The
+seed lets the strobe through during `trap_entry_seq` as well, leaving maindec's u_csr_denied gate INTACT.  This is the exact
 complement of the P2 agent's p2_csrcommit seed (which reverts the maindec half
 and leaves the vesta half intact): together the pair proves that BOTH halves
 of the fix are independently load-bearing, which is the whole lesson of the
@@ -79,7 +81,9 @@ U-MODE interrupt, the U code executes a machine-CSR read (`csrr mstatus`) that
 MUST still trap.  Seeded, the read succeeds (we are in M), the trap count does
 not advance, and the bounded `bne s3, t3` fires.
 
-(4) p2rt_ucnttm_seed.patch — hdl/common/vesta/maindec.vhd
+(4) p2rt_ucnttm_seed.patch — hdl/common/vesta/maindec.vhd   [OBSOLETE]
+It no longer applies: commit b2098192 made time/timeh illegal in every build,
+so there is no mcounteren.TM term left to drop.  Kept for the record.
 The mcounteren.TM term is dropped from `ucnt_denied`, so U-mode reads of
 time/timeh are permitted unconditionally.  privrt2 PHASE D2 runs U with
 mcounteren = 0x04 (IR only) after a phase where TM WAS set, so `time` must
@@ -180,22 +184,24 @@ SESSIONS BUILD THROUGH IT.  Check `ps -ef | grep [b]uild_mp_images` and
 `cat verification/isa/rcf/.nharts` (= 4) before trusting ANY suite result.
 
 APPENDIX — amorsv.S: a REAL, pre-existing side-effect leak found by the same
-hunt, OUTSIDE the U-mode scope (legacy delivery only)
+hunt, OUTSIDE the U-mode scope (legacy delivery only).  FIXED since: maindec
+whitelists funct5 in amo_op and vesta drives store lanes only in the states
+st_commit_allowed lists.  What follows is the original finding.
 verification/isa/tests/rv32ua/amorsv.S  -> ../rcf/xxxrv32ua-p-amorsv.rcf
 
 A WORD-width AMO with a RESERVED funct5 (0x3005A02F, funct5 = 00110) takes the
 illegal-instruction trap AND COMMITS A MEMORY WRITE:
 
-  maindec.vhd:~496  amo_op is decoded with NO funct5 whitelist (every code
+  maindec.vhd       amo_op is decoded with NO funct5 whitelist (every code
                     except LR/SC), while the AMO valid_funct arm DOES apply the
                     whitelist -> trap = '1' and amo_op = '1' together.
-  maindec.vhd:~988  WEN <= "0000" when (op = AMO_OPCODE and (sc_op or amo_op))
+  maindec.vhd       WEN <= "0000" when (op = AMO_OPCODE and (sc_op or amo_op))
                     -- all four ACTIVE-LOW lanes asserted.
   vesta.vhd         the LEGACY trap dispatch sets only pc_en <= '0' before
                     next_state <= TRAP_STATE; it does NOT force wen, and
                     TRAP_STATE itself forces only pc_en / reg_write_dp /
                     trap_flag.  data_addr falls through to pc_next.
-  hart_tile.vhd:713 sh_we_lanes <= (not wen_re) when sh_sel = '1' -- the write
+  hart_tile.vhd     sh_we_lanes <= (not wen_re) when sh_sel = '1' -- the write
                     enable has no FSM-state qualifier at all.
 
 CONFIRMED IN SIMULATION on the DEFAULT (P2-OFF) build:

@@ -33,17 +33,18 @@
 #   its flags (mutation semantics unchanged). Detecting rv32uzf-p-drdx0 hits the
 #   FPU_DONE arm (fadd.s/fsub.s x0). Applies cleanly to the merged tree.
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 33b8361..ce46754 100644
+index 2868406..3cb1802 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -905,8 +905,9 @@ architecture struct of vesta is
-     -- inherit the EXECUTE sub-arm structure that protects the FSM dispatch arms, so
-     -- it must qualify its own EXECUTE term — exactly as amo_lock does (vesta:~1207,
-     -- qualifying its EXECUTE term to the real dispatch: amo_op and mem_access_instr).
--    fp_flags_we <= '1' when (current_state = FPU_DONE) else
-+    fp_flags_we <= '1' when (current_state = FPU_DONE and instr_curr(11 downto 7) /= "00000") else  -- SEED(c): gate flag strobe on rd/=x0 (rd=x0-drops-fflags bug)
-                    '1' when (current_state = EXECUTE and is_fp_singlecycle = '1' and trap = '0'
-+                             and instr_curr(11 downto 7) /= "00000"
-                              and (ENABLE_COMPRESSED or pc(1) = '0')
-                              and not (pc(1) = '1' and quadrant_upper = "11" and repeat_if = '0')) else
-                    '0';
+@@ -595,8 +595,9 @@ begin
+                             fetch_bubble = '0' else '0';
+     fp_fetch3   <= '1' when current_state = FPU_FETCH3 else '0';
+     fpu_start   <= '1' when current_state = FPU_WAIT else '0';
+-    fp_flags_we <= '1' when current_state = FPU_DONE or
+-                            (dec_dispatch = '1' and is_fp_singlecycle = '1' and trap = '0') else '0';
++    fp_flags_we <= '1' when instr_curr(11 downto 7) /= "00000" and  -- SEED(c): rd=x0 drops fflags
++                            (current_state = FPU_DONE or
++                             (dec_dispatch = '1' and is_fp_singlecycle = '1' and trap = '0')) else '0';
+ 
+     state_reg: process(clk_cpu, resetn)
+     begin

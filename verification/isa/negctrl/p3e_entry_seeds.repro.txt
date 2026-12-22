@@ -1,18 +1,16 @@
 VestaRV: P3-ENTRY negative controls, seeded-bug repro
 
 The four p3_kickoff.md §3 entry fixes (shared RTL, done by the architect
-BEFORE any P3 agent spawned), each with a committed seed. TWO of the four
-seeds bite today; the other TWO are DEFENSE-IN-DEPTH guards whose
-redundancy is structural — both were still DEMONSTRATED (seeded run =
-still-PASS, with the RTL reasoning recorded below), per the X3 jvtmask
-rule that a control's behavior must be observed, not assumed.
+BEFORE any P3 agent spawned), each with a committed seed. THREE of the four
+seeds bite on their own; p3e_addrvalid is a DEFENSE-IN-DEPTH guard that bites
+only together with p3e_widearm_demo, see (3).
 
   seed patch                   caught by     CHECK  bites today?
   ---------------------------  ------------  -----  --------------------------
   p3e_mprvmret_seed.patch      privumode      25    YES (t4=25, a0=DEADBEEF)
   p3e_csrform_seed.patch       privcsr        34    YES (t4=34, a0=DEADBEEF)
-  p3e_addrvalid_seed.patch     privcsr        35    NO — see (3); re-armed at P3
-  p3e_mretugate_seed.patch     (privucsr)      —    NO — see (4); structural
+  p3e_addrvalid_seed.patch     privpmpcs      49    WITH p3e_widearm_demo, see (3)
+  p3e_mretugate_seed.patch     privucsr       13    YES — see (4)
 
 (1) p3e_mprvmret_seed.patch — hdl/common/vesta/csr_unit.vhd
 Drops the `mst_mprv <= '0'` in the MRET arm — i.e. an MRET that returns
@@ -74,7 +72,10 @@ trapCsr+umode+pmp build:
 The addrvalid gate is therefore PROVEN load-bearing against the wide-arm
 slip class, which is precisely what "defense-in-depth" claimed.
 
-(4) p3e_mretugate_seed.patch — hdl/common/vesta/maindec.vhd  [STRUCTURAL]
+(4) p3e_mretugate_seed.patch — hdl/common/vesta/maindec.vhd
+Today maindec derives the illegal-instruction trap of a U-mode MRET from
+mret_op itself, so the qualifier is load-bearing: seeded, privucsr FAILS at
+CHECK 13. The rest of this entry records the RTL of 2026-07-29.
 Reverts the `u_gate = '0'` qualifier on mret_op (P2 red-team A17: the one
 privileged decode output not carrying the U-gate). DEMONSTRATED
 2026-07-29: seeded, privucsr (whose POISON set includes a U-mode MRET)
@@ -93,7 +94,7 @@ Proven results (ON build, CORE_ENABLE_TRAPCSR = CORE_ENABLE_UMODE = true)
   reverted                     -> privumode TEST PASSED
   + p3e_addrvalid_seed.patch   -> privcsr  TEST PASSED  [expected — see (3)]
   reverted                     -> (tree diff-verified seed-free)
-  + p3e_mretugate_seed.patch   -> privucsr TEST PASSED  [expected — see (4)]
+  + p3e_mretugate_seed.patch   -> privucsr TEST FAILED (t4=13, 2026-12-22)
   reverted                     -> (tree diff-verified seed-free)
 
 Exact repro

@@ -1,11 +1,11 @@
 --- a/hdl/common/vesta/maindec.vhd
 +++ b/hdl/common/vesta/maindec.vhd
-@@ -413,7 +413,7 @@
-                 when FENCE_OPCODE =>
-                     if funct3 = FENCE_FN3 or funct3 = FENCE_I_FN3 then
-                         valid_funct <= '1';  -- FENCE / FENCE.I
--                    elsif ENABLE_ZICBOZ and funct3 = CBO_FN3 and imm12 = CBOZ_IMM12 then
-+                    elsif funct3 = CBO_FN3 then  -- NEGCTRL x3_zicboz_sibling: admit cbo.clean/flush/inval
-                         -- X3 Zicboz: cbo.zero legal ONLY when the generic is on.
-                         valid_funct <= '1';
-                     else
+@@ -246,7 +246,7 @@
+             funct3 /= "010" and funct3 /= "011"                                 when B_OPCODE,
+             funct3 = "000"                                                      when I_JALR_OPCODE,
+             (isr_ret or sleep_rq or wake_rq) = '1'                              when CUSTOM_OPCODE,
+-            funct3 = FENCE_FN3 or funct3 = FENCE_I_FN3 or cboz_op = '1'         when FENCE_OPCODE,
++            funct3 = FENCE_FN3 or funct3 = FENCE_I_FN3 or funct3 = CBO_FN3         when FENCE_OPCODE,
+             is_zimop or is_wrs_instr or
+                 (csr_valid or ecall_op or ebreak_op or mret_op or wfi_op) = '1' or
+                 (isa.trapcsr and dret_op = '1')                                 when SYSTEM_OPCODE,

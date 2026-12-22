@@ -1,10 +1,11 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -2063,7 +2063,6 @@
-                         -- fetches (instr <= decomp(instr_assembled), pc+=4).
-                         -- Harmless when repeat_if was already 0 (the clear is a
-                         -- no-op via the repeat_if_req-precedence in its flop).
--                        clr_repeat_if    <= '1';
-                         if std_mode = '1' then
-                             next_state <= MTRAP_SV;
-                         else
+@@ -668,7 +668,7 @@
+     instr_is_32    <= '1' when (pc(1) = '1' and split_ready = '1') or (pc(1) = '0' and quadrant_lower = "11") else '0';
+ 
+     repeat_if_req <= fetch_ok and fetch_bubble;
+-    clr_repeat_if <= pmp_if_squash or (dec_dispatch and pc(1) and split_ready);
++    clr_repeat_if <= dec_dispatch and pc(1) and split_ready;
+ 
+     -- With PMP, is_compressed is a latch: it holds while no fetch is accepted.
+     is_compressed_proc: process(all)

@@ -1,13 +1,13 @@
 diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
-index d075ce2..ba244fa 100644
+index 37bfbb5..25df14a 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -240,7 +240,7 @@ begin
-             -- X2 Zacas: register the compare verdict at AMO_COMPUTE so it is stable
-             -- and phase-independent when it gates the write in AMO_WRITE. Both compare
-             -- inputs (rd_amo, amo_cmp_ext) are registered signals.
--            if amo_phase = "010" and cas_op = '1' then  -- AMO_COMPUTE, CAS only
-+            if amo_phase = "110" and cas_op = '1' then  -- REDTEAM SEED (premature): latch verdict at AMO_WRITEBACK, before rd_amo/amo_cmp_reg are valid
-                 cas_match_reg <= cas_match_comb;
+@@ -148,7 +148,7 @@ begin
+             if amo_phase = "110" and cas_op = '1' then
+                 amo_cmp_reg <= write_data_reg_val;
              end if;
- 
+-            if amo_phase = "010" and cas_op = '1' then
++            if amo_phase = "110" and cas_op = '1' then  -- REDTEAM SEED (premature): verdict latched before rd_amo/amo_cmp_reg are valid
+                 cas_match_reg <= bool2sl(rd_amo = amo_sext(amo_cmp_reg, funct3));
+             end if;
+             rd_amo <= Result;

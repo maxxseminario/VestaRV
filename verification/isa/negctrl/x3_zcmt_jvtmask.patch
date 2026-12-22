@@ -1,13 +1,13 @@
 diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
-index a735a86..b124ba2 100644
+index 09b5112..af93228 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -286,7 +286,7 @@ begin
-                     -- the OFF polarity (and 0x017 traps illegal there via csr_valid).
-                     when CSR_JVT =>
-                         if ENABLE_ZCMT then
--                            jvt <= csr_new_val(31 downto 6) & "000000";
-+                            jvt <= csr_new_val;  -- NEGCTRL: no base-align mask (mode bits leak in)
-                         end if;
- 
-                     when others =>
+@@ -369,7 +369,7 @@ begin
+                     when CSR_MHPMCOUNTER4  => hpm4(31 downto 0) <= csr_new_val;
+                     when CSR_MHPMCOUNTER4H => hpm4(63 downto 32) <= csr_new_val;
+                     when CSR_MCOUNTINHIBIT => mcountinhibit <= csr_new_val and MCOUNTINHIBIT_MASK;
+-                    when CSR_JVT           => jvt <= csr_new_val(31 downto 6) & "000000";
++                    when CSR_JVT           => jvt <= csr_new_val;  -- NEGCTRL: no base-align mask (mode bits leak in)
+                     when CSR_FFLAGS        => fp_csr(4 downto 0) <= csr_new_val(4 downto 0);
+                     when CSR_FRM           => fp_csr(7 downto 5) <= csr_new_val(2 downto 0);
+                     when CSR_FCSR          => fp_csr <= csr_new_val(7 downto 0);

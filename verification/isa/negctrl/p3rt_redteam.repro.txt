@@ -34,12 +34,14 @@ a no-perm entry over address 0 and executes iret in M: seeded, every iret faults
 (t4=103, both the MPRV and the locked-entry arms); fixed, iret retires normally.
 
 (F4) p3rt_f4_repeatif_seed.patch — hdl/common/vesta/vesta.vhd
-Removes `clr_repeat_if <= '1'` from the P3 instruction-access-fault arm, so a
+Removes the `pmp_if_squash` term from `clr_repeat_if`, so a
 denied UPPER half of a straddling 32-bit instruction leaves repeat_if set and
 the flag hijacks the next compressed instruction. pmprt6 straddles
 `addi s10,s10,1` across 0x83B6-0x83B9 with the upper word fenced NA4: seeded,
 `mv s10, sp` executes and the PC desyncs (t4=13); fixed, the fault is clean and
 mepc/mtval carry the straddle rule (lower-half PC / denied-half address).
+Run this one with isa.fetchAhead false: with it on, the straight-line fetch takes
+the if_ahead path, repeat_if is never set and pmprt6 passes with the seed.
 
 (F3) IRQ_REST pop exemption — RULED, pinned by pmprt3 (no seed)
 The legacy interrupt stack path (IRQ_SV push / IRQ_REST pop) and iret's implicit

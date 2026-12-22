@@ -1,13 +1,13 @@
 diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
-index d075ce2..479eef4 100644
+index 37bfbb5..7eb1dd0 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -274,7 +274,7 @@ begin
-     cas_match_comb <= '1' when rd_amo = amo_cmp_ext else '0';
+@@ -156,7 +156,7 @@ begin
+     end process;
  
-     -- X2 Zacas: export the registered verdict to vesta for the amo_wen gating.
--    cas_match <= cas_match_reg;
-+    cas_match <= cas_match_comb;  -- REDTEAM SEED (phase-dep compare): live combinational verdict in AMO_WRITE, not the registered one
+     amo_addr_low <= amo_addr_reg(1 downto 0);
+-    cas_match    <= cas_match_reg;
++    cas_match    <= bool2sl(rd_amo = amo_sext(amo_cmp_reg, funct3));  -- REDTEAM SEED (phase-dep compare): live verdict in AMO_WRITE, not the registered one
  
-     -- ==========================================
-     -- CSR Data - TODO: This can be better abstracted !
+     rf_a1_addr <= zcm_rs_addr when zcm_rs_sel = '1' else instr(19 downto 15);
+     rf_a2_addr <= instr(31 downto 27) when isa.zfinx and fp_fetch3 = '1' else
