@@ -479,42 +479,55 @@ begin
         end if;
     end process;
 
-    reservation_proc: process(clk_cpu, resetn)
-    begin
-        if resetn = '0' then
-            reservation_valid <= '0';
-            reservation_addr <= (others => '0');
-            amo_write_data <= (others => '0');
-        elsif rising_edge(clk_cpu) then
-            if current_state = LR_READ then
-                reservation_valid <= '1';
-                reservation_addr <= rs1_value;
-            elsif current_state = SC_CHECK or current_state = IRQ_SV or current_state = MTRAP_SV then
+    gen_amo: if ENABLE_ATOMICS generate
+        reservation_proc: process(clk_cpu, resetn)
+        begin
+            if resetn = '0' then
                 reservation_valid <= '0';
-            end if;
+                reservation_addr <= (others => '0');
+                amo_write_data <= (others => '0');
+            elsif rising_edge(clk_cpu) then
+                if current_state = LR_READ then
+                    reservation_valid <= '1';
+                    reservation_addr <= rs1_value;
+                elsif current_state = SC_CHECK or current_state = IRQ_SV or current_state = MTRAP_SV then
+                    reservation_valid <= '0';
+                end if;
 
-            if current_state = AMO_COMPUTE then
-                amo_write_data <= ALU_result;
+                if current_state = AMO_COMPUTE then
+                    amo_write_data <= ALU_result;
+                end if;
             end if;
-        end if;
-    end process;
+        end process;
+    end generate;
+    gen_amo_off: if not ENABLE_ATOMICS generate
+        reservation_valid <= '0';
+        reservation_addr  <= (others => '0');
+        amo_write_data    <= (others => '0');
+    end generate;
 
     sc_local_ok <= '1' when reservation_valid = '1' and reservation_addr = rs1_value else '0';
 
-    cboz_seq_proc: process(clk_cpu, resetn)
-    begin
-        if resetn = '0' then
-            cboz_base <= (others => '0');
-            cboz_idx <= 0;
-        elsif rising_edge(clk_cpu) then
-            if current_state = EXECUTE and next_state = CBOZ_WRITE then
-                cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(CBOZ_BLOCK_SIZE - 1, 32));
+    gen_cboz: if ENABLE_ZICBOZ generate
+        cboz_seq_proc: process(clk_cpu, resetn)
+        begin
+            if resetn = '0' then
+                cboz_base <= (others => '0');
                 cboz_idx <= 0;
-            elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS - 1 then
-                cboz_idx <= cboz_idx + 1;
+            elsif rising_edge(clk_cpu) then
+                if current_state = EXECUTE and next_state = CBOZ_WRITE then
+                    cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(CBOZ_BLOCK_SIZE - 1, 32));
+                    cboz_idx <= 0;
+                elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS - 1 then
+                    cboz_idx <= cboz_idx + 1;
+                end if;
             end if;
-        end if;
-    end process;
+        end process;
+    end generate;
+    gen_cboz_off: if not ENABLE_ZICBOZ generate
+        cboz_base <= (others => '0');
+        cboz_idx  <= 0;
+    end generate;
 
     gen_zcm_seq: if ENABLE_ZCM generate
         zcm_seq_proc: process(clk_cpu, resetn)
@@ -635,20 +648,23 @@ begin
         end if;
     end process;
 
-    pause_cnt_proc: process(clk_cpu, resetn)
-    begin
-        if resetn = '0' then
-            pause_cnt <= 0;
-        elsif rising_edge(clk_cpu) then
-            if not ENABLE_ZIHINT then
+    gen_pause: if ENABLE_ZIHINT generate
+        pause_cnt_proc: process(clk_cpu, resetn)
+        begin
+            if resetn = '0' then
                 pause_cnt <= 0;
-            elsif next_state = PAUSE_WAIT and current_state /= PAUSE_WAIT then
-                pause_cnt <= PAUSE_WINDOW_CYCLES - 1;
-            elsif current_state = PAUSE_WAIT and pause_cnt /= 0 then
-                pause_cnt <= pause_cnt - 1;
+            elsif rising_edge(clk_cpu) then
+                if next_state = PAUSE_WAIT and current_state /= PAUSE_WAIT then
+                    pause_cnt <= PAUSE_WINDOW_CYCLES - 1;
+                elsif current_state = PAUSE_WAIT and pause_cnt /= 0 then
+                    pause_cnt <= pause_cnt - 1;
+                end if;
             end if;
-        end if;
-    end process;
+        end process;
+    end generate;
+    gen_pause_off: if not ENABLE_ZIHINT generate
+        pause_cnt <= 0;
+    end generate;
 
     state_reg_fe: process(clk_cpu, resetn)
     begin
@@ -1307,20 +1323,26 @@ begin
     wrs_timeout     <= '1' when wrs_is_sto = '1' and wrs_cnt = WRS_TIMEOUT_CYCLES else '0';
     wrs_wake        <= '1' when resv_valid_ext = '0' or wrs_int_pending = '1' or wrs_timeout = '1' else '0';
 
-    wrs_timeout_proc: process(clk_cpu, resetn)
-    begin
-        if resetn = '0' then
-            wrs_cnt <= 0;
-            wrs_is_sto <= '0';
-        elsif rising_edge(clk_cpu) then
-            if current_state /= WRS_WAIT then
+    gen_wrs: if ENABLE_ZAWRS generate
+        wrs_timeout_proc: process(clk_cpu, resetn)
+        begin
+            if resetn = '0' then
                 wrs_cnt <= 0;
-                wrs_is_sto <= wrs_sto;
-            elsif wrs_cnt /= WRS_TIMEOUT_CYCLES then
-                wrs_cnt <= wrs_cnt + 1;
+                wrs_is_sto <= '0';
+            elsif rising_edge(clk_cpu) then
+                if current_state /= WRS_WAIT then
+                    wrs_cnt <= 0;
+                    wrs_is_sto <= wrs_sto;
+                elsif wrs_cnt /= WRS_TIMEOUT_CYCLES then
+                    wrs_cnt <= wrs_cnt + 1;
+                end if;
             end if;
-        end if;
-    end process;
+        end process;
+    end generate;
+    gen_wrs_off: if not ENABLE_ZAWRS generate
+        wrs_cnt    <= 0;
+        wrs_is_sto <= '0';
+    end generate;
 
     controller_inst: entity work.controller
         generic map (isa => isa)

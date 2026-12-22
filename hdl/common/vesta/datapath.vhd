@@ -131,29 +131,39 @@ architecture struct of datapath is
     end function;
 begin
     -- Operands are latched before the rd writeback, so an rd that aliases rs1 or rs2 cannot corrupt the AMO.
-    amo_reg_proc: process(clk, resetn)
-    begin
-        if resetn = '0' then
-            amo_addr_reg      <= (others => '0');
-            amo_read_data_reg <= (others => '0');
-            amo_rs2_reg       <= (others => '0');
-            amo_cmp_reg       <= (others => '0');
-            cas_match_reg     <= '0';
-        elsif rising_edge(clk) then
-            if amo_phase = "001" then
-                amo_addr_reg      <= src_a;
-                amo_read_data_reg <= read_data;
-                amo_rs2_reg       <= write_data_reg_val;
+    gen_amo: if isa.atomics generate
+        amo_reg_proc: process(clk, resetn)
+        begin
+            if resetn = '0' then
+                amo_addr_reg      <= (others => '0');
+                amo_read_data_reg <= (others => '0');
+                amo_rs2_reg       <= (others => '0');
+                amo_cmp_reg       <= (others => '0');
+                cas_match_reg     <= '0';
+            elsif rising_edge(clk) then
+                if amo_phase = "001" then
+                    amo_addr_reg      <= src_a;
+                    amo_read_data_reg <= read_data;
+                    amo_rs2_reg       <= write_data_reg_val;
+                end if;
+                if amo_phase = "110" and cas_op = '1' then
+                    amo_cmp_reg <= write_data_reg_val;
+                end if;
+                if amo_phase = "010" and cas_op = '1' then
+                    cas_match_reg <= bool2sl(rd_amo = amo_sext(amo_cmp_reg, funct3));
+                end if;
+                rd_amo <= Result;
             end if;
-            if amo_phase = "110" and cas_op = '1' then
-                amo_cmp_reg <= write_data_reg_val;
-            end if;
-            if amo_phase = "010" and cas_op = '1' then
-                cas_match_reg <= bool2sl(rd_amo = amo_sext(amo_cmp_reg, funct3));
-            end if;
-            rd_amo <= Result;
-        end if;
-    end process;
+        end process;
+    end generate;
+    gen_amo_off: if not isa.atomics generate
+        amo_addr_reg      <= (others => '0');
+        amo_read_data_reg <= (others => '0');
+        amo_rs2_reg       <= (others => '0');
+        amo_cmp_reg       <= (others => '0');
+        rd_amo            <= (others => '0');
+        cas_match_reg     <= '0';
+    end generate;
 
     amo_addr_low <= amo_addr_reg(1 downto 0);
     cas_match    <= cas_match_reg;
