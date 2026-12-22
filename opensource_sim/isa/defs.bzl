@@ -20,6 +20,8 @@ VESTA_ISA_RTL = [
     "hdl/common/vesta/branch_valid.vhd",
     "hdl/common/vesta/maindec.vhd",
     "hdl/common/vesta/div.vhd",
+    "hdl/common/vesta/alu_units.vhd",
+    "hdl/common/vesta/alu_zkn.vhd",
     "hdl/common/vesta/alu.vhd",
     "hdl/common/vesta/regfile_sbirq.vhd",
     "hdl/common/vesta/c_dec.vhd",

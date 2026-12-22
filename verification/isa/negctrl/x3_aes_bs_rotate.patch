@@ -1,6 +1,8 @@
---- a/hdl/common/vesta/alu.vhd
-+++ b/hdl/common/vesta/alu.vhd
-@@ -198,7 +198,7 @@
+diff --git a/hdl/common/vesta/alu_zkn.vhd b/hdl/common/vesta/alu_zkn.vhd
+index 1c2f569..f7dfbd5 100644
+--- a/hdl/common/vesta/alu_zkn.vhd
++++ b/hdl/common/vesta/alu_zkn.vhd
+@@ -116,7 +116,7 @@ architecture rtl of alu_zkn is
          else
              x32 := aes_gfmul(so, x"3") & so & so & aes_gfmul(so, x"2");
          end if;
@@ -8,4 +10,4 @@
 +        return a_in xor std_logic_vector(rotate_right(unsigned(x32), shamt));
      end function;
  begin
-     alu_done <= '1' when alu_state = ALU_IDLE or div_complete = '1' else '0';
+     process(a, b, bs, op)

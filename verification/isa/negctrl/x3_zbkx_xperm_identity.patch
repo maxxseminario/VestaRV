@@ -1,13 +1,15 @@
---- a/hdl/common/vesta/alu.vhd
-+++ b/hdl/common/vesta/alu.vhd
-@@ -436,6 +436,10 @@
-                 when "0111010" =>
-                     if isa.zbkx then
-                         for i in 0 to 3 loop
-+                            -- NEGCTRL SEED (x3_zbkx_xperm_identity): out-of-range
-+                            -- byte index must yield 0; this returns rs1 byte i
-+                            -- (identity) instead -> xperm8 OOR vector FAILs.
-+                            ResultSignal(i*8+7 downto i*8) <= a(i*8+7 downto i*8);
-                             for k in 0 to 3 loop
-                                 if unsigned(b(i*8+7 downto i*8)) = k then
-                                     ResultSignal(i*8+7 downto i*8) <= a(k*8+7 downto k*8);
+diff --git a/hdl/common/vesta/alu_units.vhd b/hdl/common/vesta/alu_units.vhd
+index 1889ab1..7789429 100644
+--- a/hdl/common/vesta/alu_units.vhd
++++ b/hdl/common/vesta/alu_units.vhd
+@@ -338,6 +338,10 @@ begin
+         case op is
+             when "0111010" =>
+                 for i in 0 to 3 loop
++                    -- NEGCTRL SEED (x3_zbkx_xperm_identity): out-of-range
++                    -- byte index must yield 0; this returns rs1 byte i
++                    -- (identity) instead -> xperm8 OOR vector FAILs.
++                    result(i*8+7 downto i*8) <= a(i*8+7 downto i*8);
+                     for k in 0 to 3 loop
+                         if unsigned(b(i*8+7 downto i*8)) = k then
+                             result(i*8+7 downto i*8) <= a(k*8+7 downto k*8);

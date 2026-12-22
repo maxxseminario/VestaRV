@@ -1,6 +1,8 @@
---- a/hdl/common/vesta/alu.vhd
-+++ b/hdl/common/vesta/alu.vhd
-@@ -157,7 +157,7 @@
+diff --git a/hdl/common/vesta/alu_zkn.vhd b/hdl/common/vesta/alu_zkn.vhd
+index 1c2f569..054f756 100644
+--- a/hdl/common/vesta/alu_zkn.vhd
++++ b/hdl/common/vesta/alu_zkn.vhd
+@@ -33,7 +33,7 @@ architecture rtl of alu_zkn is
          x"e7", x"c8", x"37", x"6d", x"8d", x"d5", x"4e", x"a9", x"6c", x"56", x"f4", x"ea", x"65", x"7a", x"ae", x"08",
          x"ba", x"78", x"25", x"2e", x"1c", x"a6", x"b4", x"c6", x"e8", x"dd", x"74", x"1f", x"4b", x"bd", x"8b", x"8a",
          x"70", x"3e", x"b5", x"66", x"48", x"03", x"f6", x"0e", x"61", x"35", x"57", x"b9", x"86", x"c1", x"1d", x"9e",

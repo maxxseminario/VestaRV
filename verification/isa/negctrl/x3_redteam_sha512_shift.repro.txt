@@ -5,7 +5,7 @@ sha512 ops were exercised by extzknh.S + rv32uzknh/sha512.S but NO seed proved
 they would BITE — the jvtmask-gap concern).
 
 SEED (x3_redteam_sha512_shift.patch): change the second shift term of the
-sha512sig0l ALU arm (hdl/common/vesta/alu.vhd, alu_control "1000100") from the
+sha512sig0l ALU arm (hdl/common/vesta/alu_zkn.vhd, alu_control "1000100") from the
 ratified `(a >> 7)` to `(a >> 6)`:
 
     when "1000100" => -- sha512sig0l: (a>>1)^(a>>7)^(a>>8) ^ ...
@@ -43,7 +43,7 @@ RUN (from $ROOT/xcelium/riscv_test/behavioral_mp), list zknh_on.txt =
 
   (a) git -C $ROOT apply verification/isa/negctrl/x3_redteam_sha512_shift.patch
       TESTS_FILE=zknh_on.txt MAX_PARALLEL=3 ./xrun_parallel.sh
-  (b) git -C $ROOT checkout hdl/common/vesta/alu.vhd            # revert
+  (b) git -C $ROOT checkout hdl/common/vesta/alu_zkn.vhd            # revert
       TESTS_FILE=zknh_on.txt MAX_PARALLEL=3 ./xrun_parallel.sh
   (c) git -C $ROOT checkout hdl/common/MemoryMap.vhd            # restore OFF
 

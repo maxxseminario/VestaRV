@@ -1,13 +1,13 @@
-diff --git a/hdl/common/vesta/alu.vhd b/hdl/common/vesta/alu.vhd
-index 88d66c7..b62ec4f 100644
---- a/hdl/common/vesta/alu.vhd
-+++ b/hdl/common/vesta/alu.vhd
-@@ -475,7 +475,7 @@ begin
-                     end if;
-                 when "1000100" =>
-                     if isa.zkn then
--                        ResultSignal <= shr(a, 1) xor shr(a, 7) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
-+                        ResultSignal <= shr(a, 1) xor shr(a, 6) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
-                     end if;
-                 when "1000101" =>
-                     if isa.zkn then
+diff --git a/hdl/common/vesta/alu_zkn.vhd b/hdl/common/vesta/alu_zkn.vhd
+index 1c2f569..4b7c10e 100644
+--- a/hdl/common/vesta/alu_zkn.vhd
++++ b/hdl/common/vesta/alu_zkn.vhd
+@@ -132,7 +132,7 @@ begin
+             when "1000011" => result <= rotr(a, 6) xor rotr(a, 11) xor rotr(a, 25);
+ 
+             when "1000100" =>
+-                result <= shr(a, 1) xor shr(a, 7) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
++                result <= shr(a, 1) xor shr(a, 6) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
+             when "1000101" =>
+                 result <= shr(a, 1) xor shr(a, 7) xor shr(a, 8) xor shl(b, 31) xor shl(b, 24);
+             when "1000110" =>

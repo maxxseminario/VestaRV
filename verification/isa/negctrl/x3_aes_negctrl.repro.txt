@@ -5,7 +5,7 @@ per-op tests) detect. Both seeds are DORMANT on the default build (ENABLE_ZKN
 statically false -> the aes32* arms are pruned; the non-crypto regression is
 unperturbed) and bite only on a Zkn-ON MCU.
 
-Seed 1: x3_aes_sbox_row.patch   (hdl/common/vesta/alu.vhd)
+Seed 1: x3_aes_sbox_row.patch   (hdl/common/vesta/alu_zkn.vhd)
     Corrupts ONE forward S-box entry: AES_SBOX_FWD[0xEF] 0xDF -> 0xDE (the last
     byte of row E). Bug class = wrong SubBytes table content. The FIPS-197 KAT
     encryption feeds S-box input 0xEF (confirmed by the golden model), so the
@@ -15,7 +15,7 @@ Seed 1: x3_aes_sbox_row.patch   (hdl/common/vesta/alu.vhd)
     (rv32uzkne-p-aes32e also fails: its CK_ESI(0xdeadbeef,0x89abcdef,0,...) hits
     SBOX_FWD[0xEF].)
 
-Seed 2: x3_aes_bs_rotate.patch  (hdl/common/vesta/alu.vhd)
+Seed 2: x3_aes_bs_rotate.patch  (hdl/common/vesta/alu_zkn.vhd)
     Flips the output byte-rotate direction in aes32_datapath():
     rotate_left(x32, 8*bs) -> rotate_right(x32, 8*bs). Bug class = wrong bs
     steering (byte placed at the wrong lane for bs != 0). bs=0 is unaffected
@@ -45,11 +45,11 @@ REPRO (from the repo root $ROOT):
     # 2. For each seed: apply -> EXPECT FAIL ; revert -> EXPECT PASS.
     git -C $ROOT apply verification/isa/negctrl/x3_aes_sbox_row.patch
     TESTS_FILE=aes_on.txt MAX_PARALLEL=3 ./xrun_parallel.sh    # aeskat/aes32e FAIL
-    git -C $ROOT checkout hdl/common/vesta/alu.vhd             # (or restore the fixed file)
+    git -C $ROOT checkout hdl/common/vesta/alu_zkn.vhd             # (or restore the fixed file)
     TESTS_FILE=aes_on.txt MAX_PARALLEL=3 ./xrun_parallel.sh    # all PASS
     git -C $ROOT apply verification/isa/negctrl/x3_aes_bs_rotate.patch
     TESTS_FILE=aes_on.txt MAX_PARALLEL=3 ./xrun_parallel.sh    # all three FAIL
-    git -C $ROOT checkout hdl/common/vesta/alu.vhd
+    git -C $ROOT checkout hdl/common/vesta/alu_zkn.vhd
     TESTS_FILE=aes_on.txt MAX_PARALLEL=3 ./xrun_parallel.sh    # all PASS
     # 3. Restore the default OFF config.
     git -C $ROOT checkout hdl/common/MemoryMap.vhd

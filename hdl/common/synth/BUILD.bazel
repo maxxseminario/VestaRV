@@ -195,6 +195,8 @@ VESTA_RTL_PATHS = [
     "hdl/common/vesta/branch_valid.vhd",
     "hdl/common/vesta/maindec.vhd",
     "hdl/common/vesta/div.vhd",
+    "hdl/common/vesta/alu_units.vhd",
+    "hdl/common/vesta/alu_zkn.vhd",
     "hdl/common/vesta/alu.vhd",
     "hdl/common/vesta/regfile_sbirq.vhd",
     "hdl/common/vesta/c_dec.vhd",
@@ -216,17 +218,9 @@ vhdl_source_set(
     pool = ["//hdl:vhdl_sources"],
 )
 
-# THE GENERICS ARE LOAD BEARING, AND THIS IS THE MEASUREMENT THAT SAYS SO.
-# At the entity defaults (ENABLE_TRAPCSR false, ENABLE_DEBUG false) the hart
-# synthesizes with 22 INFERRED LATCHES: csr_unit declares mst_mie, mst_mpie,
-# mst_mpp, mtvec_base, mie_*, mscratch, mepc_r, mcause_*, mtval_r,
-# mtrapctl_legacy and the whole dcsr/dpc/dscratch group as signals whose only
-# writers live inside `if ENABLE_TRAPCSR generate` / `if ENABLE_DEBUG
-# generate`, so with the generic off nothing drives them and the reads become
-# latches.  At the SHIPPED settings (both true in MemoryMap.vhd,
-# plus ENABLE_IF_AHEAD true) the count is ONE, and that one is
-# ClkGate's.  Synthesizing this block at its defaults would have manufactured
-# a 22-latch finding about a configuration the chip does not build.
+# The hart as shipped, then with every ISA switch on and with every one off: no unit may need its
+# neighbour's switch, and a register whose feature is off must be tied off, not left as a latch.
+# PMP stays off here because it makes is_compressed in vesta.vhd a latch on purpose.
 ghdl_synth_test(
     name = "vesta",
     size = "small",
@@ -240,6 +234,50 @@ ghdl_synth_test(
     },
     tags = ["ghdl"],
 )
+
+VESTA_SWITCHES = [
+    "ENABLE_MUL",
+    "ENABLE_DIV",
+    "ENABLE_ATOMICS",
+    "ENABLE_COMPRESSED",
+    "ENABLE_BITMANIP",
+    "ENABLE_IF_AHEAD",
+    "ENABLE_ZICOND",
+    "ENABLE_ZCB",
+    "ENABLE_ZIMOP",
+    "ENABLE_ZIHINT",
+    "ENABLE_ZIHPM",
+    "ENABLE_ZAWRS",
+    "ENABLE_ZABHA",
+    "ENABLE_ZACAS",
+    "ENABLE_ZICBOZ",
+    "ENABLE_ZCMP",
+    "ENABLE_ZCMT",
+    "ENABLE_ZBKB",
+    "ENABLE_ZBKC",
+    "ENABLE_ZBKX",
+    "ENABLE_ZKN",
+    "ENABLE_ZFINX",
+    "ENABLE_TRAPCSR",
+    "ENABLE_UMODE",
+    "ENABLE_DEBUG",
+]
+
+[
+    ghdl_synth_test(
+        name = "vesta_all_" + state,
+        size = "small",
+        srcs = [":vesta_rtl"],
+        allow_latches = ICG_LATCHES,
+        entity = "vesta",
+        generics = {switch: value for switch in VESTA_SWITCHES} | {"ENABLE_PMP": "false"},
+        tags = ["ghdl"],
+    )
+    for state, value in [
+        ("on", "true"),
+        ("off", "false"),
+    ]
+]
 
 # The seventeen peripherals
 
@@ -789,6 +827,8 @@ SYNTH_TARGETS = [
     ":resv_unit",
     ":sync",
     ":vesta",
+    ":vesta_all_off",
+    ":vesta_all_on",
 ]
 
 test_suite(

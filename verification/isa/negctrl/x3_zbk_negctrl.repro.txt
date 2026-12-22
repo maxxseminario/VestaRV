@@ -1,6 +1,6 @@
 VestaRV: X3 Stage B (Zbkb + Zbkx + Zbkc) negative controls
 
-Two seeds, each a single-line RTL fault in hdl/common/vesta/alu.vhd caught by the
+Two seeds, each a single-line RTL fault in hdl/common/vesta/alu_units.vhd caught by the
 directed test verification/isa/tests/rv32ui/zbk.S (a bounded, self-checking FAIL
 via the test's own TEST_CASE compares -> a0 = 0xDEADBEEF; NEVER a watchdog hang).
 

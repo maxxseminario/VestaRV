@@ -24,6 +24,8 @@ FILES=(
     "${COMMON}/vesta/branch_valid.vhd"
     "${COMMON}/vesta/maindec.vhd"
     "${COMMON}/vesta/div.vhd"
+    "${COMMON}/vesta/alu_units.vhd"
+    "${COMMON}/vesta/alu_zkn.vhd"
     "${COMMON}/vesta/alu.vhd"
     "${COMMON}/vesta/regfile_sbirq.vhd"
     "${COMMON}/vesta/c_dec.vhd"

@@ -40,6 +40,8 @@ xrun -V200X -q \
     "$HDL/MemoryMap.vhd" \
     "$HDL/sim/ClkGate.vhd" \
     "$HDL/vesta/div.vhd" \
+    "$HDL/vesta/alu_units.vhd" \
+    "$HDL/vesta/alu_zkn.vhd" \
     "$HDL/vesta/alu.vhd" \
     "$HDL/vesta/extend.vhd" \
     "$HDL/vesta/regfile_sbirq.vhd" \

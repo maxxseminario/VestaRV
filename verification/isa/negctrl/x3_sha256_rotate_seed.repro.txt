@@ -1,7 +1,7 @@
 VestaRV: X3 Zknh negative control, "sha256sig0 first rotate amount is wrong (ror 7 -> ror 8)"
 
 SEED: x3_sha256_rotate_seed.patch changes the first rotate term of the
-sha256sig0 ALU arm (hdl/common/vesta/alu.vhd, alu_control "1000000") from the
+sha256sig0 ALU arm (hdl/common/vesta/alu_zkn.vhd, alu_control "1000000") from the
 ratified `ror32(x,7)` to `ror32(x,8)`:
 
     when "1000000" => -- sha256sig0: ror(a,7) ^ ror(a,18) ^ (a>>3)
@@ -59,7 +59,7 @@ RUN THE CONTROL (from $ROOT/xcelium/riscv_test/behavioral_mp):
     git -C $ROOT apply verification/isa/negctrl/x3_sha256_rotate_seed.patch
     TESTS_FILE=zknh_on.txt MAX_PARALLEL=3 ./xrun_parallel.sh
     #   EXPECT: sha256 FAIL, extzknh FAIL, sha512 PASS
-    git -C $ROOT checkout hdl/common/vesta/alu.vhd   # revert the seed
+    git -C $ROOT checkout hdl/common/vesta/alu_zkn.vhd   # revert the seed
 
     # (b) REVERTED -> PASS
     TESTS_FILE=zknh_on.txt MAX_PARALLEL=3 ./xrun_parallel.sh
