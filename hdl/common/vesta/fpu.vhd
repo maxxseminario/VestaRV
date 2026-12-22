@@ -72,6 +72,23 @@ architecture rtl of fpu is
         flags  : std_logic_vector(4 downto 0);
     end record;
 
+    -- An operation that finishes without the datapath when hit is true.
+    type special_t is record
+        hit   : boolean;
+        value : std_logic_vector(31 downto 0);
+        flags : std_logic_vector(4 downto 0);
+    end record;
+
+    constant NOT_SPECIAL : special_t := (false, (others => '0'), FL_NONE);
+
+    type sum_t is record
+        acc      : unsigned(127 downto 0);
+        e_common : exp_t;
+        sign     : std_logic;
+        sticky   : std_logic;
+        is_zero  : boolean;
+    end record;
+
     type norm_t is record
         sig    : unsigned(47 downto 0);
         exp    : exp_t;
@@ -232,6 +249,162 @@ architecture rtl of fpu is
         end if;
     end procedure;
 
+    function fma_special(op : std_logic_vector(3 downto 0); mode : std_logic_vector(2 downto 0);
+                         m1, m2, ad : unpacked_t; prod_sign, add_sign : std_logic;
+                         add_mag : std_logic_vector(30 downto 0)) return special_t is
+        constant INV : boolean := (m1.is_zero and m2.is_inf) or (m1.is_inf and m2.is_zero);
+    begin
+        if m1.is_nan or m2.is_nan or ad.is_nan or INV then
+            return (true, QNAN, to_sl(m1.is_snan or m2.is_snan or ad.is_snan or INV) & "0000");
+        elsif m1.is_inf or m2.is_inf then
+            if ad.is_inf and add_sign /= prod_sign then
+                return (true, QNAN, FL_NV);
+            end if;
+            return (true, prod_sign & INF_MAG, FL_NONE);
+        elsif ad.is_inf then
+            return (true, add_sign & INF_MAG, FL_NONE);
+        elsif m1.is_zero or m2.is_zero then
+            if op = OP_FMUL then
+                return (true, prod_sign & ZERO_MAG, FL_NONE);
+            elsif not ad.is_zero then
+                return (true, add_sign & add_mag, FL_NONE);
+            elsif prod_sign = add_sign then
+                return (true, prod_sign & ZERO_MAG, FL_NONE);
+            end if;
+            return (true, to_sl(mode = RM_RDN) & ZERO_MAG, FL_NONE);
+        end if;
+        return NOT_SPECIAL;
+    end function;
+
+    function div_special(n, d : unpacked_t; sign : std_logic) return special_t is
+    begin
+        if n.is_nan or d.is_nan then
+            return (true, QNAN, to_sl(n.is_snan or d.is_snan) & "0000");
+        elsif (n.is_inf and d.is_inf) or (n.is_zero and d.is_zero) then
+            return (true, QNAN, FL_NV);
+        elsif n.is_inf then
+            return (true, sign & INF_MAG, FL_NONE);
+        elsif d.is_zero then
+            return (true, sign & INF_MAG, FL_DZ);
+        elsif d.is_inf or n.is_zero then
+            return (true, sign & ZERO_MAG, FL_NONE);
+        end if;
+        return NOT_SPECIAL;
+    end function;
+
+    function sqrt_special(x : unpacked_t) return special_t is
+    begin
+        if x.is_nan then
+            return (true, QNAN, to_sl(x.is_snan) & "0000");
+        elsif x.is_zero then
+            return (true, x.sign & ZERO_MAG, FL_NONE);
+        elsif x.sign = '1' then
+            return (true, QNAN, FL_NV);
+        elsif x.is_inf then
+            return (true, '0' & INF_MAG, FL_NONE);
+        end if;
+        return NOT_SPECIAL;
+    end function;
+
+    -- Place product and addend on one 128-bit scale and add their signed magnitudes.
+    function align_add(prod : unsigned(47 downto 0); prod_exp : exp_t; prod_sign : std_logic;
+                       ad : unpacked_t; add_sign : std_logic) return sum_t is
+        variable r                    : sum_t;
+        variable add_exp              : exp_t := ad.exp - 23;
+        variable pplaced, cplaced     : unsigned(127 downto 0);
+        variable big, small           : unsigned(127 downto 0);
+        variable plost, clost         : std_logic;
+        variable big_lost, small_lost : std_logic;
+    begin
+        if ad.is_zero then
+            add_exp := prod_exp - 200;
+        end if;
+        if prod_exp >= add_exp then
+            r.e_common := prod_exp - 78;
+        else
+            r.e_common := add_exp - 78;
+        end if;
+        place48(prod, prod_exp - r.e_common, pplaced, plost);
+        place48(resize(ad.mant, 48), add_exp - r.e_common, cplaced, clost);
+
+        if pplaced >= cplaced then
+            big        := pplaced;
+            small      := cplaced;
+            big_lost   := plost;
+            small_lost := clost;
+            r.sign     := prod_sign;
+        else
+            big        := cplaced;
+            small      := pplaced;
+            big_lost   := clost;
+            small_lost := plost;
+            r.sign     := add_sign;
+        end if;
+        r.sticky := big_lost or small_lost;
+        if prod_sign = add_sign then
+            r.acc     := pplaced + cplaced;
+            r.is_zero := r.acc = 0;
+            return r;
+        end if;
+        -- Bits lost from the subtrahend borrow one unit and leave the remainder sticky.
+        if small_lost = '1' then
+            r.acc := big - small - 1;
+        else
+            r.acc := big - small;
+        end if;
+        r.is_zero := r.acc = 0 and r.sticky = '0';
+        return r;
+    end function;
+
+    function int_to_float(x : std_logic_vector(31 downto 0); is_signed : boolean;
+                          mode : std_logic_vector(2 downto 0)) return round_out_t is
+        constant NEG : boolean := is_signed and x(31) = '1';
+        variable mag : unsigned(31 downto 0) := unsigned(x);
+        variable n   : norm_t;
+    begin
+        if NEG then
+            mag := 0 - mag;
+        end if;
+        n := normalize(resize(mag, 48), 0, '0');
+        return round_pack(to_sl(NEG), n.exp, n.sig, '0', mode);
+    end function;
+
+    function float_to_int(x : std_logic_vector(31 downto 0); is_signed : boolean;
+                          mode : std_logic_vector(2 downto 0)) return round_out_t is
+        constant U     : unpacked_t := unpack(x);
+        constant NEG   : boolean    := U.sign = '1' and not U.is_nan;
+        variable mag   : unsigned(63 downto 0);
+        variable limit : unsigned(63 downto 0) := (others => '0');
+        variable g, s  : std_logic := '0';
+    begin
+        if U.exp > 63 then
+            mag := (others => '1');
+        elsif U.exp >= 23 then
+            mag := shift_left(resize(U.mant, 64), U.exp - 23);
+        else
+            mag := shift_right(resize(U.mant, 64), 23 - U.exp);
+            g   := bit_at(U.mant, 22 - U.exp);
+            s   := any_below(U.mant, 22 - U.exp);
+        end if;
+        if rounds_up(mode, U.sign, g, s, mag(0)) then
+            mag := mag + 1;
+        end if;
+
+        -- An out-of-range value, infinity or NaN saturates to the limit itself.
+        if is_signed then
+            limit(30 downto 0) := (others => not to_sl(NEG));
+            limit(31)          := to_sl(NEG);
+        elsif not NEG then
+            limit(31 downto 0) := (others => '1');
+        end if;
+        if mag > limit then
+            return (packed => std_logic_vector(limit(31 downto 0)), flags => FL_NV);
+        elsif NEG then
+            mag(31 downto 0) := 0 - mag(31 downto 0);
+        end if;
+        return (packed => std_logic_vector(mag(31 downto 0)), flags => "0000" & (g or s));
+    end function;
+
     type st_t is (S_IDLE, S_UNPACK, S_MUL, S_ALIGN, S_DIVI, S_SQRTI, S_CVT, S_NORM, S_ROUND, S_DONE);
     signal state                   : st_t;
     signal start_reg               : std_logic;
@@ -269,33 +442,215 @@ begin
     fp_flags  <= flags_r;
 
     process(clk, resetn)
-        variable raw_b, raw_add                  : std_logic_vector(31 downto 0);
-        variable m1, m2, ad                      : unpacked_t;
-        variable ps, as, rs                      : std_logic;
-        variable inv0inf                         : boolean;
-        variable e_c, e_common                   : exp_t;
-        variable e2                              : integer;
-        variable pplaced, cplaced, big, small    : unsigned(127 downto 0);
-        variable accv                            : unsigned(127 downto 0);
-        variable plost, clost, big_lost, stpre   : std_logic;
-        variable small_lost                      : std_logic;
-        variable nrm                             : norm_t;
-        variable ro                              : round_out_t;
-        variable remv                            : unsigned(26 downto 0);
-        variable quotv                           : unsigned(31 downto 0);
-        variable sqrem, testv                    : unsigned(29 downto 0);
-        variable sqroot                          : unsigned(27 downto 0);
-        variable is_signed, neg                  : boolean;
-        variable ival                            : unsigned(31 downto 0);
-        variable mag, limit                      : unsigned(63 downto 0);
-        variable g, s                            : std_logic;
-
+        -- Read signals in the bodies, not in variable initializers, which Xcelium 20.09 gets wrong here.
         procedure finish(value : in std_logic_vector(31 downto 0); flags : in std_logic_vector(4 downto 0)) is
         begin
             result_r <= value;
             flags_r  <= flags;
             done_r   <= '1';
             state    <= S_DONE;
+        end procedure;
+
+        procedure multiply_add_start(m1, m2, ad : in unpacked_t; add_mag : in std_logic_vector(30 downto 0)) is
+            variable ps, as  : std_logic;
+            variable special : special_t;
+        begin
+            ps := m1.sign xor m2.sign xor to_sl(op_lat = OP_FNMSUB or op_lat = OP_FNMADD);
+            as := ad.sign xor to_sl(op_lat = OP_FSUB or op_lat = OP_FMSUB or op_lat = OP_FNMADD);
+            m1_r        <= m1;
+            m2_r        <= m2;
+            ad_r        <= ad;
+            prod_sign_r <= ps;
+            add_sign_r  <= as;
+
+            special     := fma_special(op_lat, rm_lat, m1, m2, ad, ps, as, add_mag);
+            if special.hit then
+                finish(special.value, special.flags);
+            else
+                state <= S_MUL;
+            end if;
+        end procedure;
+
+        procedure divide_start(n, d : in unpacked_t) is
+            variable rs      : std_logic;
+            variable special : special_t;
+        begin
+            rs      := n.sign xor d.sign;
+            special := div_special(n, d, rs);
+            ua_r    <= n;
+            ub_r    <= d;
+            rsign_r <= rs;
+            if special.hit then
+                finish(special.value, special.flags);
+            else
+                if n.mant >= d.mant then
+                    drem_r  <= resize(n.mant - d.mant, 27);
+                    dquot_r <= to_unsigned(1, 32);
+                else
+                    drem_r  <= resize(n.mant, 27);
+                    dquot_r <= (others => '0');
+                end if;
+                iter_cnt <= NQ;
+                state    <= S_DIVI;
+            end if;
+        end procedure;
+
+        procedure sqrt_start(x : in unpacked_t) is
+            variable special : special_t;
+            variable e2      : integer;
+        begin
+            ua_r    <= x;
+            special := sqrt_special(x);
+            if special.hit then
+                finish(special.value, special.flags);
+            else
+                e2 := x.exp - 23;
+                if e2 mod 2 = 0 then
+                    sq_rad_r   <= shift_left(resize(x.mant, 56), 2 * SQS);
+                    decommon_r <= e2 / 2 - SQS;
+                else
+                    sq_rad_r   <= shift_left(resize(x.mant, 56), 2 * SQS + 1);
+                    decommon_r <= (e2 - 1) / 2 - SQS;
+                end if;
+                sq_rem_r  <= (others => '0');
+                sq_root_r <= (others => '0');
+                iter_cnt  <= SQIT;
+                state     <= S_SQRTI;
+            end if;
+        end procedure;
+
+        -- fadd/fsub run as a*1+b, fmul as a*b+0.
+        procedure unpack_step is
+            variable raw_b, raw_add : std_logic_vector(31 downto 0);
+            variable m1, m2, ad     : unpacked_t;
+        begin
+            raw_b   := b_lat;
+            raw_add := c_lat;
+            if op_lat = OP_FADD or op_lat = OP_FSUB then
+                raw_b   := ONE;
+                raw_add := b_lat;
+            elsif op_lat = OP_FMUL then
+                raw_add := (others => '0');
+            end if;
+            m1 := unpack(a_lat);
+            m2 := unpack(raw_b);
+            ad := unpack(raw_add);
+
+            case op_lat is
+                when OP_FADD | OP_FSUB | OP_FMUL |
+                     OP_FMADD | OP_FMSUB | OP_FNMSUB | OP_FNMADD =>
+                    multiply_add_start(m1, m2, ad, raw_add(30 downto 0));
+                when OP_FDIV =>
+                    divide_start(m1, m2);
+                when OP_FSQRT =>
+                    sqrt_start(m1);
+                when OP_FCVT_W_S | OP_FCVT_WU_S | OP_FCVT_S_W | OP_FCVT_S_WU =>
+                    state <= S_CVT;
+                when others =>
+                    finish(x"00000000", FL_NONE);
+            end case;
+        end procedure;
+
+        procedure multiply_step is
+        begin
+            prod48_r <= m1_r.mant * m2_r.mant;
+            pexp_r   <= m1_r.exp + m2_r.exp - 46;
+            state    <= S_ALIGN;
+        end procedure;
+
+        procedure align_step is
+            variable sum : sum_t;
+        begin
+            sum := align_add(prod48_r, pexp_r, prod_sign_r, ad_r, add_sign_r);
+            acc_r     <= sum.acc;
+            ecommon_r <= sum.e_common;
+            rsign_r   <= sum.sign;
+            stky_r    <= sum.sticky;
+            zero_r    <= sum.is_zero;
+            zsign_r   <= to_sl(rm_lat = RM_RDN);
+            state     <= S_NORM;
+        end procedure;
+
+        procedure divide_step is
+            variable remv  : unsigned(26 downto 0);
+            variable quotv : unsigned(31 downto 0);
+        begin
+            remv  := shift_left(drem_r, 1);
+            quotv := shift_left(dquot_r, 1);
+            if remv >= resize(ub_r.mant, 27) then
+                remv := remv - resize(ub_r.mant, 27);
+                quotv(0) := '1';
+            end if;
+            drem_r  <= remv;
+            dquot_r <= quotv;
+            if iter_cnt = 1 then
+                acc_r     <= resize(quotv, 128);
+                ecommon_r <= ua_r.exp - ub_r.exp - NQ;
+                stky_r    <= to_sl(remv /= 0);
+                zero_r    <= false;
+                state     <= S_NORM;
+            else
+                iter_cnt <= iter_cnt - 1;
+            end if;
+        end procedure;
+
+        procedure sqrt_step is
+            variable sqrem, testv : unsigned(29 downto 0);
+            variable sqroot       : unsigned(27 downto 0);
+        begin
+            sqrem  := sq_rem_r(27 downto 0) & sq_rad_r(55 downto 54);
+            sqroot := shift_left(sq_root_r, 1);
+            testv  := resize(sqroot & '1', 30);
+            if sqrem >= testv then
+                sqrem := sqrem - testv;
+                sqroot(0) := '1';
+            end if;
+            sq_rem_r  <= sqrem;
+            sq_root_r <= sqroot;
+            sq_rad_r  <= shift_left(sq_rad_r, 2);
+            if iter_cnt = 1 then
+                acc_r     <= resize(sqroot, 128);
+                ecommon_r <= decommon_r;
+                rsign_r   <= '0';
+                stky_r    <= to_sl(sqrem /= 0);
+                zero_r    <= false;
+                state     <= S_NORM;
+            else
+                iter_cnt <= iter_cnt - 1;
+            end if;
+        end procedure;
+
+        procedure normalize_step is
+            variable nrm : norm_t;
+        begin
+            if zero_r then
+                finish(zsign_r & ZERO_MAG, FL_NONE);
+            else
+                nrm       := normalize(acc_r, ecommon_r, stky_r);
+                sig_r     <= nrm.sig;
+                eunb_r    <= nrm.exp;
+                nsticky_r <= nrm.sticky;
+                fsign_r   <= rsign_r;
+                state     <= S_ROUND;
+            end if;
+        end procedure;
+
+        procedure round_step is
+            variable ro : round_out_t;
+        begin
+            ro := round_pack(fsign_r, eunb_r, sig_r, nsticky_r, rm_lat);
+            finish(ro.packed, ro.flags);
+        end procedure;
+
+        procedure convert_step is
+            variable ro : round_out_t;
+        begin
+            if op_lat = OP_FCVT_S_W or op_lat = OP_FCVT_S_WU then
+                ro := int_to_float(a_lat, op_lat = OP_FCVT_S_W, rm_lat);
+            else
+                ro := float_to_int(a_lat, op_lat = OP_FCVT_W_S, rm_lat);
+            end if;
+            finish(ro.packed, ro.flags);
         end procedure;
     begin
         if resetn = '0' then
@@ -319,271 +674,15 @@ begin
                         state  <= S_UNPACK;
                     end if;
 
-                when S_UNPACK =>
-                    -- fadd/fsub run as a*1+b, fmul as a*b+0.
-                    raw_b   := b_lat;
-                    raw_add := c_lat;
-                    if op_lat = OP_FADD or op_lat = OP_FSUB then
-                        raw_b   := ONE;
-                        raw_add := b_lat;
-                    elsif op_lat = OP_FMUL then
-                        raw_add := (others => '0');
-                    end if;
-                    m1 := unpack(a_lat);
-                    m2 := unpack(raw_b);
-                    ad := unpack(raw_add);
-
-                    case op_lat is
-                        when OP_FADD | OP_FSUB | OP_FMUL |
-                             OP_FMADD | OP_FMSUB | OP_FNMSUB | OP_FNMADD =>
-                            ps := m1.sign xor m2.sign xor to_sl(op_lat = OP_FNMSUB or op_lat = OP_FNMADD);
-                            as := ad.sign xor to_sl(op_lat = OP_FSUB or op_lat = OP_FMSUB or op_lat = OP_FNMADD);
-                            inv0inf     := (m1.is_zero and m2.is_inf) or (m1.is_inf and m2.is_zero);
-                            m1_r        <= m1;
-                            m2_r        <= m2;
-                            ad_r        <= ad;
-                            prod_sign_r <= ps;
-                            add_sign_r  <= as;
-                            if m1.is_nan or m2.is_nan or ad.is_nan or inv0inf then
-                                finish(QNAN, to_sl(m1.is_snan or m2.is_snan or ad.is_snan or inv0inf) & "0000");
-                            elsif m1.is_inf or m2.is_inf then
-                                if ad.is_inf and as /= ps then
-                                    finish(QNAN, FL_NV);
-                                else
-                                    finish(ps & INF_MAG, FL_NONE);
-                                end if;
-                            elsif ad.is_inf then
-                                finish(as & INF_MAG, FL_NONE);
-                            elsif m1.is_zero or m2.is_zero then
-                                if op_lat = OP_FMUL then
-                                    finish(ps & ZERO_MAG, FL_NONE);
-                                elsif not ad.is_zero then
-                                    finish(as & raw_add(30 downto 0), FL_NONE);
-                                elsif ps = as then
-                                    finish(ps & ZERO_MAG, FL_NONE);
-                                else
-                                    finish(to_sl(rm_lat = RM_RDN) & ZERO_MAG, FL_NONE);
-                                end if;
-                            else
-                                state <= S_MUL;
-                            end if;
-
-                        when OP_FDIV =>
-                            rs      := m1.sign xor m2.sign;
-                            ua_r    <= m1;
-                            ub_r    <= m2;
-                            rsign_r <= rs;
-                            if m1.is_nan or m2.is_nan then
-                                finish(QNAN, to_sl(m1.is_snan or m2.is_snan) & "0000");
-                            elsif (m1.is_inf and m2.is_inf) or (m1.is_zero and m2.is_zero) then
-                                finish(QNAN, FL_NV);
-                            elsif m1.is_inf then
-                                finish(rs & INF_MAG, FL_NONE);
-                            elsif m2.is_zero then
-                                finish(rs & INF_MAG, FL_DZ);
-                            elsif m2.is_inf or m1.is_zero then
-                                finish(rs & ZERO_MAG, FL_NONE);
-                            else
-                                if m1.mant >= m2.mant then
-                                    drem_r  <= resize(m1.mant - m2.mant, 27);
-                                    dquot_r <= to_unsigned(1, 32);
-                                else
-                                    drem_r  <= resize(m1.mant, 27);
-                                    dquot_r <= (others => '0');
-                                end if;
-                                iter_cnt <= NQ;
-                                state    <= S_DIVI;
-                            end if;
-
-                        when OP_FSQRT =>
-                            ua_r <= m1;
-                            if m1.is_nan then
-                                finish(QNAN, to_sl(m1.is_snan) & "0000");
-                            elsif m1.is_zero then
-                                finish(m1.sign & ZERO_MAG, FL_NONE);
-                            elsif m1.sign = '1' then
-                                finish(QNAN, FL_NV);
-                            elsif m1.is_inf then
-                                finish('0' & INF_MAG, FL_NONE);
-                            else
-                                e2 := m1.exp - 23;
-                                if e2 mod 2 = 0 then
-                                    sq_rad_r   <= shift_left(resize(m1.mant, 56), 2 * SQS);
-                                    decommon_r <= e2 / 2 - SQS;
-                                else
-                                    sq_rad_r   <= shift_left(resize(m1.mant, 56), 2 * SQS + 1);
-                                    decommon_r <= (e2 - 1) / 2 - SQS;
-                                end if;
-                                sq_rem_r  <= (others => '0');
-                                sq_root_r <= (others => '0');
-                                iter_cnt  <= SQIT;
-                                state     <= S_SQRTI;
-                            end if;
-
-                        when OP_FCVT_W_S | OP_FCVT_WU_S | OP_FCVT_S_W | OP_FCVT_S_WU =>
-                            state <= S_CVT;
-
-                        when others =>
-                            finish(x"00000000", FL_NONE);
-                    end case;
-
-                when S_MUL =>
-                    prod48_r <= m1_r.mant * m2_r.mant;
-                    pexp_r   <= m1_r.exp + m2_r.exp - 46;
-                    state    <= S_ALIGN;
-
-                when S_ALIGN =>
-                    e_c := ad_r.exp - 23;
-                    if ad_r.is_zero then
-                        e_c := pexp_r - 200;
-                    end if;
-                    if pexp_r >= e_c then
-                        e_common := pexp_r - 78;
-                    else
-                        e_common := e_c - 78;
-                    end if;
-                    place48(prod48_r, pexp_r - e_common, pplaced, plost);
-                    place48(resize(ad_r.mant, 48), e_c - e_common, cplaced, clost);
-
-                    if pplaced >= cplaced then
-                        big        := pplaced;
-                        small      := cplaced;
-                        big_lost   := plost;
-                        small_lost := clost;
-                        rs         := prod_sign_r;
-                    else
-                        big        := cplaced;
-                        small      := pplaced;
-                        big_lost   := clost;
-                        small_lost := plost;
-                        rs         := add_sign_r;
-                    end if;
-                    if prod_sign_r = add_sign_r then
-                        accv   := pplaced + cplaced;
-                        stpre  := plost or clost;
-                        zero_r <= accv = 0;
-                    else
-                        -- Bits lost from the subtrahend borrow one unit and leave the remainder sticky.
-                        if small_lost = '1' then
-                            accv := big - small - 1;
-                        else
-                            accv := big - small;
-                        end if;
-                        stpre  := small_lost or big_lost;
-                        zero_r <= accv = 0 and stpre = '0';
-                    end if;
-                    acc_r     <= accv;
-                    ecommon_r <= e_common;
-                    rsign_r   <= rs;
-                    stky_r    <= stpre;
-                    zsign_r   <= to_sl(rm_lat = RM_RDN);
-                    state     <= S_NORM;
-
-                when S_DIVI =>
-                    remv  := shift_left(drem_r, 1);
-                    quotv := shift_left(dquot_r, 1);
-                    if remv >= resize(ub_r.mant, 27) then
-                        remv := remv - resize(ub_r.mant, 27);
-                        quotv(0) := '1';
-                    end if;
-                    drem_r  <= remv;
-                    dquot_r <= quotv;
-                    if iter_cnt = 1 then
-                        acc_r     <= resize(quotv, 128);
-                        ecommon_r <= ua_r.exp - ub_r.exp - NQ;
-                        stky_r    <= to_sl(remv /= 0);
-                        zero_r    <= false;
-                        state     <= S_NORM;
-                    else
-                        iter_cnt <= iter_cnt - 1;
-                    end if;
-
-                when S_SQRTI =>
-                    sqrem  := sq_rem_r(27 downto 0) & sq_rad_r(55 downto 54);
-                    sqroot := shift_left(sq_root_r, 1);
-                    testv  := resize(sqroot & '1', 30);
-                    if sqrem >= testv then
-                        sqrem := sqrem - testv;
-                        sqroot(0) := '1';
-                    end if;
-                    sq_rem_r  <= sqrem;
-                    sq_root_r <= sqroot;
-                    sq_rad_r  <= shift_left(sq_rad_r, 2);
-                    if iter_cnt = 1 then
-                        acc_r     <= resize(sqroot, 128);
-                        ecommon_r <= decommon_r;
-                        rsign_r   <= '0';
-                        stky_r    <= to_sl(sqrem /= 0);
-                        zero_r    <= false;
-                        state     <= S_NORM;
-                    else
-                        iter_cnt <= iter_cnt - 1;
-                    end if;
-
-                when S_NORM =>
-                    if zero_r then
-                        finish(zsign_r & ZERO_MAG, FL_NONE);
-                    else
-                        nrm       := normalize(acc_r, ecommon_r, stky_r);
-                        sig_r     <= nrm.sig;
-                        eunb_r    <= nrm.exp;
-                        nsticky_r <= nrm.sticky;
-                        fsign_r   <= rsign_r;
-                        state     <= S_ROUND;
-                    end if;
-
-                when S_ROUND =>
-                    ro := round_pack(fsign_r, eunb_r, sig_r, nsticky_r, rm_lat);
-                    finish(ro.packed, ro.flags);
-
-                when S_CVT =>
-                    if op_lat = OP_FCVT_S_W or op_lat = OP_FCVT_S_WU then
-                        neg  := op_lat = OP_FCVT_S_W and a_lat(31) = '1';
-                        ival := unsigned(a_lat);
-                        if neg then
-                            ival := 0 - ival;
-                        end if;
-                        nrm := normalize(resize(ival, 48), 0, '0');
-                        ro  := round_pack(to_sl(neg), nrm.exp, nrm.sig, '0', rm_lat);
-                        finish(ro.packed, ro.flags);
-                    else
-                        is_signed := op_lat = OP_FCVT_W_S;
-                        m1  := unpack(a_lat);
-                        neg := m1.sign = '1' and not m1.is_nan;
-                        g   := '0';
-                        s   := '0';
-                        if m1.exp > 63 then
-                            mag := (others => '1');
-                        elsif m1.exp >= 23 then
-                            mag := shift_left(resize(m1.mant, 64), m1.exp - 23);
-                        else
-                            mag := shift_right(resize(m1.mant, 64), 23 - m1.exp);
-                            g   := bit_at(m1.mant, 22 - m1.exp);
-                            s   := any_below(m1.mant, 22 - m1.exp);
-                        end if;
-                        if rounds_up(rm_lat, m1.sign, g, s, mag(0)) then
-                            mag := mag + 1;
-                        end if;
-
-                        -- An out-of-range value, infinity or NaN saturates to the limit itself.
-                        limit := (others => '0');
-                        if is_signed then
-                            limit(30 downto 0) := (others => not to_sl(neg));
-                            limit(31)          := to_sl(neg);
-                        elsif not neg then
-                            limit(31 downto 0) := (others => '1');
-                        end if;
-                        if mag > limit then
-                            finish(std_logic_vector(limit(31 downto 0)), FL_NV);
-                        elsif neg then
-                            finish(std_logic_vector(0 - mag(31 downto 0)), "0000" & (g or s));
-                        else
-                            finish(std_logic_vector(mag(31 downto 0)), "0000" & (g or s));
-                        end if;
-                    end if;
-
-                when others =>
-                    state <= S_IDLE;
+                when S_UNPACK => unpack_step;
+                when S_MUL    => multiply_step;
+                when S_ALIGN  => align_step;
+                when S_DIVI   => divide_step;
+                when S_SQRTI  => sqrt_step;
+                when S_NORM   => normalize_step;
+                when S_ROUND  => round_step;
+                when S_CVT    => convert_step;
+                when others   => state <= S_IDLE;
             end case;
         end if;
     end process;
