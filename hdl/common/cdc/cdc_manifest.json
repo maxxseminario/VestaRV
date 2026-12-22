@@ -498,7 +498,7 @@
         "clk": {
           "main": true,
           "port": true,
-          "processes": 2,
+          "processes": 6,
           "sync": true
         },
         "clkmem": {
@@ -517,7 +517,7 @@
             "clr_tgl_d"
           ],
           "depth": "2",
-          "line": 163,
+          "line": 168,
           "name": "u_sync_clr_tgl",
           "q": [
             "clr_tgl_q"
@@ -532,7 +532,7 @@
             "pad_d"
           ],
           "depth": "2",
-          "line": 151,
+          "line": 156,
           "name": "u_sync_sda_scl",
           "q": [
             "pad_q"
@@ -547,7 +547,7 @@
             "tx_load_tgl"
           ],
           "depth": "2",
-          "line": 157,
+          "line": 162,
           "name": "u_sync_tx_load_tgl",
           "q": [
             "txl_c2"

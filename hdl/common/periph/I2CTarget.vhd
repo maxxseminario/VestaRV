@@ -55,6 +55,11 @@ architecture behavioral of I2CTarget is
     signal camf_p, cgcf_p, crxf_p, covf_p     : std_logic;
     signal cnackf_p, cstopf_p, crstf_p, cerrf_p : std_logic;
 
+    signal en, byte_end, rx_end, tx_take   : std_logic;
+    signal sad_match, gc_match, addr_hit   : std_logic;
+    signal wdg_fire                        : std_logic;
+    signal rx_byte                         : std_logic_vector(7 downto 0);
+
     signal bit_cnt                         : natural range 0 to 8;
     signal ack_phase                       : natural range 0 to 3;
     signal shift, rx_data                  : std_logic_vector(7 downto 0);
@@ -193,41 +198,31 @@ begin
         end if;
     end process;
 
-    fsm: process(resetn, clk)
-        variable full      : std_logic_vector(7 downto 0);
-        variable match, gc : boolean;
+    en        <= cr(I2CTEN_LSB);
+    rx_byte   <= shift(6 downto 0) & sda_s2;
+    byte_end  <= en and scl_rise when bit_cnt = 7 else '0';
+    sad_match <= '1' when (not (rx_byte(7 downto 1) xor cr(I2CTSAD_MSB downto I2CTSAD_LSB))
+                           or cr(I2CTSADM_MSB downto I2CTSADM_LSB)) = "1111111" else '0';
+    gc_match  <= cr(I2CTGCEN_LSB) when rx_byte = "00000000" else '0';
+    addr_hit  <= byte_end and (sad_match or gc_match) when state = T_ADDR else '0';
+    rx_end    <= byte_end when state = T_RX_DATA else '0';
+    tx_take   <= en and tx_loaded when state = T_TX_LOAD else '0';
+    wdg_fire  <= en and busy and not scl_s2 when wdg /= 0 and wdg_pre = "11111111" and wdg_cnt = wdg else '0';
+
+    -- The clears come first so a coincident set wins.
+    flags: process(resetn, clk)
     begin
         if resetn = '0' then
-            state        <= T_IDLE;
-            bit_cnt      <= 0;
-            ack_phase    <= 0;
-            shift        <= (others => '0');
-            rx_data      <= (others => '0');
-            rx_accept    <= '0';
-            tx_shift     <= (others => '0');
-            tx_hold      <= (others => '0');
-            tx_loaded    <= '0';
-            tx_host_nack <= '0';
-            sda_drv      <= '0';
-            scl_hold     <= '0';
-            busy         <= '0';
-            tm           <= '0';
-            amf          <= '0';
-            gcf          <= '0';
-            rxf          <= '0';
-            ovf          <= '0';
-            nackf        <= '0';
-            stopf        <= '0';
-            rstartf      <= '0';
-            errf         <= '0';
-            wdg_pre      <= (others => '0');
-            wdg_cnt      <= (others => '0');
-            evt_amf      <= '0';
-        elsif rising_edge(clk) then
-
+            amf     <= '0';
+            gcf     <= '0';
+            rxf     <= '0';
+            ovf     <= '0';
+            nackf   <= '0';
+            stopf   <= '0';
+            rstartf <= '0';
+            errf    <= '0';
             evt_amf <= '0';
-
-            -- The clears come first so a coincident set below wins.
+        elsif rising_edge(clk) then
             if clr_tgl_q(0) /= camf_p   then amf     <= '0'; end if;
             if clr_tgl_q(1) /= cgcf_p   then gcf     <= '0'; end if;
             if clr_tgl_q(2) /= crxf_p   then rxf     <= '0'; end if;
@@ -237,42 +232,145 @@ begin
             if clr_tgl_q(6) /= crstf_p  then rstartf <= '0'; end if;
             if clr_tgl_q(7) /= cerrf_p  then errf    <= '0'; end if;
 
-            if cr(I2CTEN_LSB) = '0' then
-                state     <= T_IDLE;
-                busy      <= '0';
-                sda_drv   <= '0';
-                scl_hold  <= '0';
-                ack_phase <= 0;
-                wdg_pre   <= (others => '0');
-                wdg_cnt   <= (others => '0');
-            else
-                full := shift(6 downto 0) & sda_s2;
+            evt_amf <= addr_hit;
+            if addr_hit = '1' then
+                amf <= '1';
+                if gc_match = '1' then gcf <= '1'; end if;
+            end if;
+            if rx_end = '1' then
+                if rxf = '0' then
+                    rxf <= '1';
+                else
+                    ovf   <= '1';
+                    nackf <= '1';
+                end if;
+            end if;
+            if en = '1' then
+                if state = T_TX_ACK and ack_phase = 0 and scl_rise = '1' and sda_s2 = '1' then nackf <= '1'; end if;
+                if stop_evt = '1' then stopf <= '1'; end if;
+                if start_evt = '1' and busy = '1' then rstartf <= '1'; end if;
+                if wdg_fire = '1' then errf <= '1'; end if;
+            end if;
+        end if;
+    end process;
 
+    receive: process(resetn, clk)
+    begin
+        if resetn = '0' then
+            shift     <= (others => '0');
+            rx_data   <= (others => '0');
+            rx_accept <= '0';
+            tm        <= '0';
+        elsif rising_edge(clk) then
+            if en = '1' and start_evt = '1' then
+                shift <= (others => '0');
+            elsif en = '1' and scl_rise = '1' and (state = T_ADDR or state = T_RX_DATA) then
+                shift <= rx_byte;
+            end if;
+            if addr_hit = '1' then
+                tm <= rx_byte(0);
+            end if;
+            if rx_end = '1' then
+                rx_accept <= not rxf;
+                if rxf = '0' then
+                    rx_data <= rx_byte;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    -- A byte written while the previous one leaves stays staged.
+    transmit: process(resetn, clk)
+    begin
+        if resetn = '0' then
+            tx_hold      <= (others => '0');
+            tx_loaded    <= '0';
+            tx_shift     <= (others => '0');
+            tx_host_nack <= '0';
+        elsif rising_edge(clk) then
+            if txl_c2(0) /= txl_prev then
+                tx_hold   <= regs_q(SLOT_TX)(I2CTTX_MSB downto I2CTTX_LSB);
+                tx_loaded <= '1';
+            elsif tx_take = '1' then
+                tx_loaded <= '0';
+            end if;
+
+            if en = '1' then
+                if state = T_TX_LOAD and tx_loaded = '1' then
+                    tx_shift <= tx_hold(6 downto 0) & '0';
+                elsif state = T_TX_LOAD and cr(I2CTCSEN_LSB) = '0' then
+                    tx_shift <= "11111110";
+                elsif state = T_TX_DATA and scl_fall = '1' and bit_cnt /= 8 then
+                    tx_shift <= tx_shift(6 downto 0) & '0';
+                end if;
+                if state = T_TX_ACK and ack_phase = 0 and scl_rise = '1' then
+                    tx_host_nack <= sda_s2;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    watchdog: process(resetn, clk)
+    begin
+        if resetn = '0' then
+            busy    <= '0';
+            wdg_pre <= (others => '0');
+            wdg_cnt <= (others => '0');
+        elsif rising_edge(clk) then
+            if en = '0' or stop_evt = '1' or wdg_fire = '1' then
+                busy <= '0';
+            elsif start_evt = '1' then
+                busy <= '1';
+            end if;
+
+            if en = '0' or busy = '0' or scl_s2 = '1' or wdg_fire = '1' then
+                wdg_pre <= (others => '0');
+                wdg_cnt <= (others => '0');
+            elsif wdg /= 0 then
+                wdg_pre <= wdg_pre + 1;
+                if wdg_pre = "11111111" then
+                    wdg_cnt <= wdg_cnt + 1;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    fsm: process(resetn, clk)
+        procedure let_go(nxt : t_i2ct_state) is
+        begin
+            sda_drv   <= '0';
+            scl_hold  <= '0';
+            ack_phase <= 0;
+            state     <= nxt;
+        end procedure;
+    begin
+        if resetn = '0' then
+            state     <= T_IDLE;
+            bit_cnt   <= 0;
+            ack_phase <= 0;
+            sda_drv   <= '0';
+            scl_hold  <= '0';
+        elsif rising_edge(clk) then
+            if en = '0' then
+                let_go(T_IDLE);
+            else
                 case state is
 
                     when T_IDLE | T_IGNORE =>
                         null;
 
-                    when T_ADDR =>
-                        if scl_rise = '1' then
-                            shift <= full;
-                            if bit_cnt = 7 then
-                                bit_cnt <= 0;
-                                match   := (not (full(7 downto 1) xor cr(I2CTSAD_MSB downto I2CTSAD_LSB))
-                                            or cr(I2CTSADM_MSB downto I2CTSADM_LSB)) = "1111111";
-                                gc      := cr(I2CTGCEN_LSB) = '1' and full = "00000000";
-                                if match or gc then
-                                    amf     <= '1';
-                                    evt_amf <= '1';
-                                    if gc then gcf <= '1'; end if;
-                                    tm      <= full(0);
-                                    state   <= T_ACK_ADDR;
-                                else
-                                    state <= T_IGNORE;
-                                end if;
+                    when T_ADDR | T_RX_DATA =>
+                        if byte_end = '1' then
+                            bit_cnt <= 0;
+                            if state = T_RX_DATA then
+                                state <= T_ACK_RX;
+                            elsif addr_hit = '1' then
+                                state <= T_ACK_ADDR;
                             else
-                                bit_cnt <= bit_cnt + 1;
+                                state <= T_IGNORE;
                             end if;
+                        elsif scl_rise = '1' then
+                            bit_cnt <= bit_cnt + 1;
                         end if;
 
                     when T_ACK_ADDR =>
@@ -288,26 +386,6 @@ begin
                                 else
                                     state <= T_RX_DATA;
                                 end if;
-                            end if;
-                        end if;
-
-                    when T_RX_DATA =>
-                        if scl_rise = '1' then
-                            shift <= full;
-                            if bit_cnt = 7 then
-                                bit_cnt <= 0;
-                                if rxf = '0' then
-                                    rx_data   <= full;
-                                    rxf       <= '1';
-                                    rx_accept <= '1';
-                                else
-                                    ovf       <= '1';
-                                    nackf     <= '1';
-                                    rx_accept <= '0';
-                                end if;
-                                state <= T_ACK_RX;
-                            else
-                                bit_cnt <= bit_cnt + 1;
                             end if;
                         end if;
 
@@ -335,21 +413,13 @@ begin
                         end if;
 
                     when T_TX_LOAD =>
-                        if tx_loaded = '1' then
-                            sda_drv   <= not tx_hold(7);
-                            tx_shift  <= tx_hold(6 downto 0) & '0';
-                            tx_loaded <= '0';
-                            scl_hold  <= '0';
-                            bit_cnt   <= 1;
-                            state     <= T_TX_DATA;
-                        elsif cr(I2CTCSEN_LSB) = '1' then
-                            scl_hold <= '1';
-                        else
+                        if tx_loaded = '1' or cr(I2CTCSEN_LSB) = '0' then
+                            sda_drv  <= tx_loaded and not tx_hold(7);
                             scl_hold <= '0';
-                            sda_drv  <= '0';
-                            tx_shift <= "11111110";
                             bit_cnt  <= 1;
                             state    <= T_TX_DATA;
+                        else
+                            scl_hold <= '1';
                         end if;
 
                     when T_TX_DATA =>
@@ -358,19 +428,14 @@ begin
                                 sda_drv <= '0';
                                 state   <= T_TX_ACK;
                             else
-                                sda_drv  <= not tx_shift(7);
-                                tx_shift <= tx_shift(6 downto 0) & '0';
-                                bit_cnt  <= bit_cnt + 1;
+                                sda_drv <= not tx_shift(7);
+                                bit_cnt <= bit_cnt + 1;
                             end if;
                         end if;
 
                     when T_TX_ACK =>
                         if ack_phase = 0 then
                             if scl_rise = '1' then
-                                tx_host_nack <= sda_s2;
-                                if sda_s2 = '1' then
-                                    nackf <= '1';
-                                end if;
                                 ack_phase <= 1;
                             end if;
                         elsif scl_fall = '1' then
@@ -388,54 +453,12 @@ begin
                 end case;
 
                 -- START, STOP and the watchdog come after the case so they win in any state.
-                if stop_evt = '1' then
-                    stopf     <= '1';
-                    busy      <= '0';
-                    sda_drv   <= '0';
-                    scl_hold  <= '0';
-                    ack_phase <= 0;
-                    state     <= T_IDLE;
+                if stop_evt = '1' or wdg_fire = '1' then
+                    let_go(T_IDLE);
+                elsif start_evt = '1' then
+                    let_go(T_ADDR);
+                    bit_cnt <= 0;
                 end if;
-                if start_evt = '1' then
-                    if busy = '1' then
-                        rstartf <= '1';
-                    else
-                        busy <= '1';
-                    end if;
-                    sda_drv   <= '0';
-                    scl_hold  <= '0';
-                    ack_phase <= 0;
-                    bit_cnt   <= 0;
-                    shift     <= (others => '0');
-                    state     <= T_ADDR;
-                end if;
-
-                if busy = '0' or scl_s2 = '1' then
-                    wdg_pre <= (others => '0');
-                    wdg_cnt <= (others => '0');
-                elsif wdg /= 0 then
-                    wdg_pre <= wdg_pre + 1;
-                    if wdg_pre = "11111111" then
-                        if wdg_cnt = wdg then
-                            errf      <= '1';
-                            busy      <= '0';
-                            sda_drv   <= '0';
-                            scl_hold  <= '0';
-                            ack_phase <= 0;
-                            state     <= T_IDLE;
-                            wdg_cnt   <= (others => '0');
-                        else
-                            wdg_cnt <= wdg_cnt + 1;
-                        end if;
-                    end if;
-                end if;
-
-            end if;
-
-            -- after the case, so a byte written while the previous one leaves stays staged
-            if txl_c2(0) /= txl_prev then
-                tx_hold   <= regs_q(SLOT_TX)(I2CTTX_MSB downto I2CTTX_LSB);
-                tx_loaded <= '1';
             end if;
         end if;
     end process;
