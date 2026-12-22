@@ -1228,7 +1228,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 548,
+          "line": 549,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"

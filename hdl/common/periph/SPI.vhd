@@ -108,7 +108,7 @@ architecture behavioral of SPI is
     end function;
 
     signal regs_q, hw_rd_s, w1c_s       : reg_arr_t;
-    signal acc_s, wrh_s                 : std_logic_vector(0 to NWORDS-1);
+    signal acc_s, wrh_s, rd_str, wr_str : std_logic_vector(0 to NWORDS-1);
     signal sr_rd                        : std_logic_vector(31 downto 0);
     signal SPIxSR_mem                   : std_logic_vector(2 downto 0);
     signal SPIxTX, SPIxRX_mem           : std_logic_vector(31 downto 0);
@@ -507,6 +507,7 @@ begin
         port map (clk => clk_mem, areset => resetn, d => sr_sync_d, q => sr_sync_q);
 
     clr_spi_tcif <= (wrh_s(RegSlotSPIxSR) and not wen(0) and write_data(SPITCIF_LSB)) or acc_s(RegSlotSPIxRX)
+                    or rd_str(RegSlotSPIxRX) or wr_str(RegSlotSPIxRX)
                     or (wrh_s(RegSlotSPIxCR) and not wen(SPISM_LSB / 8) and (write_data(SPISM_LSB) xor spi_mode));
     clr_teif_now <= wrh_s(RegSlotSPIxSR) and not wen(0) and write_data(SPITEIF_LSB);
 
@@ -608,6 +609,8 @@ begin
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s,
             wr_hit      => wrh_s,
+            rd_strobe   => rd_str,
+            wr_strobe   => wr_str,
             w1c_hit     => w1c_s);
 
     clr_spi_teif <= w1c_s(RegSlotSPIxSR)(SPITEIF_LSB) or clr_teif_now or teif_shadow;
