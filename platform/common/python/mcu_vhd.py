@@ -38,11 +38,6 @@ def _clog2(n):
 # this number with it.
 ROM_MACRO_ADDR_BITS = 11
 
-# Prose spelling of small hart counts ("identical on all four tiles"); larger counts fall
-# back to digits.
-_HARTS_WORD = {2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven',
-	8: 'eight', 9: 'nine', 10: 'ten', 11: 'eleven', 12: 'twelve'}
-
 # Transcribed RTL structure: spellings and orders from hdl/common/MCU.vhd.
 
 # Shared-window slaves, description name to RTL signal spellings.
@@ -104,17 +99,6 @@ MEMSLV = {
 	'bank0': 'bank0_q', 'bank1': 'bank1_q', 'bank2': 'bank2_q', 'bank3': 'bank3_q',
 }
 
-# Milestone each peripheral moved onto the shared window, used in the transcribed port-map
-# comments.
-MOVED_IN = {
-	'UART0': 'M6',
-	'GPIO1': 'M7b', 'GPIO2': 'M7b', 'GPIO3': 'M7b', 'TIMER0': 'M7b', 'TIMER1': 'M7b',
-	'SPI1': 'M7c', 'UART1': 'M7c',
-	'I2C0': 'M7c.2', 'I2C1': 'M7c.2',
-	'NPU': 'M7d',
-	'SYSTEM': 'M11', 'GPIO0': 'M11', 'SPI0': 'M11',
-}
-
 # Page-0 slot decode in slot-numeric order. EN and RD run memory slaves first, then the
 # window pages, then the slots.
 PG0_SEL_ORDER = ['GPIO0', 'GPIO1', 'SPI0', 'SPI1', 'UART0', 'UART1', 'TIMER0', 'TIMER1',
@@ -125,175 +109,142 @@ PG0_NATIVE_ORDER = ['PWRCTRL']
 EN_ORDER = ['rom', 'npuram', 'bank0', 'bank1', 'bank2', 'bank3', 'CLINT', 'MUTEX', 'IRQROUTER', 'PWRCTRL'] + PG0_SEL_ORDER
 RD_ORDER = list(EN_ORDER)
 
-# Polarity-shim groups: (transcribed comment lines, [peripheral names], name pad)
+# Polarity-shim groups: ([peripheral names], name pad)
 SHIM_GROUPS = [
-	(["-- Bridge the arbiter slave port onto UART0's adddec-style register bus: pure polarity/width adaptation, because UART.vhd already registers its read and qualifies every write by en_mem='0'.",
-	  '-- en_mem is the active-LOW one-cycle access strobe, wen the active-LOW byte lanes from the resv-GATED sh_we (a suppressed SC write cannot touch the UART), and clk_mem is the free-running mclk.'],
-	 ['UART0'], 15),
-	(["-- Same polarity shim for the TIMER/GPIO blocks: active-LOW one-cycle en strobes sharing sh_wen_n's active-low lanes, all from the resv-GATED sh_we, so a suppressed SC write cannot touch any shared peripheral.",
-	  '-- clk_mem = free-running mclk everywhere; both blocks en-qualify every write and register every read, and their un-en-qualified logic (timer core, pin IRQ flags) runs on its OWN muxed/pin clocks.'],
-	 ['TIMER0', 'TIMER1', 'GPIO1', 'GPIO2', 'GPIO3'], 14),
-	(["-- SPI1 + UART1: SPI1's flash FSM is compiled out by ENABLE_EXTENDED_MEM=false, and its baud core runs on smclk, so the SYS_CLK_CR=0 rule applies to SPI software too"],
-	 ['SPI1', 'UART1'], 14),
-	(['-- I2C0/I2C1: the combinational read is handled by i2c_rdata_bridge above; writes sit in one en-qualified ClkMem process, core FSMs on smclk/pin edges, and the status and receive words cross into ClkMem on work.sync'],
-	 ['I2C0', 'I2C1'], 14),
-	(['-- NPU register bus: on the free-running mclk the MabMmrCEN strobe IS the write qualifier'],
-	 ['NPU'], 14),
-	(['-- SYSTEM0/GPIO0/SPI0: all three register their reads on clk_mem, so they are plain shims with no bridge.',
-	  '-- SYSTEM0 note: SYS_CLK_CR/SYS_CLK_DIV_CR reconfigure MCLK ITSELF, so reconfiguring with other masters mid-transaction is a software-contract violation (the management hart quiesces the others first).'],
-	 ['SYSTEM', 'GPIO0', 'SPI0'], 14),
+	(['UART0'], 15),
+	(['TIMER0', 'TIMER1', 'GPIO1', 'GPIO2', 'GPIO3'], 14),
+	(['SPI1', 'UART1'], 14),
+	(['I2C0', 'I2C1'], 14),
+	(['NPU'], 14),
+	(['SYSTEM', 'GPIO0', 'SPI0'], 14),
 ]
-
-# I2C interrupt-declaration comments, transcribed verbatim: the RTL wording is not derivable
-# from the IRQB descriptions, because Master versus Master Mode differs between I2C0 and
-# I2C1 in the RTL.
-I2C_DECL_COMMENTS = {
-	('str', 0): 'Start Received Interrupt', ('str', 1): 'Start Received Interrupt',
-	('spr', 0): 'Stop Received Interrupt', ('spr', 1): 'Stop Received Interrupt',
-	('msts', 0): 'Master Mode Start Condition Sent Interrupt', ('msts', 1): 'Master Mode Start Condition Sent Interrupt',
-	('msps', 0): 'Master Mode Stop Condition Sent Interrupt', ('msps', 1): 'Master Mode Stop Condition Sent Interrupt',
-	('marb', 0): 'Master Arbitration Lost Interrupt', ('marb', 1): 'Master Mode Arbitration Lost Interrupt',
-	('mtxe', 0): 'Master Transmit Empty Interrupt', ('mtxe', 1): 'Master Mode Transmit Empty Interrupt',
-	('mnr', 0): 'Master Mode NACK Received Interrupt', ('mnr', 1): 'Master Mode NACK Received Interrupt',
-	('mxc', 0): 'Master Transfer Complete Interrupt', ('mxc', 1): 'Master Mode Transfer Complete Interrupt',
-	('sa', 0): 'Slave Address Interrupt', ('sa', 1): 'Slave Address Interrupt',
-	('stxe', 0): 'Slave Transmit Empty Interrupt', ('stxe', 1): 'Slave Transmit Empty Interrupt',
-	('sovf', 0): 'Slave Overflow Interrupt', ('sovf', 1): 'Slave Overflow Interrupt',
-	('snr', 0): 'Slave Mode NACK Received Interrupt', ('snr', 1): 'Slave Mode NACK Received Interrupt',
-	('sxc', 0): 'Slave Transfer Complete Interrupt', ('sxc', 1): 'Slave Transfer Complete Interrupt',
-}
 
 # I2C1 is a config-droppable peripheral instance. The four regions below are transcribed
 # verbatim from the golden master; each emitter returns them unchanged when I2C1 is present
 # and degrades the I2C1 rows when it is dropped (aggregate choices become the '0' hi-Z
-# idiom, muxes and declarations are removed, comments are reworded). The two pure-verbatim
+# idiom, muxes and declarations are removed). The two pure-verbatim
 # blocks, the pad declarations and the i2c1 instance, live in
 # hdl_templates/MCU.template.i2c1.vhd instead.
 I2C_FABRIC_DECLS = [
-	"        -- I2C movers: I2C0/I2C1 (window slots 14/15).",
-	"        -- The I2C register READ is COMBINATIONAL (rdata_out collapses to register 0 the moment EnMemPeriph deasserts), so the bridge REGISTERS it at the latch-to-data edge (i2c*_sh_rdata below).",
-	'        signal shslv_i2c0_sel,  shslv_i2c0_en   : std_logic;',
-	'        signal shslv_i2c1_sel,  shslv_i2c1_en   : std_logic;',
-	"        signal shslv_rd_i2c0    : std_logic := '0';",
-	"        signal shslv_rd_i2c1    : std_logic := '0';",
-	'        signal i2c0_sh_en_n     : std_logic;',
-	'        signal i2c1_sh_en_n     : std_logic;',
-	'        signal shslv_i2c0_en_q  : std_logic;   -- falling-mclk registered strobes',
-	'        signal shslv_i2c1_en_q  : std_logic;   -- (snapshot capture clocks)',
-	'        signal i2c0_sh_rdata_c  : std_logic_vector(31 downto 0); -- combinational, from the instance',
-	'        signal i2c1_sh_rdata_c  : std_logic_vector(31 downto 0);',
-	"        signal i2c0_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0'); -- bridge-registered",
-	"        signal i2c1_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');",
+	'    signal shslv_i2c0_sel,  shslv_i2c0_en   : std_logic;',
+	'    signal shslv_i2c1_sel,  shslv_i2c1_en   : std_logic;',
+	"    signal shslv_rd_i2c0    : std_logic := '0';",
+	"    signal shslv_rd_i2c1    : std_logic := '0';",
+	'    signal i2c0_sh_en_n     : std_logic;',
+	'    signal i2c1_sh_en_n     : std_logic;',
+	'    signal shslv_i2c0_en_q  : std_logic;',
+	'    signal shslv_i2c1_en_q  : std_logic;',
+	'    signal i2c0_sh_rdata_c  : std_logic_vector(31 downto 0);',
+	'    signal i2c1_sh_rdata_c  : std_logic_vector(31 downto 0);',
+	"    signal i2c0_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');",
+	"    signal i2c1_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');",
 ]
 GPIO2_AF1_PLANES = [
-	'        -- AF1 plane: UART1 relocation on P3.0/1, I2C1 relocation on P3.2/3, UART0 relocation on P3.4/5, I2C0 relocation on P3.6/7 (v2): the full serial-relocation row (both UARTs + both I2C buses).',
-	'        afunc3_af1_out <= (',
-	'            pnum_gpio2_af1_scl0 => scl0_out,    -- GPIO2 pin 7',
-	'            pnum_gpio2_af1_sda0 => sda0_out,    -- GPIO2 pin 6',
-	'            pnum_gpio2_af1_rx0  => rx0_out,     -- GPIO2 pin 5',
-	'            pnum_gpio2_af1_tx0  => tx0_out,     -- GPIO2 pin 4',
-	'            pnum_gpio2_af1_scl1 => scl1_out,    -- GPIO2 pin 3',
-	'            pnum_gpio2_af1_sda1 => sda1_out,    -- GPIO2 pin 2',
-	'            pnum_gpio2_af1_rx1  => rx1_out,     -- GPIO2 pin 1',
-	'            pnum_gpio2_af1_tx1  => tx1_out      -- GPIO2 pin 0',
-	'        );',
-	'        afunc3_af1_dir <= (',
-	'            pnum_gpio2_af1_scl0 => scl0_dir,    -- GPIO2 pin 7',
-	'            pnum_gpio2_af1_sda0 => sda0_dir,    -- GPIO2 pin 6',
-	'            pnum_gpio2_af1_rx0  => rx0_dir,     -- GPIO2 pin 5',
-	'            pnum_gpio2_af1_tx0  => tx0_dir,     -- GPIO2 pin 4',
-	'            pnum_gpio2_af1_scl1 => scl1_dir,    -- GPIO2 pin 3',
-	'            pnum_gpio2_af1_sda1 => sda1_dir,    -- GPIO2 pin 2',
-	'            pnum_gpio2_af1_rx1  => rx1_dir,     -- GPIO2 pin 1',
-	'            pnum_gpio2_af1_tx1  => tx1_dir      -- GPIO2 pin 0',
-	'        );',
-	'        afunc3_af1_ren <= (',
-	'            pnum_gpio2_af1_scl0 => scl0_ren,    -- GPIO2 pin 7',
-	'            pnum_gpio2_af1_sda0 => sda0_ren,    -- GPIO2 pin 6',
-	'            pnum_gpio2_af1_rx0  => rx0_ren,     -- GPIO2 pin 5',
-	'            pnum_gpio2_af1_tx0  => tx0_ren,     -- GPIO2 pin 4',
-	'            pnum_gpio2_af1_scl1 => scl1_ren,    -- GPIO2 pin 3',
-	'            pnum_gpio2_af1_sda1 => sda1_ren,    -- GPIO2 pin 2',
-	'            pnum_gpio2_af1_rx1  => rx1_ren,     -- GPIO2 pin 1',
-	'            pnum_gpio2_af1_tx1  => tx1_ren      -- GPIO2 pin 0',
-	'        );',
+	'    afunc3_af1_out <= (',
+	'        pnum_gpio2_af1_scl0 => scl0_out,',
+	'        pnum_gpio2_af1_sda0 => sda0_out,',
+	'        pnum_gpio2_af1_rx0  => rx0_out,',
+	'        pnum_gpio2_af1_tx0  => tx0_out,',
+	'        pnum_gpio2_af1_scl1 => scl1_out,',
+	'        pnum_gpio2_af1_sda1 => sda1_out,',
+	'        pnum_gpio2_af1_rx1  => rx1_out,',
+	'        pnum_gpio2_af1_tx1  => tx1_out',
+	'    );',
+	'    afunc3_af1_dir <= (',
+	'        pnum_gpio2_af1_scl0 => scl0_dir,',
+	'        pnum_gpio2_af1_sda0 => sda0_dir,',
+	'        pnum_gpio2_af1_rx0  => rx0_dir,',
+	'        pnum_gpio2_af1_tx0  => tx0_dir,',
+	'        pnum_gpio2_af1_scl1 => scl1_dir,',
+	'        pnum_gpio2_af1_sda1 => sda1_dir,',
+	'        pnum_gpio2_af1_rx1  => rx1_dir,',
+	'        pnum_gpio2_af1_tx1  => tx1_dir',
+	'    );',
+	'    afunc3_af1_ren <= (',
+	'        pnum_gpio2_af1_scl0 => scl0_ren,',
+	'        pnum_gpio2_af1_sda0 => sda0_ren,',
+	'        pnum_gpio2_af1_rx0  => rx0_ren,',
+	'        pnum_gpio2_af1_tx0  => tx0_ren,',
+	'        pnum_gpio2_af1_scl1 => scl1_ren,',
+	'        pnum_gpio2_af1_sda1 => sda1_ren,',
+	'        pnum_gpio2_af1_rx1  => rx1_ren,',
+	'        pnum_gpio2_af1_tx1  => tx1_ren',
+	'    );',
 ]
 I2C_INPUT_MUXES = [
-	'        -- Resistor enables: I2C0 relocates to P2.6/7 or P3.6/7, I2C1 to P3.2/3 or P2.4/5, and the peripheral ren_in follows the same AF selection as the inputs below (fixed priority: v2 pad, then AF1 pad, then home).',
-	'        sda0_ren_in <= p3_ren(pnum_gpio2_af1_sda0)',
-	'                       when p3_afs((3 * pnum_gpio2_af1_sda0) + 2 downto 3 * pnum_gpio2_af1_sda0) = "001"',
-	'                       else p2_ren(pnum_gpio1_af1_sda0)',
-	'                       when p2_afs((3 * pnum_gpio1_af1_sda0) + 2 downto 3 * pnum_gpio1_af1_sda0) = "001"',
-	'                       else p4_ren(pnum_gpio3_sda0);',
-	'        scl0_ren_in <= p3_ren(pnum_gpio2_af1_scl0)',
-	'                       when p3_afs((3 * pnum_gpio2_af1_scl0) + 2 downto 3 * pnum_gpio2_af1_scl0) = "001"',
-	'                       else p2_ren(pnum_gpio1_af1_scl0)',
-	'                       when p2_afs((3 * pnum_gpio1_af1_scl0) + 2 downto 3 * pnum_gpio1_af1_scl0) = "001"',
-	'                       else p4_ren(pnum_gpio3_scl0);',
-	'        sda1_ren_in <= p2_ren(pnum_gpio1_af1_sda1)',
-	'                       when p2_afs((3 * pnum_gpio1_af1_sda1) + 2 downto 3 * pnum_gpio1_af1_sda1) = "001"',
-	'                       else p3_ren(pnum_gpio2_af1_sda1)',
-	'                       when p3_afs((3 * pnum_gpio2_af1_sda1) + 2 downto 3 * pnum_gpio2_af1_sda1) = "001"',
-	'                       else p4_ren(pnum_gpio3_sda1);',
-	'        scl1_ren_in <= p2_ren(pnum_gpio1_af1_scl1)',
-	'                       when p2_afs((3 * pnum_gpio1_af1_scl1) + 2 downto 3 * pnum_gpio1_af1_scl1) = "001"',
-	'                       else p3_ren(pnum_gpio2_af1_scl1)',
-	'                       when p3_afs((3 * pnum_gpio2_af1_scl1) + 2 downto 3 * pnum_gpio2_af1_scl1) = "001"',
-	'                       else p4_ren(pnum_gpio3_scl1);',
-	'',
-	'        -- Inputs (relocated pad wins, home pad is the default)',
-	'        sda0_in <= prt3_in(pnum_gpio2_af1_sda0)',
+	'    sda0_ren_in <= p3_ren(pnum_gpio2_af1_sda0)',
 	'                   when p3_afs((3 * pnum_gpio2_af1_sda0) + 2 downto 3 * pnum_gpio2_af1_sda0) = "001"',
-	'                   else prt2_in(pnum_gpio1_af1_sda0)',
+	'                   else p2_ren(pnum_gpio1_af1_sda0)',
 	'                   when p2_afs((3 * pnum_gpio1_af1_sda0) + 2 downto 3 * pnum_gpio1_af1_sda0) = "001"',
-	'                   else prt4_in(pnum_gpio3_sda0);',
-	'        scl0_in <= prt3_in(pnum_gpio2_af1_scl0)',
+	'                   else p4_ren(pnum_gpio3_sda0);',
+	'    scl0_ren_in <= p3_ren(pnum_gpio2_af1_scl0)',
 	'                   when p3_afs((3 * pnum_gpio2_af1_scl0) + 2 downto 3 * pnum_gpio2_af1_scl0) = "001"',
-	'                   else prt2_in(pnum_gpio1_af1_scl0)',
+	'                   else p2_ren(pnum_gpio1_af1_scl0)',
 	'                   when p2_afs((3 * pnum_gpio1_af1_scl0) + 2 downto 3 * pnum_gpio1_af1_scl0) = "001"',
-	'                   else prt4_in(pnum_gpio3_scl0);',
-	'        sda1_in <= prt2_in(pnum_gpio1_af1_sda1)',
+	'                   else p4_ren(pnum_gpio3_scl0);',
+	'    sda1_ren_in <= p2_ren(pnum_gpio1_af1_sda1)',
 	'                   when p2_afs((3 * pnum_gpio1_af1_sda1) + 2 downto 3 * pnum_gpio1_af1_sda1) = "001"',
-	'                   else prt3_in(pnum_gpio2_af1_sda1)',
+	'                   else p3_ren(pnum_gpio2_af1_sda1)',
 	'                   when p3_afs((3 * pnum_gpio2_af1_sda1) + 2 downto 3 * pnum_gpio2_af1_sda1) = "001"',
-	'                   else prt4_in(pnum_gpio3_sda1);',
-	'        scl1_in <= prt2_in(pnum_gpio1_af1_scl1)',
+	'                   else p4_ren(pnum_gpio3_sda1);',
+	'    scl1_ren_in <= p2_ren(pnum_gpio1_af1_scl1)',
 	'                   when p2_afs((3 * pnum_gpio1_af1_scl1) + 2 downto 3 * pnum_gpio1_af1_scl1) = "001"',
-	'                   else prt3_in(pnum_gpio2_af1_scl1)',
+	'                   else p3_ren(pnum_gpio2_af1_scl1)',
 	'                   when p3_afs((3 * pnum_gpio2_af1_scl1) + 2 downto 3 * pnum_gpio2_af1_scl1) = "001"',
-	'                   else prt4_in(pnum_gpio3_scl1);',
+	'                   else p4_ren(pnum_gpio3_scl1);',
+	'',
+	'    sda0_in <= prt3_in(pnum_gpio2_af1_sda0)',
+	'               when p3_afs((3 * pnum_gpio2_af1_sda0) + 2 downto 3 * pnum_gpio2_af1_sda0) = "001"',
+	'               else prt2_in(pnum_gpio1_af1_sda0)',
+	'               when p2_afs((3 * pnum_gpio1_af1_sda0) + 2 downto 3 * pnum_gpio1_af1_sda0) = "001"',
+	'               else prt4_in(pnum_gpio3_sda0);',
+	'    scl0_in <= prt3_in(pnum_gpio2_af1_scl0)',
+	'               when p3_afs((3 * pnum_gpio2_af1_scl0) + 2 downto 3 * pnum_gpio2_af1_scl0) = "001"',
+	'               else prt2_in(pnum_gpio1_af1_scl0)',
+	'               when p2_afs((3 * pnum_gpio1_af1_scl0) + 2 downto 3 * pnum_gpio1_af1_scl0) = "001"',
+	'               else prt4_in(pnum_gpio3_scl0);',
+	'    sda1_in <= prt2_in(pnum_gpio1_af1_sda1)',
+	'               when p2_afs((3 * pnum_gpio1_af1_sda1) + 2 downto 3 * pnum_gpio1_af1_sda1) = "001"',
+	'               else prt3_in(pnum_gpio2_af1_sda1)',
+	'               when p3_afs((3 * pnum_gpio2_af1_sda1) + 2 downto 3 * pnum_gpio2_af1_sda1) = "001"',
+	'               else prt4_in(pnum_gpio3_sda1);',
+	'    scl1_in <= prt2_in(pnum_gpio1_af1_scl1)',
+	'               when p2_afs((3 * pnum_gpio1_af1_scl1) + 2 downto 3 * pnum_gpio1_af1_scl1) = "001"',
+	'               else prt3_in(pnum_gpio2_af1_scl1)',
+	'               when p3_afs((3 * pnum_gpio2_af1_scl1) + 2 downto 3 * pnum_gpio2_af1_scl1) = "001"',
+	'               else prt4_in(pnum_gpio3_scl1);',
 ]
 GPIO3_PRIMARY_PLANES = [
-	'        afunc4_out <= (',
-	'            pnum_gpio3_dtp3     => dtp3_out,  -- GPIO3 pin 7',
-	'            pnum_gpio3_dtp2     => dtp2_out,  -- GPIO3 pin 6',
-	'            pnum_gpio3_dtp1     => dtp1_out,  -- GPIO3 pin 5',
-	'            pnum_gpio3_dtp0     => dtp0_out,  -- GPIO3 pin 4',
-	'            pnum_gpio3_scl1     => scl1_out,  -- GPIO3 pin 3',
-	'            pnum_gpio3_sda1     => sda1_out,  -- GPIO3 pin 2',
-	'            pnum_gpio3_scl0     => scl0_out,  -- GPIO3 pin 1',
-	'            pnum_gpio3_sda0     => sda0_out   -- GPIO3 pin 0',
-	'        );',
-	'        afunc4_dir <= (',
-	'            pnum_gpio3_dtp3 => dtp3_dir,      -- GPIO3 pin 7',
-	'            pnum_gpio3_dtp2 => dtp2_dir,      -- GPIO3 pin 6',
-	'            pnum_gpio3_dtp1 => dtp1_dir,      -- GPIO3 pin 5',
-	'            pnum_gpio3_dtp0 => dtp0_dir,      -- GPIO3 pin 4',
-	'            pnum_gpio3_scl1 => scl1_dir,      -- GPIO3 pin 3',
-	'            pnum_gpio3_sda1 => sda1_dir,      -- GPIO3 pin 2',
-	'            pnum_gpio3_scl0 => scl0_dir,      -- GPIO3 pin 1',
-	'            pnum_gpio3_sda0 => sda0_dir       -- GPIO3 pin 0',
-	'        );',
-	'        afunc4_ren <= (',
-	'            pnum_gpio3_dtp3 => dtp3_ren,      -- GPIO3 pin 7',
-	'            pnum_gpio3_dtp2 => dtp2_ren,      -- GPIO3 pin 6',
-	'            pnum_gpio3_dtp1 => dtp1_ren,      -- GPIO3 pin 5',
-	'            pnum_gpio3_dtp0 => dtp0_ren,      -- GPIO3 pin 4',
-	'            pnum_gpio3_scl1 => scl1_ren,      -- GPIO3 pin 3',
-	'            pnum_gpio3_sda1 => sda1_ren,      -- GPIO3 pin 2',
-	'            pnum_gpio3_scl0 => scl0_ren,      -- GPIO3 pin 1',
-	'            pnum_gpio3_sda0 => sda0_ren       -- GPIO3 pin 0',
-	'        );',
+	'    afunc4_out <= (',
+	'        pnum_gpio3_dtp3     => dtp3_out,',
+	'        pnum_gpio3_dtp2     => dtp2_out,',
+	'        pnum_gpio3_dtp1     => dtp1_out,',
+	'        pnum_gpio3_dtp0     => dtp0_out,',
+	'        pnum_gpio3_scl1     => scl1_out,',
+	'        pnum_gpio3_sda1     => sda1_out,',
+	'        pnum_gpio3_scl0     => scl0_out,',
+	'        pnum_gpio3_sda0     => sda0_out',
+	'    );',
+	'    afunc4_dir <= (',
+	'        pnum_gpio3_dtp3 => dtp3_dir,',
+	'        pnum_gpio3_dtp2 => dtp2_dir,',
+	'        pnum_gpio3_dtp1 => dtp1_dir,',
+	'        pnum_gpio3_dtp0 => dtp0_dir,',
+	'        pnum_gpio3_scl1 => scl1_dir,',
+	'        pnum_gpio3_sda1 => sda1_dir,',
+	'        pnum_gpio3_scl0 => scl0_dir,',
+	'        pnum_gpio3_sda0 => sda0_dir',
+	'    );',
+	'    afunc4_ren <= (',
+	'        pnum_gpio3_dtp3 => dtp3_ren,',
+	'        pnum_gpio3_dtp2 => dtp2_ren,',
+	'        pnum_gpio3_dtp1 => dtp1_ren,',
+	'        pnum_gpio3_dtp0 => dtp0_ren,',
+	'        pnum_gpio3_scl1 => scl1_ren,',
+	'        pnum_gpio3_sda1 => sda1_ren,',
+	'        pnum_gpio3_scl0 => scl0_ren,',
+	'        pnum_gpio3_sda0 => sda0_ren',
+	'    );',
 ]
 
 # UART1, SPI1 and TIMER1 join I2C1 as config-droppable instances, on the same machinery:
@@ -435,266 +386,240 @@ PINMUX_MERGE = {
 	'qspi_io_in':    {'width': 4, 'idle': '0', 'bits': 4},
 }
 
-# Per-port spread-block header comments, transcribed. The flatten lines are emitted by the
-# same region, so the whole block is one marker per port.
-SPREAD_HEADERS = {
-	0: ['        -- Flattened AF planes (7 downto 1 unassigned, plane 0 = AF0): the boot/flash/clock port keeps exactly one alternate function per pin.',
-		'        -- GPIO0 AF output-function spread: aggregates + 8-plane flatten'],
-	1: ['        -- Flattened AF planes (7 downto 2 unassigned)',
-		'        -- GPIO1 AF output-function spread: aggregates + 8-plane flatten'],
-	2: ['        -- Flattened AF planes (7 downto 2 unassigned)',
-		'        -- GPIO2 AF output-function spread: aggregates + 8-plane flatten'],
-	3: ['        -- Flattened AF planes (7 downto 2 unassigned)',
-		'        -- GPIO3 AF output-function spread: aggregates + 8-plane flatten'],
-}
 MOVER_FABRIC_DECLS = [
-	'        -- Timer/GPIO movers: TIMER0/1 + GPIO1/2/3 (window slots 6/7/1/8/13)',
-	'        signal shslv_tim0_sel,  shslv_tim0_en   : std_logic;',
-	'        signal shslv_tim1_sel,  shslv_tim1_en   : std_logic;',
-	'        signal shslv_gpio1_sel, shslv_gpio1_en  : std_logic;',
-	'        signal shslv_gpio2_sel, shslv_gpio2_en  : std_logic;',
-	'        signal shslv_gpio3_sel, shslv_gpio3_en  : std_logic;',
-	"        signal shslv_rd_tim0    : std_logic := '0';",
-	"        signal shslv_rd_tim1    : std_logic := '0';",
-	"        signal shslv_rd_gpio1   : std_logic := '0';",
-	"        signal shslv_rd_gpio2   : std_logic := '0';",
-	"        signal shslv_rd_gpio3   : std_logic := '0';",
-	'        signal tim0_sh_en_n     : std_logic;   -- periph buses are active-LOW en/wen',
-	'        signal tim1_sh_en_n     : std_logic;',
-	'        signal shslv_tim0_en_q  : std_logic;   -- falling-mclk registered strobes',
-	'        signal shslv_tim1_en_q  : std_logic;   -- (snapshot capture clocks)',
-	'        signal gpio1_sh_en_n    : std_logic;',
-	'        signal gpio2_sh_en_n    : std_logic;',
-	'        signal gpio3_sh_en_n    : std_logic;',
-	'        signal tim0_sh_rdata    : std_logic_vector(31 downto 0);',
-	'        signal tim1_sh_rdata    : std_logic_vector(31 downto 0);',
-	'        signal gpio1_sh_rdata   : std_logic_vector(31 downto 0);',
-	'        signal gpio2_sh_rdata   : std_logic_vector(31 downto 0);',
-	'        signal gpio3_sh_rdata   : std_logic_vector(31 downto 0);',
-	'        -- Serial movers: SPI1 + UART1 (window slots 3/5)',
-	'        signal shslv_spi1_sel,  shslv_spi1_en   : std_logic;',
-	'        signal shslv_uart1_sel, shslv_uart1_en  : std_logic;',
-	"        signal shslv_rd_spi1    : std_logic := '0';",
-	"        signal shslv_rd_uart1   : std_logic := '0';",
-	'        signal spi1_sh_en_n     : std_logic;',
-	'        signal uart1_sh_en_n    : std_logic;',
-	'        signal shslv_spi1_en_q  : std_logic;   -- falling-mclk registered strobes',
-	'        signal shslv_uart1_en_q : std_logic;   -- (snapshot capture clocks)',
-	'        signal spi1_sh_rdata    : std_logic_vector(31 downto 0);',
-	'        signal uart1_sh_rdata   : std_logic_vector(31 downto 0);',
+	'    signal shslv_tim0_sel,  shslv_tim0_en   : std_logic;',
+	'    signal shslv_tim1_sel,  shslv_tim1_en   : std_logic;',
+	'    signal shslv_gpio1_sel, shslv_gpio1_en  : std_logic;',
+	'    signal shslv_gpio2_sel, shslv_gpio2_en  : std_logic;',
+	'    signal shslv_gpio3_sel, shslv_gpio3_en  : std_logic;',
+	"    signal shslv_rd_tim0    : std_logic := '0';",
+	"    signal shslv_rd_tim1    : std_logic := '0';",
+	"    signal shslv_rd_gpio1   : std_logic := '0';",
+	"    signal shslv_rd_gpio2   : std_logic := '0';",
+	"    signal shslv_rd_gpio3   : std_logic := '0';",
+	'    signal tim0_sh_en_n     : std_logic;',
+	'    signal tim1_sh_en_n     : std_logic;',
+	'    signal shslv_tim0_en_q  : std_logic;',
+	'    signal shslv_tim1_en_q  : std_logic;',
+	'    signal gpio1_sh_en_n    : std_logic;',
+	'    signal gpio2_sh_en_n    : std_logic;',
+	'    signal gpio3_sh_en_n    : std_logic;',
+	'    signal tim0_sh_rdata    : std_logic_vector(31 downto 0);',
+	'    signal tim1_sh_rdata    : std_logic_vector(31 downto 0);',
+	'    signal gpio1_sh_rdata   : std_logic_vector(31 downto 0);',
+	'    signal gpio2_sh_rdata   : std_logic_vector(31 downto 0);',
+	'    signal gpio3_sh_rdata   : std_logic_vector(31 downto 0);',
+	'    signal shslv_spi1_sel,  shslv_spi1_en   : std_logic;',
+	'    signal shslv_uart1_sel, shslv_uart1_en  : std_logic;',
+	"    signal shslv_rd_spi1    : std_logic := '0';",
+	"    signal shslv_rd_uart1   : std_logic := '0';",
+	'    signal spi1_sh_en_n     : std_logic;',
+	'    signal uart1_sh_en_n    : std_logic;',
+	'    signal shslv_spi1_en_q  : std_logic;',
+	'    signal shslv_uart1_en_q : std_logic;',
+	'    signal spi1_sh_rdata    : std_logic_vector(31 downto 0);',
+	'    signal uart1_sh_rdata   : std_logic_vector(31 downto 0);',
 ]
 SPI1_INPUT_TAPS = [
-	'        cs1_in   <= prt2_in(pnum_gpio1_cs1);',
-	'        -- MISO1 relocates to P4.6 (AF7, v2 spread slot: literal index, no pnum; completes a full SPI1 on P4.4/5/6 at AF7); home pad is the default',
-	'        miso1_in <= prt4_in(6)',
+	'    cs1_in   <= prt2_in(pnum_gpio1_cs1);',
+	'    miso1_in <= prt4_in(6)',
+	'                when p4_afs((3 * 6) + 2 downto 3 * 6) = "111"',
+	'                else prt2_in(pnum_gpio1_miso1);',
+	'    mosi1_in <= prt2_in(pnum_gpio1_mosi1);',
+	'    sck1_in  <= prt2_in(pnum_gpio1_sck1);',
+	'    sck1_ren_in <= p2_ren(pnum_gpio1_sck1);',
+	'    mosi1_ren_in <= p2_ren(pnum_gpio1_mosi1);',
+	'    miso1_ren_in <= p4_ren(6)',
 	'                    when p4_afs((3 * 6) + 2 downto 3 * 6) = "111"',
-	'                    else prt2_in(pnum_gpio1_miso1);',
-	'        mosi1_in <= prt2_in(pnum_gpio1_mosi1);',
-	'        sck1_in  <= prt2_in(pnum_gpio1_sck1);',
-	'        sck1_ren_in <= p2_ren(pnum_gpio1_sck1);',
-	'        mosi1_ren_in <= p2_ren(pnum_gpio1_mosi1);',
-	'        miso1_ren_in <= p4_ren(6)',
-	'                        when p4_afs((3 * 6) + 2 downto 3 * 6) = "111"',
-	'                        else p2_ren(pnum_gpio1_miso1);',
+	'                    else p2_ren(pnum_gpio1_miso1);',
 ]
 UART1_INPUT_MUXES = [
-	'        -- GPIO1 Connections (UART1)',
-	'        tx1_ren_in <= p3_ren(pnum_gpio2_af1_tx1)',
-	'                      when p3_afs((3 * pnum_gpio2_af1_tx1) + 2 downto 3 * pnum_gpio2_af1_tx1) = "001"',
-	'                      else p2_ren(pnum_gpio1_tx1);',
-	'        rx1_ren_in <= p3_ren(pnum_gpio2_af1_rx1)',
-	'                      when p3_afs((3 * pnum_gpio2_af1_rx1) + 2 downto 3 * pnum_gpio2_af1_rx1) = "001"',
-	'                      else p2_ren(pnum_gpio1_rx1);',
-	'        rx1_in <= prt3_in(pnum_gpio2_af1_rx1)',
+	'    tx1_ren_in <= p3_ren(pnum_gpio2_af1_tx1)',
+	'                  when p3_afs((3 * pnum_gpio2_af1_tx1) + 2 downto 3 * pnum_gpio2_af1_tx1) = "001"',
+	'                  else p2_ren(pnum_gpio1_tx1);',
+	'    rx1_ren_in <= p3_ren(pnum_gpio2_af1_rx1)',
 	'                  when p3_afs((3 * pnum_gpio2_af1_rx1) + 2 downto 3 * pnum_gpio2_af1_rx1) = "001"',
-	'                  else prt2_in(pnum_gpio1_rx1);',
+	'                  else p2_ren(pnum_gpio1_rx1);',
+	'    rx1_in <= prt3_in(pnum_gpio2_af1_rx1)',
+	'              when p3_afs((3 * pnum_gpio2_af1_rx1) + 2 downto 3 * pnum_gpio2_af1_rx1) = "001"',
+	'              else prt2_in(pnum_gpio1_rx1);',
 ]
 GPIO1_PRIMARY_PLANES = [
-	'        afunc2_out <= (',
-	'            pnum_gpio1_rx1 => rx1_out,      -- GPIO1 pin 7',
-	'            pnum_gpio1_tx1 => tx1_out,      -- GPIO1 pin 6',
-	'            pnum_gpio1_rx0 => rx0_out,      -- GPIO1 pin 5',
-	'            pnum_gpio1_tx0 => tx0_out,      -- GPIO1 pin 4',
-	'            pnum_gpio1_sck1 => sck1_out,    -- GPIO1 pin 3',
-	'            pnum_gpio1_mosi1 => mosi1_out,  -- GPIO1 pin 2',
-	'            pnum_gpio1_miso1 => miso1_out,  -- GPIO1 pin 1',
-	'            0 => p2_out(0)                  -- CS1 line manually toggled with GPIO1',
-	'        );',
-	'        afunc2_dir <= (',
-	'            pnum_gpio1_rx1 => rx1_dir,      -- GPIO1 pin 7',
-	'            pnum_gpio1_tx1 => tx1_dir,      -- GPIO1 pin 6',
-	'            pnum_gpio1_rx0 => rx0_dir,      -- GPIO1 pin 5',
-	'            pnum_gpio1_tx0 => tx0_dir,      -- GPIO1 pin 4',
-	'            pnum_gpio1_sck1 => sck1_dir,    -- GPIO1 pin 3',
-	'            pnum_gpio1_mosi1 => mosi1_dir,  -- GPIO1 pin 2',
-	'            pnum_gpio1_miso1 => miso1_dir,  -- GPIO1 pin 1',
-	'            0 => p2_dir(0)',
-	'        );',
-	'        afunc2_ren <= (',
-	'            pnum_gpio1_rx1 => rx1_ren,      -- GPIO1 pin 7',
-	'            pnum_gpio1_tx1 => tx1_ren,      -- GPIO1 pin 6',
-	'            pnum_gpio1_rx0 => rx0_ren,      -- GPIO1 pin 5',
-	'            pnum_gpio1_tx0 => tx0_ren,      -- GPIO1 pin 4',
-	'            pnum_gpio1_sck1 => sck1_ren,    -- GPIO1 pin 3',
-	'            pnum_gpio1_mosi1 => mosi1_ren,  -- GPIO1 pin 2',
-	'            pnum_gpio1_miso1 => miso1_ren,  -- GPIO1 pin 1',
-	'            0 => p2_ren(0)',
-	'        );',
+	'    afunc2_out <= (',
+	'        pnum_gpio1_rx1 => rx1_out,',
+	'        pnum_gpio1_tx1 => tx1_out,',
+	'        pnum_gpio1_rx0 => rx0_out,',
+	'        pnum_gpio1_tx0 => tx0_out,',
+	'        pnum_gpio1_sck1 => sck1_out,',
+	'        pnum_gpio1_mosi1 => mosi1_out,',
+	'        pnum_gpio1_miso1 => miso1_out,',
+	'        0 => p2_out(0)',
+	'    );',
+	'    afunc2_dir <= (',
+	'        pnum_gpio1_rx1 => rx1_dir,',
+	'        pnum_gpio1_tx1 => tx1_dir,',
+	'        pnum_gpio1_rx0 => rx0_dir,',
+	'        pnum_gpio1_tx0 => tx0_dir,',
+	'        pnum_gpio1_sck1 => sck1_dir,',
+	'        pnum_gpio1_mosi1 => mosi1_dir,',
+	'        pnum_gpio1_miso1 => miso1_dir,',
+	'        0 => p2_dir(0)',
+	'    );',
+	'    afunc2_ren <= (',
+	'        pnum_gpio1_rx1 => rx1_ren,',
+	'        pnum_gpio1_tx1 => tx1_ren,',
+	'        pnum_gpio1_rx0 => rx0_ren,',
+	'        pnum_gpio1_tx0 => tx0_ren,',
+	'        pnum_gpio1_sck1 => sck1_ren,',
+	'        pnum_gpio1_mosi1 => mosi1_ren,',
+	'        pnum_gpio1_miso1 => miso1_ren,',
+	'        0 => p2_ren(0)',
+	'    );',
 ]
 GPIO1_AF1_PLANES = [
-	'        -- AF1 plane: TIMER0/1 compare (PWM) outputs on P2.0-3 (the SPI1 pins).',
-	'        -- I2C1 relocation on P2.4/5 (v2), I2C0 relocation on P2.6/7 (the UART1 pins), so both I2C buses land on this port at AF1.',
-	'        afunc2_af1_out <= (',
-	'            pnum_gpio1_af1_scl0 => scl0_out,        -- GPIO1 pin 7',
-	'            pnum_gpio1_af1_sda0 => sda0_out,        -- GPIO1 pin 6',
-	'            pnum_gpio1_af1_scl1 => scl1_out,        -- GPIO1 pin 5',
-	'            pnum_gpio1_af1_sda1 => sda1_out,        -- GPIO1 pin 4',
-	'            pnum_gpio1_af1_t1_cmp1 => t1_cmp1_out,  -- GPIO1 pin 3',
-	'            pnum_gpio1_af1_t1_cmp0 => t1_cmp0_out,  -- GPIO1 pin 2',
-	'            pnum_gpio1_af1_t0_cmp1 => t0_cmp1_out,  -- GPIO1 pin 1',
-	'            pnum_gpio1_af1_t0_cmp0 => t0_cmp0_out   -- GPIO1 pin 0',
-	'        );',
-	'        afunc2_af1_dir <= (',
-	'            pnum_gpio1_af1_scl0 => scl0_dir,        -- GPIO1 pin 7',
-	'            pnum_gpio1_af1_sda0 => sda0_dir,        -- GPIO1 pin 6',
-	'            pnum_gpio1_af1_scl1 => scl1_dir,        -- GPIO1 pin 5',
-	'            pnum_gpio1_af1_sda1 => sda1_dir,        -- GPIO1 pin 4',
-	'            pnum_gpio1_af1_t1_cmp1 => t1_cmp1_dir,  -- GPIO1 pin 3',
-	'            pnum_gpio1_af1_t1_cmp0 => t1_cmp0_dir,  -- GPIO1 pin 2',
-	'            pnum_gpio1_af1_t0_cmp1 => t0_cmp1_dir,  -- GPIO1 pin 1',
-	'            pnum_gpio1_af1_t0_cmp0 => t0_cmp0_dir   -- GPIO1 pin 0',
-	'        );',
-	'        afunc2_af1_ren <= (',
-	'            pnum_gpio1_af1_scl0 => scl0_ren,        -- GPIO1 pin 7',
-	'            pnum_gpio1_af1_sda0 => sda0_ren,        -- GPIO1 pin 6',
-	'            pnum_gpio1_af1_scl1 => scl1_ren,        -- GPIO1 pin 5',
-	'            pnum_gpio1_af1_sda1 => sda1_ren,        -- GPIO1 pin 4',
-	'            pnum_gpio1_af1_t1_cmp1 => t1_cmp1_ren,  -- GPIO1 pin 3',
-	'            pnum_gpio1_af1_t1_cmp0 => t1_cmp0_ren,  -- GPIO1 pin 2',
-	'            pnum_gpio1_af1_t0_cmp1 => t0_cmp1_ren,  -- GPIO1 pin 1',
-	'            pnum_gpio1_af1_t0_cmp0 => t0_cmp0_ren   -- GPIO1 pin 0',
-	'        );',
+	'    afunc2_af1_out <= (',
+	'        pnum_gpio1_af1_scl0 => scl0_out,',
+	'        pnum_gpio1_af1_sda0 => sda0_out,',
+	'        pnum_gpio1_af1_scl1 => scl1_out,',
+	'        pnum_gpio1_af1_sda1 => sda1_out,',
+	'        pnum_gpio1_af1_t1_cmp1 => t1_cmp1_out,',
+	'        pnum_gpio1_af1_t1_cmp0 => t1_cmp0_out,',
+	'        pnum_gpio1_af1_t0_cmp1 => t0_cmp1_out,',
+	'        pnum_gpio1_af1_t0_cmp0 => t0_cmp0_out',
+	'    );',
+	'    afunc2_af1_dir <= (',
+	'        pnum_gpio1_af1_scl0 => scl0_dir,',
+	'        pnum_gpio1_af1_sda0 => sda0_dir,',
+	'        pnum_gpio1_af1_scl1 => scl1_dir,',
+	'        pnum_gpio1_af1_sda1 => sda1_dir,',
+	'        pnum_gpio1_af1_t1_cmp1 => t1_cmp1_dir,',
+	'        pnum_gpio1_af1_t1_cmp0 => t1_cmp0_dir,',
+	'        pnum_gpio1_af1_t0_cmp1 => t0_cmp1_dir,',
+	'        pnum_gpio1_af1_t0_cmp0 => t0_cmp0_dir',
+	'    );',
+	'    afunc2_af1_ren <= (',
+	'        pnum_gpio1_af1_scl0 => scl0_ren,',
+	'        pnum_gpio1_af1_sda0 => sda0_ren,',
+	'        pnum_gpio1_af1_scl1 => scl1_ren,',
+	'        pnum_gpio1_af1_sda1 => sda1_ren,',
+	'        pnum_gpio1_af1_t1_cmp1 => t1_cmp1_ren,',
+	'        pnum_gpio1_af1_t1_cmp0 => t1_cmp0_ren,',
+	'        pnum_gpio1_af1_t0_cmp1 => t0_cmp1_ren,',
+	'        pnum_gpio1_af1_t0_cmp0 => t0_cmp0_ren',
+	'    );',
 ]
 GPIO2_TIMER_MUXES = [
-	'        -- Compare (PWM) outputs are available at three locations (home P3.0/1/4/5, AF1 on P2.0-3, AF1 on P4.4-7) and the peripheral ren_in follows the selection with fixed priority P2, then P4, then home.',
-	'        t0_cmp0_ren_in  <= p2_ren(pnum_gpio1_af1_t0_cmp0)',
-	'                           when p2_afs((3 * pnum_gpio1_af1_t0_cmp0) + 2 downto 3 * pnum_gpio1_af1_t0_cmp0) = "001"',
-	'                           else p4_ren(pnum_gpio3_af1_t0_cmp0)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t0_cmp0) + 2 downto 3 * pnum_gpio3_af1_t0_cmp0) = "001"',
-	'                           else p3_ren(pnum_gpio2_t0_cmp0);',
-	'        t0_cmp1_ren_in  <= p2_ren(pnum_gpio1_af1_t0_cmp1)',
-	'                           when p2_afs((3 * pnum_gpio1_af1_t0_cmp1) + 2 downto 3 * pnum_gpio1_af1_t0_cmp1) = "001"',
-	'                           else p4_ren(pnum_gpio3_af1_t0_cmp1)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t0_cmp1) + 2 downto 3 * pnum_gpio3_af1_t0_cmp1) = "001"',
-	'                           else p3_ren(pnum_gpio2_t0_cmp1);',
-	'        t1_cmp0_ren_in  <= p2_ren(pnum_gpio1_af1_t1_cmp0)',
-	'                           when p2_afs((3 * pnum_gpio1_af1_t1_cmp0) + 2 downto 3 * pnum_gpio1_af1_t1_cmp0) = "001"',
-	'                           else p4_ren(pnum_gpio3_af1_t1_cmp0)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t1_cmp0) + 2 downto 3 * pnum_gpio3_af1_t1_cmp0) = "001"',
-	'                           else p3_ren(pnum_gpio2_t1_cmp0);',
-	'        t1_cmp1_ren_in  <= p2_ren(pnum_gpio1_af1_t1_cmp1)',
-	'                           when p2_afs((3 * pnum_gpio1_af1_t1_cmp1) + 2 downto 3 * pnum_gpio1_af1_t1_cmp1) = "001"',
-	'                           else p4_ren(pnum_gpio3_af1_t1_cmp1)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t1_cmp1) + 2 downto 3 * pnum_gpio3_af1_t1_cmp1) = "001"',
-	'                           else p3_ren(pnum_gpio2_t1_cmp1);',
+	'    t0_cmp0_ren_in  <= p2_ren(pnum_gpio1_af1_t0_cmp0)',
+	'                       when p2_afs((3 * pnum_gpio1_af1_t0_cmp0) + 2 downto 3 * pnum_gpio1_af1_t0_cmp0) = "001"',
+	'                       else p4_ren(pnum_gpio3_af1_t0_cmp0)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cmp0) + 2 downto 3 * pnum_gpio3_af1_t0_cmp0) = "001"',
+	'                       else p3_ren(pnum_gpio2_t0_cmp0);',
+	'    t0_cmp1_ren_in  <= p2_ren(pnum_gpio1_af1_t0_cmp1)',
+	'                       when p2_afs((3 * pnum_gpio1_af1_t0_cmp1) + 2 downto 3 * pnum_gpio1_af1_t0_cmp1) = "001"',
+	'                       else p4_ren(pnum_gpio3_af1_t0_cmp1)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cmp1) + 2 downto 3 * pnum_gpio3_af1_t0_cmp1) = "001"',
+	'                       else p3_ren(pnum_gpio2_t0_cmp1);',
+	'    t1_cmp0_ren_in  <= p2_ren(pnum_gpio1_af1_t1_cmp0)',
+	'                       when p2_afs((3 * pnum_gpio1_af1_t1_cmp0) + 2 downto 3 * pnum_gpio1_af1_t1_cmp0) = "001"',
+	'                       else p4_ren(pnum_gpio3_af1_t1_cmp0)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cmp0) + 2 downto 3 * pnum_gpio3_af1_t1_cmp0) = "001"',
+	'                       else p3_ren(pnum_gpio2_t1_cmp0);',
+	'    t1_cmp1_ren_in  <= p2_ren(pnum_gpio1_af1_t1_cmp1)',
+	'                       when p2_afs((3 * pnum_gpio1_af1_t1_cmp1) + 2 downto 3 * pnum_gpio1_af1_t1_cmp1) = "001"',
+	'                       else p4_ren(pnum_gpio3_af1_t1_cmp1)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cmp1) + 2 downto 3 * pnum_gpio3_af1_t1_cmp1) = "001"',
+	'                       else p3_ren(pnum_gpio2_t1_cmp1);',
 	'',
-	'        -- Capture inputs relocate to P4.0-3 (AF1); home pads stay the default',
-	'        t0_cap0_in      <= prt4_in(pnum_gpio3_af1_t0_cap0)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t0_cap0) + 2 downto 3 * pnum_gpio3_af1_t0_cap0) = "001"',
-	'                           else prt3_in(pnum_gpio2_t0_cap0);',
-	'        t0_cap1_in      <= prt4_in(pnum_gpio3_af1_t0_cap1)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t0_cap1) + 2 downto 3 * pnum_gpio3_af1_t0_cap1) = "001"',
-	'                           else prt3_in(pnum_gpio2_t0_cap1);',
-	'        t1_cap0_in      <= prt4_in(pnum_gpio3_af1_t1_cap0)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t1_cap0) + 2 downto 3 * pnum_gpio3_af1_t1_cap0) = "001"',
-	'                           else prt3_in(pnum_gpio2_t1_cap0);',
-	'        t1_cap1_in      <= prt4_in(pnum_gpio3_af1_t1_cap1)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t1_cap1) + 2 downto 3 * pnum_gpio3_af1_t1_cap1) = "001"',
-	'                           else prt3_in(pnum_gpio2_t1_cap1);',
-	'        t0_cap0_ren_in  <= p4_ren(pnum_gpio3_af1_t0_cap0)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t0_cap0) + 2 downto 3 * pnum_gpio3_af1_t0_cap0) = "001"',
-	'                           else p3_ren(pnum_gpio2_t0_cap0);',
-	'        t1_cap0_ren_in  <= p4_ren(pnum_gpio3_af1_t1_cap0)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t1_cap0) + 2 downto 3 * pnum_gpio3_af1_t1_cap0) = "001"',
-	'                           else p3_ren(pnum_gpio2_t1_cap0);',
-	'        t0_cap1_ren_in  <= p4_ren(pnum_gpio3_af1_t0_cap1)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t0_cap1) + 2 downto 3 * pnum_gpio3_af1_t0_cap1) = "001"',
-	'                           else p3_ren(pnum_gpio2_t0_cap1);',
-	'        t1_cap1_ren_in  <= p4_ren(pnum_gpio3_af1_t1_cap1)',
-	'                           when p4_afs((3 * pnum_gpio3_af1_t1_cap1) + 2 downto 3 * pnum_gpio3_af1_t1_cap1) = "001"',
-	'                           else p3_ren(pnum_gpio2_t1_cap1);',
+	'    t0_cap0_in      <= prt4_in(pnum_gpio3_af1_t0_cap0)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cap0) + 2 downto 3 * pnum_gpio3_af1_t0_cap0) = "001"',
+	'                       else prt3_in(pnum_gpio2_t0_cap0);',
+	'    t0_cap1_in      <= prt4_in(pnum_gpio3_af1_t0_cap1)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cap1) + 2 downto 3 * pnum_gpio3_af1_t0_cap1) = "001"',
+	'                       else prt3_in(pnum_gpio2_t0_cap1);',
+	'    t1_cap0_in      <= prt4_in(pnum_gpio3_af1_t1_cap0)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cap0) + 2 downto 3 * pnum_gpio3_af1_t1_cap0) = "001"',
+	'                       else prt3_in(pnum_gpio2_t1_cap0);',
+	'    t1_cap1_in      <= prt4_in(pnum_gpio3_af1_t1_cap1)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cap1) + 2 downto 3 * pnum_gpio3_af1_t1_cap1) = "001"',
+	'                       else prt3_in(pnum_gpio2_t1_cap1);',
+	'    t0_cap0_ren_in  <= p4_ren(pnum_gpio3_af1_t0_cap0)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cap0) + 2 downto 3 * pnum_gpio3_af1_t0_cap0) = "001"',
+	'                       else p3_ren(pnum_gpio2_t0_cap0);',
+	'    t1_cap0_ren_in  <= p4_ren(pnum_gpio3_af1_t1_cap0)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cap0) + 2 downto 3 * pnum_gpio3_af1_t1_cap0) = "001"',
+	'                       else p3_ren(pnum_gpio2_t1_cap0);',
+	'    t0_cap1_ren_in  <= p4_ren(pnum_gpio3_af1_t0_cap1)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cap1) + 2 downto 3 * pnum_gpio3_af1_t0_cap1) = "001"',
+	'                       else p3_ren(pnum_gpio2_t0_cap1);',
+	'    t1_cap1_ren_in  <= p4_ren(pnum_gpio3_af1_t1_cap1)',
+	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cap1) + 2 downto 3 * pnum_gpio3_af1_t1_cap1) = "001"',
+	'                       else p3_ren(pnum_gpio2_t1_cap1);',
 ]
 GPIO2_PRIMARY_PLANES = [
-	'        afunc3_out <= (',
-	'            pnum_gpio2_t1_cap1 => t1_cap1_out,                  -- GPIO2 pin 7',
-	'            pnum_gpio2_t1_cap0 => p3_out(pnum_gpio2_t1_cap0),   -- GPIO2 pin 6',
-	'            pnum_gpio2_t1_cmp1 => t1_cmp1_out,                  -- GPIO2 pin 5',
-	'            pnum_gpio2_t1_cmp0 => t1_cmp0_out,                  -- GPIO2 pin 4',
-	'            pnum_gpio2_t0_cap1 => t0_cap1_out,                  -- GPIO2 pin 3',
-	'            pnum_gpio2_t0_cap0 => p3_out(pnum_gpio2_t0_cap0),   -- GPIO2 pin 2',
-	'            pnum_gpio2_t0_cmp1 => t0_cmp1_out,                  -- GPIO2 pin 1',
-	'            pnum_gpio2_t0_cmp0 => t0_cmp0_out                   -- GPIO2 pin 0',
-	'        );',
-	'        afunc3_dir <= (',
-	'            pnum_gpio2_t1_cap1 => t1_cap1_dir, -- GPIO2 pin 7',
-	'            pnum_gpio2_t1_cap0 => t1_cap0_dir, -- GPIO2 pin 6',
-	'            pnum_gpio2_t1_cmp1 => t1_cmp1_dir, -- GPIO2 pin 5',
-	'            pnum_gpio2_t1_cmp0 => t1_cmp0_dir, -- GPIO2 pin 4',
-	'            pnum_gpio2_t0_cap1 => t0_cap1_dir, -- GPIO2 pin 3',
-	'            pnum_gpio2_t0_cap0 => t0_cap0_dir, -- GPIO2 pin 2',
-	'            pnum_gpio2_t0_cmp1 => t0_cmp1_dir, -- GPIO2 pin 1',
-	'            pnum_gpio2_t0_cmp0 => t0_cmp0_dir  -- GPIO2 pin 0',
-	'        );',
-	'        afunc3_ren <= (',
-	'            pnum_gpio2_t1_cap1 => t1_cap1_ren, -- GPIO2 pin 7',
-	'            pnum_gpio2_t1_cap0 => t1_cap0_ren, -- GPIO2 pin 6',
-	'            pnum_gpio2_t1_cmp1 => t1_cmp1_ren, -- GPIO2 pin 5',
-	'            pnum_gpio2_t1_cmp0 => t1_cmp0_ren, -- GPIO2 pin 4',
-	'            pnum_gpio2_t0_cap1 => t0_cap1_ren, -- GPIO2 pin 3',
-	'            pnum_gpio2_t0_cap0 => t0_cap0_ren, -- GPIO2 pin 2',
-	'            pnum_gpio2_t0_cmp1 => t0_cmp1_ren, -- GPIO2 pin 1',
-	'            pnum_gpio2_t0_cmp0 => t0_cmp0_ren  -- GPIO2 pin 0',
-	'        );',
+	'    afunc3_out <= (',
+	'        pnum_gpio2_t1_cap1 => t1_cap1_out,',
+	'        pnum_gpio2_t1_cap0 => p3_out(pnum_gpio2_t1_cap0),',
+	'        pnum_gpio2_t1_cmp1 => t1_cmp1_out,',
+	'        pnum_gpio2_t1_cmp0 => t1_cmp0_out,',
+	'        pnum_gpio2_t0_cap1 => t0_cap1_out,',
+	'        pnum_gpio2_t0_cap0 => p3_out(pnum_gpio2_t0_cap0),',
+	'        pnum_gpio2_t0_cmp1 => t0_cmp1_out,',
+	'        pnum_gpio2_t0_cmp0 => t0_cmp0_out',
+	'    );',
+	'    afunc3_dir <= (',
+	'        pnum_gpio2_t1_cap1 => t1_cap1_dir,',
+	'        pnum_gpio2_t1_cap0 => t1_cap0_dir,',
+	'        pnum_gpio2_t1_cmp1 => t1_cmp1_dir,',
+	'        pnum_gpio2_t1_cmp0 => t1_cmp0_dir,',
+	'        pnum_gpio2_t0_cap1 => t0_cap1_dir,',
+	'        pnum_gpio2_t0_cap0 => t0_cap0_dir,',
+	'        pnum_gpio2_t0_cmp1 => t0_cmp1_dir,',
+	'        pnum_gpio2_t0_cmp0 => t0_cmp0_dir',
+	'    );',
+	'    afunc3_ren <= (',
+	'        pnum_gpio2_t1_cap1 => t1_cap1_ren,',
+	'        pnum_gpio2_t1_cap0 => t1_cap0_ren,',
+	'        pnum_gpio2_t1_cmp1 => t1_cmp1_ren,',
+	'        pnum_gpio2_t1_cmp0 => t1_cmp0_ren,',
+	'        pnum_gpio2_t0_cap1 => t0_cap1_ren,',
+	'        pnum_gpio2_t0_cap0 => t0_cap0_ren,',
+	'        pnum_gpio2_t0_cmp1 => t0_cmp1_ren,',
+	'        pnum_gpio2_t0_cmp0 => t0_cmp0_ren',
+	'    );',
 ]
 GPIO3_AF1_PLANES = [
-	'        -- AF1 plane: TIMER0/1 capture inputs relocate to P4.0-3 (the I2C pins), compare (PWM) outputs to P4.4-7 (the dead DTP pins).',
-	"        -- Captures are inputs: out slice '0', dir/ren from the timer.",
-	'        afunc4_af1_out <= (',
-	'            pnum_gpio3_af1_t1_cmp1 => t1_cmp1_out,  -- GPIO3 pin 7',
-	'            pnum_gpio3_af1_t1_cmp0 => t1_cmp0_out,  -- GPIO3 pin 6',
-	'            pnum_gpio3_af1_t0_cmp1 => t0_cmp1_out,  -- GPIO3 pin 5',
-	'            pnum_gpio3_af1_t0_cmp0 => t0_cmp0_out,  -- GPIO3 pin 4',
-	"            pnum_gpio3_af1_t1_cap1 => '0',          -- GPIO3 pin 3",
-	"            pnum_gpio3_af1_t1_cap0 => '0',          -- GPIO3 pin 2",
-	"            pnum_gpio3_af1_t0_cap1 => '0',          -- GPIO3 pin 1",
-	"            pnum_gpio3_af1_t0_cap0 => '0'           -- GPIO3 pin 0",
-	'        );',
-	'        afunc4_af1_dir <= (',
-	'            pnum_gpio3_af1_t1_cmp1 => t1_cmp1_dir,  -- GPIO3 pin 7',
-	'            pnum_gpio3_af1_t1_cmp0 => t1_cmp0_dir,  -- GPIO3 pin 6',
-	'            pnum_gpio3_af1_t0_cmp1 => t0_cmp1_dir,  -- GPIO3 pin 5',
-	'            pnum_gpio3_af1_t0_cmp0 => t0_cmp0_dir,  -- GPIO3 pin 4',
-	'            pnum_gpio3_af1_t1_cap1 => t1_cap1_dir,  -- GPIO3 pin 3',
-	'            pnum_gpio3_af1_t1_cap0 => t1_cap0_dir,  -- GPIO3 pin 2',
-	'            pnum_gpio3_af1_t0_cap1 => t0_cap1_dir,  -- GPIO3 pin 1',
-	'            pnum_gpio3_af1_t0_cap0 => t0_cap0_dir   -- GPIO3 pin 0',
-	'        );',
-	'        afunc4_af1_ren <= (',
-	'            pnum_gpio3_af1_t1_cmp1 => t1_cmp1_ren,  -- GPIO3 pin 7',
-	'            pnum_gpio3_af1_t1_cmp0 => t1_cmp0_ren,  -- GPIO3 pin 6',
-	'            pnum_gpio3_af1_t0_cmp1 => t0_cmp1_ren,  -- GPIO3 pin 5',
-	'            pnum_gpio3_af1_t0_cmp0 => t0_cmp0_ren,  -- GPIO3 pin 4',
-	'            pnum_gpio3_af1_t1_cap1 => t1_cap1_ren,  -- GPIO3 pin 3',
-	'            pnum_gpio3_af1_t1_cap0 => t1_cap0_ren,  -- GPIO3 pin 2',
-	'            pnum_gpio3_af1_t0_cap1 => t0_cap1_ren,  -- GPIO3 pin 1',
-	'            pnum_gpio3_af1_t0_cap0 => t0_cap0_ren   -- GPIO3 pin 0',
-	'        );',
+	'    afunc4_af1_out <= (',
+	'        pnum_gpio3_af1_t1_cmp1 => t1_cmp1_out,',
+	'        pnum_gpio3_af1_t1_cmp0 => t1_cmp0_out,',
+	'        pnum_gpio3_af1_t0_cmp1 => t0_cmp1_out,',
+	'        pnum_gpio3_af1_t0_cmp0 => t0_cmp0_out,',
+	"        pnum_gpio3_af1_t1_cap1 => '0',",
+	"        pnum_gpio3_af1_t1_cap0 => '0',",
+	"        pnum_gpio3_af1_t0_cap1 => '0',",
+	"        pnum_gpio3_af1_t0_cap0 => '0'",
+	'    );',
+	'    afunc4_af1_dir <= (',
+	'        pnum_gpio3_af1_t1_cmp1 => t1_cmp1_dir,',
+	'        pnum_gpio3_af1_t1_cmp0 => t1_cmp0_dir,',
+	'        pnum_gpio3_af1_t0_cmp1 => t0_cmp1_dir,',
+	'        pnum_gpio3_af1_t0_cmp0 => t0_cmp0_dir,',
+	'        pnum_gpio3_af1_t1_cap1 => t1_cap1_dir,',
+	'        pnum_gpio3_af1_t1_cap0 => t1_cap0_dir,',
+	'        pnum_gpio3_af1_t0_cap1 => t0_cap1_dir,',
+	'        pnum_gpio3_af1_t0_cap0 => t0_cap0_dir',
+	'    );',
+	'    afunc4_af1_ren <= (',
+	'        pnum_gpio3_af1_t1_cmp1 => t1_cmp1_ren,',
+	'        pnum_gpio3_af1_t1_cmp0 => t1_cmp0_ren,',
+	'        pnum_gpio3_af1_t0_cmp1 => t0_cmp1_ren,',
+	'        pnum_gpio3_af1_t0_cmp0 => t0_cmp0_ren,',
+	'        pnum_gpio3_af1_t1_cap1 => t1_cap1_ren,',
+	'        pnum_gpio3_af1_t1_cap0 => t1_cap0_ren,',
+	'        pnum_gpio3_af1_t0_cap1 => t0_cap1_ren,',
+	'        pnum_gpio3_af1_t0_cap0 => t0_cap0_ren',
+	'    );',
 ]
 ANALOG_TIE_OFFS = [
-	'    /* Peripheral-window slots 11/12 (0x4B00/0x4C00) and IRQ vectors 55/56 are reserved gaps (read 0, tied low).',
-	'       Tie off the unused analog alt-function outputs so those pins act as plain GPIO:',
-	'         GPIO2 pins 3/7 (T0/T1 CAP1 out)',
-	'         GPIO3 pins 4-7 (DTP0-3) */',
 	"    t0_cap1_out <= '0';",
 	"    t1_cap1_out <= '0';",
 	"    dtp0_out <= '0';  dtp0_dir <= '0';  dtp0_ren <= '0';",
@@ -709,52 +634,47 @@ ANALOG_TIE_OFFS = [
 # The AFE declaration and instance blocks are emitted by emitSlot12Decls and
 # emitSlot12Instances, at the --@GEN:slot12-decls@ and slot12-instances@ markers.
 AFE_SLOT12_DECLS = [
-	'        -- AFE digital register stubs (four 64 B sub-slots of page-0 slot 12 @0x4C00/40/80/C0) + the shared EIS engine stub (IRQ-router page top quarter @0x7C00-0x7FFF).',
-	'        -- Each is an afe_stub with an s_master ownership gate and a REGISTERED read (no bridge); the EIS block is hart-0-only.',
-	'        signal shslv_afe_sel    : std_logic;   -- page-0 slot 12 (0x4C00) hit',
-	'        signal shslv_afe0_sel,  shslv_afe0_en  : std_logic;',
-	'        signal shslv_afe1_sel,  shslv_afe1_en  : std_logic;',
-	'        signal shslv_afe2_sel,  shslv_afe2_en  : std_logic;',
-	'        signal shslv_afe3_sel,  shslv_afe3_en  : std_logic;',
-	'        signal shslv_eis_sel,   shslv_eis_en   : std_logic;',
-	"        signal shslv_rd_afe0    : std_logic := '0';",
-	"        signal shslv_rd_afe1    : std_logic := '0';",
-	"        signal shslv_rd_afe2    : std_logic := '0';",
-	"        signal shslv_rd_afe3    : std_logic := '0';",
-	"        signal shslv_rd_eis     : std_logic := '0';",
-	'        signal afe0_rdata       : std_logic_vector(31 downto 0);',
-	'        signal afe1_rdata       : std_logic_vector(31 downto 0);',
-	'        signal afe2_rdata       : std_logic_vector(31 downto 0);',
-	'        signal afe3_rdata       : std_logic_vector(31 downto 0);',
-	'        signal eis_rdata        : std_logic_vector(31 downto 0);',
-	"        -- Level IRQ from each stub's IF word, aggregated here for observability.",
-	'        -- Not routed to the irq_router: the 85-source map has only 2 reserved slots for the 5 sources this would need.',
-	'        signal afe_eis_irq      : std_logic_vector(4 downto 0);',
+	'    signal shslv_afe_sel    : std_logic;',
+	'    signal shslv_afe0_sel,  shslv_afe0_en  : std_logic;',
+	'    signal shslv_afe1_sel,  shslv_afe1_en  : std_logic;',
+	'    signal shslv_afe2_sel,  shslv_afe2_en  : std_logic;',
+	'    signal shslv_afe3_sel,  shslv_afe3_en  : std_logic;',
+	'    signal shslv_eis_sel,   shslv_eis_en   : std_logic;',
+	"    signal shslv_rd_afe0    : std_logic := '0';",
+	"    signal shslv_rd_afe1    : std_logic := '0';",
+	"    signal shslv_rd_afe2    : std_logic := '0';",
+	"    signal shslv_rd_afe3    : std_logic := '0';",
+	"    signal shslv_rd_eis     : std_logic := '0';",
+	'    signal afe0_rdata       : std_logic_vector(31 downto 0);',
+	'    signal afe1_rdata       : std_logic_vector(31 downto 0);',
+	'    signal afe2_rdata       : std_logic_vector(31 downto 0);',
+	'    signal afe3_rdata       : std_logic_vector(31 downto 0);',
+	'    signal eis_rdata        : std_logic_vector(31 downto 0);',
+	'    signal afe_eis_irq      : std_logic_vector(4 downto 0);',
 ]
 AFE_SLOT12_INSTANCES = [
-	"    -- AFE register stubs + shared EIS engine stub: four AFE sites subdivide page-0 slot 12 (0x4C00) into 64 B sub-slots (sub-slot = sh_addr(5:4)), each answers only for its owner hart OR hart 0, and the EIS engine is hart-0-only in the IRQ-router page top quarter (0x7C00-0x7FFF, where irq_router's ADDR_W=10 decode is inert); a denied read returns 0, a denied write is dropped, and every stub resets all-zero.",
 	'    afe0: entity work.afe_stub',
-	'        generic map (OWNER_HART => 0)   -- 0x4C00: hart 0 only',
+	'        generic map (OWNER_HART => 0)',
 	'        port map (clk => mclk, resetn => resetn, en => shslv_afe0_en,',
 	'            we => sh_we, addr => sh_addr(3 downto 0), wdata => sh_wdata,',
 	'            master => sh_master, rdata => afe0_rdata, irq => afe_eis_irq(0));',
 	'    afe1: entity work.afe_stub',
-	'        generic map (OWNER_HART => 1)   -- 0x4C40: hart 1 or hart 0',
+	'        generic map (OWNER_HART => 1)',
 	'        port map (clk => mclk, resetn => resetn, en => shslv_afe1_en,',
 	'            we => sh_we, addr => sh_addr(3 downto 0), wdata => sh_wdata,',
 	'            master => sh_master, rdata => afe1_rdata, irq => afe_eis_irq(1));',
 	'    afe2: entity work.afe_stub',
-	'        generic map (OWNER_HART => 2)   -- 0x4C80: hart 2 or hart 0',
+	'        generic map (OWNER_HART => 2)',
 	'        port map (clk => mclk, resetn => resetn, en => shslv_afe2_en,',
 	'            we => sh_we, addr => sh_addr(3 downto 0), wdata => sh_wdata,',
 	'            master => sh_master, rdata => afe2_rdata, irq => afe_eis_irq(2));',
 	'    afe3: entity work.afe_stub',
-	'        generic map (OWNER_HART => 3)   -- 0x4CC0: hart 3 or hart 0',
+	'        generic map (OWNER_HART => 3)',
 	'        port map (clk => mclk, resetn => resetn, en => shslv_afe3_en,',
 	'            we => sh_we, addr => sh_addr(3 downto 0), wdata => sh_wdata,',
 	'            master => sh_master, rdata => afe3_rdata, irq => afe_eis_irq(3));',
 	'    eis0: entity work.afe_stub',
-	'        generic map (OWNER_HART => 0)   -- 0x7C00: EIS engine, hart 0 only',
+	'        generic map (OWNER_HART => 0)',
 	'        port map (clk => mclk, resetn => resetn, en => shslv_eis_en,',
 	'            we => sh_we, addr => sh_addr(3 downto 0), wdata => sh_wdata,',
 	'            master => sh_master, rdata => eis_rdata, irq => afe_eis_irq(4));',
@@ -765,26 +685,25 @@ AFE_SLOT12_INSTANCES = [
 #   ports    : port names in the RTL's order for this component type
 #   width    : port-name column width (component-type formatting)
 #   trailing : per-line trailing-space flags matching the RTL formatting, or None
-#   comment  : 'slot' (derived page-3 comment), 'plain' (window comment, no slot),
-#              'i2c' or 'npu' (two-line combinational-read comments), or None
+#   style    : 'i2c' or 'npu', the two components with their own port names
 BUS_ORDER_A = ['clk_mem', 'en_mem', 'wen', 'addr_periph', 'write_data', 'read_data']	# SYSTEM/UART/TIMER
 BUS_ORDER_B = ['clk_mem', 'en', 'wen', 'write_data', 'read_data', 'addr_periph']	# GPIO
 BUS_ORDER_C = ['clk_mem', 'en_mem', 'wen', 'write_data', 'read_data', 'addr_periph']	# SPI
 BUS_SPECS = {
-	'system0': {'periph': 'SYSTEM', 'ports': BUS_ORDER_A, 'width': 14, 'trailing': None, 'comment': 'slot'},
-	'gpio0':   {'periph': 'GPIO0', 'ports': BUS_ORDER_B, 'width': 16, 'trailing': None, 'comment': 'slot'},
-	'gpio1':   {'periph': 'GPIO1', 'ports': BUS_ORDER_B, 'width': 16, 'trailing': None, 'comment': None},
-	'gpio2':   {'periph': 'GPIO2', 'ports': BUS_ORDER_B, 'width': 16, 'trailing': None, 'comment': None},
-	'gpio3':   {'periph': 'GPIO3', 'ports': BUS_ORDER_B, 'width': 16, 'trailing': None, 'comment': None},
-	'spi0':    {'periph': 'SPI0', 'ports': BUS_ORDER_C, 'width': 16, 'trailing': None, 'comment': 'slot'},
-	'spi1':    {'periph': 'SPI1', 'ports': BUS_ORDER_C, 'width': 16, 'trailing': None, 'comment': 'slot'},
-	'uart0':   {'periph': 'UART0', 'ports': BUS_ORDER_A, 'width': 12, 'trailing': None, 'comment': 'slot'},
-	'uart1':   {'periph': 'UART1', 'ports': BUS_ORDER_A, 'width': 12, 'trailing': None, 'comment': 'slot'},
-	'i2c0':    {'periph': 'I2C0', 'ports': None, 'width': None, 'trailing': None, 'comment': 'i2c'},
-	'i2c1':    {'periph': 'I2C1', 'ports': None, 'width': None, 'trailing': None, 'comment': 'i2c'},
-	'timer0':  {'periph': 'TIMER0', 'ports': BUS_ORDER_A, 'width': 13, 'trailing': None, 'comment': 'slot'},
-	'timer1':  {'periph': 'TIMER1', 'ports': BUS_ORDER_A, 'width': 13, 'trailing': None, 'comment': 'slot'},
-	'npu0':    {'periph': 'NPU', 'ports': None, 'width': None, 'trailing': None, 'comment': 'npu'},
+	'system0': {'periph': 'SYSTEM', 'ports': BUS_ORDER_A, 'width': 14, 'trailing': None},
+	'gpio0':   {'periph': 'GPIO0', 'ports': BUS_ORDER_B, 'width': 16, 'trailing': None},
+	'gpio1':   {'periph': 'GPIO1', 'ports': BUS_ORDER_B, 'width': 16, 'trailing': None},
+	'gpio2':   {'periph': 'GPIO2', 'ports': BUS_ORDER_B, 'width': 16, 'trailing': None},
+	'gpio3':   {'periph': 'GPIO3', 'ports': BUS_ORDER_B, 'width': 16, 'trailing': None},
+	'spi0':    {'periph': 'SPI0', 'ports': BUS_ORDER_C, 'width': 16, 'trailing': None},
+	'spi1':    {'periph': 'SPI1', 'ports': BUS_ORDER_C, 'width': 16, 'trailing': None},
+	'uart0':   {'periph': 'UART0', 'ports': BUS_ORDER_A, 'width': 12, 'trailing': None},
+	'uart1':   {'periph': 'UART1', 'ports': BUS_ORDER_A, 'width': 12, 'trailing': None},
+	'i2c0':    {'periph': 'I2C0', 'ports': None, 'width': None, 'trailing': None, 'style': 'i2c'},
+	'i2c1':    {'periph': 'I2C1', 'ports': None, 'width': None, 'trailing': None, 'style': 'i2c'},
+	'timer0':  {'periph': 'TIMER0', 'ports': BUS_ORDER_A, 'width': 13, 'trailing': None},
+	'timer1':  {'periph': 'TIMER1', 'ports': BUS_ORDER_A, 'width': 13, 'trailing': None},
+	'npu0':    {'periph': 'NPU', 'ports': None, 'width': None, 'trailing': None, 'style': 'npu'},
 }
 
 # Shared-window geometry: the peripheral window at 0x4000, page 0 being the 16
@@ -977,22 +896,14 @@ class McuVhdEmitter():
 			del self.shslv['NPU']
 			self.pg0SelOrder.remove('NPU')
 			del self.busSpecs['npu0']
-			self.shimGroups = [g for g in self.shimGroups if g[1] != ['NPU']]
+			self.shimGroups = [g for g in self.shimGroups if g[0] != ['NPU']]
 		if not self.i2c1:
 			del self.shslv['I2C1']
 			self.pg0SelOrder.remove('I2C1')
 			del self.busSpecs['i2c1']
-			groups = []
-			for (comment, names, pad) in self.shimGroups:
-				if 'I2C1' in names:
-					names = [n for n in names if n != 'I2C1']
-					comment = [c.replace('I2C0/I2C1', 'I2C0 (I2C1 dropped)') for c in comment]
-				groups.append((comment, names, pad))
-			self.shimGroups = groups
+			self.shimGroups = [([n for n in ns if n != 'I2C1'], p) for (ns, p) in self.shimGroups]
 		# Dropped UART1, SPI1 and TIMER1 get the same shslv, order, bus and shim treatment as
-		# I2C1. The M7c shim group covers SPI1 and UART1, its comment reworded per survivor, and
-		# disappears when both are dropped; TIMER1 leaves the M7b group, whose comment stays valid
-		# for the surviving TIMER0 and GPIO movers.
+		# I2C1.
 		for flag, pname, bkey in ((self.uart1, 'UART1', 'uart1'),
 				(self.spi1, 'SPI1', 'spi1'), (self.timer1, 'TIMER1', 'timer1')):
 			if flag:
@@ -1000,23 +911,7 @@ class McuVhdEmitter():
 			del self.shslv[pname]
 			self.pg0SelOrder.remove(pname)
 			del self.busSpecs[bkey]
-			self.shimGroups = [(c, [n for n in ns if n != pname], p)
-				for (c, ns, p) in self.shimGroups]
-		if not (self.spi1 and self.uart1):
-			if self.spi1 and not self.uart1:
-				m7c = ["-- SPI1 (UART1 dropped by this configuration): its flash FSM is compiled out by ENABLE_EXTENDED_MEM=false, and its baud core runs on smclk, so the SYS_CLK_CR=0 rule applies to SPI software too"]
-			elif self.uart1 and not self.spi1:
-				m7c = ['-- UART1 (SPI1 dropped by this configuration): its baud core runs on smclk, so the SYS_CLK_CR=0 rule applies']
-			else:
-				m7c = None	# both dropped: the whole M7c shim group disappears
-			groups = []
-			for (comment, names, pad) in self.shimGroups:
-				if comment and comment[0].startswith('-- SPI1 + UART1'):
-					if m7c is None:
-						continue
-					comment = m7c
-				groups.append((comment, names, pad))
-			self.shimGroups = groups
+			self.shimGroups = [([n for n in ns if n != pname], p) for (ns, p) in self.shimGroups]
 		# QSPI0 is an added page-0 slot-12 slave, the opposite of the droppable instances above.
 		# It enters the shim, decode and read-mux fabric like any 'periph' peripheral; its
 		# instance, with the QSPI serial pins, is emitted by emitSlot12Instances rather than a
@@ -1025,11 +920,8 @@ class McuVhdEmitter():
 			self.shslv['QSPI0'] = {'sel': 'qspi0', 'shim': 'qspi0', 'rdata': 'qspi0_sh_rdata'}
 			insertAt = self.pg0SelOrder.index('GPIO3') if 'GPIO3' in self.pg0SelOrder else len(self.pg0SelOrder)
 			self.pg0SelOrder.insert(insertAt, 'QSPI0')	# slot 12, between NPU (10) and GPIO3 (13)
-			self.shimGroups.append((
-				['-- QSPI0 (slot 12 @0x4C00) shim: registered read (no bridge), smclk baud core (SYS_CLK_CR=0 rule).',
-				 '-- Active-low one-cycle en and resv-gated lanes, like the other shim peripherals.'],
-				['QSPI0'], 14))
-		self.shimGroups = [g for g in self.shimGroups if g[1]]
+			self.shimGroups.append((['QSPI0'], 14))
+		self.shimGroups = [g for g in self.shimGroups if g[0]]
 		# I3C0 is a sharedBus='native' slave that lives on the mutex page rather than page 0, so
 		# its SEL is hand-decoded in emitShslvSubdecode rather than by the pg0SelOrder loop. It
 		# does join the shslv, en and rd fabric, so the standard enable, registered rd-sel and
@@ -1211,7 +1103,7 @@ class McuVhdEmitter():
 		if set(self.enOrder) != rtlShared | rtlNative | set(self.memslv):
 			raise Exception('MCU.vhd emitter: EN_ORDER does not cover the shared slaves')
 		shimAll = set()
-		for _, names, _ in self.shimGroups:
+		for names, _ in self.shimGroups:
 			shimAll |= set(names)
 		if shimAll != rtlShared:
 			raise Exception('MCU.vhd emitter: SHIM_GROUPS do not cover the shared peripherals')
@@ -1294,24 +1186,15 @@ class McuVhdEmitter():
 					continue
 				# Six GPIO ports, all declared here.
 				for port in range(6):
-					lines.append(' ' * 8 + 'signal ' + ('irq_gpio' + str(port)).ljust(17)
-						+ ': std_logic_vector(7 downto 0);  -- GPIO' + str(port) + ' Interrupt')
+					lines.append(' ' * 4 + 'signal ' + ('irq_gpio' + str(port)).ljust(17) + ': std_logic_vector(7 downto 0);')
 					emittedGpio.add(port)
 				continue
 			name = 'irq_' + irqbName[len('IRQB_'):].lower()
-			mi2c = re.match(r'^IRQB_I2C(\d)_(\w+)$', irqbName)
-			if mi2c:
-				inst = int(mi2c.group(1))
-				comment = 'I2C' + mi2c.group(1) + ' ' + I2C_DECL_COMMENTS[(mi2c.group(2).lower(), inst)]
-				pad = 16	# the RTL's I2C block is aligned one column tighter
-			else:
-				comment = desc
-				pad = 17
-			lines.append(' ' * 8 + 'signal ' + name.ljust(pad) + ': std_logic;  -- ' + comment)
+			lines.append(' ' * 4 + 'signal ' + name.ljust(17) + ': std_logic;')
 		return lines
 
 	def emitIrqComb(self):
-		lines = [' ' * 8 + 'irq_comb <= (']
+		lines = [' ' * 4 + 'irq_comb <= (']
 		for irqbName, desc in self.irqVectors:
 			if irqbName.startswith('IRQB_CLINT_'):
 				continue	# emitted below with the M5b comment
@@ -1319,19 +1202,18 @@ class McuVhdEmitter():
 				# The ex-AFE0 slot is the aggregated AFE_SHARED source: the OR of the four per-hart AFE IF
 				# level lines. Hart 0, the only master that can read all four AFE IF words, demuxes it in
 				# its source-55 handler.
-				lines.append(' ' * 12 + irqbName.ljust(16)
+				lines.append(' ' * 8 + irqbName.ljust(16)
 					+ '=> afe_eis_irq(0) or afe_eis_irq(1) or afe_eis_irq(2) or afe_eis_irq(3),')
 				continue
 			if irqbName == 'IRQB_RSVD56' and self.afeStubs:
 				# The ex-SARADC0 slot is the shared EIS engine level, hart-0 only.
-				lines.append(' ' * 12 + irqbName.ljust(16) + '=> afe_eis_irq(4),')
+				lines.append(' ' * 8 + irqbName.ljust(16) + '=> afe_eis_irq(4),')
 				continue
 			if irqbName.startswith('IRQB_RSVD'):
 				continue	# reserved vector gap — falls through to 'others => irq_tielow'
-			lines.append(' ' * 12 + irqbName.ljust(16) + '=> ' + self.irqSignalName(irqbName) + ',')
-		lines.append(' ' * 12 + '-- The CLINT slots (83/84) fall through to irq_tielow: every hart gets its own msip/mtip on dedicated wires, and the source vector feeds ONLY the irq_router (meip claim/complete delivery)')
-		lines.append(' ' * 12 + 'others          => irq_tielow')
-		lines.append(' ' * 8 + ');')
+			lines.append(' ' * 8 + irqbName.ljust(16) + '=> ' + self.irqSignalName(irqbName) + ',')
+		lines.append(' ' * 8 + 'others          => irq_tielow')
+		lines.append(' ' * 4 + ');')
 		return lines
 
 	def pageBits(self, page):
@@ -1350,8 +1232,6 @@ class McuVhdEmitter():
 		lines = []
 		# The comment spells the arbiter port name (s_addr) and the code the fabric net (sh_addr),
 		# transcribed from the golden master.
-		lines.append(ind + '-- Page select on s_addr(' + str(self.shAw - 1) + ':12): page ' + self.pageBits(0) + ' is the shared boot ROM (the single rom2k_hvt_pg ' + self.allHartsPhrase() + (' resets' if self.nHarts() == 1 else ' reset') + ' into), page ' + self.pageBits(2) + ' is the TCM region (tile-private, never arrives here).')
-		lines.append(ind + '-- The ROM select is the exception to the page decode: it is sized by RomSize, so a ROM smaller than its page leaves the tail of page ' + self.pageBits(0) + ' unmapped instead of mirrored.')
 		lines.append(ind + 'shslv_rom_sel'.ljust(16) + ' <= \'1\' when sh_addr(SH_AW-1 downto RomAddrBits) = RomSelZeros else \'0\';')
 		lines.append(ind + 'shslv_perwin_sel'.ljust(16) + ' <= \'1\' when ' + psl + ' = "' + self.pageBits(1) + '" else \'0\';')
 		if self.npu:
@@ -1361,11 +1241,9 @@ class McuVhdEmitter():
 				+ self.pageBits(4 + b) + '" else \'0\';')
 		for h in range(len(self.apertures())):
 			if h == 0:
-				lines.append(ind + '-- The read-only TCM apertures, one page each at 0x20000 + 0x4000*h.')
-				lines.append(ind + '-- Access control (management hart only, reads only, dark-tile zero-completion) lives in the sequencer below, not in this decode.')
+				pass
 			lines.append(ind + ('shslv_tcmw' + str(h) + '_sel').ljust(16) + ' <= \'1\' when ' + psl
 				+ ' = "' + self.pageBits(8 + h) + '" else \'0\';')
-		lines.append(ind + '-- peripheral-window pages on sh_addr(11:10): page 0 = the 16 slots, page 1 = CLINT, page 2 = MUTEX bank, page 3 = IRQ router')
 		lines.append(ind + 'shslv_pg0_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "00" else \'0\';')
 		lines.append(ind + 'shslv_clint_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "' + clintBits + '" else \'0\';')
 		# Page 2 (MUTEX, 0x6000) is always carved into 256 B sub-slots on sh_addr(9:6), because
@@ -1375,8 +1253,6 @@ class McuVhdEmitter():
 		# decode from the page-wide alias retires the aliased CLAIM side effect, where an aliased
 		# mutex read fired an atomic claim. All 16 mutexes live below 0x6040, so this is
 		# behaviourally safe.
-		lines.append(ind + '-- Page 2 (MUTEX/0x6000) is carved into 256 B sub-slots on sh_addr(9:6): mutex bank sub-slot 0 (0x6000-0x60FF), I3C0 sub-slot 1 (0x6100), NFC0 sub-slot 2 (0x6200), GPIO4 sub-slot 3 (0x6300), GPIO5 sub-slot 4 (0x6400).')
-		lines.append(ind + '-- Keep the mutex decode narrow: a page-wide alias fires the atomic CLAIM side effect on any page-2 read (all 16 mutexes live below 0x6040).')
 		lines.append(ind + 'shslv_mtx_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "' + mtxBits + '" and sh_addr(9 downto 6) = "0000" else \'0\';')
 		if self.i3c:
 			lines.append(ind + 'shslv_i3c0_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "' + mtxBits + '" and sh_addr(9 downto 6) = "0001" else \'0\';')
@@ -1414,22 +1290,18 @@ class McuVhdEmitter():
 		# two tenants are the cqAfeStubs EIS stub and PINMUX (Y28), and generate.py refuses a
 		# configuration that asks for both, so this is an if/elif and never a priority.
 		if self.afeStubs:
-			lines.append(ind + '-- Page-3 sub-decode: irq_router keeps 0x7000-0x7BFF and the shared EIS engine stub owns the top quarter 0x7C00-0x7FFF (the router ADDR_W=10 decode is inert above word 522, so only aliased space is taken).')
 			lines.append(ind + 'shslv_irtr_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "' + irtrBits + '" and sh_addr(9 downto 8) /= "11" else \'0\';')
 			lines.append(ind + 'shslv_eis_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "' + irtrBits + '" and sh_addr(9 downto 8) = "11" else \'0\';')
 		elif self.pinmux:
-			lines.append(ind + '-- Page-3 sub-decode: irq_router keeps 0x7000-0x7BFF and PINMUX owns the top quarter 0x7C00-0x7FFF (the router ADDR_W=10 decode is inert above word 523, so only aliased space is taken). Page-2 sub-slot 12 is NOT where PINMUX lives: an overlay configuration puts AFE2 site 0 there.')
 			lines.append(ind + 'shslv_irtr_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "' + irtrBits + '" and sh_addr(9 downto 8) /= "11" else \'0\';')
 			lines.append(ind + 'shslv_pinmux0_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "' + irtrBits + '" and sh_addr(9 downto 8) = "11" else \'0\';')
 		else:
 			# Neither page-3 tenant: irq_router owns the whole page 3.
 			lines.append(ind + 'shslv_irtr_sel'.ljust(16) + ' <= shslv_perwin_sel when sh_addr(11 downto 10) = "' + irtrBits + '" else \'0\';')
-		lines.append(ind + '-- page-0 slots (slot = sh_addr(9:6)) at the LEGACY 0x4000 numbering: every peripheral at its original Myshkin address, shared by ' + self.allHartsPhrase(spelled=False))
 		for name in self.pg0SelOrder:
 			selName = 'shslv_' + self.shslv[name]['sel'] + '_sel'
 			lines.append(ind + selName.ljust(16) + ' <= shslv_pg0_sel when sh_addr(9 downto 6) = "'
 				+ format(self.winSlot(name), '04b') + '" else \'0\';')
-		lines.append(ind + '-- The power controller is a NATIVE slave in page-0 slot 11 (0x4B00): slot-decoded like the peripherals above, but it speaks the arbiter protocol directly (no shim).')
 		for name in PG0_NATIVE_ORDER:
 			selName = 'shslv_' + self.shslv[name]['sel'] + '_sel'
 			lines.append(ind + selName.ljust(16) + ' <= shslv_pg0_sel when sh_addr(9 downto 6) = "'
@@ -1439,7 +1311,6 @@ class McuVhdEmitter():
 		# here. With qspi instead of the stubs the slot is decoded whole as shslv_qspi0_sel in the
 		# pg0SelOrder loop above.
 		if self.afeStubs:
-			lines.append(ind + '-- The AFE stubs subdivide page-0 slot 12 (0x4C00) into four 64 B sub-slots on sh_addr(5:4); the s_master ownership gate is inside afe_stub.')
 			lines.append(ind + 'shslv_afe_sel'.ljust(16) + ' <= shslv_pg0_sel when sh_addr(9 downto 6) = "1100" else \'0\';')
 			for sub in range(4):
 				lines.append(ind + ('shslv_afe' + str(sub) + '_sel').ljust(16) + ' <= shslv_afe_sel when sh_addr(5 downto 4) = "'
@@ -1481,8 +1352,6 @@ class McuVhdEmitter():
 	def emitRdataBridge(self):
 		ind = ' ' * 4
 		lines = []
-		lines.append(ind + "-- The I2C read-bridge registers capture the I2C's COMBINATIONAL rdata at the latch-to-data edge (while its one-cycle en strobe is high and MABPart still selects the addressed register), so the arbiter's end-of-DATA capture sees the right value.")
-		lines.append(ind + "-- Every other slave registers its own read; I2C.vhd's collapses to register 0 when en deasserts.")
 		lines.append(ind + 'i2c_rdata_bridge: process(mclk, resetn)')
 		lines.append(ind + 'begin')
 		lines.append(ind * 2 + "if resetn = '0' then")
@@ -1500,7 +1369,6 @@ class McuVhdEmitter():
 			lines.append(ind * 4 + 'i2c1_sh_rdata <= i2c1_sh_rdata_c;')
 			lines.append(ind * 3 + 'end if;')
 		if self.npu:
-			lines.append(ind * 3 + "-- The NPU's MabMmrQ is combinational too (same rule)")
 			lines.append(ind * 3 + "if shslv_npu_en = '1' then")
 			lines.append(ind * 4 + 'npu_sh_rdata <= npu_sh_rdata_c;')
 			lines.append(ind * 3 + 'end if;')
@@ -1520,7 +1388,7 @@ class McuVhdEmitter():
 		if self.afeStubs:
 			for sel in ['afe0', 'afe1', 'afe2', 'afe3', 'eis']:
 				lines.append(cont + (sel + '_rdata').ljust(14) + ' when ' + ('shslv_rd_' + sel).ljust(16) + " = '1' else")
-		lines.append(cont + "(others => '0');  -- no slave (TCM page, unmapped)")
+		lines.append(cont + "(others => '0');")
 		return lines
 
 	def emitSlot12Decls(self):
@@ -1531,20 +1399,16 @@ class McuVhdEmitter():
 			return list(AFE_SLOT12_DECLS)
 		if self.qspi:
 			return [
-				'        -- QSPI0 (Quad-SPI flash controller) occupies page-0 slot 12 (0x4C00).',
-				'        -- sharedBus=periph shim; the read path is REGISTERED inside QSPI.vhd (no rdata bridge).',
-				'        signal shslv_qspi0_sel, shslv_qspi0_en : std_logic;',
-				"        signal shslv_rd_qspi0   : std_logic := '0';",
-				'        signal qspi0_sh_rdata   : std_logic_vector(31 downto 0);',
-				'        signal qspi0_sh_en_n    : std_logic;',
-				'        signal shslv_qspi0_en_q : std_logic;   -- falling-mclk registered strobe (snapshot capture clock)',
-				'        -- QSPI0 serial pins: the six pins (SCK, CS, IO0-3) are NOT routed through the GPIO alt-function planes.',
-				'        -- io_in is tied low and the outputs are observed by nothing (no pad hookup).',
-				'        signal qspi_sck_out, qspi_sck_dir : std_logic;',
-				'        signal qspi_cs_out,  qspi_cs_dir  : std_logic;',
-				'        signal qspi_io_in       : std_logic_vector(3 downto 0);',
-				'        signal qspi_io_out      : std_logic_vector(3 downto 0);',
-				'        signal qspi_io_dir      : std_logic_vector(3 downto 0);',
+				'    signal shslv_qspi0_sel, shslv_qspi0_en : std_logic;',
+				"    signal shslv_rd_qspi0   : std_logic := '0';",
+				'    signal qspi0_sh_rdata   : std_logic_vector(31 downto 0);',
+				'    signal qspi0_sh_en_n    : std_logic;',
+				'    signal shslv_qspi0_en_q : std_logic;',
+				'    signal qspi_sck_out, qspi_sck_dir : std_logic;',
+				'    signal qspi_cs_out,  qspi_cs_dir  : std_logic;',
+				'    signal qspi_io_in       : std_logic_vector(3 downto 0);',
+				'    signal qspi_io_out      : std_logic_vector(3 downto 0);',
+				'    signal qspi_io_dir      : std_logic_vector(3 downto 0);',
 			]
 		return []
 
@@ -1558,7 +1422,6 @@ class McuVhdEmitter():
 			return self.afeStubsOrchOwners()
 		if self.qspi:
 			return [
-				'    -- QSPI0: Quad-SPI flash controller, page-0 slot 12 (0x4C00), smclk-domain serial core (SYS_CLK_CR=0 rule), registered read with no RX side effects, vectors 55 and 56; pins unbonded.',
 				'    qspi0: entity work.QSPI',
 				'        port map (',
 				'            clk         => smclk,',
@@ -1578,7 +1441,6 @@ class McuVhdEmitter():
 				'            io_in       => qspi_io_in,',
 				'            io_out      => qspi_io_out,',
 				'            io_dir      => qspi_io_dir);',
-				'    -- qspi_io_in is driven from the P5.2-5 AF1 input muxes (GPIO4).',
 			]
 		return []
 
@@ -1588,27 +1450,18 @@ class McuVhdEmitter():
 		branch, so an ownership that matters is written down rather than inherited.
 		'''
 		out = []
+		eis = False
 		for ln in AFE_SLOT12_INSTANCES:
 			t = ln.strip()
+			eis = eis or t.startswith('eis0:')
 			if t.startswith('generic map (OWNER_HART =>'):
-				owner = int(t.split('=>')[1].split(')')[0].strip())
-				if 'EIS' in ln:
-					# The EIS engine is management-hart only and the management hart is hart 0 in both
-					# shapes, so this line does not move. Emitted here, not inherited; see the docstring.
-					out.append('        generic map (OWNER_HART => 0)'
-						+ '   -- 0x7C00: EIS engine, management hart 0 only')
+				if eis:
+					# The EIS engine is management-hart only, and that is hart 0 in both shapes.
+					out.append('        generic map (OWNER_HART => 0)')
 				else:
-					site = ln.split('--')[1].split(':')[0].strip()
-					n = owner + 1
-					out.append('        generic map (OWNER_HART => ' + str(n) + ')'
-						+ '   -- ' + site + ': tile hart ' + str(n) + ' or hart 0')
+					owner = int(t.split('=>')[1].split(')')[0].strip())
+					out.append('        generic map (OWNER_HART => ' + str(owner + 1) + ')')
 				continue
-			# Both narrative rewrites land on the same line now that the banner is one line, so they
-			# run in sequence rather than as exclusive branches.
-			if 'its owner hart OR hart 0' in ln or 'is hart-0-only' in ln:
-				ln = ln.replace('its owner hart OR hart 0',
-					'its owner TILE hart (1-4) OR hart 0, the orchestrator')
-				ln = ln.replace('is hart-0-only', 'is hart-0-only (the orchestrator)')
 			out.append(ln)
 		return out
 
@@ -1619,18 +1472,13 @@ class McuVhdEmitter():
 		if not self.i3c:
 			return []
 		return [
-			'        /* I3C0 (I3C controller with dynamic address assignment + in-band interrupts), page-2 (MUTEX page) sub-slot 1 @0x6100.',
-			'           Registered-read shim (no bridge); active-low one-cycle en; smclk serial core (SYS_CLK_CR=0 rule).',
-			'           The irq_* lines drive vectors 86-93, above the frozen meip slot 85. */',
-			'        signal shslv_i3c0_sel, shslv_i3c0_en : std_logic;',
-			"        signal shslv_rd_i3c0    : std_logic := '0';",
-			'        signal i3c0_sh_rdata    : std_logic_vector(31 downto 0);',
-			'        signal i3c0_sh_en_n     : std_logic;',
-			'        signal shslv_i3c0_en_q  : std_logic;   -- falling-mclk registered strobe (snapshot capture clock)',
-			'        -- I3C0 SDA/SCL pins, not routed through the GPIO alt-function planes.',
-			"        -- SDA_IN/SCL_IN are tied HIGH ('1') = idle (released) bus; the outputs and direction controls are observed by nothing (no pad).",
-			'        signal i3c0_sda_out, i3c0_sda_dir : std_logic;',
-			'        signal i3c0_scl_out, i3c0_scl_dir : std_logic;',
+			'    signal shslv_i3c0_sel, shslv_i3c0_en : std_logic;',
+			"    signal shslv_rd_i3c0    : std_logic := '0';",
+			'    signal i3c0_sh_rdata    : std_logic_vector(31 downto 0);',
+			'    signal i3c0_sh_en_n     : std_logic;',
+			'    signal shslv_i3c0_en_q  : std_logic;',
+			'    signal i3c0_sda_out, i3c0_sda_dir : std_logic;',
+			'    signal i3c0_scl_out, i3c0_scl_dir : std_logic;',
 		]
 
 	def emitI3cInstance(self):
@@ -1641,8 +1489,6 @@ class McuVhdEmitter():
 			return []
 		return [
 			'',
-			'    -- I3C0: I3C controller, MUTEX-page sub-slot 1 @0x6100, smclk-domain serial core (SYS_CLK_CR=0 rule), registered read with no side effects, eight irq_* lines on vectors 86-93; pins unbonded, SDA_IN/SCL_IN tied HIGH (idle bus).',
-			'    -- I3C registers its read on rising ClkMem, and the raw select deasserts in the same delta as that edge, so it takes the FALLING-MCLK re-registered strobe (see snapshot_strobe_reg).',
 			'    i3c0_enq_reg: process(mclk)',
 			'    begin',
 			'        if falling_edge(mclk) then',
@@ -1668,10 +1514,10 @@ class McuVhdEmitter():
 			'            MABPart     => sh_addr(5 downto 0),',
 			'            wdata       => sh_wdata,',
 			'            rdata_out   => i3c0_sh_rdata,',
-			'            SDA_IN      => i3c0_sda_in,   -- routed from P5.6 AF1 (GPIO4)',
+			'            SDA_IN      => i3c0_sda_in,',
 			'            SDA_OUT     => i3c0_sda_out,',
 			'            SDA_DIR     => i3c0_sda_dir,',
-			'            SCL_IN      => i3c0_scl_in,   -- routed from P5.7 AF1 (GPIO4)',
+			'            SCL_IN      => i3c0_scl_in,',
 			'            SCL_OUT     => i3c0_scl_out,',
 			'            SCL_DIR     => i3c0_scl_dir);',
 		]
@@ -1683,17 +1529,12 @@ class McuVhdEmitter():
 		if not self.nfc:
 			return []
 		return [
-			'        /* NFC0 (ISO 14443A tag / card-emulation engine), page-2 (MUTEX page) sub-slot 2 @0x6200: registered-read shim (no bridge), active-low one-cycle en off the falling-mclk re-registered strobe.',
-			'           Three clock domains inside NFC.vhd: ClkMem (bus), clk = smclk (the CDC synchronizers and W1C retirement; SYS_CLK_CR=0 rule), and the off-die rf_clk protocol core.',
-			'           The irq_* lines drive vectors 94-97. */',
-			'        signal shslv_nfc0_sel, shslv_nfc0_en : std_logic;',
-			"        signal shslv_rd_nfc0    : std_logic := '0';",
-			'        signal nfc0_sh_rdata    : std_logic_vector(31 downto 0);',
-			'        signal nfc0_sh_en_n     : std_logic;',
-			'        signal shslv_nfc0_en_q  : std_logic;   -- falling-mclk registered strobe (snapshot capture clock)',
-			'        -- NFC0 digital-AFE / RF interface: the six AFE signals are NOT routed to pads.',
-			"        -- rf_clk and field_detect tie '0' (no carrier, no field), rf_rx ties '1' (idle envelope, no pause), and the outputs are observed by nothing.",
-			'        signal nfc0_rf_txmod, nfc0_rf_tx_en, nfc0_afe_en : std_logic;',
+			'    signal shslv_nfc0_sel, shslv_nfc0_en : std_logic;',
+			"    signal shslv_rd_nfc0    : std_logic := '0';",
+			'    signal nfc0_sh_rdata    : std_logic_vector(31 downto 0);',
+			'    signal nfc0_sh_en_n     : std_logic;',
+			'    signal shslv_nfc0_en_q  : std_logic;',
+			'    signal nfc0_rf_txmod, nfc0_rf_tx_en, nfc0_afe_en : std_logic;',
 		]
 
 	def emitNfcInstance(self):
@@ -1704,8 +1545,6 @@ class McuVhdEmitter():
 			return []
 		lines = [
 			'',
-			'    -- NFC0: ISO 14443A tag / card-emulation engine, MUTEX-page sub-slot 2 @0x6200, bus/CDC on smclk and the protocol core on the off-die carrier-derived rf_clk, vectors 94-97; the 13.56 MHz front end is unbonded here, rf_clk/field_detect low and rf_rx high.',
-			'    -- NFC registers its read on rising ClkMem and its W1C clears generate their own ClkMem level, so there is no falling_edge(EnMemPeriph) pre-latch left; the en still comes off the FALLING-MCLK re-registered strobe, which keeps the select stable across the sampling edge (see snapshot_strobe_reg).',
 			'    nfc0_enq_reg: process(mclk)',
 			'    begin',
 			'        if falling_edge(mclk) then',
@@ -1727,9 +1566,9 @@ class McuVhdEmitter():
 			'            MABPart      => sh_addr(5 downto 0),',
 			'            wdata        => sh_wdata,',
 			'            rdata_out    => nfc0_sh_rdata,',
-			'            rf_clk       => nfc0_rf_clk,       -- routed from P6.0 AF1 (GPIO5)',
-			'            field_detect => nfc0_field_detect, -- routed from P6.2 AF1 (GPIO5)',
-			'            rf_rx        => nfc0_rf_rx,        -- routed from P6.1 AF1 (GPIO5)',
+			'            rf_clk       => nfc0_rf_clk,',
+			'            field_detect => nfc0_field_detect,',
+			'            rf_rx        => nfc0_rf_rx,',
 			'            rf_txmod     => nfc0_rf_txmod,',
 			'            rf_tx_en     => nfc0_rf_tx_en,',
 			'            afe_en       => nfc0_afe_en);',
@@ -1745,13 +1584,10 @@ class McuVhdEmitter():
 		if not self.rtc:
 			return []
 		return [
-			'        /* RTC0 (real-time clock: 32.768 kHz always-on wall clock + one-shot alarm + periodic tick, ONE combined IRQ), page-2 (MUTEX page) sub-slot 5 @0x6500.',
-			'           Registered-read native slave with a PLAIN active-low one-cycle en shim: no falling_edge(EnMemPeriph) pre-latch and no capture-clock en_q register, because it registers its read on rising ClkMem over data already synchronized into the bus domain.',
-			'           The clk port takes mclk (the free-running fabric clock hosts the LFXT-to-bus CDC synchronizers, the sticky W1C flags and the IRQ combiner) and the wall clock rides the ungated lfxt_in pad crystal; zero pins, and irq_rtc drives vector 114. */',
-			'        signal shslv_rtc0_sel, shslv_rtc0_en : std_logic;',
-			"        signal shslv_rd_rtc0    : std_logic := '0';",
-			'        signal rtc0_sh_rdata    : std_logic_vector(31 downto 0);',
-			'        signal rtc0_sh_en_n     : std_logic;',
+			'    signal shslv_rtc0_sel, shslv_rtc0_en : std_logic;',
+			"    signal shslv_rd_rtc0    : std_logic := '0';",
+			'    signal rtc0_sh_rdata    : std_logic_vector(31 downto 0);',
+			'    signal rtc0_sh_en_n     : std_logic;',
 		]
 
 	def emitRtcInstance(self):
@@ -1762,8 +1598,6 @@ class McuVhdEmitter():
 			return []
 		lines = [
 			'',
-			'    -- RTC0: 32.768 kHz always-on real-time clock, MUTEX-page sub-slot 5 @0x6500, zero pins; the 47-bit count, alarm compare and tick counter ride the UNGATED lfxt_in crystal so neither SYS_CLK_CR nor PWRCTRL can stop them, while clk takes mclk for the CDC, the W1C flags and irq_rtc (vector 114).',
-			'    -- PLAIN raw active-low en strobe (the GPIO4/5 native-slave idiom), so NO falling_edge(EnMemPeriph) pre-latch and NO capture-clock en_q here.',
 			'    rtc0_sh_en_n <= not shslv_rtc0_en;',
 			'    rtc0: entity work.RTC',
 			'        port map (',
@@ -1789,18 +1623,13 @@ class McuVhdEmitter():
 		if not self.pwm:
 			return []
 		return [
-			'        /* PWM0 (buffered PWM generator: 2 channels, glitch-free double-buffered update, software fault trip, period-event tick), page-2 (MUTEX page) sub-slot 6 @0x6600.',
-			'           Registered-read native slave with a PLAIN active-low one-cycle en shim: no falling_edge(EnMemPeriph) pre-latch and no capture-clock en_q, because it registers its read on rising ClkMem over data already in the bus domain.',
-			'           The whole engine (prescaler/counter/compare/shadow-commit/sticky flags/IRQ) rides the free-running MCLK, so no LFXT and no generated/gated clocks; irq_fault drives vector 115, irq_evt vector 116, and zero INPUT pins are needed because pwm_out(0)/(1) alias onto the AF spread (P2.2/P2.3 AF2) through the pwm0_out/pwm1_out scalars below. */',
-			'        signal shslv_pwm0_sel, shslv_pwm0_en : std_logic;',
-			"        signal shslv_rd_pwm0    : std_logic := '0';",
-			'        signal pwm0_sh_rdata    : std_logic_vector(31 downto 0);',
-			'        signal pwm0_sh_en_n     : std_logic;',
-			'        signal pwm0_pwm_out     : std_logic_vector(1 downto 0);',
-			'        -- Output-only spread aliases: the scalar taps the AF-spread planes wire as pwm0_out/pwm1_out.',
-			'        -- Push-pull outputs: dir = output, no pull.',
-			'        signal pwm0_out, pwm0_dir, pwm0_ren : std_logic;',
-			'        signal pwm1_out, pwm1_dir, pwm1_ren : std_logic;',
+			'    signal shslv_pwm0_sel, shslv_pwm0_en : std_logic;',
+			"    signal shslv_rd_pwm0    : std_logic := '0';",
+			'    signal pwm0_sh_rdata    : std_logic_vector(31 downto 0);',
+			'    signal pwm0_sh_en_n     : std_logic;',
+			'    signal pwm0_pwm_out     : std_logic_vector(1 downto 0);',
+			'    signal pwm0_out, pwm0_dir, pwm0_ren : std_logic;',
+			'    signal pwm1_out, pwm1_dir, pwm1_ren : std_logic;',
 		]
 
 	def emitPwmInstance(self):
@@ -1811,8 +1640,6 @@ class McuVhdEmitter():
 			return []
 		lines = [
 			'',
-			'    -- PWM0: 2-channel buffered PWM generator, MUTEX-page sub-slot 6 @0x6600, zero input pins; counter and output stage ride the free-running MCLK, PER/DTY0/DTY1 writes are double-buffered and commit at the period boundary, FLTTRIG+FLTEN forces both outputs safe within one clock, irq_fault vector 115 and irq_evt vector 116.',
-			'    -- PLAIN raw active-low en strobe (the GPIO4/5 native-slave idiom), so NO falling_edge(EnMemPeriph) pre-latch and NO capture-clock en_q here.',
 			'    pwm0_sh_en_n <= not shslv_pwm0_en;',
 			'    pwm0: entity work.PWM',
 			'        port map (',
@@ -1827,8 +1654,6 @@ class McuVhdEmitter():
 			'            MABPart     => sh_addr(5 downto 0),',
 			'            wdata       => sh_wdata,',
 			'            rdata_out   => pwm0_sh_rdata);',
-			'    -- pwm_out(0)/(1) drive the AF-spread slots P2.2/P2.3 AF2, in place of the redundant T0CMP0/T0CMP1 spread copies.',
-			'    -- Output-only push-pull: dir = output (like the timer compares, cmp_dir=1), no pull resistor (ren=0).',
 			'    pwm0_out <= pwm0_pwm_out(0);',
 			"    pwm0_dir <= '1';",
 			"    pwm0_ren <= '0';",
@@ -1847,16 +1672,12 @@ class McuVhdEmitter():
 		if not self.onewire:
 			return []
 		return [
-			'        /* OW0 (1-Wire master: reset+presence, write/read bit + byte primitives off a programmable time base, standard + overdrive; ROM search + CRC-8 in firmware), page-2 (MUTEX page) sub-slot 7 @0x6700, a registered-read native slave with a PLAIN active-low one-cycle en shim (no falling_edge(EnMemPeriph) pre-latch, no capture-clock en_q).',
-			'           The time base, slot FSM, DQ 2-FF synchronizer, sticky W1C flags, BUSY/PRES and the IRQ combiner all ride the free-running MCLK, so no LFXT, no generated/gated clocks, and NO clock on the DQ pad (DQ is PURE DATA, 2-FF synced); irq_ow drives vector 117.',
-			'           One pad: DQ on P4.7/GPIO31 AF2 open-drain (rstREN=1), taking the redundant T0CMP1 spread slot; the AF2 plane drives the pad low from ow0_dq_dir (out fixed 0) and the relocation mux below taps ow0_dq_in from the pad. */',
-			'        signal shslv_ow0_sel, shslv_ow0_en : std_logic;',
-			"        signal shslv_rd_ow0     : std_logic := '0';",
-			'        signal ow0_sh_rdata     : std_logic_vector(31 downto 0);',
-			'        signal ow0_sh_en_n      : std_logic;',
-			'        -- DQ pad scalars (open-drain): ow0_dq_out is the fixed-0 output, ow0_dq_dir drives DQ low (=1) or releases Hi-Z, ow0_dq_ren carries the pad register pull preference into the AF2 plane, and ow0_dq_in is the 2-FF-synchronized pad input.',
-			'        signal ow0_dq_out, ow0_dq_dir, ow0_dq_ren : std_logic;',
-			'        signal ow0_dq_in        : std_logic;',
+			'    signal shslv_ow0_sel, shslv_ow0_en : std_logic;',
+			"    signal shslv_rd_ow0     : std_logic := '0';",
+			'    signal ow0_sh_rdata     : std_logic_vector(31 downto 0);',
+			'    signal ow0_sh_en_n      : std_logic;',
+			'    signal ow0_dq_out, ow0_dq_dir, ow0_dq_ren : std_logic;',
+			'    signal ow0_dq_in        : std_logic;',
 		]
 
 	def emitOwInstance(self):
@@ -1868,10 +1689,7 @@ class McuVhdEmitter():
 			return []
 		return [
 			'',
-			'    -- OW0: 1-Wire master, MUTEX-page sub-slot 7 @0x6700, standard + overdrive; the OW0DIV time base and slot FSM ride the free-running MCLK, OW_DQ_IN is 2-FF synchronized PURE DATA and never a clock, irq_ow drives vector 117, and the one open-drain DQ pad is P4.7/GPIO31 alt plane AF2.',
-			'    -- PLAIN raw active-low en strobe (the GPIO4/5 native-slave idiom), so NO falling_edge(EnMemPeriph) pre-latch and NO capture-clock en_q here.',
 			'    ow0_sh_en_n <= not shslv_ow0_en;',
-			'    -- DQ pad tie-in (P4.7 AF2, io spread slot with a literal index, no pnum): the AF2 out/dir planes come from the GPIO3 spread block; the ren plane follows the pad register\'s own pull preference (PxREN, reset bit 7 = 1), and the input mux reads the pad ONLY when P4.7 selects AF2 (idle-high otherwise, so an unrouted DQ never fakes a presence pulse).',
 			'    ow0_dq_ren <= p4_ren(7);',
 			'    ow0_dq_in  <= prt4_in(7)',
 			'                  when p4_afs((3 * 7) + 2 downto 3 * 7) = "010"',
@@ -1887,7 +1705,7 @@ class McuVhdEmitter():
 			'            MABPart     => sh_addr(5 downto 0),',
 			'            wdata       => sh_wdata,',
 			'            rdata_out   => ow0_sh_rdata,',
-			'            OW_DQ_IN    => ow0_dq_in,    -- routed from P4.7 AF2 (GPIO3)',
+			'            OW_DQ_IN    => ow0_dq_in,',
 			'            OW_DQ_OUT   => ow0_dq_out,',
 			'            OW_DQ_DIR   => ow0_dq_dir);',
 		]
@@ -1900,13 +1718,10 @@ class McuVhdEmitter():
 		if not self.dma:
 			return []
 		return [
-			'        /* DMA0 (multi-channel single-shot DMA controller: peripheral-paced or software-GO mem-to-mem transfers over the shared arbiter, CRC16-CDMA2000 ride-along), page-2 (MUTEX page) sub-slot 8 @0x6800, zero pins.',
-			'           This is the SLAVE register-file fabric only: a registered-read native slave with a PLAIN active-low one-cycle en shim (no falling_edge(EnMemPeriph) pre-latch, no capture-clock en_q).',
-			'           DMA0 is ALSO an arbiter MASTER (slice numHarts of arb_*); the fabric widening (extra arb_* slice, mp_arbiter/resv_unit/mutex_bank/irq_router generics, lrsc/lock ties, trigger taps) lives in the arb/instance emitters, and irq_dma0_done drives vector 118, irq_dma0_err vector 119. */',
-			'        signal shslv_dma0_sel, shslv_dma0_en : std_logic;',
-			"        signal shslv_rd_dma0    : std_logic := '0';",
-			'        signal dma0_sh_rdata    : std_logic_vector(31 downto 0);',
-			'        signal dma0_sh_en_n     : std_logic;',
+			'    signal shslv_dma0_sel, shslv_dma0_en : std_logic;',
+			"    signal shslv_rd_dma0    : std_logic := '0';",
+			'    signal dma0_sh_rdata    : std_logic_vector(31 downto 0);',
+			'    signal dma0_sh_en_n     : std_logic;',
 		]
 
 	def emitDmaInstance(self):
@@ -1929,22 +1744,18 @@ class McuVhdEmitter():
 		nfcTap = 'irq_nfc0_rxf' if self.nfc else "'0'"
 		lines = [
 			'',
-			'    -- DMA0: multi-channel single-shot DMA, MUTEX-page sub-slot 8 @0x6800, zero pins; it is both an arbiter slave (register file on ClkMem) and the ' + np1 + 'th arbiter master, slicing into arb_*(' + ns + ') at boundary depth 0 on mclk, never grant-holding (lock tied \'0\', lrsc "00"); the three trigger inputs are the only true CDC and irq_done/irq_err drive vectors 118 and 119.',
-			'    -- PLAIN raw active-low slave en strobe (the GPIO4/5 native-slave idiom), so NO falling_edge(EnMemPeriph) pre-latch and NO capture-clock en_q here.',
 			'    dma0_sh_en_n <= not shslv_dma0_en;',
 			'    dma0: entity work.DMA',
 			'        generic map (NCH => ' + str(self.dmaChannels) + ', AW => SH_AW)',
 			'        port map (',
 			'            clk         => mclk,',
 			'            resetn      => resetn,',
-			'            -- slave register-file port (page-2 sub-slot 8 @0x6800)',
 			'            ClkMem      => mclk,',
 			'            EnMemPeriph => dma0_sh_en_n,',
 			'            WEn         => sh_wen_n,',
 			'            MABPart     => sh_addr(5 downto 0),',
 			'            wdata       => sh_wdata,',
 			'            rdata_out   => dma0_sh_rdata,',
-			'            -- arbiter MASTER port: slice ' + ns + ' of arb_* (boundary depth 0)',
 			'            m_req       => arb_req(' + ns + '),',
 			'            m_we        => arb_we(' + we_hi + ' downto ' + we_lo + '),',
 			'            m_addr      => arb_addr(' + np1 + '*SH_AW-1 downto ' + ns + '*SH_AW),',
@@ -1952,14 +1763,11 @@ class McuVhdEmitter():
 			'            m_gnt       => arb_gnt(' + ns + '),',
 			'            m_done      => arb_done(' + ns + '),',
 			'            m_rdata     => arb_rdata,',
-			'            -- pacing triggers: the IE-gated irq_* levels',
 			'            trig_uart0_rc  => irq_uart0_rc,',
 			'            trig_qspi0_rxf => ' + qspiTap + ',',
 			'            trig_nfc0_rxf  => ' + nfcTap + ',',
 			'            irq_done    => irq_dma0_done,',
 			'            irq_err     => irq_dma0_err);',
-			'    -- The DMA never does LR/SC and never grant-locks, so lrsc/lock are tied here in fabric (not DMA ports) and arb_scfail(' + ns + ')/arb_resvvld(' + ns + ') are left ignored.',
-			'    -- resv_unit N=nMasters still keys cur=' + ns + ' on a DMA plain write, killing matching reservations (cross-hart LR/SC stays sound across a DMA write).',
 			'    arb_lrsc(' + lr_hi + ' downto ' + lr_lo + ') <= "00";',
 			"    arb_lock(" + ns + ") <= '0';",
 		]
@@ -1974,18 +1782,12 @@ class McuVhdEmitter():
 		if not self.i2ctarget:
 			return []
 		return [
-			'        /* I2CT0 (hardware-autonomous I2C TARGET: 7-bit address match + mask + general call, byte-at-a-time RX/TX with ready/empty status, hardware clock stretching, START/STOP/repeated-START/NACK framing flags, stuck-SCL watchdog), page-2 (MUTEX page) sub-slot 10 @0x6A00, a registered-read native slave with a PLAIN active-low one-cycle en shim (no falling_edge(EnMemPeriph) pre-latch, no capture-clock en_q).',
-			'           The target FSM, SDA/SCL 2-FF synchronizers, edge and framing detectors, sticky W1C flags, BUSY/TM, watchdog and IRQ combiners all ride the free-running MCLK, so no LFXT, no generated/gated clocks, and NO clock on the SDA/SCL pads (PURE DATA, 2-FF synced); irq_i2ct0_ae drives vector 122, irq_i2ct0_data vector 123.',
-			"           NO new pins: I2CT0 shares I2C0's SDA0/SCL0 pad planes, and SDA_IN/SCL_IN fan out from the existing sda0_in/scl0_in inputs. */",
-			'        signal shslv_i2ct0_sel, shslv_i2ct0_en : std_logic;',
-			"        signal shslv_rd_i2ct0   : std_logic := '0';",
-			'        signal i2ct0_sh_rdata   : std_logic_vector(31 downto 0);',
-			'        signal i2ct0_sh_en_n    : std_logic;',
-			"        /* SDA/SCL open-drain DIR scalars, driven by the I2CT0 instance's SDA_DIR/SCL_DIR ('1' drives the line low, '0' releases Hi-Z).",
-			"           The *_mrg scalars are the wired-AND merge consumed by the sda0/scl0 DIR plane aggregates (GPIO3 home + GPIO1/GPIO2 relocations), so either engine's drive-low wins: I2C0 (master) or I2CT0 (target ACK/data on SDA, clock stretch on SCL).",
-			"           OUT planes stay tied '0' (open-drain); REN/pull policy stays I2C0's. */",
-			'        signal i2ct0_sda_dir, i2ct0_scl_dir : std_logic;',
-			'        signal sda0_dir_mrg,  scl0_dir_mrg  : std_logic;',
+			'    signal shslv_i2ct0_sel, shslv_i2ct0_en : std_logic;',
+			"    signal shslv_rd_i2ct0   : std_logic := '0';",
+			'    signal i2ct0_sh_rdata   : std_logic_vector(31 downto 0);',
+			'    signal i2ct0_sh_en_n    : std_logic;',
+			'    signal i2ct0_sda_dir, i2ct0_scl_dir : std_logic;',
+			'    signal sda0_dir_mrg,  scl0_dir_mrg  : std_logic;',
 		]
 
 	def emitI2ctInstance(self):
@@ -1997,8 +1799,6 @@ class McuVhdEmitter():
 			return []
 		lines = [
 			'',
-			"    -- I2CT0: hardware-autonomous I2C target, MUTEX-page sub-slot 10 @0x6A00; the whole target rides the free-running MCLK and SDA_IN/SCL_IN are 2-FF synchronized PURE DATA, unlike I2C0's SCL-pad-clocked FSM; no new pins, it shares I2C0's open-drain SDA0/SCL0 planes, and vectors 122 and 123 carry address/error and tx-ready/rx-full.",
-			'    -- PLAIN raw active-low en strobe (the GPIO4/5 native-slave idiom), so NO falling_edge(EnMemPeriph) pre-latch and NO capture-clock en_q here.',
 			'    i2ct0_sh_en_n <= not shslv_i2ct0_en;',
 			'    i2ct0: entity work.I2CTarget',
 			'        port map (',
@@ -2012,13 +1812,11 @@ class McuVhdEmitter():
 			'            MABPart     => sh_addr(5 downto 0),',
 			'            wdata       => sh_wdata,',
 			'            rdata_out   => i2ct0_sh_rdata,',
-			'            SDA_IN      => sda0_in,     -- shared with I2C0 (pure fanout)',
+			'            SDA_IN      => sda0_in,',
 			'            SDA_DIR     => i2ct0_sda_dir,',
-			'            SCL_IN      => scl0_in,     -- shared with I2C0 (pure fanout)',
+			'            SCL_IN      => scl0_in,',
 			'            SCL_DIR     => i2ct0_scl_dir);',
 			'',
-			"    -- Shared-pad wired-AND: the sda0/scl0 DIR planes (GPIO3 home + GPIO1/GPIO2 relocations) bind these merges, so the pad drives low when EITHER engine drives, I2C0's master engine or I2CT0's target engine (ACK/data on SDA, clock stretch on SCL).",
-			'    -- This is what makes an I2C0-as-host loopback on the SAME pads legal.',
 			'    sda0_dir_mrg <= sda0_dir or i2ct0_sda_dir;',
 			'    scl0_dir_mrg <= scl0_dir or i2ct0_scl_dir;',
 		]
@@ -2080,8 +1878,6 @@ class McuVhdEmitter():
 			return []
 		hi = str(self.pinmuxPads - 1)
 		return [
-			' ' * 8 + '-- PINMUX Connections (' + self.pinmuxPadPrefix + '0-' + self.pinmuxPadPrefix + hi + '): spare digital pads, one register-selected function each out of that pad\'s menu',
-			' ' * 8 + '-- I/DIR/REN, the GPIO pad convention and the one the pad ring binds (pmx_dir is the pad cell OEN terminal, high = DRIVE); every pad is high-Z with its pull off until software writes a PMXCFG nibble.',
 			' ' * 8 + 'pmx_in'.ljust(14) + ': in  std_logic_vector(' + hi + ' downto 0) := (others => \'0\');',
 			' ' * 8 + 'pmx_out'.ljust(14) + ': out std_logic_vector(' + hi + ' downto 0);',
 			' ' * 8 + 'pmx_dir'.ljust(14) + ': out std_logic_vector(' + hi + ' downto 0);',
@@ -2119,37 +1915,31 @@ class McuVhdEmitter():
 				idle.add(self.pinmuxSlotBit(slot, pad))
 		lenBits = ''.join(format(menuLen[p], '04b') for p in range(n - 1, -1, -1))
 		lines = [
-			'        /* PINMUX (spare-pad pin multiplexer: one 4-bit select nibble per pad picks one entry of THAT PAD\'S function menu, 0 = disabled), IRQ-router page (page 3) top quarter @0x7C00-0x7FFF, a registered-read native slave with a PLAIN active-low one-cycle en shim (no falling_edge(EnMemPeriph) pre-latch, no capture-clock en_q).',
-			'           The pad mux is COMBINATIONAL: a select write reaches the pads on the cycle that lands it. The only clocked logic in the block is the two-flop synchroniser behind the PMXIN pad readback, on the free-running mclk.',
-			'           VECTORLESS: a pmx pad raises no pin interrupt. The GPIO menu entries mirror a port bit\'s OUTPUT, direction and resistor enable onto the pad while the port keeps reading its own DEDICATED pad, so no GPIO input is contended and PMXIN is how a pmx pad is observed.',
-			'           The four slot vectors are flattened SLOT-MAJOR, slot j of pad i at bit j*' + str(n) + '+i, the packing GPIO uses for its alternate-function planes. */',
-			'        signal shslv_pinmux0_sel, shslv_pinmux0_en : std_logic;',
-			"        signal shslv_rd_pinmux0 : std_logic := '0';",
-			'        signal pinmux0_sh_rdata : std_logic_vector(31 downto 0);',
-			'        signal pinmux0_sh_en_n  : std_logic;',
-			'        signal pmx_slot_out     : std_logic_vector(' + str(w - 1) + ' downto 0);',
-			'        signal pmx_slot_oen     : std_logic_vector(' + str(w - 1) + ' downto 0);',
-			'        signal pmx_slot_ren     : std_logic_vector(' + str(w - 1) + ' downto 0);',
-			'        signal pmx_slot_in      : std_logic_vector(' + str(w - 1) + ' downto 0);',
-			'        signal pmx_sel          : std_logic_vector(' + str(4 * n - 1) + ' downto 0);',
-			'        -- The menu geometry and the per-slot policy, as PINMUX generics. One nibble per pad in MENU_LEN; the rest are slot-major bit per slot, MSB first.',
-			'        constant PMX_MENU_LEN   : std_logic_vector(' + str(4 * n - 1) + ' downto 0) := "' + lenBits + '";',
-			'        constant PMX_POL_INONLY : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, inonly) + '";',
-			'        constant PMX_POL_OD     : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, od) + '";',
-			'        constant PMX_POL_REN    : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, pren) + '";',
-			'        constant PMX_SLOT_IDLE  : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, idle) + '";',
+			'    signal shslv_pinmux0_sel, shslv_pinmux0_en : std_logic;',
+			"    signal shslv_rd_pinmux0 : std_logic := '0';",
+			'    signal pinmux0_sh_rdata : std_logic_vector(31 downto 0);',
+			'    signal pinmux0_sh_en_n  : std_logic;',
+			'    signal pmx_slot_out     : std_logic_vector(' + str(w - 1) + ' downto 0);',
+			'    signal pmx_slot_oen     : std_logic_vector(' + str(w - 1) + ' downto 0);',
+			'    signal pmx_slot_ren     : std_logic_vector(' + str(w - 1) + ' downto 0);',
+			'    signal pmx_slot_in      : std_logic_vector(' + str(w - 1) + ' downto 0);',
+			'    signal pmx_sel          : std_logic_vector(' + str(4 * n - 1) + ' downto 0);',
+			'    constant PMX_MENU_LEN   : std_logic_vector(' + str(4 * n - 1) + ' downto 0) := "' + lenBits + '";',
+			'    constant PMX_POL_INONLY : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, inonly) + '";',
+			'    constant PMX_POL_OD     : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, od) + '";',
+			'    constant PMX_POL_REN    : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, pren) + '";',
+			'    constant PMX_SLOT_IDLE  : std_logic_vector(' + str(w - 1) + ' downto 0) := "' + self.pinmuxBits(w, idle) + '";',
 		]
 		merges = self.pinmuxMergeNets()
 		if merges:
-			lines.append('        -- The input merge. Each peripheral pad-input net below keeps its own relocation mux, renamed to <net>_home, and is driven from that AND-ed or OR-ed with the pin mux\'s reduction: AND where the wire idles high (a UART receive line, a released open-drain bus), OR where it idles low, which is the same rule PMX_SLOT_IDLE states.')
 			for net, spec, _taps in merges:
 				if spec['width'] == 1:
-					lines.append('        signal ' + (net + '_home').ljust(17) + ' : std_logic;')
-					lines.append('        signal ' + ('pmx_' + net).ljust(17) + ' : std_logic;')
+					lines.append('    signal ' + (net + '_home').ljust(17) + ' : std_logic;')
+					lines.append('    signal ' + ('pmx_' + net).ljust(17) + ' : std_logic;')
 				else:
 					rng = ' : std_logic_vector(' + str(spec['width'] - 1) + ' downto 0);'
-					lines.append('        signal ' + (net + '_home').ljust(17) + rng)
-					lines.append('        signal ' + ('pmx_' + net).ljust(17) + rng)
+					lines.append('    signal ' + (net + '_home').ljust(17) + rng)
+					lines.append('    signal ' + ('pmx_' + net).ljust(17) + rng)
 		return lines
 
 	def emitPinmuxInstance(self):
@@ -2162,8 +1952,6 @@ class McuVhdEmitter():
 		mm = self.pinmuxMaxMenu
 		lines = [
 			'',
-			'    -- PINMUX: spare-pad pin multiplexer, IRQ-router page top quarter @0x7C00, ' + str(n) + ' pads with a menu of at most ' + str(mm) + ' functions each (platform/common/config/pinmux.json). Every pad is high-Z with its pull off until software writes a PMXCFG nibble, and a code past a pad\'s own menu length is refused, so a pad can never be pointed at a function it does not carry.',
-			'    -- PLAIN raw active-low en strobe (the GPIO4/5 native-slave idiom), so NO falling_edge(EnMemPeriph) pre-latch and NO capture-clock en_q here.',
 			'    pinmux0_sh_en_n <= not shslv_pinmux0_en;',
 		]
 		# The three fan-in aggregates. Slot-major, one entry per live (pad, slot); every bit a
@@ -2178,8 +1966,7 @@ class McuVhdEmitter():
 					src = fn.get(key, "'0'")
 					b = self.pinmuxSlotBit(slot, pad)
 					entry = '        %d => %s,' % (b, src)
-					lines.append('    ' + entry.ljust(44) + '-- ' + self.pinmuxPadPrefix
-						+ str(pad) + ' code ' + str(slot + 1) + ': ' + name)
+					lines.append('    ' + entry.ljust(44))
 			lines.append('        others => ' + dflt + ');')
 		lines.extend([
 			'    pinmux0: entity work.PINMUX',
@@ -2207,7 +1994,7 @@ class McuVhdEmitter():
 			'            addr_periph => sh_addr(7 downto 2),',
 			'            pmx_in      => pmx_in,',
 			'            pmx_out_out => pmx_out,',
-			'            pmx_oen_out => pmx_dir,   -- the pad cell OEN terminal, spelled dir at the entity like every other pad group',
+			'            pmx_oen_out => pmx_dir,',
 			'            pmx_ren_out => pmx_ren,',
 			'            slot_out_in => pmx_slot_out,',
 			'            slot_oen_in => pmx_slot_oen,',
@@ -2217,7 +2004,6 @@ class McuVhdEmitter():
 		])
 		merges = self.pinmuxMergeNets()
 		if merges:
-			lines.append('    -- The input path back to the peripherals. pmx_slot_in carries the pad level on the SELECTED slot and the slot\'s idle level everywhere else, so reducing the slots of one function over every pad whose menu lists it yields that function\'s view of the pin mux: AND for a wire that idles high, OR for one that idles low. Each peripheral\'s own relocation mux survives as <net>_home.')
 			for net, spec, taps in merges:
 				op = ' and ' if spec['idle'] == '1' else ' or '
 				if spec['width'] == 1:
@@ -2277,18 +2063,14 @@ class McuVhdEmitter():
 		if not self.trng:
 			return []
 		return [
-			'        /* TRNG0 (ring-oscillator entropy source + harvest engine: NRO free-running rings 2-FF synchronized into MCLK, decimated and direct-packed into 32-bit words behind a read-CONSUMES data register, with a repetition-count health test that auto-halts harvesting on alarm), page-2 (MUTEX page) sub-slot 9 @0x6900, a registered-read native slave with a PLAIN active-low one-cycle en shim (no falling_edge(EnMemPeriph) pre-latch, no capture-clock en_q).',
-			'           The RO 2-FF sync, decimator, 32-bit assembler, repetition-count health test, sticky ALMF and the IRQ combiner all ride the free-running MCLK, so no LFXT and no generated/gated clocks; irq_trng drives vector 121.',
-			'           ZERO pins: the entropy source is the SIBLING u_ro TrngRoEnsemble instance, wired through the four ro_* fan-out scalars below, never a pad group. */',
-			'        signal shslv_trng0_sel, shslv_trng0_en : std_logic;',
-			"        signal shslv_rd_trng0   : std_logic := '0';",
-			'        signal trng0_sh_rdata   : std_logic_vector(31 downto 0);',
-			'        signal trng0_sh_en_n    : std_logic;',
-			'        -- Entropy-source fan-out to u_ro: ro_enable/ro_sel/ro_sclk are trng0 OUTPUTS (ro_sclk = mclk, for the sim architecture only); ro_raw is the XOR-ensembled jitter bit u_ro drives back INTO trng0, 2-FF synchronized inside TRNG before any use and never a clock.',
-			'        signal trng0_ro_enable  : std_logic;',
-			'        signal trng0_ro_sel     : std_logic_vector(3 downto 0);',
-			'        signal trng0_ro_sclk    : std_logic;',
-			'        signal trng0_ro_raw     : std_logic;',
+			'    signal shslv_trng0_sel, shslv_trng0_en : std_logic;',
+			"    signal shslv_rd_trng0   : std_logic := '0';",
+			'    signal trng0_sh_rdata   : std_logic_vector(31 downto 0);',
+			'    signal trng0_sh_en_n    : std_logic;',
+			'    signal trng0_ro_enable  : std_logic;',
+			'    signal trng0_ro_sel     : std_logic_vector(3 downto 0);',
+			'    signal trng0_ro_sclk    : std_logic;',
+			'    signal trng0_ro_raw     : std_logic;',
 		]
 
 	def emitTrngInstance(self):
@@ -2301,8 +2083,6 @@ class McuVhdEmitter():
 		nro = str(self.trngRings)
 		lines = [
 			'',
-			'    -- TRNG0: ring-oscillator entropy source + harvest engine, MUTEX-page sub-slot 9 @0x6900, both instances sharing the NRO generic (' + nro + '); the harvest engine rides the free-running MCLK, TRNG0DR is the ONE read-CONSUMES register in this library, irq_trng drives vector 121, and there are zero pins (the source is the sibling u_ro instance).',
-			'    -- PLAIN raw active-low en strobe (the GPIO4/5 native-slave idiom), so NO falling_edge(EnMemPeriph) pre-latch and NO capture-clock en_q here.',
 			'    trng0_sh_en_n <= not shslv_trng0_en;',
 			'    trng0: entity work.TRNG',
 			'        generic map (NRO => ' + nro + ')',
@@ -2320,7 +2100,6 @@ class McuVhdEmitter():
 			'            ro_sel      => trng0_ro_sel,',
 			'            ro_sclk     => trng0_ro_sclk,',
 			'            ro_raw      => trng0_ro_raw);',
-			'    -- The sibling entropy-source instance, bound to the sim (behavioral) or rtl (genus/gate) architecture by cell-list discipline: the two architectures\' files must never co-list.',
 			'    u_ro: entity work.TrngRoEnsemble',
 			'        generic map (NRO => ' + nro + ')',
 			'        port map (',
@@ -2368,41 +2147,36 @@ class McuVhdEmitter():
 		if not self.eventFabric:
 			return []
 		lines = [
-			'        /* EVFAB0 (event/trigger fabric, PPI-style crossbar: 8 channels routing 16 hardware EVENTS to 10 hardware TASKS as REGISTERED one-mclk pulses, 1 mclk of in-fabric latency), page-2 (MUTEX page) sub-slot 11 @0x6B00, a registered-read native slave with a PLAIN active-low one-cycle en shim (no falling_edge(EnMemPeriph) pre-latch, no capture-clock en_q).',
-			'           The WHOLE fabric (event front-end, GPIO0 edge path, crossbar, output register, sticky flags and the action path) rides the FREE-RUNNING mclk in the always-on domain: WFI keeps it alive, field-power mode only slows it, PWRCTRL never gates it, so chains keep firing with every hart asleep.',
-			'           VECTORLESS: irq_evfab is a constant \'0\' inside the block and is left OPEN here, so no irq net and no vector is spent. */',
-			'        signal shslv_evfab0_sel, shslv_evfab0_en : std_logic;',
-			"        signal shslv_rd_evfab0  : std_logic := '0';",
-			'        signal evfab0_sh_rdata  : std_logic_vector(31 downto 0);',
-			'        signal evfab0_sh_en_n   : std_logic;',
-			'        -- Crossbar wiring: ev_in index = the FROZEN EVSEL id, task index = the FROZEN TASKSEL id; the numbering is an ABI and is never renumbered.',
-			"        -- Every bit whose producer/consumer block is absent from this configuration is tied '0' in the instance region below, never left open; the per-tap nets exist only when their block does.",
-			'        signal evfab0_ev_in     : std_logic_vector(15 downto 0);',
-			'        signal evfab0_gpio0_evin : std_logic_vector(7 downto 0);',
-			'        signal evfab0_task_busy : std_logic_vector(9 downto 0);',
-			'        signal evfab0_task_pulse : std_logic_vector(9 downto 0);',
+			'    signal shslv_evfab0_sel, shslv_evfab0_en : std_logic;',
+			"    signal shslv_rd_evfab0  : std_logic := '0';",
+			'    signal evfab0_sh_rdata  : std_logic_vector(31 downto 0);',
+			'    signal evfab0_sh_en_n   : std_logic;',
+			'    signal evfab0_ev_in     : std_logic_vector(15 downto 0);',
+			'    signal evfab0_gpio0_evin : std_logic_vector(7 downto 0);',
+			'    signal evfab0_task_busy : std_logic_vector(9 downto 0);',
+			'    signal evfab0_task_pulse : std_logic_vector(9 downto 0);',
 		]
 		# Producer tap nets in EVSEL order, only for present blocks. The DMA's are vectors: the
 		# block exports a 4-wide evt_done and ch_busy and takes a 4-wide task_go.
 		if self.rtc:
-			lines.append('        signal evfab0_rtc0_tick, evfab0_rtc0_alarm : std_logic;      -- EV0/EV1')
+			lines.append('    signal evfab0_rtc0_tick, evfab0_rtc0_alarm : std_logic;')
 		if self.pwm:
-			lines.append('        signal evfab0_pwm0_period, evfab0_pwm0_fault : std_logic;    -- EV2/EV3')
-		lines.append('        signal evfab0_tim0_cmp0, evfab0_tim0_ovf : std_logic;        -- EV4/EV5 (toggles)')
+			lines.append('    signal evfab0_pwm0_period, evfab0_pwm0_fault : std_logic;')
+		lines.append('    signal evfab0_tim0_cmp0, evfab0_tim0_ovf : std_logic;')
 		if self.timer1:
-			lines.append('        signal evfab0_tim1_cmp0 : std_logic;                         -- EV6 (toggle)')
-		lines.append('        signal evfab0_uart0_rx  : std_logic;                         -- EV7')
+			lines.append('    signal evfab0_tim1_cmp0 : std_logic;')
+		lines.append('    signal evfab0_uart0_rx  : std_logic;')
 		if self.nfc:
-			lines.append('        signal evfab0_nfc0_field, evfab0_nfc0_rxframe : std_logic;   -- EV8/EV9 (toggles)')
+			lines.append('    signal evfab0_nfc0_field, evfab0_nfc0_rxframe : std_logic;')
 		if self.dma:
-			lines.append('        signal evfab0_dma0_evt_done : std_logic_vector(3 downto 0);  -- EV10/EV11 = bits 0/1')
-			lines.append('        signal evfab0_dma0_evt_err  : std_logic;                     -- EV12')
-			lines.append('        signal evfab0_dma0_ch_busy  : std_logic_vector(3 downto 0);  -- task_busy(0)/(1)')
-			lines.append('        signal evfab0_dma0_task_go  : std_logic_vector(3 downto 0);  -- T0/T1 = bits 0/1')
+			lines.append('    signal evfab0_dma0_evt_done : std_logic_vector(3 downto 0);')
+			lines.append('    signal evfab0_dma0_evt_err  : std_logic;')
+			lines.append('    signal evfab0_dma0_ch_busy  : std_logic_vector(3 downto 0);')
+			lines.append('    signal evfab0_dma0_task_go  : std_logic_vector(3 downto 0);')
 		if self.trng:
-			lines.append('        signal evfab0_trng0_drdy : std_logic;                        -- EV13 (level)')
+			lines.append('    signal evfab0_trng0_drdy : std_logic;')
 		if self.i2ctarget:
-			lines.append('        signal evfab0_i2ct0_amf : std_logic;                         -- EV14')
+			lines.append('    signal evfab0_i2ct0_amf : std_logic;')
 		return lines
 
 	def emitEvfabInstance(self):
@@ -2414,13 +2188,9 @@ class McuVhdEmitter():
 			return []
 		lines = [
 			'',
-			'    -- EVFAB0: event/trigger fabric, MUTEX-page sub-slot 11 @0x6B00; a PPI-style crossbar of 8 {EVSEL, TASKSEL} channels turns one of 16 events into a one-mclk pulse on one of 10 tasks with every hart in WFI, is never a bus master, owns all the CDC for its taps, and is VECTORLESS, so irq_evfab is constant \'0\' and left open.',
-			'    -- PLAIN raw active-low en strobe (the GPIO4/5 native-slave idiom), so NO falling_edge(EnMemPeriph) pre-latch and NO capture-clock en_q here.',
 			'    evfab0_sh_en_n <= not shslv_evfab0_en;',
-			'    -- TIE-OFF LEDGER (ev_in): index = the frozen EVSEL id.',
-			"    -- Producers this configuration does not build are tied '0' here, never left open.",
 		]
-		for (evId, net, present, note) in self.evfabEvRows():
+		for (evId, net, present, _note) in self.evfabEvRows():
 			idx = 'evfab0_ev_in(' + str(evId) + ')'
 			if evId == self.EVFAB_GPIO_EV:
 				src = "'0'"
@@ -2428,28 +2198,20 @@ class McuVhdEmitter():
 				src = net
 			else:
 				src = "'0'"
-				note = note + ', block absent'
-			lines.append('    ' + idx.ljust(21) + '<= ' + (src + ';').ljust(28)
-				+ '-- EV' + str(evId) + ' ' + note)
-		lines.append('    -- GPIO0 masked-edge path: the RAW pre-mask edge-select vector (prt1_in xor P1IES, GPIO.vhd), so PxIE is NEVER consulted, and the fabric does the per-bit 2-FF sync, rising edge and EVGPIOMASK AND-before-OR (the AND absorbs an X from an unbonded pad) to serve EV15 from the gpio0_evin the instance below drives.')
-		lines.append('    -- TIE-OFF LEDGER (task_busy): index = the frozen TASKSEL id.')
-		lines.append('    -- A busy level only feeds OVR; it can never gate, delay or suppress a task pulse.')
+			lines.append('    ' + idx.ljust(21) + '<= ' + src + ';')
 		if self.dma:
-			lines.append('    evfab0_task_busy(0)  <= evfab0_dma0_ch_busy(0);   -- T0 DMA0 ch0 GO')
-			lines.append('    evfab0_task_busy(1)  <= evfab0_dma0_ch_busy(1);   -- T1 DMA0 ch1 GO')
+			lines.append('    evfab0_task_busy(0)  <= evfab0_dma0_ch_busy(0);')
+			lines.append('    evfab0_task_busy(1)  <= evfab0_dma0_ch_busy(1);')
 		else:
-			lines.append("    evfab0_task_busy(0)  <= '0';                      -- T0 DMA0 ch0 GO, block absent")
-			lines.append("    evfab0_task_busy(1)  <= '0';                      -- T1 DMA0 ch1 GO, block absent")
-		lines.append("    evfab0_task_busy(5 downto 2) <= (others => '0');  -- T2/T3 TIMER0, T4 PWM0, T5 PWRCTRL:")
-		lines.append('                                                     -- no busy line exists (idempotent tasks)')
+			lines.append("    evfab0_task_busy(0)  <= '0';")
+			lines.append("    evfab0_task_busy(1)  <= '0';")
+		lines.append("    evfab0_task_busy(5 downto 2) <= (others => '0');")
 		if self.npu:
-			lines.append('    evfab0_task_busy(6)  <= npu0_active;              -- T6 NPU0 THINK (the EXISTING NpuActive)')
+			lines.append('    evfab0_task_busy(6)  <= npu0_active;')
 		else:
-			lines.append("    evfab0_task_busy(6)  <= '0';                      -- T6 NPU0 THINK, block absent")
-		lines.append("    evfab0_task_busy(9 downto 7) <= (others => '0');  -- T7/T8 GPIO0 set/clr (idempotent),")
-		lines.append('                                                     -- T9 reserved (unconnected)')
+			lines.append("    evfab0_task_busy(6)  <= '0';")
+		lines.append("    evfab0_task_busy(9 downto 7) <= (others => '0');")
 		if self.dma:
-			lines.append("    -- T0/T1 fan-out: the DMA takes a 4-wide task_go; only channels 0/1 are fabric-driven, channels 2/3 are tied '0' (reserved TASKSEL codes).")
 			lines.append('    evfab0_dma0_task_go <= "00" & evfab0_task_pulse(1 downto 0);')
 		lines += [
 			'    evfab0: entity work.EVFAB',
@@ -2481,17 +2243,14 @@ class McuVhdEmitter():
 		taps = {
 			# fixed-template instances
 			'gpio0': [
-				'            -- EVFAB taps: the pre-mask pad-edge export (EV15 front-end) and the two output tasks, acting on the pins selected by P1TASK (T7/T8).',
 				'            evt_edge_raw    => evfab0_gpio0_evin,',
 				'            task_outset     => evfab0_task_pulse(7),',
 				'            task_outclr     => evfab0_task_pulse(8),',
 			],
 			'uart0': [
-				'            -- EVFAB tap: the RCIF SET condition, pre-mask (EV7)',
 				'            evt_rx       => evfab0_uart0_rx,',
 			],
 			'timer0': [
-				'            -- EVFAB taps: producer toggles EV4/EV5 (timer_clock domain, the fabric does the 2-FF + XOR) and the START/STOP tasks (T2/T3).',
 				'            evt_compare0 => evfab0_tim0_cmp0,',
 				'            evt_overflow => evfab0_tim0_ovf,',
 				'            task_start   => evfab0_task_pulse(2),',
@@ -2499,87 +2258,44 @@ class McuVhdEmitter():
 			],
 			# side-template instances
 			'timer1': [
-				'            -- EVFAB tap: TIMER1 contributes EV6 only (compare0); its overflow toggle is a reserved event and stays unconnected.',
 				'            evt_compare0 => evfab0_tim1_cmp0,',
 			],
 			'npu0': [
-				'            -- EVFAB task (T6): one-mclk THINK launch, ORed with the NPUCR bit-16 write path.',
-				'            -- The fabric\'s task_busy(6) tap is NpuActive above.',
 				'            task_think      => evfab0_task_pulse(6),',
 			],
 			# instances emitted by this module, inserted through evfabInsertTaps
 			'rtc0': [
-				'            -- EVFAB taps: the synchronized alarm/tick event edges (EV1/EV0), taken from the flags\' SET conditions, pre-IE.',
 				'            evt_alarm   => evfab0_rtc0_alarm,',
 				'            evt_tick    => evfab0_rtc0_tick,',
 			],
 			'pwm0': [
-				'            -- EVFAB taps: period boundary + fault SET condition (EV2/EV3), and the fault-trip task (T4, still FLTEN-gated inside the block).',
 				'            evt_period  => evfab0_pwm0_period,',
 				'            evt_fault   => evfab0_pwm0_fault,',
 				'            task_flttrig => evfab0_task_pulse(4),',
 			],
 			'nfc0': [
-				'            -- EVFAB taps: field-detect / rx-frame TOGGLES (EV8/EV9).',
-				'            -- NFC0 runs on smclk, so these are toggle exports and the fabric owns the CDC.',
 				'            evt_field    => evfab0_nfc0_field,',
 				'            evt_rxframe  => evfab0_nfc0_rxframe,',
 			],
 			'dma0': [
-				'            -- EVFAB taps: the channel GO tasks (T0/T1 in bits 0/1, channels 2/3 tied \'0\'), the done/err event pulses (EV10/EV11/EV12) and the per-channel busy levels the fabric samples for OVR.',
 				'            task_go     => evfab0_dma0_task_go,',
 				'            evt_done    => evfab0_dma0_evt_done,',
 				'            evt_err     => evfab0_dma0_evt_err,',
 				'            ch_busy     => evfab0_dma0_ch_busy,',
 			],
 			'trng0': [
-				'            -- EVFAB tap: the true data-ready LEVEL (EV13, L-mode input)',
 				'            evt_drdy    => evfab0_trng0_drdy,',
 			],
 			'i2ct0': [
-				'            -- EVFAB tap: the address-match SET condition (EV14)',
 				'            evt_amf     => evfab0_i2ct0_amf,',
 			],
 			'pwr0': [
-				'            -- EVFAB task (T5): one-mclk tile-wake pulse.',
-				'            -- Policy stays in PWRCTRL (the pulse clears gate_req under PWRWAKE\'s mask); the boot-gate release is deliberately NOT a task.',
 				'            task_wake    => evfab0_task_pulse(5),',
 			],
 		}
 		if instKey not in taps:
 			raise Exception('MCU.vhd emitter: no EVFAB tap group for instance "' + instKey + '"')
 		return taps[instKey]
-
-	def emitEvfabCompPorts(self, comp):
-		'''The matching tap port declarations for the three component declarations the fixed template
-		still uses. Every added line ends in ';' and is inserted after an existing port that already
-		does, so the list's last declaration is never touched.
-		'''
-		if not self.eventFabric:
-			return []
-		ports = {
-			'gpio': [
-				'            -- EVFAB taps: the PRE-MASK pad-edge export that feeds the fabric\'s GPIO0 front end, and the two PxTASK-selected output tasks.',
-				'            -- Only GPIO0 wires them; every other port leaves them open.',
-				'            evt_edge_raw    : out std_logic_vector(num_pins - 1 downto 0);',
-				"            task_outset     : in  std_logic := '0';",
-				"            task_outclr     : in  std_logic := '0';",
-			],
-			'uart': [
-				'            -- EVFAB tap: the RCIF SET condition, pre-mask (EV7)',
-				'            evt_rx      : out std_logic;',
-			],
-			'timer': [
-				'            -- EVFAB taps: the producer TOGGLES (timer_clock domain; the fabric does the 2-FF + XOR) and the START/STOP tasks.',
-				'            evt_compare0 : out std_logic;',
-				'            evt_overflow : out std_logic;',
-				"            task_start   : in  std_logic := '0';",
-				"            task_stop    : in  std_logic := '0';",
-			],
-		}
-		if comp not in ports:
-			raise Exception('MCU.vhd emitter: no EVFAB component-port group for "' + comp + '"')
-		return ports[comp]
 
 	def evfabInsertTaps(self, lines, anchor, instKey):
 		'''Insert instKey's EVFAB tap port-map lines directly after `anchor`. The anchor already ends
@@ -2599,64 +2315,50 @@ class McuVhdEmitter():
 		registered-read shim nets, the register/AF-plane signals, and (in configs
 		that route them) the peripheral-input nets GPIO4/5 drive from the pads.'''
 		gi = port - 1
-		sub = gi - 1
-		base = 0x6000 + sub * 0x100
-		if gi == 4:
-			af1desc = 'QSPI0 (P5.0-5) + I3C0 (P5.6/7)'
-			vecrange = '98-105'
-		else:
-			af1desc = 'NFC0 digital-AFE (P6.0-5)'
-			vecrange = '106-113'
 		lines = [
-			'        -- GPIO%d (port %d), MUTEX-page sub-slot %d @0x%04X: registered-read native slave with its own active-low en shim, per-pin IRQs on vectors %s.' % (gi, port, sub, base, vecrange),
-			'        -- AF0 = plain GPIO on every pin; AF1 carries the %s pin functions when present, Hi-Z otherwise.' % af1desc,
-			'        signal shslv_gpio%d_sel, shslv_gpio%d_en : std_logic;' % (gi, gi),
-			"        signal shslv_rd_gpio%d   : std_logic := '0';" % gi,
-			'        signal gpio%d_sh_rdata   : std_logic_vector(31 downto 0);' % gi,
-			'        signal gpio%d_sh_en_n    : std_logic;' % gi,
-			'        signal p%d_out, p%d_dir, p%d_ren : std_logic_vector(7 downto 0);' % (port, port, port),
-			'        signal p%d_afs           : std_logic_vector(23 downto 0);' % port,
-			'        signal afunc%d_out, afunc%d_dir, afunc%d_ren : std_logic_vector(7 downto 0);' % (port, port, port),
-			'        signal afunc%d_af1_out, afunc%d_af1_dir, afunc%d_af1_ren : std_logic_vector(7 downto 0);' % (port, port, port),
-			'        signal afunc%d_all_out   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
-			'        signal afunc%d_all_dir   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
-			'        signal afunc%d_all_ren   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
+			'    signal shslv_gpio%d_sel, shslv_gpio%d_en : std_logic;' % (gi, gi),
+			"    signal shslv_rd_gpio%d   : std_logic := '0';" % gi,
+			'    signal gpio%d_sh_rdata   : std_logic_vector(31 downto 0);' % gi,
+			'    signal gpio%d_sh_en_n    : std_logic;' % gi,
+			'    signal p%d_out, p%d_dir, p%d_ren : std_logic_vector(7 downto 0);' % (port, port, port),
+			'    signal p%d_afs           : std_logic_vector(23 downto 0);' % port,
+			'    signal afunc%d_out, afunc%d_dir, afunc%d_ren : std_logic_vector(7 downto 0);' % (port, port, port),
+			'    signal afunc%d_af1_out, afunc%d_af1_dir, afunc%d_af1_ren : std_logic_vector(7 downto 0);' % (port, port, port),
+			'    signal afunc%d_all_out   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
+			'    signal afunc%d_all_dir   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
+			'    signal afunc%d_all_ren   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
 		]
 		if port == 5 and self.i3c:
-			lines.append('        -- I3C0 SDA/SCL pad inputs, routed by GPIO4 from P5.6/7.')
-			lines.append('        signal i3c0_sda_in, i3c0_scl_in : std_logic;')
+			lines.append('    signal i3c0_sda_in, i3c0_scl_in : std_logic;')
 		if port == 6 and self.nfc:
-			lines.append('        -- NFC0 off-die AFE inputs, routed by GPIO5 from P6.0-2.')
-			lines.append('        signal nfc0_rf_clk, nfc0_rf_rx, nfc0_field_detect : std_logic;')
+			lines.append('    signal nfc0_rf_clk, nfc0_rf_rx, nfc0_field_detect : std_logic;')
 		return lines
 
 	def emitGpioBusInstance(self, port, af1Lines, muxLines):
-		'''Common tail: AF-plane flatten + the GPIO component instance + shim.'''
+		'''Common tail: AF-plane flatten + the GPIO instance + shim.'''
 		gi = port - 1
 		flat = lambda sfx: ('    afunc%d_all_%s <= ' % (port, sfx)
 			+ ' & '.join(['afunc_none'] * 6 + ['afunc%d_af1_%s' % (port, sfx), 'afunc%d_%s' % (port, sfx)]) + ';')
 		lines = []
 		lines.append('    gpio%d_sh_en_n <= not shslv_gpio%d_en;' % (gi, gi))
-		lines.append('    -- AF0 plane = plain-GPIO passthrough (AF0 == GPIO for every pin)')
 		lines.append('    afunc%d_out <= p%d_out;' % (port, port))
 		lines.append('    afunc%d_dir <= p%d_dir;' % (port, port))
 		lines.append('    afunc%d_ren <= p%d_ren;' % (port, port))
 		lines += af1Lines
-		lines.append('    -- Flatten the 8 AF planes (AF7..AF2 unused = afunc_none, then AF1, AF0)')
 		lines.append(flat('out'))
 		lines.append(flat('dir'))
 		lines.append(flat('ren'))
 		lines += muxLines
-		lines.append('    gpio%d: GPIO' % gi)
+		lines.append('    gpio%d: entity work.GPIO' % gi)
 		lines.append('        generic map (')
 		lines.append('            num_pins        => 8,')
 		# NUM_AFS was MemoryMap.GPIO_NUM_AFS read from inside GPIO.vhd; it is a generic now so that
 		# entity can drop the memory-map clause. MCU.vhd `use`s the memory map anyway, so the
 		# constant is passed from here.
 		lines.append('            NUM_AFS         => GPIO_NUM_AFS,')
-		lines.append('            PadOUTPosLogic  => ' + PAD_POL_OUT + ',   -- the pad I terminal, from MemoryMap')
-		lines.append('            PadDIRPosLogic  => ' + PAD_POL_OEN + ',  -- the pad OEN terminal (active low), from MemoryMap')
-		lines.append('            PadRENPosLogic  => ' + PAD_POL_REN + ',  -- the pad REN terminal (active low), from MemoryMap')
+		lines.append('            PadOUTPosLogic  => ' + PAD_POL_OUT + ',')
+		lines.append('            PadDIRPosLogic  => ' + PAD_POL_OEN + ',')
+		lines.append('            PadRENPosLogic  => ' + PAD_POL_REN + ',')
 		lines.append('            RstValPxOUT     => RstValP%dOUT,' % port)
 		lines.append('            RstValPxDIR     => RstValP%dDIR,' % port)
 		lines.append('            RstValPxSEL     => RstValP%dSEL,' % port)
@@ -2718,7 +2420,6 @@ class McuVhdEmitter():
 				1: 'qspi_cs_dir' if self.qspi else "'0'",
 				0: 'qspi_sck_dir' if self.qspi else "'0'",
 			}
-			af1.append('    -- AF1 output/dir plane: QSPI0 on P5.0-5, I3C0 (open-drain) on P5.6/7')
 			af1.append('    afunc5_af1_out <= (')
 			for b in range(7, -1, -1):
 				af1.append('        %d => %s%s' % (b, outMap[b], '' if b == 0 else ','))
@@ -2732,22 +2433,18 @@ class McuVhdEmitter():
 			af1.append('    afunc5_af1_ren <= p5_ren;')
 			# Input muxes, AFS-keyed and always visible, like the I2C relocations
 			if self.qspi:
-				mux.append('    -- QSPI0 IO input muxes: read the P5.2-5 pad when that pin selects AF1')
 				for k in range(4):
 					pin = 2 + k
 					mux.append('    qspi_io_in(%d) <= prt5_in(%d) when p5_afs((3 * %d) + 2 downto 3 * %d) = "001" else \'0\';' % (k, pin, pin, pin))
 			if self.i3c:
-				mux.append('    -- I3C0 SDA/SCL input muxes (P5.6/7); idle-high when not in AF1 mode')
 				mux.append('    i3c0_sda_in <= prt5_in(6) when p5_afs((3 * 6) + 2 downto 3 * 6) = "001" else \'1\';')
 				mux.append('    i3c0_scl_in <= prt5_in(7) when p5_afs((3 * 7) + 2 downto 3 * 7) = "001" else \'1\';')
 		else:
-			af1.append('    -- AF1 plane unused in this configuration (QSPI0/I3C0 absent): Hi-Z.')
 			af1.append('    afunc5_af1_out <= afunc_none;')
 			af1.append('    afunc5_af1_dir <= afunc_none;')
 			af1.append('    afunc5_af1_ren <= afunc_none;')
 		head = [
 			'',
-			'    -- GPIO4: general-purpose I/O port 5, MUTEX-page sub-slot 3 @0x6300, per-pin IRQs on vectors 98-105; AF0 = plain GPIO, AF1 = QSPI0/I3C0 pin functions (Hi-Z when absent).',
 		]
 		return head + self.emitGpioBusInstance(5, af1, mux)
 
@@ -2769,7 +2466,6 @@ class McuVhdEmitter():
 			# P6.0-2 are inputs, so AF dir is '0'; P6.3-5 are outputs, so AF dir is '1'.
 			dirMap = {7: "'0'", 6: "'0'", 5: "'1'", 4: "'1'", 3: "'1'",
 				2: "'0'", 1: "'0'", 0: "'0'"}
-			af1.append('    -- AF1 plane: NFC0 outputs on P6.3-5 (txmod/tx_en/afe_en); P6.0-2 are inputs (rf_clk/rf_rx/field_detect), so their AF1 out/dir stay 0 (input).')
 			af1.append('    afunc6_af1_out <= (')
 			for b in range(7, -1, -1):
 				af1.append('        %d => %s%s' % (b, outMap[b], '' if b == 0 else ','))
@@ -2779,18 +2475,15 @@ class McuVhdEmitter():
 				af1.append('        %d => %s%s' % (b, dirMap[b], '' if b == 0 else ','))
 			af1.append('    );')
 			af1.append('    afunc6_af1_ren <= p6_ren;')
-			mux.append('    -- NFC0 off-die AFE input muxes: read the P6.0-2 pads when in AF1 mode')
 			mux.append('    nfc0_rf_clk       <= prt6_in(0) when p6_afs((3 * 0) + 2 downto 3 * 0) = "001" else \'0\';')
 			mux.append('    nfc0_rf_rx        <= prt6_in(1) when p6_afs((3 * 1) + 2 downto 3 * 1) = "001" else \'1\';')
 			mux.append('    nfc0_field_detect <= prt6_in(2) when p6_afs((3 * 2) + 2 downto 3 * 2) = "001" else \'0\';')
 		else:
-			af1.append('    -- AF1 plane unused in this configuration (NFC0 absent): Hi-Z.')
 			af1.append('    afunc6_af1_out <= afunc_none;')
 			af1.append('    afunc6_af1_dir <= afunc_none;')
 			af1.append('    afunc6_af1_ren <= afunc_none;')
 		head = [
 			'',
-			'    -- GPIO5: general-purpose I/O port 6, MUTEX-page sub-slot 4 @0x6400, per-pin IRQs on vectors 106-113; AF0 = plain GPIO, AF1 = NFC0 digital-AFE pins (Hi-Z when absent).',
 		]
 		return head + self.emitGpioBusInstance(6, af1, mux)
 
@@ -2806,9 +2499,9 @@ class McuVhdEmitter():
 		'''
 		w = str(32 * self.gfCount() - 1)
 		return [
-			'        signal irq_comb         : std_logic_vector(' + w + ' downto 0);',
-			'        signal irq_deglitch     : std_logic_vector(NUM_IRQ_SRCS -1 downto 0);',
-			'        signal gf_out           : std_logic_vector(' + w + ' downto 0);',
+			'    signal irq_comb         : std_logic_vector(' + w + ' downto 0);',
+			'    signal irq_deglitch     : std_logic_vector(NUM_IRQ_SRCS -1 downto 0);',
+			'    signal gf_out           : std_logic_vector(' + w + ' downto 0);',
 		]
 
 	def emitIrqGfInstances(self):
@@ -2816,7 +2509,7 @@ class McuVhdEmitter():
 		Geometry-driven rather than three fixed instances, so a four-instance chip elaborates; at
 		gfCount = 3 it is byte-identical.
 		'''
-		lines = ['    -- Glitch Filter for IRQ signals']
+		lines = []
 		for i in range(self.gfCount()):
 			hi = str(32 * i + 31)
 			lo = str(32 * i)
@@ -2834,11 +2527,9 @@ class McuVhdEmitter():
 		lines = []
 		# The capture-clock strobe re-register, emitted first so every group below can reference
 		# its _q signal.
-		capture = [n for (c, ns, p) in self.shimGroups for n in ns if n in CAPTURE_CLOCK]
+		capture = [n for (ns, p) in self.shimGroups for n in ns if n in CAPTURE_CLOCK]
 		if capture:
 			lines += [
-				ind + '-- SPI/UART/TIMER/I2C (and QSPI when configured) take a FALLING-MCLK re-registered select strobe, not the raw combinational decode. The arbiter clears s_en on the same rising mclk edge at which the slave samples EnMemPeriph, so the raw strobe deasserts in the same delta as the edge that consumes it, and the combinational decode also glitches in the skew window just after that edge.',
-				ind + '-- Re-registering on the falling edge moves both the assertion and the deassertion half a cycle away from every rising-edge sampler. Removing it cost the whole topology-B zero-delay gate regression (Z4, out.z4bx_20260915); with real cell delays the same netlist passes either way.',
 				ind + 'snapshot_strobe_reg: process(mclk)',
 				ind + 'begin',
 				ind + '    if falling_edge(mclk) then',
@@ -2852,9 +2543,7 @@ class McuVhdEmitter():
 				ind + 'end process;',
 				'',
 			]
-		for gi, (comment, names, pad) in enumerate(self.shimGroups):
-			for c in comment:
-				lines.append(ind + c)
+		for gi, (names, pad) in enumerate(self.shimGroups):
 			for name in names:
 				shim = self.shslv[name]['shim'] + '_sh_en_n'
 				if name in CAPTURE_CLOCK:
@@ -2904,22 +2593,9 @@ class McuVhdEmitter():
 		aperture fabric, and every aperture emitter folds to nothing.'''
 		return self.tcmWindows
 
-	def hartsWord(self):
-		'''Count prose for "identical on all <N> tiles".'''
-		return _HARTS_WORD.get(self.nHarts(), str(self.nHarts()))
-
-	def allHartsPhrase(self, spelled=True):
-		'''The subject of "... shared by <this>": "all four harts" at N >= 2, "the one hart" at N = 1.
-		`spelled` picks the count word the call site used, since the golden master spells it in two
-		places and prints the digit in two.
-		'''
-		if self.nHarts() == 1:
-			return 'the one hart'
-		return 'all ' + (self.hartsWord() if spelled else str(self.nHarts())) + ' harts'
-
 	def sigDecl(self, name, rest):
 		'''Architecture signal declaration at the golden master's name pad.'''
-		return ' ' * 8 + 'signal ' + name.ljust(max(17, len(name) + 1)) + ': ' + rest
+		return ' ' * 4 + 'signal ' + name.ljust(max(17, len(name) + 1)) + ': ' + rest
 
 	def clintAddrW(self):
 		'''CLINT word-address width from the description's register slots, cross-checked against the
@@ -2951,12 +2627,11 @@ class McuVhdEmitter():
 		# after the JTAG group, last in the entity, so when there is one the groups before it keep
 		# their separators.
 		last = ';' if (self.debug or self.overlay.call('mcuEntityTail', default=False, emitter=self)) else ''
-		lines = [' ' * 8 + '-- Testing Purposes Only',
+		lines = [
 			' ' * 8 + 'a0  : out std_logic_vector(31 downto 0)' + (';' if n > 1 else last)]
 		if n == 1:
 			return lines
 		lines.append('')
-		lines.append(' ' * 8 + '-- Per-hart pass/fail observation (a0 of the ' + str(n - 1) + ' private-memory harts)')
 		for h in range(1, n):
 			lines.append(' ' * 8 + 'a0_' + str(h) + ' : out std_logic_vector(31 downto 0)' + (';' if h != n - 1 else last))
 		return lines
@@ -2972,29 +2647,9 @@ class McuVhdEmitter():
 		lines = []
 		lines.append(self.sigDecl('arb_lrsc', 'std_logic_vector(' + Ms + '*2-1 downto 0);'))
 		lines.append(self.sigDecl('arb_scfail', 'std_logic_vector(' + Mm1 + ' downto 0);'))
-		lines.append(self.sigDecl('arb_resvvld', 'std_logic_vector(' + Mm1 + ' downto 0);  -- Zawrs: per-master reservation-valid level'))
-		lines.append(self.sigDecl('sh_we_raw', 'std_logic_vector(3 downto 0);  -- arbiter s_we, pre resv gating'))
-		if n == 1:
-			# Single hart: there is no tile range to name, and naming it anyway produces "masters 1-0".
-			masterComment = (' ' * 8 + '-- arbiter master buses (master 0 = hart 0, the only hart; '
-				'no tile masters')
-		elif self.orch:
-			# Master 0 is the orchestrator, an orch_tile rather than a hart_tile, and every other
-			# master slice is an ordinary corner tile. The slice layout is unchanged, which is the
-			# point of numbering the orchestrator 0 rather than N-1.
-			masterComment = (' ' * 8 + '-- arbiter master buses (master 0 = the orchestrator hart; masters 1-'
-				+ nm1 + ' = hart tiles')
-		else:
-			masterComment = ' ' * 8 + '-- arbiter master buses (master 0 = hart 0; masters 1-' + nm1 + ' = hart tiles'
-		if self.dma:
-			masterComment += '; master ' + str(n) + ' = DMA0 engine'
-		if self.debug:
-			masterComment += '; master ' + str(self.dmMasterIndex()) + ' = dm0 Debug Module'
-		masterComment += ').'
-		lines.append(masterComment)
-		lines.append(' ' * 8 + '-- we = 4 active-high byte-lane strobes per master.')
-		lines.append(' ' * 8 + 'signal arb_req, arb_gnt, arb_done : std_logic_vector(' + Mm1 + ' downto 0);')
-		lines.append(' ' * 8 + "-- Per-master grant-lock (the cores' amo_lock) pins the arbiter to a master across its AMO read+write transaction pair, which is what makes cross-hart AMOs atomic.")
+		lines.append(self.sigDecl('arb_resvvld', 'std_logic_vector(' + Mm1 + ' downto 0);'))
+		lines.append(self.sigDecl('sh_we_raw', 'std_logic_vector(3 downto 0);'))
+		lines.append(' ' * 4 + 'signal arb_req, arb_gnt, arb_done : std_logic_vector(' + Mm1 + ' downto 0);')
 		lines.append(self.sigDecl('arb_lock', 'std_logic_vector(' + Mm1 + ' downto 0);'))
 		lines.append(self.sigDecl('arb_we', 'std_logic_vector(' + Ms + '*4-1 downto 0);'))
 		lines.append(self.sigDecl('arb_addr', 'std_logic_vector(' + Ms + '*SH_AW-1 downto 0);'))
@@ -3011,8 +2666,8 @@ class McuVhdEmitter():
 		# One registered external-IRQ wire per hart, replacing the NHARTS*NUM_IRQS enable fan-out,
 		# plus the WDT hooks into SYSTEM0.
 		return [self.sigDecl('meip', 'std_logic_vector(' + str(self.nHarts() - 1) + ' downto 0);'),
-			self.sigDecl('wdt_irq_routed', 'std_logic;   -- irq_router: source 0 enabled in some row'),
-			self.sigDecl('wdt_irq_complete', 'std_logic;   -- irq_router: COMPLETE(0) pulse (WDT EOI)')]
+			self.sigDecl('wdt_irq_routed', 'std_logic;'),
+			self.sigDecl('wdt_irq_complete', 'std_logic;')]
 
 	def emitPdDecls(self):
 		# The power-domain vectors span the gateable tiles 1..N-1, which is every hart but hart 0
@@ -3100,9 +2755,7 @@ class McuVhdEmitter():
 		# entity defaults load-bearing: a bare `elaborate hart_tile` takes the entity default while
 		# this line wires the constant, and tools/python/check_entity_defaults.py holds the two
 		# equal.
-		lines.append('            -- Microarchitecture')
 		lines.append('            ENABLE_IF_AHEAD   => CORE_ENABLE_IF_AHEAD,')
-		lines.append('            -- Privileged-architecture features')
 		lines.append(_g('TRAPCSR'))
 		lines.append(_g('UMODE'))
 		lines.append(_g('PMP'))
@@ -3133,24 +2786,14 @@ class McuVhdEmitter():
 		nm1 = str(self.nHarts() - 1)
 		ent = 'orch_tile' if self.orch else 'hart_tile'
 		lines = []
-		if self.orch:
-			lines.append('    -- Orchestrator hart (hart 0): the boot master and management hart, the SAME tile logic as harts 1-' + nm1 + ' (see hart_tile.vhd) but soft in the centre band, so it arrives through the orch_tile wrapper; the tile netlist and the orchestrator netlist must share no module name, or the assembly strip step deletes this subtree and gate sim sees two definitions of one module. Its specials are pure wiring: sleep and the flash/XIP ports to SPI0, tcm_pgen to pgen_mem(1), trap_flag to the GPIO0 trap pin, a0 to the tb pass/fail gate, arbiter slice 0 direct with no isolation clamps.')
-		elif self.nHarts() == 1:
-			# There are no harts 1..N-1 to be the same as: hart 0 is the chip's only hart and this is
-			# the only hart_tile instance in the design.
-			lines.append('    -- Hart 0 is the chip\'s ONLY hart and an ordinary hart_tile (see hart_tile.vhd). Its specials are pure wiring: sleep and the flash/XIP ports to SPI0, tcm_pgen to pgen_mem(1), trap_flag to the GPIO0 trap pin, a0 to the tb pass/fail gate, arbiter slice 0 direct with no isolation clamps.')
-		else:
-			lines.append('    -- Hart 0 is the SAME hart_tile as harts 1-' + nm1 + ' (see hart_tile.vhd). Its specials are pure wiring: sleep and the flash/XIP ports to SPI0, tcm_pgen to pgen_mem(1), trap_flag to the GPIO0 trap pin, a0 to the tb pass/fail gate, arbiter slice 0 direct with no isolation clamps.')
 		lines.append('    hart0: entity work.' + ent)
 		lines.append('        generic map (')
 		lines.append('            PC_RST_VAL     => x"00000000",')
 		lines.append('            SH_AW          => SH_AW,')
-		lines.append('            -- Core ISA features (config-driven, work.MemoryMap; MUST be identical on ' + ('this one tile' if self.nHarts() == 1 else 'all ' + self.hartsWord() + ' tiles') + ', one hardened netlist)')
 		lines.extend(self.coreGenericLines())
 		lines.append('        )')
 		lines.append('        port map (')
 		lines.append('            clk       => mclk,')
-		lines.append('            -- The PGOOD boot gate folds into hart 0 too (hart0_rstn = resetn and pgood_rstn; stuck at resetn when the gate is unarmed or tied, see the tile_rstn fold)')
 		lines.append('            resetn    => hart0_rstn,')
 		lines.append('            sleep     => sleep_cpu,')
 		lines.append('            hart_id   => x"00000000",')
@@ -3181,7 +2824,6 @@ class McuVhdEmitter():
 		lines.append('            tcm_pgen  => pgen_mem(1),')
 		lines.append("            tcm_retn  => '1',")
 		lines.extend(self.tcmExtPortLines(0))
-		lines.append('            -- Hart 0 is ALWAYS-ON, so its domain controls are strapped inactive; strap them explicitly rather than leaving them to entity defaults')
 		lines.append("            pd_sleep  => '0',")
 		lines.append("            pd_iso_en => '0',")
 		lines.append('            trap_flag => trap_out,')
@@ -3208,9 +2850,6 @@ class McuVhdEmitter():
 			return []
 		return [
 			'',
-			' ' * 8 + '/* DEBUG MODULE INTERFACE: abits=7, data=32, op: request 01=read 10=write, response 00=success 10=failed, which is the DTM 41-bit DR arithmetic (2+32+7).',
-			' ' * 8 + '   One request in flight, and the handshake is ACK-STYLE: dmi_req_ready idles LOW and pulses for one cycle in response to a presented request, one accept per request, and exactly one rsp_valid follows each accepted request.',
-			' ' * 8 + '   THERE IS NO "busy" RESPONSE OP: the DM has exactly two op constants (00 ok, 10 failed), busy is DTM-LOCAL state, and the 41-bit dmi DR captures literal 3 while a transaction is in flight. */',
 			' ' * 8 + "dmi_req_valid : in  std_logic := '0';",
 			' ' * 8 + 'dmi_req_op    : in  std_logic_vector(1 downto 0) := "00";',
 			' ' * 8 + "dmi_req_addr  : in  std_logic_vector(6 downto 0) := (others => '0');",
@@ -3230,9 +2869,6 @@ class McuVhdEmitter():
 			return []
 		return [
 			'',
-			' ' * 8 + '/* JTAG DEBUG TRANSPORT: IEEE 1149.1 pins for the dtm0 TAP (5-bit IR, IDCODE/dtmcs/dmi(41)/BYPASS DRs) and the TCK-to-mclk crossing onto the dmi_* port above.',
-			' ' * 8 + '   FAIL-SAFE: trstn low = TAP in reset = the whole transport inert, so an instantiation that does not connect these pins is unaffected.',
-			' ' * 8 + '   TCK IS ITS OWN CLOCK DOMAIN, and it is declared to Genus on the dtm0 INSTANCE PIN, never on this port: the chip SDC generator deletes every [get_ports] line and FATALs if one survives. */',
 			' ' * 8 + "tck   : in  std_logic := '0';",
 			' ' * 8 + "tms   : in  std_logic := '0';",
 			' ' * 8 + "tdi   : in  std_logic := '0';",
@@ -3248,11 +2884,6 @@ class McuVhdEmitter():
 		n = self.nHarts()
 		nm1 = str(n - 1)
 		return [
-			' ' * 8 + '/* DEBUG MODULE (dm0): assembly level, one per chip, always-on mclk, never inside a tile, because it must stay reachable while any hart is power-gated.',
-			' ' * 8 + '   Three per-hart wire groups plus a fourth that is NOT a tile signal at all:',
-			' ' * 8 + '     dbg_haltreq / dbg_resethaltreq : DM to tile (no clamp needed; they are INPUTS to a gated tile and a gated tile ignores them)',
-			' ' * 8 + '     dbg_halted                     : tile to DM, and it CROSSES THE POWER BOUNDARY, so harts 1..' + nm1 + ' land on dbg_halted_raw and pass the isolation clamp like every other tile output; hart 0 is always-on and connects directly.',
-			' ' * 8 + '     dbg_unavail                    : the DM\'s truth-telling input, derived from the power-control state BELOW; a clamped dbg_halted reads \'0\', which is indistinguishable from "running", so unavail is a SEPARATE signal and the DM consults it BEFORE halted. */',
 			self.sigDecl('dbg_haltreq', 'std_logic_vector(' + nm1 + ' downto 0);'),
 			self.sigDecl('dbg_resethaltreq', 'std_logic_vector(' + nm1 + ' downto 0);'),
 			self.sigDecl('dbg_halted', 'std_logic_vector(' + nm1 + ' downto 0);'),
@@ -3261,9 +2892,6 @@ class McuVhdEmitter():
 			self.sigDecl('dbg_halted_raw', 'std_logic_vector(' + str(self.tileTop() - 1) + ' downto 1);'),
 			self.sigDecl('dbg_unavail', 'std_logic_vector(' + nm1 + ' downto 0);'),
 			'',
-			' ' * 8 + '/* DMI OR-MERGE: the external dmi_* ports are RETAINED and merged with the DTM by valid-gated OR-composition, so both request buses reach the one Debug Module and its responses are fanned out to BOTH masters.',
-			' ' * 8 + "   A bench driving the raw port and a debugger driving TCK are never simultaneously active by construction: an idle DTM's valid is low, which makes the merge transparent.",
-			' ' * 8 + '   Keep the merge rather than letting the DTM take over the DM inputs: that would leave every force at the MCU formal resolving by NAME while reaching nothing. */',
 			self.sigDecl('dm_req_valid', 'std_logic;'),
 			self.sigDecl('dm_req_op', 'std_logic_vector(1 downto 0);'),
 			self.sigDecl('dm_req_addr', 'std_logic_vector(6 downto 0);'),
@@ -3289,8 +2917,6 @@ class McuVhdEmitter():
 		kp1 = str(k + 1)
 		lines = [
 			'',
-			'    -- DEBUG MODULE. dmstatus TRUTH-TELLING against PWRCTRL: a hart is unavailable when its domain is isolated or it is held in reset.',
-			'    -- HART 0 IS NOT IMMUNE: it has no pd_rstn row, but the boot gate can hold it in reset through hart0_rstn, and a DM that reported hart 0 as always-available would lie about exactly the case a debugger attaches in.',
 			"    dbg_unavail(0) <= not hart0_rstn;",
 		]
 		for h in range(1, self.tileTop()):
@@ -3307,8 +2933,6 @@ class McuVhdEmitter():
 			'        port map (',
 			'            clk    => mclk,',
 			'            resetn => resetn,',
-			'            -- The MERGED request bus, not the entity ports (see the OR-merge below).',
-			'            -- The RESPONSES are the DM\'s own outputs and are fanned out to the entity ports AND to dtm0.',
 			'            dmi_req_valid => dm_req_valid,',
 			'            dmi_req_op    => dm_req_op,',
 			'            dmi_req_addr  => dm_req_addr,',
@@ -3321,7 +2945,6 @@ class McuVhdEmitter():
 			'            dbg_resethaltreq => dbg_resethaltreq,',
 			'            dbg_halted       => dbg_halted,',
 			'            hart_unavail     => dbg_unavail,',
-			'            -- arbiter MASTER port: slice ' + ks + ' of arb_* (boundary depth 0, the DMA shape)',
 			'            m_req   => arb_req(' + ks + '),',
 			'            m_we    => arb_we(' + str(4 * k + 3) + ' downto ' + str(4 * k) + '),',
 			'            m_addr  => arb_addr(' + kp1 + '*SH_AW-1 downto ' + ks + '*SH_AW),',
@@ -3329,8 +2952,6 @@ class McuVhdEmitter():
 			'            m_gnt   => arb_gnt(' + ks + '),',
 			'            m_done  => arb_done(' + ks + '),',
 			'            m_rdata => arb_rdata);',
-			'    -- The DM never does LR/SC and never grant-locks (like the DMA), so lrsc/lock are tied here in fabric rather than exported as ports; arb_scfail(' + ks + ')/arb_resvvld(' + ks + ') are ignored.',
-			'    -- resv_unit N=nMasters still keys cur=' + ks + ' on a DM plain write, so a DM write kills matching reservations and cross-hart LR/SC stays sound across one.',
 			'    arb_lrsc(' + str(2 * k + 1) + ' downto ' + str(2 * k) + ') <= "00";',
 			"    arb_lock(" + ks + ") <= '0';",
 		]
@@ -3346,9 +2967,6 @@ class McuVhdEmitter():
 			return []
 		return [
 			'',
-			'    /* JTAG DTM (dtm0): assembly level, beside dm0 and never inside a tile, because TCK must reach the transport while any hart is power-gated and the tile SDC has no clock-to-clock false paths to disturb.',
-			'       The TCK domain is asynchronous to mclk and crosses on ONE toggle each way with the payload HELD (the UART flags_cdc_proc idiom).',
-			'       Its mclk-side master is a ONE-SHOT that retires on dmi_req_ready, because the DM\'s re-capture lockout is a 9-cycle TIMER and a held request level would earn a second, duplicate accept. */',
 			'    dtm0: entity work.jtag_dtm',
 			'        generic map (ENABLE_DEBUG => CORE_ENABLE_DEBUG,',
 			'                     IDCODE      => x"' + self.jtagIdcode() + '",',
@@ -3370,8 +2988,6 @@ class McuVhdEmitter():
 			'            dmi_rsp_data  => dm_rsp_data,',
 			'            dmi_rsp_op    => dm_rsp_op);',
 			'',
-			'    -- THE OR-MERGE ITSELF. Requests: valid-gated OR of the two masters.',
-			'    -- Responses: the DM\'s outputs fanned out to the entity ports AND to dtm0, so an accept or a response is visible to whichever master issued it, and to any instrument watching the port.',
 			'    dm_req_valid <= dmi_req_valid or dtm_req_valid;',
 			"    dm_req_op    <= dmi_req_op   when dmi_req_valid = '1' else dtm_req_op;",
 			"    dm_req_addr  <= dmi_req_addr when dmi_req_valid = '1' else dtm_req_addr;",
@@ -3453,9 +3069,6 @@ class McuVhdEmitter():
 		# emitted only when it differs from the RTL default 2.
 		mw = self.masterW()
 		lines = []
-		lines.append('    /* PLIC-lite: THE peripheral interrupt controller, with per-hart routing rows (any hart programs any row through the arbiter; resv-gated sh_we like the CLINT) plus CLAIM/COMPLETE delivery @0x7800.')
-		lines.append('       The deglitched source vector TERMINATES here; delivery to ' + ('hart 0' if self.nHarts() == 1 else 'harts 0-' + nm1) + ' is the one registered meip wire each (IVT slot 85), and sh_master attributes claim reads (the mutex-bank idiom).')
-		lines.append('       It resets all-masked, so the block is a provable NO-OP until software routes an IRQ; the wdt_* hooks carry the watchdog contract into SYSTEM0 (source 0 routed/EOI state). */')
 		lines.append('    irtr0: entity work.irq_router')
 		# CLINT_SIP and CLINT_TIP are associated explicitly from MemoryMap: irq_router cannot see
 		# the package, because it compiles standalone in run_irq_router.sh and
@@ -3508,12 +3121,8 @@ class McuVhdEmitter():
 		return self.spliceSideBlock(self.npuBlocks, 'MCU.template.npu.vhd', name)
 
 	def i2c1Block(self, name):
-		'''Verbatim I2C1-conditional block from MCU.template.i2c1.vhd (G1a).
-		When the config drops I2C1 the instance marker leaves a breadcrumb
-		comment; everything else emits nothing.'''
+		'''Verbatim I2C1-conditional block from MCU.template.i2c1.vhd (G1a).'''
 		if not self.i2c1:
-			if name == 'i2c1-instance':
-				return ['    -- I2C1 dropped by this configuration (window slot 15 reads zero; vectors 70-82 are reserved; the SDA1/SCL1 pad planes are hi-Z)']
 			return []
 		return self.spliceSideBlock(self.i2c1Blocks, 'MCU.template.i2c1.vhd', name)
 
@@ -3521,8 +3130,6 @@ class McuVhdEmitter():
 		'''The I2C0/I2C1 shared-window fabric declarations (G1a transcription).'''
 		lines = list(I2C_FABRIC_DECLS)
 		if not self.i2c1:
-			lines[0] = lines[0].replace('I2C0/I2C1 (window slots 14/15)',
-				'I2C0 (window slot 14; I2C1 dropped)')
 			lines = [l for l in lines if 'i2c1' not in l]
 		return lines
 
@@ -3533,16 +3140,19 @@ class McuVhdEmitter():
 		'''
 		if not self.i2ctarget:
 			return lines
+		return [re.sub(r'^(\s*pnum_\w+_(?:sda0|scl0)\s*=> (?:sda0|scl0)_dir)(,?)$', r'\1_mrg\2', l)
+			for l in lines]
+
+	def dropRows(self, lines, prefix, drops):
+		'''Degrade the aggregate rows of dropped alt functions to '0'. `drops` maps the pnum suffix
+		after `prefix` to the literal pin index to select instead, or to None to keep the pnum
+		constant because it is not gated with its owner.
+		'''
 		out = []
 		for l in lines:
-			m = re.match(r'^(\s*pnum_\w+_(?:sda0|scl0)\s*=> )((?:sda0|scl0)_dir)(,?)\s*(--.*)$', l)
-			if m:
-				col = l.index('--')
-				body = m.group(1) + m.group(2) + '_mrg' + m.group(3)
-				if len(body) + 1 > col:
-					l = body + ' ' + m.group(4)
-				else:
-					l = body.ljust(col) + m.group(4)
+			m = re.match(r"^(\s*)(" + prefix + r"(\w+))\s*=> [\w']+(,?)$", l)
+			if m and m.group(3) in drops:
+				l = m.group(1) + (drops[m.group(3)] or m.group(2)) + " => '0'" + m.group(4)
 			out.append(l)
 		return out
 
@@ -3551,34 +3161,16 @@ class McuVhdEmitter():
 		unassigned hi-Z idiom with a literal pin index, since those pnum constants are gated with
 		their owner. The two knobs gate independently; I2CT0 rebinds the DIR rows to the merge.
 		'''
-		lines = list(GPIO2_AF1_PLANES)
-		dropRows = {}
+		drops = {}
 		if not self.i2c1:
-			dropRows.update({'scl1': ('3', 'I2C1'), 'sda1': ('2', 'I2C1')})
+			drops.update({'scl1': '3', 'sda1': '2'})
 		if not self.uart1:
-			dropRows.update({'rx1': ('1', 'UART1'), 'tx1': ('0', 'UART1')})
-		if dropRows:
-			out = []
-			for l in lines:
-				if not self.i2c1 and 'I2C1 relocation on P3.2/3' in l:
-					l = l.replace('I2C1 relocation on P3.2/3,', 'P3.2/3 reserved (I2C1 dropped),')
-				if not self.uart1 and 'UART1 relocation on P3.0/1' in l:
-					l = l.replace('UART1 relocation on P3.0/1,', 'P3.0/1 reserved (UART1 dropped),')
-				m = re.match(r'^(\s*)pnum_gpio2_af1_(\w+)\s*=> \w+_(out|dir|ren)(,?)\s*--.*$', l)
-				if m and m.group(2) in dropRows:
-					pin, owner = dropRows[m.group(2)]
-					mode = {'out': 'hi-Z input', 'dir': 'input', 'ren': 'pull disabled'}[m.group(3)]
-					col = l.index('--')
-					body = m.group(1) + pin + " => '0'" + m.group(4)
-					l = body.ljust(col) + '-- GPIO2 pin ' + pin + ': reserved, ' + owner + ' dropped (' + mode + ')'
-				out.append(l)
-			lines = out
-		return self.i2ctMergeDirRows(lines)
+			drops.update({'rx1': '1', 'tx1': '0'})
+		return self.i2ctMergeDirRows(self.dropRows(GPIO2_AF1_PLANES, 'pnum_gpio2_af1_', drops))
 
 	def emitI2cInputMuxes(self):
 		'''The I2C input/REN AF-selection muxes (fixed priority: v2 pad > AF1
-		pad > home). The I2C1 muxes disappear with the instance; the comment
-		drops its mention.'''
+		pad > home). The I2C1 muxes disappear with the instance.'''
 		lines = list(I2C_INPUT_MUXES)
 		if not self.i2c1:
 			out = []
@@ -3592,9 +3184,6 @@ class McuVhdEmitter():
 				if s.startswith(('sda1_ren_in <=', 'scl1_ren_in <=', 'sda1_in <=', 'scl1_in <=')):
 					skip = 1	# each mux runs to its terminating ';'
 					continue
-				if 'I2C1 to' in l:
-					l = l.replace('I2C0 relocates to P2.6/7 or P3.6/7, I2C1 to P3.2/3 or P2.4/5,',
-						'I2C0 relocates to P2.6/7 or P3.6/7,')
 				out.append(l)
 			lines = out
 		return lines
@@ -3603,67 +3192,35 @@ class McuVhdEmitter():
 		'''The P4 (GPIO3) primary alt-function aggregates. Dropped I2C1 rows
 		keep their pnum choice (the AF0 pnum constants are transcription,
 		not gated) but drive the hi-Z '0' idiom.'''
-		lines = list(GPIO3_PRIMARY_PLANES)
-		if not self.i2c1:
-			out = []
-			for l in lines:
-				m = re.match(r'^(\s*pnum_gpio3_(scl1|sda1)\s*=> )\w+_(?:out|dir|ren),\s*--.*$', l)
-				if m:
-					pin = '3' if m.group(2) == 'scl1' else '2'
-					col = l.index('--')
-					body = m.group(1) + "'0',"
-					l = body.ljust(col) + '-- GPIO3 pin ' + pin + ': reserved (I2C1 dropped)'
-				out.append(l)
-			lines = out
-		return self.i2ctMergeDirRows(lines)
+		drops = {} if self.i2c1 else {'scl1': None, 'sda1': None}
+		return self.i2ctMergeDirRows(self.dropRows(GPIO3_PRIMARY_PLANES, 'pnum_gpio3_', drops))
 
 	# UART1, SPI1 and TIMER1 config-droppable regions
 
 	def uart1Block(self, name):
 		'''Verbatim UART1-conditional block from MCU.template.uart1.vhd.'''
 		if not self.uart1:
-			if name == 'uart1-instance':
-				return ['    -- UART1 dropped by this configuration (window slot 5 reads zero; vectors 52-54 are reserved; the TX1/RX1 pad planes are hi-Z)']
 			return []
 		return self.spliceSideBlock(self.uart1Blocks, 'MCU.template.uart1.vhd', name)
 
 	def spi1Block(self, name):
 		'''Verbatim SPI1-conditional block from MCU.template.spi1.vhd.'''
 		if not self.spi1:
-			if name == 'spi1-instance':
-				return ['    -- SPI1 dropped by this configuration (window slot 3 reads zero; vectors 11-12 are reserved; the CS1/MISO1/MOSI1/SCK1 pad planes are hi-Z)']
 			return []
 		return self.spliceSideBlock(self.spi1Blocks, 'MCU.template.spi1.vhd', name)
 
 	def timer1Block(self, name):
 		'''Verbatim TIMER1-conditional block from MCU.template.timer1.vhd.'''
 		if not self.timer1:
-			if name == 'timer1-instance':
-				return ['    -- TIMER1 dropped by this configuration (window slot 7 reads zero; vectors 22-27 are reserved; the T1CMP0/T1CMP1/T1CAP0/T1CAP1 pad planes are hi-Z)']
 			return []
 		return self.spliceSideBlock(self.timer1Blocks, 'MCU.template.timer1.vhd', name)
 
 	def emitMoverFabricDecls(self):
-		'''The M7b/M7c mover fabric declarations (G1b transcription): TIMER1
-		rows leave the M7b sub-block, SPI1/UART1 rows the M7c sub-block (the
-		whole M7c sub-block disappears when both are dropped).'''
-		lines = list(MOVER_FABRIC_DECLS)
-		if not self.timer1:
-			lines[0] = lines[0].replace('TIMER0/1 + GPIO1/2/3 (window slots 6/7/1/8/13)',
-				'TIMER0 + GPIO1/2/3 (window slots 6/1/8/13; TIMER1 dropped)')
-			lines = [l for l in lines if 'tim1' not in l]
-		m7cAt = [i for i, l in enumerate(lines) if l.strip().startswith('-- Serial movers:')][0]
-		if not self.spi1 and not self.uart1:
-			lines = lines[:m7cAt]
-		elif not self.uart1:
-			lines[m7cAt] = lines[m7cAt].replace('SPI1 + UART1 (window slots 3/5)',
-				'SPI1 (window slot 3; UART1 dropped)')
-			lines = [l for l in lines if 'uart1' not in l]
-		elif not self.spi1:
-			lines[m7cAt] = lines[m7cAt].replace('SPI1 + UART1 (window slots 3/5)',
-				'UART1 (window slot 5; SPI1 dropped)')
-			lines = [l for l in lines if 'spi1' not in l]
-		return lines
+		'''The TIMER, GPIO, SPI1 and UART1 fabric declarations, less the rows of any dropped
+		instance.'''
+		dropped = [tag for tag, present in (('tim1', self.timer1), ('uart1', self.uart1),
+			('spi1', self.spi1)) if not present]
+		return [l for l in MOVER_FABRIC_DECLS if not any(tag in l for tag in dropped)]
 
 	def emitSpi1InputTaps(self):
 		'''The SPI1 pad input taps on P2.0-3 (disappear with the instance).'''
@@ -3679,66 +3236,29 @@ class McuVhdEmitter():
 		choice, AF0 pnum constants being transcription rather than gated, and drive the hi-Z '0'
 		idiom; the CS1 manual-toggle passthrough survives an SPI1 drop as a plain-GPIO passthrough.
 		'''
-		lines = list(GPIO1_PRIMARY_PLANES)
 		drops = {}
 		if not self.uart1:
-			drops.update({'rx1': ('7', 'UART1'), 'tx1': ('6', 'UART1')})
+			drops.update({'rx1': None, 'tx1': None})
 		if not self.spi1:
-			drops.update({'sck1': ('3', 'SPI1'), 'mosi1': ('2', 'SPI1'), 'miso1': ('1', 'SPI1')})
-		if not drops:
-			return lines
-		out = []
-		for l in lines:
-			m = re.match(r'^(\s*pnum_gpio1_(\w+) => )\w+_(?:out|dir|ren),\s*--.*$', l)
-			if m and m.group(2) in drops:
-				pin, owner = drops[m.group(2)]
-				col = l.index('--')
-				body = m.group(1) + "'0',"
-				l = body.ljust(col) + '-- GPIO1 pin ' + pin + ': reserved (' + owner + ' dropped)'
-			elif not self.spi1 and 'CS1 line manually toggled' in l:
-				col = l.index('--')
-				l = l[:col].rstrip().ljust(col) + '-- GPIO1 pin 0 (ex-CS1; SPI1 dropped)'
-			out.append(l)
-		return out
+			drops.update({'sck1': None, 'mosi1': None, 'miso1': None})
+		return self.dropRows(GPIO1_PRIMARY_PLANES, 'pnum_gpio1_', drops)
 
 	def emitGpio1Af1Planes(self):
 		'''The P2 (GPIO1) AF1 relocation-plane aggregates. TIMER1's compare relocations on P2.2/3 and
 		I2C1's on P2.4/5 degrade to the '0' idiom with a literal pin index, since those pnum
 		constants are gated with their owner.
 		'''
-		lines = list(GPIO1_AF1_PLANES)
-		if not self.spi1:
-			lines[0] = lines[0].replace('(the SPI1 pins)', '(the ex-SPI1 pins)')
-		if not self.uart1:
-			lines[1] = lines[1].replace('(the UART1 pins)', '(the ex-UART1 pins)')
-		dropRows = {}
+		drops = {}
 		if not self.timer1:
-			lines[0] = lines[0].replace('TIMER0/1 compare (PWM) outputs on P2.0-3',
-				'TIMER0 compare (PWM) outputs on P2.0/1 (TIMER1 dropped)')
-			dropRows.update({'t1_cmp0': ('2', 'TIMER1'), 't1_cmp1': ('3', 'TIMER1')})
+			drops.update({'t1_cmp0': '2', 't1_cmp1': '3'})
 		if not self.i2c1:
-			lines[1] = lines[1].replace('I2C1 relocation on P2.4/5 (v2), ',
-				'P2.4/5 reserved (I2C1 dropped), ')
-			lines[1] = lines[1].replace('both I2C buses land', 'I2C0 lands')
-			dropRows.update({'sda1': ('4', 'I2C1'), 'scl1': ('5', 'I2C1')})
-		if dropRows:
-			out = []
-			for l in lines:
-				m = re.match(r'^(\s*)pnum_gpio1_af1_(\w+) => \w+_(out|dir|ren),\s*--.*$', l)
-				if m and m.group(2) in dropRows:
-					pin, owner = dropRows[m.group(2)]
-					mode = {'out': 'hi-Z input', 'dir': 'input', 'ren': 'pull disabled'}[m.group(3)]
-					col = l.index('--')
-					body = m.group(1) + pin + " => '0',"
-					l = body.ljust(col) + '-- GPIO1 pin ' + pin + ': reserved, ' + owner + ' dropped (' + mode + ')'
-				out.append(l)
-			lines = out
-		return self.i2ctMergeDirRows(lines)
+			drops.update({'sda1': '4', 'scl1': '5'})
+		return self.i2ctMergeDirRows(self.dropRows(GPIO1_AF1_PLANES, 'pnum_gpio1_af1_', drops))
 
 	def emitGpio2TimerMuxes(self):
 		'''The TIMER compare-ren / capture-input AF-selection muxes. TIMER1's
 		muxes disappear with the instance (their pnum_gpio*_af1_t1_* and
-		peripheral-side signals are gated); comments narrow to TIMER0.'''
+		peripheral-side signals are gated).'''
 		lines = list(GPIO2_TIMER_MUXES)
 		if self.timer1:
 			return lines
@@ -3755,12 +3275,6 @@ class McuVhdEmitter():
 			if s.startswith(('t1_cap0_in', 't1_cap1_in', 't1_cap0_ren_in', 't1_cap1_ren_in')):
 				skip = 2	# 3-line conditional assignment
 				continue
-			if 'three locations (home P3.0/1/4/5,' in l:
-				l = l.replace('(home P3.0/1/4/5, AF1 on P2.0-3, AF1 on P4.4-7)',
-					'(home P3.0/1, AF1 on P2.0/1, AF1 on P4.4/5)')
-				l = l.replace('then P4, then home.', 'then P4, then home (TIMER1 dropped).')
-			elif s.startswith('-- Capture inputs relocate to P4.0-3'):
-				l = l.replace('relocate to P4.0-3 (AF1)', 'relocate to P4.0/1 (AF1; TIMER1 dropped)')
 			out.append(l)
 		return out
 
@@ -3768,40 +3282,19 @@ class McuVhdEmitter():
 		'''The P3 (GPIO2) primary alt-function aggregates. Dropped TIMER1 rows keep their pnum choice
 		and drive '0'; the t1_cap0 out-plane passthrough survives, referencing no TIMER1 signal.
 		'''
-		lines = list(GPIO2_PRIMARY_PLANES)
 		if self.timer1:
-			return lines
-		pinMap = {'t1_cmp0': '4', 't1_cmp1': '5', 't1_cap0': '6', 't1_cap1': '7'}
-		out = []
-		for l in lines:
-			m = re.match(r'^(\s*pnum_gpio2_(t1_(?:cmp[01]|cap[01])) => )t1_\w+_(?:out|dir|ren),\s*--.*$', l)
-			if m:
-				col = l.index('--')
-				body = m.group(1) + "'0',"
-				l = body.ljust(col) + '-- GPIO2 pin ' + pinMap[m.group(2)] + ': reserved (TIMER1 dropped)'
-			out.append(l)
-		return out
+			return list(GPIO2_PRIMARY_PLANES)
+		return self.dropRows(GPIO2_PRIMARY_PLANES, 'pnum_gpio2_',
+			dict.fromkeys(('t1_cmp0', 't1_cmp1', 't1_cap0', 't1_cap1')))
 
 	def emitGpio3Af1Planes(self):
 		'''The P4 (GPIO3) AF1 relocation-plane aggregates. TIMER1's capture
 		relocations (P4.2/3) and compare relocations (P4.6/7) degrade to the
 		'0' idiom with literal pin indices (their pnums are gated).'''
-		lines = list(GPIO3_AF1_PLANES)
 		if self.timer1:
-			return lines
-		hdr = ['        -- AF1 plane: TIMER0 capture inputs relocate to P4.0/1 (the I2C0 pins), compare (PWM) outputs to P4.4/5 (the dead DTP pins; TIMER1 dropped).',
-			"        -- Captures are inputs: out slice '0', dir/ren from the timer."]
-		pinMap = {'t1_cap0': '2', 't1_cap1': '3', 't1_cmp0': '6', 't1_cmp1': '7'}
-		out = list(hdr)
-		for l in lines[2:]:
-			m = re.match(r"^(\s*)pnum_gpio3_af1_(t1_(?:cmp[01]|cap[01])) => (?:\w+_(?:out|dir|ren)|'0'),\s*--.*$", l)
-			if m:
-				pin = pinMap[m.group(2)]
-				col = l.index('--')
-				body = m.group(1) + pin + " => '0',"
-				l = body.ljust(col) + '-- GPIO3 pin ' + pin + ': reserved, TIMER1 dropped'
-			out.append(l)
-		return out
+			return list(GPIO3_AF1_PLANES)
+		return self.dropRows(GPIO3_AF1_PLANES, 'pnum_gpio3_af1_',
+			{'t1_cap0': '2', 't1_cap1': '3', 't1_cmp0': '6', 't1_cmp1': '7'})
 
 	def emitAfSpread(self, gi):
 		'''One GPIO port's AF output-spread block: the AF1..AF7 or AF2..AF7 plane aggregates and the
@@ -3813,22 +3306,27 @@ class McuVhdEmitter():
 		byPin = {}
 		for pin in port.Pins:
 			byPin[pin.BitNumber] = pin
-		lines = list(SPREAD_HEADERS[gi])
+		lines = []
 		planes = range(1, 8) if gi == 0 else range(2, 8)
 		for k in planes:
 			for sfx in ('out', 'dir', 'ren'):
-				lines.append('        afunc%d_af%d_%s <= (' % (n, k, sfx))
+				srcs = []
 				for b in range(7, -1, -1):
 					src = "'0'"
 					for af in byPin[b].AltFuncs:
 						if af.Index == k and getattr(af, 'FromSpread', False):
 							src = SPREAD_SIG[af.Name] + '_' + sfx
-					lines.append('            %d => %s%s' % (b, src, '' if b == 0 else ','))
-				lines.append('        );')
+					srcs.append(src)
+				# Positional, pin 7 first; "others" when the port has nothing on this plane.
+				if srcs == ["'0'"] * 8:
+					lines.append("    afunc%d_af%d_%s <= (others => '0');" % (n, k, sfx))
+				else:
+					lines.append('    afunc%d_af%d_%s <= (' % (n, k, sfx) + ', '.join(srcs[:4]) + ',')
+					lines.append(' ' * 22 + ', '.join(srcs[4:]) + ');')
 		for sfx in ('out', 'dir', 'ren'):
 			parts = ['afunc%d_af%d_%s' % (n, k, sfx) for k in range(7, 0, -1)]
 			parts.append('afunc%d_%s' % (n, sfx))
-			lines.append('        afunc%d_all_%s <= ' % (n, sfx) + ' & '.join(parts) + ';')
+			lines.append('    afunc%d_all_%s <= ' % (n, sfx) + ' & '.join(parts) + ';')
 		return lines
 
 	def emitAnalogTieOffs(self):
@@ -3837,135 +3335,50 @@ class McuVhdEmitter():
 		lines = list(ANALOG_TIE_OFFS)
 		if not self.timer1:
 			lines = [l for l in lines if not l.strip().startswith('t1_cap1_out')]
-			lines = [l.replace('GPIO2 pins 3/7 (T0/T1 CAP1 out)',
-				'GPIO2 pin 3 (T0 CAP1 out; TIMER1 dropped)') for l in lines]
 		return lines
-
-	def windowTop(self):
-		return (1 << (self.shAw + 2)) - 1
 
 	def romSize(self):
 		'''memory.romSize in bytes: the size of the shared boot ROM slave.'''
 		return self.gen.RomSize
 
-	def romTopHex(self):
-		'''Last byte address the boot ROM answers.'''
-		return '0x%04X' % (self.romSize() - 1)
-
 	def romPageSize(self):
 		'''Bytes covered by one page of the slave sub-decode (s_addr(x:12)).'''
 		return 4096 * 4
 
-	def romUnmappedHex(self):
-		'''The 0xLOW-0xHIGH tail of the ROM page the map does NOT reach, or None.'''
-		if self.romSize() >= self.romPageSize():
-			return None
-		return '0x%04X-0x%04X' % (self.romSize(), self.romPageSize() - 1)
-
-	def banksTop(self):
-		return 0x10000 + self.banks * 0x4000 - 1
-
 	def emitShWindowConst(self):
-		ind = ' ' * 8
-		pw = self.shAw - 12
+		ind = ' ' * 4
 		lines = []
-		lines.append(ind + '/* Shared window behind mp_arbiter on mclk.')
-		lines.append(ind + '   At SH_AW = ' + str(self.shAw)
-			+ ' the arbiter word address covers ALL of 0x00000-0x%05X (word addr = data_addr(%d:2)) and the slave sub-decode selects on s_addr(%d:12):'
-			% (self.windowTop(), self.shAw + 1, self.shAw - 1))
-		romRow = (ind + '     ' + self.pageBits(0) + ' = boot ROM 0x0-' + self.romTopHex()
-			+ ' (one rom2k_hvt_pg, read-only slave; ' + self.allHartsPhrase() + (' resets' if self.nHarts() == 1 else ' reset') + ' here)')
-		if self.romUnmappedHex() is not None:
-			romRow += ', ' + self.romUnmappedHex() + ' = unmapped (the ROM is smaller than its page; reads zero)'
-		lines.append(romRow)
-		lines.append(ind + '     ' + self.pageBits(1) + ' = peripheral window 0x4000-0x7FFF (page 0 = 16 x 256B slots at the LEGACY slot numbering, page 1 = CLINT @0x5000, page 2 = MUTEX bank @0x6000, page 3 = IRQ router @0x7000)')
-		lines.append(ind + '     ' + self.pageBits(2) + ' = dead (TCM region: tile-private, never arrives here)')
-		if self.npu:
-			lines.append(ind + '     ' + self.pageBits(3) + ' = NPU staging RAM 0xC000-0xFFFF (one sram1p16k, NPU-muxed)')
-		else:
-			lines.append(ind + '     ' + self.pageBits(3) + ' = dead (0xC000-0xFFFF; no NPU in this configuration, reads return zero)')
-		bankBits = _clog2(self.banks)
-		if pw == 3 and self.banks == 4:
-			bankCode = '1xx'
-		else:
-			bankCode = self.pageBits(4) + '-' + self.pageBits(4 + self.banks - 1)
-		lines.append(ind + '     ' + bankCode + ' = shared bulk RAM 0x10000-0x%05X (%d x sram1p16k banks, bank = s_addr(%d:12))'
-			% (self.banksTop(), self.banks, 11 + bankBits))
-		apx = self.apertures()
-		if apx:
-			# The aperture pages sit in what used to be the round-up gap; the rest of that gap stays
-			# unmapped. A configuration with fewer than four banks also leaves pages between the top
-			# bank and the first aperture page, and they are unmapped for the same reason: the bank
-			# decode is exact, so a page no bank claims reads zero through the no-slave arm rather
-			# than mirroring the top bank. Castalia at 48 KiB (O18) leaves exactly page 0111.
-			if 4 + self.banks < 8:
-				lines.append(ind + '     ' + self.pageBits(4 + self.banks)
-					+ ('-' + self.pageBits(7) if 4 + self.banks < 7 else '')
-					+ ' = unmapped (0x%05X-0x1FFFF; fewer bulk-RAM banks than the four the page field holds, so this page has no slave and reads zero)'
-					% (self.banksTop() + 1))
-			lines.append(ind + '     ' + self.pageBits(8) + '-' + self.pageBits(8 + len(apx) - 1)
-				+ ' = READ-ONLY TCM APERTURES 0x%05X-0x%05X (one 16 KiB window per hart at 0x20000 + 0x4000*h; management hart 0 only, read-only, a gated tile completes with zeros)'
-				% (apx[0], apx[-1] + 0x3FFF))
-			if 8 + len(apx) < (1 << pw):
-				lines.append(ind + '     ' + self.pageBits(8 + len(apx)) + '-' + self.pageBits((1 << pw) - 1)
-					+ ' = unmapped (window power-of-two round-up gap; reads zero)')
-		elif 4 + self.banks < (1 << pw):
-			lines.append(ind + '     ' + self.pageBits(4 + self.banks) + '-' + self.pageBits((1 << pw) - 1)
-				+ ' = unmapped (window power-of-two round-up gap; reads zero)')
-		# The map above is one block comment; whichever page row came last closes it.
-		lines[-1] = lines[-1] + ' */'
-		lines.append((ind + 'constant SH_AW : natural := ' + str(self.shAw) + ';').ljust(55)
-			+ '-- shared-window word-address width')
-		lines.append('')
-		lines.append(ind + '/* The boot ROM is the only slave whose size is a configuration knob, so its select is DERIVED from the memory map instead of being spelled as a whole page.')
-		lines.append(ind + '   RomAddrBits is the word-address width RomSize asks for; RomMacroAddrBits is the width the rom2k_hvt_pg macro at rom0 actually has, and the two are checked against each other there.')
-		lines.append(ind + '   A ROM smaller than its page leaves the remainder of page ' + self.pageBits(0) + ' UNMAPPED, so it reads zero through the no-slave arm of sh_rdata_mux rather than mirroring the array across the page.')
-		lines.append(ind + '   Zeros are not a legal RISC-V encoding, so a wild fetch above the ROM traps on an illegal instruction instead of quietly re-executing boot code. */')
-		lines.append((ind + 'constant RomAddrBits      : natural := ceil_log2(RomSize / 4);').ljust(78)
-			+ '-- boot ROM word-address width, from RomSize (the macro is 32 bits wide)')
-		lines.append((ind + 'constant RomMacroAddrBits : natural := ' + str(ROM_MACRO_ADDR_BITS) + ';').ljust(78)
-			+ '-- the rom2k_hvt_pg macro is ' + str(1 << ROM_MACRO_ADDR_BITS) + ' x 32')
-		lines.append(ind + '-- The address bits above the ROM, every one of which must be 0 for a ROM access.')
+		lines.append(ind + 'constant SH_AW : natural := ' + str(self.shAw) + ';')
+		lines.append(ind + 'constant RomAddrBits      : natural := ceil_log2(RomSize / 4);')
+		lines.append(ind + 'constant RomMacroAddrBits : natural := ' + str(ROM_MACRO_ADDR_BITS) + ';')
 		lines.append(ind + "constant RomSelZeros      : std_logic_vector(SH_AW-1 downto RomAddrBits) := (others => '0');")
 		lines.append('')
 		return lines
 
 	def emitMemslvDecls(self):
-		ind = ' ' * 8
-		pw = self.shAw - 12
+		ind = ' ' * 4
 		lines = []
-		lines.append(ind + '-- Slave fabric: page select on s_addr(' + str(self.shAw - 1) + ':12) (see the SH_AW comment above for the map).')
-		lines.append(ind + '-- The peripheral window sub-decodes on s_addr(11:10) into 4 pages; page 0 = 16 x 256B slots at the LEGACY 0x4000 slot numbering (slot = s_addr(9:6)), so every peripheral sits at its original Myshkin address, shared by ' + self.allHartsPhrase(spelled=False) + '.')
-		def decl(name, comment=None):
-			line = ind + 'signal ' + name.ljust(17) + ': std_logic;'
-			if comment is not None:
-				line += '   -- ' + comment
-			return line
-		lines.append(decl('shslv_rom_sel', self.pageBits(0) + ' = shared boot ROM 0x0-' + self.romTopHex()))
-		lines.append(decl('shslv_perwin_sel', self.pageBits(1) + ' = peripheral window 0x4000-0x7FFF'))
-		lines.append(decl('shslv_pg0_sel', 'window page 0 = the 16 slots'))
+		def decl(name):
+			return ind + 'signal ' + name.ljust(17) + ': std_logic;'
+		def rddecl(name):
+			return ind + 'signal ' + name.ljust(17) + ": std_logic := '0';"
+		lines.append(decl('shslv_rom_sel'))
+		lines.append(decl('shslv_perwin_sel'))
+		lines.append(decl('shslv_pg0_sel'))
 		if self.npu:
-			lines.append(decl('shslv_npuram_sel', self.pageBits(3) + ' = NPU staging RAM 0xC000-0xFFFF'))
+			lines.append(decl('shslv_npuram_sel'))
 		for b in range(self.banks):
-			lines.append(decl('shslv_bank' + str(b) + '_sel',
-				self.pageBits(4 + b) + ' = bulk RAM bank %d (0x%05X)' % (b, 0x10000 + b * 0x4000)))
+			lines.append(decl('shslv_bank' + str(b) + '_sel'))
 		lines.append(decl('shslv_rom_en'))
 		if self.npu:
 			lines.append(decl('shslv_npuram_en'))
 		for b in range(self.banks):
 			lines.append(decl('shslv_bank' + str(b) + '_en'))
-		def rddecl(name, comment=None):
-			line = ind + 'signal ' + name.ljust(17) + ": std_logic := '0';"
-			if comment is not None:
-				line += ' -- ' + comment
-			return line
-		lines.append(rddecl('shslv_rd_rom', 'registered: last access was the boot ROM'))
+		lines.append(rddecl('shslv_rd_rom'))
 		if self.npu:
-			lines.append(rddecl('shslv_rd_npuram', 'registered: last access was the NPU RAM'))
+			lines.append(rddecl('shslv_rd_npuram'))
 		for b in range(self.banks):
 			lines.append(rddecl('shslv_rd_bank' + str(b)))
-		lines.append(ind + '-- boot ROM + bulk RAM banks' + (' + NPU staging RAM' if self.npu else '') + ' are hard macros: their Q is the 1-cycle registered read the arbiter\'s slave model expects, so the macro output IS the rdata (no extra register).')
-		lines.append(ind + '-- Enables/WEN are ACTIVE-LOW at the macro; see the shims below.')
 		def vdecl(name):
 			return ind + 'signal ' + name.ljust(17) + ': std_logic_vector(31 downto 0);'
 		lines.append(vdecl('rom_q'))
@@ -3978,7 +3391,7 @@ class McuVhdEmitter():
 			lines.append(decl('npuram_cen_n'))
 		for b in range(self.banks):
 			lines.append(decl('bank' + str(b) + '_cen_n'))
-		lines.append(ind + 'signal ' + 'shmem_gwen_n'.ljust(17) + ': std_logic;   -- shared-macro global write enable (active-low)')
+		lines.append(ind + 'signal ' + 'shmem_gwen_n'.ljust(17) + ': std_logic;')
 		lines.extend(self.emitTcmApertureDecls())
 		return lines
 
@@ -3987,29 +3400,25 @@ class McuVhdEmitter():
 		apx = self.apertures()
 		if not apx:
 			return []
-		ind = ' ' * 8
+		ind = ' ' * 4
 		n = len(apx)
 		lines = ['']
-		lines.append(ind + '-- Read-only TCM apertures: one 16 KiB window per hart at 0x20000 + 0x4000*h (h = 0..' + str(n - 1) + ') through which hart 0 reads any hart\'s private TCM. The aperture address is a TCM WORD index and only sh_addr(10:0) reaches the tile, so window word i is that hart\'s byte address 0x8000 + 4*(i mod 2048) and the upper half of every window MIRRORS the lower. Three gates answer with ZERO rather than a bus error, a stall or a hang (sh_master /= 0, a write, a power-gated target whose iso clamp zeroes tcm_ext_done as well as rdata), so software checks PWRSR first because zero is a legal TCM value; this is the only slave that stalls the arbiter, holding s_stall for the 6 mclk a read takes.')
 		for h in range(n):
-			lines.append(ind + 'signal ' + ('shslv_tcmw' + str(h) + '_sel').ljust(17)
-				+ ': std_logic;   -- ' + self.pageBits(8 + h) + ' = TCM aperture, hart %d (0x%05X)' % (h, apx[h]))
+			lines.append(ind + 'signal ' + ('shslv_tcmw' + str(h) + '_sel').ljust(17) + ': std_logic;')
 		for h in range(n):
 			lines.append(ind + 'signal ' + ('shslv_tcmw' + str(h) + '_en').ljust(17) + ': std_logic;')
 		for h in range(n):
 			lines.append(ind + 'signal ' + ('shslv_rd_tcmw' + str(h)).ljust(17) + ": std_logic := '0';")
 		lines.append(ind + 'signal ' + 'tcmw_rdata'.ljust(17) + ': std_logic_vector(31 downto 0);')
-		lines.append(ind + '-- The aperture sequencer, and there is exactly ONE of it: the arbiter serializes, so only one aperture transaction can be in flight.')
 		lines.append(ind + 'signal ' + 'tcmw_busy'.ljust(17) + ": std_logic := '0';")
-		lines.append(ind + 'signal ' + 'tcmw_en_any'.ljust(17) + ': std_logic;   -- any aperture addressed this cycle')
-		lines.append(ind + 'signal ' + 'tcmw_launch'.ljust(17) + ': std_logic;   -- ...and it is a permitted read of a LIVE tile')
-		lines.append(ind + 'signal ' + 'tcmw_stall'.ljust(17) + ": std_logic;   -- drives mp_arbiter s_stall")
-		lines.append(ind + 'signal ' + 'tcmw_target'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);   -- one-hot addressed aperture')
-		lines.append(ind + 'signal ' + 'tcmw_dark'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);   -- tile h cannot complete')
-		lines.append(ind + 'signal ' + 'tcmw_done_any'.ljust(17) + ': std_logic;   -- the in-flight tile completed')
-		lines.append(ind + 'signal ' + 'tcmw_abort'.ljust(17) + ': std_logic;   -- ...or went dark under us')
-		lines.append(ind + 'signal ' + 'tcmw_q'.ljust(17) + ': std_logic_vector(31 downto 0);   -- rdata of the in-flight tile')
-		lines.append(ind + '-- Tile-facing port nets: addr is ONE bus fanned to every tile (only the tile whose req is high samples it); rdata/done arrive per hart, and for harts 1..' + str(n - 1) + ' they arrive through the isolation clamps.')
+		lines.append(ind + 'signal ' + 'tcmw_en_any'.ljust(17) + ': std_logic;')
+		lines.append(ind + 'signal ' + 'tcmw_launch'.ljust(17) + ': std_logic;')
+		lines.append(ind + 'signal ' + 'tcmw_stall'.ljust(17) + ': std_logic;')
+		lines.append(ind + 'signal ' + 'tcmw_target'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);')
+		lines.append(ind + 'signal ' + 'tcmw_dark'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);')
+		lines.append(ind + 'signal ' + 'tcmw_done_any'.ljust(17) + ': std_logic;')
+		lines.append(ind + 'signal ' + 'tcmw_abort'.ljust(17) + ': std_logic;')
+		lines.append(ind + 'signal ' + 'tcmw_q'.ljust(17) + ': std_logic_vector(31 downto 0);')
 		lines.append(ind + 'signal ' + 'tcm_ext_req'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);')
 		lines.append(ind + 'signal ' + 'tcm_ext_addr'.ljust(17) + ': std_logic_vector(10 downto 0);')
 		lines.append(ind + 'signal ' + 'tcm_ext_rdata'.ljust(17) + ': std_logic_vector(' + str(32 * n - 1) + ' downto 0);')
@@ -4017,39 +3426,15 @@ class McuVhdEmitter():
 		return lines
 
 	def emitPgenDecls(self):
-		ind = ' ' * 8
+		ind = ' ' * 4
 		lines = []
-		if self.npu:
-			lines.append(ind + "-- SYSTEM0's BLOCKPWR gates rom0 (bit 0), hart 0's TCM through the tile's tcm_pgen port (bit 1) and npuram0 (bit 2).")
-		else:
-			lines.append(ind + "-- SYSTEM0's BLOCKPWR gates rom0 (bit 0) and hart 0's TCM through the tile's tcm_pgen port (bit 1); bit 2 has no consumer in this configuration, because the NPU and its staging RAM are dropped.")
-		# BLOCKPWR is seven bits wide in every configuration (SYSTEM.vhd's PGEN_mem port), and its
-		# bits 6:3 are the four SYSSHBnOFF fields. The bank count is a configuration knob, so the
-		# two can disagree in either direction and the comment must say which bits actually reach a
-		# macro: a bit with no consumer is still writable from software and would otherwise read as
-		# a gate that silently does nothing.
-		nGated = min(self.banks, 4)
-		lines.append(ind + '-- Bits ' + str(2 + nGated) + ':3 gate the shared bulk-RAM banks shbank0'
-			+ ('-' + str(nGated - 1) if nGated > 1 else '')
-			+ ' (per-bank, reset ON; contents LOST on gate, see SYSTEM.vhd).')
-		if self.banks > 4:
-			lines.append(ind + '-- Banks 4-' + str(self.banks - 1) + " of this configuration stay hardwired ON (PGEN => '0').")
-		elif self.banks < 4:
-			lines.append(ind + '-- BLOCKPWR bit' + ('s 6:' + str(3 + nGated) if nGated < 3 else ' 6')
-				+ ' (SYSSHB' + str(nGated) + 'OFF' + ('..SYSSHB3OFF' if nGated < 3 else '')
-				+ ') has no consumer in this configuration, because it carries only '
-				+ str(self.banks) + ' bulk-RAM bank' + ('s' if self.banks != 1 else '')
-				+ '; the field is writable and gates nothing.')
-		lines.append(ind + 'signal ' + 'RAM_Dout'.ljust(17) + ': std_logic_vector(31 downto 0);')
+		# BLOCKPWR is seven bits wide in every configuration (SYSTEM.vhd's PGEN_mem port). Bits 6:3
+		# are the four SYSSHBnOFF fields; one with no bank behind it is writable and does nothing.
 		lines.append(ind + 'signal ' + 'pgen_mem'.ljust(17) + ': std_logic_vector(6 downto 0);')
 		return lines
 
 	def emitShslvBanner(self):
-		ind = ' ' * 4
-		lines = []
-		lines.append(ind + '-- Slave-side sub-decode of the shared window: the arbiter serializes ALL masters onto ONE slave port, and the ' + str(self.shAw) + '-bit word address then picks the physical slave (page = s_addr(' + str(self.shAw - 1) + ':12); the map is at the SH_AW constant, and anything unmapped reads 0).')
-		lines.append(ind + "-- Every slave obeys the same 1-cycle registered-read contract (the SRAM macros natively, peripherals via their clk_mem-registered reads), so the arbiter's IDLE, LATCH, DATA timing is untouched, the shslv_rd_* selects are registered at the access cycle and steer s_rdata during DATA, and resv_unit snoops every transaction with its s_we_gated driving ALL slaves so a suppressed SC write cannot touch a peripheral either.")
-		return lines
+		return []
 
 	def emitArbStall(self):
 		'''The one extra association on the mp_arbiter port map, emitting nothing without an aperture
@@ -4058,7 +3443,7 @@ class McuVhdEmitter():
 		'''
 		if not self.apertures():
 			return []
-		return ['            s_stall => tcmw_stall,   -- TCM aperture read in flight']
+		return ['            s_stall => tcmw_stall,']
 
 	def emitTcmApertures(self):
 		'''The read-only TCM aperture sequencer, behavioural half; the declarations are in
@@ -4072,25 +3457,18 @@ class McuVhdEmitter():
 		n = len(apx)
 		zeros = "(others => '0')"
 		lines = ['']
-		lines.append(ind + '-- Read-only TCM aperture sequencer (the declarations above carry the map, the three gates and the s_stall argument).')
 		for h in range(n):
 			lines.append(ind + ('tcmw_target(' + str(h) + ')').ljust(16) + ' <= shslv_tcmw' + str(h) + '_en;')
 		lines.append(ind + 'tcmw_en_any'.ljust(16) + ' <= \'1\' when tcmw_target /= "' + '0' * n + '" else \'0\';')
-		lines.append(ind + '-- "dark" = exactly the state the isolation clamps key on, which is also what dbg_unavail asks about: clamps asserted, or the tile held in reset (pd_rstn, the boot gate or chip reset).')
-		lines.append(ind + '-- Hart 0 has no domain and is never dark.')
 		lines.append(ind + 'tcmw_dark(0)'.ljust(16) + " <= '0';")
 		for h in range(1, n):
 			lines.append(ind + ('tcmw_dark(' + str(h) + ')').ljust(16) + ' <= pd_iso_en(' + str(h)
 				+ ') or not tile_rstn(' + str(h) + ');')
-		lines.append(ind + '-- LAUNCH = addressed AND the management hart AND a read AND the target is alive.')
-		lines.append(ind + '-- Anything else is answered with zero in the same three cycles every other slave takes.')
 		lines.append(ind + 'tcmw_launch'.ljust(16) + ' <= tcmw_en_any when sh_we = "0000"')
 		lines.append(ind + ' ' * 16 + '   and conv_integer(sh_master) = 0')
 		lines.append(ind + ' ' * 16 + '   and (tcmw_target and tcmw_dark) = "' + '0' * n + '"')
 		lines.append(ind + ' ' * 16 + "   else '0';")
-		lines.append(ind + '-- The stall must already be asserted in the cycle the enable strobe occupies (the arbiter samples s_stall at the edge that would otherwise take it to DATA), so it is COMBINATIONAL on launch and registered only afterwards, through busy.')
 		lines.append(ind + 'tcmw_stall'.ljust(16) + ' <= tcmw_launch or tcmw_busy;')
-		lines.append(ind + '-- Completion / abort of the IN-FLIGHT transaction (tcm_ext_req is one-hot while busy, so these are single-term ORs, not priority chains).')
 		lines.append(ind + 'tcmw_done_any'.ljust(16) + ' <= \'1\' when (tcm_ext_req and tcm_ext_done) /= "' + '0' * n + '" else \'0\';')
 		lines.append(ind + 'tcmw_abort'.ljust(16) + ' <= \'1\' when (tcm_ext_req and tcmw_dark) /= "' + '0' * n + '" else \'0\';')
 		lines.append(ind + 'tcmw_q'.ljust(16) + ' <= ' + ('\n' + ind + ' ' * 19).join(
@@ -4107,9 +3485,6 @@ class McuVhdEmitter():
 		lines.append(ind * 2 + 'elsif rising_edge(mclk) then')
 		lines.append(ind * 3 + "if tcmw_busy = '0' then")
 		lines.append(ind * 4 + "if tcmw_en_any = '1' then")
-		lines.append(ind * 5 + '-- One decision per access, taken in the enable-strobe cycle.')
-		lines.append(ind * 5 + '-- The zeroing is the DENIED/DROPPED/DARK answer and it is unconditional: a refused access must never return the previous window\'s word.')
-		lines.append(ind * 5 + '-- sh_addr(11) is DELIBERATELY NOT CARRIED: the tile port is the 8 KiB array\'s width, and dropping the window word index\'s top bit here is what mirrors the array across the upper half of the 16 KiB window.')
 		lines.append(ind * 5 + 'tcm_ext_addr <= sh_addr(10 downto 0);')
 		lines.append(ind * 5 + 'tcmw_rdata   <= ' + zeros + ';')
 		lines.append(ind * 5 + "if tcmw_launch = '1' then")
@@ -4123,8 +3498,6 @@ class McuVhdEmitter():
 		lines.append(ind * 5 + 'tcm_ext_req <= ' + zeros + ';')
 		lines.append(ind * 5 + "tcmw_busy   <= '0';")
 		lines.append(ind * 4 + "elsif tcmw_abort = '1' then")
-		lines.append(ind * 5 + '-- The race the static gate cannot cover: the tile was gated WHILE its transaction was in flight, so its done is now clamped and will never arrive.')
-		lines.append(ind * 5 + '-- Complete it here.')
 		lines.append(ind * 5 + 'tcmw_rdata  <= ' + zeros + ';')
 		lines.append(ind * 5 + 'tcm_ext_req <= ' + zeros + ';')
 		lines.append(ind * 5 + "tcmw_busy   <= '0';")
@@ -4137,14 +3510,12 @@ class McuVhdEmitter():
 	def emitSharedRamBanks(self):
 		ind = ' ' * 4
 		lines = []
-		lines.append(ind + "-- Shared bulk RAM = %d x sram1p16k macros (%d KB, 0x10000-0x%05X). The macro IS the arbiter's slave model: CEN sampled with the address at the s_en cycle's ending edge and Q valid the next cycle (1-cycle registered read), enables and WEN ACTIVE-LOW at the macro against the arbiter's active-high strobes, and WEN taken from the resv-GATED sh_we per byte lane so a suppressed SC write cannot touch memory. No INIT, so power-up contents are undefined on silicon and zeroing the mailboxes before any hart reads them is a bootrom obligation."
-			% (self.banks, self.banks * 16, self.banksTop()))
 		for b in range(self.banks):
 			nm = 'bank' + str(b) + '_cen_n'
 			lines.append(ind + nm.ljust(13) + '<= not shslv_bank' + str(b) + '_en;')
 		if self.npu:
 			lines.append(ind + 'npuram_cen_n'.ljust(13) + '<= not shslv_npuram_en;')
-		lines.append(ind + 'rom_cen_n'.ljust(13) + '<= not shslv_rom_en;   -- shared boot ROM (read-only, no WEN)')
+		lines.append(ind + 'rom_cen_n'.ljust(13) + '<= not shslv_rom_en;')
 		lines.append(ind + 'shmem_gwen_n <= \'0\' when sh_we /= "0000" else \'1\';')
 		for b in range(self.banks):
 			lines.append('')
@@ -4162,7 +3533,7 @@ class McuVhdEmitter():
 			if b < 4:
 				# BLOCKPWR bits 6:3 gate shbank0-3, reset on, and contents are lost on gate. Banks 4 and
 				# above stay hardwired on, because BLOCKPWR has no bits for them.
-				lines.append(ind * 3 + 'PGEN  => pgen_mem(' + str(3 + b) + ')  -- BLOCKPWR SYSSHB' + str(b) + 'OFF')
+				lines.append(ind * 3 + 'PGEN  => pgen_mem(' + str(3 + b) + ')')
 			else:
 				lines.append(ind * 3 + "PGEN  => '0'")
 			lines.append(ind * 2 + ');')
@@ -4247,13 +3618,8 @@ class McuVhdEmitter():
 		if self.fieldpower:
 			ties = ('prt6_in(7)', 'prt6_in(6)',
 				'nfc0_field_detect' if self.nfc else "'0'")
-			tieNote = ('            -- Supervision inputs: PGOOD P6.7 and the harvested-boot strap P6.6 as DIRECT pad taps (always readable, because the gate must work before any software runs); field level '
-				+ ('from NFC0' if self.nfc else "tied '0' (no NFC)") + '.'
-				, '            -- All three are 2-FF synchronized inside pwr_ctrl.')
 		else:
 			ties = ("'1'", "'0'", "'0'")
-			tieNote = ('            -- Supervision inputs TIED INERT (peripherals.fieldPower off): pgood good / strap NORMAL / no field.'
-				, "            -- pgood_rstn is stuck '1' and the boot gate is a provable no-op.")
 		lines = []
 		lines.append('    pwr0: entity work.pwr_ctrl')
 		lines.append(' ' * 8 + gm)
@@ -4268,8 +3634,6 @@ class McuVhdEmitter():
 		lines.append('            pd_iso_en => pd_iso_en,')
 		lines.append('            pd_sleep  => pd_sleep,')
 		lines.append('            pd_rstn   => pd_rstn,')
-		for ln in tieNote:
-			lines.append(ln)
 		lines.append('            pgood_pad    => ' + ties[0] + ',')
 		lines.append('            strap_pad    => ' + ties[1] + ',')
 		lines.append('            field_detect => ' + ties[2] + ',')
@@ -4286,10 +3650,6 @@ class McuVhdEmitter():
 		# software arms the gate, so a normal boot is unperturbed.
 		lines = ['    tile_rstn(' + str(h) + ') <= resetn and pd_rstn(' + str(h) + ') and pgood_rstn;'
 			for h in range(1, self.tileTop())]
-		if self.orch:
-			lines.append('    -- Hart 0, the orchestrator, has no pd_rstn row (always-on domain), only the boot gate: there is no power intent in the centre band, so there is no row to fold in.')
-		else:
-			lines.append('    -- Hart 0 has no pd_rstn row (always-on domain), only the boot gate')
 		lines.append('    hart0_rstn <= resetn and pgood_rstn;')
 		return lines
 
@@ -4366,8 +3726,6 @@ class McuVhdEmitter():
 		lines.append('        generic map (')
 		lines.append('            PC_RST_VAL     => x"00000000",')
 		lines.append('            SH_AW          => SH_AW,')
-		lines.append('            -- Core ISA features (config-driven, work.MemoryMap; MUST be identical on ' + ('this one tile' if self.nHarts() == 1 else 'all ' + self.hartsWord() + ' tiles') + ', one hardened netlist)')
-		lines.append('            -- The ISA and privilege set comes from TILE_ENABLE_*, NOT CORE_ENABLE_*: the corner tiles are the MINIMAL-ISA harts (rv32iac plus the trap CSRs the debug module needs). Hart 0 / the orchestrator take the full CORE_ENABLE_* set.')
 		lines.extend(self.coreGenericLines(tile=True))
 		_ovlGen = self.overlay.lines('mcuTileGenerics', emitter=self, hart=h)
 		if _ovlGen:
@@ -4376,14 +3734,11 @@ class McuVhdEmitter():
 		lines.append('        )')
 		lines.append('        port map (')
 		lines.append('            clk       => mclk,')
-		lines.append("            -- pwr_ctrl's cold-gate reset folds in (tile_rstn = resetn and pd_rstn), so a gated or waking tile is held in reset")
 		lines.append('            resetn    => tile_rstn(' + hs + '),')
 		lines.append("            sleep     => '0',")
 		lines.append('            hart_id   => x"' + format(h, '08x') + '",')
 		lines.append('            msip_in   => clint_msip(' + hs + '),')
 		lines.append('            mtip_in   => clint_mtip(' + hs + '),')
-		if h == 1:
-			lines.append("            -- ONE external-IRQ wire per tile, the irq_router's registered claim/complete output (routing/masking lives in the router rows; the tile hardwires its three live slots)")
 		lines.append('            meip_in   => meip(' + hs + '),')
 		if self.debug:
 			# dbg_halted leaves a gateable domain, so it lands on _raw and passes the iso clamp with
@@ -4391,7 +3746,6 @@ class McuVhdEmitter():
 			lines.append('            dbg_haltreq      => dbg_haltreq(' + hs + '),')
 			lines.append('            dbg_resethaltreq => dbg_resethaltreq(' + hs + '),')
 			lines.append('            dbg_halted       => dbg_halted_raw(' + hs + '),')
-		lines.append('            -- Outbound signals land on _raw and pass the iso clamps')
 		lines.append('            sh_req    => tile' + hs + '_req_raw,')
 		lines.append('            sh_we     => tile' + hs + '_we_raw,')
 		lines.append('            sh_addr   => tile' + hs + '_addr_raw,')
@@ -4403,12 +3757,9 @@ class McuVhdEmitter():
 		lines.append('            sh_scfail => arb_scfail(' + hs + '),')
 		lines.append('            sh_resv_valid => arb_resvvld(' + hs + '),')
 		lines.append('            sh_lock   => tile' + hs + '_lock_raw,')
-		lines.append("            -- The tile's TCM macro is on the ALWAYS-ON rail but rides its own native PGEN power-down whenever the domain gates, so tcm_pgen is a straight wire to ram0's PGEN pin")
 		lines.append('            tcm_pgen  => pd_sleep(' + hs + '),')
-		lines.append('            -- Retention strapped OFF from the ALWAYS-ON top: the macro RETN receiver is always-on, and an in-tile tie would be a dying-rail driver')
 		lines.append("            tcm_retn  => '1',")
 		lines.extend(self.tcmExtPortLines(h))
-		lines.append('            -- MTCMOS domain controls (CPF hooks; see hart_tile.vhd)')
 		lines.append('            pd_sleep  => pd_sleep(' + hs + '),')
 		lines.append('            pd_iso_en => pd_iso_en(' + hs + '),')
 		lines.append('            trap_flag => open,')
@@ -4428,8 +3779,8 @@ class McuVhdEmitter():
 		# carried it.
 		if self.tileTop() <= 1:
 			return []
-		lines = ["    -- The tile harts: each is a full core plus its own adddec and private TCM (RAM0 at 0x8000), reset to PC 0x0 to fetch the shared boot ROM through the arbiter, where the bootrom's mhartid dispatch parks them in WFI until hart 0 loads and ignites them over CLINT msip and the boot mailboxes.",
-			"    -- Each tile is also an arbiter master, its sh_* ports mapping onto that master's slice of the flattened arb_* buses; hart_id is a port, each hart's a0 is brought out for the testbench, and sleep/flash/tcm_pgen ride their entity defaults because only hart 0 wires them."]
+		lines = [
+			]
 		for h in range(1, self.tileTop()):
 			if h > 1:
 				lines.append('')
@@ -4451,35 +3802,11 @@ class McuVhdEmitter():
 			rd = 'tile' + hs + '_tcmrd_raw'
 			dn = 'tile' + hs + '_tcmdone_raw'
 		return [
-			'            -- Read-only TCM aperture port (window 0x%05X)' % self.apertures()[h],
 			'            tcm_ext_req   => tcm_ext_req(' + hs + '),',
 			'            tcm_ext_addr  => tcm_ext_addr,',
 			'            tcm_ext_rdata => ' + rd + ',',
 			'            tcm_ext_done  => ' + dn + ',',
 		]
-
-	def busComment(self, instKey, spec):
-		name = spec['periph']
-		ind = ' ' * 12
-		if spec['comment'] is None:
-			return []
-		if spec['comment'] == 'plain':
-			return [ind + '-- Memory Bus (arbiter slave side)']
-		p = self.periph(name)
-		slot = self.winSlot(name)
-		addr = '0x%05X' % p.BaseAddress
-		if spec['comment'] == 'slot':
-			return [ind + '-- Memory Bus (arbiter slave side'
-				+ ', window slot ' + str(slot) + ' @' + addr + ')']
-		if spec['comment'] == 'i2c':
-			return [ind + '-- Memory Bus (arbiter slave side'
-					+ ', window slot ' + str(slot) + ' @' + addr
-					+ '; rdata_out is COMBINATIONAL, registered by i2c_rdata_bridge)']
-		if spec['comment'] == 'npu':
-			return [ind + '-- Memory Bus Signals (arbiter slave side'
-					+ ', window slot ' + str(slot) + ' @' + addr
-					+ '; MabMmrQ is COMBINATIONAL, registered by the bridge)']
-		raise Exception('unknown bus comment kind ' + str(spec['comment']))
 
 	def busPortValues(self, spec):
 		'''Values for the generic port names, private vs shared.'''
@@ -4511,8 +3838,8 @@ class McuVhdEmitter():
 		spec = self.busSpecs[instKey]
 		name = spec['periph']
 		ind = ' ' * 12
-		lines = self.busComment(instKey, spec)
-		if spec['comment'] == 'i2c':
+		lines = []
+		if spec.get('style') == 'i2c':
 			# I2C.vhd port names, tab-aligned like the RTL
 			en = self.shslv[name]['shim'] + '_sh_en_n'
 			lines.append(ind + 'ClkMem\t\t\t=> mclk,')
@@ -4522,7 +3849,7 @@ class McuVhdEmitter():
 			lines.append(ind + 'wdata\t\t\t=> sh_wdata,')
 			lines.append(ind + 'rdata_out\t\t=> ' + self.rdataSignal(name) + ',')
 			return lines
-		if spec['comment'] == 'npu':
+		if spec.get('style') == 'npu':
 			en = self.shslv[name]['shim'] + '_sh_en_n'
 			lines.append(ind + 'MabMmrA'.ljust(12) + '=> sh_addr(3 downto 0),')
 			lines.append(ind + 'MabMmrD'.ljust(12) + '=> sh_wdata,')
@@ -4579,7 +3906,7 @@ class McuVhdEmitter():
 			return self.emitShslvBanner()
 		if name == 'shared-ram-banks':
 			return self.emitSharedRamBanks()
-		if name in ('npu-component', 'npu-fabric-decls', 'npu-mux-decls',
+		if name in ('npu-fabric-decls', 'npu-mux-decls',
 				'npu-sleep-comment', 'npu-instance', 'npuram-instance'):
 			return self.npuBlock(name)
 		if name in ('i2c1-pad-decls', 'i2c1-instance'):
@@ -4696,8 +4023,6 @@ class McuVhdEmitter():
 			return self.emitEvfabInstance()
 		if name.startswith('evfab-taps:'):
 			return self.emitEvfabTaps(name[len('evfab-taps:'):])
-		if name.startswith('evfab-comp:'):
-			return self.emitEvfabCompPorts(name[len('evfab-comp:'):])
 		if name == 'gpio4-decls':
 			return self.emitGpio45Decls(5)
 		if name == 'gpio5-decls':
@@ -4758,14 +4083,10 @@ def generateMcuVhd(gen, templatePath, outPath):
 	with open(templatePath, 'r', newline='') as f:
 		templateLines = f.read().split('\n')
 
-	header = []
-	header.append('/* VestaRV: MCU top level (' + str(emitter.nHarts()) + (' hart' if emitter.nHarts() == 1 else ' harts') + ', MCU_MP)')
-	header.append('   Fixed regions come from hdl_templates/MCU.template.vhd, the configuration-driven regions from python/generate.py and python/mcu_vhd.py.')
-	header.append('   Generated on ' + generatedOnStamp() + ' by platform/common (make chip).')
-	header.append('   Do not edit this file: edit the template or the emitter, then regenerate. */')
-	header.append('')
-
-	out = list(header)
+	n = emitter.nHarts()
+	out = ['-- VestaRV MCU top level, ' + str(n) + (' hart.' if n == 1 else ' harts.'),
+		'-- Generated by platform/common (make chip). Do not edit: change MCU.template.vhd or mcu_vhd.py.',
+		'']
 	marker = re.compile(r'^\s*--@GEN:([A-Za-z0-9:_-]+)@\s*$')
 	seen = set()
 	for line in templateLines:
@@ -4827,9 +4148,6 @@ def generateMcuVhd(gen, templatePath, outPath):
 		# skipped with them, so a pin-mux-less configuration is byte-identical.
 		'pinmux-ports', 'pinmux-decls', 'pinmux-instance',
 		'evfab-taps:gpio0', 'evfab-taps:uart0', 'evfab-taps:timer0',
-		# ... and the matching port declarations in the GPIO, UART and TIMER component declarations
-		# those four instances bind through
-		'evfab-comp:gpio', 'evfab-comp:uart', 'evfab-comp:timer',
 		# GPIO4 and GPIO5 in mutex-page sub-slots 3 and 4 at 0x6300 and 0x6400
 		'gpio4-decls', 'gpio5-decls', 'gpio4-instance', 'gpio5-instance',
 		# N-hart regions
@@ -4842,7 +4160,7 @@ def generateMcuVhd(gen, templatePath, outPath):
 		'arb-stall', 'tcm-apertures',
 		# Geometry and NPU-conditional regions
 		'sh-window-const', 'memslv-decls', 'pgen-decls', 'shslv-banner', 'shared-ram-banks',
-		'npu-component', 'npu-fabric-decls', 'npu-mux-decls', 'npu-sleep-comment',
+		'npu-fabric-decls', 'npu-mux-decls', 'npu-sleep-comment',
 		'npu-instance', 'npuram-instance',
 		# I2C1-conditional regions. i2c1-pad-decls and i2c1-instance are side-template verbatim;
 		# the other four are transcribed emitters that degrade the I2C1 rows to the hi-Z idiom when
@@ -4865,7 +4183,7 @@ def generateMcuVhd(gen, templatePath, outPath):
 			+ ' do not match the expected set ' + str(sorted(expected)))
 
 	with open(outPath, 'w', newline='\n') as f:
-		f.write('\n'.join(out))
+		f.write(re.sub(r'\n{3,}', '\n\n', '\n'.join(out)))
 
 	print('VHDL MCU top-level saved to ' + outPath)
 	return

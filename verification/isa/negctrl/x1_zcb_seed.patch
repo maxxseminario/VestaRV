@@ -1,11 +1,11 @@
 --- a/hdl/common/vesta/c_dec.vhd
 +++ b/hdl/common/vesta/c_dec.vhd
-@@ -169,7 +169,7 @@
-                                             dec(6 downto 0)   := "0000011";  -- LOAD
-                                             dec(11 downto 7)  := rd;
-                                             if instr16(6) = '0' then
--                                                dec(14 downto 12) := "101"; -- LHU
-+                                                dec(14 downto 12) := "001"; -- LHU  [NEGCTRL SEED: c.lhu->lh]
-                                             else
-                                                 dec(14 downto 12) := "001"; -- LH
-                                             end if;
+@@ -109,7 +109,7 @@
+                             dec := i_type("0000000000" & c(5) & c(6), rs1_p, "100", rd_p, I_LOAD_OPCODE);
+                         when "001" =>
+                             if c(6) = '0' then
+-                                dec := i_type("0000000000" & c(5) & '0', rs1_p, "101", rd_p, I_LOAD_OPCODE);
++                                dec := i_type("0000000000" & c(5) & '0', rs1_p, "001", rd_p, I_LOAD_OPCODE);  -- [NEGCTRL SEED: c.lhu->lh]
+                             else
+                                 dec := i_type("0000000000" & c(5) & '0', rs1_p, "001", rd_p, I_LOAD_OPCODE);
+                             end if;

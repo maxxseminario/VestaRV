@@ -1,8 +1,6 @@
--- VestaRV: ONEWIRE register package
--- 1-Wire Master: a Dallas/Maxim 1-Wire link-layer controller that runs the five microsecond-scale bus primitives in hardware (reset+presence, write-bit, read-bit, write-byte and read-byte) off a programmable time base, leaving ROM search and CRC-8 to firmware over those primitives
--- Generated from hdl/common/regs/rdl/onewire.rdl by platform/common/python/rdl_vhdl.py.
--- Do not edit; regenerate with `bazel run //platform/common/python:rdl_vhdl_pkgs`.
--- _WORD is a word offset, _ADDR a byte offset, _IMPL the mask of bits holding a software-written flop.
+-- 1-Wire Master.
+-- Generated from hdl/common/regs/rdl/onewire.rdl by rdl_vhdl_pkg.py. Do not edit.
+-- _WORD is a word offset, _ADDR a byte offset, _IMPL the bits held in a software-written flop.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -11,7 +9,6 @@ use work.constants.all;
 
 package onewire_regs_pkg is
 
-    -- OWxCR: 1-Wire control register
     constant OWxCR_WORD               : natural := 0;
     constant OWxCR_ADDR               : natural := 0;
     constant OWxCR_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -32,7 +29,6 @@ package onewire_regs_pkg is
     constant OWEN_LSB                 : natural := 0;
     constant OWEN_RESET               : std_logic_vector(0 downto 0) := "0";
 
-    -- OWxCMD: 1-Wire command register
     constant OWxCMD_WORD              : natural := 1;
     constant OWxCMD_ADDR              : natural := 4;
     constant OWxCMD_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -44,7 +40,6 @@ package onewire_regs_pkg is
     constant OWOP_LSB                 : natural := 0;
     constant OWOP_RESET               : std_logic_vector(2 downto 0) := "000";
 
-    -- OWxTX: Next write byte, the write-byte (OP = 011) source, transmitted LSB-first
     constant OWxTX_WORD               : natural := 2;
     constant OWxTX_ADDR               : natural := 8;
     constant OWxTX_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -53,7 +48,6 @@ package onewire_regs_pkg is
     constant OWTX_LSB                 : natural := 0;
     constant OWTX_RESET               : std_logic_vector(7 downto 0) := "00000000";
 
-    -- OWxRX: Last received data (read-only, side-effect-free, A3): a read-byte (OP = 100) assembles into [7:0] LSB-first; a read-bit (OP = 010) lands in [0]
     constant OWxRX_WORD               : natural := 3;
     constant OWxRX_ADDR               : natural := 12;
     constant OWxRX_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -62,7 +56,6 @@ package onewire_regs_pkg is
     constant OWRX_LSB                 : natural := 0;
     constant OWRX_RESET               : std_logic_vector(7 downto 0) := "00000000";
 
-    -- OWxDIV: Time-base divisor
     constant OWxDIV_WORD              : natural := 4;
     constant OWxDIV_ADDR              : natural := 16;
     constant OWxDIV_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -71,7 +64,6 @@ package onewire_regs_pkg is
     constant OWDIV_LSB                : natural := 0;
     constant OWDIV_RESET              : std_logic_vector(15 downto 0) := "0000000000000000";
 
-    -- OWxSR: 1-Wire status register
     constant OWxSR_WORD               : natural := 5;
     constant OWxSR_ADDR               : natural := 20;
     constant OWxSR_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -92,15 +84,12 @@ package onewire_regs_pkg is
     constant OWBUSY_LSB               : natural := 0;
     constant OWBUSY_RESET             : std_logic_vector(0 downto 0) := "0";
 
-    -- OWxSPU: Reserved for the strong-pullup / parasite-power stage (D15)
     constant OWxSPU_WORD              : natural := 6;
     constant OWxSPU_ADDR              : natural := 24;
     constant OWxSPU_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant OWxSPU_IMPL              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
-    -- OneWire.vhd's own decode identifiers: the word each register is
-    -- decoded at, spelled the way that file already spells it, so adopting this
-    -- package is a context clause plus a deletion and no assignment moves.
+    -- Word offsets under the names OneWire.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_CMD                 : natural := 1;
     constant SLOT_TX                  : natural := 2;
@@ -109,99 +98,40 @@ package onewire_regs_pkg is
     constant SLOT_SR                  : natural := 5;
     constant SLOT_SPU                 : natural := 6;
 
-    -- periph_regs tables (hdl/common/periph_regs.vhd), one row per word in slot
-    -- order. Every mask below is a property of this description. RDTHRU, WIDEWR,
-    -- FULLWR and STROBE_HOLD are the entity's own and are set at the instance;
-    -- hdl/common/regs/REGFILE.md says why they cannot come from SystemRDL.
+    -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 7;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
-    -- reset word, loaded on the asynchronous resetn
     constant RSTVAL   : reg_arr_t := (
-        x"00000000",   -- OWxCR
-        x"00000000",   -- OWxCMD
-        x"00000000",   -- OWxTX
-        x"00000000",   -- OWxRX
-        x"00000000",   -- OWxDIV
-        x"00000000",   -- OWxSR
-        x"00000000"    -- OWxSPU
+        x"00000000",  -- OWxCR
+        x"00000000",  -- OWxCMD
+        x"00000000",  -- OWxTX
+        x"00000000",  -- OWxRX
+        x"00000000",  -- OWxDIV
+        x"00000000",  -- OWxSR
+        x"00000000"   -- OWxSPU
     );
-
-    -- bits that hold a software-written flop; periph_regs stores exactly these
     constant IMPL     : reg_arr_t := (
-        x"0000001F",   -- OWxCR
-        x"00000107",   -- OWxCMD
-        x"000000FF",   -- OWxTX
-        x"00000000",   -- OWxRX
-        x"0000FFFF",   -- OWxDIV
-        x"00000000",   -- OWxSR
-        x"00000000"    -- OWxSPU
+        x"0000001F",  -- OWxCR
+        x"00000107",  -- OWxCMD
+        x"000000FF",  -- OWxTX
+        x"00000000",  -- OWxRX
+        x"0000FFFF",  -- OWxDIV
+        x"00000000",  -- OWxSR
+        x"00000000"   -- OWxSPU
     );
-
-    -- a written 1 clears (onwrite = woclr): drives w1c_hit
     constant W1C      : reg_arr_t := (
-        x"00000000",   -- OWxCR
-        x"00000000",   -- OWxCMD
-        x"00000000",   -- OWxTX
-        x"00000000",   -- OWxRX
-        x"00000000",   -- OWxDIV
-        x"0000001A",   -- OWxSR
-        x"00000000"    -- OWxSPU
+        OWxSR_WORD => x"0000001A",
+        others => (others => '0')
     );
-
-    -- a written 1 sets (onwrite = woset): drives woset_hit
-    constant WOSET    : reg_arr_t := (
-        x"00000000",   -- OWxCR
-        x"00000000",   -- OWxCMD
-        x"00000000",   -- OWxTX
-        x"00000000",   -- OWxRX
-        x"00000000",   -- OWxDIV
-        x"00000000",   -- OWxSR
-        x"00000000"    -- OWxSPU
-    );
-
-    -- a written 1 toggles (onwrite = wot): drives wot_hit
-    constant WOT      : reg_arr_t := (
-        x"00000000",   -- OWxCR
-        x"00000000",   -- OWxCMD
-        x"00000000",   -- OWxTX
-        x"00000000",   -- OWxRX
-        x"00000000",   -- OWxDIV
-        x"00000000",   -- OWxSR
-        x"00000000"    -- OWxSPU
-    );
-
-    -- self-clearing strobe (singlepulse): drives wr_pulse, stores nothing
-    constant PULSE    : reg_arr_t := (
-        x"00000000",   -- OWxCR
-        x"00000000",   -- OWxCMD
-        x"00000000",   -- OWxTX
-        x"00000000",   -- OWxRX
-        x"00000000",   -- OWxDIV
-        x"00000000",   -- OWxSR
-        x"00000000"    -- OWxSPU
-    );
-
-    -- a read retires (onread = rclr): drives rd_clr
-    constant RCLR     : reg_arr_t := (
-        x"00000000",   -- OWxCR
-        x"00000000",   -- OWxCMD
-        x"00000000",   -- OWxTX
-        x"00000000",   -- OWxRX
-        x"00000000",   -- OWxDIV
-        x"00000000",   -- OWxSR
-        x"00000000"    -- OWxSPU
-    );
-
-    -- bits hardware drives (hw = w or rw): what hw_we / hw_set / hw_clr may touch
+    constant WOSET    : reg_arr_t := (others => (others => '0'));
+    constant WOT      : reg_arr_t := (others => (others => '0'));
+    constant PULSE    : reg_arr_t := (others => (others => '0'));
+    constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        x"00000000",   -- OWxCR
-        x"00000000",   -- OWxCMD
-        x"00000000",   -- OWxTX
-        x"000000FF",   -- OWxRX
-        x"00000000",   -- OWxDIV
-        x"0000001F",   -- OWxSR
-        x"00000000"    -- OWxSPU
+        OWxRX_WORD => x"000000FF",
+        OWxSR_WORD => x"0000001F",
+        others => (others => '0')
     );
 
 end package onewire_regs_pkg;

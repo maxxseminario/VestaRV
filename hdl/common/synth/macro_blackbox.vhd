@@ -1,13 +1,9 @@
--- VestaRV: synthesis black boxes for the cells ghdl --synth must not look inside
--- MCU.vhd and hart_tile.vhd instantiate three compiled memory macros and three analog cells by direct entity work.<name> association, so each has to be a design unit before the instantiating unit is analyzed; the only other HDL for them is the non-synthesizable behavioural models in hdl/common/sim/.
--- Each stub mirrors the real cell's port names, directions and widths exactly and drives every output to a constant: an undriven output raises -Wnowrite, which toolchains/ghdl/synth_census.py treats as fatal. Nothing is registered, so a stub adds no flop or latch to a census row.
--- A port list changed on the real macro and not mirrored here leaves the gate green.
--- hdl/common/synth is a bazel package and //hdl:vhdl_sources does not descend into a subpackage, so no simulation source list reaches these stubs: only the ghdl_synth_test targets in this package name them by path.
+-- Black boxes for the memory macros and analog cells, for ghdl --synth only.
+-- Port lists mirror the real cells; every output is driven because an undriven one fails the synthesis census.
 
-library IEEE;
-use IEEE.STD_LOGIC_1164.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
 
--- The 8 KiB single-port TCM macro, one per hart_tile (hart_tile.vhd:821).
 entity sram1p8k_hvt_pg is
     port (
         Q    : out std_logic_vector(31 downto 0);
@@ -28,10 +24,9 @@ begin
     Q <= (others => '0');
 end architecture blackbox;
 
-library IEEE;
-use IEEE.STD_LOGIC_1164.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
 
--- The 16 KiB single-port macro: the shared RAM banks and the NPU staging RAM.
 entity sram1p16k_hvt_pg is
     generic (
         INIT_FILE : string := ""
@@ -55,10 +50,9 @@ begin
     Q <= (others => '0');
 end architecture blackbox;
 
-library IEEE;
-use IEEE.STD_LOGIC_1164.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
 
--- The 2048 x 32 mask boot ROM at rom0, read only.
 entity rom2k_hvt_pg is
     port (
         Q    : out std_logic_vector(31 downto 0);
@@ -75,10 +69,9 @@ begin
     Q <= (others => '0');
 end architecture blackbox;
 
-library IEEE;
-use IEEE.STD_LOGIC_1164.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
 
--- The current-starved ring oscillator, instance dco0. Its tracked model drives ClkOut from a wait-for loop, which has no synthesis meaning.
 entity OscillatorCurrentStarved is
     port (
         Reset  : in  std_logic;
@@ -93,10 +86,9 @@ begin
     ClkOut <= '0';
 end architecture blackbox;
 
-library IEEE;
-use IEEE.STD_LOGIC_1164.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
 
--- The power-on reset cell, instance por.
 entity PowerOnResetCheng is
     port (
         resetn_in  : in  std_logic;
@@ -109,10 +101,9 @@ begin
     resetn_out <= '0';
 end architecture blackbox;
 
-library IEEE;
-use IEEE.STD_LOGIC_1164.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
 
--- The analog IRQ deglitch filter, instance irq_gf0.
 entity GlitchFilter is
     port (
         IrqGlitchy    : in  std_logic_vector(31 downto 0);

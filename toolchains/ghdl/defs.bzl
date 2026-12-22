@@ -2,7 +2,7 @@
 
 vhdl_source_set picks an ordered subset of a filegroup, ghdl_library analyzes one into a work
 library, ghdl_test analyzes and elaborates. The list is curated and ordered because the tree
-holds conflicting regfile and ClkGate entities and analysis order matters. A work library is
+holds conflicting ClkGate entities and analysis order matters. A work library is
 not relocatable (mcode re-reads sources at run time), so ghdl_test analyzes for itself.
 """
 

@@ -1,8 +1,7 @@
 # VestaRV: cocotb 2.x smoke test for the vesta core on GHDL. Run `make` from this
 # directory; it needs ghdl, cocotb 2.x and a host gcc and make.
 # The sources come from ../../hdl/common in a curated dependency order that must
-# stay in step with ../synth.sh: regfile_sbirq.vhd is the only regfile and
-# sim/ClkGate.vhd the only ClkGate.
+# stay in step with ../synth.sh: sim/ClkGate.vhd is the only ClkGate.
 SIM ?= ghdl
 TOPLEVEL_LANG = vhdl
 
@@ -15,7 +14,6 @@ VHDL_SOURCES = \
     $(COMMON)/vesta/loadext.vhd \
     $(COMMON)/vesta/store_ext.vhd \
     $(COMMON)/vesta/branch_valid.vhd \
-    $(COMMON)/vesta/pulse_extender.vhd \
     $(COMMON)/vesta/aludec.vhd \
     $(COMMON)/vesta/maindec.vhd \
     $(COMMON)/vesta/div.vhd \

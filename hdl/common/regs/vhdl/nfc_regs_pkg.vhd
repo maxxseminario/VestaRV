@@ -1,8 +1,6 @@
--- VestaRV: NFC register package
--- NFC controller: ISO/IEC 14443 Type A (14443A) tag / card-emulation digital protocol engine
--- Generated from hdl/common/regs/rdl/nfc.rdl by platform/common/python/rdl_vhdl.py.
--- Do not edit; regenerate with `bazel run //platform/common/python:rdl_vhdl_pkgs`.
--- _WORD is a word offset, _ADDR a byte offset, _IMPL the mask of bits holding a software-written flop.
+-- NFC controller.
+-- Generated from hdl/common/regs/rdl/nfc.rdl by rdl_vhdl_pkg.py. Do not edit.
+-- _WORD is a word offset, _ADDR a byte offset, _IMPL the bits held in a software-written flop.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -11,7 +9,6 @@ use work.constants.all;
 
 package nfc_regs_pkg is
 
-    -- NFCxCR: NFC control register
     constant NFCxCR_WORD              : natural := 0;
     constant NFCxCR_ADDR              : natural := 0;
     constant NFCxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000001000000000000";
@@ -44,7 +41,6 @@ package nfc_regs_pkg is
     constant NFCEN_LSB                : natural := 0;
     constant NFCEN_RESET              : std_logic_vector(0 downto 0) := "0";
 
-    -- NFCxSR: NFC status register
     constant NFCxSR_WORD              : natural := 1;
     constant NFCxSR_ADDR              : natural := 4;
     constant NFCxSR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -77,7 +73,6 @@ package nfc_regs_pkg is
     constant NFCBUSY_LSB              : natural := 0;
     constant NFCBUSY_RESET            : std_logic_vector(0 downto 0) := "0";
 
-    -- NFCxUID: Provisioned single-size 4-byte tag UID, used by bit-frame anticollision
     constant NFCxUID_WORD             : natural := 2;
     constant NFCxUID_ADDR             : natural := 8;
     constant NFCxUID_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -86,7 +81,6 @@ package nfc_regs_pkg is
     constant NFCUID_LSB               : natural := 0;
     constant NFCUID_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
-    -- NFCxCFG: Tag identity response configuration: the ATQA answer-to-request word and the SAK select-acknowledge byte
     constant NFCxCFG_WORD             : natural := 3;
     constant NFCxCFG_ADDR             : natural := 12;
     constant NFCxCFG_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000001000100";
@@ -98,7 +92,6 @@ package nfc_regs_pkg is
     constant NFCATQA_LSB              : natural := 0;
     constant NFCATQA_RESET            : std_logic_vector(15 downto 0) := "0000000001000100";
 
-    -- NFCxTIM: Protocol timing divisors, all in rf_clk ticks, latched transaction-locally so a mid-count reload never glitches
     constant NFCxTIM_WORD             : natural := 4;
     constant NFCxTIM_ADDR             : natural := 16;
     constant NFCxTIM_RESET            : std_logic_vector(31 downto 0) := "00001000100000000000010011010100";
@@ -113,7 +106,6 @@ package nfc_regs_pkg is
     constant NFCFDT_LSB               : natural := 0;
     constant NFCFDT_RESET             : std_logic_vector(15 downto 0) := "0000010011010100";
 
-    -- NFCxRXST: Received-frame inspection, for firmware-handled frames (NFCAUTOREAD = 0 or an unrecognized command)
     constant NFCxRXST_WORD            : natural := 5;
     constant NFCxRXST_ADDR            : natural := 20;
     constant NFCxRXST_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -131,7 +123,6 @@ package nfc_regs_pkg is
     constant NFCCMD_LSB               : natural := 0;
     constant NFCCMD_RESET             : std_logic_vector(7 downto 0) := "00000000";
 
-    -- NFCxIDX: Byte-index pointer into one of the two 64-byte windows accessed through NFCxDATA
     constant NFCxIDX_WORD             : natural := 6;
     constant NFCxIDX_ADDR             : natural := 24;
     constant NFCxIDX_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -146,7 +137,6 @@ package nfc_regs_pkg is
     constant NFCIDX_LSB               : natural := 0;
     constant NFCIDX_RESET             : std_logic_vector(5 downto 0) := "000000";
 
-    -- NFCxDATA: The byte at NFCIDX in the window selected by NFCIDXSEL
     constant NFCxDATA_WORD            : natural := 7;
     constant NFCxDATA_ADDR            : natural := 28;
     constant NFCxDATA_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -155,7 +145,6 @@ package nfc_regs_pkg is
     constant NFCDATA_LSB              : natural := 0;
     constant NFCDATA_RESET            : std_logic_vector(7 downto 0) := "00000000";
 
-    -- NFCxTXCTL: Firmware-composed response control (used when NFCAUTOREAD = 0 or for a vendor command)
     constant NFCxTXCTL_WORD           : natural := 8;
     constant NFCxTXCTL_ADDR           : natural := 32;
     constant NFCxTXCTL_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -170,7 +159,6 @@ package nfc_regs_pkg is
     constant NFCTXLEN_LSB             : natural := 0;
     constant NFCTXLEN_RESET           : std_logic_vector(7 downto 0) := "00000000";
 
-    -- NFCxDBG: Debug telemetry / bench cross-checks: frame counters
     constant NFCxDBG_WORD             : natural := 9;
     constant NFCxDBG_ADDR             : natural := 36;
     constant NFCxDBG_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -182,9 +170,7 @@ package nfc_regs_pkg is
     constant NFCRXFRAMECNT_LSB        : natural := 0;
     constant NFCRXFRAMECNT_RESET      : std_logic_vector(15 downto 0) := "0000000000000000";
 
-    -- NFC.vhd's own decode identifiers: the word each register is
-    -- decoded at, spelled the way that file already spells it, so adopting this
-    -- package is a context clause plus a deletion and no assignment moves.
+    -- Word offsets under the names NFC.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_SR                  : natural := 1;
     constant SLOT_UID                 : natural := 2;
@@ -196,123 +182,51 @@ package nfc_regs_pkg is
     constant SLOT_TXCTL               : natural := 8;
     constant SLOT_DBG                 : natural := 9;
 
-    -- periph_regs tables (hdl/common/periph_regs.vhd), one row per word in slot
-    -- order. Every mask below is a property of this description. RDTHRU, WIDEWR,
-    -- FULLWR and STROBE_HOLD are the entity's own and are set at the instance;
-    -- hdl/common/regs/REGFILE.md says why they cannot come from SystemRDL.
+    -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 10;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
-    -- reset word, loaded on the asynchronous resetn
     constant RSTVAL   : reg_arr_t := (
-        x"00001000",   -- NFCxCR
-        x"00000000",   -- NFCxSR
-        x"00000000",   -- NFCxUID
-        x"00000044",   -- NFCxCFG
-        x"088004D4",   -- NFCxTIM
-        x"00000000",   -- NFCxRXST
-        x"00000000",   -- NFCxIDX
-        x"00000000",   -- NFCxDATA
-        x"00000000",   -- NFCxTXCTL
-        x"00000000"    -- NFCxDBG
+        x"00001000",  -- NFCxCR
+        x"00000000",  -- NFCxSR
+        x"00000000",  -- NFCxUID
+        x"00000044",  -- NFCxCFG
+        x"088004D4",  -- NFCxTIM
+        x"00000000",  -- NFCxRXST
+        x"00000000",  -- NFCxIDX
+        x"00000000",  -- NFCxDATA
+        x"00000000",  -- NFCxTXCTL
+        x"00000000"   -- NFCxDBG
     );
-
-    -- bits that hold a software-written flop; periph_regs stores exactly these
     constant IMPL     : reg_arr_t := (
-        x"000F1F03",   -- NFCxCR
-        x"00000000",   -- NFCxSR
-        x"FFFFFFFF",   -- NFCxUID
-        x"00FFFFFF",   -- NFCxCFG
-        x"FFFFFFFF",   -- NFCxTIM
-        x"00000000",   -- NFCxRXST
-        x"0000017F",   -- NFCxIDX
-        x"000000FF",   -- NFCxDATA
-        x"000003FF",   -- NFCxTXCTL
-        x"00000000"    -- NFCxDBG
+        x"000F1F03",  -- NFCxCR
+        x"00000000",  -- NFCxSR
+        x"FFFFFFFF",  -- NFCxUID
+        x"00FFFFFF",  -- NFCxCFG
+        x"FFFFFFFF",  -- NFCxTIM
+        x"00000000",  -- NFCxRXST
+        x"0000017F",  -- NFCxIDX
+        x"000000FF",  -- NFCxDATA
+        x"000003FF",  -- NFCxTXCTL
+        x"00000000"   -- NFCxDBG
     );
-
-    -- a written 1 clears (onwrite = woclr): drives w1c_hit
     constant W1C      : reg_arr_t := (
-        x"00000000",   -- NFCxCR
-        x"0000003E",   -- NFCxSR
-        x"00000000",   -- NFCxUID
-        x"00000000",   -- NFCxCFG
-        x"00000000",   -- NFCxTIM
-        x"00000000",   -- NFCxRXST
-        x"00000000",   -- NFCxIDX
-        x"00000000",   -- NFCxDATA
-        x"00000000",   -- NFCxTXCTL
-        x"00000000"    -- NFCxDBG
+        NFCxSR_WORD => x"0000003E",
+        others => (others => '0')
     );
-
-    -- a written 1 sets (onwrite = woset): drives woset_hit
-    constant WOSET    : reg_arr_t := (
-        x"00000000",   -- NFCxCR
-        x"00000000",   -- NFCxSR
-        x"00000000",   -- NFCxUID
-        x"00000000",   -- NFCxCFG
-        x"00000000",   -- NFCxTIM
-        x"00000000",   -- NFCxRXST
-        x"00000000",   -- NFCxIDX
-        x"00000000",   -- NFCxDATA
-        x"00000000",   -- NFCxTXCTL
-        x"00000000"    -- NFCxDBG
-    );
-
-    -- a written 1 toggles (onwrite = wot): drives wot_hit
-    constant WOT      : reg_arr_t := (
-        x"00000000",   -- NFCxCR
-        x"00000000",   -- NFCxSR
-        x"00000000",   -- NFCxUID
-        x"00000000",   -- NFCxCFG
-        x"00000000",   -- NFCxTIM
-        x"00000000",   -- NFCxRXST
-        x"00000000",   -- NFCxIDX
-        x"00000000",   -- NFCxDATA
-        x"00000000",   -- NFCxTXCTL
-        x"00000000"    -- NFCxDBG
-    );
-
-    -- self-clearing strobe (singlepulse): drives wr_pulse, stores nothing
+    constant WOSET    : reg_arr_t := (others => (others => '0'));
+    constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (
-        x"00000004",   -- NFCxCR
-        x"00000000",   -- NFCxSR
-        x"00000000",   -- NFCxUID
-        x"00000000",   -- NFCxCFG
-        x"00000000",   -- NFCxTIM
-        x"00000000",   -- NFCxRXST
-        x"00000000",   -- NFCxIDX
-        x"00000000",   -- NFCxDATA
-        x"00000000",   -- NFCxTXCTL
-        x"00000000"    -- NFCxDBG
+        NFCxCR_WORD => x"00000004",
+        others => (others => '0')
     );
-
-    -- a read retires (onread = rclr): drives rd_clr
-    constant RCLR     : reg_arr_t := (
-        x"00000000",   -- NFCxCR
-        x"00000000",   -- NFCxSR
-        x"00000000",   -- NFCxUID
-        x"00000000",   -- NFCxCFG
-        x"00000000",   -- NFCxTIM
-        x"00000000",   -- NFCxRXST
-        x"00000000",   -- NFCxIDX
-        x"00000000",   -- NFCxDATA
-        x"00000000",   -- NFCxTXCTL
-        x"00000000"    -- NFCxDBG
-    );
-
-    -- bits hardware drives (hw = w or rw): what hw_we / hw_set / hw_clr may touch
+    constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        x"00000000",   -- NFCxCR
-        x"00000FFF",   -- NFCxSR
-        x"00000000",   -- NFCxUID
-        x"00000000",   -- NFCxCFG
-        x"00000000",   -- NFCxTIM
-        x"0003FFFF",   -- NFCxRXST
-        x"0000003F",   -- NFCxIDX
-        x"00000000",   -- NFCxDATA
-        x"00000000",   -- NFCxTXCTL
-        x"FFFFFFFF"    -- NFCxDBG
+        NFCxSR_WORD => x"00000FFF",
+        NFCxRXST_WORD => x"0003FFFF",
+        NFCxIDX_WORD => x"0000003F",
+        NFCxDBG_WORD => x"FFFFFFFF",
+        others => (others => '0')
     );
 
 end package nfc_regs_pkg;

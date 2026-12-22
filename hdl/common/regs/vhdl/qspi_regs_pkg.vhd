@@ -1,8 +1,6 @@
--- VestaRV: QSPI register package
--- Quad Serial Peripheral Interface flash controller
--- Generated from hdl/common/regs/rdl/qspi.rdl by platform/common/python/rdl_vhdl.py.
--- Do not edit; regenerate with `bazel run //platform/common/python:rdl_vhdl_pkgs`.
--- _WORD is a word offset, _ADDR a byte offset, _IMPL the mask of bits holding a software-written flop.
+-- Quad Serial Peripheral Interface flash controller.
+-- Generated from hdl/common/regs/rdl/qspi.rdl by rdl_vhdl_pkg.py. Do not edit.
+-- _WORD is a word offset, _ADDR a byte offset, _IMPL the bits held in a software-written flop.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -11,7 +9,6 @@ use work.constants.all;
 
 package qspi_regs_pkg is
 
-    -- QSPIxCR: QSPI control register
     constant QSPIxCR_WORD             : natural := 0;
     constant QSPIxCR_ADDR             : natural := 0;
     constant QSPIxCR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -53,7 +50,6 @@ package qspi_regs_pkg is
     constant QSPIEN_LSB               : natural := 0;
     constant QSPIEN_RESET             : std_logic_vector(0 downto 0) := "0";
 
-    -- QSPIxCMD: QSPI command register
     constant QSPIxCMD_WORD            : natural := 1;
     constant QSPIxCMD_ADDR            : natural := 4;
     constant QSPIxCMD_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -68,7 +64,6 @@ package qspi_regs_pkg is
     constant QSPICMD_LSB              : natural := 0;
     constant QSPICMD_RESET            : std_logic_vector(7 downto 0) := "00000000";
 
-    -- QSPIxADR: QSPI transaction address
     constant QSPIxADR_WORD            : natural := 2;
     constant QSPIxADR_ADDR            : natural := 8;
     constant QSPIxADR_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -77,7 +72,6 @@ package qspi_regs_pkg is
     constant QSPIADR_LSB              : natural := 0;
     constant QSPIADR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
-    -- QSPIxTX: QSPI transmit data
     constant QSPIxTX_WORD             : natural := 3;
     constant QSPIxTX_ADDR             : natural := 12;
     constant QSPIxTX_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -86,7 +80,6 @@ package qspi_regs_pkg is
     constant QSPITX_LSB               : natural := 0;
     constant QSPITX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
-    -- QSPIxRX: QSPI receive data
     constant QSPIxRX_WORD             : natural := 4;
     constant QSPIxRX_ADDR             : natural := 16;
     constant QSPIxRX_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -95,7 +88,6 @@ package qspi_regs_pkg is
     constant QSPIRX_LSB               : natural := 0;
     constant QSPIRX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
-    -- QSPIxSR: QSPI status register
     constant QSPIxSR_WORD             : natural := 5;
     constant QSPIxSR_ADDR             : natural := 20;
     constant QSPIxSR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -113,9 +105,7 @@ package qspi_regs_pkg is
     constant QSPIBUSY_LSB             : natural := 0;
     constant QSPIBUSY_RESET           : std_logic_vector(0 downto 0) := "0";
 
-    -- QSPI.vhd's own decode identifiers: the word each register is
-    -- decoded at, spelled the way that file already spells it, so adopting this
-    -- package is a context clause plus a deletion and no assignment moves.
+    -- Word offsets under the names QSPI.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_CMD                 : natural := 1;
     constant SLOT_ADR                 : natural := 2;
@@ -123,91 +113,38 @@ package qspi_regs_pkg is
     constant SLOT_RX                  : natural := 4;
     constant SLOT_SR                  : natural := 5;
 
-    -- periph_regs tables (hdl/common/periph_regs.vhd), one row per word in slot
-    -- order. Every mask below is a property of this description. RDTHRU, WIDEWR,
-    -- FULLWR and STROBE_HOLD are the entity's own and are set at the instance;
-    -- hdl/common/regs/REGFILE.md says why they cannot come from SystemRDL.
+    -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 6;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
-    -- reset word, loaded on the asynchronous resetn
     constant RSTVAL   : reg_arr_t := (
-        x"00000000",   -- QSPIxCR
-        x"00000000",   -- QSPIxCMD
-        x"00000000",   -- QSPIxADR
-        x"00000000",   -- QSPIxTX
-        x"00000000",   -- QSPIxRX
-        x"00000000"    -- QSPIxSR
+        x"00000000",  -- QSPIxCR
+        x"00000000",  -- QSPIxCMD
+        x"00000000",  -- QSPIxADR
+        x"00000000",  -- QSPIxTX
+        x"00000000",  -- QSPIxRX
+        x"00000000"   -- QSPIxSR
     );
-
-    -- bits that hold a software-written flop; periph_regs stores exactly these
     constant IMPL     : reg_arr_t := (
-        x"1FFFFFFF",   -- QSPIxCR
-        x"000007FF",   -- QSPIxCMD
-        x"FFFFFFFF",   -- QSPIxADR
-        x"FFFFFFFF",   -- QSPIxTX
-        x"00000000",   -- QSPIxRX
-        x"00000000"    -- QSPIxSR
+        x"1FFFFFFF",  -- QSPIxCR
+        x"000007FF",  -- QSPIxCMD
+        x"FFFFFFFF",  -- QSPIxADR
+        x"FFFFFFFF",  -- QSPIxTX
+        x"00000000",  -- QSPIxRX
+        x"00000000"   -- QSPIxSR
     );
-
-    -- a written 1 clears (onwrite = woclr): drives w1c_hit
     constant W1C      : reg_arr_t := (
-        x"00000000",   -- QSPIxCR
-        x"00000000",   -- QSPIxCMD
-        x"00000000",   -- QSPIxADR
-        x"00000000",   -- QSPIxTX
-        x"00000000",   -- QSPIxRX
-        x"0000000E"    -- QSPIxSR
+        QSPIxSR_WORD => x"0000000E",
+        others => (others => '0')
     );
-
-    -- a written 1 sets (onwrite = woset): drives woset_hit
-    constant WOSET    : reg_arr_t := (
-        x"00000000",   -- QSPIxCR
-        x"00000000",   -- QSPIxCMD
-        x"00000000",   -- QSPIxADR
-        x"00000000",   -- QSPIxTX
-        x"00000000",   -- QSPIxRX
-        x"00000000"    -- QSPIxSR
-    );
-
-    -- a written 1 toggles (onwrite = wot): drives wot_hit
-    constant WOT      : reg_arr_t := (
-        x"00000000",   -- QSPIxCR
-        x"00000000",   -- QSPIxCMD
-        x"00000000",   -- QSPIxADR
-        x"00000000",   -- QSPIxTX
-        x"00000000",   -- QSPIxRX
-        x"00000000"    -- QSPIxSR
-    );
-
-    -- self-clearing strobe (singlepulse): drives wr_pulse, stores nothing
-    constant PULSE    : reg_arr_t := (
-        x"00000000",   -- QSPIxCR
-        x"00000000",   -- QSPIxCMD
-        x"00000000",   -- QSPIxADR
-        x"00000000",   -- QSPIxTX
-        x"00000000",   -- QSPIxRX
-        x"00000000"    -- QSPIxSR
-    );
-
-    -- a read retires (onread = rclr): drives rd_clr
-    constant RCLR     : reg_arr_t := (
-        x"00000000",   -- QSPIxCR
-        x"00000000",   -- QSPIxCMD
-        x"00000000",   -- QSPIxADR
-        x"00000000",   -- QSPIxTX
-        x"00000000",   -- QSPIxRX
-        x"00000000"    -- QSPIxSR
-    );
-
-    -- bits hardware drives (hw = w or rw): what hw_we / hw_set / hw_clr may touch
+    constant WOSET    : reg_arr_t := (others => (others => '0'));
+    constant WOT      : reg_arr_t := (others => (others => '0'));
+    constant PULSE    : reg_arr_t := (others => (others => '0'));
+    constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        x"00000000",   -- QSPIxCR
-        x"00000000",   -- QSPIxCMD
-        x"00000000",   -- QSPIxADR
-        x"00000000",   -- QSPIxTX
-        x"FFFFFFFF",   -- QSPIxRX
-        x"0000000F"    -- QSPIxSR
+        QSPIxRX_WORD => x"FFFFFFFF",
+        QSPIxSR_WORD => x"0000000F",
+        others => (others => '0')
     );
 
 end package qspi_regs_pkg;

@@ -30,14 +30,14 @@ REPRO
 
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -110,8 +110,8 @@ architecture behave of csr_unit is
-                        trap_rose  : std_logic) return boolean is
+@@ -196,8 +196,8 @@ architecture behave of csr_unit is
+                        ev  : std_logic_vector(4 downto 1)) return boolean is
      begin
          case sel is
--            when x"00000001" => return stall_lvl  = '1';  -- arbiter-stall cycles
--            when x"00000002" => return stall_fell = '1';  -- shared-bus grants (one per completed txn)
-+            when x"00000001" => return stall_fell = '1';  -- NEGCTRL SEED: event 1<->2 swapped
-+            when x"00000002" => return stall_lvl  = '1';  -- NEGCTRL SEED: event 1<->2 swapped
-             when x"00000003" => return sleep_lvl  = '1';  -- sleep cycles
-             when x"00000004" => return trap_rose  = '1';  -- trap entries taken
-             when others      => return false;             -- 0 = off; unsupported = count nothing
+-            when x"00000001" => return ev(1) = '1';
+-            when x"00000002" => return ev(2) = '1';
++            when x"00000001" => return ev(2) = '1';  -- NEGCTRL SEED: event 1<->2 swapped
++            when x"00000002" => return ev(1) = '1';  -- NEGCTRL SEED: event 1<->2 swapped
+             when x"00000003" => return ev(3) = '1';
+             when x"00000004" => return ev(4) = '1';
+             when others      => return false;

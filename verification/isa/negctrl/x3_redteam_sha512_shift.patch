@@ -1,13 +1,13 @@
 diff --git a/hdl/common/vesta/alu.vhd b/hdl/common/vesta/alu.vhd
-index 1f0a713..76fb917 100644
+index 88d66c7..b62ec4f 100644
 --- a/hdl/common/vesta/alu.vhd
 +++ b/hdl/common/vesta/alu.vhd
-@@ -745,7 +745,7 @@ begin
-                     if ENABLE_ZKN then
-                         ResultSignal <= std_logic_vector(
-                             shift_right(unsigned(a),  1) xor
--                            shift_right(unsigned(a),  7) xor
-+                            shift_right(unsigned(a),  6) xor
-                             shift_right(unsigned(a),  8) xor
-                             shift_left (unsigned(b), 31) xor
-                             shift_left (unsigned(b), 25) xor
+@@ -475,7 +475,7 @@ begin
+                     end if;
+                 when "1000100" =>
+                     if isa.zkn then
+-                        ResultSignal <= shr(a, 1) xor shr(a, 7) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
++                        ResultSignal <= shr(a, 1) xor shr(a, 6) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
+                     end if;
+                 when "1000101" =>
+                     if isa.zkn then

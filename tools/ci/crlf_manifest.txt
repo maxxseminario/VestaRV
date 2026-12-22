@@ -29,9 +29,6 @@ hdl/common/vesta/div.vhd
 hdl/common/vesta/extend.vhd
 hdl/common/vesta/irq_handler.vhd
 hdl/common/vesta/maindec.vhd
-hdl/common/vesta/pulse_extender.vhd
-hdl/common/vesta/regfile.vhd
-hdl/common/vesta/regfile_firq.vhd
 hdl/common/vesta/regfile_sbirq.vhd
 hdl/myshkin/MCU.vhd
 hdl/myshkin/MemoryMap.vhd

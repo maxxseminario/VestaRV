@@ -504,9 +504,7 @@ def _decodeLines(block):
     if not rows:
         return []
     L = []
-    L.append('    -- ' + spec['rtl'] + "'s own decode identifiers: the word each register is")
-    L.append('    -- decoded at, spelled the way that file already spells it, so adopting this')
-    L.append('    -- package is a context clause plus a deletion and no assignment moves.')
+    L.append('    -- Word offsets under the names ' + spec['rtl'] + ' decodes')
     for ident, word in rows:
         L.append('    constant %-24s : natural := %d;' % (ident, word))
     L.append('')
@@ -557,24 +555,19 @@ def _aggregateLines(block):
     keyName = [spec['indexPrefix'] + n for n in names]
 
     L = []
-    L.append('    -- ' + spec['rtl'] + "'s own decode identifiers. The index constants, the")
-    L.append('    -- array type over them and the two tables indexed by it, so the entity')
-    L.append('    -- declares none of them itself and no assignment in its body changes.')
+    L.append('    -- Word offsets and tables under the names ' + spec['rtl'] + ' decodes')
     for k, i in zip(keyName, idx):
         L.append('    constant %-24s : natural := %d;' % (k, i))
     L.append('    constant %-24s : natural := %d;' % (spec['countName'], len(regs)))
     if spec['wordBaseName']:
-        L.append('    constant %-24s : natural := %d;   -- first word inside the host sub-slot'
+        L.append('    constant %-24s : natural := %d;'
                  % (spec['wordBaseName'], base))
     L.append('')
     L.append('    type %s is array(0 to %s-1) of std_logic_vector(%d downto 0);'
              % (spec['arrayType'], spec['countName'], width - 1))
     L.append('')
-    for constName, valueOf, note in (
-            ('IMPL', storageMask,
-             'bits that hold a software-written flop; everything else reads 0 and drops writes'),
-            ('RSTVAL', lambda rt: rt.ResetValue or 0, 'reset word')):
-        L.append('    -- ' + note)
+    for constName, valueOf in (('IMPL', storageMask),
+                               ('RSTVAL', lambda rt: rt.ResetValue or 0)):
         L.append('    constant %-8s : %s := (' % (constName, spec['arrayType']))
         rows = []
         for rt, k in zip(regs, keyName):
@@ -584,8 +577,6 @@ def _aggregateLines(block):
         L.append('')
     sp = [(rt, singlePulseMask(rt)) for rt in regs]
     if any(m for _, m in sp):
-        L.append('    -- Write-1 strobes: software writes them, nothing stores them, so they are')
-        L.append('    -- absent from IMPL. <FIELD>_LSB above is the bit each one occupies.')
         for rt, m in sp:
             if not m:
                 continue
@@ -682,18 +673,6 @@ _REGFILE_TABLES = (
 )
 
 
-def _runs(words):
-    """`5-11, 15` for a sorted list of word indices."""
-    out, i = [], 0
-    while i < len(words):
-        j = i
-        while j + 1 < len(words) and words[j + 1] == words[j] + 1:
-            j += 1
-        out.append(str(words[i]) if j == i else '%d-%d' % (words[i], words[j]))
-        i = j + 1
-    return ', '.join(out)
-
-
 # A gap row's name. VHDL identifiers cannot begin with an underscore, so this
 # can never collide with a register, and rdl_vs_vhdl_test's regfile reader skips
 # exactly this spelling when it maps a table row back onto a register.
@@ -707,10 +686,7 @@ def _regfileLines(block, pkgSpec=None):
     _reserved_<word> row that periph_regs decodes as storing nothing and taking no hook.
     """
     if block.Name in _REGFILE_SKIP:
-        why = _REGFILE_SKIP[block.Name]
-        return (['    -- No periph_regs table section: ' + why[0]]
-                + ['    -- ' + line for line in why[1:]]
-                + ['    -- See hdl/common/regs/REGFILE.md.', ''])
+        return []
     if block.Name in _REGFILE_FN:
         spec = _REGFILE_FN[block.Name]
         # The recipe is graded against the description at every configuration the
@@ -732,7 +708,6 @@ def _regfileLines(block, pkgSpec=None):
     if nwords > 64:
         raise Exception('rdl_vhdl: %s spans %d words, past the 64-word peripheral slot; '
                         'move it to _REGFILE_SKIP with the reason.' % (block.Name, nwords))
-    gaps = [w for w in range(base, top + 1) if w not in byWord]
 
     def rowsOf(valueOf):
         return [(byWord[w].NameTemplate, valueOf(byWord[w])) if w in byWord
@@ -744,32 +719,35 @@ def _regfileLines(block, pkgSpec=None):
         values[name] = rowsOf(lambda rt, _n=name: _rdlMasks(rt)[_n])
 
     L = []
-    L.append('    -- periph_regs tables (hdl/common/periph_regs.vhd), one row per word in slot')
-    L.append('    -- order. Every mask below is a property of this description. RDTHRU, WIDEWR,')
-    L.append('    -- FULLWR and STROBE_HOLD are the entity\'s own and are set at the instance;')
-    L.append('    -- hdl/common/regs/REGFILE.md says why they cannot come from SystemRDL.')
-    if gaps:
-        L.append('    -- The table is SPARSE: word%s %s carr%s no register here, and the'
-                 % ('s' if len(gaps) > 1 else '', _runs(gaps),
-                    'y' if len(gaps) > 1 else 'ies'))
-        L.append('    -- all-zero _reserved_<word> row is what makes it read 0, store nothing')
-        L.append('    -- and take no hook, which is the `when others` arm it replaces.')
+    L.append('    -- periph_regs tables, one row per word; a _reserved_ row has no register')
     L.append('    constant %-24s : natural := %d;' % ('NWORDS', nwords))
     if base:
-        L.append('    constant %-24s : natural := %d;   -- first word inside the sub-slot'
+        L.append('    constant %-24s : natural := %d;'
                  % ('WORD_BASE', base))
     L.append('    subtype  reg_arr_t is word_array(0 to NWORDS-1);')
     L.append('')
-    width = max(len(n) for n, _ in values['RSTVAL'])
-    for name, note in _REGFILE_TABLES:
-        L.append('    -- ' + note)
+    for name, _ in _REGFILE_TABLES:
+        rows = values[name]
+        if name in ('RSTVAL', 'IMPL'):
+            # rdl_vs_vhdl_test maps each row back to its register by the trailing name.
+            L.append('    constant %-8s : reg_arr_t := (' % name)
+            for k, (n, v) in enumerate(rows):
+                L.append(('        ' + _hex32(v, 32) + (',' if k < nwords - 1 else '')).ljust(22)
+                         + '-- ' + n)
+            L.append('    );')
+            continue
+        cells = [('%s_WORD%s' % (n, ' - WORD_BASE' if base else ''), _hex32(v, 32))
+                 for n, v in rows if v]
+        if len(cells) < nwords:
+            cells.append(('others', "(others => '0')"))
+        if len(cells) == 1:
+            L.append('    constant %-8s : reg_arr_t := (%s => %s);' % ((name,) + cells[0]))
+            continue
         L.append('    constant %-8s : reg_arr_t := (' % name)
-        rows = ['        %s%s   -- %s' % (_hex32(v, 32), ',' if k < nwords - 1 else ' ',
-                                          n.ljust(width))
-                for k, (n, v) in enumerate(values[name])]
-        L.extend(r.rstrip() for r in rows)
+        L.extend('        %s => %s%s' % (i, v, ',' if k < len(cells) - 1 else '')
+                 for k, (i, v) in enumerate(cells))
         L.append('    );')
-        L.append('')
+    L.append('')
     return L
 
 
@@ -1052,17 +1030,9 @@ def _regfileFnDecls(name, spec):
     """The function declarations the package exports."""
     args = _fnArgs(spec)
     L = []
-    L.append('    -- periph_regs tables (hdl/common/periph_regs.vhd), built AT ELABORATION from')
-    L.append('    -- this block\'s own generics: the register set is a function of the')
-    L.append('    -- configuration, so the rows are a function and not a constant aggregate.')
-    L.append('    -- Layout: ' + spec['note'] + '.')
-    L.append('    -- The entity passes NWORDS' + args.replace(' : natural', '')
-             + ' and each table below straight')
-    L.append('    -- into its periph_regs generic map. RDTHRU, WIDEWR, FULLWR and STROBE_HOLD')
-    L.append('    -- are the entity\'s own; hdl/common/regs/REGFILE.md says why.')
+    L.append('    -- periph_regs tables, as functions of this block\'s own generics')
     L.append('    function NWORDS ' + args + ' return natural;')
-    for table, note in _REGFILE_TABLES:
-        L.append('    -- ' + note)
+    for table, _ in _REGFILE_TABLES:
         L.append('    function %-6s %s return word_array;' % (table, args))
     L.append('')
     return L
@@ -1075,59 +1045,51 @@ def _regfileFnBody(pkg, name, spec):
     L = []
     L.append('package body ' + pkg + ' is')
     L.append('')
-    L.append('    -- Bits hi downto lo, all zero when the range is EMPTY (hi < lo, which is')
-    L.append('    -- the per-hart mask of a single-hart chip) and saturating at bit 31.')
-    L.append('    function bitRun (hi, lo : integer) return word is')
-    L.append('        variable r : word := (others => \'0\');')
-    L.append('    begin')
-    L.append('        for b in 0 to 31 loop')
-    L.append('            if b >= lo and b <= hi then')
-    L.append('                r(b) := \'1\';')
-    L.append('            end if;')
-    L.append('        end loop;')
-    L.append('        return r;')
-    L.append('    end function bitRun;')
-    L.append('')
+    if any('bitRun(' in c[1] for seg in spec['segments'] for row in seg['rows']
+           for c in row.values() if isinstance(c, tuple)):
+        L.append('    -- Bits hi downto lo; zero when the range is empty.')
+        L.append('    function bitRun (hi, lo : integer) return word is')
+        L.append('        variable r : word := (others => \'0\');')
+        L.append('    begin')
+        L.append('        for b in 0 to 31 loop')
+        L.append('            if b >= lo and b <= hi then')
+        L.append('                r(b) := \'1\';')
+        L.append('            end if;')
+        L.append('        end loop;')
+        L.append('        return r;')
+        L.append('    end function bitRun;')
+        L.append('')
     L.append('    function NWORDS ' + args + ' return natural is')
     L.append('    begin')
     L.append('        return ' + spec['nwords'][0] + ';')
     L.append('    end function NWORDS;')
     L.append('')
-    for table, note in _REGFILE_TABLES:
+    for table, _ in _REGFILE_TABLES:
         lines = []
         for seg in spec['segments']:
             cells = [(j, row) for j, row in enumerate(seg['rows']) if row.get(table)]
             if not cells:
                 continue
             stride = len(seg['rows'])
-            if not lines:
-                pass
-            lines.append('        -- ' + seg['note'])
             if seg['count'][0] == '1':
                 for j, row in cells:
                     idx = seg['first'][0] + (' + %d' % j if j else '')
-                    lines.append('        r(%s) := %s;   -- %s'
-                                 % (idx, _cellVhdl(row[table]), row['name'].replace('{k}', '0')))
+                    lines.append('        r(%s) := %s;' % (idx, _cellVhdl(row[table])))
             else:
                 lines.append('        for k in 0 to ' + seg['count'][0] + ' - 1 loop')
                 for j, row in cells:
                     if stride == 1:
-                        idx = seg['first'][0] + ' + k'
+                        idx = 'k' if seg['first'][0] == '0' else seg['first'][0] + ' + k'
                     else:
                         idx = '%s + %d*k%s' % (seg['first'][0], stride,
                                                (' + %d' % j) if j else '')
-                    lines.append('            r(%s) := %s;   -- %s'
-                                 % (idx, _cellVhdl(row[table]), row['name']))
+                    lines.append('            r(%s) := %s;' % (idx, _cellVhdl(row[table])))
                 lines.append('        end loop;')
-        L.append('    -- ' + note)
         L.append('    function %-6s %s return word_array is' % (table, args))
         L.append('        variable r : word_array(0 to NWORDS%s - 1) := '
                  '(others => (others => \'0\'));' % call)
         L.append('    begin')
-        if lines:
-            L.extend(lines)
-        else:
-            L.append('        -- The description declares none of these in this block.')
+        L.extend(lines)
         L.append('        return r;')
         L.append('    end function ' + table + ';')
         L.append('')
@@ -1142,29 +1104,19 @@ def _cellVhdl(cell):
     return cell[1]
 
 
-def _firstSentence(text):
-    """The leading sentence of a description. Splitting on '.' alone cuts
-       `610.35 uV per code` in half, so a period between two digits does not end
-       a sentence here."""
-    m = re.split(r'(?<!\d)\.(?!\d)', text, 1)
-    return m[0].strip()
-
-
 def _slv(value, width):
     return '"' + format(value & ((1 << width) - 1), '0' + str(width) + 'b') + '"'
 
 
 def _registerGroups(block):
-    """One (headerComment, [(constantName, line), ...]) per register. Grouped rather than flat because
-    the variant intersection drops whole registers at some configurations, and a register header
-    comment with nothing under it is worse than no comment.
+    """One [(constantName, line), ...] per register, because the variant intersection can drop whole
+    registers at some configurations.
     """
     regNames = set(rt.NameTemplate for rt in block.RegisterTemplates)
     groups = []
     for rt in block.RegisterTemplates:
         n = rt.NameTemplate
         w = rt.Size
-        head = '    -- ' + n + (': ' + _firstSentence(rt.Description) if rt.Description else '')
         items = [
             (n + '_WORD', '    constant %-24s : natural := %d;' % (n + '_WORD', rt.Offset // 4)),
             (n + '_ADDR', '    constant %-24s : natural := %d;' % (n + '_ADDR', rt.Offset)),
@@ -1180,20 +1132,13 @@ def _registerGroups(block):
                           '    constant %-24s : natural := %d;' % (bf.Name + '_MSB', bf.MSB)))
             items.append((bf.Name + '_LSB',
                           '    constant %-24s : natural := %d;' % (bf.Name + '_LSB', bf.LSB)))
-            if bf.Name in regNames:
-                # A single field carrying the register's own name. Emitting
-                # <NAME>_RESET twice is an illegal duplicate declaration, and the
-                # two are not even the same width where the field is narrower
-                # than the register (NPUIVSAR: 12 bits of 32), so the field's
-                # copy is dropped and said to be dropped.
-                items.append((bf.Name + '_RESET',
-                              '    -- %s_RESET is the register constant above; this field carries '
-                              'the register name.' % bf.Name))
-            else:
+            # A single field can carry the register's own name (NPUIVSAR). A second <NAME>_RESET
+            # would be an illegal duplicate declaration, so the register's stands.
+            if bf.Name not in regNames:
                 items.append((bf.Name + '_RESET',
                               '    constant %-24s : std_logic_vector(%d downto 0) := %s;'
                               % (bf.Name + '_RESET', bf.Size - 1, _slv(bf.ResetValue, bf.Size))))
-        groups.append((head, items))
+        groups.append(items)
     return groups
 
 
@@ -1213,7 +1158,7 @@ def _intersect(groups, tail, variantBodies):
     common = None
     for vgroups, vtail in variantBodies:
         here = {}
-        for _, items in vgroups:
+        for items in vgroups:
             for name, text in items:
                 here[name] = text
         for line in vtail:
@@ -1223,10 +1168,10 @@ def _intersect(groups, tail, variantBodies):
         common = here if common is None else \
             dict((k, v) for k, v in common.items() if here.get(k) == v)
     keptGroups = []
-    for head, items in groups:
+    for items in groups:
         kept = [(n, t) for (n, t) in items if common.get(n) == t]
         if kept:
-            keptGroups.append((head, kept))
+            keptGroups.append(kept)
     keptTail = []
     for line in tail:
         m = re.match(r'\s+constant\s+(\w+)\s', line)
@@ -1247,7 +1192,6 @@ def emitString(block, packageName=None, spec=None):
     # out/rdl/ emissions, which pass no spec, fall back to the addrmap name,
     # which is the file stem for every house-style block.
     source = spec.get('source') or (block.Name + '.rdl')
-    short = re.sub(r'_regs?_pkg$', '', pkg).upper()
     groups, tail = _bodyLines(block, spec)
     variants = spec.get('variants')
     if variants:
@@ -1258,18 +1202,14 @@ def emitString(block, packageName=None, spec=None):
                                                          params, defines), spec))
         groups, tail = _intersect(groups, tail, bodies)
     L = []
-    L.append('-- VestaRV: ' + short + ' register package')
-    L.append('-- ' + (block.Description or block.Name))
-    L.append('-- Generated from hdl/common/regs/rdl/' + source
-             + ' by platform/common/python/rdl_vhdl.py.')
-    L.append('-- Do not edit; regenerate with'
-             ' `bazel run //platform/common/python:rdl_vhdl_pkgs`.')
-    L.append('-- _WORD is a word offset, _ADDR a byte offset, _IMPL the mask of bits holding a'
-             ' software-written flop.')
+    # The headline of the description: everything before its first aside or explanation.
+    desc = re.split(r'[:;]\s|\.\s|\s\(', block.Description or block.Name)[0].rstrip('.') + '.'
     if variants:
-        L.append('-- Configuration-dependent: only what is common to '
-                 + spec.get('variantNote', '') + ' is emitted, the rest stays a generic in '
-                 + os.path.basename(spec.get('rtl', '')) + '.')
+        desc += ' Only what every configuration shares is a constant here.'
+    L.append('-- ' + desc)
+    L.append('-- Generated from hdl/common/regs/rdl/' + source + ' by rdl_vhdl_pkg.py. Do not edit.')
+    L.append('-- _WORD is a word offset, _ADDR a byte offset, _IMPL the bits held in a'
+             ' software-written flop.')
     L.append('')
     L.append('library ieee;')
     L.append('use ieee.std_logic_1164.all;')
@@ -1280,8 +1220,7 @@ def emitString(block, packageName=None, spec=None):
     L.append('')
     L.append('package ' + pkg + ' is')
     L.append('')
-    for head, items in groups:
-        L.append(head)
+    for items in groups:
         for _, text in items:
             L.append(text)
         L.append('')
@@ -1292,12 +1231,6 @@ def emitString(block, packageName=None, spec=None):
     # generics, so the package has a body; it goes in the same file, because a
     # second file is a second thing every flow's read list has to learn.
     if block.Name in _REGFILE_FN:
-        L.append('')
-        L.append('library ieee;')
-        L.append('use ieee.std_logic_1164.all;')
-        L.append('library work;')
-        L.append('use work.constants.all;')
-        L.append('')
         L.extend(_regfileFnBody(pkg, block.Name, _REGFILE_FN[block.Name]))
     return '\n'.join(L)
 

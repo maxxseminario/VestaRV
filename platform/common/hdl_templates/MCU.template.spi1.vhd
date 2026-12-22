@@ -1,40 +1,17 @@
-/* MCU.template.spi1.vhd: SPI1-conditional verbatim blocks, delimited by the @SPI1BLOCK:<name>@ markers.
-   python/mcu_vhd.py splices them into MCU.template.vhd only when peripherals.spi1 is true (the default).
-   Without spi1 nothing is emitted: window slot 3 reads zero via the mux fall-through, vectors 11-12 become IRQB_RSVD*, the CS1/MISO1/MOSI1/SCK1 pad planes go hi-Z and P2.0-3 revert to plain GPIO8-11. */
+-- SPI1 blocks of MCU.template.vhd, spliced by python/mcu_vhd.py when peripherals.spi1 is true.
 
 --@SPI1BLOCK:spi1-pad-decls@
-        -- P2.0: cs1 
-        signal cs1_in                : std_logic;
-        signal cs1_ren_in           : std_logic;
-
-        -- P2.1: miso1 
-        signal miso1_in              : std_logic;
-        signal miso1_out             : std_logic;
-        signal miso1_dir             : std_logic;
-        signal miso1_ren             : std_logic;
-        signal miso1_ren_in         : std_logic;
-
-        -- P2.2: mosi1
-        signal mosi1_in              : std_logic;
-        signal mosi1_out             : std_logic;
-        signal mosi1_dir             : std_logic;
-        signal mosi1_ren             : std_logic;
-        signal mosi1_ren_in         : std_logic;
-
-        -- P2.3: sck1
-        signal sck1_in               : std_logic;
-        signal sck1_out              : std_logic;
-        signal sck1_dir              : std_logic;
-        signal sck1_ren              : std_logic;
-        signal sck1_ren_in          : std_logic;
+    signal cs1_in           : std_logic;
+    signal miso1_in, miso1_out, miso1_dir, miso1_ren, miso1_ren_in : std_logic;
+    signal mosi1_in, mosi1_out, mosi1_dir, mosi1_ren, mosi1_ren_in : std_logic;
+    signal sck1_in, sck1_out, sck1_dir, sck1_ren, sck1_ren_in : std_logic;
 
 --@SPI1BLOCK:spi1-instance@
-    spi1: SPI
+    spi1: entity work.SPI
         generic map (
             ENABLE_EXTENDED_MEM => false
         )
         port map (
-
             clk             => smclk,
             mclk            => mclk,
             resetn          => resetn,
@@ -61,16 +38,15 @@
             miso_out    => miso1_out,
             miso_dir    => miso1_dir,
             miso_ren    => miso1_ren,
-            miso_ren_in => miso1_ren_in, 
+            miso_ren_in => miso1_ren_in,
 
-            en_mem_flash    => '1', 
+            en_mem_flash    => '1',
             clk_mem_flash   => '1',
             mab             => (others => '1'),
             rdata_flash     => open,
             disable_clk_cpu => open,
-            
+
             cs_flash_out   => open,
             cs_flash_dir   => open,
             cs_flash_ren   => open
-
     );

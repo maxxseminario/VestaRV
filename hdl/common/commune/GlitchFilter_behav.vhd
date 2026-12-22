@@ -1,24 +1,16 @@
--- VestaRV: behavioural GlitchFilter stand-in for the 32 IRQ lines
--- The real macro swallows pulses narrower than minPulseWidth; this model does not filter at all.
+-- Behavioural stand-in for the IRQ glitch filter macro: a pass-through, no filtering.
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.std_logic_arith.all;
-use ieee.std_logic_unsigned.all;
-library work;
-use work.Constants.all;
 
 entity GlitchFilter is
-	port
-	(
-		IrqGlitchy		: in	std_logic_vector(31 downto 0);
-		IrqDeglitched	: out	std_logic_vector(31 downto 0)
-	);
+    port (
+        IrqGlitchy    : in  std_logic_vector(31 downto 0);
+        IrqDeglitched : out std_logic_vector(31 downto 0)
+    );
 end GlitchFilter;
 
 architecture behavioral of GlitchFilter is
-	constant minPulseWidth : time := 2 ns;   -- documented filter width of the real macro
 begin
-	-- Pass-through: no filtering is modelled behaviorally.
-	IrqDeglitched <= IrqGlitchy;
+    IrqDeglitched <= IrqGlitchy;
 end behavioral;

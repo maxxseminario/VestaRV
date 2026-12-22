@@ -1,761 +1,237 @@
 -- VestaRV: compressed-instruction decoder
--- Expands a 16-bit RVC encoding into the equivalent 32-bit instruction. Each optional sub-extension is gated on its own generic; an all-off build is bit-identical to the base RVC decoder.
-library IEEE;
-use IEEE.STD_LOGIC_1164.ALL;
-use IEEE.NUMERIC_STD.ALL;
+-- Expands a 16-bit RVC, Zcb, Zimop, Zcmp or Zcmt encoding into its 32-bit equivalent; reserved ones become all zeros.
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 use work.constants.all;
 
 entity c_dec is
     generic (
-        -- ISA-extension enables, all default false: an all-off build is bit-identical to the base RVC decoder.
-        ENABLE_ZCB   : boolean := false;  -- Zcb: compressed byte/halfword memory ops and unary ALU ops
-        ENABLE_ZIMOP : boolean := false;  -- Zcmop: c.mop.N in the reserved C.LUI holes
-        -- Zcmp/Zcmt share the C2 funct3=101 slot (c.fsdsp on an F/D core, free here) and each sub-encoding is gated on its own generic below.
-        -- A legal, enabled cm.* emits a fixed 32-bit sentinel (constants.vhd ZCM_*); with both off the slot stays reserved and illegal.
-        ENABLE_ZCMP  : boolean := false;  -- Zcmp: compressed push/pop plus reg-moves
-        ENABLE_ZCMT  : boolean := false   -- Zcmt: compressed table jump (cm.jt/cm.jalt)
+        isa : isa_t
     );
     port (
         resetn        : in  std_logic;
-        instr_in      : in  std_logic_vector(ILEN-1 downto 0);  -- Instruction word fetched from memory
-        instr_out     : out std_logic_vector(ILEN-1 downto 0);  -- Decompressed or original instruction (always ILEN=32-bit encodings)
-        is_compressed : out std_logic                       -- '1' if input was compressed
+        instr_in      : in  std_logic_vector(ILEN-1 downto 0);
+        instr_out     : out std_logic_vector(ILEN-1 downto 0);
+        is_compressed : out std_logic
     );
-end c_dec;
+end entity c_dec;
 
 architecture rtl of c_dec is
+    constant BASE_FN7 : std_logic_vector(6 downto 0) := "0000000";
+    constant ALT_FN7  : std_logic_vector(6 downto 0) := "0100000";
+    constant X0       : std_logic_vector(4 downto 0) := "00000";
+    constant RA       : std_logic_vector(4 downto 0) := "00001";
+    constant SP       : std_logic_vector(4 downto 0) := "00010";
 
-    -- Helper function to check if 16-bit instruction is compressed
-    function is_16bit_compressed(instr16 : std_logic_vector(15 downto 0)) return boolean is
+    function r_type(fn7        : std_logic_vector(6 downto 0);
+                    src2, src1 : std_logic_vector(4 downto 0);
+                    fn3        : std_logic_vector(2 downto 0);
+                    dest       : std_logic_vector(4 downto 0)) return std_logic_vector is
     begin
-        return (instr16(1 downto 0) /= "11");
+        return fn7 & src2 & src1 & fn3 & dest & R_OPCODE;
     end function;
 
-begin
-
-    -- Combinational RVC expander: a 16-bit instruction becomes its 32-bit equivalent, a 32-bit word passes through untouched.
-    decompress_proc: process(instr_in, resetn)
-        variable instr16 : std_logic_vector(15 downto 0);
-        variable is_compressed_var : std_logic;
-        variable dec : std_logic_vector(ILEN-1 downto 0);
-        
-        -- Field extraction variables
-        variable opcode : std_logic_vector(1 downto 0);
-        variable funct3 : std_logic_vector(2 downto 0);
-        variable funct2 : std_logic_vector(1 downto 0);
-        variable funct4 : std_logic_vector(3 downto 0);
-        variable funct6 : std_logic_vector(5 downto 0);
-        
-        variable rd, rs1, rs2 : std_logic_vector(4 downto 0);
-        variable rd_p, rs1_p, rs2_p : std_logic_vector(2 downto 0);
-        
-        -- Immediate construction helpers
-        variable imm_sign : std_logic;
-        variable imm : std_logic_vector(ILEN-1 downto 0);
-        
+    function i_type(imm12  : std_logic_vector(11 downto 0);
+                    src1   : std_logic_vector(4 downto 0);
+                    fn3    : std_logic_vector(2 downto 0);
+                    dest   : std_logic_vector(4 downto 0);
+                    opcode : std_logic_vector(6 downto 0)) return std_logic_vector is
     begin
-        -- Initialize outputs
+        return imm12 & src1 & fn3 & dest & opcode;
+    end function;
+
+    function s_type(imm12      : std_logic_vector(11 downto 0);
+                    src2, src1 : std_logic_vector(4 downto 0);
+                    fn3        : std_logic_vector(2 downto 0)) return std_logic_vector is
+    begin
+        return imm12(11 downto 5) & src2 & src1 & fn3 & imm12(4 downto 0) & S_OPCODE;
+    end function;
+
+    function b_type(imm13 : std_logic_vector(12 downto 0);
+                    src1  : std_logic_vector(4 downto 0);
+                    fn3   : std_logic_vector(2 downto 0)) return std_logic_vector is
+    begin
+        return imm13(12) & imm13(10 downto 5) & X0 & src1 & fn3 & imm13(4 downto 1) & imm13(11) & B_OPCODE;
+    end function;
+
+    function j_type(imm21 : std_logic_vector(20 downto 0);
+                    dest  : std_logic_vector(4 downto 0)) return std_logic_vector is
+    begin
+        return imm21(20) & imm21(10 downto 1) & imm21(11) & imm21(19 downto 12) & dest & J_OPCODE;
+    end function;
+
+    function zcm(sub : std_logic_vector(2 downto 0);
+                 c   : std_logic_vector(15 downto 0)) return std_logic_vector is
+    begin
+        return c & '0' & sub & X0 & ZCM_SENTINEL_OP;
+    end function;
+begin
+    decompress_proc: process(instr_in, resetn)
+        variable c                          : std_logic_vector(15 downto 0);
+        variable key                        : std_logic_vector(4 downto 0);
+        variable rd, rs2, rd_p, rs1_p       : std_logic_vector(4 downto 0);
+        variable imm_ci, imm_4spn, imm_16sp : std_logic_vector(11 downto 0);
+        variable imm_lsw                    : std_logic_vector(11 downto 0);
+        variable imm_cj                     : std_logic_vector(20 downto 0);
+        variable imm_cb                     : std_logic_vector(12 downto 0);
+        variable dec                        : std_logic_vector(ILEN-1 downto 0);
+    begin
+        c     := instr_in(15 downto 0);
+        key   := c(1 downto 0) & c(15 downto 13);
+        rd    := c(11 downto 7);
+        rs2   := c(6 downto 2);
+        rs1_p := "01" & c(9 downto 7);
+        rd_p  := "01" & c(4 downto 2);
+
+        imm_ci   := (11 downto 5 => c(12)) & c(6 downto 2);
+        imm_4spn := "00" & c(10 downto 7) & c(12 downto 11) & c(5) & c(6) & "00";
+        imm_16sp := (11 downto 9 => c(12)) & c(4 downto 3) & c(5) & c(2) & c(6) & "0000";
+        imm_lsw  := "00000" & c(5) & c(12 downto 10) & c(6) & "00";
+        imm_cj   := (20 downto 11 => c(12)) & c(8) & c(10 downto 9) & c(6) & c(7) & c(2) & c(11) &
+                    c(5 downto 3) & '0';
+        imm_cb   := (12 downto 8 => c(12)) & c(6 downto 5) & c(2) & c(11 downto 10) & c(4 downto 3) & '0';
+
         dec := (others => '0');
-        is_compressed_var := '0';
-        
-        -- Reset forces a clean all-zero output rather than a decoded stale word.
-        if resetn = '0' then
-            instr_out <= (others => '0');
-            is_compressed <= '0';
-        else
-            instr16 := instr_in(15 downto 0);
-            
-            if is_16bit_compressed(instr16) then
-                is_compressed_var := '1';
-                
-                -- Extract opcode and funct3
-                opcode := instr16(1 downto 0);
-                funct3 := instr16(15 downto 13);
-                
-                case opcode is
-                    -- QUADRANT 0 (00)
+        case key is
+            when "00000" =>
+                if unsigned(imm_4spn) /= 0 then
+                    dec := i_type(imm_4spn, SP, ADD_FN3, rd_p, I_ARITH_OPCODE);
+                end if;
+            when "00010" =>
+                dec := i_type(imm_lsw, rs1_p, "010", rd_p, I_LOAD_OPCODE);
+            when "00110" =>
+                dec := s_type(imm_lsw, rd_p, rs1_p, "010");
+            when "00100" =>
+                if isa.zcb then
+                    case c(12 downto 10) is
+                        when "000" =>
+                            dec := i_type("0000000000" & c(5) & c(6), rs1_p, "100", rd_p, I_LOAD_OPCODE);
+                        when "001" =>
+                            if c(6) = '0' then
+                                dec := i_type("0000000000" & c(5) & '0', rs1_p, "101", rd_p, I_LOAD_OPCODE);
+                            else
+                                dec := i_type("0000000000" & c(5) & '0', rs1_p, "001", rd_p, I_LOAD_OPCODE);
+                            end if;
+                        when "010" =>
+                            dec := s_type("0000000000" & c(5) & c(6), rd_p, rs1_p, "000");
+                        when "011" =>
+                            if c(6) = '0' then
+                                dec := s_type("0000000000" & c(5) & '0', rd_p, rs1_p, "001");
+                            end if;
+                        when others =>
+                            null;
+                    end case;
+                end if;
+            when "01000" =>
+                dec := i_type(imm_ci, rd, ADD_FN3, rd, I_ARITH_OPCODE);
+            when "01001" =>
+                dec := j_type(imm_cj, RA);
+            when "01010" =>
+                dec := i_type(imm_ci, X0, ADD_FN3, rd, I_ARITH_OPCODE);
+            when "01011" =>
+                if rd = SP then
+                    if unsigned(imm_16sp) /= 0 then
+                        dec := i_type(imm_16sp, SP, ADD_FN3, SP, I_ARITH_OPCODE);
+                    end if;
+                elsif unsigned(imm_ci) /= 0 then
+                    dec := (31 downto 17 => c(12)) & c(6 downto 2) & rd & U_LUI_OPCODE;
+                elsif isa.zimop and c(7) = '1' then
+                    dec := x"00000013";
+                end if;
+            when "01100" =>
+                case c(11 downto 10) is
                     when "00" =>
-                        case funct3 is
-                            -- C.ADDI4SPN expands to addi rd', sp, nzuimm[9:2].
-                            when "000" =>
-                                rd_p := instr16(4 downto 2);
-                                rd := "01" & rd_p;  -- x8-x15
-                                
-                                -- nzuimm[9:2] = inst[10:7,12:11,5,6]
-                                imm := (others => '0');
-                                imm(9 downto 6) := instr16(10 downto 7);
-                                imm(5 downto 4) := instr16(12 downto 11);
-                                imm(3) := instr16(5);
-                                imm(2) := instr16(6);
-                                -- imm[1:0] = 00 (implicit)
-                                
-                                if unsigned(imm(9 downto 0)) = 0 then
-                                    -- Reserved instruction (all zeros)
-                                    dec := (others => '0');
-                                else
-                                    -- ADDI rd', sp, nzuimm
-                                    dec(6 downto 0)   := "0010011";  -- ADDI
-                                    dec(11 downto 7)  := rd;
-                                    dec(14 downto 12) := "000";      -- funct3
-                                    dec(19 downto 15) := "00010";    -- sp (x2)
-                                    dec(31 downto 20) := imm(11 downto 0);
-                                end if;
-                                
-                            -- C.LW expands to lw rd', offset[6:2](rs1').
-                            when "010" =>
-                                rd_p := instr16(4 downto 2);
-                                rs1_p := instr16(9 downto 7);
-                                rd := "01" & rd_p;   -- x8-x15
-                                rs1 := "01" & rs1_p; -- x8-x15
-                                
-                                -- offset[6:2] = inst[5,12:10,6]
-                                imm := (others => '0');
-                                imm(6) := instr16(5);
-                                imm(5 downto 3) := instr16(12 downto 10);
-                                imm(2) := instr16(6);
-                                -- imm[1:0] = 00 (implicit)
-                                
-                                -- LW rd', offset(rs1')
-                                dec(6 downto 0)   := "0000011";  -- LW
-                                dec(11 downto 7)  := rd;
-                                dec(14 downto 12) := "010";      -- funct3
-                                dec(19 downto 15) := rs1;
-                                dec(31 downto 20) := imm(11 downto 0);
-                                
-                            -- C.SW expands to sw rs2', offset[6:2](rs1').
-                            when "110" =>
-                                rs1_p := instr16(9 downto 7);
-                                rs2_p := instr16(4 downto 2);
-                                rs1 := "01" & rs1_p; -- x8-x15
-                                rs2 := "01" & rs2_p; -- x8-x15
-                                
-                                -- offset[6:2] = inst[5,12:10,6]
-                                imm := (others => '0');
-                                imm(6) := instr16(5);
-                                imm(5 downto 3) := instr16(12 downto 10);
-                                imm(2) := instr16(6);
-                                -- imm[1:0] = 00 (implicit)
-                                
-                                -- SW rs2', offset(rs1')
-                                dec(6 downto 0)   := "0100011";  -- SW
-                                dec(11 downto 7)  := imm(4 downto 0);
-                                dec(14 downto 12) := "010";      -- funct3
-                                dec(19 downto 15) := rs1;
-                                dec(24 downto 20) := rs2;
-                                dec(31 downto 25) := imm(11 downto 5);
-
-                            -- Zcb byte/halfword loads and stores (funct3=100), reserved unless ENABLE_ZCB.
-                            when "100" =>
-                                if ENABLE_ZCB then
-                                    rs1_p := instr16(9 downto 7);
-                                    rs1 := "01" & rs1_p;  -- x8-x15
-                                    rd_p := instr16(4 downto 2);
-                                    rd := "01" & rd_p;    -- rd' (loads)
-                                    rs2_p := instr16(4 downto 2);
-                                    rs2 := "01" & rs2_p;  -- rs2' (stores)
-
-                                    case instr16(12 downto 10) is
-                                        -- C.LBU rd',uimm(rs1')
-                                        -- uimm[1]=inst[5], uimm[0]=inst[6]
-                                        when "000" =>
-                                            imm := (others => '0');
-                                            imm(1) := instr16(5);
-                                            imm(0) := instr16(6);
-                                            dec(6 downto 0)   := "0000011";  -- LOAD
-                                            dec(11 downto 7)  := rd;
-                                            dec(14 downto 12) := "100";      -- LBU
-                                            dec(19 downto 15) := rs1;
-                                            dec(31 downto 20) := imm(11 downto 0);
-
-                                        -- C.LHU (inst[6]=0) / C.LH (inst[6]=1)
-                                        -- uimm[1]=inst[5], uimm[0]=0 (half-aligned)
-                                        when "001" =>
-                                            imm := (others => '0');
-                                            imm(1) := instr16(5);
-                                            dec(6 downto 0)   := "0000011";  -- LOAD
-                                            dec(11 downto 7)  := rd;
-                                            if instr16(6) = '0' then
-                                                dec(14 downto 12) := "101"; -- LHU
-                                            else
-                                                dec(14 downto 12) := "001"; -- LH
-                                            end if;
-                                            dec(19 downto 15) := rs1;
-                                            dec(31 downto 20) := imm(11 downto 0);
-
-                                        -- C.SB rs2',uimm(rs1')
-                                        -- uimm[1]=inst[5], uimm[0]=inst[6]
-                                        when "010" =>
-                                            imm := (others => '0');
-                                            imm(1) := instr16(5);
-                                            imm(0) := instr16(6);
-                                            dec(6 downto 0)   := "0100011";  -- STORE
-                                            dec(11 downto 7)  := imm(4 downto 0);
-                                            dec(14 downto 12) := "000";      -- SB
-                                            dec(19 downto 15) := rs1;
-                                            dec(24 downto 20) := rs2;
-                                            dec(31 downto 25) := imm(11 downto 5);
-
-                                        -- C.SH rs2',uimm(rs1') (inst[6]=0 required)
-                                        -- uimm[1]=inst[5], uimm[0]=0
-                                        when "011" =>
-                                            if instr16(6) = '0' then
-                                                imm := (others => '0');
-                                                imm(1) := instr16(5);
-                                                dec(6 downto 0)   := "0100011";  -- STORE
-                                                dec(11 downto 7)  := imm(4 downto 0);
-                                                dec(14 downto 12) := "001";      -- SH
-                                                dec(19 downto 15) := rs1;
-                                                dec(24 downto 20) := rs2;
-                                                dec(31 downto 25) := imm(11 downto 5);
-                                            else
-                                                dec := (others => '0');  -- reserved
-                                            end if;
-
-                                        when others =>
-                                            dec := (others => '0');  -- reserved
-                                    end case;
-                                else
-                                    dec := (others => '0');  -- Zcb off: illegal
-                                end if;
-
-                            when others =>
-                                dec := (others => '0');  -- Reserved
-                        end case;
-
-                    -- QUADRANT 1 (01)
+                        dec := i_type(BASE_FN7 & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
                     when "01" =>
-                        case funct3 is
-                            -- C.NOP / C.ADDI expands to addi rd, rd, nzimm[5:0].
-                            when "000" =>
-                                rd := instr16(11 downto 7);
-                                
-                                -- nzimm[5:0] = inst[12,6:2]
-                                imm_sign := instr16(12);
-                                imm := (others => imm_sign);
-                                imm(5) := instr16(12);
-                                imm(4 downto 0) := instr16(6 downto 2);
-                                
-                                -- ADDI rd, rd, nzimm
-                                dec(6 downto 0)   := "0010011";  -- ADDI
-                                dec(11 downto 7)  := rd;
-                                dec(14 downto 12) := "000";      -- funct3
-                                dec(19 downto 15) := rd;
-                                dec(31 downto 20) := imm(11 downto 0);
-                                
-                            -- C.JAL expands to jal x1, offset[11:1] (RV32 only).
-                            when "001" =>
-                                -- offset[11|4|9:8|10|6|7|3:1|5] = inst[12|11|10:9|8|7|6|5:3|2]
-                                imm_sign := instr16(12);
-                                imm := (others => imm_sign);
-                                imm(11) := instr16(12);
-                                imm(10) := instr16(8);
-                                imm(9 downto 8) := instr16(10 downto 9);
-                                imm(7) := instr16(6);
-                                imm(6) := instr16(7);
-                                imm(5) := instr16(2);
-                                imm(4) := instr16(11);
-                                imm(3 downto 1) := instr16(5 downto 3);
-                                -- imm(0) = 0 (implicit)
-                                
-                                -- JAL x1, offset
-                                dec(6 downto 0)   := "1101111";  -- JAL
-                                dec(11 downto 7)  := "00001";    -- x1
-                                dec(19 downto 12) := imm(19 downto 12);
-                                dec(20)           := imm(11);
-                                dec(30 downto 21) := imm(10 downto 1);
-                                dec(31)           := imm(20);
-                                
-                            -- C.LI expands to addi rd, x0, imm[5:0].
-                            when "010" =>
-                                rd := instr16(11 downto 7);
-                                
-                                -- imm[5:0] = inst[12,6:2]
-                                imm_sign := instr16(12);
-                                imm := (others => imm_sign);
-                                imm(5) := instr16(12);
-                                imm(4 downto 0) := instr16(6 downto 2);
-                                
-                                -- ADDI rd, x0, imm
-                                dec(6 downto 0)   := "0010011";  -- ADDI
-                                dec(11 downto 7)  := rd;
-                                dec(14 downto 12) := "000";      -- funct3
-                                dec(19 downto 15) := "00000";    -- x0
-                                dec(31 downto 20) := imm(11 downto 0);
-                                
-                            -- C.ADDI16SP / C.LUI
-                            when "011" =>
-                                rd := instr16(11 downto 7);
-                                
-                                if rd = "00010" then
-                                    -- C.ADDI16SP expands to addi sp, sp, nzimm[9:4].
-                                    -- nzimm[9|4|6|8:7|5] = inst[12|6|5|4:3|2]
-                                    imm_sign := instr16(12);
-                                    imm := (others => imm_sign);
-                                    imm(9) := instr16(12);
-                                    imm(8 downto 7) := instr16(4 downto 3);
-                                    imm(6) := instr16(5);
-                                    imm(5) := instr16(2);
-                                    imm(4) := instr16(6);
-                                    imm(3 downto 0) := "0000";  -- implicit low zeros (must clear: sign-extend init above set them to imm_sign)
-                                    
-                                    if unsigned(imm(9 downto 4)) = 0 then
-                                        dec := (others => '0');  -- Reserved
-                                    else
-                                        -- ADDI sp, sp, nzimm
-                                        dec(6 downto 0)   := "0010011";  -- ADDI
-                                        dec(11 downto 7)  := "00010";    -- sp
-                                        dec(14 downto 12) := "000";      -- funct3
-                                        dec(19 downto 15) := "00010";    -- sp
-                                        dec(31 downto 20) := imm(11 downto 0);
-                                    end if;
-                                else
-                                    -- C.LUI expands to lui rd, nzimm[17:12].
-                                    -- nzimm[17|16:12] = inst[12|6:2]
-                                    imm_sign := instr16(12);
-                                    imm := (others => imm_sign);
-                                    imm(17) := instr16(12);
-                                    imm(16 downto 12) := instr16(6 downto 2);
-                                    
-                                    -- rd=x0 with a nonzero nzimm is a HINT, not reserved: it expands to lui x0, which retires with no effect.
-                                    if unsigned(imm(17 downto 12)) = 0 then
-                                        -- Reserved C.LUI region: the nzimm=0 hole, whose odd-rd slots encode c.mop.N (15..13=011, 12=0, 11..7=N odd, 6..2=00000, 1..0=01).
-                                        -- With ENABLE_ZIMOP c.mop.N becomes a canonical nop (addi x0,x0,0); otherwise the word stays all-zero and illegal.
-                                        if ENABLE_ZIMOP and instr16(7) = '1' and
-                                           instr16(6 downto 2) = "00000" and
-                                           instr16(12) = '0' then
-                                            dec := x"00000013";  -- c.mop.N becomes nop
-                                        else
-                                            dec := (others => '0');  -- Reserved
-                                        end if;
-                                    else
-                                        -- LUI rd, imm
-                                        dec(6 downto 0)   := "0110111";  -- LUI
-                                        dec(11 downto 7)  := rd;
-                                        dec(31 downto 12) := imm(31 downto 12);
-                                    end if;
-                                end if;
-                                
-                            -- ALU operations
-                            when "100" =>
-                                funct2 := instr16(11 downto 10);
-                                rs1_p := instr16(9 downto 7);
-                                rs1 := "01" & rs1_p;  -- x8-x15
-                                
-                                case funct2 is
-                                    -- C.SRLI expands to srli rd', rd', shamt[5:0].
-                                    when "00" =>
-                                        -- shamt[5:0] = inst[12,6:2]
-                                        imm := (others => '0');
-                                        imm(5) := instr16(12);
-                                        imm(4 downto 0) := instr16(6 downto 2);
-                                        
-                                        -- SRLI rd', rd', shamt
-                                        dec(6 downto 0)   := "0010011";  -- SRLI
-                                        dec(11 downto 7)  := rs1;
-                                        dec(14 downto 12) := "101";      -- funct3
-                                        dec(19 downto 15) := rs1;
-                                        dec(24 downto 20) := imm(4 downto 0);
-                                        dec(31 downto 25) := "0000000";
-                                        
-                                    -- C.SRAI expands to srai rd', rd', shamt[5:0].
-                                    when "01" =>
-                                        -- shamt[5:0] = inst[12,6:2]
-                                        imm := (others => '0');
-                                        imm(5) := instr16(12);
-                                        imm(4 downto 0) := instr16(6 downto 2);
-                                        
-                                        -- SRAI rd', rd', shamt
-                                        dec(6 downto 0)   := "0010011";  -- SRAI
-                                        dec(11 downto 7)  := rs1;
-                                        dec(14 downto 12) := "101";      -- funct3
-                                        dec(19 downto 15) := rs1;
-                                        dec(24 downto 20) := imm(4 downto 0);
-                                        dec(31 downto 25) := "0100000";
-                                        
-                                    -- C.ANDI expands to andi rd', rd', imm[5:0].
-                                    when "10" =>
-                                        -- imm[5:0] = inst[12,6:2]
-                                        imm_sign := instr16(12);
-                                        imm := (others => imm_sign);
-                                        imm(5) := instr16(12);
-                                        imm(4 downto 0) := instr16(6 downto 2);
-                                        
-                                        -- ANDI rd', rd', imm
-                                        dec(6 downto 0)   := "0010011";  -- ANDI
-                                        dec(11 downto 7)  := rs1;
-                                        dec(14 downto 12) := "111";      -- funct3
-                                        dec(19 downto 15) := rs1;
-                                        dec(31 downto 20) := imm(11 downto 0);
-                                        
-                                    -- Register-Register operations
-                                    when "11" =>
-                                        rs2_p := instr16(4 downto 2);
-                                        rs2 := "01" & rs2_p;  -- x8-x15
-
-                                        -- inst[12] splits funct6: 100011 = base RVC reg-reg (SUB/XOR/OR/AND), 100111 = Zcb unary ops plus C.MUL (RV64 SUBW/ADDW reserved on RV32).
-                                        -- rs1 (same as rd'/rs1') is already set above for this funct3 arm.
-                                        if instr16(12) = '0' then
-                                          case instr16(6 downto 5) is
-                                            -- C.SUB expands to sub rd', rd', rs2'.
-                                            when "00" =>
-                                                dec(6 downto 0)   := "0110011";  -- SUB
-                                                dec(11 downto 7)  := rs1;
-                                                dec(14 downto 12) := "000";
-                                                dec(19 downto 15) := rs1;
-                                                dec(24 downto 20) := rs2;
-                                                dec(31 downto 25) := "0100000";
-
-                                            -- C.XOR expands to xor rd', rd', rs2'.
-                                            when "01" =>
-                                                dec(6 downto 0)   := "0110011";  -- XOR
-                                                dec(11 downto 7)  := rs1;
-                                                dec(14 downto 12) := "100";
-                                                dec(19 downto 15) := rs1;
-                                                dec(24 downto 20) := rs2;
-                                                dec(31 downto 25) := "0000000";
-
-                                            -- C.OR expands to or rd', rd', rs2'.
-                                            when "10" =>
-                                                dec(6 downto 0)   := "0110011";  -- OR
-                                                dec(11 downto 7)  := rs1;
-                                                dec(14 downto 12) := "110";
-                                                dec(19 downto 15) := rs1;
-                                                dec(24 downto 20) := rs2;
-                                                dec(31 downto 25) := "0000000";
-
-                                            -- C.AND expands to and rd', rd', rs2'.
-                                            when "11" =>
-                                                dec(6 downto 0)   := "0110011";  -- AND
-                                                dec(11 downto 7)  := rs1;
-                                                dec(14 downto 12) := "111";
-                                                dec(19 downto 15) := rs1;
-                                                dec(24 downto 20) := rs2;
-                                                dec(31 downto 25) := "0000000";
-
-                                            when others =>
-                                                dec := (others => '0');
-                                          end case;
-                                        elsif ENABLE_ZCB then
-                                          -- Zcb (funct6 = 100111)
-                                          case instr16(6 downto 5) is
-                                            -- C.MUL rd', rd', rs2'; the base MUL op is gated by ENABLE_MUL, so maindec traps this as illegal when MUL is off.
-                                            when "10" =>
-                                                dec(6 downto 0)   := "0110011";  -- OP (MUL)
-                                                dec(11 downto 7)  := rs1;
-                                                dec(14 downto 12) := "000";
-                                                dec(19 downto 15) := rs1;
-                                                dec(24 downto 20) := rs2;
-                                                dec(31 downto 25) := "0000001";
-
-                                            -- unary ops, selected by inst[4:2]
-                                            when "11" =>
-                                                case instr16(4 downto 2) is
-                                                    -- C.ZEXT.B expands to andi rd',rd',0xff.
-                                                    when "000" =>
-                                                        dec(6 downto 0)   := "0010011";  -- ANDI
-                                                        dec(11 downto 7)  := rs1;
-                                                        dec(14 downto 12) := "111";
-                                                        dec(19 downto 15) := rs1;
-                                                        dec(31 downto 20) := x"0FF";
-                                                    -- C.SEXT.B expands to sext.b rd',rd' (Zbb; the base op traps when BITMANIP is off).
-                                                    when "001" =>
-                                                        dec(6 downto 0)   := "0010011";  -- OP-IMM
-                                                        dec(11 downto 7)  := rs1;
-                                                        dec(14 downto 12) := "001";
-                                                        dec(19 downto 15) := rs1;
-                                                        dec(24 downto 20) := "00100";
-                                                        dec(31 downto 25) := "0110000";
-                                                    -- C.ZEXT.H expands to zext.h rd',rd' (Zbb, RV32 pack form).
-                                                    when "010" =>
-                                                        dec(6 downto 0)   := "0110011";  -- OP
-                                                        dec(11 downto 7)  := rs1;
-                                                        dec(14 downto 12) := "100";
-                                                        dec(19 downto 15) := rs1;
-                                                        dec(24 downto 20) := "00000";
-                                                        dec(31 downto 25) := "0000100";
-                                                    -- C.SEXT.H expands to sext.h rd',rd' (Zbb).
-                                                    when "011" =>
-                                                        dec(6 downto 0)   := "0010011";  -- OP-IMM
-                                                        dec(11 downto 7)  := rs1;
-                                                        dec(14 downto 12) := "001";
-                                                        dec(19 downto 15) := rs1;
-                                                        dec(24 downto 20) := "00101";
-                                                        dec(31 downto 25) := "0110000";
-                                                    -- C.NOT expands to xori rd',rd',-1.
-                                                    when "101" =>
-                                                        dec(6 downto 0)   := "0010011";  -- XORI
-                                                        dec(11 downto 7)  := rs1;
-                                                        dec(14 downto 12) := "100";
-                                                        dec(19 downto 15) := rs1;
-                                                        dec(31 downto 20) := x"FFF";
-                                                    -- "100" = C.ZEXT.W (RV64 only, excluded), "110"/"111" reserved.
-                                                    when others =>
-                                                        dec := (others => '0');
-                                                end case;
-
-                                            -- "00"/"01" = C.SUBW/C.ADDW (RV64), reserved on RV32.
-                                            when others =>
-                                                dec := (others => '0');
-                                          end case;
-                                        else
-                                          -- Zcb disabled: the funct6=100111 space stays reserved, so illegal instruction.
-                                          dec := (others => '0');
-                                        end if;
-                                        
-                                    when others =>
-                                        dec := (others => '0');
-                                end case;
-                                
-                            -- C.J expands to jal x0, offset[11:1].
-                            when "101" =>
-                                -- offset[11|4|9:8|10|6|7|3:1|5] = inst[12|11|10:9|8|7|6|5:3|2]
-                                imm_sign := instr16(12);
-                                imm := (others => imm_sign);
-                                imm(11) := instr16(12);
-                                imm(10) := instr16(8);
-                                imm(9 downto 8) := instr16(10 downto 9);
-                                imm(7) := instr16(6);
-                                imm(6) := instr16(7);
-                                imm(5) := instr16(2);
-                                imm(4) := instr16(11);
-                                imm(3 downto 1) := instr16(5 downto 3);
-                                -- imm(0) = 0 (implicit)
-                                
-                                -- JAL x0, offset
-                                dec(6 downto 0)   := "1101111";  -- JAL
-                                dec(11 downto 7)  := "00000";    -- x0
-                                dec(19 downto 12) := imm(19 downto 12);
-                                dec(20)           := imm(11);
-                                dec(30 downto 21) := imm(10 downto 1);
-                                dec(31)           := imm(20);
-                                
-                            -- C.BEQZ expands to beq rs1', x0, offset[8:1].
-                            when "110" =>
-                                rs1_p := instr16(9 downto 7);
-                                rs1 := "01" & rs1_p;  -- x8-x15
-                                
-                                -- offset[8|4:3|7:6|2:1|5] = inst[12|11:10|6:5|4:3|2]
-                                imm_sign := instr16(12);
-                                imm := (others => imm_sign);
-                                imm(8) := instr16(12);
-                                imm(7 downto 6) := instr16(6 downto 5);
-                                imm(5) := instr16(2);
-                                imm(4 downto 3) := instr16(11 downto 10);
-                                imm(2 downto 1) := instr16(4 downto 3);
-                                -- imm(0) = 0 (implicit)
-                                
-                                -- BEQ rs1', x0, offset
-                                dec(6 downto 0)   := "1100011";  -- BEQ
-                                dec(7)            := imm(11);
-                                dec(11 downto 8)  := imm(4 downto 1);
-                                dec(14 downto 12) := "000";
-                                dec(19 downto 15) := rs1;
-                                dec(24 downto 20) := "00000";    -- x0
-                                dec(30 downto 25) := imm(10 downto 5);
-                                dec(31)           := imm(12);
-                                
-                            -- C.BNEZ expands to bne rs1', x0, offset[8:1].
-                            when "111" =>
-                                rs1_p := instr16(9 downto 7);
-                                rs1 := "01" & rs1_p;  -- x8-x15
-                                
-                                -- offset[8|4:3|7:6|2:1|5] = inst[12|11:10|6:5|4:3|2]
-                                imm_sign := instr16(12);
-                                imm := (others => imm_sign);
-                                imm(8) := instr16(12);
-                                imm(7 downto 6) := instr16(6 downto 5);
-                                imm(5) := instr16(2);
-                                imm(4 downto 3) := instr16(11 downto 10);
-                                imm(2 downto 1) := instr16(4 downto 3);
-                                -- imm(0) = 0 (implicit)
-                                
-                                -- BNE rs1', x0, offset
-                                dec(6 downto 0)   := "1100011";  -- BNE
-                                dec(7)            := imm(11);
-                                dec(11 downto 8)  := imm(4 downto 1);
-                                dec(14 downto 12) := "001";
-                                dec(19 downto 15) := rs1;
-                                dec(24 downto 20) := "00000";    -- x0
-                                dec(30 downto 25) := imm(10 downto 5);
-                                dec(31)           := imm(12);
-                                
-                            when others =>
-                                dec := (others => '0');
-                        end case;
-                        
-                    -- QUADRANT 2 (10)
+                        dec := i_type(ALT_FN7 & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
                     when "10" =>
-                        case funct3 is
-                            -- C.SLLI expands to slli rd, rd, shamt[5:0].
-                            when "000" =>
-                                rd := instr16(11 downto 7);
-                                
-                                -- shamt[5:0] = inst[12,6:2]
-                                imm := (others => '0');
-                                imm(5) := instr16(12);
-                                imm(4 downto 0) := instr16(6 downto 2);
-                                
-                                -- SLLI rd, rd, shamt
-                                dec(6 downto 0)   := "0010011";  -- SLLI
-                                dec(11 downto 7)  := rd;
-                                dec(14 downto 12) := "001";
-                                dec(19 downto 15) := rd;
-                                dec(24 downto 20) := imm(4 downto 0);
-                                dec(31 downto 25) := "0000000";
-                                
-                            -- C.LWSP expands to lw rd, offset[7:2](sp).
-                            when "010" =>
-                                rd := instr16(11 downto 7);
-                                
-                                -- offset[7:2] = inst[3:2|12|6:4]
-                                imm := (others => '0');
-                                imm(7 downto 6) := instr16(3 downto 2);
-                                imm(5) := instr16(12);
-                                imm(4 downto 2) := instr16(6 downto 4);
-                                -- imm[1:0] = 00 (implicit)
-                                
-                                if rd = "00000" then
-                                    dec := (others => '0');  -- Reserved
-                                else
-                                    -- LW rd, offset(sp)
-                                    dec(6 downto 0)   := "0000011";  -- LW
-                                    dec(11 downto 7)  := rd;
-                                    dec(14 downto 12) := "010";
-                                    dec(19 downto 15) := "00010";    -- sp
-                                    dec(31 downto 20) := imm(11 downto 0);
-                                end if;
-                                
-                            -- C.JR / C.MV / C.EBREAK / C.JALR / C.ADD
-                            when "100" =>
-                                rd := instr16(11 downto 7);
-                                rs2 := instr16(6 downto 2);
-                                
-                                if instr16(12) = '0' then
-                                    if rs2 = "00000" then
-                                        -- C.JR expands to jalr x0, 0(rs1).
-                                        if rd = "00000" then
-                                            dec := (others => '0');  -- Reserved
-                                        else
-                                            dec(6 downto 0)   := "1100111";  -- JALR
-                                            dec(11 downto 7)  := "00000";    -- x0
-                                            dec(14 downto 12) := "000";
-                                            dec(19 downto 15) := rd;         -- rs1
-                                            dec(31 downto 20) := (others => '0');
-                                        end if;
-                                    else
-                                        -- C.MV expands to add rd, x0, rs2.
-                                        dec(6 downto 0)   := "0110011";  -- ADD
-                                        dec(11 downto 7)  := rd;
-                                        dec(14 downto 12) := "000";
-                                        dec(19 downto 15) := "00000";    -- x0
-                                        dec(24 downto 20) := rs2;
-                                        dec(31 downto 25) := "0000000";
-                                    end if;
-                                else
-                                    if rd = "00000" and rs2 = "00000" then
-                                        -- C.EBREAK
-                                        dec := x"00100073";
-                                    elsif rs2 = "00000" then
-                                        -- C.JALR expands to jalr x1, 0(rs1).
-                                        dec(6 downto 0)   := "1100111";  -- JALR
-                                        dec(11 downto 7)  := "00001";    -- x1
-                                        dec(14 downto 12) := "000";
-                                        dec(19 downto 15) := rd;         -- rs1
-                                        dec(31 downto 20) := (others => '0');
-                                    else
-                                        -- C.ADD expands to add rd, rd, rs2.
-                                        dec(6 downto 0)   := "0110011";  -- ADD
-                                        dec(11 downto 7)  := rd;
-                                        dec(14 downto 12) := "000";
-                                        dec(19 downto 15) := rd;
-                                        dec(24 downto 20) := rs2;
-                                        dec(31 downto 25) := "0000000";
-                                    end if;
-                                end if;
-                                
-                            -- C.SWSP expands to sw rs2, offset[7:2](sp).
-                            when "110" =>
-                                rs2 := instr16(6 downto 2);
-                                
-                                -- offset[7:2] = inst[8:7|12:9]
-                                imm := (others => '0');
-                                imm(7 downto 6) := instr16(8 downto 7);
-                                imm(5 downto 2) := instr16(12 downto 9);
-                                -- imm[1:0] = 00 (implicit)
-                                
-                                -- SW rs2, offset(sp)
-                                dec(6 downto 0)   := "0100011";  -- SW
-                                dec(11 downto 7)  := imm(4 downto 0);
-                                dec(14 downto 12) := "010";
-                                dec(19 downto 15) := "00010";    -- sp
-                                dec(24 downto 20) := rs2;
-                                dec(31 downto 25) := imm(11 downto 5);
-
-                            -- Zcmp/Zcmt in the C2 funct3=101 slot: cm.push/pop/popret[z], cm.mvsa01/mva01s, cm.jt/cm.jalt.
-                            -- Each is multi-write or a redirect, so instead of a 32-bit expansion c_dec emits the ZCM sentinel that maindec and the vesta FSM consume, with instr16 embedded in dec(31:16); any illegal or disabled pattern leaves dec all-zero.
-                            when "101" =>
-                                if ENABLE_ZCMP or ENABLE_ZCMT then
-                                    if instr16(12) = '0' then
-                                        if instr16(11 downto 10) = "00" then
-                                            -- cm.jt / cm.jalt (Zcmt); index bits 9:2
-                                            if ENABLE_ZCMT then
-                                                dec(6 downto 0)   := ZCM_SENTINEL_OP;
-                                                dec(14 downto 12) := ZCM_SUB_TABJUMP;
-                                                dec(31 downto 16) := instr16;
-                                            end if;
-                                        elsif instr16(11 downto 10) = "11" then
-                                            -- cm.mvsa01 (6:5=01) / cm.mva01s (6:5=11); r1s' /= r2s' is required since the sreg map is injective.
-                                            if ENABLE_ZCMP and
-                                               instr16(9 downto 7) /= instr16(4 downto 2) then
-                                                if instr16(6 downto 5) = "01" then
-                                                    dec(6 downto 0)   := ZCM_SENTINEL_OP;
-                                                    dec(14 downto 12) := ZCM_SUB_MVSA01;
-                                                    dec(31 downto 16) := instr16;
-                                                elsif instr16(6 downto 5) = "11" then
-                                                    dec(6 downto 0)   := ZCM_SENTINEL_OP;
-                                                    dec(14 downto 12) := ZCM_SUB_MVA01S;
-                                                    dec(31 downto 16) := instr16;
-                                                end if;
-                                            end if;
-                                        end if;
-                                        -- bits(11:10) = 01/10 with bit12=0 is reserved, so illegal
-                                    else
-                                        -- bit12=1: push/pop family (Zcmp), requiring bit11=1, bit8=0, rlist(7:4) >= 4 (0-3 illegal).
-                                        -- bits(10:9): 00 push / 01 pop / 10 popretz / 11 popret.
-                                        if ENABLE_ZCMP and instr16(11) = '1' and instr16(8) = '0'
-                                           and unsigned(instr16(7 downto 4)) >= 4 then
-                                            dec(6 downto 0)   := ZCM_SENTINEL_OP;
-                                            dec(31 downto 16) := instr16;
-                                            case instr16(10 downto 9) is
-                                                when "00"   => dec(14 downto 12) := ZCM_SUB_PUSH;
-                                                when "01"   => dec(14 downto 12) := ZCM_SUB_POP;
-                                                when "10"   => dec(14 downto 12) := ZCM_SUB_POPRETZ;
-                                                when others => dec(14 downto 12) := ZCM_SUB_POPRET;  -- "11"
-                                            end case;
-                                        end if;
-                                    end if;
-                                end if;
-                                -- else / no match: dec stays all-zero (illegal)
-
-                            when others =>
-                                dec := (others => '0');
-                        end case;
-
-                    -- Quadrant 3 (11) is the uncompressed encoding and is filtered out above, so this arm is unreachable.
+                        dec := i_type(imm_ci, rs1_p, AND_FN3, rs1_p, I_ARITH_OPCODE);
                     when others =>
-                        dec := (others => '0');
+                        case c(12) & c(6 downto 5) is
+                            when "000" =>
+                                dec := r_type(ALT_FN7, rd_p, rs1_p, ADD_FN3, rs1_p);
+                            when "001" =>
+                                dec := r_type(BASE_FN7, rd_p, rs1_p, XOR_FN3, rs1_p);
+                            when "010" =>
+                                dec := r_type(BASE_FN7, rd_p, rs1_p, OR_FN3, rs1_p);
+                            when "011" =>
+                                dec := r_type(BASE_FN7, rd_p, rs1_p, AND_FN3, rs1_p);
+                            when "110" =>
+                                if isa.zcb then
+                                    dec := r_type(MULT_FN7, rd_p, rs1_p, MUL_FN3, rs1_p);
+                                end if;
+                            when "111" =>
+                                if isa.zcb then
+                                    case c(4 downto 2) is
+                                        when "000" => dec := i_type(x"0FF", rs1_p, AND_FN3, rs1_p, I_ARITH_OPCODE);
+                                        when "001" => dec := i_type(SEXT_B_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
+                                        when "010" => dec := r_type(ZEXT_FN7, X0, rs1_p, "100", rs1_p);
+                                        when "011" => dec := i_type(SEXT_H_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
+                                        when "101" => dec := i_type(x"FFF", rs1_p, XOR_FN3, rs1_p, I_ARITH_OPCODE);
+                                        when others => null;
+                                    end case;
+                                end if;
+                            when others =>
+                                null;
+                        end case;
                 end case;
-                
-            else
-                -- Not compressed: pass the 32-bit word straight through.
-                is_compressed_var := '0';
-                dec := instr_in;
-            end if;
-            
-            -- Assign outputs
-            instr_out <= dec;
-            is_compressed <= is_compressed_var;
-        end if;
-    end process decompress_proc;
+            when "01101" =>
+                dec := j_type(imm_cj, X0);
+            when "01110" =>
+                dec := b_type(imm_cb, rs1_p, "000");
+            when "01111" =>
+                dec := b_type(imm_cb, rs1_p, "001");
+            when "10000" =>
+                dec := i_type(BASE_FN7 & rs2, rd, SLL_FN3, rd, I_ARITH_OPCODE);
+            when "10010" =>
+                if rd /= X0 then
+                    dec := i_type("0000" & c(3 downto 2) & c(12) & c(6 downto 4) & "00", SP, "010", rd, I_LOAD_OPCODE);
+                end if;
+            when "10100" =>
+                if rs2 /= X0 then
+                    if c(12) = '0' then
+                        dec := r_type(BASE_FN7, rs2, X0, ADD_FN3, rd);
+                    else
+                        dec := r_type(BASE_FN7, rs2, rd, ADD_FN3, rd);
+                    end if;
+                elsif rd /= X0 then
+                    dec := i_type(x"000", rd, "000", "0000" & c(12), I_JALR_OPCODE);
+                elsif c(12) = '1' then
+                    dec := x"00100073";
+                end if;
+            when "10101" =>
+                if isa.zcmt and c(12 downto 10) = "000" then
+                    dec := zcm(ZCM_SUB_TABJUMP, c);
+                elsif isa.zcmp and c(12 downto 10) = "011" and c(9 downto 7) /= c(4 downto 2) then
+                    if c(6 downto 5) = "01" then
+                        dec := zcm(ZCM_SUB_MVSA01, c);
+                    elsif c(6 downto 5) = "11" then
+                        dec := zcm(ZCM_SUB_MVA01S, c);
+                    end if;
+                elsif isa.zcmp and c(12 downto 11) = "11" and c(8) = '0' and unsigned(c(7 downto 4)) >= 4 then
+                    case c(10 downto 9) is
+                        when "00"   => dec := zcm(ZCM_SUB_PUSH, c);
+                        when "01"   => dec := zcm(ZCM_SUB_POP, c);
+                        when "10"   => dec := zcm(ZCM_SUB_POPRETZ, c);
+                        when others => dec := zcm(ZCM_SUB_POPRET, c);
+                    end case;
+                end if;
+            when "10110" =>
+                dec := s_type("0000" & c(8 downto 7) & c(12 downto 9) & "00", rs2, SP, "010");
+            when others =>
+                null;
+        end case;
 
+        if resetn = '0' then
+            instr_out     <= (others => '0');
+            is_compressed <= '0';
+        elsif c(1 downto 0) /= "11" then
+            instr_out     <= dec;
+            is_compressed <= '1';
+        else
+            instr_out     <= instr_in;
+            is_compressed <= '0';
+        end if;
+    end process;
 end rtl;

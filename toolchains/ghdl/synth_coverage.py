@@ -42,7 +42,7 @@ EXCLUSIONS = [
         "hdl/common/commune/*",
         "vendor and technology HDL this project does not own: the ARM clock "
         "cell wrappers and macro models, the VHDL-2008 fixed-point packages, "
-        "and the arithmetic and CDC cells that came with them.  The ones the "
+        "and the arithmetic cells that came with them.  The ones the "
         "chip actually instantiates are graded transitively -- CRC16 through "
         "DMA, FPMac and FPSigmoid through NPU, ClkDivPower2 and TieLow "
         "through MCU.",
@@ -53,17 +53,6 @@ EXCLUSIONS = [
         "graded (//hdl/common/synth:TrngRoEnsemble).  Its own header forbids "
         "co-listing the two files, because the real ring ensemble's "
         "combinational feedback delta-loops a behavioural simulator.",
-    ),
-    (
-        "hdl/common/vesta/regfile.vhd",
-        "one of THREE files declaring entity `regfile`, of which only "
-        "regfile_sbirq.vhd is correct -- the reason vhdl_source_set exists "
-        "(toolchains/ghdl/defs.bzl module docstring).  The graded `regfile` "
-        "is regfile_sbirq's, through vesta.",
-    ),
-    (
-        "hdl/common/vesta/regfile_firq.vhd",
-        "the second superseded `regfile`; see regfile.vhd above.",
     ),
     (
         "hdl/common/vesta/vesta_tracer.vhd",

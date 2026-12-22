@@ -3,9 +3,8 @@
 VESTA_ISA_RTL is the curated analysis order of opensource_sim/isa/run_isa.sh's
 SOURCES array, transcribed as workspace-relative paths.
 THIS LIST MUST STAY IN SYNC with run_isa.sh, sky130/synth.sh and
-sky130/sim/Makefile. Three points in it are load bearing:
+sky130/sim/Makefile. Two points in it are load bearing:
 
-  * regfile_sbirq.vhd is the ONLY correct regfile of the three in the tree.
   * ClkGate must come from hdl/common/sim/, not from a synthesis stub.
   * fpu_simple.vhd and fpu.vhd MUST be analyzed, because the testbench sets
     ENABLE_ZFINX true. Leave them out and the fpu instances are unbound,
@@ -19,7 +18,6 @@ VESTA_ISA_RTL = [
     "hdl/common/vesta/loadext.vhd",
     "hdl/common/vesta/store_ext.vhd",
     "hdl/common/vesta/branch_valid.vhd",
-    "hdl/common/vesta/pulse_extender.vhd",
     "hdl/common/vesta/aludec.vhd",
     "hdl/common/vesta/maindec.vhd",
     "hdl/common/vesta/div.vhd",

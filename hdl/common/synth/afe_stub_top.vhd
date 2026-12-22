@@ -1,10 +1,7 @@
--- VestaRV: synthesis top for afe_stub
--- afe_stub.vhd declares master : in std_logic_vector UNCONSTRAINED so one entity serves any arbiter master-index width, and ghdl --synth refuses an unconstrained port on a top level (-g reaches generics only, never a port width). This wrapper adds nothing but the constraint.
--- MW = 3 is the shipped master width and OWNER_HART = 1 is afe0's. The wrapper contributes no flop, latch or cell, so afe_stub_top and the afe_stub instance inside it carry the same census counts.
--- It sits outside //hdl:vhdl_sources for the reason macro_blackbox.vhd gives: hdl/common/synth is a bazel package that glob does not descend into, so no simulation source list can pick a synthesis-only wrapper up by accident.
+-- The ghdl --synth top for afe_stub: it only constrains the master port, which ghdl --synth cannot take unconstrained.
 
-library IEEE;
-use IEEE.STD_LOGIC_1164.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
 
 entity afe_stub_top is
     generic (

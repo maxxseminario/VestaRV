@@ -31,9 +31,8 @@ RISCV_PREFIX="${RISCV_PREFIX:-riscv-none-elf-}"
 TIMEOUT_S="${TIMEOUT_S:-90}"
 
 # Curated analysis order. This list must stay in step with sky130/synth.sh and
-# sky130/sim/Makefile: the tree holds three conflicting `regfile` entities, of
-# which only regfile_sbirq.vhd is correct, and ClkGate must come from
-# hdl/common/sim/ rather than from a synthesis stub.
+# sky130/sim/Makefile, and ClkGate must come from hdl/common/sim/ rather than
+# from a synthesis stub.
 SOURCES=(
     "$COMMON/constants.vhd"
     "$COMMON/MemoryMap.vhd"
@@ -41,7 +40,6 @@ SOURCES=(
     "$COMMON/vesta/loadext.vhd"
     "$COMMON/vesta/store_ext.vhd"
     "$COMMON/vesta/branch_valid.vhd"
-    "$COMMON/vesta/pulse_extender.vhd"
     "$COMMON/vesta/aludec.vhd"
     "$COMMON/vesta/maindec.vhd"
     "$COMMON/vesta/div.vhd"

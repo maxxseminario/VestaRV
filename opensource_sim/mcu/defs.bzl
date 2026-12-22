@@ -25,8 +25,8 @@ Two entries here are NOT in that cell list and are deliberate:
     pmp_unit is a COMPONENT there, and an unbound component is a GHDL warning
     rather than an error, so leaving it out would let a CORE_ENABLE_PMP flip
     elaborate to a silently missing unit instead of being covered here.
-  * hdl/common/vesta/aludec.vhd and hdl/common/vesta/pulse_extender.vhd arrive
-    with VESTA_ISA_RTL and are absent from the cell list for the same reason.
+  * hdl/common/vesta/aludec.vhd arrives with VESTA_ISA_RTL and is absent from
+    the cell list for the same reason.
 
 hdl/common/vesta/vesta_tracer.vhd is the one cell-list entry deliberately left
 out. vesta.vhd's own note at its declaration says the tracer is a component

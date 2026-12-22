@@ -3,9 +3,8 @@
 The core this package elaborates is the one //opensource_sim/isa elaborates
 plus ENABLE_TRAPCSR, ENABLE_UMODE and ENABLE_PMP. ENABLE_PMP instantiates
 pmp_unit, so the analysis order is VESTA_ISA_RTL with pmp_unit.vhd inserted;
-everything else about the list, including why regfile_sbirq.vhd is the only
-correct regfile and why the Zfinx FPU pair must be analyzed, is unchanged and
-documented at its source.
+everything else about the list, including why the Zfinx FPU pair must be
+analyzed, is unchanged and documented at its source.
 
 The list is DERIVED from VESTA_ISA_RTL rather than copied, so the sync guard
 //opensource_sim/isa:source_list_sync_test stays the single authority on the

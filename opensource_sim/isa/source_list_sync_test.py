@@ -2,7 +2,7 @@
 """VestaRV: keep the four copies of the curated vesta source order in sync.
 
 The list is named by opensource_sim/isa/run_isa.sh, opensource_sim/isa/defs.bzl,
-sky130/synth.sh and sky130/sim/Makefile. Order is load bearing (three regfile entities, two
+sky130/synth.sh and sky130/sim/Makefile. Order is load bearing (two
 ClkGate entities), so drift is a defect. The two sky130 lists are the same sequence minus the
 Zfinx FPU pair, which only the ISA testbench enables; that difference is asserted explicitly.
 """

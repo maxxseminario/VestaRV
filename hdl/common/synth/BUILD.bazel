@@ -183,10 +183,9 @@ ghdl_synth_test(
 # ENABLE_PMP false the generate that binds it is dead, but leaving the file out
 # makes the binding UNBOUND rather than absent, and an unbound component in a
 # synthesis run is exactly the class of defect this gate exists to catch.
-# THREE conflicting `regfile` entities exist in the tree and only
-# regfile_sbirq.vhd is correct; ClkGate must come from hdl/common/sim/, not the
-# ARM cell of the same entity name in commune/.  Keep this list in step with
-# run_isa.sh, sky130/synth.sh and sky130/sim/Makefile.
+# ClkGate must come from hdl/common/sim/, not the ARM cell of the same entity
+# name in commune/.  Keep this list in step with run_isa.sh, sky130/synth.sh and
+# sky130/sim/Makefile.
 VESTA_RTL_PATHS = [
     "hdl/common/constants.vhd",
     "hdl/common/MemoryMap.vhd",
@@ -194,7 +193,6 @@ VESTA_RTL_PATHS = [
     "hdl/common/vesta/loadext.vhd",
     "hdl/common/vesta/store_ext.vhd",
     "hdl/common/vesta/branch_valid.vhd",
-    "hdl/common/vesta/pulse_extender.vhd",
     "hdl/common/vesta/aludec.vhd",
     "hdl/common/vesta/maindec.vhd",
     "hdl/common/vesta/div.vhd",
@@ -450,10 +448,10 @@ ghdl_synth_test(
 
 # The orphans: entities no graded block reaches
 #
-# //toolchains/ghdl:synth_coverage_test is what found these.  aludec and
-# pulse_extender are instantiated by NOTHING in hdl/common -- they arrive in
-# every source list (VESTA_ISA_RTL, run_isa.sh, sky130/synth.sh) and are
-# analyzed on every run, and until now nothing had ever synthesized either.
+# //toolchains/ghdl:synth_coverage_test is what found these.  aludec is
+# instantiated by NOTHING in hdl/common -- it arrives in every source list
+# (VESTA_ISA_RTL, run_isa.sh, sky130/synth.sh) and is analyzed on every run,
+# and until now nothing had ever synthesized it.
 # fpu and fpu_simple are components of datapath that only ENABLE_ZFINX binds,
 # and the chip ships Zfinx off (CORE_ENABLE_ZFINX false, MemoryMap.vhd:1311),
 # so the vesta target's netlist contains neither.  Each therefore gets its own
@@ -474,20 +472,6 @@ vhdl_source_set(
         "hdl/common/constants.vhd",
         "hdl/common/vesta/aludec.vhd",
     ],
-    pool = ["//hdl:vhdl_sources"],
-)
-
-ghdl_synth_test(
-    name = "pulse_extender",
-    size = "small",
-    srcs = [":pulse_extender_rtl"],
-    entity = "pulse_extender",
-    tags = ["ghdl"],
-)
-
-vhdl_source_set(
-    name = "pulse_extender_rtl",
-    paths = ["hdl/common/vesta/pulse_extender.vhd"],
     pool = ["//hdl:vhdl_sources"],
 )
 
@@ -821,7 +805,6 @@ SYNTH_TARGETS = [
     ":orch_tile",
     ":periph_regs",
     ":pmp_unit",
-    ":pulse_extender",
     ":pwr_ctrl",
     ":resv_unit",
     ":sync",

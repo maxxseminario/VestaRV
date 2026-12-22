@@ -3,10 +3,8 @@
 # Run `./synth.sh` from this directory; it needs GHDL 5.x or newer on PATH, or a
 # container that has one. The output src/vesta.v is a build artifact, never
 # committed. This script owns the analysis order and the top entity, and the file
-# list is hand curated: the tree holds three entities named `regfile` and only
-# regfile_sbirq.vhd matches what datapath.vhd instantiates, while ClkGate comes
-# from hdl/common/sim/ and is swapped below for a real sky130 integrated clock
-# gate, because the behavioural latch-and-AND form simulates fine but generic CTS
+# list is hand curated: ClkGate comes from hdl/common/sim/ and is swapped below
+# for a real sky130 integrated clock gate, because the behavioural latch-and-AND form simulates fine but generic CTS
 # mis-times the gated clock branch by half a period on hold checks. --latches is
 # required: the ClkGate body and a latched result net in div.vhd are intentional.
 set -euo pipefail
@@ -24,7 +22,6 @@ FILES=(
     "${COMMON}/vesta/loadext.vhd"
     "${COMMON}/vesta/store_ext.vhd"
     "${COMMON}/vesta/branch_valid.vhd"
-    "${COMMON}/vesta/pulse_extender.vhd"
     "${COMMON}/vesta/aludec.vhd"
     "${COMMON}/vesta/maindec.vhd"
     "${COMMON}/vesta/div.vhd"

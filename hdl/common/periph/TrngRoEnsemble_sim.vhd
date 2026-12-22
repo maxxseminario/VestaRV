@@ -1,26 +1,22 @@
 -- VestaRV: TRNG ring-oscillator ensemble, behavioral model
--- A deterministic 32-bit Galois LFSR standing in for the ring oscillators, whose combinational loops delta-loop a behavioral simulator into zero-time oscillation.
--- Never co-listed with TrngRoEnsemble.vhd, which carries the real rtl architecture of the same entity; genus and gate cell lists must compile that file and never see this one.
+-- A deterministic 32-bit Galois LFSR in place of the rings. Never list it together with TrngRoEnsemble.vhd, the real architecture of the same entity.
 
 library ieee;
 use ieee.std_logic_1164.all;
 
 entity TrngRoEnsemble is
-    generic ( NRO : natural := 8 );   -- ring-oscillator count; 4 and 8 are the proven values
+    generic ( NRO : natural := 8 );
     port (
-        enable : in  std_logic;                     -- while '0' the LFSR holds the sel-perturbed seed, so every rise restarts the same sequence; gates the rings in the real arch
-        sel    : in  std_logic_vector(3 downto 0);   -- perturbs the LFSR seed here, and a new value takes effect only after enable drops and rises again; ring
-                                                     --   contribution mask in the real arch
-        sclk   : in  std_logic;                     -- advances the LFSR one step per rising edge while enable is '1';
-                                                     --   IGNORED by the real rtl arch, whose rings are async
-        ro_raw : out std_logic                      -- bit 0 of the CURRENT LFSR state, 2-FF synchronized in TRNG.vhd; XOR-ensembled ring bit in the real arch
+        enable : in  std_logic;
+        sel    : in  std_logic_vector(3 downto 0);
+        sclk   : in  std_logic;
+        ro_raw : out std_logic
     );
 end entity TrngRoEnsemble;
 
 architecture sim of TrngRoEnsemble is
 
-    -- TAPS and SEED are arbitrary but fixed, never derived from any TRNG.vhd or generator state.
-    -- tb/trng_bfm_pkg.vhd reproduces the same seed, taps and perturbation in its independent replay: change both together or the bench stops being an independent checker.
+    -- tb/trng_bfm_pkg.vhd repeats SEED and TAPS
     constant SEED : std_logic_vector(31 downto 0) := x"ACE1ACE1";
     constant TAPS : std_logic_vector(31 downto 0) := x"A3000000";
 
@@ -28,14 +24,11 @@ architecture sim of TrngRoEnsemble is
 
 begin
 
-    -- No combinational loop: a plain Galois LFSR with register-only state, advancing on rising sclk only while enable is '1'.
-    -- The enable level acts as an async reset, mirroring the real ring parking at a known level, and never contains a clock edge of its own.
     lfsr_proc: process(enable, sclk)
     begin
         if enable = '0' then
-            lfsr <= SEED xor (x"0000000" & sel);   -- sel perturbs the low nibble
+            lfsr <= SEED xor (x"0000000" & sel);
         elsif rising_edge(sclk) then
-            -- Galois step: shift right, and fold in the taps when the bit shifted out is set.
             if lfsr(0) = '1' then
                 lfsr <= ('0' & lfsr(31 downto 1)) xor TAPS;
             else
@@ -44,7 +37,6 @@ begin
         end if;
     end process lfsr_proc;
 
-    -- Current-state tap, synchronized downstream in TRNG.vhd.
     ro_raw <= lfsr(0);
 
 end architecture sim;

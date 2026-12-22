@@ -1,126 +1,35 @@
 -- VestaRV: core ALU
--- Arithmetic, logic, shifts, the optional M multiplier and divider, the A-extension min/max, the Zb* bit-manipulation set and the Zkn crypto primitives, selected by a 7-bit alu_control code.
-library IEEE;
-use IEEE.STD_LOGIC_1164.all;
-use IEEE.NUMERIC_STD.all;
+-- Base integer operations plus the optional M, A, Zicond, Zb* and Zkn hardware; maindec assigns the alu_control codes.
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 use work.constants.all;
 
 entity alu is
     generic (
-        -- Core ISA feature switches.
-        -- maindec already traps disabled extensions at decode; these switches additionally prune the execution hardware (multipliers, iterative divider, AMO min/max, Zb* logic) so a disabled extension costs no area.
-        ENABLE_MUL      : boolean := true;
-        ENABLE_DIV      : boolean := true;
-        ENABLE_ATOMICS  : boolean := true;
-        ENABLE_BITMANIP : boolean := true;
-        ENABLE_ZICOND   : boolean := false;  -- Zicond conditional zero
-        ENABLE_ZBKB     : boolean := false;  -- Zbkb crypto bit-manip
-        ENABLE_ZBKC     : boolean := false;  -- Zbkc carry-less multiply
-        ENABLE_ZBKX     : boolean := false;  -- Zbkx crossbar permute
-        ENABLE_ZKN      : boolean := false;  -- Zkn scalar crypto (AES, SHA)
-        ENABLE_ZFINX    : boolean := false   -- Zfinx single-precision FP in the integer regfile
+        isa : isa_t
     );
     port (
-        resetn      : in  std_logic;
-        clk         : in  std_logic;
-        a, b        : in  std_logic_vector(XLEN-1 downto 0);
-        alu_control : in  std_logic_vector(6 downto 0);
-        bs          : in  std_logic_vector(1 downto 0);   -- Zknd/Zkne AES byte-select (instr[31:30]); only used by the aes32* arms
-        div_start   : in  std_logic;  -- Start signal from CPU to initiate division
-        -- The ONE cycle in which the core is really dispatching a DIV/DIVU/REM/REMU, supplied as a positive qualification by the core FSM.
-        -- It must NOT be re-derived from alu_control: alu_control decodes instr_curr, which in the compressed split-fetch bubble and in IRQ_SV / IRQ_JUMP / TRAP_STATE is not the instruction the hart is dispatching.
-        div_dispatch : in  std_logic;
-        ALU_result  : out std_logic_vector(XLEN-1 downto 0);
-        -- [COLD 2026-12-14] The result WITHOUT the multiplier arms (0 under MUL/MULH/MULHSU/MULHU, ALU_result otherwise).
-        -- It feeds the consumers that must decide inside the clk_cpu half cycle (the data address and the branch Zero flag),
-        -- none of which can ever see a multiply: see the note at mul_proc.  ALU_result (register writeback) keeps the product.
+        resetn          : in  std_logic;
+        clk             : in  std_logic;
+        a, b            : in  std_logic_vector(XLEN-1 downto 0);
+        alu_control     : in  std_logic_vector(6 downto 0);
+        bs              : in  std_logic_vector(1 downto 0);
+        div_start       : in  std_logic;
+        div_dispatch    : in  std_logic;
+        ALU_result      : out std_logic_vector(XLEN-1 downto 0);
         ALU_result_base : out std_logic_vector(XLEN-1 downto 0);
-        alu_done    : out std_logic;
-        Zero        : out std_logic
+        alu_done        : out std_logic;
+        Zero            : out std_logic
     );
 end entity alu;
 
 architecture behav of alu is
-
-    component div
-        port (
-            resetn     : in  std_logic;
-            clk        : in  std_logic;
-            start      : in  std_logic;
-            a          : in  std_logic_vector(XLEN-1 downto 0);  -- Dividend
-            b          : in  std_logic_vector(XLEN-1 downto 0);  -- Divisor
-            sel_signed : in  std_logic;                      -- '1' for signed division, '0' for unsigned
-            sel_rem    : in  std_logic;                      -- '1' for remainder (rem/remu), '0' for quotient (div/divu)
-            result     : out std_logic_vector(XLEN-1 downto 0);
-            complete   : out std_logic;
-            rdy        : out std_logic
-        );
-    end component;
-
-
-    -- Carry-less (GF(2)) multiply of two XLEN-bit words, returning the full 2*XLEN-bit product.
-    function clmul_64(op1 : std_logic_vector(XLEN-1 downto 0); 
-                      op2 : std_logic_vector(XLEN-1 downto 0)) 
-                      return std_logic_vector is
-        variable result : std_logic_vector(2*XLEN-1 downto 0);
-        variable temp : std_logic_vector(2*XLEN-1 downto 0);
-    begin
-        result := (others => '0');
-        for i in 0 to XLEN-1 loop
-            if op2(i) = '1' then
-                temp := (others => '0');
-                temp(i+XLEN-1 downto i) := op1;
-                result := result xor temp;
-            end if;
-        end loop;
-        return result;
-    end function;
-
-    -- Count leading zeros; an all-zero word returns XLEN.
-    function count_leading_zeros(input : std_logic_vector(XLEN-1 downto 0)) return integer is
-        variable count : integer := 0;
-    begin
-        for i in XLEN-1 downto 0 loop
-            if input(i) = '1' then
-                return count;
-            else
-                count := count + 1;
-            end if;
-        end loop;
-        return XLEN;
-    end function;
-
-    -- Count trailing zeros; an all-zero word returns XLEN.
-    function count_trailing_zeros(input : std_logic_vector(XLEN-1 downto 0)) return integer is
-        variable count : integer := 0;
-    begin
-        for i in 0 to XLEN-1 loop
-            if input(i) = '1' then
-                return count;
-            else
-                count := count + 1;
-            end if;
-        end loop;
-        return XLEN;
-    end function;
-
-    -- Count set bits (population count).
-    function count_ones(input : std_logic_vector(XLEN-1 downto 0)) return integer is
-        variable count : integer := 0;
-    begin
-        for i in 0 to XLEN-1 loop
-            if input(i) = '1' then
-                count := count + 1;
-            end if;
-        end loop;
-        return count;
-    end function;
-
-
-    /* Zknd/Zkne AES-32 shared crypto primitives.
-       ONE forward S-box and ONE inverse S-box (256 B each) serve all four aes32* ops through a single aes32_datapath() body byte-steered by bs, with the GF(2^8) MixColumn terms computed combinationally.
-       Everything here must stay pure combinational, with fixed latency and data-independent timing, to hold the constant-time invariant. */
+    subtype xword is std_logic_vector(XLEN-1 downto 0);
+    type alu_state_t is (ALU_IDLE, ALU_DIV_WAIT, ALU_DIV_DONE);
     type aes_sbox_t is array (0 to 255) of std_logic_vector(7 downto 0);
+
+    constant ALU_ZERO_X : xword := (others => '0');
 
     constant AES_SBOX_FWD : aes_sbox_t := (
         x"63", x"7c", x"77", x"7b", x"f2", x"6b", x"6f", x"c5", x"30", x"01", x"67", x"2b", x"fe", x"d7", x"ab", x"76",
@@ -160,24 +69,104 @@ architecture behav of alu is
         x"17", x"2b", x"04", x"7e", x"ba", x"77", x"d6", x"26", x"e1", x"69", x"14", x"63", x"55", x"21", x"0c", x"7d"
     );
 
-    -- GF(2^8) xtime (multiply by x, AES reduction polynomial 0x11B).
-    function aes_xtime(bin : std_logic_vector(7 downto 0)) return std_logic_vector is
-        variable r : std_logic_vector(7 downto 0);
+    signal alu_state      : alu_state_t;
+    signal ResultSignal   : xword;
+    signal MulSignal      : xword;
+    signal div_sel_signed : std_logic;
+    signal div_sel_rem    : std_logic;
+    signal div_result     : xword;
+    signal div_complete   : std_logic;
+    signal div_rdy        : std_logic;
+
+    function pick(cond : boolean; x, y : xword) return std_logic_vector is
     begin
-        r := bin(6 downto 0) & '0';
+        if cond then
+            return x;
+        end if;
+        return y;
+    end function;
+
+    function onehot(index : integer) return std_logic_vector is
+        variable r : xword := (others => '0');
+    begin
+        r(index) := '1';
+        return r;
+    end function;
+
+    function rotr(x : xword; n : natural) return std_logic_vector is
+    begin
+        return std_logic_vector(rotate_right(unsigned(x), n));
+    end function;
+
+    function shr(x : xword; n : natural) return std_logic_vector is
+    begin
+        return std_logic_vector(shift_right(unsigned(x), n));
+    end function;
+
+    function shl(x : xword; n : natural) return std_logic_vector is
+    begin
+        return std_logic_vector(shift_left(unsigned(x), n));
+    end function;
+
+    function clmul_64(op1, op2 : xword) return std_logic_vector is
+        variable result, temp : std_logic_vector(2*XLEN-1 downto 0);
+    begin
+        result := (others => '0');
+        for i in 0 to XLEN-1 loop
+            if op2(i) = '1' then
+                temp := (others => '0');
+                temp(i+XLEN-1 downto i) := op1;
+                result := result xor temp;
+            end if;
+        end loop;
+        return result;
+    end function;
+
+    function count_leading_zeros(input : xword) return integer is
+    begin
+        for i in 0 to XLEN-1 loop
+            if input(XLEN-1-i) = '1' then
+                return i;
+            end if;
+        end loop;
+        return XLEN;
+    end function;
+
+    function count_trailing_zeros(input : xword) return integer is
+    begin
+        for i in 0 to XLEN-1 loop
+            if input(i) = '1' then
+                return i;
+            end if;
+        end loop;
+        return XLEN;
+    end function;
+
+    function count_ones(input : xword) return integer is
+        variable count : integer := 0;
+    begin
+        for i in 0 to XLEN-1 loop
+            if input(i) = '1' then
+                count := count + 1;
+            end if;
+        end loop;
+        return count;
+    end function;
+
+    function aes_xtime(bin : std_logic_vector(7 downto 0)) return std_logic_vector is
+        variable r : std_logic_vector(7 downto 0) := bin(6 downto 0) & '0';
+    begin
         if bin(7) = '1' then
             r := r xor x"1b";
         end if;
         return r;
     end function;
 
-    -- GF(2^8) multiply of x by a small constant y (2, 3, 9, b, d, e) via peasant multiplication over xtime: ONE routine covers every MixColumn term.
     function aes_gfmul(x : std_logic_vector(7 downto 0);
                        y : std_logic_vector(3 downto 0)) return std_logic_vector is
         variable acc : std_logic_vector(7 downto 0) := (others => '0');
-        variable tmp : std_logic_vector(7 downto 0);
+        variable tmp : std_logic_vector(7 downto 0) := x;
     begin
-        tmp := x;
         for i in 0 to 3 loop
             if y(i) = '1' then
                 acc := acc xor tmp;
@@ -187,696 +176,372 @@ architecture behav of alu is
         return acc;
     end function;
 
-    /* Shared aes32 datapath (rs1 = a_in, rs2 = b_in, byte-select bs): decrypt picks the inverse S-box and inverse MixColumn constants, and mix adds the MixColumn step.
-         si = byte bs of rs2 ; so = SBOX(si)
-         x  = MixColumn(so) (or zext(so) for the *si ops)
-         rd = rs1 XOR rol32(x, 8*bs) */
-    function aes32_datapath(a_in, b_in : std_logic_vector(31 downto 0);
-                            bsel       : std_logic_vector(1 downto 0);
-                            decrypt    : boolean;
-                            mix        : boolean) return std_logic_vector is
-        variable idx    : integer;
-        variable shamt  : integer;
-        variable bshift : std_logic_vector(31 downto 0);
-        variable si     : std_logic_vector(7 downto 0);
+    -- Constant-time by design: combinational, no data-dependent latency.
+    function aes32_datapath(a_in, b_in   : std_logic_vector(31 downto 0);
+                            bsel         : std_logic_vector(1 downto 0);
+                            decrypt, mix : boolean) return std_logic_vector is
+        variable shamt  : integer := 8 * to_integer(unsigned(bsel));
+        variable bshift : std_logic_vector(31 downto 0) := shr(b_in, shamt);
+        variable index  : integer := to_integer(unsigned(bshift(7 downto 0)));
         variable so     : std_logic_vector(7 downto 0);
         variable x32    : std_logic_vector(31 downto 0);
-        variable rot    : std_logic_vector(31 downto 0);
     begin
-        idx   := to_integer(unsigned(bsel));
-        shamt := 8 * idx;
-        -- si = (rs2 >> 8*bs)[7:0]  (byte bs of rs2)
-        bshift := std_logic_vector(shift_right(unsigned(b_in), shamt));
-        si     := bshift(7 downto 0);
         if decrypt then
-            so := AES_SBOX_INV(to_integer(unsigned(si)));
+            so := AES_SBOX_INV(index);
         else
-            so := AES_SBOX_FWD(to_integer(unsigned(si)));
+            so := AES_SBOX_FWD(index);
         end if;
-        if mix then
-            if decrypt then
-                -- inverse MixColumn column {b, d, 9, e}
-                x32 := aes_gfmul(so, x"b") & aes_gfmul(so, x"d") &
-                       aes_gfmul(so, x"9") & aes_gfmul(so, x"e");
-            else
-                -- forward MixColumn column {3, s, s, 2}
-                x32 := aes_gfmul(so, x"3") & so & so & aes_gfmul(so, x"2");
-            end if;
-        else
+        if not mix then
             x32 := x"000000" & so;
+        elsif decrypt then
+            x32 := aes_gfmul(so, x"b") & aes_gfmul(so, x"d") & aes_gfmul(so, x"9") & aes_gfmul(so, x"e");
+        else
+            x32 := aes_gfmul(so, x"3") & so & so & aes_gfmul(so, x"2");
         end if;
-        -- rd = rs1 XOR rol32(x32, 8*bs)
-        rot := std_logic_vector(rotate_left(unsigned(x32), shamt));
-        return a_in xor rot;
+        return a_in xor std_logic_vector(rotate_left(unsigned(x32), shamt));
     end function;
-
-    type alu_state_t is (ALU_IDLE, ALU_DIV_WAIT, ALU_DIV_DONE);
-    signal alu_state : alu_state_t;
-    signal div_operation : std_logic;
-    signal ResultSignal : std_logic_vector(XLEN-1 downto 0);  -- every arm except the multiplier (see mul_proc)
-    signal MulSignal    : std_logic_vector(XLEN-1 downto 0);  -- the multiplier arms only, 0 for every other code
-
-    -- XLEN-wide zero, used as a comparison constant: an slv equality on unequal lengths is silently false, so never compare against a literal of another width.
-    constant ALU_ZERO_X : std_logic_vector(XLEN-1 downto 0) := (others => '0');
-
-    -- Divider interface signals
-    signal div_sel_signed   : std_logic;
-    signal div_sel_rem      : std_logic;
-    signal div_result       : std_logic_vector(XLEN-1 downto 0);
-    signal div_complete     : std_logic;
-    signal div_rdy          : std_logic;
-    -- div_operation, div_rq and clr_div_start_rq are dead: nothing in the design consumes them.
-
-    signal div_rq : std_logic;
-
-    signal clr_div_start_rq : std_logic;
-
-    signal signed_a : signed(XLEN-1 downto 0);
-    signal signed_b : signed(XLEN-1 downto 0);
-    signal unsigned_a : unsigned(XLEN-1 downto 0);
-    signal unsigned_b : unsigned(XLEN-1 downto 0);
-
 begin
+    alu_done <= '1' when alu_state = ALU_IDLE or div_complete = '1' else '0';
 
-    -- Detect a divide op from alu_control (DIV/DIVU/REM/REMU); dead, as nothing consumes div_operation.
-    div_operation <= '1' when (alu_control = "0010000" or alu_control = "0010001" or 
-                              alu_control = "0010010" or alu_control = "0010011") else '0';
-
-    signed_a   <= signed(a);
-    signed_b   <= signed(b);
-    unsigned_a <= unsigned(a);
-    unsigned_b <= unsigned(b);
-
-    -- The ALU retires in one cycle except while the iterative divider is running, so alu_done is high in ALU_IDLE and again on the divider's completion cycle.
-    alu_done <= '1' when alu_state = ALU_IDLE else
-                '1' when div_complete = '1' else
-                '0';
-
-    -- ALU FSM: idle unless an iterative divide is in flight, and it latches the divider's selects at dispatch.
     fsm: process(clk, resetn)
     begin
         if resetn = '0' then
-            alu_state <= ALU_IDLE;
+            alu_state      <= ALU_IDLE;
             div_sel_signed <= '0';
-            div_sel_rem <= '0';
-            div_rq <= '0';
+            div_sel_rem    <= '0';
         elsif rising_edge(clk) then
             case alu_state is
                 when ALU_IDLE =>
-                    -- The guard MUST be div_dispatch, never a bare decode of alu_control: in the split-fetch bubble instr_curr is held at the previous instruction, so an unqualified guard latches the previous divide's selects and then sticks in ALU_DIV_WAIT until a later, wrongly-configured divide completes.
+                    -- Qualify on div_dispatch: alu_control alone can hold a stale divide code.
                     if div_dispatch = '1' and div_rdy = '1' then
-                        div_rq <= '1';
-                        case alu_control is
-                            when "0010000" => -- DIV
-                                div_sel_signed <= '1';
-                                div_sel_rem <= '0';
-                            when "0010001" => -- DIVU
-                                div_sel_signed <= '0';
-                                div_sel_rem <= '0';
-                            when "0010010" => -- REM
-                                div_sel_signed <= '1';
-                                div_sel_rem <= '1';
-                            when "0010011" => -- REMU
-                                div_sel_signed <= '0';
-                                div_sel_rem <= '1';
-                            when others =>  -- not one of the four divide codes: leave the selects as they are
-                        end case;
+                        if alu_control(6 downto 2) = "00100" then
+                            div_sel_signed <= not alu_control(0);
+                            div_sel_rem    <= alu_control(1);
+                        end if;
                         alu_state <= ALU_DIV_WAIT;
                     end if;
-                    
-                -- Stall here for the whole iterative divide; only div_complete leaves this state.
                 when ALU_DIV_WAIT =>
                     if div_complete = '1' then
                         alu_state <= ALU_DIV_DONE;
-                        div_rq <= '0';
                     end if;
-                -- One cycle for the result mux to hand div_result to writeback, then back to idle.
-                when ALU_DIV_DONE =>
-                    alu_state <= ALU_IDLE;
-                -- Unreachable state encoding: recover to idle.
                 when others =>
                     alu_state <= ALU_IDLE;
             end case;
         end if;
     end process;
 
-    -- Combinational result mux: one arm per alu_control code, defaulting to zero so an unused arm never latches.
-    process(a, b, bs, alu_control, div_rdy, div_complete, alu_state, div_result, resetn)
-        variable mult_result : std_logic_vector(2*XLEN-1 downto 0);
-        variable shift_amount : integer;
-
-        -- RV32 Zbs Bit Manipulation
-        variable bit_index : integer;
-        variable bit_mask  : std_logic_vector(XLEN-1 downto 0);
-
+    process(a, b, bs, alu_control, div_complete, alu_state, div_result, resetn)
+        variable product : std_logic_vector(2*XLEN-1 downto 0);
     begin
-        if resetn = '0' then
-            ResultSignal <= (others => '0');
-            mult_result := (others => '0');
-        else
-            mult_result := (others => '0');
-            ResultSignal <= (others => '0');
-
+        ResultSignal <= (others => '0');
+        if resetn /= '0' then
             case alu_control is
-                -- Base RV32I operations (7-bit alu_control encoding)
-                when "0000000" => -- Addition
+                when "0000000" =>
                     ResultSignal <= std_logic_vector(unsigned(a) + unsigned(b));
-                when "0000001" => -- Subtraction
+                when "0000001" =>
                     ResultSignal <= std_logic_vector(unsigned(a) - unsigned(b));
-                when "0000010" => -- AND
+                when "0000010" =>
                     ResultSignal <= a and b;
-                when "0000011" => -- OR
+                when "0000011" =>
                     ResultSignal <= a or b;
-                when "0000100" => -- XOR
+                when "0000100" =>
                     ResultSignal <= a xor b;
-                when "0000101" => -- SLT (Set if Less Than)
-                    if signed(a) < signed(b) then
-                        ResultSignal(0) <= '1';
-                    end if;
-                when "0000110" => -- Shift Left (Logical)
+                when "0000101" =>
+                    ResultSignal(0) <= bool2sl(signed(a) < signed(b));
+                when "0000110" =>
                     ResultSignal <= std_logic_vector(shift_left(unsigned(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
-                when "0000111" => -- Shift Right (Logical)
+                when "0000111" =>
                     ResultSignal <= std_logic_vector(shift_right(unsigned(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
-                when "0001000" => -- Shift Right Arithmetic
+                when "0001000" =>
                     ResultSignal <= std_logic_vector(shift_right(signed(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
-                when "0001001" => -- SLTU (Set if Less Than Unsigned)
-                    if unsigned(a) < unsigned(b) then
-                        ResultSignal(0) <= '1';
-                    end if;
-                when "0001010" => -- Pass B
+                when "0001001" =>
+                    ResultSignal(0) <= bool2sl(unsigned(a) < unsigned(b));
+                when "0001010" =>
                     ResultSignal <= b;
-                when "0001011" => -- Pass A (added for AMO)
+                when "0001011" =>
                     ResultSignal <= a;
-
-                -- RV32M multiply/divide operations.
-                -- [COLD 2026-12-14] The four multiply codes leave ResultSignal at its default 0: the product comes from mul_proc
-                -- and is OR-ed in at ALU_result only, so it stays off the half-cycle address and branch-flag paths.
-                when "0001100" | "0001101" | "0001110" | "0001111" => -- MUL, MULH, MULHU, MULHSU
-                    null;
-                when "0010000" | "0010001" | "0010010" | "0010011" => -- Division operations
-                    if ENABLE_DIV then
-                        -- Result capture only: this arm raises no dispatch request, it just hands the divider's answer to writeback at DIV_DONE.
-                        if alu_state = ALU_DIV_WAIT or alu_state = ALU_DIV_DONE then
-                            if div_complete = '1' then
-                                ResultSignal <= div_result;
-                            end if;
-                        end if;
+                when "0010000" | "0010001" | "0010010" | "0010011" =>
+                    if isa.div and alu_state /= ALU_IDLE and div_complete = '1' then
+                        ResultSignal <= div_result;
                     end if;
-                    
-                -- RV32A atomic MIN/MAX operations
-                when "0010100" => -- AMOMIN (signed)
-                    if ENABLE_ATOMICS then
-                        if signed(a) < signed(b) then
-                            ResultSignal <= a;
-                        else
-                            ResultSignal <= b;
-                        end if;
+                when "0010100" =>
+                    if isa.atomics then
+                        ResultSignal <= pick(signed(a) < signed(b), a, b);
                     end if;
-
-                when "0010101" => -- AMOMAX (signed)
-                    if ENABLE_ATOMICS then
-                        if signed(a) > signed(b) then
-                            ResultSignal <= a;
-                        else
-                            ResultSignal <= b;
-                        end if;
+                when "0010101" =>
+                    if isa.atomics then
+                        ResultSignal <= pick(signed(a) > signed(b), a, b);
                     end if;
-
-                when "0010110" => -- AMOMINU (unsigned)
-                    if ENABLE_ATOMICS then
-                        if unsigned(a) < unsigned(b) then
-                            ResultSignal <= a;
-                        else
-                            ResultSignal <= b;
-                        end if;
+                when "0010110" =>
+                    if isa.atomics then
+                        ResultSignal <= pick(unsigned(a) < unsigned(b), a, b);
                     end if;
-
-                when "0010111" => -- AMOMAXU (unsigned)
-                    if ENABLE_ATOMICS then
-                        if unsigned(a) > unsigned(b) then
-                            ResultSignal <= a;
-                        else
-                            ResultSignal <= b;
-                        end if;
+                when "0010111" =>
+                    if isa.atomics then
+                        ResultSignal <= pick(unsigned(a) > unsigned(b), a, b);
                     end if;
-
-                -- RV32 Zba Shift-and-Add Instructions
-                when "0011000" => -- SH1ADD: rd = (rs1 << 1) + rs2
-                    if ENABLE_BITMANIP then
-                        ResultSignal <= std_logic_vector(unsigned(a(XLEN-2 downto 0) & '0') + unsigned(b));
+                when "0011000" =>
+                    if isa.bitmanip then
+                        ResultSignal <= std_logic_vector(unsigned(shl(a, 1)) + unsigned(b));
                     end if;
-
-                when "0011001" => -- SH2ADD: rd = (rs1 << 2) + rs2
-                    if ENABLE_BITMANIP then
-                        -- Keep the std_logic_vector' qualification: without it the bare string literal makes the concatenation overload ambiguous once the array types in scope are visible.
-                        ResultSignal <= std_logic_vector(unsigned(std_logic_vector'(a(XLEN-3 downto 0) & "00")) + unsigned(b));
+                when "0011001" =>
+                    if isa.bitmanip then
+                        ResultSignal <= std_logic_vector(unsigned(shl(a, 2)) + unsigned(b));
                     end if;
-
-                when "0011010" => -- SH3ADD: rd = (rs1 << 3) + rs2
-                    if ENABLE_BITMANIP then
-                        -- std_logic_vector' qualification: same concatenation-overload ambiguity as SH2ADD.
-                        ResultSignal <= std_logic_vector(unsigned(std_logic_vector'(a(XLEN-4 downto 0) & "000")) + unsigned(b));
+                when "0011010" =>
+                    if isa.bitmanip then
+                        ResultSignal <= std_logic_vector(unsigned(shl(a, 3)) + unsigned(b));
                     end if;
-
-                -- RV32 Zbb Basic Bit-manipulation Instructions
-
-                -- Logical operations with complement
-                when "0011011" => -- ANDN: rd = rs1 & ~rs2 (Zbb or Zbkb-shared)
-                    if ENABLE_BITMANIP or ENABLE_ZBKB then
-                        ResultSignal <= a and (not b);
+                when "0011011" =>
+                    if isa.bitmanip or isa.zbkb then
+                        ResultSignal <= a and not b;
                     end if;
-
-                when "0011100" => -- ORN: rd = rs1 | ~rs2 (Zbb or Zbkb-shared)
-                    if ENABLE_BITMANIP or ENABLE_ZBKB then
-                        ResultSignal <= a or (not b);
+                when "0011100" =>
+                    if isa.bitmanip or isa.zbkb then
+                        ResultSignal <= a or not b;
                     end if;
-
-                when "0011101" => -- XNOR: rd = ~(rs1 ^ rs2) (Zbb or Zbkb-shared)
-                    if ENABLE_BITMANIP or ENABLE_ZBKB then
+                when "0011101" =>
+                    if isa.bitmanip or isa.zbkb then
                         ResultSignal <= not (a xor b);
                     end if;
-
-                -- Min/Max operations (Zbb versions)
-                when "0011110" => -- MIN (signed)
-                    if ENABLE_BITMANIP then
-                        if signed(a) < signed(b) then
-                            ResultSignal <= a;
-                        else
-                            ResultSignal <= b;
-                        end if;
+                when "0011110" =>
+                    if isa.bitmanip then
+                        ResultSignal <= pick(signed(a) < signed(b), a, b);
                     end if;
-
-                when "0011111" => -- MINU (unsigned)
-                    if ENABLE_BITMANIP then
-                        if unsigned(a) < unsigned(b) then
-                            ResultSignal <= a;
-                        else
-                            ResultSignal <= b;
-                        end if;
+                when "0011111" =>
+                    if isa.bitmanip then
+                        ResultSignal <= pick(unsigned(a) < unsigned(b), a, b);
                     end if;
-
-                when "0100000" => -- MAX (signed)
-                    if ENABLE_BITMANIP then
-                        if signed(a) > signed(b) then
-                            ResultSignal <= a;
-                        else
-                            ResultSignal <= b;
-                        end if;
+                when "0100000" =>
+                    if isa.bitmanip then
+                        ResultSignal <= pick(signed(a) > signed(b), a, b);
                     end if;
-
-                when "0100001" => -- MAXU (unsigned)
-                    if ENABLE_BITMANIP then
-                        if unsigned(a) > unsigned(b) then
-                            ResultSignal <= a;
-                        else
-                            ResultSignal <= b;
-                        end if;
+                when "0100001" =>
+                    if isa.bitmanip then
+                        ResultSignal <= pick(unsigned(a) > unsigned(b), a, b);
                     end if;
-                
-                -- Rotate operations
-                -- Live rotate arms, built on the numeric_std rotate_left/rotate_right operators.
-                when "0100010" => -- ROL: rotate left (Zbb or Zbkb-shared)
-                    if ENABLE_BITMANIP or ENABLE_ZBKB then
-                        shift_amount := to_integer(unsigned(b(SHAMT_W-1 downto 0)));
-                        ResultSignal <= std_logic_vector(rotate_left(unsigned(a), shift_amount));
+                when "0100010" =>
+                    if isa.bitmanip or isa.zbkb then
+                        ResultSignal <= std_logic_vector(rotate_left(unsigned(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
                     end if;
-
-                when "0100011" => -- ROR/RORI: rotate right (Zbb or Zbkb-shared)
-                    if ENABLE_BITMANIP or ENABLE_ZBKB then
-                        shift_amount := to_integer(unsigned(b(SHAMT_W-1 downto 0)));
-                        ResultSignal <= std_logic_vector(rotate_right(unsigned(a), shift_amount));
+                when "0100011" =>
+                    if isa.bitmanip or isa.zbkb then
+                        ResultSignal <= std_logic_vector(rotate_right(unsigned(a), to_integer(unsigned(b(SHAMT_W-1 downto 0)))));
                     end if;
-
-                -- Bit counting operations
-                when "0100100" => -- CLZ: count leading zeros
-                    if ENABLE_BITMANIP then
+                when "0100100" =>
+                    if isa.bitmanip then
                         ResultSignal <= std_logic_vector(to_unsigned(count_leading_zeros(a), XLEN));
                     end if;
-
-                when "0100101" => -- CTZ: count trailing zeros
-                    if ENABLE_BITMANIP then
+                when "0100101" =>
+                    if isa.bitmanip then
                         ResultSignal <= std_logic_vector(to_unsigned(count_trailing_zeros(a), XLEN));
                     end if;
-
-                when "0100110" => -- CPOP: population count (count ones)
-                    if ENABLE_BITMANIP then
+                when "0100110" =>
+                    if isa.bitmanip then
                         ResultSignal <= std_logic_vector(to_unsigned(count_ones(a), XLEN));
                     end if;
-
-                -- Sign/Zero extension
-                when "0100111" => -- SEXT.B: sign extend byte
-                    if ENABLE_BITMANIP then
+                when "0100111" =>
+                    if isa.bitmanip then
                         ResultSignal <= (XLEN-1 downto 8 => a(7)) & a(7 downto 0);
                     end if;
-
-                when "0101000" => -- SEXT.H: sign extend halfword
-                    if ENABLE_BITMANIP then
+                when "0101000" =>
+                    if isa.bitmanip then
                         ResultSignal <= (XLEN-1 downto 16 => a(15)) & a(15 downto 0);
                     end if;
-
-                when "0101001" => -- ZEXT.H: zero extend halfword
-                    if ENABLE_BITMANIP then
+                when "0101001" =>
+                    if isa.bitmanip then
                         ResultSignal <= (XLEN-1 downto 16 => '0') & a(15 downto 0);
                     end if;
-
-                -- Byte operations
-                when "0101010" => -- ORC.B
-                    if ENABLE_BITMANIP then
+                when "0101010" =>
+                    if isa.bitmanip then
                         for i in 0 to XLEN_BYTES-1 loop
                             if a(i*8+7 downto i*8) /= x"00" then
                                 ResultSignal(i*8+7 downto i*8) <= (others => '1');
-                            else
-                                ResultSignal(i*8+7 downto i*8) <= (others => '0');
                             end if;
                         end loop;
                     end if;
-
-                when "0101011" => -- REV8: byte reverse (endianness swap) (Zbb or Zbkb-shared)
-                    if ENABLE_BITMANIP or ENABLE_ZBKB then
+                when "0101011" =>
+                    if isa.bitmanip or isa.zbkb then
                         for i in 0 to XLEN_BYTES-1 loop
                             ResultSignal(XLEN-1-i*8 downto XLEN-8-i*8) <= a(i*8+7 downto i*8);
                         end loop;
                     end if;
-
-
-                -- RV32 Zbs Single-bit Instructions
-                when "0101100" => -- BCLR/BCLRI: Bit clear (rd = rs1 & ~(1 << rs2))
-                    if ENABLE_BITMANIP then
-                        bit_index := to_integer(unsigned(b(SHAMT_W-1 downto 0)));
-                        bit_mask := (others => '1');
-                        bit_mask(bit_index) := '0';
-                        ResultSignal <= a and bit_mask;
+                when "0101100" =>
+                    if isa.bitmanip then
+                        ResultSignal <= a and not onehot(to_integer(unsigned(b(SHAMT_W-1 downto 0))));
                     end if;
-
-                when "0101101" => -- BEXT/BEXTI: Bit extract (rd = (rs1 >> rs2) & 1)
-                    if ENABLE_BITMANIP then
-                        bit_index := to_integer(unsigned(b(SHAMT_W-1 downto 0)));
-                        ResultSignal <= (others => '0');
-                        ResultSignal(0) <= a(bit_index);
+                when "0101101" =>
+                    if isa.bitmanip then
+                        ResultSignal(0) <= a(to_integer(unsigned(b(SHAMT_W-1 downto 0))));
                     end if;
-
-                when "0101110" => -- BINV/BINVI: Bit invert (rd = rs1 ^ (1 << rs2))
-                    if ENABLE_BITMANIP then
-                        bit_index := to_integer(unsigned(b(SHAMT_W-1 downto 0)));
-                        bit_mask := (others => '0');
-                        bit_mask(bit_index) := '1';
-                        ResultSignal <= a xor bit_mask;
+                when "0101110" =>
+                    if isa.bitmanip then
+                        ResultSignal <= a xor onehot(to_integer(unsigned(b(SHAMT_W-1 downto 0))));
                     end if;
-
-                when "0101111" => -- BSET/BSETI: Bit set (rd = rs1 | (1 << rs2))
-                    if ENABLE_BITMANIP then
-                        bit_index := to_integer(unsigned(b(SHAMT_W-1 downto 0)));
-                        bit_mask := (others => '0');
-                        bit_mask(bit_index) := '1';
-                        ResultSignal <= a or bit_mask;
+                when "0101111" =>
+                    if isa.bitmanip then
+                        ResultSignal <= a or onehot(to_integer(unsigned(b(SHAMT_W-1 downto 0))));
                     end if;
-
-
-                -- RV32 Zbc Carry-less Multiplication Instructions
-                when "0110000" => -- CLMUL: carry-less multiply, low half (Zbc or Zbkc)
-                    if ENABLE_BITMANIP or ENABLE_ZBKC then
-                        mult_result := clmul_64(a, b);
-                        ResultSignal <= mult_result(XLEN-1 downto 0);
+                when "0110000" =>
+                    if isa.bitmanip or isa.zbkc then
+                        product := clmul_64(a, b);
+                        ResultSignal <= product(XLEN-1 downto 0);
                     end if;
-
-                when "0110001" => -- CLMULH: carry-less multiply, high half (Zbc or Zbkc)
-                    if ENABLE_BITMANIP or ENABLE_ZBKC then
-                        mult_result := clmul_64(a, b);
-                        ResultSignal <= mult_result(2*XLEN-1 downto XLEN);
+                when "0110001" =>
+                    if isa.bitmanip or isa.zbkc then
+                        product := clmul_64(a, b);
+                        ResultSignal <= product(2*XLEN-1 downto XLEN);
                     end if;
-
-                when "0110010" => -- CLMULR: carry-less multiply, reversed (Zbc only)
-                    -- Take the middle 32 bits of the 64-bit product, which is the bit-reversed form the spec defines.
-                    if ENABLE_BITMANIP then
-                        mult_result := clmul_64(a, b);
-                        ResultSignal <= mult_result(2*XLEN-2 downto XLEN-1);
+                when "0110010" =>
+                    if isa.bitmanip then
+                        product := clmul_64(a, b);
+                        ResultSignal <= product(2*XLEN-2 downto XLEN-1);
                     end if;
-
-                -- RV32 Zicond Conditional-Zero Instructions (a = rs1, b = rs2)
-                when "0110011" => -- CZERO.EQZ: rd = (rs2==0) ? 0 : rs1
-                    if ENABLE_ZICOND then
-                        if b = ALU_ZERO_X then
-                            ResultSignal <= (others => '0');
-                        else
-                            ResultSignal <= a;
-                        end if;
+                when "0110011" =>
+                    if isa.zicond then
+                        ResultSignal <= pick(b = ALU_ZERO_X, ALU_ZERO_X, a);
                     end if;
-
-                when "0110100" => -- CZERO.NEZ: rd = (rs2!=0) ? 0 : rs1
-                    if ENABLE_ZICOND then
-                        if b /= ALU_ZERO_X then
-                            ResultSignal <= (others => '0');
-                        else
-                            ResultSignal <= a;
-                        end if;
+                when "0110100" =>
+                    if isa.zicond then
+                        ResultSignal <= pick(b /= ALU_ZERO_X, ALU_ZERO_X, a);
                     end if;
-
-                -- RV32 Zknd/Zkne AES-32 instructions
-                -- Single-cycle combinational, sharing one S-box pair and the GF MixColumn terms; a = rs1, b = rs2, bs = instr[31:30] on a separate ALU input.
-                when "0111100" => -- aes32esi:  encrypt, SubBytes only
-                    if ENABLE_ZKN then
-                        ResultSignal <= aes32_datapath(a, b, bs, false, false);
-                    end if;
-                when "0111101" => -- aes32esmi: encrypt, SubBytes + MixColumns
-                    if ENABLE_ZKN then
-                        ResultSignal <= aes32_datapath(a, b, bs, false, true);
-                    end if;
-                when "0111110" => -- aes32dsi:  decrypt, inv-SubBytes only
-                    if ENABLE_ZKN then
-                        ResultSignal <= aes32_datapath(a, b, bs, true, false);
-                    end if;
-                when "0111111" => -- aes32dsmi: decrypt, inv-SubBytes + inv-MixColumns
-                    if ENABLE_ZKN then
-                        ResultSignal <= aes32_datapath(a, b, bs, true, true);
-                    end if;
-
-                -- RV32 Zknh SHA-256 and SHA-512 sigma/sum ops
-                -- Pure combinational xor/rotate/shift trees: single-cycle and constant-time, with a = rs1 and b = rs2, and rotate/shift amounts taken from the ratified Zknh pseudocode.
-
-                -- SHA-256 (unary: operate on rs1 = a only).
-                when "1000000" => -- sha256sig0: ror(a,7) ^ ror(a,18) ^ (a>>3)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            rotate_right(unsigned(a),  7) xor
-                            rotate_right(unsigned(a), 18) xor
-                            shift_right (unsigned(a),  3));
-                    end if;
-                when "1000001" => -- sha256sig1: ror(a,17) ^ ror(a,19) ^ (a>>10)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            rotate_right(unsigned(a), 17) xor
-                            rotate_right(unsigned(a), 19) xor
-                            shift_right (unsigned(a), 10));
-                    end if;
-                when "1000010" => -- sha256sum0: ror(a,2) ^ ror(a,13) ^ ror(a,22)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            rotate_right(unsigned(a),  2) xor
-                            rotate_right(unsigned(a), 13) xor
-                            rotate_right(unsigned(a), 22));
-                    end if;
-                when "1000011" => -- sha256sum1: ror(a,6) ^ ror(a,11) ^ ror(a,25)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            rotate_right(unsigned(a),  6) xor
-                            rotate_right(unsigned(a), 11) xor
-                            rotate_right(unsigned(a), 25));
-                    end if;
-
-                -- SHA-512 (binary: combine the rs1 = a and rs2 = b halves into one 32-bit half).
-                when "1000100" => -- sha512sig0l: (a>>1)^(a>>7)^(a>>8) ^ (b<<31)^(b<<25)^(b<<24)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            shift_right(unsigned(a),  1) xor
-                            shift_right(unsigned(a),  7) xor
-                            shift_right(unsigned(a),  8) xor
-                            shift_left (unsigned(b), 31) xor
-                            shift_left (unsigned(b), 25) xor
-                            shift_left (unsigned(b), 24));
-                    end if;
-                when "1000101" => -- sha512sig0h: (a>>1)^(a>>7)^(a>>8) ^ (b<<31)^(b<<24)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            shift_right(unsigned(a),  1) xor
-                            shift_right(unsigned(a),  7) xor
-                            shift_right(unsigned(a),  8) xor
-                            shift_left (unsigned(b), 31) xor
-                            shift_left (unsigned(b), 24));
-                    end if;
-                when "1000110" => -- sha512sig1l: (a<<3)^(a>>6)^(a>>19) ^ (b>>29)^(b<<26)^(b<<13)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            shift_left (unsigned(a),  3) xor
-                            shift_right(unsigned(a),  6) xor
-                            shift_right(unsigned(a), 19) xor
-                            shift_right(unsigned(b), 29) xor
-                            shift_left (unsigned(b), 26) xor
-                            shift_left (unsigned(b), 13));
-                    end if;
-                when "1000111" => -- sha512sig1h: (a<<3)^(a>>6)^(a>>19) ^ (b>>29)^(b<<13)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            shift_left (unsigned(a),  3) xor
-                            shift_right(unsigned(a),  6) xor
-                            shift_right(unsigned(a), 19) xor
-                            shift_right(unsigned(b), 29) xor
-                            shift_left (unsigned(b), 13));
-                    end if;
-                when "1001000" => -- sha512sum0r: (a<<25)^(a<<30)^(a>>28) ^ (b>>7)^(b>>2)^(b<<4)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            shift_left (unsigned(a), 25) xor
-                            shift_left (unsigned(a), 30) xor
-                            shift_right(unsigned(a), 28) xor
-                            shift_right(unsigned(b),  7) xor
-                            shift_right(unsigned(b),  2) xor
-                            shift_left (unsigned(b),  4));
-                    end if;
-                when "1001001" => -- sha512sum1r: (a<<23)^(a>>14)^(a>>18) ^ (b>>9)^(b<<18)^(b<<14)
-                    if ENABLE_ZKN then
-                        ResultSignal <= std_logic_vector(
-                            shift_left (unsigned(a), 23) xor
-                            shift_right(unsigned(a), 14) xor
-                            shift_right(unsigned(a), 18) xor
-                            shift_right(unsigned(b),  9) xor
-                            shift_left (unsigned(b), 18) xor
-                            shift_left (unsigned(b), 14));
-                    end if;
-
-                -- Zbkb crypto bit-manip, single-cycle combinational (a = rs1, b = rs2)
-                when "0110101" => -- PACK: rd = (rs2[15:0] << 16) | rs1[15:0]
-                    if ENABLE_ZBKB then
+                when "0110101" =>
+                    if isa.zbkb then
                         ResultSignal <= b(15 downto 0) & a(15 downto 0);
                     end if;
-
-                when "0110110" => -- PACKH: rd = zext16( (rs2[7:0] << 8) | rs1[7:0] )
-                    if ENABLE_ZBKB then
+                when "0110110" =>
+                    if isa.zbkb then
                         ResultSignal <= x"0000" & b(7 downto 0) & a(7 downto 0);
                     end if;
-
-                when "0110111" => -- BREV8: reverse the bits within each byte
-                    if ENABLE_ZBKB then
+                when "0110111" =>
+                    if isa.zbkb then
+                        for i in 0 to 31 loop
+                            ResultSignal(i) <= a(8*(i/8) + 7 - i mod 8);
+                        end loop;
+                    end if;
+                when "0111000" =>
+                    if isa.zbkb then
+                        for i in 0 to 15 loop
+                            ResultSignal(2*i)   <= a(i);
+                            ResultSignal(2*i+1) <= a(i+16);
+                        end loop;
+                    end if;
+                when "0111001" =>
+                    if isa.zbkb then
+                        for i in 0 to 15 loop
+                            ResultSignal(i)    <= a(2*i);
+                            ResultSignal(i+16) <= a(2*i+1);
+                        end loop;
+                    end if;
+                when "0111010" =>
+                    if isa.zbkx then
                         for i in 0 to 3 loop
-                            for j in 0 to 7 loop
-                                ResultSignal(i*8 + j) <= a(i*8 + 7 - j);
+                            for k in 0 to 3 loop
+                                if unsigned(b(i*8+7 downto i*8)) = k then
+                                    ResultSignal(i*8+7 downto i*8) <= a(k*8+7 downto k*8);
+                                end if;
                             end loop;
                         end loop;
                     end if;
-
-                when "0111000" => -- ZIP: interleave low/high halves (RV32 shuffle)
-                    if ENABLE_ZBKB then
-                        for i in 0 to 15 loop
-                            ResultSignal(2*i)     <= a(i);       -- low half into the even bits
-                            ResultSignal(2*i + 1) <= a(i + 16);  -- high half into the odd bits
-                        end loop;
-                    end if;
-
-                when "0111001" => -- UNZIP: de-interleave (inverse of ZIP)
-                    if ENABLE_ZBKB then
-                        for i in 0 to 15 loop
-                            ResultSignal(i)      <= a(2*i);      -- even bits into the low half
-                            ResultSignal(i + 16) <= a(2*i + 1);  -- odd bits into the high half
-                        end loop;
-                    end if;
-
-                -- Zbkx crossbar permute (fixed mux tree, single-cycle)
-                -- Each result byte or nibble i takes rs1's byte or nibble at the index in rs2, or zero when that index is out of range.
-                when "0111010" => -- XPERM8: byte crossbar (index rs2.byte[i], <4)
-                    if ENABLE_ZBKX then
-                        for i in 0 to 3 loop
-                            if unsigned(b(i*8 + 7 downto i*8)) < 4 then
-                                case b(i*8 + 1 downto i*8) is
-                                    when "00"   => ResultSignal(i*8 + 7 downto i*8) <= a( 7 downto  0);
-                                    when "01"   => ResultSignal(i*8 + 7 downto i*8) <= a(15 downto  8);
-                                    when "10"   => ResultSignal(i*8 + 7 downto i*8) <= a(23 downto 16);
-                                    when others => ResultSignal(i*8 + 7 downto i*8) <= a(31 downto 24);
-                                end case;
-                            else
-                                ResultSignal(i*8 + 7 downto i*8) <= (others => '0');
-                            end if;
-                        end loop;
-                    end if;
-
-                when "0111011" => -- XPERM4: nibble crossbar (index rs2.nibble[i], <8)
-                    if ENABLE_ZBKX then
+                when "0111011" =>
+                    if isa.zbkx then
                         for i in 0 to 7 loop
-                            if unsigned(b(i*4 + 3 downto i*4)) < 8 then
-                                case b(i*4 + 2 downto i*4) is
-                                    when "000"  => ResultSignal(i*4 + 3 downto i*4) <= a( 3 downto  0);
-                                    when "001"  => ResultSignal(i*4 + 3 downto i*4) <= a( 7 downto  4);
-                                    when "010"  => ResultSignal(i*4 + 3 downto i*4) <= a(11 downto  8);
-                                    when "011"  => ResultSignal(i*4 + 3 downto i*4) <= a(15 downto 12);
-                                    when "100"  => ResultSignal(i*4 + 3 downto i*4) <= a(19 downto 16);
-                                    when "101"  => ResultSignal(i*4 + 3 downto i*4) <= a(23 downto 20);
-                                    when "110"  => ResultSignal(i*4 + 3 downto i*4) <= a(27 downto 24);
-                                    when others => ResultSignal(i*4 + 3 downto i*4) <= a(31 downto 28);
-                                end case;
-                            else
-                                ResultSignal(i*4 + 3 downto i*4) <= (others => '0');
-                            end if;
+                            for k in 0 to 7 loop
+                                if unsigned(b(i*4+3 downto i*4)) = k then
+                                    ResultSignal(i*4+3 downto i*4) <= a(k*4+3 downto k*4);
+                                end if;
+                            end loop;
                         end loop;
                     end if;
-
-                -- Unassigned alu_control code: return zero rather than hold a stale result.
+                when "0111100" | "0111101" | "0111110" | "0111111" =>
+                    if isa.zkn then
+                        ResultSignal <= aes32_datapath(a, b, bs, alu_control(1) = '1', alu_control(0) = '1');
+                    end if;
+                when "1000000" =>
+                    if isa.zkn then
+                        ResultSignal <= rotr(a, 7) xor rotr(a, 18) xor shr(a, 3);
+                    end if;
+                when "1000001" =>
+                    if isa.zkn then
+                        ResultSignal <= rotr(a, 17) xor rotr(a, 19) xor shr(a, 10);
+                    end if;
+                when "1000010" =>
+                    if isa.zkn then
+                        ResultSignal <= rotr(a, 2) xor rotr(a, 13) xor rotr(a, 22);
+                    end if;
+                when "1000011" =>
+                    if isa.zkn then
+                        ResultSignal <= rotr(a, 6) xor rotr(a, 11) xor rotr(a, 25);
+                    end if;
+                when "1000100" =>
+                    if isa.zkn then
+                        ResultSignal <= shr(a, 1) xor shr(a, 7) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
+                    end if;
+                when "1000101" =>
+                    if isa.zkn then
+                        ResultSignal <= shr(a, 1) xor shr(a, 7) xor shr(a, 8) xor shl(b, 31) xor shl(b, 24);
+                    end if;
+                when "1000110" =>
+                    if isa.zkn then
+                        ResultSignal <= shl(a, 3) xor shr(a, 6) xor shr(a, 19) xor shr(b, 29) xor shl(b, 26) xor shl(b, 13);
+                    end if;
+                when "1000111" =>
+                    if isa.zkn then
+                        ResultSignal <= shl(a, 3) xor shr(a, 6) xor shr(a, 19) xor shr(b, 29) xor shl(b, 13);
+                    end if;
+                when "1001000" =>
+                    if isa.zkn then
+                        ResultSignal <= shl(a, 25) xor shl(a, 30) xor shr(a, 28) xor shr(b, 7) xor shr(b, 2) xor shl(b, 4);
+                    end if;
+                when "1001001" =>
+                    if isa.zkn then
+                        ResultSignal <= shl(a, 23) xor shr(a, 14) xor shr(a, 18) xor shr(b, 9) xor shl(b, 18) xor shl(b, 14);
+                    end if;
                 when others =>
-                    ResultSignal <= (others => '0');
+                    null;
             end case;
         end if;
     end process;
 
-    -- The iterative divider only exists when the DIV feature is enabled; with it disabled the decode traps DIV/DIVU/REM/REMU upstream and these ports are tied to benign idle values (rdy='1' keeps the ALU FSM sane).
-    gen_div: if ENABLE_DIV generate
-        divider : div
-        port map (
-            resetn     => resetn,
-            clk        => clk,
-            start      => div_start,
-            a          => a,
-            b          => b,
-            sel_signed => div_sel_signed,
-            sel_rem    => div_sel_rem,
-            result     => div_result,
-            complete   => div_complete,
-            rdy        => div_rdy
-        );
+    gen_div: if isa.div generate
+        divider: entity work.div
+            port map (
+                resetn     => resetn,
+                clk        => clk,
+                start      => div_start,
+                a          => a,
+                b          => b,
+                sel_signed => div_sel_signed,
+                sel_rem    => div_sel_rem,
+                result     => div_result,
+                complete   => div_complete,
+                rdy        => div_rdy
+            );
     end generate;
 
-    -- DIV disabled: tie the divider interface off so the FSM sees a permanently ready, never-completing divider.
-    gen_no_div: if not ENABLE_DIV generate
+    gen_no_div: if not isa.div generate
         div_result   <= (others => '0');
         div_complete <= '0';
         div_rdy      <= '1';
     end generate;
 
-    /* [COLD 2026-12-14] THE MULTIPLIER IS OFF THE HALF-CYCLE PATHS.  The TCM is read on the rising mclk edge and adddec0 captures
-       the next bus address, its enables and the clock-gate enables on the FALLING clk_cpu edge, so register read -> ALU -> Zero ->
-       branch_valid -> pc_src -> pc_next -> data_addr must settle in half a cycle (20 ns at 25 MHz).  With the product inside
-       ResultSignal, the 32x32 multiplier's carry chain (~10 ns) sat on that path through Zero and through the data_addr ALU arm
-       although neither consumer ever looks at a multiply: at ss 0.9 V -40 C (temperature inversion) it failed by 1.8 ns.
-       Exactness: ALU_result = ResultSignal or MulSignal is the old result bit for bit (exactly one of the two is non-zero-capable
-       for any code).  Zero and ALU_result_base differ from the old values ONLY under the four multiply codes, and
-         * Zero is read only through branch_valid -> pc_src = (branch and brnch_cond_met) or jump, and branch = '1' only for
-           B_OPCODE, whose maindec alu_control is SUB/SLT/SLTU (a multiply code needs R_OPCODE; alu_control_dp only overrides
-           to pass-A/pass-B);
-         * the data_addr / pmp_d_addr ALU arms are selected only with mem_access_instr = '1' (load/store/custom/AMO/LR/SC
-           opcodes, never R_OPCODE) or in AMO_READ/AMO_WRITE (alu_control_dp = pass-A) or LR_READ (shadowed by rs1_value).
-       vesta.vhd carries simulation-only assertions of both conditions. */
+    -- The product joins only at ALU_result: its carry chain does not fit the half-cycle address and Zero paths.
     mul_proc: process(a, b, alu_control, resetn)
         variable mr : std_logic_vector(2*XLEN-1 downto 0);
     begin
         MulSignal <= (others => '0');
-        if resetn = '1' and ENABLE_MUL then
+        if resetn = '1' and isa.mul then
             case alu_control is
-                when "0001100" => -- MUL (signed * signed, low 32 bits)
-                    mr := std_logic_vector(signed(a)*signed(b));
+                when "0001100" =>
+                    mr := std_logic_vector(signed(a) * signed(b));
                     MulSignal <= mr(XLEN-1 downto 0);
-                when "0001101" => -- MULH (signed * signed, high XLEN bits)
-                    mr := std_logic_vector(signed(a)*signed(b));
+                when "0001101" =>
+                    mr := std_logic_vector(signed(a) * signed(b));
                     MulSignal <= mr(2*XLEN-1 downto XLEN);
-                when "0001110" => -- MULHU (unsigned * unsigned, high XLEN bits)
-                    mr := std_logic_vector(unsigned(a)*unsigned(b));
+                when "0001110" =>
+                    mr := std_logic_vector(unsigned(a) * unsigned(b));
                     MulSignal <= mr(2*XLEN-1 downto XLEN);
-                when "0001111" => -- MULHSU
+                when "0001111" =>
                     mr := std_logic_vector(resize(signed(a) * signed('0' & b), 2*XLEN));
                     MulSignal <= mr(2*XLEN-1 downto XLEN);
                 when others =>
@@ -887,18 +552,6 @@ begin
 
     ALU_result      <= ResultSignal or MulSignal;
     ALU_result_base <= ResultSignal;
-    
-    -- Zero flag for the branch comparators: high when the (multiplier-free, see mul_proc) result is zero.
-    checkZero: process(ResultSignal)
-    begin
-        if ResultSignal = ALU_ZERO_X then
-            Zero <= '1';
-        else
-            Zero <= '0';
-        end if;
-    end process;
 
+    checkZero: Zero <= '1' when ResultSignal = ALU_ZERO_X else '0';
 end architecture behav;
-
-
-

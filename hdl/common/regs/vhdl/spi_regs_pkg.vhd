@@ -1,8 +1,6 @@
--- VestaRV: SPI register package
--- Serial Peripheral Interface
--- Generated from hdl/common/regs/rdl/spi.rdl by platform/common/python/rdl_vhdl.py.
--- Do not edit; regenerate with `bazel run //platform/common/python:rdl_vhdl_pkgs`.
--- _WORD is a word offset, _ADDR a byte offset, _IMPL the mask of bits holding a software-written flop.
+-- Serial Peripheral Interface.
+-- Generated from hdl/common/regs/rdl/spi.rdl by rdl_vhdl_pkg.py. Do not edit.
+-- _WORD is a word offset, _ADDR a byte offset, _IMPL the bits held in a software-written flop.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -11,7 +9,6 @@ use work.constants.all;
 
 package spi_regs_pkg is
 
-    -- SPIxCR: SPI control register
     constant SPIxCR_WORD              : natural := 0;
     constant SPIxCR_ADDR              : natural := 0;
     constant SPIxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -53,7 +50,6 @@ package spi_regs_pkg is
     constant SPICPHA_LSB              : natural := 0;
     constant SPICPHA_RESET            : std_logic_vector(0 downto 0) := "0";
 
-    -- SPIxSR: SPI status register
     constant SPIxSR_WORD              : natural := 1;
     constant SPIxSR_ADDR              : natural := 4;
     constant SPIxSR_RESET             : std_logic_vector(7 downto 0) := "00000000";
@@ -68,7 +64,6 @@ package spi_regs_pkg is
     constant SPITEIF_LSB              : natural := 0;
     constant SPITEIF_RESET            : std_logic_vector(0 downto 0) := "0";
 
-    -- SPIxTX: SPI transmit buffer register
     constant SPIxTX_WORD              : natural := 2;
     constant SPIxTX_ADDR              : natural := 8;
     constant SPIxTX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -77,7 +72,6 @@ package spi_regs_pkg is
     constant SPITX_LSB                : natural := 0;
     constant SPITX_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
-    -- SPIxRX: SPI receive buffer register
     constant SPIxRX_WORD              : natural := 3;
     constant SPIxRX_ADDR              : natural := 12;
     constant SPIxRX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -86,7 +80,6 @@ package spi_regs_pkg is
     constant SPIRX_LSB                : natural := 0;
     constant SPIRX_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
-    -- SPIxFOS: SPI Flash memory address offset
     constant SPIxFOS_WORD             : natural := 4;
     constant SPIxFOS_ADDR             : natural := 16;
     constant SPIxFOS_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -95,92 +88,44 @@ package spi_regs_pkg is
     constant SPIFOS_LSB               : natural := 0;
     constant SPIFOS_RESET             : std_logic_vector(23 downto 0) := "000000000000000000000000";
 
-    -- SPI.vhd's own decode identifiers: the word each register is
-    -- decoded at, spelled the way that file already spells it, so adopting this
-    -- package is a context clause plus a deletion and no assignment moves.
+    -- Word offsets under the names SPI.vhd decodes
     constant RegSlotSPIxCR            : natural := 0;
     constant RegSlotSPIxSR            : natural := 1;
     constant RegSlotSPIxTX            : natural := 2;
     constant RegSlotSPIxRX            : natural := 3;
     constant RegSlotSPIxFOS           : natural := 4;
 
-    -- periph_regs tables (hdl/common/periph_regs.vhd), one row per word in slot
-    -- order. Every mask below is a property of this description. RDTHRU, WIDEWR,
-    -- FULLWR and STROBE_HOLD are the entity's own and are set at the instance;
-    -- hdl/common/regs/REGFILE.md says why they cannot come from SystemRDL.
+    -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 5;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
-    -- reset word, loaded on the asynchronous resetn
     constant RSTVAL   : reg_arr_t := (
-        x"00000000",   -- SPIxCR
-        x"00000000",   -- SPIxSR
-        x"00000000",   -- SPIxTX
-        x"00000000",   -- SPIxRX
-        x"00000000"    -- SPIxFOS
+        x"00000000",  -- SPIxCR
+        x"00000000",  -- SPIxSR
+        x"00000000",  -- SPIxTX
+        x"00000000",  -- SPIxRX
+        x"00000000"   -- SPIxFOS
     );
-
-    -- bits that hold a software-written flop; periph_regs stores exactly these
     constant IMPL     : reg_arr_t := (
-        x"000FFFFF",   -- SPIxCR
-        x"00000000",   -- SPIxSR
-        x"FFFFFFFF",   -- SPIxTX
-        x"00000000",   -- SPIxRX
-        x"00FFFFFF"    -- SPIxFOS
+        x"000FFFFF",  -- SPIxCR
+        x"00000000",  -- SPIxSR
+        x"FFFFFFFF",  -- SPIxTX
+        x"00000000",  -- SPIxRX
+        x"00FFFFFF"   -- SPIxFOS
     );
-
-    -- a written 1 clears (onwrite = woclr): drives w1c_hit
     constant W1C      : reg_arr_t := (
-        x"00000000",   -- SPIxCR
-        x"00000003",   -- SPIxSR
-        x"00000000",   -- SPIxTX
-        x"00000000",   -- SPIxRX
-        x"00000000"    -- SPIxFOS
+        SPIxSR_WORD => x"00000003",
+        others => (others => '0')
     );
-
-    -- a written 1 sets (onwrite = woset): drives woset_hit
-    constant WOSET    : reg_arr_t := (
-        x"00000000",   -- SPIxCR
-        x"00000000",   -- SPIxSR
-        x"00000000",   -- SPIxTX
-        x"00000000",   -- SPIxRX
-        x"00000000"    -- SPIxFOS
-    );
-
-    -- a written 1 toggles (onwrite = wot): drives wot_hit
-    constant WOT      : reg_arr_t := (
-        x"00000000",   -- SPIxCR
-        x"00000000",   -- SPIxSR
-        x"00000000",   -- SPIxTX
-        x"00000000",   -- SPIxRX
-        x"00000000"    -- SPIxFOS
-    );
-
-    -- self-clearing strobe (singlepulse): drives wr_pulse, stores nothing
-    constant PULSE    : reg_arr_t := (
-        x"00000000",   -- SPIxCR
-        x"00000000",   -- SPIxSR
-        x"00000000",   -- SPIxTX
-        x"00000000",   -- SPIxRX
-        x"00000000"    -- SPIxFOS
-    );
-
-    -- a read retires (onread = rclr): drives rd_clr
-    constant RCLR     : reg_arr_t := (
-        x"00000000",   -- SPIxCR
-        x"00000000",   -- SPIxSR
-        x"00000000",   -- SPIxTX
-        x"00000000",   -- SPIxRX
-        x"00000000"    -- SPIxFOS
-    );
-
-    -- bits hardware drives (hw = w or rw): what hw_we / hw_set / hw_clr may touch
+    constant WOSET    : reg_arr_t := (others => (others => '0'));
+    constant WOT      : reg_arr_t := (others => (others => '0'));
+    constant PULSE    : reg_arr_t := (others => (others => '0'));
+    constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        x"00000000",   -- SPIxCR
-        x"00000007",   -- SPIxSR
-        x"FFFFFFFF",   -- SPIxTX
-        x"FFFFFFFF",   -- SPIxRX
-        x"00000000"    -- SPIxFOS
+        SPIxSR_WORD => x"00000007",
+        SPIxTX_WORD => x"FFFFFFFF",
+        SPIxRX_WORD => x"FFFFFFFF",
+        others => (others => '0')
     );
 
 end package spi_regs_pkg;

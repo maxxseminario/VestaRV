@@ -3,8 +3,8 @@
 
 The verdict is an exact match on all four counters, not a tolerance: the simulation is
 deterministic, so any difference is a real change in what the core does. Hermetic, the host
-contributing only the Python interpreter. Analysis order is load bearing (conflicting regfile
-and ClkGate entities), so the source list arrives as an ordered argv tail.
+contributing only the Python interpreter. Analysis order is load bearing (conflicting
+ClkGate entities), so the source list arrives as an ordered argv tail.
 """
 
 import argparse
