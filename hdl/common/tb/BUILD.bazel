@@ -868,6 +868,23 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# Seeded random test of the same DUT. Run more seeds with -gSEED=<n>.
+ghdl_test(
+    name = "I2CTarget_rand_tb",
+    size = "medium",
+    srcs = [
+        ":i2ctarget_rtl",
+        "periph_tb_pkg.vhd",
+        "i2ct_bfm_pkg.vhd",
+        "i2c_host_model.vhd",
+        "I2CTarget_tb.vhd",
+    ],
+    entity = "I2CTarget_rand_tb",
+    pass_pattern = "I2CTARGET_RAND_TB: ALL CHECKS PASSED",
+    sim_timeout_s = 300,
+    tags = ["ghdl"],
+)
+
 # QSPI, I3C and RTC: the three benches ported for the periph_regs wave-2
 # migration. Same criterion as every target above -- the entire
 # source closure is tracked VHDL. Each bench carries its own deliberate
