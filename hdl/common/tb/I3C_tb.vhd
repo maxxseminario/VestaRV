@@ -144,9 +144,10 @@ architecture sim of I3C_tb is
     signal sda_x, scl_x: std_logic;          -- the bus with a released 'H' read as '1'
     signal in_frame    : boolean   := false; -- between START and STOP
     signal ibi_trig    : std_logic;
-    signal ibi_cap     : time      := 0 ns;  -- the last IBI capture
-    signal mem_div     : natural   := 0;     -- ClkMem period in clk periods, 0 for clk itself
-    signal clk_slow    : std_logic := '0';
+    signal ibi_cap     : time      := 0 ns;  -- the last IBI capture, and its data byte
+    signal ibi_cap_mdb : std_logic_vector(7 downto 0) := x"00";
+    signal mem_per     : time      := 0 ns;  -- ClkMem period, 0 for clk itself
+    signal clk_mem_alt : std_logic := '0';
 
     -- A target may start an IBI once the bus has been idle for tAVAL.
     constant T_AVAL : time := 1 us;
@@ -230,27 +231,25 @@ begin
     -- clock / free-running register-bus clock
     clk    <= not clk after PERIOD / 2;
     -- Register-bus clock free-runs, as mclk does at the MCU: SR and RX are carried into that domain by work.sync chains a gated clock would starve.
-    ClkMem  <= clk when mem_div = 0 else clk_slow;
-    slow_clk : process
+    ClkMem  <= clk when mem_per = 0 ns else clk_mem_alt;
+    alt_clk : process
     begin
-        wait until mem_div /= 0;
-        while mem_div /= 0 loop
-            clk_slow <= not clk_slow;
-            wait for mem_div * PERIOD / 2;
+        wait until mem_per /= 0 ns;
+        while mem_per /= 0 ns loop
+            clk_mem_alt <= not clk_mem_alt;
+            wait for mem_per / 2;
         end loop;
-        clk_slow <= '0';
-    end process slow_clk;
+        clk_mem_alt <= '0';
+    end process alt_clk;
 
-    -- The capture is the last step of the IBI service.
     ibi_mon : process
-        alias sr is << signal dut.I3CxSR : std_logic_vector(10 downto 0) >>;
-        variable won : std_logic := '0';
+        alias mdb is << signal dut.ibi_mdb : std_logic_vector(7 downto 0) >>;
     begin
-        wait on sr;
-        if won = '1' and sr(SrBitIBIWON) = '0' then
-            ibi_cap <= now;
+        wait on mdb;
+        if mdb /= x"00" then
+            ibi_cap     <= now;
+            ibi_cap_mdb <= mdb;
         end if;
-        won := sr(SrBitIBIWON);
     end process ibi_mon;
 
     -- sda_bus / scl_bus resolution: the DUT drives when its *_DIR='1', each target model when its *_oe='1', and a released driver contributes 'Z' so the constant 'H' sets the idle level.
@@ -667,7 +666,7 @@ begin
         procedure await_flag(b : natural; name : string) is
             variable d : std_logic_vector(31 downto 0);
         begin
-            for i in 1 to 2000 loop
+            for i in 1 to 8000 loop
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, d);
                 exit when d(b) = '1';
             end loop;
@@ -2026,6 +2025,7 @@ begin
                     ticks(10 + 4 * slow(q));
                 end loop;
                 bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+                rchk(ibi_cap_mdb = x"52", "a capture that meets the clear is lost");
                 rchk(rdw(SrBitIBIP) = '1' or t_clear > ibi_cap, "a capture after the clear is lost");
                 rchk(rdw(SrBitIBIP) = '0' or t_clear < ibi_cap, "a clear after the capture takes it");
                 if rdw(SrBitIBIP) = '1' then
@@ -2040,10 +2040,10 @@ begin
             rchk(kept and lost_ok, "the sweep covers both sides of the capture");
         end loop;
 
-        report "=== GROUP 27: MCLK up to 64 times slower than SMCLK ===" severity note;
+        report "=== GROUP 27: MCLK from 8 times faster to 64 times slower than SMCLK ===" severity note;
         -- Software that waits for each flag, clears it, then waits for the next one.
-        for k in 0 to 6 loop
-            mem_div <= 2 ** k;
+        for k in 0 to 9 loop
+            mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;  -- never a whole ratio, so the phases drift
             ticks(200);
             for op in 0 to 3 loop
                 rcase := 1000 * k + op;
@@ -2082,8 +2082,24 @@ begin
                 end loop;
                 rchk(q.rnw = '1' or (model_obs_wcount = 4 and model_obs_wdata(0 to 3) = tx_b(0 to 3)), "the bytes written");
             end loop;
+            -- Each IBI is recorded once: a cleared I3CIBIP stays clear, however slowly the framer leaves.
+            for i in 1 to 2 loop
+                rcase := 1000 * k + 10 + i;
+                ask_ibi(0, 0 ns, std_logic_vector(to_unsigned(16#60# + i, 8)));
+                await_flag(SrBitIBIP, "I3CIBIP");
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, rdw);
+                rchk(rdw = x"000" & "0011" & std_logic_vector(to_unsigned(16#60# + i, 8)) & '1' & a_daa_dynaddr,
+                     "the IBI snapshot, got " & to_hstring(rdw));
+                bus_write(ClkMem, pbus, SlotI3CxSR, x"00000200");
+                ticks(100);
+                loop
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                    exit when rdw(SrBitBUSY) = '0';
+                end loop;
+                rchk(rdw = x"00000000", "one IBI is recorded once, I3CxSR = " & to_hstring(rdw));
+            end loop;
         end loop;
-        mem_div <= 0;
+        mem_per <= 0 ns;
         ticks(200);
 
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "

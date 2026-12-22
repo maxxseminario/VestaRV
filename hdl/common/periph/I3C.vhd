@@ -86,6 +86,12 @@ architecture behavioral of I3C is
     signal busy_pend, busy_pend_d                   : std_logic;
     signal rx_tgl_d, rx_tgl_q                       : std_logic_vector(0 downto 0);
 
+    constant HS_RX   : natural := 0;
+    constant HS_IBI  : natural := 1;
+    signal hs_req, hs_req_q   : std_logic_vector(1 downto 0);
+    signal hs_ack             : std_logic;
+    signal hs_ack_d, hs_ack_q : std_logic_vector(0 downto 0);
+
     signal i3c_launch, clr_launch, tx_arm, clr_tx_arm : std_logic;
     signal q_en, live, busy                           : std_logic;
 
@@ -309,6 +315,32 @@ begin
         end if;
     end process;
 
+    -- Four-phase handshake with ClkMem. It holds the framer in P_RWAIT until I3CRXFULL and its clear are over, and in
+    -- P_IBI_CAP until ibi_result_proc has the IBI. I3CxSR_mem falls two ClkMem edges after a clear starts, so that clear
+    -- is over once hs_ack rises.
+    u_sync_hs_req : entity work.sync
+        generic map (WIDTH => 2, DEPTH => 2)
+        port map (clk => ClkMem, areset => resetn, d => hs_req, q => hs_req_q);
+
+    hs_ack_d(0) <= hs_ack;
+    u_sync_hs_ack : entity work.sync
+        generic map (WIDTH => 1, DEPTH => 2)
+        port map (clk => clk, areset => resetn, d => hs_ack_d, q => hs_ack_q);
+
+    hs_ack_proc: process(ClkMem, resetn)
+    begin
+        if resetn = '0' then
+            hs_ack <= '0';
+        elsif rising_edge(ClkMem) then
+            if hs_req_q = "00" then
+                hs_ack <= '0';
+            elsif (hs_req_q(HS_IBI) = '1' and clr_ibip = '0') or
+                  (hs_req_q(HS_RX) = '1' and I3CxSR_mem(I3CRXFULL_LSB) = '0') then
+                hs_ack <= '1';
+            end if;
+        end if;
+    end process;
+
     dat_proc: process(clk, resetn)
         variable idx_sel : natural range 0 to 7;
     begin
@@ -454,7 +486,7 @@ begin
         end if;
     end process;
 
-    ibi_result_proc: process(resetn, clk_baud, clr_ibip)
+    ibi_result_proc: process(resetn, ClkMem, clr_ibip)
     begin
         if resetn = '0' or clr_ibip = '1' then
             ibip_flag   <= '0';
@@ -463,8 +495,8 @@ begin
             ibi_acked   <= '0';
             ibi_addr    <= (others => '0');
             ibi_mdb     <= (others => '0');
-        elsif rising_edge(clk_baud) then
-            if ph = P_IBI_CAP and live = '1' then
+        elsif rising_edge(ClkMem) then
+            if hs_req_q(HS_IBI) = '1' and hs_ack = '0' and q_en = '1' then
                 ibip_flag   <= '1';
                 ibi_valid   <= '1';
                 ibi_hasdata <= ibi_bcr2;
@@ -568,6 +600,16 @@ begin
             end if;
         end procedure;
 
+        procedure handshake(i : in natural; next_ph : in ph_t) is
+        begin
+            if hs_ack_q(0) = hs_req(i) then
+                hs_req(i) <= not hs_req(i);
+                if hs_req(i) = '1' then
+                    ph <= next_ph;
+                end if;
+            end if;
+        end procedure;
+
         procedure start_data is
         begin
             dbyte   <= 0;
@@ -598,6 +640,7 @@ begin
             clr_launch  <= '0';
             clr_tx_arm  <= '0';
             clr_ibi_req <= '0';
+            hs_req      <= "00";
             dat_cap_req <= '0';
             dat_dv_req  <= '0';
             daa_cap_idx <= 0;
@@ -741,12 +784,9 @@ begin
                 when P_RWAIT =>
                     release_sda;
                     scl_r <= '0';
-                    -- Wait for the clear to end as well: with a slow ClkMem it would take the next byte's flag.
-                    if rxfull_flag = '0' and clr_rxfull = '0' then
-                        bitno <= 0;
-                        sub   <= 0;
-                        ph    <= P_RDATA;
-                    end if;
+                    bitno <= 0;
+                    sub   <= 0;
+                    handshake(HS_RX, P_RDATA);
 
                 when P_STOP =>
                     if sub = 0 then
@@ -910,10 +950,7 @@ begin
                     end if;
 
                 when P_IBI_CAP =>
-                    -- Repeat a capture that meets the clear of the one before it.
-                    if clr_ibip = '0' then
-                        ph <= P_STOP;
-                    end if;
+                    handshake(HS_IBI, P_STOP);
             end case;
         end if;
 
