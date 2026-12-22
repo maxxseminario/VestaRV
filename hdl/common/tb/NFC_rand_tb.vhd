@@ -227,7 +227,7 @@ begin
             variable s : string(1 to 2 * 40) := (others => ' ');
         begin
             for i in 0 to minimum(fn, 39) loop
-                s(2 * i + 1 to 2 * i + 2) := to_hstring(fb(i));
+                s(2 * i + 1 to 2 * i + 2) := hex(fb(i));
             end loop;
             return "frame " & s(1 to 2 * minimum(fn, 39) + 2) & "/" & integer'image(ftail)
                    & " bits of the last byte, parity error at " & integer'image(fpar);
@@ -541,15 +541,15 @@ begin
             rd(SlotNFCxSR);
             check(rdw(SrBitBUSY) = '0', msg & ": BUSY stuck");
             check(rdw(5 downto 1) = flags,
-                  msg & ": flags " & to_string(rdw(5 downto 1)) & ", expected " & to_string(flags));
+                  msg & ": flags " & bin(rdw(5 downto 1)) & ", expected " & bin(flags));
             check(to_integer(unsigned(rdw(11 downto 8))) = st,
-                  msg & ": STATE " & to_hstring(rdw(11 downto 8)) & ", expected " & integer'image(st));
+                  msg & ": STATE " & hex(rdw(11 downto 8)) & ", expected " & integer'image(st));
             check(rdw(SrBitHALTED) = bool2sl(st = StHALT), msg & ": HALTED");
             irqs := (flags(5) or flags(4)) & flags(3 downto 1);
-            check(irq = irqs, msg & ": interrupt lines " & to_string(irq));
+            check(irq = irqs, msg & ": interrupt lines " & bin(irq));
             rd(SlotNFCxDBG);
             check(rdw = dbg(txc, rxc),
-                  msg & ": DBG " & to_hstring(rdw) & ", expected " & to_hstring(dbg(txc, rxc)));
+                  msg & ": DBG " & hex(rdw) & ", expected " & hex(dbg(txc, rxc)));
         end procedure;
 
         -- The received frame as firmware reads it.
@@ -557,7 +557,7 @@ begin
             variable k : natural;
         begin
             rd(SlotNFCxRXST);
-            check(rdw(17 downto 0) = ex.rxst, "RXST " & to_hstring(rdw) & ", expected " & to_hstring(ex.rxst));
+            check(rdw(17 downto 0) = ex.rxst, "RXST " & hex(rdw) & ", expected " & hex(ex.rxst));
             k := rnd(0, 63);
             wr(SlotNFCxIDX, nfc_mk_idx(k, '1', '1'));
             wr(SlotNFCxDATA, x"000000FF");             -- ignored, but the index moves
@@ -567,7 +567,7 @@ begin
                 if k < fn and k <= 8 then
                     check(rdw(7 downto 0) = fb(k), "receive window byte " & integer'image(k));
                 elsif k > 8 then
-                    check(rdw = x"00000000", "receive window past the frame reads " & to_hstring(rdw));
+                    check(rdw = x"00000000", "receive window past the frame reads " & hex(rdw));
                 end if;
             end loop;
         end procedure;
@@ -914,10 +914,10 @@ begin
                 settle;
                 rd(SlotNFCxRXST);
                 check(rdw = x"00000000" or rdw(17 downto 0) = ex.rxst or rdw(17 downto 0) = old_rxst,
-                      "RXST after disable is torn: " & to_hstring(rdw));
+                      "RXST after disable is torn: " & hex(rdw));
                 rd(SlotNFCxDBG);
                 check(rdw = x"00000000" or rdw = dbg(txc, rxc) or rdw = dbg(txc, rxc + 1)
-                      or rdw = dbg(txc + 1, rxc + 1), "DBG after disable is torn: " & to_hstring(rdw));
+                      or rdw = dbg(txc + 1, rxc + 1), "DBG after disable is torn: " & hex(rdw));
                 cr('1', '1', '0');
                 settle;
                 resync("disable sweep");
@@ -952,7 +952,7 @@ begin
             flags    := flags or ex.flags;
             flags(k) := rdw(k);
             check(rdw(5 downto 1) = flags, "W1C of bit " & integer'image(k) & " left flags "
-                  & to_string(rdw(5 downto 1)) & ", expected " & to_string(flags));
+                  & bin(rdw(5 downto 1)) & ", expected " & bin(flags));
             rxc := rxc + 1;
             if ex.reply then
                 txc := txc + 1;

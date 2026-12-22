@@ -1541,11 +1541,6 @@ architecture sim of DMA_rand_tb is
         return std_logic_vector(to_unsigned(n, 32));
     end function;
 
-    function any(v : std_logic_vector) return std_logic is
-    begin
-        return or v;
-    end function;
-
 begin
 
     clk <= not clk after PERIOD / 2;
@@ -1567,7 +1562,7 @@ begin
         variable s1, s2 : positive;
 
         -- expected DUT state
-        variable prog, cur       : desc_arr := (others => (others => (others => '0')));
+        variable prog, cur       : desc_arr := (others => (src | dst | len | cfg => (others => '0')));
         variable active, abort_q : std_logic_vector(3 downto 0) := "0000";
         variable done_f, err_f   : std_logic_vector(3 downto 0) := "0000";
         -- a task GO raced an abort: the channel may have restarted unseen, so its length and a second abort are uncertain
@@ -1672,7 +1667,7 @@ begin
                 end if;
             end loop;
             chk(held < 0, "a read started while a word was still waiting for its write");
-            chk(owner >= 0, "read of " & to_hstring(addr) & " belongs to no channel");
+            chk(owner >= 0, "read of " & hex(addr) & " belongs to no channel");
             chk(not denied(addr), "read of a guarded address");
             chk(req_abort(owner) < 3 or maybe_restart(owner) = '1', "an aborted channel started a new word");
 
@@ -1713,7 +1708,7 @@ begin
         begin
             chk(h_we = "1111", "partial write");
             if held >= 0 then
-                chk(addr = cur(held).dst, "write to " & to_hstring(addr) & " instead of " & to_hstring(cur(held).dst));
+                chk(addr = cur(held).dst, "write to " & hex(addr) & " instead of " & hex(cur(held).dst));
                 chk(h_data = held_d, "wrong data written");
                 if cur(held).cfg(DMA_CFG_SINC) = '1' then
                     cur(held).src := std_logic_vector(unsigned(cur(held).src) + 4);
@@ -1735,7 +1730,7 @@ begin
                 for c in 0 to NCH - 1 loop
                     if need_ack(c) = '1' then owner := c; end if;
                 end loop;
-                chk(owner >= 0, "write to " & to_hstring(addr) & " without a read");
+                chk(owner >= 0, "write to " & hex(addr) & " without a read");
                 chk(h_data = x"00000004", "acknowledge clears the wrong bits");
                 need_ack(owner) := '0';
                 n_ack := n_ack + 1;
@@ -1787,7 +1782,7 @@ begin
                 end if;
                 chk(ch_busy(c) = (active(c) or any(go_p(c)) or (task_go(c) and cr(0))),
                     "ch_busy(" & integer'image(c) & ") is " & std_logic'image(ch_busy(c)) & " with the channel "
-                    & std_logic'image(active(c)) & " and a launch pending " & to_string(go_p(c)));
+                    & std_logic'image(active(c)) & " and a launch pending " & bin(go_p(c)));
             end loop;
             chk(evt_err = exp_err, "evt_err is wrong");
             chk(irq_done = (any(done_f) and cr(DMA_CR_DONEIE)), "irq_done is wrong");
@@ -1797,7 +1792,7 @@ begin
 
             if rd_chk then
                 chk(rdata = rd_exp or std_match(rdata, rd_alt), "slot " & integer'image(rd_slot) & " reads "
-                    & to_hstring(rdata) & ", expected " & to_hstring(rd_exp));
+                    & hex(rdata) & ", expected " & hex(rd_exp));
             end if;
 
             -- 2. register access of this cycle: reads

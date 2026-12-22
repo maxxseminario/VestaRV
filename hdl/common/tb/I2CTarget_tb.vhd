@@ -892,17 +892,17 @@ begin
             chk(sda_dir = x_sda, "SDA_DIR is " & std_logic'image(sda_dir));
             chk(scl_dir = x_scl, "SCL_DIR is " & std_logic'image(scl_dir));
             chk(evt_amf = x_evt, "evt_amf is " & std_logic'image(evt_amf));
-            chk(irq_ae = ((or (sr and x"000007CC")) and cr(I2CT_CR_AEIE)), "irq_ae is " & std_logic'image(irq_ae));
-            chk(irq_data = ((or (sr and x"00000030")) and cr(I2CT_CR_DATAIE)), "irq_data is " & std_logic'image(irq_data));
-            chk(not rd_chk or rdata = rd_exp, "slot " & integer'image(slot) & " reads " & to_hstring(rdata)
-                & ", expected " & to_hstring(rd_exp));
+            chk(irq_ae = (any(sr and x"000007CC") and cr(I2CT_CR_AEIE)), "irq_ae is " & std_logic'image(irq_ae));
+            chk(irq_data = (any(sr and x"00000030") and cr(I2CT_CR_DATAIE)), "irq_data is " & std_logic'image(irq_data));
+            chk(not rd_chk or rdata = rd_exp, "slot " & integer'image(slot) & " reads " & hex(rdata)
+                & ", expected " & hex(rd_exp));
             x_evt := '0';
 
             slot   := to_integer(unsigned(bus_s.addr_periph));
             rd_chk := bus_s.en_mem = '0' and bus_s.wen = "1111";
             case slot is
                 when I2CT_SLOT_CR  => rd_exp := cr;
-                when I2CT_SLOT_SR  => rd_exp := sr; rd_exp(I2CT_SR_TXE) := sr(I2CT_SR_TXE) and not (or tx_p);
+                when I2CT_SLOT_SR  => rd_exp := sr; rd_exp(I2CT_SR_TXE) := sr(I2CT_SR_TXE) and not any(tx_p);
                 when I2CT_SLOT_TX  => rd_exp := x"000000" & tx_reg;
                 when I2CT_SLOT_RX  => rd_exp := x"000000" & rx_d;
                 when I2CT_SLOT_WDG => rd_exp := wdg;
@@ -1410,7 +1410,7 @@ begin
                         b(i) := got;
                     end loop;
                     if epoch = e0 and on_s = '1' then
-                        if b /= tx_s then fail(cycle, "read " & to_hstring(b) & " instead of " & to_hstring(tx_s)); end if;
+                        if b /= tx_s then fail(cycle, "read " & hex(b) & " instead of " & hex(tx_s)); end if;
                         if b /= x"FF" then
                             while last_t < t_n and nth(last_t) /= b loop last_t := last_t + 1; end loop;
                             if last_t = t_n then fail(cycle, "a target byte was sent twice or never written"); end if;

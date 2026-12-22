@@ -15,6 +15,11 @@ package periph_tb_pkg is
        Keep doctor and expect words below 0x80000000: a bit-31-set value overflows the integer conversion and aborts the run. */
     function img(v : std_logic_vector) return string;
 
+    -- Xcelium 20.09 lacks to_hstring, to_string and the unary or for std_logic_vector.
+    function hex(v : std_logic_vector) return string;
+    function bin(v : std_logic_vector) return string;
+    function any(v : std_logic_vector) return std_logic;
+
     -- One byte through the CRC16 engine in commune/CRC16.vhd: MSB-first, no reflection, no final xor.
     -- The default polynomial matches the SYSTEM block.
     function crc16_byte(d       : std_logic_vector(7 downto 0);
@@ -77,6 +82,42 @@ package body periph_tb_pkg is
     begin
         if is_x(v) then return "X";
         else return integer'image(to_integer(unsigned(v))); end if;
+    end function;
+
+    function hex(v : std_logic_vector) return string is
+        constant DIGITS : string(1 to 16) := "0123456789ABCDEF";
+        variable s : string(1 to (v'length + 3) / 4) := (others => 'X');
+        variable n : std_logic_vector(4 * s'length - 1 downto 0) := (others => '0');
+    begin
+        n(v'length - 1 downto 0) := v;
+        for i in s'range loop
+            if not is_x(n(n'high downto n'high - 3)) then
+                s(i) := DIGITS(to_integer(unsigned(n(n'high downto n'high - 3))) + 1);
+            end if;
+            n := std_logic_vector(shift_left(unsigned(n), 4));
+        end loop;
+        return s;
+    end function;
+
+    function bin(v : std_logic_vector) return string is
+        variable n : std_logic_vector(1 to v'length) := v;
+        variable s : string(n'range);
+        variable c : string(1 to 3);
+    begin
+        for i in s'range loop
+            c := std_logic'image(n(i));
+            s(i) := c(2);
+        end loop;
+        return s;
+    end function;
+
+    function any(v : std_logic_vector) return std_logic is
+        variable r : std_logic := '0';
+    begin
+        for i in v'range loop
+            r := r or v(i);
+        end loop;
+        return r;
     end function;
 
     function crc16_byte(d       : std_logic_vector(7 downto 0);

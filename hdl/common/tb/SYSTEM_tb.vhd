@@ -89,17 +89,20 @@ architecture sim of SYSTEM_tb is
        landing anyway, which is exactly why a value check is not the oracle here.
        Both monitors reach into the DUT through VHDL-2008 external names. */
     signal clr_mon_arm : std_logic := '0';
+    signal clr_if, clr_wdt     : std_logic;
     signal clr_if_w, clr_wdt_w : time    := 0 ns;   -- last high phase seen while armed
     signal clr_if_n, clr_wdt_n : natural := 0;      -- high phases seen while armed
 
 begin
 
+    clr_if  <= << signal dut.clr_wdt_if : std_logic >>;
+    clr_wdt <= << signal dut.clr_wdt : std_logic >>;
+
     clr_if_mon : process
-        alias a is << signal dut.clr_wdt_if : std_logic >>;
         variable t0 : time := 0 ns;
     begin
-        wait on a;
-        if to_X01(a) = '1' then
+        wait on clr_if;
+        if to_X01(clr_if) = '1' then
             t0 := now;
         elsif t0 > 0 ns then
             if clr_mon_arm = '1' then
@@ -111,11 +114,10 @@ begin
     end process;
 
     clr_wdt_mon : process
-        alias a is << signal dut.clr_wdt : std_logic >>;
         variable t0 : time := 0 ns;
     begin
-        wait on a;
-        if to_X01(a) = '1' then
+        wait on clr_wdt;
+        if to_X01(clr_wdt) = '1' then
             t0 := now;
         elsif t0 > 0 ns then
             if clr_mon_arm = '1' then

@@ -149,6 +149,7 @@ architecture sim of NFC_tb is
        edge the slave captures, so on the raw strobe the held level is a runt.
        The monitor reads dut.clr_rxframef through a VHDL-2008 external name. */
     signal clr_mon_arm : std_logic := '0';
+    signal clr_rxf     : std_logic;
     signal clr_w       : time      := 0 ns;   -- last high phase seen while armed
     signal clr_n       : natural   := 0;      -- high phases seen while armed
 
@@ -156,12 +157,12 @@ architecture sim of NFC_tb is
 
 begin
 
+    clr_rxf <= << signal dut.clr_rxframef : std_logic >>;
     clr_width_mon : process
-        alias a is << signal dut.clr_rxframef : std_logic >>;
         variable t0 : time := 0 ns;
     begin
-        wait on a;
-        if to_X01(a) = '1' then
+        wait on clr_rxf;
+        if to_X01(clr_rxf) = '1' then
             t0 := now;
         elsif t0 > 0 ns then
             if clr_mon_arm = '1' then
@@ -173,12 +174,11 @@ begin
     end process;
 
     state_mon_proc : process(clk)
-        alias sr_state is << signal dut.state_s2 : std_logic_vector(3 downto 0) >>;
         variable v    : std_logic_vector(3 downto 0);
         variable prev : std_logic_vector(3 downto 0) := (others => '0');
     begin
         if rising_edge(clk) and st_mon_en = '1' then
-            v := to_X01(sr_state);
+            v := to_X01(<< signal dut.state_s2 : std_logic_vector(3 downto 0) >>);
             st_samples <= st_samples + 1;
             if v /= prev then
                 st_changes <= st_changes + 1;
@@ -725,7 +725,7 @@ begin
                       & integer'image(st_changes), st_changes >= 12);
         sb.check_true("GROUP6c: SR.STATE never held a code above " & integer'image(ST_MAX)
                       & " over " & integer'image(st_samples) & " clk samples (last bad code "
-                      & to_hstring(st_bad_code) & ")", st_illegal = 0);
+                      & hex(st_bad_code) & ")", st_illegal = 0);
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
         sb.check_slv("GROUP6c: state = READY at the end of the burst", rdw(11 downto 8),
                      std_logic_vector(to_unsigned(StREADY, 4)));

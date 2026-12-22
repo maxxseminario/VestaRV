@@ -121,6 +121,7 @@ architecture sim of I3C_tb is
     -- ---- GROUP 16: clk_baud runt monitor.
     -- clk_baud is the serial core's clock, gated out of `not clk` by two chained ClkGates whose enable carries the IBI wake. It is internal, so the monitor reads it through a VHDL-2008 external name, the same device NFC_tb uses for SR.STATE.
     signal cb_mon_en   : std_logic := '0';
+    signal dut_baud    : std_logic;
     signal cb_pulses   : natural   := 0;
     signal cb_min_high : time      := 1 sec;
 
@@ -146,6 +147,7 @@ architecture sim of I3C_tb is
     signal ibi_trig    : std_logic;
     signal ibi_cap     : time      := 0 ns;  -- the last IBI capture, and its data byte
     signal ibi_cap_mdb : std_logic_vector(7 downto 0) := x"00";
+    signal dut_mdb     : std_logic_vector(7 downto 0);
     signal busy_rise   : time      := 0 ns;  -- the framer left idle
     signal mem_per     : time      := 0 ns;  -- ClkMem period, 0 for clk itself
     signal clk_mem_alt : std_logic := '0';
@@ -214,12 +216,12 @@ begin
        emits must be a WHOLE clk low phase, PERIOD/2 wide. Anything narrower is a runt,
        which is what an unsynchronised enable moving inside the gate's own setup window
        produces. The monitor grades the minimum width seen while armed. */
+    dut_baud <= << signal dut.clk_baud : std_logic >>;
     cb_mon : process
-        alias cb is << signal dut.clk_baud : std_logic >>;
         variable t_rise : time := 0 ns;
     begin
-        wait on cb;
-        if cb = '1' then
+        wait on dut_baud;
+        if dut_baud = '1' then
             t_rise := now;
         elsif cb_mon_en = '1' and t_rise > 0 ns then
             cb_pulses <= cb_pulses + 1;
@@ -243,20 +245,19 @@ begin
         clk_mem_alt <= '0';
     end process alt_clk;
 
+    dut_mdb <= << signal dut.ibi_mdb : std_logic_vector(7 downto 0) >>;
     ibi_mon : process
-        alias mdb is << signal dut.ibi_mdb : std_logic_vector(7 downto 0) >>;
     begin
-        wait on mdb;
-        if mdb /= x"00" then
+        wait on dut_mdb;
+        if dut_mdb /= x"00" then
             ibi_cap     <= now;
-            ibi_cap_mdb <= mdb;
+            ibi_cap_mdb <= dut_mdb;
         end if;
     end process ibi_mon;
 
     busy_mon : process
-        alias busy is << signal dut.busy : std_logic >>;
     begin
-        wait until busy = '1';
+        wait until << signal dut.busy : std_logic >> = '1';
         busy_rise <= now;
     end process busy_mon;
 
@@ -667,7 +668,7 @@ begin
             bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
             ticks(20 + 8 * slow(t));
             bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
-            rchk(d = x"00000000", "an idle controller stays idle, I3CxSR = " & to_hstring(d));
+            rchk(d = x"00000000", "an idle controller stays idle, I3CxSR = " & hex(d));
             rchk(sda_x = '1' and scl_x = '1', "an idle bus is high");
         end procedure;
 
@@ -763,7 +764,7 @@ begin
             rchk(d(SrBitIBIP) = t.ibien, "I3CIBIP follows the ACK");
             bus_read(clk, pbus, rdata_out, SlotI3CxIBI, d);
             if t.ibien = '1' then
-                rchk(d = x"000" & "0011" & mdb & '1' & a_daa_dynaddr, "the IBI snapshot, got " & to_hstring(d));
+                rchk(d = x"000" & "0011" & mdb & '1' & a_daa_dynaddr, "the IBI snapshot, got " & hex(d));
             else
                 rchk(d = x"00000000", "a NACKed IBI leaves no snapshot");
             end if;
@@ -893,7 +894,7 @@ begin
                 rchk(t.ccc = '1' or t.addr > "0001000", "only a header above the target's address can lose");
                 if a_obs_ibi_count = ibi_cnt0 then
                     bus_read(clk, pbus, rdata_out, SlotI3CxIBI, d);
-                    rchk(d = x"00000000", "a lost header is not served as an IBI, got " & to_hstring(d));
+                    rchk(d = x"00000000", "a lost header is not served as an IBI, got " & hex(d));
                 end if;
                 release_targets;
             end if;
@@ -1857,7 +1858,7 @@ begin
                     when 2 =>
                         prog_dat(3, '1', "1010101", '0', "0101010", '0');
                         bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
-                        rchk(rdw = x"0002A55B", "DAT entry 3 written, got " & to_hstring(rdw));
+                        rchk(rdw = x"0002A55B", "DAT entry 3 written, got " & hex(rdw));
                         serve(q);
                         grade(q, 1, true);
                     when others =>
@@ -2040,7 +2041,7 @@ begin
                 if rdw(SrBitIBIP) = '1' then
                     kept := true;
                     bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-                    rchk(rdw = x"000" & "0011" & x"52" & '1' & a_daa_dynaddr, "the second snapshot, got " & to_hstring(rdw));
+                    rchk(rdw = x"000" & "0011" & x"52" & '1' & a_daa_dynaddr, "the second snapshot, got " & hex(rdw));
                 else
                     lost_ok := true;
                 end if;
@@ -2094,10 +2095,10 @@ begin
                 await_flag(SrBitTCIF, "I3CTCIF of the assignment");
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
                 rchk(rdw(11 downto 3) = "100010101",
-                     "the assigned entry is valid, got " & to_hstring(rdw));
+                     "the assigned entry is valid, got " & hex(rdw));
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
                 r_dat := x"2211A000" when entry = 0 else x"00000000";
-                rchk(rdw = r_dat, "the captured DCR, BCR and PID, got " & to_hstring(rdw));
+                rchk(rdw = r_dat, "the captured DCR, BCR and PID, got " & hex(rdw));
                 rchk(entry = 1 or a_daa_dynaddr = "0001010", "ENTDAA assigns the address of the free entry");
                 bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
                 loop
@@ -2154,14 +2155,14 @@ begin
                 await_flag(SrBitIBIP, "I3CIBIP");
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, rdw);
                 rchk(rdw = x"000" & "0011" & std_logic_vector(to_unsigned(16#60# + i, 8)) & '1' & a_daa_dynaddr,
-                     "the IBI snapshot, got " & to_hstring(rdw));
+                     "the IBI snapshot, got " & hex(rdw));
                 bus_write(ClkMem, pbus, SlotI3CxSR, x"00000200");
                 ticks(100);
                 loop
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
                     exit when rdw(SrBitBUSY) = '0';
                 end loop;
-                rchk(rdw = x"00000000", "one IBI is recorded once, I3CxSR = " & to_hstring(rdw));
+                rchk(rdw = x"00000000", "one IBI is recorded once, I3CxSR = " & hex(rdw));
             end loop;
             -- A launch written while I3CBUSY reads 0 runs once, even when an IBI takes the framer in between.
             q   := TXN0;
@@ -2183,7 +2184,7 @@ begin
                     exit when rdw(SrBitBUSY) = '0';
                 end loop;
                 rchk(((rdw(SrBitTCIF) xor rdw(SrBitARBLOST)) = '0') = lost_ok,
-                     "a launch beside an IBI runs, I3CxSR = " & to_hstring(rdw));
+                     "a launch beside an IBI runs, I3CxSR = " & hex(rdw));
                 release_targets;
                 bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
                 ticks(100);

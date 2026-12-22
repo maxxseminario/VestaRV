@@ -123,14 +123,13 @@ begin
 
     -- The debug spec writes "busy" only over a clear cmderr.
     err_mon: process(clk)
-        alias err is << signal dut.cmderr_r : std_logic_vector(2 downto 0) >>;
         variable last : std_logic_vector(2 downto 0) := "000";
     begin
         if falling_edge(clk) then
-            if last /= "000" and last /= "001" and err = "001" then
+            if last /= "000" and last /= "001" and << signal dut.cmderr_r : std_logic_vector(2 downto 0) >> = "001" then
                 err_swaps <= err_swaps + 1;
             end if;
-            last := err;
+            last := << signal dut.cmderr_r : std_logic_vector(2 downto 0) >>;
         end if;
     end process;
 
