@@ -524,6 +524,35 @@ begin
         sb.check_true("EV-d1: evt_rx never pulses during a quiet window (no RX traffic)",
                       evt_rx_starts = 0 and evt_rx_highs = 0);
 
+        -- GROUP 11: an RX read on every cycle around the arrival of the next byte. Whichever byte the read returns, the
+        -- other is never lost, and no overflow is flagged when it returned the first.
+        report "=== GROUP 11: an RX read around the arrival of the next byte ===" severity note;
+        for d in 0 to 40 loop
+            uart_drive_rx(BIT_PERIOD, clk, RX_IN, x"A5", false, '0', false, true);
+            wait until clk = '0';
+            RX_IN <= '0';
+            for b in 0 to 7 loop
+                wait for BIT_PERIOD;
+                RX_IN <= '1' when b >= 2 and b <= 5 else '0';
+            end loop;
+            wait for BIT_PERIOD;
+            RX_IN <= '1';
+            wait for d * CLK_PERIOD;
+            bus_read(clk, pbus, read_data, RegSlotUARTxRX, rdw);
+            wait for (60 - d) * CLK_PERIOD;
+            cap_data := rdw(7 downto 0);
+            bus_read(clk, pbus, read_data, RegSlotUARTxSR, rdw);
+            if cap_data = x"A5" then
+                sb.check_slv("GROUP11 step " & integer'image(d) & ": RCIF without OVF", rdw(3 downto 2), "01");
+                bus_read(clk, pbus, read_data, RegSlotUARTxRX, rdw);
+                sb.check_slv("GROUP11: the second byte", rdw(7 downto 0), x"3C");
+                wait for 4 * CLK_PERIOD;
+            else
+                sb.check_slv("GROUP11 step " & integer'image(d) & ": the second byte", cap_data, x"3C");
+                sb.check_slv("GROUP11: neither RCIF nor OVF", rdw(3 downto 2), "00");
+            end if;
+        end loop;
+
         -- Final verdict
         wait for 1 us;
         sb.report_summary("UART TB");

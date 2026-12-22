@@ -81,7 +81,7 @@ architecture Behavioral of UART is
     signal starttx_sync_d, starttx_sync_q              : std_logic_vector(0 downto 0);
     signal tx_done_s2, tx_empty_s2, rx_done_s2         : std_logic;
     signal tx_done_s3, tx_empty_s3, rx_done_s3         : std_logic;
-    signal tx_ack_s3, tx_sync_rstn                     : std_logic;
+    signal tx_ack_s3, tx_sync_rstn, rx_new             : std_logic;
 
 begin
 
@@ -282,13 +282,15 @@ begin
         generic map (WIDTH => 1, DEPTH => 2)
         port map (clk => clk_tx, areset => tx_sync_rstn, d => starttx_sync_d, q => starttx_sync_q);
 
-    -- The clears come first so a coincident set wins and no event is lost.
+    -- The clears come first so a coincident set wins and no event is lost. clr_SR_RX comes one edge after the RX access,
+    -- so it must also spare a byte that arrived at the access itself (rx_new), which the access did not return.
     flags_cdc_proc: process(resetn, clk_mem)
     begin
         if resetn = '0' then
             tx_done_s3  <= '0';
             tx_empty_s3 <= '0';
             rx_done_s3  <= '0';
+            rx_new      <= '0';
             UART_RX_mem <= (others => '0');
             USR_UTCIF   <= '0';
             USR_UTEIF   <= '0';
@@ -300,15 +302,18 @@ begin
             tx_done_s3  <= tx_done_s2;
             tx_empty_s3 <= tx_empty_s2;
             rx_done_s3  <= rx_done_s2;
+            rx_new      <= rx_done_s2 xor rx_done_s3;
 
             if clr_UTCIF = '1' then USR_UTCIF <= '0'; end if;
             if clr_UTEIF = '1' then USR_UTEIF <= '0'; end if;
             if clr_URCIF = '1' then USR_RCIF  <= '0'; end if;
             if clr_SR_RX = '1' then
-                USR_OVF  <= '0';
-                USR_FEF  <= '0';
-                USR_RCIF <= '0';
-                USR_PEF  <= '0';
+                USR_OVF <= '0';
+                if rx_new = '0' then
+                    USR_FEF  <= '0';
+                    USR_RCIF <= '0';
+                    USR_PEF  <= '0';
+                end if;
             end if;
 
             if UCR_EN = '0' then
@@ -324,7 +329,7 @@ begin
 
             if rx_done_s2 /= rx_done_s3 then
                 -- RCIF still set means the previous byte was never read.
-                if USR_RCIF = '1' then
+                if USR_RCIF = '1' and clr_SR_RX = '0' then
                     USR_OVF <= '1';
                 end if;
                 USR_RCIF    <= '1';
