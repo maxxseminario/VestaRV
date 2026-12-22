@@ -238,9 +238,9 @@ _CONFIG_SCHEMA = {
 	# entry vectors to DEBUG_ENTRY_ADDR, the shared-window debug program page 0x00010780; a
 	# tile's TCM is unreachable from the shared bus, so the old TCM default 0xBE00 survives
 	# only as the VHDL generic's fail-safe declaration default.
-	# Transport: the Debug Module dm0 with its eight dmi_* MCU ports, and the JTAG DTM dtm0
+	# Transport: the Debug Module dm0 and the JTAG DTM dtm0
 	# (16-state TAP, 5-bit IR, IDCODE/dtmcs/dmi(41)/BYPASS, the TCK to mclk crossing) on
-	# tck/tms/tdi/tdo/trstn, merged into the one DM by valid-gated OR.
+	# tck/tms/tdi/tdo/trstn.
 	# There is no debug ROM. dm0 plants the 40-word entry code from a constant table through
 	# its own master port, once at every dmactive 0->1 and again before it consumes a
 	# newly-halted hart's token; 24 of the entry page's 64 words are DM-written at runtime and
@@ -256,6 +256,9 @@ _CONFIG_SCHEMA = {
 	# false keeps the four CSR addresses and DRET illegal and folds the three tile debug ports
 	# away; no shipped configuration exercises that arm, so prove it in a scratch config.
 	'debug.enable':         ('bool: debug mode, the Debug Module and the JTAG DTM; needs priv.trapCsr', _isBool),
+	# Ports that reach no pin, for simulation. rawDmi: the DM's own request and response ports,
+	# a second way into the debugger past the JTAG pins, merged with the DTM's requests.
+	'testPorts.rawDmi':     ('bool: the raw debug module interface on the MCU ports; needs debug.enable', _isBool),
 	# User mode: the 1-bit privilege register (reset M) with the MPP push/pop on trap entry
 	# and MRET, mstatus.MPP WARL {00,11} (01/10 map to M), mstatus.TW, a real mcounteren
 	# (CY/TM/IR/HPM3/HPM4), misa.U, ECALL-from-U cause 8, the standard WFI encoding with its
@@ -524,6 +527,7 @@ _CONFIG_META = {
 	# This literal is the schema default; the operative one is the _cfg() fallback in _debug
 	# below, and check_config_defaults.py keeps the two in step.
 	'debug.enable':         {'type': 'bool', 'default': True},
+	'testPorts.rawDmi':     {'type': 'bool', 'default': False},
 	# The ROM macro and this literal move together: MCU.template.vhd instantiates the 2048x32
 	# rom2k_hvt_pg and mcu_vhd.py's ROM_MACRO_ADDR_BITS is 11, and the concurrent assert at
 	# rom0 refuses to elaborate any other combination. The boot image is rv32ic and measures
@@ -1109,6 +1113,12 @@ _debug = {
 # takes this default, false, so the two knobs stay consistent by construction.
 if _debug['enable'] and not _priv['trapCsr']:
 	raise Exception('debug.enable requires priv.trapCsr (ebreak and the SYSTEM PRIV decode arm do not exist without it, so a software breakpoint could never be recognised)')
+
+_testPorts = {
+	'rawDmi': _cfg('testPorts.rawDmi', False),
+}
+if _testPorts['rawDmi'] and not _debug['enable']:
+	raise Exception('testPorts.rawDmi requires debug.enable (there is no Debug Module to reach)')
 
 # Fetch-ahead. Hoisted like _isa/_priv/_debug so the
 # ChipGenerator(...) call and the resolved-config record share ONE value.
@@ -3181,7 +3191,8 @@ m.McuMpGeometry = {
 	'pinmuxPadPrefix': pinmuxPadPrefix,  # the pad name stem, pmx0 .. pmx(N-1)
 	'eventFabric': eventFabricPresent,  # True = the EVFAB0 event and trigger fabric in mutex-page sub-slot 11 (0x6B00): raw-strobe shim, vectorless, plus the producer and consumer tap port maps on RTC0, PWM0, TIMER0, TIMER1, UART0, NFC0, DMA0, TRNG0, I2CT0, GPIO0, NPU0 and pwr0, with every absent source tied '0'
 	'chipNameConfigured': (_cfg('chipName', None) or ''),  # the config file's chip name, never the CHIP_NAME environment override, which is documentation-only. One half of the JTAG IDCODE chip-identity discriminator (mcu_vhd.isArgusFamily); the other half is numHarts == 18. A docs-only switch must never change an RTL constant
-	'debug': _debug['enable'],  # True = the Debug Module dm0, the eight MCU-entity dmi_* ports, the per-tile dbg_* hookup and DEBUG_ENTRY_ADDR => 0x00010780. dm0 is the second new arbiter master after the DMA, at index nMasters-1, so it drags the same fabric widening. False, the pre-debug default shape, emits no trace: no ports, no declarations, no instance, no clamp row, which check_mcu_vhd.py STRICT grades. The same knob carries JTAG: the five tck/tms/tdi/tdo/trstn pins (the last entity port group), the dtm0 jtag_dtm instance beside dm0, and the valid-gated OR-merge that keeps the raw dmi_* ports reaching the DM with the DTM present and inert
+	'debug': _debug['enable'],  # True = the Debug Module dm0, the per-tile dbg_* hookup and DEBUG_ENTRY_ADDR => 0x00010780. dm0 is the second new arbiter master after the DMA, at index nMasters-1, so it drags the same fabric widening. False, the pre-debug default shape, emits no trace: no ports, no declarations, no instance, no clamp row, which check_mcu_vhd.py STRICT grades. The same knob carries JTAG: the five tck/tms/tdi/tdo/trstn pins (the last entity port group), and the dtm0 jtag_dtm instance beside dm0
+	'rawDmi': _testPorts['rawDmi'],  # True = the eight MCU-entity dmi_* ports, merged with the DTM's requests
 }
 # The emitters' knob dictionary is the only channel to mcu_vhd.py and tb_vhd.py, so an
 # overlay's placement knobs ride it too and entity and testbench cannot disagree about what
@@ -3315,6 +3326,7 @@ _resolvedConfig = [
 	# config_tags() is the first consumer. oracle_isa.py is deliberately not keyed on it: its
 	# derive_triggers() returns 0 unconditionally, so no oracle behaviour changes.
 	('debug', _debug),
+	('testPorts', _testPorts),
 	('memory', [
 		('romSize', _romSize),
 		('tcmSizePerHart', _tcmSize),

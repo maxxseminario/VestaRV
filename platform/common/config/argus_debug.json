@@ -41,6 +41,10 @@
     "enable": true
   },
 
+  "testPorts": {
+    "rawDmi": true
+  },
+
   "package": {
     "model": "castalia-lqfp100"
   }

@@ -1,0 +1,9 @@
+{
+  "_comment": "CastaliaBench: Castalia plus the ports that reach no pin, for benches that drive them (hdl/common/tb/dbg_dmi_tb.vhd, dbg_tap_tb.vhd, the DMI Tcl harnesses). Stage it with: make verify CONFIG=config/castalia_bench.json",
+
+  "chipName": "CastaliaBench",
+
+  "testPorts": {
+    "rawDmi": true
+  }
+}

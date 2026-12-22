@@ -642,6 +642,15 @@ chip_artifacts(
     out_of_tree_srcs = OUT_OF_TREE_SRCS,
 )
 
+# Castalia plus the ports that reach no pin (testPorts.*), for the benches that drive them.
+chip_artifacts(
+    name = "chip_artifacts_castalia_bench",
+    srcs = ["//platform/common/python:generator_srcs"],
+    chip_root_srcs = CHIP_ROOT_SRCS,
+    config = "config/castalia_bench.json",
+    out_of_tree_srcs = OUT_OF_TREE_SRCS,
+)
+
 # The second, identical generation :castalia_b_generation_determinism_test byte-
 # compares against, exactly as :chip_artifacts_castalia_repro does for the
 # default-knob generation.
@@ -691,6 +700,7 @@ py_test(
     )
     for cfg in [
         "castalia_b",
+        "castalia_bench",
     ]
 ]
 

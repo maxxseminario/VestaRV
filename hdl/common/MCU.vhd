@@ -57,15 +57,6 @@ entity MCU is
         a0_3 : out std_logic_vector(31 downto 0);
         a0_4 : out std_logic_vector(31 downto 0);
 
-        dmi_req_valid : in  std_logic := '0';
-        dmi_req_op    : in  std_logic_vector(1 downto 0) := "00";
-        dmi_req_addr  : in  std_logic_vector(6 downto 0) := (others => '0');
-        dmi_req_data  : in  std_logic_vector(31 downto 0) := (others => '0');
-        dmi_req_ready : out std_logic;
-        dmi_rsp_valid : out std_logic;
-        dmi_rsp_data  : out std_logic_vector(31 downto 0);
-        dmi_rsp_op    : out std_logic_vector(1 downto 0);
-
         tck   : in  std_logic := '0';
         tms   : in  std_logic := '0';
         tdi   : in  std_logic := '0';
@@ -502,10 +493,6 @@ architecture behav of MCU is
     signal dm_rsp_valid     : std_logic;
     signal dm_rsp_data      : std_logic_vector(31 downto 0);
     signal dm_rsp_op        : std_logic_vector(1 downto 0);
-    signal dtm_req_valid    : std_logic;
-    signal dtm_req_op       : std_logic_vector(1 downto 0);
-    signal dtm_req_addr     : std_logic_vector(6 downto 0);
-    signal dtm_req_data     : std_logic_vector(31 downto 0);
     signal shslv_qspi0_sel, shslv_qspi0_en : std_logic;
     signal shslv_rd_qspi0   : std_logic := '0';
     signal qspi0_sh_rdata   : std_logic_vector(31 downto 0);
@@ -2581,23 +2568,14 @@ begin
             trstn  => trstn,
             clk    => mclk,
             resetn => resetn,
-            dmi_req_valid => dtm_req_valid,
-            dmi_req_op    => dtm_req_op,
-            dmi_req_addr  => dtm_req_addr,
-            dmi_req_data  => dtm_req_data,
+            dmi_req_valid => dm_req_valid,
+            dmi_req_op    => dm_req_op,
+            dmi_req_addr  => dm_req_addr,
+            dmi_req_data  => dm_req_data,
             dmi_req_ready => dm_req_ready,
             dmi_rsp_valid => dm_rsp_valid,
             dmi_rsp_data  => dm_rsp_data,
             dmi_rsp_op    => dm_rsp_op);
-
-    dm_req_valid <= dmi_req_valid or dtm_req_valid;
-    dm_req_op    <= dmi_req_op   when dmi_req_valid = '1' else dtm_req_op;
-    dm_req_addr  <= dmi_req_addr when dmi_req_valid = '1' else dtm_req_addr;
-    dm_req_data  <= dmi_req_data when dmi_req_valid = '1' else dtm_req_data;
-    dmi_req_ready <= dm_req_ready;
-    dmi_rsp_valid <= dm_rsp_valid;
-    dmi_rsp_data  <= dm_rsp_data;
-    dmi_rsp_op    <= dm_rsp_op;
 
     qspi0: entity work.QSPI
         port map (

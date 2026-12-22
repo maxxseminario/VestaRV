@@ -1377,6 +1377,7 @@ class LatexUserGuide():
 			'isa.zcmt', 'isa.zbkb', 'isa.zbkc', 'isa.zbkx', 'isa.zkn', 'isa.zfinx',
 			'priv.trapCsr', 'priv.umode', 'priv.pmp', 'priv.pmpEntries',
 			'debug.enable',
+			'testPorts.rawDmi',
 			'memory.romSize', 'memory.tcmSizePerHart', 'memory.sharedBulkRamSize',
 			'memory.npuStagingRamSize',
 			'peripherals.npu', 'peripherals.i2c1', 'peripherals.uart1',

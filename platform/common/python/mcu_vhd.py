@@ -840,10 +840,10 @@ class McuVhdEmitter():
 		# input, not a pad group. trngRings, 4 or 8, is the shared NRO generic for both trng0 and
 		# u_ro, and the register map is NRO-invariant.
 		# The Debug Module is assembly level on the always-on mclk, gated by debug.enable, and is
-		# the second new arbiter master after the DMA. The same knob carries the JTAG DTM (dtm0):
-		# there is no debug.jtag sub-knob, because the OR-merge keeps the raw-DMI drive path alive
-		# with the DTM present and inert.
+		# the second new arbiter master after the DMA. The same knob carries the JTAG DTM (dtm0).
+		# testPorts.rawDmi adds the DM's own ports to the entity.
 		self.debug = geo.get('debug', False)
+		self.rawDmi = geo.get('rawDmi', False)
 		# The config file's chipName, never the CHIP_NAME environment override, which is
 		# documentation-only. One half of the IDCODE chip-identity discriminator in jtagIdcode().
 		self.chipNameConfigured = geo.get('chipNameConfigured', '')
@@ -2858,11 +2858,10 @@ class McuVhdEmitter():
 
 
 	def emitDmiPorts(self):
-		'''The eight DMI ports on the MCU entity, emitted only when debug.enable, so the OFF build's
-		MCU.vhd carries no trace of the debug module. The shape is frozen and the JTAG DTM inherits
-		it. Every input carries a VHDL default, so existing instantiations stay legal unedited.
+		'''The eight DMI ports on the MCU entity, for testPorts.rawDmi. Every input has a default, so
+		an instantiation may leave them out.
 		'''
-		if not self.debug:
+		if not self.rawDmi:
 			return []
 		return [
 			'',
@@ -2877,7 +2876,7 @@ class McuVhdEmitter():
 		]
 
 	def emitJtagPorts(self):
-		'''The five JTAG pins on the MCU entity, same knob and same defaulting trick as emitDmiPorts.
+		'''The five JTAG pins on the MCU entity, with debug.enable.
 		This is the last entity port group, so it carries the no-trailing-';' responsibility.
 		trstn defaults '0', holding the TAP in reset, which makes the DTM inert in every bench.
 		'''
@@ -2916,11 +2915,12 @@ class McuVhdEmitter():
 			self.sigDecl('dm_rsp_valid', 'std_logic;'),
 			self.sigDecl('dm_rsp_data', 'std_logic_vector(31 downto 0);'),
 			self.sigDecl('dm_rsp_op', 'std_logic_vector(1 downto 0);'),
+		] + ([] if not self.rawDmi else [
 			self.sigDecl('dtm_req_valid', 'std_logic;'),
 			self.sigDecl('dtm_req_op', 'std_logic_vector(1 downto 0);'),
 			self.sigDecl('dtm_req_addr', 'std_logic_vector(6 downto 0);'),
 			self.sigDecl('dtm_req_data', 'std_logic_vector(31 downto 0);'),
-		]
+		])
 
 	def emitDebugInstance(self):
 		'''D2: the Debug Module instance + its unavail derivation + the arbiter
@@ -2975,13 +2975,13 @@ class McuVhdEmitter():
 		return lines
 
 	def emitJtagInstance(self):
-		'''The JTAG DTM beside dm0, and the valid-gated merge that lets the raw dmi_* ports and the TAP
-		both reach the one Debug Module. The external port wins a simultaneity that cannot occur.
-		Written as a select rather than a bitwise OR, so an undriven bus cannot merge X into the DM.
+		'''The JTAG DTM beside dm0. With testPorts.rawDmi a select on dmi_req_valid merges the raw
+		dmi_* ports in, so an undriven bus cannot put X into the DM.
 		'''
 		if not self.debug:
 			return []
-		return [
+		req = 'dtm_req_' if self.rawDmi else 'dm_req_'
+		lines = [
 			'',
 			'    dtm0: entity work.jtag_dtm',
 			'        generic map (ENABLE_DEBUG => CORE_ENABLE_DEBUG,',
@@ -2995,24 +2995,28 @@ class McuVhdEmitter():
 			'            trstn  => trstn,',
 			'            clk    => mclk,',
 			'            resetn => resetn,',
-			'            dmi_req_valid => dtm_req_valid,',
-			'            dmi_req_op    => dtm_req_op,',
-			'            dmi_req_addr  => dtm_req_addr,',
-			'            dmi_req_data  => dtm_req_data,',
+			'            dmi_req_valid => ' + req + 'valid,',
+			'            dmi_req_op    => ' + req + 'op,',
+			'            dmi_req_addr  => ' + req + 'addr,',
+			'            dmi_req_data  => ' + req + 'data,',
 			'            dmi_req_ready => dm_req_ready,',
 			'            dmi_rsp_valid => dm_rsp_valid,',
 			'            dmi_rsp_data  => dm_rsp_data,',
 			'            dmi_rsp_op    => dm_rsp_op);',
-			'',
-			'    dm_req_valid <= dmi_req_valid or dtm_req_valid;',
-			"    dm_req_op    <= dmi_req_op   when dmi_req_valid = '1' else dtm_req_op;",
-			"    dm_req_addr  <= dmi_req_addr when dmi_req_valid = '1' else dtm_req_addr;",
-			"    dm_req_data  <= dmi_req_data when dmi_req_valid = '1' else dtm_req_data;",
-			'    dmi_req_ready <= dm_req_ready;',
-			'    dmi_rsp_valid <= dm_rsp_valid;',
-			'    dmi_rsp_data  <= dm_rsp_data;',
-			'    dmi_rsp_op    <= dm_rsp_op;',
 		]
+		if self.rawDmi:
+			lines += [
+				'',
+				'    dm_req_valid <= dmi_req_valid or dtm_req_valid;',
+				"    dm_req_op    <= dmi_req_op   when dmi_req_valid = '1' else dtm_req_op;",
+				"    dm_req_addr  <= dmi_req_addr when dmi_req_valid = '1' else dtm_req_addr;",
+				"    dm_req_data  <= dmi_req_data when dmi_req_valid = '1' else dtm_req_data;",
+				'    dmi_req_ready <= dm_req_ready;',
+				'    dmi_rsp_valid <= dm_rsp_valid;',
+				'    dmi_rsp_data  <= dm_rsp_data;',
+				'    dmi_rsp_op    <= dm_rsp_op;',
+			]
+		return lines
 
 	def jtagIdcode(self):
 		'''The JTAG IDCODE as eight hex digits, selected by chip identity: version 1, partnum 0xCA57 or
@@ -4143,10 +4147,10 @@ def generateMcuVhd(gen, templatePath, outPath):
 		# arb-fabric-decls, arb-generic, resv-generic, mutex-instance, irq-router-instance and
 		# sh-master-decl
 		'dma-decls', 'dma-instance',
-		# The Debug Module: entity ports, declarations and instance. All three emit nothing when
+		# The Debug Module: declarations and instance, and the raw DMI ports. All emit nothing when
 		# debug.enable is off. The same knob adds the JTAG port group, which becomes the last entity
 		# port group and so carries the no-trailing-semicolon responsibility, with the DTM instance
-		# and the OR-merge riding the debug-instance marker beside dm0.
+		# riding the debug-instance marker beside dm0.
 		'dmi-ports', 'jtag-ports', 'debug-decls', 'debug-instance',
 		# Overlay: three generic extension markers, being an entity port group (last in the entity,
 		# after jtag-ports), architecture declarations and architecture body. All three emit nothing

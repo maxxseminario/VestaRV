@@ -46,6 +46,9 @@
   "debug": {
     "enable": true
   },
+  "testPorts": {
+    "rawDmi": false
+  },
   "memory": {
     "romSize": 8192,
     "tcmSizePerHart": 8192,
@@ -146,7 +149,8 @@
       "priv.pmp",
       "priv.pmpEntries",
       "priv.trapCsr",
-      "priv.umode"
+      "priv.umode",
+      "testPorts.rawDmi"
     ]
   },
   "derived": {
