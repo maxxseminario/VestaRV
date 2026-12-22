@@ -1182,6 +1182,23 @@ begin
         send((0 => x"52"), true, false);
         sb.check_true("GROUP13b: ATQA in the next field", obs_saw_response = '1' and obs_nbytes = 2);
 
+        -- GROUP 13c: HALTCLR takes effect on every rf_clk around the decision on an unanswered frame.
+        for d in 4 to 13 loop
+            send((0 => x"52"), true, false);
+            send((x"93", x"70", UID0, UID1, UID2, UID3, BCC), false, true);
+            send((x"50", x"00"), false, true);
+            cfg_bytes(0) <= x"26";
+            launch_frame(true, 1, false, true, 0, false, false);
+            for i in 1 to 9 * C_ETU - 10 + d loop
+                wait until rising_edge(rf_clk);
+            end loop;
+            bus_write(clk, pbus, SlotNFCxCR, nfc_mk_cr('1', '1', '1', '1', '1', '1', '1') or x"00000004");
+            wait until obs_txn_count = txn_tgt for 500 us;
+            bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
+            sb.check_slv("GROUP13c: HALTCLR at offset " & integer'image(d) & " leaves HALT", rdw(11 downto 8),
+                         std_logic_vector(to_unsigned(StIDLE, 4)));
+        end loop;
+
         -- GROUP-NEG: NEGATIVE CONTROL, one deliberately wrong expected READ byte.
         -- It MUST report exactly one mismatch, which is how the scoreboard proves it can fail.
         report "=== GROUP-NEG: NEGATIVE CONTROL ===" severity note;

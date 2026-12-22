@@ -990,6 +990,9 @@ begin
                         pay_copy    <= '0';
                         respond_v   := '0';
                         nstate_v    := iso_state;
+                        if halt_pulse = '1' and iso_state = ISO_HALT then
+                            nstate_v := ISO_IDLE;
+                        end if;
                         resp_split  <= '0';
                         resp_start  <= 0;
                         resp_appcrc <= '0';
