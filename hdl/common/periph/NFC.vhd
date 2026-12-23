@@ -139,7 +139,6 @@ architecture behavioral of NFC is
     );
     type tfeed_t is (
         TF_BYTES,
-        TF_CRCLO,
         TF_CRCHI,
         TF_DONE
     );
