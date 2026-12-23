@@ -281,7 +281,7 @@ reg TIMxSR_t {
         reset = 1'h0;
         vesta_access = "rw1";
         encode = timxsr_cmp2if_e;
-        desc = "Compare 2 interrupt flag. Set when TIMxVAL equals TIMxCMP2. Write 1 to clear.";
+        desc = "Compare 2 interrupt flag. Set when TIMxVAL equals TIMxCMP2 while CMP2RST is enabled. Write 1 to clear.";
     } CMP2IF[2:2];
     field {
         sw = rw; hw = w; onwrite = woclr;
@@ -335,7 +335,7 @@ reg TIMxCMP1_t {
 
 reg TIMxCMP2_t {
     regwidth = 32;
-    desc = "Timer/Counter Compare 2 threshold register. When TIMxVAL equals this value, CMP2IF is set. If CMP2RST is enabled, timer resets to 0 (PWM period control).";
+    desc = "Timer/Counter Compare 2 threshold register. If CMP2RST is enabled and TIMxVAL equals this value, CMP2IF is set and the timer resets to 0 (PWM period control).";
     field {
         sw = rw; hw = r;
         reset = 32'h0;
