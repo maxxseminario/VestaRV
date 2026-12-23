@@ -1,6 +1,7 @@
 -- VestaRV: I2C master clock-stretch testbench
 -- The I2C master reads from and writes to a slave model that can hold SCL low at any clock of any byte.
 -- Checks the data, the acknowledge bits the slave sees, the clock count, and the START and STOP on the wire.
+-- I2CMNR must report a NACK from the slave, and not the one with which the master ends a read.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -49,6 +50,9 @@ architecture sim of I2C_stretch_tb is
     signal hold_bit  : natural := 8;
     signal hold_time : time    := 0 ns;
     signal hold_req  : boolean := false;
+
+    -- Byte that the slave does not acknowledge
+    signal nack_byte : integer := NEVER;
 
     -- What the slave model saw since reset
     signal n_start, n_stop, n_clk, n_byte, n_hold : natural                   := 0;
@@ -173,7 +177,7 @@ begin
                 n_byte <= bytes;
             end if;
             if bits = 8 then
-                slv_sda_low <= '0' when reading else '1';
+                slv_sda_low <= '0' when reading or nack_byte = bytes else '1';
             elsif reading then
                 slv_sda_low <= not RD_DATA(bytes)(7 - bits);
             else
@@ -244,6 +248,18 @@ begin
             wait_flag(tag, I2CMXC_LSB);
         end procedure;
 
+        -- Checks whether the master saw a NACK, and clears the flag
+        procedure check_nack(
+            tag : in string;
+            exp : in std_logic) is
+        begin
+            bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
+            sb.check_bit(tag & ": I2CMNR", rdw(I2CMNR_LSB), exp);
+            rdw             := (others => '0');
+            rdw(I2CMNR_LSB) := '1';
+            bus_write(smclk, pbus, RegSlotI2CxSR, rdw);
+        end procedure;
+
         -- Resets both sides and sends a START
         procedure open_bus(
             tag   : in string;
@@ -312,6 +328,7 @@ begin
             else
                 close_bus(TAG, 1, n + 1);
             end if;
+            check_nack(TAG, '0');
             for i in 1 to n loop
                 sb.check_bit(TAG & ": acknowledge " & integer'image(i), slv_ack(i), bool2sl(i = n));
             end loop;
@@ -337,6 +354,23 @@ begin
                 sb.check_slv(TAG & ": byte " & integer'image(i), slv_rx(i), WR_DATA(i));
             end loop;
         end procedure;
+
+        -- The slave answers byte n of a write with a NACK
+        procedure nack_case(n : in natural) is
+            constant TAG : string := "slave NACK of byte " & integer'image(n) & " div " & integer'image(div);
+        begin
+            nack_byte <= n;
+            open_bus(TAG, NEVER, 8, 0 ns);
+            send(TAG, ADDR & '0');
+            check_nack(TAG, bool2sl(n = 0));
+            for i in 1 to n loop
+                send(TAG, WR_DATA(i));
+                check_nack(TAG, bool2sl(i = n));
+            end loop;
+            close_bus(TAG, 1, n + 1);
+            check_nack(TAG, '0');
+            nack_byte <= NEVER;
+        end procedure;
     begin
         for d in 0 to 1 loop
             div  := 1 + 2 * d;
@@ -348,6 +382,10 @@ begin
             read_case(2, END_RESTART, NEVER, 8, 0 ns);
             write_case(3, NEVER, 8, 0 ns);
             sb.check_true("no hold was made", n_hold = held);
+
+            -- A NACK from the slave
+            nack_case(0);
+            nack_case(2);
 
             -- Hold in the address acknowledge, in the data bits and in the write acknowledge
             read_case(2, END_STOP, 0, 8, 7130 ns);

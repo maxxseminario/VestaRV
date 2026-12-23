@@ -453,7 +453,7 @@
             "level_d"
           ],
           "depth": "2",
-          "line": 721,
+          "line": 718,
           "name": "u_sync_level",
           "q": [
             "level_q"
@@ -483,7 +483,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 735,
+          "line": 732,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
