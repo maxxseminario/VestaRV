@@ -343,6 +343,16 @@ vhdl_source_set(
 )
 
 vhdl_source_set(
+    name = "irq_handler_rtl",
+    paths = [
+        "hdl/common/constants.vhd",
+        "hdl/common/MemoryMap.vhd",
+        "hdl/common/vesta/irq_handler.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+vhdl_source_set(
     name = "clint_rtl",
     paths = [
         "hdl/common/constants.vhd",
@@ -607,6 +617,21 @@ ghdl_test(
     },
     pass_pattern = "ALL CHECKS PASSED",
     sim_timeout_s = 180,
+    tags = ["ghdl"],
+)
+
+# Nested and plain interrupts of the core's vectored handler, against a model of the core's handshakes.
+ghdl_test(
+    name = "irq_handler_tb",
+    size = "small",
+    srcs = [
+        ":irq_handler_rtl",
+        "periph_tb_pkg.vhd",
+        "irq_handler_tb.vhd",
+    ],
+    entity = "irq_handler_tb",
+    pass_pattern = "IRQ_HANDLER_TB PASS (1 expected negative-control failure)",
+    sim_timeout_s = 120,
     tags = ["ghdl"],
 )
 
