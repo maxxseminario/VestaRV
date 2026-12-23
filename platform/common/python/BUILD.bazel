@@ -26,6 +26,7 @@ py_library(
         "mcu_vhd.py",
         "overlay.py",
         "tb_vhd.py",
+        "vhdl_comments.py",
         "vhdl_lists.py",
         "web_export.py",
     ],

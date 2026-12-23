@@ -9,41 +9,49 @@ use work.MemoryMap.all;
 
 entity MCU is
     port (
+        -- Reset pad
         resetn_in   : in    std_logic;
         resetn_out  : out   std_logic;
         resetn_dir  : out   std_logic;
         resetn_ren  : out   std_logic;
 
+        -- GPIO port 1 pads
         prt1_in         : in    std_logic_vector(7 downto 0);
         prt1_out        : out   std_logic_vector(7 downto 0);
         prt1_dir        : out   std_logic_vector(7 downto 0);
         prt1_ren        : out   std_logic_vector(7 downto 0);
 
+        -- GPIO port 2 pads
         prt2_in         : in    std_logic_vector(7 downto 0);
         prt2_out        : out   std_logic_vector(7 downto 0);
         prt2_dir        : out   std_logic_vector(7 downto 0);
         prt2_ren        : out   std_logic_vector(7 downto 0);
 
+        -- GPIO port 3 pads
         prt3_in         : in    std_logic_vector(7 downto 0);
         prt3_out        : out   std_logic_vector(7 downto 0);
         prt3_dir        : out   std_logic_vector(7 downto 0);
         prt3_ren        : out   std_logic_vector(7 downto 0);
 
+        -- GPIO port 4 pads
         prt4_in         : in    std_logic_vector(7 downto 0);
         prt4_out        : out   std_logic_vector(7 downto 0);
         prt4_dir        : out   std_logic_vector(7 downto 0);
         prt4_ren        : out   std_logic_vector(7 downto 0);
 
+        -- GPIO port 5 pads
         prt5_in         : in    std_logic_vector(7 downto 0);
         prt5_out        : out   std_logic_vector(7 downto 0);
         prt5_dir        : out   std_logic_vector(7 downto 0);
         prt5_ren        : out   std_logic_vector(7 downto 0);
 
+        -- GPIO port 6 pads
         prt6_in         : in    std_logic_vector(7 downto 0);
         prt6_out        : out   std_logic_vector(7 downto 0);
         prt6_dir        : out   std_logic_vector(7 downto 0);
         prt6_ren        : out   std_logic_vector(7 downto 0);
 
+        -- JTAG debug port
         tck   : in  std_logic := '0';
         tms   : in  std_logic := '0';
         tdi   : in  std_logic := '0';
@@ -54,6 +62,8 @@ end entity;
 
 architecture behav of MCU is
 
+    -- === Signal declarations ===
+    -- Clocks and resets
     signal resetn           : std_logic;
     signal resetn_por       : std_logic;
     signal irq_tielow       : std_logic;
@@ -65,6 +75,7 @@ architecture behav of MCU is
     signal clk_osc_dco0     : std_logic;
     signal clk_osc_dco1     : std_logic;
 
+    -- Interrupt requests
     signal irq_sys_wdt      : std_logic;
     signal irq_gpio0        : std_logic_vector(7 downto 0);
     signal irq_gpio1        : std_logic_vector(7 downto 0);
@@ -145,15 +156,20 @@ architecture behav of MCU is
     signal irq_i2ct0_ae     : std_logic;
     signal irq_i2ct0_data   : std_logic;
 
+    -- Interrupt vector, before and after the glitch filters
     signal irq_comb         : std_logic_vector(127 downto 0);
     signal irq_deglitch     : std_logic_vector(NUM_IRQ_SRCS -1 downto 0);
     signal gf_out           : std_logic_vector(127 downto 0);
 
+    -- === Constants ===
+    -- Shared bus address width and ROM size
     constant SH_AW : natural := 16;
     constant RomAddrBits      : natural := ceil_log2(RomSize / 4);
     constant RomMacroAddrBits : natural := 11;
     constant RomSelZeros      : std_logic_vector(SH_AW-1 downto RomAddrBits) := (others => '0');
 
+    -- === Shared bus signals ===
+    -- Bus arbiter
     signal arb_lrsc         : std_logic_vector(7*2-1 downto 0);
     signal arb_scfail       : std_logic_vector(6 downto 0);
     signal arb_resvvld      : std_logic_vector(6 downto 0);
@@ -164,10 +180,14 @@ architecture behav of MCU is
     signal arb_addr         : std_logic_vector(7*SH_AW-1 downto 0);
     signal arb_wdata        : std_logic_vector(7*32-1 downto 0);
     signal arb_rdata        : std_logic_vector(31 downto 0);
+
+    -- Granted access
     signal sh_en            : std_logic;
     signal sh_we            : std_logic_vector(3 downto 0);
     signal sh_addr          : std_logic_vector(SH_AW-1 downto 0);
     signal sh_wdata         : std_logic_vector(31 downto 0);
+
+    -- ROM and shared RAM
     signal shslv_rom_sel    : std_logic;
     signal shslv_perwin_sel : std_logic;
     signal shslv_pg0_sel    : std_logic;
@@ -197,6 +217,7 @@ architecture behav of MCU is
     signal bank2_cen_n      : std_logic;
     signal shmem_gwen_n     : std_logic;
 
+    -- Window into the tightly coupled memory of each hart
     signal shslv_tcmw0_sel  : std_logic;
     signal shslv_tcmw1_sel  : std_logic;
     signal shslv_tcmw2_sel  : std_logic;
@@ -226,6 +247,8 @@ architecture behav of MCU is
     signal tcm_ext_addr     : std_logic_vector(10 downto 0);
     signal tcm_ext_rdata    : std_logic_vector(159 downto 0);
     signal tcm_ext_done     : std_logic_vector(4 downto 0);
+
+    -- Timer and software interrupts
     signal shslv_clint_sel  : std_logic;
     signal shslv_clint_en   : std_logic;
     signal shslv_rd_clint   : std_logic := '0';
@@ -233,6 +256,8 @@ architecture behav of MCU is
     signal clint_rdata      : std_logic_vector(31 downto 0);
     signal clint_msip       : std_logic_vector(4 downto 0);
     signal clint_mtip       : std_logic_vector(4 downto 0);
+
+    -- UART0 bus
     signal shslv_uart0_sel  : std_logic;
     signal shslv_uart0_en   : std_logic;
     signal shslv_rd_uart0   : std_logic := '0';
@@ -240,6 +265,8 @@ architecture behav of MCU is
     signal shslv_uart0_en_q : std_logic;
     signal sh_wen_n         : std_logic_vector(3 downto 0);
     signal uart0_sh_rdata   : std_logic_vector(31 downto 0);
+
+    -- Interrupt router
     signal shslv_irtr_sel   : std_logic;
     signal shslv_irtr_en    : std_logic;
     signal shslv_rd_irtr    : std_logic := '0';
@@ -247,6 +274,8 @@ architecture behav of MCU is
     signal meip             : std_logic_vector(4 downto 0);
     signal wdt_irq_routed   : std_logic;
     signal wdt_irq_complete : std_logic;
+
+    -- Power control
     signal shslv_pwr_sel    : std_logic;
     signal shslv_pwr_en     : std_logic;
     signal shslv_rd_pwr     : std_logic := '0';
@@ -257,6 +286,8 @@ architecture behav of MCU is
     signal tile_rstn        : std_logic_vector(4 downto 1);
     signal pgood_rstn       : std_logic := '1';
     signal hart0_rstn       : std_logic;
+
+    -- Hart tile outputs before isolation
     signal tile1_req_raw    : std_logic;
     signal tile2_req_raw    : std_logic;
     signal tile3_req_raw    : std_logic;
@@ -293,11 +324,15 @@ architecture behav of MCU is
     signal a0_2_raw         : std_logic_vector(31 downto 0);
     signal a0_3_raw         : std_logic_vector(31 downto 0);
     signal a0_4_raw         : std_logic_vector(31 downto 0);
+
+    -- Register a0 of each hart
     signal a0               : std_logic_vector(31 downto 0);
     signal a0_1             : std_logic_vector(31 downto 0);
     signal a0_2             : std_logic_vector(31 downto 0);
     signal a0_3             : std_logic_vector(31 downto 0);
     signal a0_4             : std_logic_vector(31 downto 0);
+
+    -- Timer and GPIO1 to GPIO3 bus
     signal shslv_tim0_sel,  shslv_tim0_en   : std_logic;
     signal shslv_tim1_sel,  shslv_tim1_en   : std_logic;
     signal shslv_gpio1_sel, shslv_gpio1_en  : std_logic;
@@ -322,6 +357,8 @@ architecture behav of MCU is
     signal gpio1_sh_rdata   : std_logic_vector(31 downto 0);
     signal gpio2_sh_rdata   : std_logic_vector(31 downto 0);
     signal gpio3_sh_rdata   : std_logic_vector(31 downto 0);
+
+    -- SPI1 and UART1 bus
     signal shslv_spi1_sel,  shslv_spi1_en   : std_logic;
     signal shslv_uart1_sel, shslv_uart1_en  : std_logic;
     signal shslv_rd_spi1    : std_logic := '0';
@@ -332,6 +369,8 @@ architecture behav of MCU is
     signal shslv_uart1_en_q : std_logic;
     signal spi1_sh_rdata    : std_logic_vector(31 downto 0);
     signal uart1_sh_rdata   : std_logic_vector(31 downto 0);
+
+    -- I2C bus
     signal shslv_i2c0_sel,  shslv_i2c0_en   : std_logic;
     signal shslv_i2c1_sel,  shslv_i2c1_en   : std_logic;
     signal shslv_rd_i2c0    : std_logic := '0';
@@ -344,11 +383,15 @@ architecture behav of MCU is
     signal i2c1_sh_rdata_c  : std_logic_vector(31 downto 0);
     signal i2c0_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');
     signal i2c1_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');
+
+    -- NPU bus
     signal shslv_npu_sel,   shslv_npu_en    : std_logic;
     signal shslv_rd_npu     : std_logic := '0';
     signal npu_sh_en_n      : std_logic;
     signal npu_sh_rdata_c   : std_logic_vector(31 downto 0);
     signal npu_sh_rdata     : std_logic_vector(31 downto 0) := (others => '0');
+
+    -- SYSTEM, GPIO0 and SPI0 bus
     signal shslv_sys_sel,   shslv_sys_en    : std_logic;
     signal shslv_gpio0_sel, shslv_gpio0_en  : std_logic;
     signal shslv_spi0_sel,  shslv_spi0_en   : std_logic;
@@ -362,10 +405,13 @@ architecture behav of MCU is
     signal sys_sh_rdata     : std_logic_vector(31 downto 0);
     signal gpio0_sh_rdata   : std_logic_vector(31 downto 0);
     signal spi0_sh_rdata    : std_logic_vector(31 downto 0);
+
+    -- Mutex bank
     signal shslv_mtx_sel,   shslv_mtx_en    : std_logic;
     signal shslv_rd_mtx     : std_logic := '0';
     signal mtx_rdata        : std_logic_vector(31 downto 0);
 
+    -- I3C
     signal shslv_i3c0_sel, shslv_i3c0_en : std_logic;
     signal shslv_rd_i3c0    : std_logic := '0';
     signal i3c0_sh_rdata    : std_logic_vector(31 downto 0);
@@ -373,16 +419,22 @@ architecture behav of MCU is
     signal shslv_i3c0_en_q  : std_logic;
     signal i3c0_sda_out, i3c0_sda_dir : std_logic;
     signal i3c0_scl_out, i3c0_scl_dir : std_logic;
+
+    -- NFC
     signal shslv_nfc0_sel, shslv_nfc0_en : std_logic;
     signal shslv_rd_nfc0    : std_logic := '0';
     signal nfc0_sh_rdata    : std_logic_vector(31 downto 0);
     signal nfc0_sh_en_n     : std_logic;
     signal shslv_nfc0_en_q  : std_logic;
     signal nfc0_rf_txmod, nfc0_rf_tx_en, nfc0_afe_en : std_logic;
+
+    -- Real-time clock
     signal shslv_rtc0_sel, shslv_rtc0_en : std_logic;
     signal shslv_rd_rtc0    : std_logic := '0';
     signal rtc0_sh_rdata    : std_logic_vector(31 downto 0);
     signal rtc0_sh_en_n     : std_logic;
+
+    -- PWM
     signal shslv_pwm0_sel, shslv_pwm0_en : std_logic;
     signal shslv_rd_pwm0    : std_logic := '0';
     signal pwm0_sh_rdata    : std_logic_vector(31 downto 0);
@@ -390,16 +442,22 @@ architecture behav of MCU is
     signal pwm0_pwm_out     : std_logic_vector(1 downto 0);
     signal pwm0_out, pwm0_dir, pwm0_ren : std_logic;
     signal pwm1_out, pwm1_dir, pwm1_ren : std_logic;
+
+    -- OneWire
     signal shslv_ow0_sel, shslv_ow0_en : std_logic;
     signal shslv_rd_ow0     : std_logic := '0';
     signal ow0_sh_rdata     : std_logic_vector(31 downto 0);
     signal ow0_sh_en_n      : std_logic;
     signal ow0_dq_out, ow0_dq_dir, ow0_dq_ren : std_logic;
     signal ow0_dq_in        : std_logic;
+
+    -- DMA
     signal shslv_dma0_sel, shslv_dma0_en : std_logic;
     signal shslv_rd_dma0    : std_logic := '0';
     signal dma0_sh_rdata    : std_logic_vector(31 downto 0);
     signal dma0_sh_en_n     : std_logic;
+
+    -- Random number generator
     signal shslv_trng0_sel, shslv_trng0_en : std_logic;
     signal shslv_rd_trng0   : std_logic := '0';
     signal trng0_sh_rdata   : std_logic_vector(31 downto 0);
@@ -408,12 +466,16 @@ architecture behav of MCU is
     signal trng0_ro_sel     : std_logic_vector(3 downto 0);
     signal trng0_ro_sclk    : std_logic;
     signal trng0_ro_raw     : std_logic;
+
+    -- I2C target
     signal shslv_i2ct0_sel, shslv_i2ct0_en : std_logic;
     signal shslv_rd_i2ct0   : std_logic := '0';
     signal i2ct0_sh_rdata   : std_logic_vector(31 downto 0);
     signal i2ct0_sh_en_n    : std_logic;
     signal i2ct0_sda_dir, i2ct0_scl_dir : std_logic;
     signal sda0_dir_mrg,  scl0_dir_mrg  : std_logic;
+
+    -- Event fabric
     signal shslv_evfab0_sel, shslv_evfab0_en : std_logic;
     signal shslv_rd_evfab0  : std_logic := '0';
     signal evfab0_sh_rdata  : std_logic_vector(31 downto 0);
@@ -434,12 +496,15 @@ architecture behav of MCU is
     signal evfab0_dma0_task_go  : std_logic_vector(3 downto 0);
     signal evfab0_trng0_drdy : std_logic;
     signal evfab0_i2ct0_amf : std_logic;
+
+    -- Debug requests and hart state
     signal dbg_haltreq      : std_logic_vector(4 downto 0);
     signal dbg_resethaltreq : std_logic_vector(4 downto 0);
     signal dbg_halted       : std_logic_vector(4 downto 0);
     signal dbg_halted_raw   : std_logic_vector(4 downto 1);
     signal dbg_unavail      : std_logic_vector(4 downto 0);
 
+    -- JTAG to debug module
     signal dm_req_valid     : std_logic;
     signal dm_req_op        : std_logic_vector(1 downto 0);
     signal dm_req_addr      : std_logic_vector(6 downto 0);
@@ -448,6 +513,8 @@ architecture behav of MCU is
     signal dm_rsp_valid     : std_logic;
     signal dm_rsp_data      : std_logic_vector(31 downto 0);
     signal dm_rsp_op        : std_logic_vector(1 downto 0);
+
+    -- QSPI
     signal shslv_qspi0_sel, shslv_qspi0_en : std_logic;
     signal shslv_rd_qspi0   : std_logic := '0';
     signal qspi0_sh_rdata   : std_logic_vector(31 downto 0);
@@ -458,16 +525,21 @@ architecture behav of MCU is
     signal qspi_io_in       : std_logic_vector(3 downto 0);
     signal qspi_io_out      : std_logic_vector(3 downto 0);
     signal qspi_io_dir      : std_logic_vector(3 downto 0);
+
+    -- Bus master that holds the grant
     signal sh_master        : std_logic_vector(2 downto 0);
 
+    -- Memory power gating
     signal pgen_mem         : std_logic_vector(6 downto 0);
 
+    -- Execution from SPI flash
     signal mem_en_flash     : std_logic;
     signal clk_mem_flash    : std_logic;
     signal mab_flash        : std_logic_vector(31 downto 0);
     signal flash_dout       : std_logic_vector(31 downto 0);
     signal flash_ext_meming : std_logic;
 
+    -- NPU memory
     signal npu0_mux_ram_a   : std_logic_vector(11 downto 0);
     signal npu0_mux_ram_d   : std_logic_vector(31 downto 0);
     signal npu0_mux_ram_cen : std_logic;
@@ -476,14 +548,18 @@ architecture behav of MCU is
     signal npu0_mux_ram_clk : std_logic;
     signal npu0_active      : std_logic;
 
+    -- Oscillator control
     signal en_dco0          : std_logic;
     signal en_dco1          : std_logic;
     signal DCO0_BIAS        : std_logic_vector(11 downto 0);
     signal DCO1_BIAS        : std_logic_vector(11 downto 0);
     signal reset_dco        : std_logic;
 
+    -- === Pin signals ===
+    -- Unused alternate function
     constant afunc_none             : std_logic_vector(7 downto 0) := (others => '0');
 
+    -- Alternate function planes
     signal afunc1_af1_out, afunc1_af1_dir, afunc1_af1_ren : std_logic_vector(7 downto 0);
     signal afunc1_af2_out, afunc1_af2_dir, afunc1_af2_ren : std_logic_vector(7 downto 0);
     signal afunc1_af3_out, afunc1_af3_dir, afunc1_af3_ren : std_logic_vector(7 downto 0);
@@ -509,68 +585,91 @@ architecture behav of MCU is
     signal afunc4_af5_out, afunc4_af5_dir, afunc4_af5_ren : std_logic_vector(7 downto 0);
     signal afunc4_af6_out, afunc4_af6_dir, afunc4_af6_ren : std_logic_vector(7 downto 0);
     signal afunc4_af7_out, afunc4_af7_dir, afunc4_af7_ren : std_logic_vector(7 downto 0);
+
+    -- Port 1
     signal p1_out, p1_dir, p1_ren : std_logic_vector(7 downto 0);
     signal afunc1_out, afunc1_dir, afunc1_ren : std_logic_vector(7 downto 0);
     signal afunc1_all_out, afunc1_all_dir, afunc1_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+
+    -- SPI0 flash pins
     signal cs_flash_in, cs_flash_out, cs_flash_dir, cs_flash_ren : std_logic;
     signal miso_flash_in, miso_flash_out, miso_flash_dir, miso_flash_ren, miso_flash_ren_in : std_logic;
     signal mosi_flash_in, mosi_flash_out, mosi_flash_dir, mosi_flash_ren, mosi_flash_ren_in : std_logic;
     signal sck_flash_out, sck_flash_dir, sck_flash_ren, sck_flash_in, sck_flash_ren_in : std_logic;
+
+    -- Crystal and trap pins
     signal lfxt_in, lfxt_out, lfxt_dir, lfxt_ren, lfxt_ren_in : std_logic;
     signal hfxt_in, hfxt_out, hfxt_dir, hfxt_ren, hfxt_ren_in : std_logic;
     signal trap_out, trap_dir, trap_ren_in : std_logic;
+
+    -- Port 2
     signal p2_out, p2_dir, p2_ren : std_logic_vector(7 downto 0);
     signal afunc2_out, afunc2_dir, afunc2_ren : std_logic_vector(7 downto 0);
     signal afunc2_af1_out, afunc2_af1_dir, afunc2_af1_ren : std_logic_vector(7 downto 0);
     signal afunc2_all_out, afunc2_all_dir, afunc2_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
     signal p2_afs           : std_logic_vector(23 downto 0);
 
+    -- SPI1 pins
     signal cs1_in           : std_logic;
     signal miso1_in, miso1_out, miso1_dir, miso1_ren, miso1_ren_in : std_logic;
     signal mosi1_in, mosi1_out, mosi1_dir, mosi1_ren, mosi1_ren_in : std_logic;
     signal sck1_in, sck1_out, sck1_dir, sck1_ren, sck1_ren_in : std_logic;
 
+    -- UART0 pins
     signal tx0_out, tx0_dir, tx0_ren, tx0_ren_in : std_logic;
     signal rx0_in, rx0_out, rx0_dir, rx0_ren, rx0_ren_in : std_logic;
 
+    -- UART1 pins
     signal tx1_out, tx1_dir, tx1_ren, tx1_ren_in : std_logic;
     signal rx1_in, rx1_out, rx1_dir, rx1_ren, rx1_ren_in : std_logic;
 
+    -- Port 3
     signal p3_out, p3_dir, p3_ren : std_logic_vector(7 downto 0);
     signal afunc3_out, afunc3_dir, afunc3_ren : std_logic_vector(7 downto 0);
     signal afunc3_af1_out, afunc3_af1_dir, afunc3_af1_ren : std_logic_vector(7 downto 0);
     signal afunc3_all_out, afunc3_all_dir, afunc3_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
     signal p3_afs           : std_logic_vector(23 downto 0);
+
+    -- TIMER0 pins
     signal t0_cmp0_out, t0_cmp0_dir, t0_cmp0_ren, t0_cmp0_ren_in : std_logic;
     signal t0_cmp1_out, t0_cmp1_dir, t0_cmp1_ren, t0_cmp1_ren_in : std_logic;
     signal t0_cap0_in, t0_cap0_dir, t0_cap0_ren, t0_cap0_ren_in : std_logic;
     signal t0_cap1_in, t0_cap1_dir, t0_cap1_ren, t0_cap1_ren_in, t0_cap1_out : std_logic;
 
+    -- TIMER1 pins
     signal t1_cmp0_out, t1_cmp0_dir, t1_cmp0_ren, t1_cmp0_ren_in : std_logic;
     signal t1_cmp1_out, t1_cmp1_dir, t1_cmp1_ren, t1_cmp1_ren_in : std_logic;
     signal t1_cap0_in, t1_cap0_dir, t1_cap0_ren, t1_cap0_ren_in : std_logic;
     signal t1_cap1_in, t1_cap1_dir, t1_cap1_ren, t1_cap1_ren_in, t1_cap1_out : std_logic;
 
+    -- Port 4
     signal p4_out, p4_dir, p4_ren : std_logic_vector(7 downto 0);
     signal afunc4_out, afunc4_dir, afunc4_ren : std_logic_vector(7 downto 0);
     signal afunc4_af1_out, afunc4_af1_dir, afunc4_af1_ren : std_logic_vector(7 downto 0);
     signal afunc4_all_out, afunc4_all_dir, afunc4_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
     signal p4_afs           : std_logic_vector(23 downto 0);
+
+    -- I2C0 pins
     signal sda0_in, sda0_out, sda0_dir, sda0_ren, sda0_ren_in : std_logic;
     signal scl0_in, scl0_out, scl0_dir, scl0_ren, scl0_ren_in : std_logic;
 
+    -- I2C1 pins
     signal sda1_in, sda1_out, sda1_dir, sda1_ren, sda1_ren_in : std_logic;
     signal scl1_in, scl1_out, scl1_dir, scl1_ren, scl1_ren_in : std_logic;
 
+    -- Test pins
     signal dtp0_out, dtp0_dir, dtp0_ren : std_logic;
     signal dtp1_out, dtp1_dir, dtp1_ren : std_logic;
     signal dtp2_out, dtp2_dir, dtp2_ren : std_logic;
     signal dtp3_out, dtp3_dir, dtp3_ren : std_logic;
 
+    -- GPIO4 bus
     signal shslv_gpio4_sel, shslv_gpio4_en : std_logic;
     signal shslv_rd_gpio4   : std_logic := '0';
     signal gpio4_sh_rdata   : std_logic_vector(31 downto 0);
     signal gpio4_sh_en_n    : std_logic;
+
+    -- Port 5
     signal p5_out, p5_dir, p5_ren : std_logic_vector(7 downto 0);
     signal p5_afs           : std_logic_vector(23 downto 0);
     signal afunc5_out, afunc5_dir, afunc5_ren : std_logic_vector(7 downto 0);
@@ -578,12 +677,17 @@ architecture behav of MCU is
     signal afunc5_all_out   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
     signal afunc5_all_dir   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
     signal afunc5_all_ren   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+
+    -- I3C pin inputs
     signal i3c0_sda_in, i3c0_scl_in : std_logic;
 
+    -- GPIO5 bus
     signal shslv_gpio5_sel, shslv_gpio5_en : std_logic;
     signal shslv_rd_gpio5   : std_logic := '0';
     signal gpio5_sh_rdata   : std_logic_vector(31 downto 0);
     signal gpio5_sh_en_n    : std_logic;
+
+    -- Port 6
     signal p6_out, p6_dir, p6_ren : std_logic_vector(7 downto 0);
     signal p6_afs           : std_logic_vector(23 downto 0);
     signal afunc6_out, afunc6_dir, afunc6_ren : std_logic_vector(7 downto 0);
@@ -591,24 +695,32 @@ architecture behav of MCU is
     signal afunc6_all_out   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
     signal afunc6_all_dir   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
     signal afunc6_all_ren   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+
+    -- NFC pin inputs
     signal nfc0_rf_clk, nfc0_rf_rx, nfc0_field_detect : std_logic;
 
 begin
 
+    -- === Pins and alternate functions ===
+    -- Reset pad is an input
     resetn_out <= '1';
     resetn_dir <= PAD_DIR_INPUT_LEVEL;
     resetn_ren <= PAD_REN_ENABLE_LEVEL;
 
+    -- Low-frequency crystal
     lfxt_out <= '1';
     lfxt_dir <= PAD_DIR_INPUT_LEVEL;
     lfxt_ren <= PAD_REN_DISABLE_LEVEL;
 
+    -- High-frequency crystal
     hfxt_out <= '1';
     hfxt_dir <= PAD_DIR_INPUT_LEVEL;
     hfxt_ren <= PAD_REN_DISABLE_LEVEL;
 
+    -- Trap output
     trap_dir <= PAD_DIR_OUTPUT_LEVEL;
 
+    -- Port 1 inputs
     cs_flash_in <= prt1_in(pnum_gpio0_cs_flash);
     miso_flash_in <= prt1_in(pnum_gpio0_miso);
     mosi_flash_in <= prt1_in(pnum_gpio0_mosi);
@@ -622,6 +734,7 @@ begin
     hfxt_ren_in <= p1_ren(pnum_gpio0_hfxt);
     trap_ren_in <= p1_ren(pnum_gpio0_trap);
 
+    -- Port 1, primary function
     afunc1_out <= (
         7                   => p1_out(7),
         pnum_gpio0_trap     => trap_out,
@@ -655,6 +768,7 @@ begin
         pnum_gpio0_cs_flash => cs_flash_ren
     );
 
+    -- Port 1, alternate function 1
     afunc1_af1_out <= (
         mosi1_out,
         sck1_out,
@@ -685,6 +799,8 @@ begin
         tx1_ren,
         tx0_ren
     );
+
+    -- Port 1, alternate function 2
     afunc1_af2_out <= (
         tx0_out,
         mosi1_out,
@@ -715,6 +831,8 @@ begin
         t0_cmp0_ren,
         tx1_ren
     );
+
+    -- Port 1, alternate function 3
     afunc1_af3_out <= (
         tx1_out,
         tx0_out,
@@ -745,6 +863,8 @@ begin
         t0_cmp1_ren,
         t0_cmp0_ren
     );
+
+    -- Port 1, alternate function 4
     afunc1_af4_out <= (
         t0_cmp0_out,
         tx1_out,
@@ -775,6 +895,8 @@ begin
         t1_cmp0_ren,
         t0_cmp1_ren
     );
+
+    -- Port 1, alternate function 5
     afunc1_af5_out <= (
         t0_cmp1_out,
         t0_cmp0_out,
@@ -805,6 +927,8 @@ begin
         t1_cmp1_ren,
         t1_cmp0_ren
     );
+
+    -- Port 1, alternate function 6
     afunc1_af6_out <= (
         t1_cmp0_out,
         t0_cmp1_out,
@@ -835,6 +959,8 @@ begin
         sck1_ren,
         t1_cmp1_ren
     );
+
+    -- Port 1, alternate function 7
     afunc1_af7_out <= (
         t1_cmp1_out,
         t1_cmp0_out,
@@ -865,6 +991,8 @@ begin
         mosi1_ren,
         sck1_ren
     );
+
+    -- Port 1, all functions joined
     afunc1_all_out <= afunc1_af7_out & afunc1_af6_out & afunc1_af5_out & afunc1_af4_out & afunc1_af3_out &
                       afunc1_af2_out & afunc1_af1_out & afunc1_out;
     afunc1_all_dir <= afunc1_af7_dir & afunc1_af6_dir & afunc1_af5_dir & afunc1_af4_dir & afunc1_af3_dir &
@@ -872,6 +1000,7 @@ begin
     afunc1_all_ren <= afunc1_af7_ren & afunc1_af6_ren & afunc1_af5_ren & afunc1_af4_ren & afunc1_af3_ren &
                       afunc1_af2_ren & afunc1_af1_ren & afunc1_ren;
 
+    -- SPI1 inputs
     cs1_in   <= prt2_in(pnum_gpio1_cs1);
     miso1_in <= prt4_in(6)
                 when p4_afs((3 * 6) + 2 downto 3 * 6) = "111"
@@ -884,6 +1013,7 @@ begin
                     when p4_afs((3 * 6) + 2 downto 3 * 6) = "111"
                     else p2_ren(pnum_gpio1_miso1);
 
+    -- UART0 inputs
     tx0_ren_in <= p3_ren(pnum_gpio2_af1_tx0)
                   when p3_afs((3 * pnum_gpio2_af1_tx0) + 2 downto 3 * pnum_gpio2_af1_tx0) = "001"
                   else p2_ren(pnum_gpio1_tx0);
@@ -898,6 +1028,7 @@ begin
               when p3_afs((3 * pnum_gpio2_af1_rx0) + 2 downto 3 * pnum_gpio2_af1_rx0) = "001"
               else prt2_in(pnum_gpio1_rx0);
 
+    -- UART1 inputs
     tx1_ren_in <= p3_ren(pnum_gpio2_af1_tx1)
                   when p3_afs((3 * pnum_gpio2_af1_tx1) + 2 downto 3 * pnum_gpio2_af1_tx1) = "001"
                   else p2_ren(pnum_gpio1_tx1);
@@ -908,6 +1039,7 @@ begin
               when p3_afs((3 * pnum_gpio2_af1_rx1) + 2 downto 3 * pnum_gpio2_af1_rx1) = "001"
               else prt2_in(pnum_gpio1_rx1);
 
+    -- Port 2, primary function
     afunc2_out <= (
         pnum_gpio1_rx1   => rx1_out,
         pnum_gpio1_tx1   => tx1_out,
@@ -939,6 +1071,7 @@ begin
         0                => p2_ren(0)
     );
 
+    -- Port 2, alternate function 1
     afunc2_af1_out <= (
         pnum_gpio1_af1_scl0    => scl0_out,
         pnum_gpio1_af1_sda0    => sda0_out,
@@ -970,6 +1103,7 @@ begin
         pnum_gpio1_af1_t0_cmp0 => t0_cmp0_ren
     );
 
+    -- Port 2, alternate function 2
     afunc2_af2_out <= (
         mosi1_out,
         tx0_out,
@@ -1000,6 +1134,8 @@ begin
         t0_cmp0_ren,
         tx1_ren
     );
+
+    -- Port 2, alternate function 3
     afunc2_af3_out <= (
         tx0_out,
         t0_cmp0_out,
@@ -1030,6 +1166,8 @@ begin
         t1_cmp0_ren,
         t0_cmp1_ren
     );
+
+    -- Port 2, alternate function 4
     afunc2_af4_out <= (
         tx1_out,
         t0_cmp1_out,
@@ -1060,6 +1198,8 @@ begin
         t1_cmp1_ren,
         t1_cmp0_ren
     );
+
+    -- Port 2, alternate function 5
     afunc2_af5_out <= (
         t0_cmp0_out,
         t1_cmp0_out,
@@ -1090,6 +1230,8 @@ begin
         sck1_ren,
         t1_cmp1_ren
     );
+
+    -- Port 2, alternate function 6
     afunc2_af6_out <= (
         t0_cmp1_out,
         t1_cmp1_out,
@@ -1120,6 +1262,8 @@ begin
         mosi1_ren,
         sck1_ren
     );
+
+    -- Port 2, alternate function 7
     afunc2_af7_out <= (
         t1_cmp0_out,
         sck1_out,
@@ -1150,6 +1294,8 @@ begin
         tx0_ren,
         mosi1_ren
     );
+
+    -- Port 2, all functions joined
     afunc2_all_out <= afunc2_af7_out & afunc2_af6_out & afunc2_af5_out & afunc2_af4_out & afunc2_af3_out &
                       afunc2_af2_out & afunc2_af1_out & afunc2_out;
     afunc2_all_dir <= afunc2_af7_dir & afunc2_af6_dir & afunc2_af5_dir & afunc2_af4_dir & afunc2_af3_dir &
@@ -1157,6 +1303,7 @@ begin
     afunc2_all_ren <= afunc2_af7_ren & afunc2_af6_ren & afunc2_af5_ren & afunc2_af4_ren & afunc2_af3_ren &
                       afunc2_af2_ren & afunc2_af1_ren & afunc2_ren;
 
+    -- Timer compare and capture inputs
     t0_cmp0_ren_in  <= p2_ren(pnum_gpio1_af1_t0_cmp0)
                        when p2_afs((3 * pnum_gpio1_af1_t0_cmp0) + 2 downto 3 * pnum_gpio1_af1_t0_cmp0) = "001"
                        else p4_ren(pnum_gpio3_af1_t0_cmp0)
@@ -1203,6 +1350,7 @@ begin
                        when p4_afs((3 * pnum_gpio3_af1_t1_cap1) + 2 downto 3 * pnum_gpio3_af1_t1_cap1) = "001"
                        else p3_ren(pnum_gpio2_t1_cap1);
 
+    -- Port 3, primary function
     afunc3_out <= (
         pnum_gpio2_t1_cap1 => t1_cap1_out,
         pnum_gpio2_t1_cap0 => p3_out(pnum_gpio2_t1_cap0),
@@ -1234,6 +1382,7 @@ begin
         pnum_gpio2_t0_cmp0 => t0_cmp0_ren
     );
 
+    -- Port 3, alternate function 1
     afunc3_af1_out <= (
         pnum_gpio2_af1_scl0 => scl0_out,
         pnum_gpio2_af1_sda0 => sda0_out,
@@ -1265,6 +1414,7 @@ begin
         pnum_gpio2_af1_tx1  => tx1_ren
     );
 
+    -- Port 3, alternate function 2
     afunc3_af2_out <= (
         mosi1_out,
         sck1_out,
@@ -1295,6 +1445,8 @@ begin
         t1_cmp0_ren,
         sck1_ren
     );
+
+    -- Port 3, alternate function 3
     afunc3_af3_out <= (
         tx0_out,
         mosi1_out,
@@ -1325,6 +1477,8 @@ begin
         t1_cmp1_ren,
         mosi1_ren
     );
+
+    -- Port 3, alternate function 4
     afunc3_af4_out <= (
         tx1_out,
         tx0_out,
@@ -1355,6 +1509,8 @@ begin
         sck1_ren,
         tx0_ren
     );
+
+    -- Port 3, alternate function 5
     afunc3_af5_out <= (
         t0_cmp0_out,
         tx1_out,
@@ -1385,6 +1541,8 @@ begin
         mosi1_ren,
         t0_cmp1_ren
     );
+
+    -- Port 3, alternate function 6
     afunc3_af6_out <= (
         t0_cmp1_out,
         t0_cmp0_out,
@@ -1415,6 +1573,8 @@ begin
         tx0_ren,
         t1_cmp0_ren
     );
+
+    -- Port 3, alternate function 7
     afunc3_af7_out <= (
         t1_cmp0_out,
         t0_cmp1_out,
@@ -1445,6 +1605,8 @@ begin
         tx1_ren,
         t1_cmp1_ren
     );
+
+    -- Port 3, all functions joined
     afunc3_all_out <= afunc3_af7_out & afunc3_af6_out & afunc3_af5_out & afunc3_af4_out & afunc3_af3_out &
                       afunc3_af2_out & afunc3_af1_out & afunc3_out;
     afunc3_all_dir <= afunc3_af7_dir & afunc3_af6_dir & afunc3_af5_dir & afunc3_af4_dir & afunc3_af3_dir &
@@ -1452,6 +1614,7 @@ begin
     afunc3_all_ren <= afunc3_af7_ren & afunc3_af6_ren & afunc3_af5_ren & afunc3_af4_ren & afunc3_af3_ren &
                       afunc3_af2_ren & afunc3_af1_ren & afunc3_ren;
 
+    -- I2C inputs
     sda0_ren_in <= p3_ren(pnum_gpio2_af1_sda0)
                    when p3_afs((3 * pnum_gpio2_af1_sda0) + 2 downto 3 * pnum_gpio2_af1_sda0) = "001"
                    else p2_ren(pnum_gpio1_af1_sda0)
@@ -1494,6 +1657,7 @@ begin
                when p3_afs((3 * pnum_gpio2_af1_scl1) + 2 downto 3 * pnum_gpio2_af1_scl1) = "001"
                else prt4_in(pnum_gpio3_scl1);
 
+    -- Port 4, primary function
     afunc4_out <= (
         pnum_gpio3_dtp3     => dtp3_out,
         pnum_gpio3_dtp2     => dtp2_out,
@@ -1525,6 +1689,7 @@ begin
         pnum_gpio3_sda0 => sda0_ren
     );
 
+    -- Port 4, alternate function 1
     afunc4_af1_out <= (
         pnum_gpio3_af1_t1_cmp1 => t1_cmp1_out,
         pnum_gpio3_af1_t1_cmp0 => t1_cmp0_out,
@@ -1556,6 +1721,7 @@ begin
         pnum_gpio3_af1_t0_cap0 => t0_cap0_ren
     );
 
+    -- Port 4, alternate function 2
     afunc4_af2_out <= (
         ow0_dq_out,
         t0_cmp0_out,
@@ -1586,6 +1752,8 @@ begin
         tx1_ren,
         tx0_ren
     );
+
+    -- Port 4, alternate function 3
     afunc4_af3_out <= (
         t1_cmp0_out,
         t0_cmp1_out,
@@ -1616,6 +1784,8 @@ begin
         t0_cmp0_ren,
         tx1_ren
     );
+
+    -- Port 4, alternate function 4
     afunc4_af4_out <= (
         sck1_out,
         t1_cmp1_out,
@@ -1646,6 +1816,8 @@ begin
         t0_cmp1_ren,
         t0_cmp0_ren
     );
+
+    -- Port 4, alternate function 5
     afunc4_af5_out <= (
         mosi1_out,
         sck1_out,
@@ -1676,6 +1848,8 @@ begin
         t1_cmp0_ren,
         t0_cmp1_ren
     );
+
+    -- Port 4, alternate function 6
     afunc4_af6_out <= (
         tx0_out,
         mosi1_out,
@@ -1706,6 +1880,8 @@ begin
         t1_cmp1_ren,
         t1_cmp0_ren
     );
+
+    -- Port 4, alternate function 7
     afunc4_af7_out <= (
         tx1_out,
         miso1_out,
@@ -1736,6 +1912,8 @@ begin
         sck1_ren,
         t1_cmp1_ren
     );
+
+    -- Port 4, all functions joined
     afunc4_all_out <= afunc4_af7_out & afunc4_af6_out & afunc4_af5_out & afunc4_af4_out & afunc4_af3_out &
                       afunc4_af2_out & afunc4_af1_out & afunc4_out;
     afunc4_all_dir <= afunc4_af7_dir & afunc4_af6_dir & afunc4_af5_dir & afunc4_af4_dir & afunc4_af3_dir &
@@ -1743,6 +1921,8 @@ begin
     afunc4_all_ren <= afunc4_af7_ren & afunc4_af6_ren & afunc4_af5_ren & afunc4_af4_ren & afunc4_af3_ren &
                       afunc4_af2_ren & afunc4_af1_ren & afunc4_ren;
 
+    -- === Interrupts ===
+    -- Every interrupt source at its vector number
     irq_comb <= (
         IRQB_SYS_WDT    => irq_sys_wdt,
         IRQB_GPIO0_B0   => irq_gpio0(0),
@@ -1871,6 +2051,8 @@ begin
     -- npu0_active does not sleep any hart; software must not touch 0xC000-0xFFFF while NPUCR bit 16 is set.
     sleep_cpu <= flash_ext_meming;
 
+    -- === Harts and shared bus ===
+    -- Hart 0
     hart0: entity work.orch_tile
         generic map (
             PC_RST_VAL        => x"00000000",
@@ -1942,6 +2124,7 @@ begin
             a0               => a0
         );
 
+    -- Gives the shared bus to one master at a time
     mp_arb0: entity work.mp_arbiter
         generic map (
             N          => 7,
@@ -1969,6 +2152,7 @@ begin
             s_rdata  => sh_rdata_mux
         );
 
+    -- Tracks load-reserved and store-conditional
     resv0: entity work.resv_unit
         generic map (
             N          => 7,
@@ -1987,6 +2171,7 @@ begin
             resv_valid_o => arb_resvvld
         );
 
+    -- Address decode
     shslv_rom_sel    <= '1' when sh_addr(SH_AW-1 downto RomAddrBits) = RomSelZeros else '0';
     shslv_perwin_sel <= '1' when sh_addr(15 downto 12) = "0001" else '0';
     shslv_npuram_sel <= '1' when sh_addr(15 downto 12) = "0011" else '0';
@@ -2029,6 +2214,8 @@ begin
     shslv_i2c0_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "1110" else '0';
     shslv_i2c1_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "1111" else '0';
     shslv_pwr_sel    <= shslv_pg0_sel when sh_addr(9 downto 6) = "1011" else '0';
+
+    -- Block enables
     shslv_rom_en     <= sh_en and shslv_rom_sel;
     shslv_npuram_en  <= sh_en and shslv_npuram_sel;
     shslv_bank0_en   <= sh_en and shslv_bank0_sel;
@@ -2070,6 +2257,7 @@ begin
     shslv_i2c0_en    <= sh_en and shslv_i2c0_sel;
     shslv_i2c1_en    <= sh_en and shslv_i2c1_sel;
 
+    -- Remembers which block was read
     shslv_rd_sel: process(mclk, resetn)
     begin
         if resetn = '0' then
@@ -2159,6 +2347,7 @@ begin
         end if;
     end process;
 
+    -- Registers read data that is combinational
     i2c_rdata_bridge: process(mclk, resetn)
     begin
         if resetn = '0' then
@@ -2178,6 +2367,7 @@ begin
         end if;
     end process;
 
+    -- Read data mux
     sh_rdata_mux <= rom_q          when shslv_rd_rom     = '1' else
                     npuram_q       when shslv_rd_npuram  = '1' else
                     bank0_q        when shslv_rd_bank0   = '1' else
@@ -2220,6 +2410,7 @@ begin
                     i2c1_sh_rdata  when shslv_rd_i2c1    = '1' else
                     (others => '0');
 
+    -- Enables registered on the falling edge
     snapshot_strobe_reg: process(mclk)
     begin
         if falling_edge(mclk) then
@@ -2235,6 +2426,7 @@ begin
         end if;
     end process;
 
+    -- Active-low enables for the peripherals
     uart0_sh_en_n  <= not shslv_uart0_en_q;
     sh_wen_n <= not sh_we;
 
@@ -2253,6 +2445,8 @@ begin
     spi0_sh_en_n  <= not shslv_spi0_en_q;
     qspi0_sh_en_n <= not shslv_qspi0_en_q;
 
+    -- === Shared peripherals ===
+    -- Timer and software interrupts
     clint0: entity work.clint
         generic map (
             NHARTS => 5,
@@ -2270,6 +2464,7 @@ begin
             mtip   => clint_mtip
         );
 
+    -- Sends interrupts to the harts
     irtr0: entity work.irq_router
         generic map (
             NHARTS    => 5,
@@ -2293,6 +2488,7 @@ begin
             wdt_complete => wdt_irq_complete
         );
 
+    -- Hardware mutexes
     mtx0: entity work.mutex_bank
         generic map (
             NMUTEX => 16,
@@ -2309,6 +2505,7 @@ begin
             rdata  => mtx_rdata
         );
 
+    -- I3C controller
     i3c0_enq_reg: process(mclk)
     begin
         if falling_edge(mclk) then
@@ -2342,6 +2539,7 @@ begin
             SCL_DIR     => i3c0_scl_dir
         );
 
+    -- NFC
     nfc0_enq_reg: process(mclk)
     begin
         if falling_edge(mclk) then
@@ -2373,6 +2571,7 @@ begin
             afe_en       => nfc0_afe_en
         );
 
+    -- Real-time clock
     rtc0_sh_en_n <= not shslv_rtc0_en;
     rtc0: entity work.RTC
         port map (
@@ -2390,6 +2589,7 @@ begin
             rdata_out   => rtc0_sh_rdata
         );
 
+    -- PWM
     pwm0_sh_en_n <= not shslv_pwm0_en;
     pwm0: entity work.PWM
         port map (
@@ -2415,6 +2615,7 @@ begin
     pwm1_dir <= '1';
     pwm1_ren <= '0';
 
+    -- OneWire controller
     ow0_sh_en_n <= not shslv_ow0_en;
     ow0_dq_ren <= p4_ren(7);
     ow0_dq_in  <= prt4_in(7)
@@ -2436,6 +2637,7 @@ begin
             OW_DQ_DIR   => ow0_dq_dir
         );
 
+    -- DMA, also a bus master
     dma0_sh_en_n <= not shslv_dma0_en;
     dma0: entity work.DMA
         generic map (
@@ -2471,6 +2673,7 @@ begin
     arb_lrsc(11 downto 10) <= "00";
     arb_lock(5) <= '0';
 
+    -- Random number generator
     trng0_sh_en_n <= not shslv_trng0_en;
     trng0: entity work.TRNG
         generic map (NRO => 8)
@@ -2490,6 +2693,8 @@ begin
             ro_sclk     => trng0_ro_sclk,
             ro_raw      => trng0_ro_raw
         );
+
+    -- Ring oscillators for the random numbers
     u_ro: entity work.TrngRoEnsemble
         generic map (NRO => 8)
         port map (
@@ -2499,6 +2704,7 @@ begin
             ro_raw => trng0_ro_raw
         );
 
+    -- I2C target, shares the I2C0 pins
     i2ct0_sh_en_n <= not shslv_i2ct0_en;
     i2ct0: entity work.I2CTarget
         port map (
@@ -2522,6 +2728,7 @@ begin
     sda0_dir_mrg <= sda0_dir or i2ct0_sda_dir;
     scl0_dir_mrg <= scl0_dir or i2ct0_scl_dir;
 
+    -- Event fabric: links peripheral events to tasks
     evfab0_sh_en_n <= not shslv_evfab0_en;
     evfab0_ev_in(0)      <= evfab0_rtc0_tick;
     evfab0_ev_in(1)      <= evfab0_rtc0_alarm;
@@ -2562,6 +2769,7 @@ begin
             task_pulse  => evfab0_task_pulse
         );
 
+    -- Power domains and resets of the hart tiles
     pwr0: entity work.pwr_ctrl
         generic map (
             NHARTS => 5,
@@ -2586,12 +2794,14 @@ begin
             pgood_rstn   => pgood_rstn
         );
 
+    -- Harts the debugger cannot reach
     dbg_unavail(0) <= not hart0_rstn;
     dbg_unavail(1) <= pd_iso_en(1) or not tile_rstn(1);
     dbg_unavail(2) <= pd_iso_en(2) or not tile_rstn(2);
     dbg_unavail(3) <= pd_iso_en(3) or not tile_rstn(3);
     dbg_unavail(4) <= pd_iso_en(4) or not tile_rstn(4);
 
+    -- Debug module, also a bus master
     dm0: entity work.debug_module
         generic map (
             ENABLE_DEBUG => CORE_ENABLE_DEBUG,
@@ -2627,6 +2837,7 @@ begin
     arb_lrsc(13 downto 12) <= "00";
     arb_lock(6) <= '0';
 
+    -- JTAG access to the debug module
     dtm0: entity work.jtag_dtm
         generic map (
             ENABLE_DEBUG => CORE_ENABLE_DEBUG,
@@ -2651,6 +2862,7 @@ begin
             dmi_rsp_op    => dm_rsp_op
         );
 
+    -- QSPI
     qspi0: entity work.QSPI
         port map (
             clk         => smclk,
@@ -2672,12 +2884,14 @@ begin
             io_dir      => qspi_io_dir
         );
 
+    -- Hart resets
     tile_rstn(1) <= resetn and pd_rstn(1) and pgood_rstn;
     tile_rstn(2) <= resetn and pd_rstn(2) and pgood_rstn;
     tile_rstn(3) <= resetn and pd_rstn(3) and pgood_rstn;
     tile_rstn(4) <= resetn and pd_rstn(4) and pgood_rstn;
     hart0_rstn <= resetn and pgood_rstn;
 
+    -- Hart 1 outputs, held at 0 while its power is off
     arb_req(1)              <= tile1_req_raw     when pd_iso_en(1) = '0' else '0';
     arb_we(7 downto 4)      <= tile1_we_raw      when pd_iso_en(1) = '0' else (others => '0');
     arb_addr(2*SH_AW-1 downto SH_AW) <= tile1_addr_raw when pd_iso_en(1) = '0' else (others => '0');
@@ -2689,6 +2903,7 @@ begin
     tcm_ext_rdata(63 downto 32)      <= tile1_tcmrd_raw when pd_iso_en(1) = '0' else (others => '0');
     tcm_ext_done(1)         <= tile1_tcmdone_raw when pd_iso_en(1) = '0' else '0';
 
+    -- Hart 2 outputs, held at 0 while its power is off
     arb_req(2)              <= tile2_req_raw     when pd_iso_en(2) = '0' else '0';
     arb_we(11 downto 8)     <= tile2_we_raw      when pd_iso_en(2) = '0' else (others => '0');
     arb_addr(3*SH_AW-1 downto 2*SH_AW) <= tile2_addr_raw when pd_iso_en(2) = '0' else (others => '0');
@@ -2700,6 +2915,7 @@ begin
     tcm_ext_rdata(95 downto 64)        <= tile2_tcmrd_raw when pd_iso_en(2) = '0' else (others => '0');
     tcm_ext_done(2)         <= tile2_tcmdone_raw when pd_iso_en(2) = '0' else '0';
 
+    -- Hart 3 outputs, held at 0 while its power is off
     arb_req(3)              <= tile3_req_raw     when pd_iso_en(3) = '0' else '0';
     arb_we(15 downto 12)    <= tile3_we_raw      when pd_iso_en(3) = '0' else (others => '0');
     arb_addr(4*SH_AW-1 downto 3*SH_AW) <= tile3_addr_raw when pd_iso_en(3) = '0' else (others => '0');
@@ -2711,6 +2927,7 @@ begin
     tcm_ext_rdata(127 downto 96)       <= tile3_tcmrd_raw when pd_iso_en(3) = '0' else (others => '0');
     tcm_ext_done(3)         <= tile3_tcmdone_raw when pd_iso_en(3) = '0' else '0';
 
+    -- Hart 4 outputs, held at 0 while its power is off
     arb_req(4)              <= tile4_req_raw     when pd_iso_en(4) = '0' else '0';
     arb_we(19 downto 16)    <= tile4_we_raw      when pd_iso_en(4) = '0' else (others => '0');
     arb_addr(5*SH_AW-1 downto 4*SH_AW) <= tile4_addr_raw when pd_iso_en(4) = '0' else (others => '0');
@@ -2722,6 +2939,7 @@ begin
     tcm_ext_rdata(159 downto 128)      <= tile4_tcmrd_raw when pd_iso_en(4) = '0' else (others => '0');
     tcm_ext_done(4)         <= tile4_tcmdone_raw when pd_iso_en(4) = '0' else '0';
 
+    -- Memory enables, active low
     bank0_cen_n  <= not shslv_bank0_en;
     bank1_cen_n  <= not shslv_bank1_en;
     bank2_cen_n  <= not shslv_bank2_en;
@@ -2729,6 +2947,8 @@ begin
     rom_cen_n    <= not shslv_rom_en;
     shmem_gwen_n <= '0' when sh_we /= "0000" else '1';
 
+    -- === Shared memory banks ===
+    -- Shared RAM bank 0
     shbank0: entity work.sram1p16k_hvt_pg
         port map (
             Q     => bank0_q,
@@ -2743,6 +2963,7 @@ begin
             PGEN  => pgen_mem(3)
         );
 
+    -- Shared RAM bank 1
     shbank1: entity work.sram1p16k_hvt_pg
         port map (
             Q     => bank1_q,
@@ -2757,6 +2978,7 @@ begin
             PGEN  => pgen_mem(4)
         );
 
+    -- Shared RAM bank 2
     shbank2: entity work.sram1p16k_hvt_pg
         port map (
             Q     => bank2_q,
@@ -2771,6 +2993,8 @@ begin
             PGEN  => pgen_mem(5)
         );
 
+    -- === Hart tiles ===
+    -- Hart 1
     hart1: entity work.hart_tile
         generic map (
             PC_RST_VAL        => x"00000000",
@@ -2838,6 +3062,7 @@ begin
             a0               => a0_1_raw
         );
 
+    -- Hart 2
     hart2: entity work.hart_tile
         generic map (
             PC_RST_VAL        => x"00000000",
@@ -2905,6 +3130,7 @@ begin
             a0               => a0_2_raw
         );
 
+    -- Hart 3
     hart3: entity work.hart_tile
         generic map (
             PC_RST_VAL        => x"00000000",
@@ -2972,6 +3198,7 @@ begin
             a0               => a0_3_raw
         );
 
+    -- Hart 4
     hart4: entity work.hart_tile
         generic map (
             PC_RST_VAL        => x"00000000",
@@ -3039,6 +3266,7 @@ begin
             a0               => a0_4_raw
         );
 
+    -- Reads of the hart memories over the shared bus
     tcmw_target(0)   <= shslv_tcmw0_en;
     tcmw_target(1)   <= shslv_tcmw1_en;
     tcmw_target(2)   <= shslv_tcmw2_en;
@@ -3064,6 +3292,7 @@ begin
                        tcm_ext_rdata(159 downto 128) when tcm_ext_req(4) = '1' else
                        (others => '0');
 
+    -- Holds each read until the hart answers or powers off
     tcm_aperture: process(mclk, resetn)
     begin
         if resetn = '0' then
@@ -3095,6 +3324,8 @@ begin
         end if;
     end process;
 
+    -- === System control and GPIO ===
+    -- Clocks, resets, watchdog and system registers
     system0: entity work.SYSTEM
         port map (
             clk_lfxt_in   => lfxt_in,
@@ -3133,6 +3364,7 @@ begin
             tim0_clk_req  => tim0_clk_req
     );
 
+    -- Port 1
     gpio0: entity work.GPIO
         generic map (
             num_pins        => 8,
@@ -3176,6 +3408,7 @@ begin
             alt_func_ren_in => afunc1_all_ren
     );
 
+    -- Port 2
     gpio1: entity work.GPIO
         generic map (
             num_pins        => 8,
@@ -3216,6 +3449,7 @@ begin
             alt_func_ren_in => afunc2_all_ren
     );
 
+    -- Port 3
     gpio2: entity work.GPIO
         generic map (
             num_pins        => 8,
@@ -3256,6 +3490,7 @@ begin
             alt_func_ren_in => afunc3_all_ren
     );
 
+    -- Port 4
     gpio3: entity work.GPIO
         generic map (
             num_pins        => 8,
@@ -3296,10 +3531,15 @@ begin
             alt_func_ren_in => afunc4_all_ren
     );
 
+    -- Port 5: QSPI and I3C
     gpio4_sh_en_n <= not shslv_gpio4_en;
+
+    -- Port 5, primary function
     afunc5_out <= p5_out;
     afunc5_dir <= p5_dir;
     afunc5_ren <= p5_ren;
+
+    -- Port 5, alternate function 1
     afunc5_af1_out <= (
         7 => i3c0_scl_out,
         6 => i3c0_sda_out,
@@ -3321,16 +3561,22 @@ begin
         0 => qspi_sck_dir
     );
     afunc5_af1_ren <= p5_ren;
+
+    -- Port 5, all functions joined
     afunc5_all_out <= afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc5_af1_out &
                       afunc5_out;
     afunc5_all_dir <= afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc5_af1_dir &
                       afunc5_dir;
     afunc5_all_ren <= afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc5_af1_ren &
                       afunc5_ren;
+
+    -- QSPI inputs
     qspi_io_in(0) <= prt5_in(2) when p5_afs((3 * 2) + 2 downto 3 * 2) = "001" else '0';
     qspi_io_in(1) <= prt5_in(3) when p5_afs((3 * 3) + 2 downto 3 * 3) = "001" else '0';
     qspi_io_in(2) <= prt5_in(4) when p5_afs((3 * 4) + 2 downto 3 * 4) = "001" else '0';
     qspi_io_in(3) <= prt5_in(5) when p5_afs((3 * 5) + 2 downto 3 * 5) = "001" else '0';
+
+    -- I3C inputs
     i3c0_sda_in <= prt5_in(6) when p5_afs((3 * 6) + 2 downto 3 * 6) = "001" else '1';
     i3c0_scl_in <= prt5_in(7) when p5_afs((3 * 7) + 2 downto 3 * 7) = "001" else '1';
     gpio4: entity work.GPIO
@@ -3369,10 +3615,15 @@ begin
             alt_func_ren_in => afunc5_all_ren
     );
 
+    -- Port 6: NFC
     gpio5_sh_en_n <= not shslv_gpio5_en;
+
+    -- Port 6, primary function
     afunc6_out <= p6_out;
     afunc6_dir <= p6_dir;
     afunc6_ren <= p6_ren;
+
+    -- Port 6, alternate function 1
     afunc6_af1_out <= (
         7 => '0',
         6 => '0',
@@ -3394,12 +3645,16 @@ begin
         0 => '0'
     );
     afunc6_af1_ren <= p6_ren;
+
+    -- Port 6, all functions joined
     afunc6_all_out <= afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc6_af1_out &
                       afunc6_out;
     afunc6_all_dir <= afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc6_af1_dir &
                       afunc6_dir;
     afunc6_all_ren <= afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc_none & afunc6_af1_ren &
                       afunc6_ren;
+
+    -- NFC inputs
     nfc0_rf_clk       <= prt6_in(0) when p6_afs((3 * 0) + 2 downto 3 * 0) = "001" else '0';
     nfc0_rf_rx        <= prt6_in(1) when p6_afs((3 * 1) + 2 downto 3 * 1) = "001" else '1';
     nfc0_field_detect <= prt6_in(2) when p6_afs((3 * 2) + 2 downto 3 * 2) = "001" else '0';
@@ -3439,6 +3694,8 @@ begin
             alt_func_ren_in => afunc6_all_ren
     );
 
+    -- === Serial interfaces and timers ===
+    -- SPI0, also runs code from flash
     spi0: entity work.SPI
         generic map (
             ENABLE_EXTENDED_MEM => true
@@ -3488,6 +3745,7 @@ begin
             cs_flash_ren   => cs_flash_ren
         );
 
+    -- SPI1
     spi1: entity work.SPI
         generic map (
             ENABLE_EXTENDED_MEM => false
@@ -3537,6 +3795,7 @@ begin
             cs_flash_ren   => open
     );
 
+    -- UART0
     uart0: entity work.UART
         port map (
             clk    => smclk,
@@ -3564,6 +3823,7 @@ begin
             RX_REN      => rx0_ren
     );
 
+    -- UART1
     uart1: entity work.UART
         port map (
             clk    => smclk,
@@ -3590,6 +3850,7 @@ begin
             RX_REN      => rx1_ren
     );
 
+    -- I2C0
     i2c0: entity work.I2C
         generic map (
             default_SAD => i2c0_default_SAD
@@ -3633,6 +3894,7 @@ begin
             SDA_REN         => sda0_ren
     );
 
+    -- I2C1
     i2c1: entity work.I2C
         generic map (
             default_SAD => i2c1_default_SAD
@@ -3676,6 +3938,7 @@ begin
             SDA_REN         => sda1_ren
     );
 
+    -- TIMER0
     timer0 : entity work.TIMER
         port map (
             mclk         => mclk,
@@ -3724,6 +3987,7 @@ begin
             cap1_in      => t0_cap1_in
     );
 
+    -- TIMER1
     timer1 : entity work.TIMER
         port map (
             mclk         => mclk,
@@ -3769,6 +4033,7 @@ begin
             cap1_in      => t1_cap1_in
     );
 
+    -- Neural network accelerator
     npu0: entity work.NPU
         generic map(
             X_M_BITS => 0,
@@ -3808,6 +4073,7 @@ begin
             ThinkDoneIrq    => irq_npu0_td
     );
 
+    -- Outputs that are not used
     t0_cap1_out <= '0';
     t1_cap1_out <= '0';
     dtp0_out <= '0';
@@ -3823,6 +4089,8 @@ begin
     dtp3_dir <= '0';
     dtp3_ren <= '0';
 
+    -- === Boot ROM and NPU memory ===
+    -- Boot ROM
     rom0: entity work.rom2k_hvt_pg
         port map (
             Q    => rom_q,
@@ -3833,6 +4101,7 @@ begin
             PGEN => pgen_mem(0)
     );
 
+    -- The ROM macro must match the configured size
     assert RomAddrBits = RomMacroAddrBits
         report "MCU: MemoryMap RomSize = " & integer'image(RomSize)
              & " bytes needs a " & integer'image(RomAddrBits)
@@ -3843,6 +4112,7 @@ begin
              & integer'image(2 ** RomMacroAddrBits * 4) & "."
         severity failure;
 
+    -- NPU RAM
     npuram0: entity work.sram1p16k_hvt_pg
         port map (
             Q     => npuram_q,
@@ -3857,6 +4127,8 @@ begin
             PGEN  => pgen_mem(2)
     );
 
+    -- === Reset, interrupt filters and oscillators ===
+    -- Power-on reset
     por: entity work.PowerOnResetCheng
         port map
         (
@@ -3864,6 +4136,7 @@ begin
             resetn_out  => resetn_por
     );
 
+    -- Glitch filters, 32 interrupts each
     irq_gf0 : entity work.GlitchFilter
         port map
         (
@@ -3890,12 +4163,14 @@ begin
         );
     irq_deglitch <= gf_out(NUM_IRQ_SRCS-1 downto 0);
 
+    -- Constant 0 for unused interrupts
     IrqGlitchyZeroTieLow: entity work.TieLow
     port map
     (
         Zero    => irq_tielow
     );
 
+    -- Digitally controlled oscillators
     reset_dco <= not resetn_por;
     dco0: entity work.OscillatorCurrentStarved
     port map
