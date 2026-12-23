@@ -134,9 +134,12 @@ architecture rtl of c_dec is
     -- Zcmp push, pop and register-pair moves
     function zcmp_expand(c : std_logic_vector(15 downto 0)) return std_logic_vector is
     begin
-        if c(12 downto 10) = "011" and c(9 downto 7) /= c(4 downto 2) then
+        if c(12 downto 10) = "011" then
             case c(6 downto 5) is
-                when "01"   => return zcm(ZCM_SUB_MVSA01, c);
+                when "01"   =>
+                    if c(9 downto 7) /= c(4 downto 2) then
+                        return zcm(ZCM_SUB_MVSA01, c);
+                    end if;
                 when "11"   => return zcm(ZCM_SUB_MVA01S, c);
                 when others => null;
             end case;

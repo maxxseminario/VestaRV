@@ -2,7 +2,7 @@
 
 # VestaRV: reserved compressed encodings take the illegal-instruction trap
 # ON-ONLY, needing a trapCsr build with zcmp and zimop. Each reserved encoding runs at a word-aligned pc and at an odd halfword, and must trap with cause 2 and its own address in mepc, leaving s0 alone; the hints and legal encodings beside them must not trap.
-# The encodings are raw .half words because gas refuses them, and a0 is the testbench's pass/fail monitor. Verdict codes in a1: 0x0C01xxxx encoding xxxx did not trap correctly; 0x0C02xxxx it trapped but must run; 0x0C030001 the trap CSRs do not hold what was written; 0x5E10BAD0 built on the wrong polarity.
+# The encodings are raw .half words because gas refuses them, and a0 is the testbench's pass/fail monitor. Verdict codes in a1: 0x0C01xxxx encoding xxxx did not trap correctly; 0x0C02xxxx it trapped but must run; 0x0C030001 the trap CSRs do not hold what was written; 0x0C030002 cm.mva01s s0, s0 trapped or moved the wrong value; 0x5E10BAD0 built on the wrong polarity.
 
 #include "riscv_test.h"
 #include "test_macros.h"
@@ -71,6 +71,9 @@ RVTEST_CODE_BEGIN
     MUST_TRAP 0x6881                # c.lui a7, 0
     MUST_TRAP 0x6F81                # c.lui t6, 0
 
+    # cm.mvsa01 into one register
+    MUST_TRAP 0xAC22                # cm.mvsa01 s0, s0
+
     # ---- must run ----
     # Shift hints
     MUST_RUN  0x0402                # c.slli s0, 0
@@ -82,6 +85,18 @@ RVTEST_CODE_BEGIN
     MUST_RUN  0x6005                # c.lui x0, 1
     MUST_RUN  0x6081                # c.mop.1
     MUST_RUN  0x6781                # c.mop.15
+
+    # cm.mva01s may name one register twice
+    li   a1, 0x0C030002
+    li   s0, 0x12345678
+    li   s7, 0
+    .align 2
+    .half 0xAC62                    # cm.mva01s s0, s0
+    .half 0x0001
+    li   t1, 0x12345678
+    bnez s7, rs_fail
+    bne  a0, t1, rs_fail
+    bne  a1, t1, rs_fail
 
     li   t1, 1
     csrw 0x7C0, t1
