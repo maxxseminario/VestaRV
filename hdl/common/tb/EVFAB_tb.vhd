@@ -56,15 +56,29 @@ begin
 
     dut : entity work.EVFAB
         generic map (
-            N_CH => N_CH, N_EV => N_EV, N_TASK => N_TASK, EV_GPIO_IDX => 15,
-            EV_MODE_TGL => MODE_TGL, EV_MODE_LVL => MODE_LVL, VER => 1)
+            N_CH        => N_CH,
+            N_EV        => N_EV,
+            N_TASK      => N_TASK,
+            EV_GPIO_IDX => 15,
+            EV_MODE_TGL => MODE_TGL,
+            EV_MODE_LVL => MODE_LVL,
+            VER         => 1
+        )
         port map (
-            clk => clk, resetn => resetn, irq_evfab => irq_evfab,
-            ClkMem => clk, EnMemPeriph => pbus.en_mem, WEn => pbus.wen,
-            MABPart => pbus.addr_periph, wdata => pbus.write_data,
-            rdata_out => rdata_out,
-            ev_in => ev_in, gpio0_evin => gpio0_evin,
-            task_busy => task_busy, task_pulse => task_pulse);
+            clk         => clk,
+            resetn      => resetn,
+            irq_evfab   => irq_evfab,
+            ClkMem      => clk,
+            EnMemPeriph => pbus.en_mem,
+            WEn         => pbus.wen,
+            MABPart     => pbus.addr_periph,
+            wdata       => pbus.write_data,
+            rdata_out   => rdata_out,
+            ev_in       => ev_in,
+            gpio0_evin  => gpio0_evin,
+            task_busy   => task_busy,
+            task_pulse  => task_pulse
+        );
 
     observer : process(clk)
         variable prev : std_logic_vector(N_TASK-1 downto 0) := (others => '0');
@@ -99,9 +113,10 @@ begin
         -- periph_tb_pkg.bus_write always asserts all four lanes; EVFAB takes a
         -- write only with lane 0 enabled and then writes the whole word, so both
         -- halves of that rule need a lane-aware writer.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -155,15 +170,19 @@ begin
         report "=== GROUP 2: CH0CFG, lanes and the ENR mirror ===" severity note;
         bus_write(clk, pbus, SLOT_CH0CFG, x"00000301");   -- EVSEL=1, TASKSEL=3
         bus_read(clk, pbus, rdata_out, SLOT_CH0CFG, rdw);
-        sb.check_slv("CH0CFG write/readback, ENR clear while the channel is off",
-                     rdw, x"00000301");
+        sb.check_slv(
+            "CH0CFG write/readback, ENR clear while the channel is off",
+            rdw,
+            x"00000301");
         bus_write(clk, pbus, SLOT_CHEN, x"00000001");
         bus_read(clk, pbus, rdata_out, SLOT_CH0CFG, rdw);
         sb.check_slv("CH0CFG bit 31 mirrors CHEN(0)", rdw, x"80000301");
         bus_write_lanes(SLOT_CH0CFG, "1110", x"00000502");
         bus_read(clk, pbus, rdata_out, SLOT_CH0CFG, rdw);
-        sb.check_slv("a LANE 0 write moves TASKSEL at 11:8 as well as EVSEL",
-                     rdw, x"80000502");
+        sb.check_slv(
+            "a LANE 0 write moves TASKSEL at 11:8 as well as EVSEL",
+            rdw,
+            x"80000502");
         bus_write_lanes(SLOT_CH0CFG, "1101", x"00000000");
         bus_read(clk, pbus, rdata_out, SLOT_CH0CFG, rdw);
         sb.check_slv("a write WITHOUT lane 0 changes nothing", rdw, x"80000502");
@@ -196,10 +215,16 @@ begin
         -- fires once per flip, and both reach the configured task only while the
         -- channel is armed.
         report "=== GROUP 4: mode select through the crossbar ===" severity note;
-        bus_write(clk, pbus, SLOT_CH0CFG, x"00000300" or
-                  std_logic_vector(to_unsigned(EV_P, 32)));   -- EVSEL=EV_P, TASKSEL=3
-        bus_write(clk, pbus, SLOT_CH0CFG + 1, x"00000500" or
-                  std_logic_vector(to_unsigned(EV_T, 32)));   -- EVSEL=EV_T, TASKSEL=5
+        bus_write(
+            clk,
+            pbus,
+            SLOT_CH0CFG,
+            x"00000300" or std_logic_vector(to_unsigned(EV_P, 32)));   -- EVSEL=EV_P, TASKSEL=3
+        bus_write(
+            clk,
+            pbus,
+            SLOT_CH0CFG + 1,
+            x"00000500" or std_logic_vector(to_unsigned(EV_T, 32)));   -- EVSEL=EV_T, TASKSEL=5
         bus_write(clk, pbus, SLOT_CHEN, x"00000003");
         bus_write(clk, pbus, SLOT_CR,   x"00000001");         -- EN
 
@@ -216,8 +241,10 @@ begin
         bus_read(clk, pbus, rdata_out, SLOT_FIRED, rdw);
         sb.check_slv("FIRED records the channel", rdw, x"00000001");
         bus_read(clk, pbus, rdata_out, SLOT_EVSTAT, rdw);
-        sb.check_slv("EVSTAT records the event line", rdw,
-                     std_logic_vector(to_unsigned(2 ** EV_P, 32)));
+        sb.check_slv(
+            "EVSTAT records the event line",
+            rdw,
+            std_logic_vector(to_unsigned(2 ** EV_P, 32)));
         bus_read(clk, pbus, rdata_out, SLOT_SR, rdw);
         sb.check_bit("SR.FIREDIF is the OR of FIRED", rdw(EVFFIREDIF_LSB), '1');
 
@@ -262,8 +289,10 @@ begin
         bus_read(clk, pbus, rdata_out, SLOT_FIRED, rdw);
         sb.check_slv("and stops FIRED", rdw, x"00000000");
         bus_read(clk, pbus, rdata_out, SLOT_EVSTAT, rdw);
-        sb.check_slv("but EVSTAT still records, being upstream of the gate", rdw,
-                     std_logic_vector(to_unsigned(2 ** EV_P, 32)));
+        sb.check_slv(
+            "but EVSTAT still records, being upstream of the gate",
+            rdw,
+            std_logic_vector(to_unsigned(2 ** EV_P, 32)));
 
         -- GROUP 5: the two ACTION slots, CHTRIG and EVTRIG. Neither holds storage
         -- (both are sw=w, so IMPL gives them none: hdl/common/regs/REGFILE.md, "A
@@ -291,13 +320,18 @@ begin
         bus_write(clk, pbus, SLOT_FIRED, x"000000FF");
         wait for 6 * PERIOD;
         arm_observer;
-        bus_write(clk, pbus, SLOT_EVTRIG,
-                  std_logic_vector(to_unsigned(2 ** EV_P, 32)));   -- inject event EV_P
+        bus_write(
+            clk,
+            pbus,
+            SLOT_EVTRIG,
+            std_logic_vector(to_unsigned(2 ** EV_P, 32)));   -- inject event EV_P
         wait for 6 * PERIOD;
         sb.check_bit("EVTRIG injects the event into the crossbar", task_seen(3), '1');
         bus_read(clk, pbus, rdata_out, SLOT_EVSTAT, rdw);
-        sb.check_slv("and EVSTAT records it as a real occurrence", rdw,
-                     std_logic_vector(to_unsigned(2 ** EV_P, 32)));
+        sb.check_slv(
+            "and EVSTAT records it as a real occurrence",
+            rdw,
+            std_logic_vector(to_unsigned(2 ** EV_P, 32)));
         bus_read(clk, pbus, rdata_out, SLOT_EVTRIG, rdw);
         sb.check_slv("EVTRIG still reads 0 with no storage behind it", rdw, x"00000000");
 

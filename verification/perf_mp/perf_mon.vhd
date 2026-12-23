@@ -133,7 +133,13 @@ begin
         loop
             wait until falling_edge(mclk);
             cyc := cyc + 1;
-            pcs := (pc0, pc1, pc2, pc3, pc4);
+            pcs := (
+                pc0,
+                pc1,
+                pc2,
+                pc3,
+                pc4
+            );
             rt := rt4 & rt3 & rt2 & rt1 & rt0;
             -- Heartbeat: retires per hart, so a long run is told from a hang by the subject's own progress, not by time.
             for h in 0 to NH-1 loop
@@ -143,8 +149,12 @@ begin
                 -- Open/append/close each time: xmsim buffers its log and TEXTIO files for tens of minutes, and a buffered
                 -- heartbeat is indistinguishable from a hang.
                 file_open(hbf, "heartbeat.log", append_mode);
-                write(l, cyc); write(l, string'(" "));
-                for h in 0 to NH-1 loop write(l, ret(h)); write(l, string'(" ")); end loop;
+                write(l, cyc);
+                write(l, string'(" "));
+                for h in 0 to NH-1 loop
+                    write(l, ret(h));
+                    write(l, string'(" "));
+                end loop;
                 writeline(hbf, l);
                 file_close(hbf);
             end if;
@@ -157,27 +167,44 @@ begin
                     stall_left := STALL_D;
                 end if;
                 if stall_left > 0 then
-                    if not forcing then << signal .perf_top.uut.dut.tcmw_stall : std_logic >> <= force '1'; forcing := true; end if;
+                    if not forcing then
+                        << signal .perf_top.uut.dut.tcmw_stall : std_logic >> <= force '1';
+                        forcing := true;
+                    end if;
                     stall_left := stall_left - 1;
                 elsif forcing then
-                    << signal .perf_top.uut.dut.tcmw_stall : std_logic >> <= release; forcing := false;
+                    << signal .perf_top.uut.dut.tcmw_stall : std_logic >> <= release;
+                    forcing := false;
                 end if;
             end if;
 
             -- print window [PRINT_LO, PRINT_HI) = words [PW_LO, PW_HI)
             if sh_en = '1' and sh_we /= "0000" and not is_x(sh_addr)
                and to_integer(unsigned(sh_addr)) >= PW_LO and to_integer(unsigned(sh_addr)) < PW_HI then
-                write(l, string'("W ")); write(l, cyc); write(l, string'(" "));
-                write(l, to_integer(unsigned(sh_master))); write(l, string'(" "));
-                write(l, hex(sh_addr & "00")); write(l, string'(" ")); write(l, hex(sh_wdata));
+                write(l, string'("W "));
+                write(l, cyc);
+                write(l, string'(" "));
+                write(l, to_integer(unsigned(sh_master)));
+                write(l, string'(" "));
+                write(l, hex(sh_addr & "00"));
+                write(l, string'(" "));
+                write(l, hex(sh_wdata));
                 writeline(logf, l);
                 -- last word of the window (PRINT_HI-4): dump and clear the arbiter stats
                 if to_integer(unsigned(sh_addr)) = PW_HI - 1 then
                     for h in 0 to NH-1 loop
-                        write(l, string'("S ")); write(l, h); write(l, string'(" ")); write(l, txn(h));
-                        write(l, string'(" ")); write(l, wsum(h)); write(l, string'(" ")); write(l, wmax(h));
+                        write(l, string'("S "));
+                        write(l, h);
+                        write(l, string'(" "));
+                        write(l, txn(h));
+                        write(l, string'(" "));
+                        write(l, wsum(h));
+                        write(l, string'(" "));
+                        write(l, wmax(h));
                         writeline(logf, l);
-                        txn(h) := 0; wsum(h) := 0; wmax(h) := 0;
+                        txn(h) := 0;
+                        wsum(h) := 0;
+                        wmax(h) := 0;
                     end loop;
                 end if;
             end if;
@@ -185,12 +212,14 @@ begin
             for h in 0 to NH-1 loop
                 -- arbiter wait per transaction: cycles req is high up to and including done
                 if arb_req(h) = '1' and req_d(h) = '0' and inreq(h) = '0' then
-                    inreq(h) := '1'; wcur(h) := 0;
+                    inreq(h) := '1';
+                    wcur(h) := 0;
                 end if;
                 if inreq(h) = '1' then
                     wcur(h) := wcur(h) + 1;
                     if arb_done(h) = '1' then
-                        txn(h) := txn(h) + 1; wsum(h) := wsum(h) + wcur(h);
+                        txn(h) := txn(h) + 1;
+                        wsum(h) := wsum(h) + wcur(h);
                         if wcur(h) > wmax(h) then wmax(h) := wcur(h); end if;
                         inreq(h) := '0';
                     end if;
@@ -200,7 +229,10 @@ begin
                 -- interrupt latency
                 lvl(h) := c_msip(h) or c_mtip(h) or c_meip(h);
                 if lvl(h) = '1' and lvl_d(h) = '0' and open_i(h) = '0' then
-                    open_i(h) := '1'; t_lvl(h) := cyc; pc_l(h) := pcs(h); seen_ent(h) := '0';
+                    open_i(h) := '1';
+                    t_lvl(h) := cyc;
+                    pc_l(h) := pcs(h);
+                    seen_ent(h) := '0';
                     if c_mtip(h) = '1' then src(h+1) := 't';
                     elsif c_msip(h) = '1' then src(h+1) := 's';
                     else src(h+1) := 'e'; end if;
@@ -210,12 +242,22 @@ begin
                 if lvl(h) = '0' then open_i(h) := '0'; end if;
                 if open_i(h) = '1' then
                     if tr(h) = '1' and seen_ent(h) = '0' then
-                        seen_ent(h) := '1'; t_ent(h) := cyc;
+                        seen_ent(h) := '1';
+                        t_ent(h) := cyc;
                     end if;
                     if rt(h) = '1' and pcs(h) = ISR_ADDR then
-                        write(l, string'("L ")); write(l, h); write(l, string'(" ")); write(l, t_lvl(h));
-                        write(l, string'(" ")); write(l, t_ent(h)); write(l, string'(" ")); write(l, cyc);
-                        write(l, string'(" ")); write(l, hex(pc_l(h))); write(l, string'(" ")); write(l, src(h+1));
+                        write(l, string'("L "));
+                        write(l, h);
+                        write(l, string'(" "));
+                        write(l, t_lvl(h));
+                        write(l, string'(" "));
+                        write(l, t_ent(h));
+                        write(l, string'(" "));
+                        write(l, cyc);
+                        write(l, string'(" "));
+                        write(l, hex(pc_l(h)));
+                        write(l, string'(" "));
+                        write(l, src(h+1));
                         writeline(logf, l);
                         open_i(h) := '0';
                     end if;

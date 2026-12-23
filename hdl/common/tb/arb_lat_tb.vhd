@@ -83,28 +83,39 @@ begin
 
         -- One full transaction, tile-accurate: raise req with its context, wait for the piped done, capture rdata/scfail ON the done cycle, hold req through it, drop it one clock later, then leave one idle re-request gap.
         procedure txn(
-            a          : in  std_logic_vector(11 downto 0);
-            lanes      : in  std_logic_vector(3 downto 0);
-            d          : in  std_logic_vector(31 downto 0);
-            tag        : in  std_logic_vector(1 downto 0);
-            rd_o       : out std_logic_vector(31 downto 0);
-            scf_o      : out std_logic
-        ) is
+            a     : in  std_logic_vector(11 downto 0);
+            lanes : in  std_logic_vector(3 downto 0);
+            d     : in  std_logic_vector(31 downto 0);
+            tag   : in  std_logic_vector(1 downto 0);
+            rd_o  : out std_logic_vector(31 downto 0);
+            scf_o : out std_logic) is
         begin
-            req <= '1'; we <= lanes; addr <= a; wdata <= d; lrsc <= tag;
+            req <= '1';
+            we <= lanes;
+            addr <= a;
+            wdata <= d;
+            lrsc <= tag;
             busy <= '1';
             wait until done = '1';
             rd_o  := rdata;                  -- valid on the done cycle
             scf_o := scfail;                 -- aligned with done by the pipe
             wait until rising_edge(clk);     -- hold req THROUGH the done cycle
-            req <= '0'; we <= (others => '0'); lrsc <= "00";
+            req <= '0';
+            we <= (others => '0');
+            lrsc <= "00";
             busy <= '0';
             wait until rising_edge(clk);     -- earliest legal re-request: +2
         end procedure;
     begin
-        req <= '0'; we <= (others => '0'); addr <= (others => '0');
-        wdata <= (others => '0'); lock <= '0'; lrsc <= "00";
-        busy <= '0'; finished <= '0'; err <= '0';
+        req <= '0';
+        we <= (others => '0');
+        addr <= (others => '0');
+        wdata <= (others => '0');
+        lock <= '0';
+        lrsc <= "00";
+        busy <= '0';
+        finished <= '0';
+        err <= '0';
         wait until resetn = '1';
         wait until rising_edge(clk);
 
@@ -126,11 +137,17 @@ begin
 
         -- ---- pass 3: BYTE-LANE merge on word 0 ---------------------------
         lane := INDEX mod 4;
-        req <= '1'; addr <= addr_for(0); wdata <= x"EEEEEEEE";
-        we <= (others => '0'); we(lane) <= '1'; busy <= '1';
+        req <= '1';
+        addr <= addr_for(0);
+        wdata <= x"EEEEEEEE";
+        we <= (others => '0');
+        we(lane) <= '1';
+        busy <= '1';
         wait until done = '1';
         wait until rising_edge(clk);
-        req <= '0'; we <= (others => '0'); busy <= '0';
+        req <= '0';
+        we <= (others => '0');
+        busy <= '0';
         wait until rising_edge(clk);
         expected := data_for(0);
         expected((lane+1)*8-1 downto lane*8) := x"EE";
@@ -196,21 +213,30 @@ begin
         -- The lock spans the read through the write; BREAK_MODE=1 on master 0 drops it EARLY, right after the locked read, so interleaving loses updates and the final-counter check must fail.
         for k in 0 to N_RMW-1 loop
             lock <= '1';
-            req <= '1'; we <= (others => '0'); addr <= CTR_ADDR; busy <= '1';
+            req <= '1';
+            we <= (others => '0');
+            addr <= CTR_ADDR;
+            busy <= '1';
             wait until done = '1';
             rd := rdata;
             wait until rising_edge(clk);      -- stale req through the done cycle
-            req <= '0'; busy <= '0';
+            req <= '0';
+            busy <= '0';
             if BREAK_MODE = 1 and INDEX = 0 then
                 lock <= '0';                  -- NEGATIVE CONTROL: early drop
             end if;
             wait until rising_edge(clk);      -- AMO_WRITEBACK
             wait until rising_edge(clk);      -- AMO_COMPUTE
-            req <= '1'; we <= "1111"; addr <= CTR_ADDR; busy <= '1';
+            req <= '1';
+            we <= "1111";
+            addr <= CTR_ADDR;
+            busy <= '1';
             wdata <= rd + 1;
             wait until done = '1';
             wait until rising_edge(clk);
-            req <= '0'; we <= (others => '0'); busy <= '0';
+            req <= '0';
+            we <= (others => '0');
+            busy <= '0';
             lock <= '0';                      -- AMO_COMPLETE
             wait until rising_edge(clk);
         end loop;
@@ -313,9 +339,15 @@ architecture sim of arb_lat_tb is
         end loop;
         return w;
     end function;
-    function max2(a, b : natural) return natural is
+    function max2(
+        a,
+        b : natural) return natural is
     begin
-        if a > b then return a; else return b; end if;
+        if a > b then
+            return a;
+        else
+            return b;
+        end if;
     end function;
     constant MW : natural := max2(1, clog2(N));
     -- BFM-internal address width, deliberately narrower than the MCU's shared window.
@@ -423,18 +455,32 @@ begin
     -- Master BFMs, one per hart.
     gen_masters: for i in 0 to N-1 generate
         mst: entity work.arb_lat_master
-            generic map (INDEX => i, NTX => NTX, N_RND => N_RND,
-                         N_LRSC => N_LRSC, N_RMW => N_RMW, N_MTX => N_MTX,
-                         BREAK_MODE => BREAK_MODE, N_TOTAL => N)
+            generic map (
+                INDEX      => i,
+                NTX        => NTX,
+                N_RND      => N_RND,
+                N_LRSC     => N_LRSC,
+                N_RMW      => N_RMW,
+                N_MTX      => N_MTX,
+                BREAK_MODE => BREAK_MODE,
+                N_TOTAL    => N
+            )
             port map (
-                clk => clk, resetn => resetn,
-                req => m_req(i), we => m_we(i),
-                addr => m_addr(i), wdata => m_wdata(i),
-                lock => m_lock(i), lrsc => m_lrsc(i),
-                gnt => m_gnt(i), done => m_done(i),
-                rdata => m_rdata, scfail => m_scfail(i),
-                busy => m_busy(i),
-                finished => m_finished(i), err => m_err(i)
+                clk      => clk,
+                resetn   => resetn,
+                req      => m_req(i),
+                we       => m_we(i),
+                addr     => m_addr(i),
+                wdata    => m_wdata(i),
+                lock     => m_lock(i),
+                lrsc     => m_lrsc(i),
+                gnt      => m_gnt(i),
+                done     => m_done(i),
+                rdata    => m_rdata,
+                scfail   => m_scfail(i),
+                busy     => m_busy(i),
+                finished => m_finished(i),
+                err      => m_err(i)
             );
     end generate;
 
@@ -453,11 +499,15 @@ begin
     pipes: process(clk, resetn)
     begin
         if resetn = '0' then
-            ob1 <= (others => '0'); ob2 <= (others => '0');
-            ib1 <= (others => '0'); ib2 <= (others => '0');
+            ob1 <= (others => '0');
+            ob2 <= (others => '0');
+            ib1 <= (others => '0');
+            ib2 <= (others => '0');
         elsif rising_edge(clk) then
-            ob1 <= ob0; ob2 <= ob1;
-            ib1 <= ib0; ib2 <= ib1;
+            ob1 <= ob0;
+            ob2 <= ob1;
+            ib1 <= ib0;
+            ib2 <= ib1;
         end if;
     end process;
 
@@ -483,24 +533,47 @@ begin
 
     -- DUT: the real arbiter
     dut: entity work.mp_arbiter
-        generic map (N => N, ADDR_WIDTH => AW, DATA_WIDTH => DW, MW => MW)
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW,
+            DATA_WIDTH => DW,
+            MW         => MW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            req => a_req, we => a_we, addr => a_addr, wdata => a_wdata,
-            lock => a_lock,
-            gnt => arb_gnt, done => arb_done, rdata => arb_rdata,
-            s_en => s_en, s_master => s_master, s_we => s_we,
-            s_addr => s_addr, s_wdata => s_wdata, s_rdata => s_rdata
+            clk      => clk,
+            resetn   => resetn,
+            req      => a_req,
+            we       => a_we,
+            addr     => a_addr,
+            wdata    => a_wdata,
+            lock     => a_lock,
+            gnt      => arb_gnt,
+            done     => arb_done,
+            rdata    => arb_rdata,
+            s_en     => s_en,
+            s_master => s_master,
+            s_we     => s_we,
+            s_addr   => s_addr,
+            s_wdata  => s_wdata,
+            s_rdata  => s_rdata
         );
 
     -- DUT: the real reservation unit, which snoops every transaction and gates SC writes.
     resv0: entity work.resv_unit
-        generic map (N => N, ADDR_WIDTH => AW)
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            lr_sc => a_lrsc, gnt => arb_gnt,
-            s_en => s_en, s_we => s_we, s_addr => s_addr,
-            s_we_gated => s_we_g, sc_fail => arb_scfail
+            clk        => clk,
+            resetn     => resetn,
+            lr_sc      => a_lrsc,
+            gnt        => arb_gnt,
+            s_en       => s_en,
+            s_we       => s_we,
+            s_addr     => s_addr,
+            s_we_gated => s_we_g,
+            sc_fail    => arb_scfail
         );
 
     -- DUT: the real mutex bank at the page-3 slot-0 mirror, words 0xC00-0xC3F.
@@ -510,11 +583,19 @@ begin
     ram_en  <= s_en and not mtx_sel;
 
     mtx0: entity work.mutex_bank
-        generic map (NMUTEX => 16, MW => MW)
+        generic map (
+            NMUTEX => 16,
+            MW     => MW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            en => mtx_en, we => s_we_g, addr => s_addr(3 downto 0),
-            wdata => s_wdata, master => s_master, rdata => mtx_rdata
+            clk    => clk,
+            resetn => resetn,
+            en     => mtx_en,
+            we     => s_we_g,
+            addr   => s_addr(3 downto 0),
+            wdata  => s_wdata,
+            master => s_master,
+            rdata  => mtx_rdata
         );
 
     -- Shared single-port RAM slave: 1-cycle registered read, per-lane writes through the resv-GATED strobes, so a suppressed SC write must not commit.

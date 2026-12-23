@@ -80,11 +80,15 @@ architecture sim of tile_divert_tb is
     signal accesses  : nats_t;
     signal bus_fails, dbg_fails : nats_t := (0, 0);
 
-    function u(v, w : natural) return std_logic_vector is
+    function u(
+        v,
+        w : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(v, w));
     end function;
-    function s(v : integer; w : natural) return std_logic_vector is
+    function s(
+        v : integer;
+        w : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_signed(v, w));
     end function;
@@ -116,29 +120,89 @@ begin
         halt_in <= haltreq when t = 0 else '0';
 
         tile: entity work.hart_tile
-            generic map (SH_AW => AW, ENABLE_IF_AHEAD => IF_AHEAD, ENABLE_ZIHINT => true, ENABLE_TRAPCSR => true,
-                         ENABLE_DEBUG => true, ENABLE_ZCMT => true, ENABLE_UMODE => UMODE,
-                         DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32))
+            generic map (
+                SH_AW            => AW,
+                ENABLE_IF_AHEAD  => IF_AHEAD,
+                ENABLE_ZIHINT    => true,
+                ENABLE_TRAPCSR   => true,
+                ENABLE_DEBUG     => true,
+                ENABLE_ZCMT      => true,
+                ENABLE_UMODE     => UMODE,
+                DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32)
+            )
             port map (
-                clk => clk, resetn => resetn(t), hart_id => x"00000000",
-                msip_in => lines(MSI), mtip_in => lines(MTI), meip_in => lines(MEI),
-                dbg_haltreq => halt_in, dbg_halted => halted(t),
-                flash_mem_en => open, flash_clk_mem => open, flash_mab => open,
-                sh_req => req(0), sh_we => we(3 downto 0), sh_addr => addr(AW-1 downto 0),
-                sh_wdata => wdata(31 downto 0), sh_gnt => gnt(0), sh_done => done(0), sh_rdata => rdata,
-                sh_lrsc => lrsc(1 downto 0), sh_scfail => scfail(0), sh_resv_valid => resv(0), sh_lock => lock(0),
-                tcm_ext_rdata => open, tcm_ext_done => open, trap_flag => trapped(t), a0 => open);
+                clk           => clk,
+                resetn        => resetn(t),
+                hart_id       => x"00000000",
+                msip_in       => lines(MSI),
+                mtip_in       => lines(MTI),
+                meip_in       => lines(MEI),
+                dbg_haltreq   => halt_in,
+                dbg_halted    => halted(t),
+                flash_mem_en  => open,
+                flash_clk_mem => open,
+                flash_mab     => open,
+                sh_req        => req(0),
+                sh_we         => we(3 downto 0),
+                sh_addr       => addr(AW-1 downto 0),
+                sh_wdata      => wdata(31 downto 0),
+                sh_gnt        => gnt(0),
+                sh_done       => done(0),
+                sh_rdata      => rdata,
+                sh_lrsc       => lrsc(1 downto 0),
+                sh_scfail     => scfail(0),
+                sh_resv_valid => resv(0),
+                sh_lock       => lock(0),
+                tcm_ext_rdata => open,
+                tcm_ext_done  => open,
+                trap_flag     => trapped(t),
+                a0            => open
+            );
 
         arbiter: entity work.mp_arbiter
-            generic map (N => N, ADDR_WIDTH => AW, DATA_WIDTH => 32, MW => 2)
-            port map (clk => clk, resetn => resetn(t), req => req, we => we, addr => addr, wdata => wdata, lock => lock,
-                      gnt => gnt, done => done, rdata => rdata, s_en => s_en, s_stall => s_stall, s_master => s_owner,
-                      s_we => s_we, s_addr => s_addr, s_wdata => s_wdata, s_rdata => s_rdata);
+            generic map (
+                N          => N,
+                ADDR_WIDTH => AW,
+                DATA_WIDTH => 32,
+                MW         => 2
+            )
+            port map (
+                clk      => clk,
+                resetn   => resetn(t),
+                req      => req,
+                we       => we,
+                addr     => addr,
+                wdata    => wdata,
+                lock     => lock,
+                gnt      => gnt,
+                done     => done,
+                rdata    => rdata,
+                s_en     => s_en,
+                s_stall  => s_stall,
+                s_master => s_owner,
+                s_we     => s_we,
+                s_addr   => s_addr,
+                s_wdata  => s_wdata,
+                s_rdata  => s_rdata
+            );
 
         reservations: entity work.resv_unit
-            generic map (N => N, ADDR_WIDTH => AW)
-            port map (clk => clk, resetn => resetn(t), lr_sc => lrsc, gnt => gnt, s_en => s_en, s_we => s_we,
-                      s_addr => s_addr, s_we_gated => s_we_ok, sc_fail => scfail, resv_valid_o => resv);
+            generic map (
+                N          => N,
+                ADDR_WIDTH => AW
+            )
+            port map (
+                clk          => clk,
+                resetn       => resetn(t),
+                lr_sc        => lrsc,
+                gnt          => gnt,
+                s_en         => s_en,
+                s_we         => s_we,
+                s_addr       => s_addr,
+                s_we_gated   => s_we_ok,
+                sc_fail      => scfail,
+                resv_valid_o => resv
+            );
 
         s_stall <= '1' when stall_n > 0 else '0';
 
@@ -154,7 +218,9 @@ begin
             variable source  : natural := 0;          -- the line that the last handler served
             variable cause   : natural;
 
-            impure function rnd(lo, hi : integer) return integer is
+            impure function rnd(
+                lo,
+                hi : integer) return integer is
                 variable r : real;
             begin
                 uniform(s1, s2, r);
@@ -194,7 +260,10 @@ begin
                 elsif a >= IO + DATA_AT then
                     s_rdata <= ram(a / 4 mod 128);
                 elsif a = IO + R_STEP then
-                    s_rdata <= (2 => step, others => '0');
+                    s_rdata <= (
+                        2      => step,
+                        others => '0'
+                    );
                     stepped := step = '1';
                 else
                     s_rdata <= (others => '0');
@@ -302,14 +371,18 @@ begin
         variable before : natural;
         variable stack : word_t;
 
-        impure function rnd(lo, hi : integer) return integer is
+        impure function rnd(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
-        procedure ok(cond : boolean; msg : string) is
+        procedure ok(
+            cond : boolean;
+            msg  : string) is
         begin
             if not cond then
                 fails := fails + 1;
@@ -328,52 +401,86 @@ begin
             op16(i(15 downto 0));
             op16(i(31 downto 16));
         end procedure;
-        procedure rtype(f7, rs2, rs1, f3, rd : natural; opcode : natural := 16#33#) is
+        procedure rtype(
+            f7,
+            rs2,
+            rs1,
+            f3,
+            rd     : natural;
+            opcode : natural := 16#33#) is
         begin
             op32(u(f7, 7) & u(rs2, 5) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(opcode, 7));
         end procedure;
-        procedure itype(imm, rs1, f3, rd : integer; opcode : natural := 16#13#) is
+        procedure itype(
+            imm,
+            rs1,
+            f3,
+            rd     : integer;
+            opcode : natural := 16#13#) is
         begin
             op32(s(imm, 12) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(opcode, 7));
         end procedure;
-        procedure csr(addr, rs1, f3, rd : natural) is
+        procedure csr(
+            addr,
+            rs1,
+            f3,
+            rd : natural) is
         begin
             op32(u(addr, 12) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(16#73#, 7));
         end procedure;
-        procedure addi(rd, rs1, imm : integer) is
+        procedure addi(
+            rd,
+            rs1,
+            imm : integer) is
         begin
             itype(imm, rs1, 0, rd);
         end procedure;
-        procedure lw(rd, rs1, imm : integer) is
+        procedure lw(
+            rd,
+            rs1,
+            imm : integer) is
         begin
             itype(imm, rs1, 2, rd, 16#03#);
         end procedure;
-        procedure sw(rs2, rs1, imm : integer) is
+        procedure sw(
+            rs2,
+            rs1,
+            imm : integer) is
             variable i : std_logic_vector(11 downto 0);
         begin
             i := s(imm, 12);
             op32(i(11 downto 5) & u(rs2, 5) & u(rs1, 5) & "010" & i(4 downto 0) & u(16#23#, 7));
         end procedure;
-        procedure branch(f3, rs1, rs2 : natural; target : integer) is
+        procedure branch(
+            f3,
+            rs1,
+            rs2    : natural;
+            target : integer) is
             variable i : std_logic_vector(12 downto 0);
         begin
             i := s(target - pc, 13);
             op32(i(12) & i(10 downto 5) & u(rs2, 5) & u(rs1, 5) & u(f3, 3) & i(4 downto 1) & i(11) & u(16#63#, 7));
         end procedure;
-        impure function jump(target, from : integer) return word_t is
+        impure function jump(
+            target,
+            from : integer) return word_t is
             variable i : std_logic_vector(20 downto 0);
         begin
             i := s(target - from, 21);
             return i(20) & i(10 downto 1) & i(11) & i(19 downto 12) & u(16#6F#, 12);
         end function;
-        procedure li(rd : natural; v : word_t) is
+        procedure li(
+            rd : natural;
+            v  : word_t) is
             variable hi : unsigned(31 downto 0);
         begin
             hi := unsigned(v) + 16#800#;
             op32(std_logic_vector(hi(31 downto 12)) & u(rd, 5) & u(16#37#, 7));
             addi(rd, rd, to_integer(signed(v(11 downto 0))));
         end procedure;
-        procedure c_addi(rd : natural; imm : integer) is
+        procedure c_addi(
+            rd  : natural;
+            imm : integer) is
             variable i : std_logic_vector(5 downto 0);
         begin
             i := s(imm, 6);
@@ -386,7 +493,9 @@ begin
             op16("110" & i(8) & i(4 downto 3) & "001" & i(7 downto 6) & i(2 downto 1) & i(5) & "01");
         end procedure;
 
-        procedure la(rd, target : natural) is
+        procedure la(
+            rd,
+            target : natural) is
             constant from : natural := pc;
         begin
             op32(u(0, 20) & u(rd, 5) & u(16#17#, 7));
@@ -403,7 +512,12 @@ begin
 
         -- x8 loop count, x9 set by every handler, x10-x15 work, x16 shared data, x17 TCM data,
         -- x18 x19 see redirect, x24 x25 halts and interrupts taken, x23 x26 x28 x29 handler scratch, x27 bench registers
-        procedure boot(legacy, user, body_tcm, handler_tcm : boolean; body_end : natural) is
+        procedure boot(
+            legacy,
+            user,
+            body_tcm,
+            handler_tcm : boolean;
+            body_end    : natural) is
             variable handler, loop_at : natural;
         begin
             stack := u(IO + 16#400#, 32) when FROM_SHARED and rnd(0, 1) = 1 else x"00009F00";
@@ -515,7 +629,9 @@ begin
 
         -- An endless loop: every pass adds one to each of x10, x11 and x12, polls a shared word (kind 9), tries to
         -- take a spin lock (kind 10), enables interrupts and disables them at once (kinds 14 and 15), or is an ecall that its handler repeats (16).
-        procedure endless_loop(kind : natural; legacy : boolean) is
+        procedure endless_loop(
+            kind   : natural;
+            legacy : boolean) is
             variable top : natural;
         begin
             code := (others => x"0001");
@@ -599,7 +715,9 @@ begin
         end procedure;
 
         -- Without the CSR instructions if plain.
-        procedure random_loop(passes : natural; plain : boolean) is
+        procedure random_loop(
+            passes : natural;
+            plain  : boolean) is
             variable top, rd, r1, r2, off : natural;
         begin
             code := (others => x"0001");
@@ -626,15 +744,21 @@ begin
                     when 13       => sw(r2, 16, off);
                     when 14       => lw(rd, 17, off);
                     when 15       => sw(r2, 17, off);
-                    when 16       => addi(28 + 2, 16, off); rtype(0, r2, 30, 2, rd, 16#2F#);  -- amoadd.w
+                    when 16       =>
+                        addi(28 + 2, 16, off);
+                        rtype(0, r2, 30, 2, rd, 16#2F#);  -- amoadd.w
                     when 17 =>                                                                -- lr.w, sc.w until it holds
                         addi(30, 16, off);
                         rtype(8, 0, 30, 2, rd, 16#2F#);
                         op16("1001" & u(rd, 5) & u(r2, 5) & "10");
                         rtype(12, rd, 30, 2, 31, 16#2F#);
                         branch(1, 31, 0, pc - 10);
-                    when 18       => branch(rnd(4, 7), r1, r2, pc + 6); c_addi(rd, 7);
-                    when 19       => op32(x"0000000F"); c_addi(rd, 1);                         -- fence
+                    when 18       =>
+                        branch(rnd(4, 7), r1, r2, pc + 6);
+                        c_addi(rd, 7);
+                    when 19       =>
+                        op32(x"0000000F");
+                        c_addi(rd, 1);                         -- fence
                     when 20 =>                                                                 -- mret to the next one
                         next when plain;
                         csr(16#300#, 8, 7, 0);
@@ -689,7 +813,12 @@ begin
             ok(started(0) = '1', "the program starts");
         end procedure;
 
-        procedure directed(kind, event : natural; legacy, body_tcm, handler_tcm : boolean) is
+        procedure directed(
+            kind,
+            event       : natural;
+            legacy,
+            body_tcm,
+            handler_tcm : boolean) is
             constant user : boolean := UMODE and not legacy and (kind = 16 or (kind < 11 and rnd(0, 1) = 1));
         begin
             if kind > 10 and kind < 14 then
@@ -724,9 +853,11 @@ begin
                 exit when finished(0) = '1' or kind /= 7;
             end loop;
             if finished(0) = '0' then
-                ok(false, "kind " & integer'image(kind) & " event " & integer'image(event) & " legacy " &
-                   boolean'image(legacy) & " U-mode " & boolean'image(user) & " TCM " & boolean'image(body_tcm) &
-                   ": not taken in " & integer'image(accesses(0) - before) & " accesses");
+                ok(
+                    false,
+                    "kind " & integer'image(kind) & " event " & integer'image(event) & " legacy " &
+                        boolean'image(legacy) & " U-mode " & boolean'image(user) & " TCM " & boolean'image(body_tcm) &
+                        ": not taken in " & integer'image(accesses(0) - before) & " accesses");
             else
                 worst := maximum(worst, since);
                 ok(since <= 20, "recognition took " & integer'image(since) & " accesses");
@@ -773,9 +904,11 @@ begin
                 idle := idle + 1 when finished = "11" and line = "000" and haltreq = '0' and halted(0) = '0' else 0;
                 exit when idle = 200 or trapped /= "00";
             end loop;
-            ok(idle = 200, "run " & integer'image(run) & " ends, legacy " & boolean'image(legacy) & " halts " &
-               boolean'image(halts) & ", finished " & num(finished) & " lines " & num(line) & " halt " &
-               std_logic'image(haltreq) & std_logic'image(halted(0)) & " trapped " & num(trapped));
+            ok(
+                idle = 200,
+                "run " & integer'image(run) & " ends, legacy " & boolean'image(legacy) & " halts " &
+                    boolean'image(halts) & ", finished " & num(finished) & " lines " & num(line) & " halt " &
+                    std_logic'image(haltreq) & std_logic'image(halted(0)) & " trapped " & num(trapped));
             ok(trapped = "00", "run " & integer'image(run) & " trapped");
             if idle = 200 then
                 ok(result(0) = result(1), "run " & integer'image(run) & " registers");

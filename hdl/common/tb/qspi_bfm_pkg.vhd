@@ -31,30 +31,41 @@ package qspi_bfm_pkg is
 
     -- Build a full 32-bit CR word from named fields.
     -- EN=0, CMDW=2:1, ADRW=4:3, DATW=6:5, CPOL=7, CPHA=8, AWID=10:9, DUMMY=15:11, CSSEL=18:16 (written 0), BR=26:19, TCIE=27, RXFIE=28.
-    function qspi_mk_cr(en, cpol, cpha, tcie, rxfie : std_logic;
-                        cmdw, adrw, datw, awid       : std_logic_vector(1 downto 0);
-                        dummy                        : std_logic_vector(4 downto 0);
-                        br                           : std_logic_vector(7 downto 0))
+    function qspi_mk_cr(
+        en,
+        cpol,
+        cpha,
+        tcie,
+        rxfie : std_logic;
+        cmdw,
+        adrw,
+        datw,
+        awid  : std_logic_vector(1 downto 0);
+        dummy : std_logic_vector(4 downto 0);
+        br    : std_logic_vector(7 downto 0))
         return std_logic_vector;
 
     -- Build a full 32-bit CMD word (opcode=7:0, DLEN=9:8, DIR=10).
     -- Writing it with byte lane 0 enabled launches the transaction, and every bus_write enables all four lanes.
-    function qspi_mk_cmd(opcode : std_logic_vector(7 downto 0);
-                         dlen   : std_logic_vector(1 downto 0);
-                         dir    : std_logic)
+    function qspi_mk_cmd(
+        opcode : std_logic_vector(7 downto 0);
+        dlen   : std_logic_vector(1 downto 0);
+        dir    : std_logic)
         return std_logic_vector;
 
     -- Deterministic READ-data reference: 4 MSB-first bytes, byte i = seed xor (addr(7:0) + i), i=0 being the first byte shifted out.
-    function qspi_read_pattern(addr : std_logic_vector(31 downto 0);
-                               seed : std_logic_vector(7 downto 0))
+    function qspi_read_pattern(
+        addr : std_logic_vector(31 downto 0);
+        seed : std_logic_vector(7 downto 0))
         return std_logic_vector;
 
     -- Bounded poll of SR.BUSY (bit 0) via the shared register-bus BFM.
     -- done_ok comes back false, never a hang, if BUSY has not cleared within the guard count.
-    procedure qspi_wait_busy_clear(signal clk       : in    std_logic;
-                                   signal b         : inout periph_bus_t;
-                                   signal read_data : in    std_logic_vector(31 downto 0);
-                                   done_ok          : out   boolean);
+    procedure qspi_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
 end package qspi_bfm_pkg;
 
@@ -91,10 +102,18 @@ package body qspi_bfm_pkg is
         end case;
     end function;
 
-    function qspi_mk_cr(en, cpol, cpha, tcie, rxfie : std_logic;
-                        cmdw, adrw, datw, awid       : std_logic_vector(1 downto 0);
-                        dummy                        : std_logic_vector(4 downto 0);
-                        br                           : std_logic_vector(7 downto 0))
+    function qspi_mk_cr(
+        en,
+        cpol,
+        cpha,
+        tcie,
+        rxfie : std_logic;
+        cmdw,
+        adrw,
+        datw,
+        awid  : std_logic_vector(1 downto 0);
+        dummy : std_logic_vector(4 downto 0);
+        br    : std_logic_vector(7 downto 0))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -113,9 +132,10 @@ package body qspi_bfm_pkg is
         return v;
     end function;
 
-    function qspi_mk_cmd(opcode : std_logic_vector(7 downto 0);
-                         dlen   : std_logic_vector(1 downto 0);
-                         dir    : std_logic)
+    function qspi_mk_cmd(
+        opcode : std_logic_vector(7 downto 0);
+        dlen   : std_logic_vector(1 downto 0);
+        dir    : std_logic)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -125,8 +145,9 @@ package body qspi_bfm_pkg is
         return v;
     end function;
 
-    function qspi_read_pattern(addr : std_logic_vector(31 downto 0);
-                               seed : std_logic_vector(7 downto 0))
+    function qspi_read_pattern(
+        addr : std_logic_vector(31 downto 0);
+        seed : std_logic_vector(7 downto 0))
         return std_logic_vector is
         variable w : std_logic_vector(31 downto 0);
     begin
@@ -138,10 +159,11 @@ package body qspi_bfm_pkg is
         return w;
     end function;
 
-    procedure qspi_wait_busy_clear(signal clk       : in    std_logic;
-                                   signal b         : inout periph_bus_t;
-                                   signal read_data : in    std_logic_vector(31 downto 0);
-                                   done_ok          : out   boolean) is
+    procedure qspi_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin

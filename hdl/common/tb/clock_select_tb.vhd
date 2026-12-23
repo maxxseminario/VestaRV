@@ -87,26 +87,73 @@ begin
 
     sys: entity work.SYSTEM
         port map (
-            clk_lfxt_in => osc(1), clk_hfxt_in => osc(0), clk_dco0_in => osc(2), clk_dco1_in => osc(3),
-            resetn_in => '1', resetn_por => resetn_por, resetn_sys => resetn, irq_sys_wdt => open,
-            clk_mem => mclk, en_mem => pbus(0).en_mem, wen => pbus(0).wen, addr_periph => pbus(0).addr_periph,
-            write_data => pbus(0).write_data, read_data => open,
-            mclk_out => mclk, smclk_out => smclk, clk_lfxt_out => clk_lfxt, clk_hfxt_out => clk_hfxt,
-            en_dco0_out => dco_en(2), DCO0_BIAS => open, en_dco1_out => dco_en(3), DCO1_BIAS => open,
-            PGEN_mem => open, tim0_clk_req => req(0), tim1_clk_req => req(1));
+            clk_lfxt_in  => osc(1),
+            clk_hfxt_in  => osc(0),
+            clk_dco0_in  => osc(2),
+            clk_dco1_in  => osc(3),
+            resetn_in    => '1',
+            resetn_por   => resetn_por,
+            resetn_sys   => resetn,
+            irq_sys_wdt  => open,
+            clk_mem      => mclk,
+            en_mem       => pbus(0).en_mem,
+            wen          => pbus(0).wen,
+            addr_periph  => pbus(0).addr_periph,
+            write_data   => pbus(0).write_data,
+            read_data    => open,
+            mclk_out     => mclk,
+            smclk_out    => smclk,
+            clk_lfxt_out => clk_lfxt,
+            clk_hfxt_out => clk_hfxt,
+            en_dco0_out  => dco_en(2),
+            DCO0_BIAS    => open,
+            en_dco1_out  => dco_en(3),
+            DCO1_BIAS    => open,
+            PGEN_mem     => open,
+            tim0_clk_req => req(0),
+            tim1_clk_req => req(1)
+        );
 
     tim: for i in 0 to 1 generate
         t: entity work.TIMER
             port map (
-                mclk => mclk, smclk => smclk, clk_lfxt => clk_lfxt, clk_hfxt => clk_hfxt, resetn => resetn,
-                irq_cap0 => open, irq_cap1 => open, irq_ovf => open, irq_cmp0 => open, irq_cmp1 => open, irq_cmp2 => open,
-                clk_mem => mclk, en_mem => pbus(i + 1).en_mem, wen => pbus(i + 1).wen,
-                addr_periph => pbus(i + 1).addr_periph, write_data => pbus(i + 1).write_data, read_data => open,
-                cmp0_ren_in => '0', cmp0_out => open, cmp0_dir => open, cmp0_ren => open,
-                cmp1_ren_in => '0', cmp1_out => open, cmp1_dir => open, cmp1_ren => open,
-                cap0_ren_in => '0', cap0_in => '0', cap0_dir => open, cap0_ren => open,
-                cap1_ren_in => '0', cap1_in => '0', cap1_dir => open, cap1_ren => open,
-                evt_compare0 => open, evt_overflow => open, clk_req => req(i));
+                mclk         => mclk,
+                smclk        => smclk,
+                clk_lfxt     => clk_lfxt,
+                clk_hfxt     => clk_hfxt,
+                resetn       => resetn,
+                irq_cap0     => open,
+                irq_cap1     => open,
+                irq_ovf      => open,
+                irq_cmp0     => open,
+                irq_cmp1     => open,
+                irq_cmp2     => open,
+                clk_mem      => mclk,
+                en_mem       => pbus(i + 1).en_mem,
+                wen          => pbus(i + 1).wen,
+                addr_periph  => pbus(i + 1).addr_periph,
+                write_data   => pbus(i + 1).write_data,
+                read_data    => open,
+                cmp0_ren_in  => '0',
+                cmp0_out     => open,
+                cmp0_dir     => open,
+                cmp0_ren     => open,
+                cmp1_ren_in  => '0',
+                cmp1_out     => open,
+                cmp1_dir     => open,
+                cmp1_ren     => open,
+                cap0_ren_in  => '0',
+                cap0_in      => '0',
+                cap0_dir     => open,
+                cap0_ren     => open,
+                cap1_ren_in  => '0',
+                cap1_in      => '0',
+                cap1_dir     => open,
+                cap1_ren     => open,
+                evt_compare0 => open,
+                evt_overflow => open,
+                clk_req      => req(i)
+            );
     end generate;
 
     mon(0 to 3) <= mclk & smclk & clk_lfxt & clk_hfxt;
@@ -163,11 +210,19 @@ begin
         end function;
 
         -- One register write, on the MCLK it is clocked by, followed by gap idle MCLK cycles.
-        procedure wr(dev, slot, data : natural; gap : natural := 4) is
+        procedure wr(
+            dev,
+            slot,
+            data : natural;
+            gap  : natural := 4) is
         begin
             wait until falling_edge(mclk) for 200 us;
-            pbus(dev) <= (en_mem => '0', wen => "0000", addr_periph => std_logic_vector(to_unsigned(slot, 6)),
-                          write_data => std_logic_vector(to_unsigned(data, 32)));
+            pbus(dev) <= (
+                en_mem      => '0',
+                wen         => "0000",
+                addr_periph => std_logic_vector(to_unsigned(slot, 6)),
+                write_data  => std_logic_vector(to_unsigned(data, 32))
+            );
             wait until falling_edge(mclk) for 200 us;
             pbus(dev) <= PERIPH_BUS_IDLE;
             for i in 1 to gap loop
@@ -201,7 +256,9 @@ begin
             eps := eps + 1;
         end procedure;
 
-        procedure alive(tag : string; i : natural) is
+        procedure alive(
+            tag : string;
+            i   : natural) is
             variable e : natural;
         begin
             e := edges(i);

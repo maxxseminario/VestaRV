@@ -137,8 +137,8 @@ begin
         NpuSramGWEN_out	=> NpuSramGWEN_out,
         NpuSramWEN_out	=> NpuSramWEN_out,
 
-        NpuActive	=> NpuActive,
-        ThinkDoneIrq	=> ThinkDoneIrq
+        NpuActive    => NpuActive,
+        ThinkDoneIrq => ThinkDoneIrq
     );
 
     -- SRAM Clock Gate
@@ -198,17 +198,27 @@ begin
 		-- to_sl: integer 0/1 to std_logic, for packing the single-bit NPUCR fields.
 		function to_sl(v : integer) return std_logic is
 		begin
-			if v = 0 then return '0'; else return '1'; end if;
+            if v = 0 then
+                return '0';
+            else
+                return '1';
+            end if;
 		end function;
 
 		-- calc_L: the "exact valid conv, no padding" input length; L is not stored in the cfg file, so it is derived here exactly as gen_conv_vectors.py does.
-		function calc_L(k, s, d, lout : integer) return integer is
+		function calc_L(
+            k,
+            s,
+            d,
+            lout : integer) return integer is
 		begin
 			return d * (k - 1) + 1 + (lout - 1) * s;
 		end function;
 
 		----- MMR primitives (falling-edge idiom) -----
-		procedure mmr_write(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure mmr_write(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -221,7 +231,9 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
-		procedure mmr_read(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure mmr_read(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -249,7 +261,9 @@ begin
 		end procedure;
 
 		-- One word, assuming a burst is already open (CEN asserted, WEN as the caller wants it).
-		procedure sram_write_word(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure sram_write_word(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			MabSramD <= data;
@@ -259,7 +273,9 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
-		procedure sram_read_word(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure sram_read_word(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			wait until falling_edge(MabSramCLK);
@@ -269,8 +285,19 @@ begin
 
 		-- think_start: pokes IVSAR/WVSAR/OVSAR/NPUCFG1/NPUCFG2/NPUCR (MODE=CONV, THINK=1) for one case.
 		-- l_calc is the derived input length.
-		procedure think_start(k, cin, cout, lout, s, d, ben, aen, actf,
-		                       ivsar, wvsar, ovsar : integer) is
+		procedure think_start(
+            k,
+            cin,
+            cout,
+            lout,
+            s,
+            d,
+            ben,
+            aen,
+            actf,
+            ivsar,
+            wvsar,
+            ovsar : integer) is
 			variable cfg1, cfg2, cr : std_logic_vector(31 downto 0);
 			variable l_calc : integer;
 		begin
@@ -301,7 +328,10 @@ begin
 		end procedure;
 
 		-- think_poll: bounded poll of NPUCR bit 16, also sampling the DUT's own NpuSramGWEN_out each cycle for the Lout=0 "zero writes" check.
-		procedure think_poll(bound : natural; ok : out boolean; wrote : out boolean) is
+		procedure think_poll(
+            bound : natural;
+            ok    : out boolean;
+            wrote : out boolean) is
 			variable i : natural := 0;
 		begin
 			ok    := false;
@@ -326,11 +356,12 @@ begin
 		/* run_conv_case: loads npu_conv_<case_name>_{cfg,in,w,exp}.txt, runs the THINK and compares every output.
 		     corrupt_first : deliberately wrong first expected value, for the negative control.  check_no_x : also assert each output is fully defined.
 		     force_actf >= 0 overrides the cfg file's ACTF, and a non-empty exp_file_name overrides the default expected file, so an ACTF re-run compares against the matching golden. */
-		procedure run_conv_case(case_name     : string;
-		                        corrupt_first : boolean := false;
-		                        check_no_x    : boolean := false;
-		                        force_actf    : integer := -1;
-		                        exp_file_name : string := "") is
+		procedure run_conv_case(
+            case_name     : string;
+            corrupt_first : boolean := false;
+            check_no_x    : boolean := false;
+            force_actf    : integer := -1;
+            exp_file_name : string := "") is
 			file cfg_f : text;
 			file in_f  : text;
 			file w_f   : text;
@@ -347,18 +378,30 @@ begin
 			report "[NPU_CONV_TB] === case: " & case_name & " ===" severity note;
 
 			file_open(cfg_f, "npu_conv_" & case_name & "_cfg.txt", read_mode);
-			readline(cfg_f, ln); read(ln, k_v);
-			readline(cfg_f, ln); read(ln, cin_v);
-			readline(cfg_f, ln); read(ln, cout_v);
-			readline(cfg_f, ln); read(ln, lout_v);
-			readline(cfg_f, ln); read(ln, s_v);
-			readline(cfg_f, ln); read(ln, d_v);
-			readline(cfg_f, ln); read(ln, ben_v);
-			readline(cfg_f, ln); read(ln, aen_v);
-			readline(cfg_f, ln); read(ln, actf_v);
-			readline(cfg_f, ln); read(ln, ivsar_v);
-			readline(cfg_f, ln); read(ln, wvsar_v);
-			readline(cfg_f, ln); read(ln, ovsar_v);
+            readline(cfg_f, ln);
+            read(ln, k_v);
+            readline(cfg_f, ln);
+            read(ln, cin_v);
+            readline(cfg_f, ln);
+            read(ln, cout_v);
+            readline(cfg_f, ln);
+            read(ln, lout_v);
+            readline(cfg_f, ln);
+            read(ln, s_v);
+            readline(cfg_f, ln);
+            read(ln, d_v);
+            readline(cfg_f, ln);
+            read(ln, ben_v);
+            readline(cfg_f, ln);
+            read(ln, aen_v);
+            readline(cfg_f, ln);
+            read(ln, actf_v);
+            readline(cfg_f, ln);
+            read(ln, ivsar_v);
+            readline(cfg_f, ln);
+            read(ln, wvsar_v);
+            readline(cfg_f, ln);
+            read(ln, ovsar_v);
 			file_close(cfg_f);
 
 			if force_actf >= 0 then
@@ -377,8 +420,19 @@ begin
 
 			if lout_v = 0 then
 				-- Lout=0: zero outputs, immediate done, NO staging-RAM writes.
-				think_start(k_v, cin_v, cout_v, lout_v, s_v, d_v, ben_v, aen_v, actf_use,
-				            ivsar_v, wvsar_v, ovsar_v);
+				think_start(
+                    k_v,
+                    cin_v,
+                    cout_v,
+                    lout_v,
+                    s_v,
+                    d_v,
+                    ben_v,
+                    aen_v,
+                    actf_use,
+                    ivsar_v,
+                    wvsar_v,
+                    ovsar_v);
 				think_poll(200, poll_ok, wrote_any);
 				sb.check_true(case_name & ": Lout=0 completes within bound", poll_ok);
 				sb.check_true(case_name & ": Lout=0 issues zero staging-RAM writes", not wrote_any);
@@ -410,11 +464,23 @@ begin
 			file_close(w_f);
 			sram_burst_stop;
 
-			think_start(k_v, cin_v, cout_v, lout_v, s_v, d_v, ben_v, aen_v, actf_use,
-			            ivsar_v, wvsar_v, ovsar_v);
+			think_start(
+                k_v,
+                cin_v,
+                cout_v,
+                lout_v,
+                s_v,
+                d_v,
+                ben_v,
+                aen_v,
+                actf_use,
+                ivsar_v,
+                wvsar_v,
+                ovsar_v);
 			think_poll(THINK_POLL_MAX, poll_ok, wrote_any);
-			sb.check_true(case_name & ": THINK completes within " &
-			              integer'image(THINK_POLL_MAX) & "-cycle bound", poll_ok);
+			sb.check_true(
+                case_name & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
+                poll_ok);
 
 			-- Compare outputs, in flat f*Lout+j order.
 			if exp_file_name'length > 0 then
@@ -436,8 +502,9 @@ begin
 				sram_read_word(ovsar_v + outc, rd);
 				act_val := to_integer(signed(rd));
 				if check_no_x then
-					sb.check_true(case_name & ": output " & integer'image(outc) &
-					              " fully defined (no X/U/Z/W/-)", not has_x(rd));
+					sb.check_true(
+                        case_name & ": output " & integer'image(outc) & " fully defined (no X/U/Z/W/-)",
+                        not has_x(rd));
 				end if;
 				sb.check_true(case_name & ": output " & integer'image(outc) &
 				              " match (exp=" & integer'image(exp_val) &
@@ -469,16 +536,20 @@ begin
 		-- NPUCFG1/NPUCFG2/offset-7/offsets-8-15 readback pokes
 		report "[NPU_CONV_TB] === NPUCFG1/NPUCFG2/reserved-offset readback ===" severity note;
 		-- Pattern: Cin-1=6, L=1234, D=9, S=5 (packed exactly as think_start does)
-		mmr_write(MmrAddrNPUCFG1, std_logic_vector(to_unsigned(6, 8)) &
-		                          std_logic_vector(to_unsigned(1234, 16)) &
-		                          std_logic_vector(to_unsigned(9, 4)) &
-		                          std_logic_vector(to_unsigned(5, 4)));
+		mmr_write(
+            MmrAddrNPUCFG1,
+            std_logic_vector(to_unsigned(6, 8)) &
+                std_logic_vector(to_unsigned(1234, 16)) &
+                std_logic_vector(to_unsigned(9, 4)) &
+                std_logic_vector(to_unsigned(5, 4)));
 		mmr_read(MmrAddrNPUCFG1, rd);
-		sb.check_slv("NPUCFG1 readback exact (full 32-bit write/read)", rd,
-		             std_logic_vector(to_unsigned(6, 8)) &
-		             std_logic_vector(to_unsigned(1234, 16)) &
-		             std_logic_vector(to_unsigned(9, 4)) &
-		             std_logic_vector(to_unsigned(5, 4)));
+		sb.check_slv(
+            "NPUCFG1 readback exact (full 32-bit write/read)",
+            rd,
+            std_logic_vector(to_unsigned(6, 8)) &
+                std_logic_vector(to_unsigned(1234, 16)) &
+                std_logic_vector(to_unsigned(9, 4)) &
+                std_logic_vector(to_unsigned(5, 4)));
 
 		mmr_write(MmrAddrNPUCFG2, x"ABCD1234");
 		mmr_read(MmrAddrNPUCFG2, rd);

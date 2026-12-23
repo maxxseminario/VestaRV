@@ -207,8 +207,10 @@ begin
         end procedure;
 
         -- CPU PxOUT write coincident with a task pulse: bus_write's exact timing, with task_outset/task_outclr asserted across the same capture edge.
-        procedure coincident_out_write_task(out_word       : std_logic_vector(31 downto 0);
-                                             do_set, do_clr : std_logic) is
+        procedure coincident_out_write_task(
+            out_word : std_logic_vector(31 downto 0);
+            do_set,
+            do_clr   : std_logic) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(RegSlotPxOUT, 6));
@@ -228,9 +230,10 @@ begin
         -- periph_tb_pkg.bus_write always asserts all four lanes, so it cannot
         -- express a byte lane, and PxAFS is the one GPIO register wide enough to
         -- have four of them.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -298,8 +301,11 @@ begin
         sb.check_slv("G2a: PxTASK resets to 0", rdw(7 downto 0), x"00");
 
         for i in 0 to NUM_PINS - 1 loop
-            bus_write(clk, pbus, RegSlotPxTASK,
-                      std_logic_vector(to_unsigned(2 ** i, 32)));
+            bus_write(
+                clk,
+                pbus,
+                RegSlotPxTASK,
+                std_logic_vector(to_unsigned(2 ** i, 32)));
             bus_read(clk, pbus, read_data, RegSlotPxTASK, rdw);
             sb.check_slv("G2b: PxTASK walking-1 bit " & integer'image(i),
                          rdw(7 downto 0),
@@ -315,21 +321,27 @@ begin
 
         pulse1(task_outset);
         bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G3a: task_outset sets PxOUT(3:0), leaves 7:4 (0xBF)",
-                     rdw(7 downto 0), x"BF");
+        sb.check_slv(
+            "G3a: task_outset sets PxOUT(3:0), leaves 7:4 (0xBF)",
+            rdw(7 downto 0),
+            x"BF");
 
         pulse1(task_outclr);
         bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G3b: task_outclr clears PxOUT(3:0), leaves 7:4 (0xB0)",
-                     rdw(7 downto 0), x"B0");
+        sb.check_slv(
+            "G3b: task_outclr clears PxOUT(3:0), leaves 7:4 (0xB0)",
+            rdw(7 downto 0),
+            x"B0");
 
         -- GROUP G4: same-cycle task_outset plus task_outclr, where CLR must win.
         report "=== GROUP G4: same-cycle set+clr -- CLR wins ===" severity note;
         bus_write(clk, pbus, RegSlotPxOUT, x"000000BF");   -- 3:0 pre-set so a no-op clear would be masked
         pulse_both_tasks;
         bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G4: coincident set+clr -> PxOUT(3:0) cleared, 7:4 untouched (0xB0)",
-                     rdw(7 downto 0), x"B0");
+        sb.check_slv(
+            "G4: coincident set+clr -> PxOUT(3:0) cleared, 7:4 untouched (0xB0)",
+            rdw(7 downto 0),
+            x"B0");
 
         -- GROUP G5: coincident CPU PxOUT write and task pulse, where the task wins its PxTASK pins and the CPU value lands on the others.
         -- Both directions, set and clear, are exercised.
@@ -338,14 +350,18 @@ begin
         -- The CPU writes PxOUT=0x50 (7:4 = 5, 3:0 = 0) while task_outset pulses on the SAME edge, so 3:0 is forced to 1 by the task and 7:4 keeps the CPU's 5.
         coincident_out_write_task(x"00000050", '1', '0');
         bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G5a: coincident write(0x50)+task_outset -> 0x5F (task wins the set)",
-                     rdw(7 downto 0), x"5F");
+        sb.check_slv(
+            "G5a: coincident write(0x50)+task_outset -> 0x5F (task wins the set)",
+            rdw(7 downto 0),
+            x"5F");
 
         -- The CPU writes PxOUT=0xFF while task_outclr pulses on the SAME edge, so 3:0 is forced to 0 by the task and 7:4 keeps the CPU's F.
         coincident_out_write_task(x"000000FF", '0', '1');
         bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G5b: coincident write(0xFF)+task_outclr -> 0xF0 (task wins the clear)",
-                     rdw(7 downto 0), x"F0");
+        sb.check_slv(
+            "G5b: coincident write(0xFF)+task_outclr -> 0xF0 (task wins the clear)",
+            rdw(7 downto 0),
+            x"F0");
 
         bus_write(clk, pbus, RegSlotPxTASK, x"00000000");  -- release the task mask
         bus_write(clk, pbus, RegSlotPxOUT,  x"00000000");
@@ -355,28 +371,38 @@ begin
         bus_write(clk, pbus, RegSlotPxIES, x"00000000");   -- rising-edge select, all pins
         prt_in <= x"A5";
         wait for 2 * PERIOD;
-        sb.check_slv("G6a: evt_edge_raw = prt_in xor PxIES (A5 xor 00 = A5)",
-                     evt_edge_raw, x"A5");
+        sb.check_slv(
+            "G6a: evt_edge_raw = prt_in xor PxIES (A5 xor 00 = A5)",
+            evt_edge_raw,
+            x"A5");
 
         bus_write(clk, pbus, RegSlotPxIES, x"000000FF");   -- falling-edge select, all pins
         wait for 2 * PERIOD;
-        sb.check_slv("G6b: evt_edge_raw follows a PxIES change (A5 xor FF = 5A)",
-                     evt_edge_raw, x"5A");
+        sb.check_slv(
+            "G6b: evt_edge_raw follows a PxIES change (A5 xor FF = 5A)",
+            evt_edge_raw,
+            x"5A");
 
         prt_in <= x"3C";
         wait for 2 * PERIOD;
-        sb.check_slv("G6c: evt_edge_raw follows a prt_in change (3C xor FF = C3)",
-                     evt_edge_raw, x"C3");
+        sb.check_slv(
+            "G6c: evt_edge_raw follows a prt_in change (3C xor FF = C3)",
+            evt_edge_raw,
+            x"C3");
 
         -- Discipline: PxIE is never consulted, so toggling it in either direction leaves evt_edge_raw exactly where it was.
         bus_write(clk, pbus, RegSlotPxIE, x"00000000");    -- all masked
         wait for 2 * PERIOD;
-        sb.check_slv("G6d: evt_edge_raw unaffected by PxIE=0x00 (masked)",
-                     evt_edge_raw, x"C3");
+        sb.check_slv(
+            "G6d: evt_edge_raw unaffected by PxIE=0x00 (masked)",
+            evt_edge_raw,
+            x"C3");
         bus_write(clk, pbus, RegSlotPxIE, x"000000FF");    -- all enabled
         wait for 2 * PERIOD;
-        sb.check_slv("G6e: evt_edge_raw unaffected by PxIE=0xFF (enabled) -- pre-mask by construction",
-                     evt_edge_raw, x"C3");
+        sb.check_slv(
+            "G6e: evt_edge_raw unaffected by PxIE=0xFF (enabled) -- pre-mask by construction",
+            evt_edge_raw,
+            x"C3");
 
         bus_write(clk, pbus, RegSlotPxIE,  x"00000000");
         bus_write(clk, pbus, RegSlotPxIES, x"00000000");
@@ -408,8 +434,10 @@ begin
 
         bus_write(clk, pbus, RegSlotPxOUTT, x"000000FF");
         bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G7c: PxOUTT toggles every bit a 1 was written to",
-                     rdw(7 downto 0), x"F3");
+        sb.check_slv(
+            "G7c: PxOUTT toggles every bit a 1 was written to",
+            rdw(7 downto 0),
+            x"F3");
         bus_write(clk, pbus, RegSlotPxOUTT, x"00000000");
         bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
         sb.check_slv("G7c: a 0 written to PxOUTT is a no-op", rdw(7 downto 0), x"F3");
@@ -433,8 +461,10 @@ begin
         bus_write(clk, pbus, RegSlotPxAFS, x"FFFFFFFF");
         bus_read(clk, pbus, read_data, RegSlotPxAFS, rdw);
         sb.check_slv("G7e: PxAFS drops nibble bit 3 on every pin", rdw, x"77777777");
-        sb.check_slv("G7e: PxAFS_out is the 3-bit-per-pin packing", PxAFS_out,
-                     (23 downto 0 => '1'));
+        sb.check_slv(
+            "G7e: PxAFS_out is the 3-bit-per-pin packing",
+            PxAFS_out,
+            (23 downto 0 => '1'));
         bus_write(clk, pbus, RegSlotPxAFS, x"00000000");
         bus_write_lanes(RegSlotPxAFS, "1110", x"FFFFFFFF");
         bus_read(clk, pbus, read_data, RegSlotPxAFS, rdw);
@@ -457,8 +487,10 @@ begin
         sb.check_slv("G7f: irq is PxIF itself", irq, x"05");
         bus_write(clk, pbus, RegSlotPxIF, x"00000001");    -- retire pin 0 only
         bus_read(clk, pbus, read_data, RegSlotPxIF, rdw);
-        sb.check_slv("G7f: a written 1 retires that flag and leaves the others",
-                     rdw(7 downto 0), x"04");
+        sb.check_slv(
+            "G7f: a written 1 retires that flag and leaves the others",
+            rdw(7 downto 0),
+            x"04");
         bus_write(clk, pbus, RegSlotPxIF, x"000000FF");
         bus_read(clk, pbus, read_data, RegSlotPxIF, rdw);
         sb.check_slv("G7f: the rest retire too", rdw(7 downto 0), x"00");
@@ -491,8 +523,10 @@ begin
         sb.check_slv("G8b: PxIES=0, a falling edge sets nothing", irq, x"00");
 
         pin_level(x"01");
-        sb.check_slv("G8c: a second rising edge after the clear sets the flag again",
-                     irq, x"01");
+        sb.check_slv(
+            "G8c: a second rising edge after the clear sets the flag again",
+            irq,
+            x"01");
         clear_if(x"000000FF");
 
         set_edge_select(x"000000FF");                      -- falling-edge select
@@ -563,8 +597,10 @@ begin
         bus_write(clk, pbus, RegSlotPxTASK, x"0000000F");
         pulse1(task_outset);
         bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("NEGATIVE CONTROL: wrong expected PxOUT after task_outset (must FAIL)",
-                     rdw(7 downto 0), x"00");   -- the actual value is 0x0F, so this expectation is deliberately wrong
+        sb.check_slv(
+            "NEGATIVE CONTROL: wrong expected PxOUT after task_outset (must FAIL)",
+            rdw(7 downto 0),
+            x"00");   -- the actual value is 0x0F, so this expectation is deliberately wrong
 
         -- Final verdict: sb.errors must be EXACTLY 1, the negative control.
         wait for 1 us;

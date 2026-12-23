@@ -155,22 +155,43 @@ begin
         -- which is 164 kHz. They carry the same ratio, 61, that the chip has at
         -- 24 MHz and 400 kHz, so the elaboration assert is graded on the bus the
         -- bench actually drives.
-        generic map ( default_SAD => "0000000",
-                      PCLK_HZ     => 10000000,
-                      SCL_MAX_HZ  => 164000 )
+        generic map (
+            default_SAD => "0000000",
+            PCLK_HZ     => 10000000,
+            SCL_MAX_HZ  => 164000
+        )
         port map (
-            smclk => smclk, resetn => resetn,
-            irq_str => irq_str, irq_spr => irq_spr, irq_msts => irq_msts,
-            irq_msps => irq_msps, irq_marb => irq_marb, irq_mtxe => irq_mtxe,
-            irq_mnr => irq_mnr, irq_mxc => irq_mxc, irq_sa => irq_sa,
-            irq_stxe => irq_stxe, irq_sovf => irq_sovf, irq_snr => irq_snr,
-            irq_sxc => irq_sxc,
-            ClkMem => ClkMem, EnMemPeriph => pbus.en_mem, WEn => pbus.wen,
-            MABPart => pbus.addr_periph, wdata => pbus.write_data, rdata_out => rdata_out,
-            SDA_IN => SDA_IN, SDA_OUT => SDA_OUT, SDA_DIR => SDA_DIR,
-            SDA_REN_in => SDA_REN_in, SDA_REN => SDA_REN,
-            SCL_IN => SCL_IN, SCL_OUT => SCL_OUT, SCL_DIR => SCL_DIR,
-            SCL_REN_in => SCL_REN_in, SCL_REN => SCL_REN
+            smclk       => smclk,
+            resetn      => resetn,
+            irq_str     => irq_str,
+            irq_spr     => irq_spr,
+            irq_msts    => irq_msts,
+            irq_msps    => irq_msps,
+            irq_marb    => irq_marb,
+            irq_mtxe    => irq_mtxe,
+            irq_mnr     => irq_mnr,
+            irq_mxc     => irq_mxc,
+            irq_sa      => irq_sa,
+            irq_stxe    => irq_stxe,
+            irq_sovf    => irq_sovf,
+            irq_snr     => irq_snr,
+            irq_sxc     => irq_sxc,
+            ClkMem      => ClkMem,
+            EnMemPeriph => pbus.en_mem,
+            WEn         => pbus.wen,
+            MABPart     => pbus.addr_periph,
+            wdata       => pbus.write_data,
+            rdata_out   => rdata_out,
+            SDA_IN      => SDA_IN,
+            SDA_OUT     => SDA_OUT,
+            SDA_DIR     => SDA_DIR,
+            SDA_REN_in  => SDA_REN_in,
+            SDA_REN     => SDA_REN,
+            SCL_IN      => SCL_IN,
+            SCL_OUT     => SCL_OUT,
+            SCL_DIR     => SCL_DIR,
+            SCL_REN_in  => SCL_REN_in,
+            SCL_REN     => SCL_REN
         );
 
     -- Directed stimulus: seven check groups, then the scoreboard verdict
@@ -198,7 +219,11 @@ begin
         end procedure;
 
         -- GROUP 14: stops SMCLK d cycles from now, while I2CxSR bit level reads was. If it has changed, flag must be set.
-        procedure stop_smclk(d, level, flag : in natural; was : in std_logic) is
+        procedure stop_smclk(
+            d,
+            level,
+            flag : in natural;
+            was  : in std_logic) is
             variable r : std_logic_vector(31 downto 0);
         begin
             for i in 0 to d loop
@@ -212,21 +237,27 @@ begin
             smclk_on <= true;
         end procedure;
 
-        procedure check_seen(name : in string; bits : in std_logic_vector(12 downto 0); n : in natural) is
+        procedure check_seen(
+            name : in string;
+            bits : in std_logic_vector(12 downto 0);
+            n    : in natural) is
         begin
             for i in bits'range loop
                 if bits(i) = '1' then
-                    sb.check_true("G13 " & name & ": I2CxSR bit " & integer'image(i) & " seen " & integer'image(n_seen(i) - n0(i))
-                                  & " times, events " & integer'image(n), n_seen(i) - n0(i) = n);
+                    sb.check_true(
+                        "G13 " & name & ": I2CxSR bit " & integer'image(i) & " seen " & integer'image(n_seen(i) - n0(i))
+                            & " times, events " & integer'image(n),
+                        n_seen(i) - n0(i) = n);
                 end if;
             end loop;
         end procedure;
 
         -- periph_tb_pkg.bus_write always asserts all four lanes, so it cannot
         -- express a byte lane. This is that procedure with the lanes exposed.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until smclk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -263,11 +294,13 @@ begin
         sb.check_bit("irq_str low at reset", irq_str, '0');
         sb.check_bit("irq_sa low at reset",  irq_sa,  '0');
 
-        SDA_REN_in <= '1'; SCL_REN_in <= '1';
+        SDA_REN_in <= '1';
+        SCL_REN_in <= '1';
         wait for 1 ns;
         sb.check_bit("SDA_REN passthrough", SDA_REN, '1');
         sb.check_bit("SCL_REN passthrough", SCL_REN, '1');
-        SDA_REN_in <= '0'; SCL_REN_in <= '0';
+        SDA_REN_in <= '0';
+        SCL_REN_in <= '0';
 
         -- GROUP 2: register read/write
         report "=== GROUP 2: register R/W ===" severity note;
@@ -299,20 +332,28 @@ begin
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
         bus_write_lanes(RegSlotI2CxCR, "1110", x"00FFFFFF");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxCR, rdw);
-        sb.check_slv("CR lane 0 alone moves bits 7:0", rdw(21 downto 0),
-                     (21 downto 8 => '0') & x"FF");
+        sb.check_slv(
+            "CR lane 0 alone moves bits 7:0",
+            rdw(21 downto 0),
+            (21 downto 8 => '0') & x"FF");
         bus_write_lanes(RegSlotI2CxCR, "1101", x"00FFFFFF");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxCR, rdw);
-        sb.check_slv("CR lane 1 alone moves bits 15:8", rdw(21 downto 0),
-                     (21 downto 16 => '0') & x"FFFF");
+        sb.check_slv(
+            "CR lane 1 alone moves bits 15:8",
+            rdw(21 downto 0),
+            (21 downto 16 => '0') & x"FFFF");
         bus_write_lanes(RegSlotI2CxCR, "1011", x"00FFFFFF");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxCR, rdw);
-        sb.check_slv("CR lane 2 alone moves bits 21:16", rdw(21 downto 0),
-                     (21 downto 0 => '1'));
+        sb.check_slv(
+            "CR lane 2 alone moves bits 21:16",
+            rdw(21 downto 0),
+            (21 downto 0 => '1'));
         bus_write_lanes(RegSlotI2CxCR, "0111", x"00000000");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxCR, rdw);
-        sb.check_slv("CR lane 3 implements nothing and changes nothing",
-                     rdw(21 downto 0), (21 downto 0 => '1'));
+        sb.check_slv(
+            "CR lane 3 implements nothing and changes nothing",
+            rdw(21 downto 0),
+            (21 downto 0 => '1'));
         bus_write(smclk, pbus, RegSlotI2CxCR, x"FFFFFFFF");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxCR, rdw);
         sb.check_slv("CR drops the write above bit 21", rdw, x"003FFFFF");
@@ -561,8 +602,10 @@ begin
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
         wait for 20 * PERIOD;                                          -- let the clear shadow retire
 
-        i2cm.sda_low <= '1'; wait for 30 ns;                           -- 30 ns SDA spike
-        i2cm.sda_low <= '0'; wait for 20 * PERIOD;
+        i2cm.sda_low <= '1';
+        wait for 30 ns;                           -- 30 ns SDA spike
+        i2cm.sda_low <= '0';
+        wait for 20 * PERIOD;
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("G11 a 30 ns SDA spike is not a START (STR)", rdw(1), '0');
         sb.check_bit("G11 a 30 ns SDA spike does not claim the bus (BS)", rdw(15), '0');
@@ -680,8 +723,10 @@ begin
         mem_per <= 0 ns;
         wait for 10 * PERIOD;
         for i in irqs'range loop
-            sb.check_true("G13 I2CxSR bit " & integer'image(i) & ": " & integer'image(n_met(i)) & " events met a clear, lost "
-                          & integer'image(n_lost(i)), n_met(i) > 0 and n_lost(i) = 0);
+            sb.check_true(
+                "G13 I2CxSR bit " & integer'image(i) & ": " & integer'image(n_met(i)) & " events met a clear, lost "
+                    & integer'image(n_lost(i)),
+                n_met(i) > 0 and n_lost(i) = 0);
         end loop;
 
         /* GROUP 14: SMCLK stops on every cycle around a START, a STOP and the end of a master STOP. */

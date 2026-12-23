@@ -135,7 +135,9 @@ begin
         variable cap_stop : std_logic;
 
         -- Convenience: write a small control/baud value (zero-extended).
-        procedure bus_write_small(slot : in natural; val : in std_logic_vector) is
+        procedure bus_write_small(
+            slot : in natural;
+            val  : in std_logic_vector) is
             variable w : std_logic_vector(31 downto 0) := (others => '0');
         begin
             w(val'length - 1 downto 0) := val;
@@ -145,9 +147,10 @@ begin
         -- Write with only SOME byte lanes enabled. periph_tb_pkg.bus_write always
         -- drives all four, so it cannot grade a lane at all; this is the same
         -- access shape with WEn under the caller's control.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -210,8 +213,10 @@ begin
 
         bus_write_small(RegSlotUARTxBR, std_logic_vector(to_unsigned(BAUD_DIV, 12)));
         bus_read(clk, pbus, read_data, RegSlotUARTxBR, rdw);
-        sb.check_slv("BR readback", rdw(11 downto 0),
-                     std_logic_vector(to_unsigned(BAUD_DIV, 12)));
+        sb.check_slv(
+            "BR readback",
+            rdw(11 downto 0),
+            std_logic_vector(to_unsigned(BAUD_DIV, 12)));
 
         bus_write_small(RegSlotUARTxBR, x"ABC");
         bus_read(clk, pbus, read_data, RegSlotUARTxBR, rdw);
@@ -484,8 +489,10 @@ begin
         evt_mon_reset;
         uart_drive_rx(BIT_PERIOD, clk, RX_IN, x"44", false, '0', false, true);
         bus_read(clk, pbus, read_data, RegSlotUARTxSR, rdw);
-        sb.check_bit("EV-b1: RCIF still sets with CIE=0 (RCIF is IRQ-enable-independent)",
-                     rdw(2), '1');
+        sb.check_bit(
+            "EV-b1: RCIF still sets with CIE=0 (RCIF is IRQ-enable-independent)",
+            rdw(2),
+            '1');
         sb.check_true("EV-b2: evt_rx pulses exactly once despite CIE=0 (pre-mask tap)",
                       evt_rx_starts = 1 and evt_rx_highs = 1);
         sb.check_true("EV-b3: irq_rc never asserted while CIE=0 (masked, unlike evt_rx)",
@@ -506,12 +513,17 @@ begin
         uart_drive_rx(BIT_PERIOD, clk, RX_IN, x"55", false, '0', false, true);   -- byte A, unread
         uart_drive_rx(BIT_PERIOD, clk, RX_IN, x"66", false, '0', false, true);   -- byte B, causes the overrun
         bus_read(clk, pbus, read_data, RegSlotUARTxSR, rdw);
-        sb.check_bit("EV-c1: overflow flag set on unread 2nd byte (unchanged by the tap)",
-                     rdw(3), '1');
-        sb.check_bit("EV-c2: RCIF still set during overflow (unchanged by the tap)",
-                     rdw(2), '1');
-        sb.check_true("EV-c3: evt_rx pulses TWICE (fires again on the overrun set, even "
-                     & "though RCIF was already 1)", evt_rx_starts = 2);
+        sb.check_bit(
+            "EV-c1: overflow flag set on unread 2nd byte (unchanged by the tap)",
+            rdw(3),
+            '1');
+        sb.check_bit(
+            "EV-c2: RCIF still set during overflow (unchanged by the tap)",
+            rdw(2),
+            '1');
+        sb.check_true(
+            "EV-c3: evt_rx pulses TWICE (fires again on the overrun set, even " & "though RCIF was already 1)",
+            evt_rx_starts = 2);
         sb.check_true("EV-c4: both evt_rx pulses are exactly one clk_mem wide",
                       evt_rx_highs = 2);
         bus_read(clk, pbus, read_data, RegSlotUARTxRX, rdw);

@@ -54,24 +54,67 @@ begin
     clk <= not clk after PERIOD / 2 when not tb_done else '0';
 
     dut_w1_d2 : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => areset, d => d1, q => q1_d2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => areset,
+            d      => d1,
+            q      => q1_d2
+        );
 
     dut_w1_d3 : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 3, RST_VAL => "1")
-        port map (clk => clk, areset => areset, d => d1, q => q1_d3);
+        generic map (
+            WIDTH   => 1,
+            DEPTH   => 3,
+            RST_VAL => "1"
+        )
+        port map (
+            clk    => clk,
+            areset => areset,
+            d      => d1,
+            q      => q1_d3
+        );
 
     dut_w4_d2 : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2, RST_VAL => RSTV4)
-        port map (clk => clk, areset => areset, d => d4, q => q4_d2);
+        generic map (
+            WIDTH   => 4,
+            DEPTH   => 2,
+            RST_VAL => RSTV4
+        )
+        port map (
+            clk    => clk,
+            areset => areset,
+            d      => d4,
+            q      => q4_d2
+        );
 
     dut_w4_d3 : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 3)
-        port map (clk => clk, areset => areset, d => d4, q => q4_d3);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 3
+        )
+        port map (
+            clk    => clk,
+            areset => areset,
+            d      => d4,
+            q      => q4_d3
+        );
 
     dut_w3_lit : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2, RST_VAL => "100")
-        port map (clk => clk, areset => areset, d => d4(2 downto 0), q => q3_lit);
+        generic map (
+            WIDTH   => 3,
+            DEPTH   => 2,
+            RST_VAL => "100"
+        )
+        port map (
+            clk    => clk,
+            areset => areset,
+            d      => d4(2 downto 0),
+            q      => q3_lit
+        );
 
     -- The negative control. Identical to dut_w1_d2 in clock, reset and data;
     -- it differs in exactly one thing, the missing second stage.
@@ -104,7 +147,9 @@ begin
         -- Apply a step on d4 at a falling edge and grade the WIDTH=4 pair.
         -- old_v is what q holds now; new_v is what it must hold after exactly
         -- DEPTH edges and not one edge sooner.
-        procedure step4(tag : in string; new_v : in std_logic_vector(3 downto 0)) is
+        procedure step4(
+            tag   : in string;
+            new_v : in std_logic_vector(3 downto 0)) is
             variable old2 : std_logic_vector(3 downto 0);
             variable old3 : std_logic_vector(3 downto 0);
         begin
@@ -128,7 +173,9 @@ begin
 
         -- The same grading for the WIDTH=1 pair, with the one-deep negative
         -- control sampled beside them at every edge.
-        procedure step1(tag : in string; new_v : in std_logic) is
+        procedure step1(
+            tag   : in string;
+            new_v : in std_logic) is
             variable old2 : std_logic_vector(0 downto 0);
             variable old3 : std_logic_vector(0 downto 0);
             variable nv1  : std_logic_vector(0 downto 0);

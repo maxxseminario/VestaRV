@@ -69,7 +69,11 @@ architecture behavioral of nfc_reader_model is
     -- Boolean to std_logic helper for publishing pass/fail results on obs_* ports.
     function to_sl(b : boolean) return std_logic is
     begin
-        if b then return '1'; else return '0'; end if;
+        if b then
+            return '1';
+        else
+            return '0';
+        end if;
     end function;
 
 begin
@@ -106,33 +110,46 @@ begin
         -- Miller symbols, distinguished by the pause position within the ETU bit period.
         procedure send_Z is   -- Pause in the FIRST half: SOC, or a 0 after a 0.
         begin
-            rf_rx <= '0'; rf_ticks(pause_v);
-            rf_rx <= '1'; rf_ticks(etu_v - pause_v);
+            rf_rx <= '0';
+            rf_ticks(pause_v);
+            rf_rx <= '1';
+            rf_ticks(etu_v - pause_v);
         end procedure;
         procedure send_X is   -- Pause in the SECOND half: logic 1.
         begin
-            rf_rx <= '1'; rf_ticks(half_v);
-            rf_rx <= '0'; rf_ticks(pause_v);
-            rf_rx <= '1'; rf_ticks(etu_v - half_v - pause_v);
+            rf_rx <= '1';
+            rf_ticks(half_v);
+            rf_rx <= '0';
+            rf_ticks(pause_v);
+            rf_rx <= '1';
+            rf_ticks(etu_v - half_v - pause_v);
         end procedure;
         procedure send_Y is   -- No pause: logic 0 after a 1, or idle.
         begin
-            rf_rx <= '1'; rf_ticks(etu_v);
+            rf_rx <= '1';
+            rf_ticks(etu_v);
         end procedure;
 
         -- One logic bit through the modified-Miller rule, with prev_one tracking the previous symbol.
         procedure send_bit(bv : std_logic) is
         begin
             if to_X01(bv) = '1' then
-                send_X; prev_one := true;
+                send_X;
+                prev_one := true;
             else
-                if prev_one then send_Y; else send_Z; end if;
+                if prev_one then
+                    send_Y;
+                else
+                    send_Z;
+                end if;
                 prev_one := false;
             end if;
         end procedure;
 
         -- One byte LSB-first plus odd parity, with byte 0's parity flipped when injecting.
-        procedure send_byte(bt : std_logic_vector(7 downto 0); with_parity : boolean) is
+        procedure send_byte(
+            bt          : std_logic_vector(7 downto 0);
+            with_parity : boolean) is
             variable par : std_logic;
         begin
             for i in 0 to 7 loop
@@ -149,7 +166,9 @@ begin
         end procedure;
 
         -- Count rf_txmod toggles over n rf_clk ticks.
-        procedure count_edges(n : natural; cnt : out natural) is
+        procedure count_edges(
+            n   : natural;
+            cnt : out natural) is
             variable c    : natural := 0;
             variable prev : std_logic;
         begin
@@ -165,15 +184,25 @@ begin
         end procedure;
 
         -- Classify one Manchester bit cell from its two half-bit windows.
-        procedure decode_cell(kind : out natural; bitval : out std_logic) is
+        procedure decode_cell(
+            kind   : out natural;
+            bitval : out std_logic) is
             variable e1, e2 : natural;
         begin
             count_edges(half_v, e1);
             count_edges(half_v, e2);
-            if    e1 >= EDGE_THRESH and e2 <  EDGE_THRESH then kind := DCELL; bitval := '1';
-            elsif e1 <  EDGE_THRESH and e2 >= EDGE_THRESH then kind := ECELL; bitval := '0';
-            elsif e1 <  EDGE_THRESH and e2 <  EDGE_THRESH then kind := FCELL; bitval := '0';
-            else  kind := DCELL; bitval := '1';   -- Both halves modulated: unexpected, treated as a D cell.
+            if    e1 >= EDGE_THRESH and e2 <  EDGE_THRESH then
+                kind := DCELL;
+                bitval := '1';
+            elsif e1 <  EDGE_THRESH and e2 >= EDGE_THRESH then
+                kind := ECELL;
+                bitval := '0';
+            elsif e1 <  EDGE_THRESH and e2 <  EDGE_THRESH then
+                kind := FCELL;
+                bitval := '0';
+            else
+                kind := DCELL;
+                bitval := '1';   -- Both halves modulated: unexpected, treated as a D cell.
             end if;
         end procedure;
 
@@ -201,12 +230,20 @@ begin
             obs_busy <= '1';
 
             -- Latch this transaction's compressed timing and clear every observation.
-            etu_v   := cfg_etu;  half_v := cfg_half;
-            pause_v := cfg_pause; subc_v := cfg_subcdiv;
-            prev_one := false; corr_done := false;
-            obs_saw_response <= '0'; obs_sof_ok <= '0';
-            obs_nbytes <= 0; obs_nbits <= 0; obs_first_bit <= '0';
-            obs_parity_ok <= '0'; obs_crc_ok <= '0'; obs_fdt_ticks <= 0;
+            etu_v   := cfg_etu;
+            half_v := cfg_half;
+            pause_v := cfg_pause;
+            subc_v := cfg_subcdiv;
+            prev_one := false;
+            corr_done := false;
+            obs_saw_response <= '0';
+            obs_sof_ok <= '0';
+            obs_nbytes <= 0;
+            obs_nbits <= 0;
+            obs_first_bit <= '0';
+            obs_parity_ok <= '0';
+            obs_crc_ok <= '0';
+            obs_fdt_ticks <= 0;
             rbytes := (others => (others => '0'));
 
             -- ENCODE the reader command frame.
@@ -240,7 +277,8 @@ begin
             rf_ticks(2 * etu_v);
 
             -- MEASURE the FDT, then DECODE the tag response.
-            fdt_v := 0; saw := false;
+            fdt_v := 0;
+            saw := false;
             for i in 0 to FDT_GUARD loop
                 exit when to_X01(rf_tx_en) = '1';
                 wait until rising_edge(rf_clk_i);
@@ -251,7 +289,10 @@ begin
             obs_fdt_ticks    <= fdt_v;
 
             if saw then
-                bidx := 0; nbits_v := 0; par_ok := true; crc_ok := false;
+                bidx := 0;
+                nbits_v := 0;
+                par_ok := true;
+                crc_ok := false;
                 got_first := false;
                 decode_cell(kind, bv);            -- SOF: expect a D cell, logic 1.
                 obs_sof_ok <= to_sl(kind = DCELL);
@@ -262,7 +303,10 @@ begin
                     for i in 0 to 7 loop
                         exit when to_X01(rf_tx_en) = '0';
                         decode_cell(kind, bv);
-                        if kind = FCELL then byte_ok := false; exit; end if;
+                        if kind = FCELL then
+                            byte_ok := false;
+                            exit;
+                        end if;
                         cur(i) := bv;
                         nbits_v := nbits_v + 1;
                         if not got_first then

@@ -121,27 +121,41 @@ begin
     ProcClkHFXT: process
     begin
         if done then wait; end if;
-        mclk <= '0'; wait for clk_hfxt_period / 2;
-        mclk <= '1'; wait for clk_hfxt_period / 2;
+        mclk <= '0';
+        wait for clk_hfxt_period / 2;
+        mclk <= '1';
+        wait for clk_hfxt_period / 2;
     end process;
 
     -- 32.768 kHz crystal oscillator stimulus; the bootrom switches SMCLK onto it mid-boot.
     ProcClkLFXT: process
     begin
         if done then wait; end if;
-        clk_lfxt <= '0'; wait for clk_lfxt_period / 2;
-        clk_lfxt <= '1'; wait for clk_lfxt_period / 2;
+        clk_lfxt <= '0';
+        wait for clk_lfxt_period / 2;
+        clk_lfxt <= '1';
+        wait for clk_lfxt_period / 2;
     end process;
 
     resetn_pad <= resetn;
     reset_pad: entity work.PDUW16SDGZ_G
-        port map (I => resetn_out, OEN => resetn_dir, REN => resetn_ren,
-                  PAD => resetn_pad, C => resetn_in);
+        port map (
+            I   => resetn_out,
+            OEN => resetn_dir,
+            REN => resetn_ren,
+            PAD => resetn_pad,
+            C   => resetn_in
+        );
 
     pad_prt1_gen: for i in 7 downto 0 generate
         pad_p1: entity work.PDUW16SDGZ_G
-            port map (I => prt1_out(i), OEN => prt1_dir(i), REN => prt1_ren(i),
-                      PAD => prt1(i), C => prt1_in(i));
+            port map (
+                I   => prt1_out(i),
+                OEN => prt1_dir(i),
+                REN => prt1_ren(i),
+                PAD => prt1(i),
+                C   => prt1_in(i)
+            );
     end generate;
 
     prt1(pnum_gpio0_hfxt) <= mclk;
@@ -188,27 +202,52 @@ begin
     end process;
 
     spi_slave_flash: serial_flash
-        generic map (ProgramAddress => 16#0000#, RamSizeBytes => 16#8100#,
-                     SwapBytesIn32BitWord => false)
-        port map (CSb => cs_flash,
-                  SPCLK => prt1(pnum_gpio0_spi_clk),
-                  MOSI  => prt1(pnum_gpio0_mosi),
-                  MISO  => spi_miso,
-                  mem_reset => not resetn,
-                  awake => flash_awake,
-                  RAM_FILE_PATH => ram_file_name);
+        generic map (
+            ProgramAddress       => 16#0000#,
+            RamSizeBytes         => 16#8100#,
+            SwapBytesIn32BitWord => false
+        )
+        port map (
+            CSb           => cs_flash,
+            SPCLK         => prt1(pnum_gpio0_spi_clk),
+            MOSI          => prt1(pnum_gpio0_mosi),
+            MISO          => spi_miso,
+            mem_reset     => not resetn,
+            awake         => flash_awake,
+            RAM_FILE_PATH => ram_file_name
+        );
 
     -- The DUT, instantiated as entity work.MCU rather than through a component, so the DMI formals are named and a missing port fails elaboration.
     dut: entity work.MCU
         port map (
-            resetn_in => resetn_in, resetn_out => resetn_out,
-            resetn_dir => resetn_dir, resetn_ren => resetn_ren,
-            prt1_in => prt1_in, prt1_out => prt1_out, prt1_dir => prt1_dir, prt1_ren => prt1_ren,
-            prt2_in => prt2_in, prt2_out => prt2_out, prt2_dir => prt2_dir, prt2_ren => prt2_ren,
-            prt3_in => prt3_in, prt3_out => prt3_out, prt3_dir => prt3_dir, prt3_ren => prt3_ren,
-            prt4_in => prt4_in, prt4_out => prt4_out, prt4_dir => prt4_dir, prt4_ren => prt4_ren,
-            prt5_in => prt5_in, prt5_out => prt5_out, prt5_dir => prt5_dir, prt5_ren => prt5_ren,
-            prt6_in => prt6_in, prt6_out => prt6_out, prt6_dir => prt6_dir, prt6_ren => prt6_ren,
+            resetn_in     => resetn_in,
+            resetn_out    => resetn_out,
+            resetn_dir    => resetn_dir,
+            resetn_ren    => resetn_ren,
+            prt1_in       => prt1_in,
+            prt1_out      => prt1_out,
+            prt1_dir      => prt1_dir,
+            prt1_ren      => prt1_ren,
+            prt2_in       => prt2_in,
+            prt2_out      => prt2_out,
+            prt2_dir      => prt2_dir,
+            prt2_ren      => prt2_ren,
+            prt3_in       => prt3_in,
+            prt3_out      => prt3_out,
+            prt3_dir      => prt3_dir,
+            prt3_ren      => prt3_ren,
+            prt4_in       => prt4_in,
+            prt4_out      => prt4_out,
+            prt4_dir      => prt4_dir,
+            prt4_ren      => prt4_ren,
+            prt5_in       => prt5_in,
+            prt5_out      => prt5_out,
+            prt5_dir      => prt5_dir,
+            prt5_ren      => prt5_ren,
+            prt6_in       => prt6_in,
+            prt6_out      => prt6_out,
+            prt6_dir      => prt6_dir,
+            prt6_ren      => prt6_ren,
             dmi_req_valid => dmi_req_valid,
             dmi_req_op    => dmi_req_op,
             dmi_req_addr  => dmi_req_addr,
@@ -223,7 +262,9 @@ begin
     stim: process
 
         -- Grade one check, counting it either way.
-        procedure chk(cond : boolean; msg : string) is
+        procedure chk(
+            cond : boolean;
+            msg  : string) is
         begin
             checks <= checks + 1;
             if cond then
@@ -237,12 +278,13 @@ begin
         end procedure;
 
         -- ONE DMI transaction; see the handshake note in the header.
-        procedure dmi_x(op    : in  std_logic_vector(1 downto 0);
-                        addr  : in  integer;
-                        wdata : in  std_logic_vector(31 downto 0);
-                        rop   : out std_logic_vector(1 downto 0);
-                        rdata : out std_logic_vector(31 downto 0);
-                        ok    : out boolean) is
+        procedure dmi_x(
+            op    : in  std_logic_vector(1 downto 0);
+            addr  : in  integer;
+            wdata : in  std_logic_vector(31 downto 0);
+            rop   : out std_logic_vector(1 downto 0);
+            rdata : out std_logic_vector(31 downto 0);
+            ok    : out boolean) is
             variable accepted : boolean := false;
             variable got      : boolean := false;
         begin
@@ -261,7 +303,10 @@ begin
             -- Request phase: hold req_valid until the DM samples it with req_ready.
             for i in 0 to W_XACT loop
                 wait until falling_edge(mclk);
-                if dmi_req_ready = '1' then accepted := true; exit; end if;
+                if dmi_req_ready = '1' then
+                    accepted := true;
+                    exit;
+                end if;
             end loop;
             dmi_req_valid <= '0';
             dmi_req_op    <= "00";
@@ -291,18 +336,23 @@ begin
         end procedure;
 
         -- Read one DMI register, returning data and the response op.
-        procedure dmi_rd(addr : in integer; d : out std_logic_vector(31 downto 0);
-                         rop : out std_logic_vector(1 downto 0)) is
+        procedure dmi_rd(
+            addr : in  integer;
+            d    : out std_logic_vector(31 downto 0);
+            rop  : out std_logic_vector(1 downto 0)) is
             variable o : boolean;
             variable rr : std_logic_vector(1 downto 0);
             variable dd : std_logic_vector(31 downto 0);
         begin
             dmi_x(OP_READ, addr, (others => '0'), rr, dd, o);
-            d := dd; rop := rr;
+            d := dd;
+            rop := rr;
         end procedure;
 
         -- Write one DMI register; the response is not graded here.
-        procedure dmi_wr(addr : in integer; d : in std_logic_vector(31 downto 0)) is
+        procedure dmi_wr(
+            addr : in integer;
+            d    : in std_logic_vector(31 downto 0)) is
             variable o : boolean;
             variable rr : std_logic_vector(1 downto 0);
             variable dd : std_logic_vector(31 downto 0);
@@ -312,7 +362,10 @@ begin
 
         -- Field extract from a DMI word.
         -- The temporary is THIRTY-ONE bits, not 32: conv_integer raises "CONV_INTEGER argument too large" for any 32-bit argument regardless of its value.
-        function fld(v : std_logic_vector(31 downto 0); hi, lo : integer) return integer is
+        function fld(
+            v  : std_logic_vector(31 downto 0);
+            hi,
+            lo : integer) return integer is
             variable t : std_logic_vector(30 downto 0) := (others => '0');
         begin
             t(hi-lo downto 0) := v(hi downto lo);
@@ -321,7 +374,9 @@ begin
 
         -- Build a dmcontrol write word: hartsello is dmcontrol[25:16], and dmactive (bit 0) is ALWAYS kept set.
         -- Clearing dmactive resets the DM, which must be a deliberate act and never a side effect of selecting a hart.
-        function dmcontrol_w(hartsel : integer; extra : std_logic_vector(31 downto 0))
+        function dmcontrol_w(
+            hartsel : integer;
+            extra   : std_logic_vector(31 downto 0))
                 return std_logic_vector is
             variable v : std_logic_vector(31 downto 0) := (others => '0');
             variable h : std_logic_vector(31 downto 0);
@@ -336,7 +391,10 @@ begin
             variable w : integer := 0;
             variable p : integer := 1;
         begin
-            while p < n loop p := p * 2; w := w + 1; end loop;
+            while p < n loop
+                p := p * 2;
+                w := w + 1;
+            end loop;
             if w = 0 then w := 1; end if;
             return w;
         end function;
@@ -529,7 +587,10 @@ begin
         halted_seen := false;
         for i in 0 to N_HALT loop
             dmi_rd(A_DMSTATUS, d, rop);
-            if fld(d, 9, 9) = 1 then halted_seen := true; exit; end if;
+            if fld(d, 9, 9) = 1 then
+                halted_seen := true;
+                exit;
+            end if;
             wait for 2 us;
         end loop;
         chk(halted_seen,

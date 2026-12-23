@@ -54,8 +54,12 @@ entity cov_hart_mon is
 end entity;
 
 architecture observer of cov_hart_mon is
-    type cpu_state is (%(states)s);
-    type arb_state is (%(arb)s);
+    type cpu_state is (
+        %(states)s
+    );
+    type arb_state is (
+        %(arb)s
+    );
     signal st       : cpu_state;
     signal arb_st   : arb_state;
     signal arb_cur  : natural := 0;
@@ -81,7 +85,10 @@ begin
     -- Sampled on clk_cpu, a stalled state shows once, at the edge that releases it, by which
     -- time the arbiter has moved on. n_arbm samples the same cross on mclk, so every cycle a
     -- transaction spends in a state is seen against the arbiter as it stood in that cycle.
-    count: process(clk, mclk, dump)
+    count: process(
+        clk,
+        mclk,
+        dump)
         type vec_t   is array (cpu_state) of natural;
         type mat_t   is array (cpu_state, cpu_state) of natural;
         type bit_t   is array (cpu_state, std_ulogic range '0' to '1') of natural;
@@ -98,7 +105,12 @@ begin
         file     f      : text;
         variable l      : line;
 
-        procedure emit(tag, a, b, c : string; n : natural) is
+        procedure emit(
+            tag,
+            a,
+            b,
+            c : string;
+            n : natural) is
         begin
             if n /= 0 then
                 write(l, tag & " " & a & " " & b & " " & c & " " & integer'image(n));
@@ -170,8 +182,12 @@ end architecture;
 '''
 
 MON_INST = '''    mon%(h)d: entity work.cov_hart_mon
-        generic map (HART => %(h)d, CORE => "%(tile)s:core", TILE => "%(tile)s",
-                     ARB => ":uut:dut:mp_arb0")
+        generic map (
+            HART => %(h)d,
+            CORE => "%(tile)s:core",
+            TILE => "%(tile)s",
+            ARB  => ":uut:dut:mp_arb0"
+        )
         port map (dump => mon_dump);
 '''
 
@@ -181,7 +197,7 @@ def main():
     states = enum_literals(os.path.join(root, 'hdl/common/vesta/vesta.vhd'), 'cpu_state')
     arb = enum_literals(os.path.join(root, 'hdl/common/mp_arbiter.vhd'), 'state_t')
     with open(os.path.join(out, 'cov_hart_mon.vhd'), 'w') as f:
-        f.write(HART_MON % {'states': ', '.join(states), 'arb': ', '.join(arb)})
+        f.write(HART_MON % {'states': ',\n        '.join(states), 'arb': ',\n        '.join(arb)})
     mons = ''
     for h in range(nharts):
         # Hart 0 is orch_tile, a thin wrapper around one hart_tile labelled `tile`.

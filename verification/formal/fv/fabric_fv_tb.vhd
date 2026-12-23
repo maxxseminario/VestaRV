@@ -8,7 +8,12 @@ use ieee.numeric_std.all;
 use ieee.math_real.all;
 
 entity fabric_fv_tb is
-    generic (N : natural := 5; MW : natural := 3; CYCLES : natural := 200000; SEED : positive := 1);
+    generic (
+        N      : natural := 5;
+        MW     : natural := 3;
+        CYCLES : natural := 200000;
+        SEED   : positive := 1
+    );
 end entity;
 
 architecture tb of fabric_fv_tb is
@@ -32,11 +37,28 @@ begin
     clk <= not clk after 5 ns when not stop else '0';
 
     dut : entity work.fabric_fv
-        generic map (N => N, MW => MW, AW => AW)
-        port map (clk => clk, resetn => resetn, req => req, we => we, addr => addr,
-                  wdata => wdata, lock => lock, lr_sc => lr_sc, s_stall => stall,
-                  s_rdata => rdata, gnt_o => gnt, done_o => done, asm_ok => asm_ok,
-                  viol => viol, cov => cov);
+        generic map (
+            N  => N,
+            MW => MW,
+            AW => AW
+        )
+        port map (
+            clk     => clk,
+            resetn  => resetn,
+            req     => req,
+            we      => we,
+            addr    => addr,
+            wdata   => wdata,
+            lock    => lock,
+            lr_sc   => lr_sc,
+            s_stall => stall,
+            s_rdata => rdata,
+            gnt_o   => gnt,
+            done_o  => done,
+            asm_ok  => asm_ok,
+            viol    => viol,
+            cov     => cov
+        );
 
     masters : for i in 0 to N-1 generate
         bfm : process
@@ -67,10 +89,18 @@ begin
                     wdata(i*32+7 downto i*32) <= std_logic_vector(to_unsigned(rnd(256), 8));
                 end if;
                 case kd is
-                    when 0 | 1 => lr_sc(i*2+1 downto i*2) <= "01"; we(i*4+3 downto i*4) <= "0000";
-                    when 2 | 3 => lr_sc(i*2+1 downto i*2) <= "10"; we(i*4+3 downto i*4) <= "1111";
-                    when 4     => lr_sc(i*2+1 downto i*2) <= "00"; we(i*4+3 downto i*4) <= "0011";
-                    when others => lr_sc(i*2+1 downto i*2) <= "00"; we(i*4+3 downto i*4) <= "0000";
+                    when 0 | 1 =>
+                        lr_sc(i*2+1 downto i*2) <= "01";
+                        we(i*4+3 downto i*4) <= "0000";
+                    when 2 | 3 =>
+                        lr_sc(i*2+1 downto i*2) <= "10";
+                        we(i*4+3 downto i*4) <= "1111";
+                    when 4     =>
+                        lr_sc(i*2+1 downto i*2) <= "00";
+                        we(i*4+3 downto i*4) <= "0011";
+                    when others =>
+                        lr_sc(i*2+1 downto i*2) <= "00";
+                        we(i*4+3 downto i*4) <= "0000";
                 end case;
                 -- Lock is free of the master contract: often raised before the grant, sometimes dropped at any moment.
                 if rnd(3) = 0 then lock(i) <= '1'; end if;
@@ -83,20 +113,26 @@ begin
                 end loop;
                 wait for 1 ns;
                 -- Stale req, as a registered tile boundary produces, then an observed-low gap.
-                for k in 1 to rnd(4) loop wait until rising_edge(clk); wait for 1 ns; end loop;
+                for k in 1 to rnd(4) loop
+                    wait until rising_edge(clk);
+                    wait for 1 ns;
+                end loop;
                 req(i) <= '0';
                 if rnd(2) = 0 then
                     -- Follow-up write of a locked pair, or the valve: no write, lock simply drops.
                     if lock(i) = '1' and rnd(3) /= 0 then
-                        wait until rising_edge(clk); wait for 1 ns;
-                        lr_sc(i*2+1 downto i*2) <= "00"; we(i*4+3 downto i*4) <= "1111";
+                        wait until rising_edge(clk);
+                        wait for 1 ns;
+                        lr_sc(i*2+1 downto i*2) <= "00";
+                        we(i*4+3 downto i*4) <= "1111";
                         req(i) <= '1';
                         loop
                             wait until rising_edge(clk);
                             exit when done(i) = '1';
                         end loop;
                         wait for 1 ns;
-                        wait until rising_edge(clk); wait for 1 ns;
+                        wait until rising_edge(clk);
+                        wait for 1 ns;
                         req(i) <= '0';
                     end if;
                 end if;

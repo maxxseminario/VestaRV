@@ -60,34 +60,46 @@ package i2ct_bfm_pkg is
     constant I2CT_POLL_GUARD : natural := 20000;
 
     -- Build a full 32-bit I2CTCR word.
-    function i2ct_mk_cr(en, gcen, csen, aeie, dataie : std_logic;
-                        sad  : std_logic_vector(6 downto 0);
-                        sadm : std_logic_vector(6 downto 0))
+    function i2ct_mk_cr(
+        en,
+        gcen,
+        csen,
+        aeie,
+        dataie : std_logic;
+        sad    : std_logic_vector(6 downto 0);
+        sadm   : std_logic_vector(6 downto 0))
         return std_logic_vector;
 
     -- Bounded poll of a single I2CTSR flag bit until it reads exp_val.
-    procedure i2ct_wait_flag(signal clk       : in    std_logic;
-                             signal b         : inout periph_bus_t;
-                             signal read_data : in    std_logic_vector(31 downto 0);
-                             bit_idx          : in    natural;
-                             exp_val          : in    std_logic;
-                             done_ok          : out   boolean);
+    procedure i2ct_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean);
 
     -- Bounded poll of I2CTSR.BUSY (bit 0) until it reads '0'; BUSY drops on STOP or watchdog abort.
     -- done_ok comes back false, never a hang, if BUSY has not cleared within the guard count.
-    procedure i2ct_wait_busy_clear(signal clk       : in    std_logic;
-                                   signal b         : inout periph_bus_t;
-                                   signal read_data : in    std_logic_vector(31 downto 0);
-                                   done_ok          : out   boolean);
+    procedure i2ct_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
 end package i2ct_bfm_pkg;
 
 
 package body i2ct_bfm_pkg is
 
-    function i2ct_mk_cr(en, gcen, csen, aeie, dataie : std_logic;
-                        sad  : std_logic_vector(6 downto 0);
-                        sadm : std_logic_vector(6 downto 0))
+    function i2ct_mk_cr(
+        en,
+        gcen,
+        csen,
+        aeie,
+        dataie : std_logic;
+        sad    : std_logic_vector(6 downto 0);
+        sadm   : std_logic_vector(6 downto 0))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -101,12 +113,13 @@ package body i2ct_bfm_pkg is
         return v;
     end function;
 
-    procedure i2ct_wait_flag(signal clk       : in    std_logic;
-                             signal b         : inout periph_bus_t;
-                             signal read_data : in    std_logic_vector(31 downto 0);
-                             bit_idx          : in    natural;
-                             exp_val          : in    std_logic;
-                             done_ok          : out   boolean) is
+    procedure i2ct_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -122,10 +135,11 @@ package body i2ct_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure i2ct_wait_busy_clear(signal clk       : in    std_logic;
-                                   signal b         : inout periph_bus_t;
-                                   signal read_data : in    std_logic_vector(31 downto 0);
-                                   done_ok          : out   boolean) is
+    procedure i2ct_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin

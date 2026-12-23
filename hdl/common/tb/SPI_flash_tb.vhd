@@ -63,9 +63,17 @@ architecture sim of SPI_flash_tb is
     -- Expected image, a mirror of the .rcf: word i is the content at XIP address 0x20000+4*i.
     type img_t is array (natural range <>) of std_logic_vector(31 downto 0);
     constant IMG : img_t := (
-        0 => x"03020100", 1 => x"07060504", 2 => x"DEADBEEF", 3 => x"CAFEBABE",
-        4 => x"A5A5A5A5", 5 => x"5A5A5A5A", 6 => x"FFFF0000", 7 => x"0000FFFF",
-        8 => x"12345678", 9 => x"9ABCDEF0");
+        0 => x"03020100",
+        1 => x"07060504",
+        2 => x"DEADBEEF",
+        3 => x"CAFEBABE",
+        4 => x"A5A5A5A5",
+        5 => x"5A5A5A5A",
+        6 => x"FFFF0000",
+        7 => x"0000FFFF",
+        8 => x"12345678",
+        9 => x"9ABCDEF0"
+    );
 
     constant XIP_BASE : unsigned(31 downto 0) := x"00020000";
     constant FOS_VAL  : std_logic_vector(31 downto 0) := x"00FE0000";
@@ -93,39 +101,43 @@ begin
     -- clk_mem_flash mirrors adddec.vhd: a glitch-free gate off the inverted smclk, enabled while a flash request is asserted.
     en_clk_mem_flash <= '1' when en_mem_flash = '0' else '0';
     cg_flash : entity work.ClkGate
-        port map (ClkIn => not smclk, En => en_clk_mem_flash, ClkOut => clk_mem_flash);
+        port map (
+            ClkIn  => not smclk,
+            En     => en_clk_mem_flash,
+            ClkOut => clk_mem_flash
+        );
 
     -- DUT: the SPI peripheral with the extended-memory flash XIP path compiled in.
     dut : entity work.SPI
         generic map ( ENABLE_EXTENDED_MEM => true )
         port map (
-            clk         => smclk,
-            mclk        => mclk,
-            resetn      => resetn,
-            irq_tc      => irq_tc,
-            irq_te      => irq_te,
-            clk_mem     => clk_mem,
-            en_mem      => pbus.en_mem,
-            wen         => pbus.wen,
-            write_data  => pbus.write_data,
-            read_data   => read_data,
-            addr_periph => pbus.addr_periph,
-            cs_in       => cs_in,
-            sck_in      => '0',
-            sck_out     => sck_out,
-            sck_dir     => sck_dir,
-            sck_ren     => sck_ren,
-            sck_ren_in  => sck_ren_in,
-            mosi_in     => '0',
-            mosi_out    => mosi_out,
-            mosi_dir    => mosi_dir,
-            mosi_ren    => mosi_ren,
-            mosi_ren_in => mosi_ren_in,
-            miso_in     => miso_in,
-            miso_out    => miso_out,
-            miso_dir    => miso_dir,
-            miso_ren    => miso_ren,
-            miso_ren_in => miso_ren_in,
+            clk             => smclk,
+            mclk            => mclk,
+            resetn          => resetn,
+            irq_tc          => irq_tc,
+            irq_te          => irq_te,
+            clk_mem         => clk_mem,
+            en_mem          => pbus.en_mem,
+            wen             => pbus.wen,
+            write_data      => pbus.write_data,
+            read_data       => read_data,
+            addr_periph     => pbus.addr_periph,
+            cs_in           => cs_in,
+            sck_in          => '0',
+            sck_out         => sck_out,
+            sck_dir         => sck_dir,
+            sck_ren         => sck_ren,
+            sck_ren_in      => sck_ren_in,
+            mosi_in         => '0',
+            mosi_out        => mosi_out,
+            mosi_dir        => mosi_dir,
+            mosi_ren        => mosi_ren,
+            mosi_ren_in     => mosi_ren_in,
+            miso_in         => miso_in,
+            miso_out        => miso_out,
+            miso_dir        => miso_dir,
+            miso_ren        => miso_ren,
+            miso_ren_in     => miso_ren_in,
             en_mem_flash    => en_mem_flash,
             clk_mem_flash   => clk_mem_flash,
             mab             => mab,
@@ -171,18 +183,23 @@ begin
         end procedure;
 
         -- One XIP read: present a flash address the way adddec does, wait for the stall to assert then release, sample the word, and report in started whether the stall ever asserted.
-        procedure xip_read(addr    : in  unsigned(31 downto 0);
-                           result  : out std_logic_vector(31 downto 0);
-                           started : out boolean) is
+        procedure xip_read(
+            addr    : in  unsigned(31 downto 0);
+            result  : out std_logic_vector(31 downto 0);
+            started : out boolean) is
             variable guard : natural := 0;
         begin
             mab          <= std_logic_vector(addr);
             en_mem_flash <= '0';
             -- Wait, bounded, until the XIP engine asserts the core stall.
-            guard := 0; started := false;
+            guard := 0;
+            started := false;
             loop
                 wait until rising_edge(mclk);
-                if disable_clk_cpu = '1' then started := true; exit; end if;
+                if disable_clk_cpu = '1' then
+                    started := true;
+                    exit;
+                end if;
                 guard := guard + 1;
                 exit when guard > 200000;
             end loop;

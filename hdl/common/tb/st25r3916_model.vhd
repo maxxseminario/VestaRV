@@ -130,7 +130,11 @@ architecture behavioral of st25r3916_model is
 
     function to_sl(b : boolean) return std_logic is
     begin
-        if b then return '1'; else return '0'; end if;
+        if b then
+            return '1';
+        else
+            return '0';
+        end if;
     end function;
 
     -- Everything resets to 0x00 except MODE (om0 = 1) and the read-only IC identity byte (ic_type = 00101, ic_rev = 010).
@@ -186,7 +190,10 @@ begin
 
     -- SPI slave, register file and transparent-mode state machine.
     -- CPOL = 0, CPHA = 1: while BSS is low MOSI is sampled on the falling SCLK edge and MISO is updated on the rising edge, MSB first, with bitpos shared by both edges so bitpos = 0 on a rising edge starts a new byte.
-    spi_proc : process (pin_bss_n, pin_sclk, cfg_irq_trigger)
+    spi_proc : process (
+        pin_bss_n,
+        pin_sclk,
+        cfg_irq_trigger)
         variable rega    : reg_array  := defaults_a;   -- space-A register file
         variable regb    : reg_array  := defaults_b;   -- space-B register file
         variable fifo    : fifo_array := (others => (others => '0'));
@@ -215,7 +222,9 @@ begin
         -- Empty the FIFO (Set default, Stop all activities, Clear FIFO).
         procedure fifo_clear is
         begin
-            fifo_wp := 0; fifo_rp := 0; fifo_lv := 0;
+            fifo_wp := 0;
+            fifo_rp := 0;
+            fifo_lv := 0;
         end procedure;
 
         -- Append one byte from a FIFO-load frame.
@@ -251,11 +260,14 @@ begin
         end procedure;
 
         -- Commit one register write, or count it as refused: absent and read-only addresses perform no write.
-        procedure do_write(a : natural; d : std_logic_vector(7 downto 0)) is
+        procedure do_write(
+            a : natural;
+            d : std_logic_vector(7 downto 0)) is
         begin
             if spb then
                 if exists_b(a) and not is_ro_b(a) then
-                    regb(a) := d; wrs := wrs + 1;
+                    regb(a) := d;
+                    wrs := wrs + 1;
                 else
                     rejs := rejs + 1;          -- absent or read-only space-B address
                 end if;
@@ -263,16 +275,23 @@ begin
                 if is_ro_a(a) then
                     rejs := rejs + 1;
                 else
-                    rega(a) := d; wrs := wrs + 1;
+                    rega(a) := d;
+                    wrs := wrs + 1;
                 end if;
             end if;
         end procedure;
 
         -- Source one register byte for a read frame; absent space-B addresses read 0x00.
-        procedure reg_fetch(a : natural; d : out std_logic_vector(7 downto 0)) is
+        procedure reg_fetch(
+            a : natural;
+            d : out std_logic_vector(7 downto 0)) is
         begin
             if spb then
-                if exists_b(a) then d := regb(a); else d := x"00"; end if;
+                if exists_b(a) then
+                    d := regb(a);
+                else
+                    d := x"00";
+                end if;
             else
                 d := rega(a);
                 if a >= R_IRQ_MAIN and a <= R_IRQ_LAST then
@@ -330,13 +349,15 @@ begin
                     if rega(R_OP_CTRL)(7) = '1' then         -- FIFO access needs en
                         st := ST_FIFO_W;
                     else
-                        st := ST_IGN; rejs := rejs + 1;
+                        st := ST_IGN;
+                        rejs := rejs + 1;
                     end if;
                 elsif b = MB_FIFO_READ then
                     if rega(R_OP_CTRL)(7) = '1' then
                         st := ST_FIFO_R;
                     else
-                        st := ST_IGN; rejs := rejs + 1;
+                        st := ST_IGN;
+                        rejs := rejs + 1;
                     end if;
                 elsif b(7 downto 6) = "10" then              -- PT_memory: recognized but not modelled
                     st := ST_IGN;

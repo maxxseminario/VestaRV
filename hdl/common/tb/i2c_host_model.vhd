@@ -101,7 +101,11 @@ begin
         -- Drive one bit the HOST sources (address, write data, host ACK): set SDA while SCL is low, then pulse SCL high and back low.
         procedure wr_bit(level : std_logic) is
         begin
-            if level = '1' then sda_rel; else sda_low; end if;
+            if level = '1' then
+                sda_rel;
+            else
+                sda_low;
+            end if;
             tk(I2CT_SCL_HALF_TICKS);       -- tLOW: SDA setup + DUT sees SCL low
             scl_release_wait;              -- raise SCL (honour stretch)
             tk(I2CT_SCL_HALF_TICKS);       -- tHIGH
@@ -132,7 +136,8 @@ begin
         -- START: from a fully released bus, drop SDA while SCL is high.
         procedure do_start is
         begin
-            sda_rel; scl_release_wait;     -- both released high
+            sda_rel;
+            scl_release_wait;     -- both released high
             tk(I2CT_SCL_HALF_TICKS);
             sda_low;                       -- SDA falls while SCL is high: START
             tk(I2CT_SCL_HALF_TICKS);
@@ -190,7 +195,11 @@ begin
 
         else
             -- normal framed segment
-            if cfg_sr then do_rstart; else do_start; end if;
+            if cfg_sr then
+                do_rstart;
+            else
+                do_start;
+            end if;
             addr_byte := cfg_addr & cfg_rnw;
             for i in 7 downto 0 loop wr_bit(addr_byte(i)); end loop;
             rd_bit(got);

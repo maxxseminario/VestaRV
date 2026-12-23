@@ -126,8 +126,9 @@ begin
         end procedure;
 
         -- One-cycle strobe; the registered read is sampled the cycle after it.
-        procedure bus_read(waddr : natural;
-                           variable v : out std_logic_vector(31 downto 0)) is
+        procedure bus_read(
+            waddr      : natural;
+            variable v : out std_logic_vector(31 downto 0)) is
         begin
             wait until rising_edge(clk);
             en   <= '1';
@@ -140,9 +141,10 @@ begin
         end procedure;
 
         -- One-cycle write strobe with an explicit byte-lane mask.
-        procedure bus_write(waddr : natural;
-                            v : std_logic_vector(31 downto 0);
-                            lanes : std_logic_vector(3 downto 0)) is
+        procedure bus_write(
+            waddr : natural;
+            v     : std_logic_vector(31 downto 0);
+            lanes : std_logic_vector(3 downto 0)) is
         begin
             wait until rising_edge(clk);
             en    <= '1';
@@ -166,7 +168,9 @@ begin
         end procedure;
 
         -- Record a failed expectation and keep going, so one run reports every defect.
-        procedure check(cond : boolean; msg : string) is
+        procedure check(
+            cond : boolean;
+            msg  : string) is
         begin
             if not cond then
                 fails <= fails + 1;
@@ -180,16 +184,18 @@ begin
         procedure do_reset is
         begin
             resetn <= '0';
-            en <= '0'; we <= "0000";
+            en <= '0';
+            we <= "0000";
             tick(4);
             resetn <= '1';
             tick(STRAP_SETTLE + 6);
         end procedure;
 
         -- Poll PWRSR until that hart's nibble reaches the target, giving up after POLL_READS reads (a bound that scales with T_RAIL and T_SEQ).
-        procedure poll_nibble(hart : natural;
-                              target : std_logic_vector(3 downto 0);
-                              variable ok : out boolean) is
+        procedure poll_nibble(
+            hart        : natural;
+            target      : std_logic_vector(3 downto 0);
+            variable ok : out boolean) is
             variable rd    : std_logic_vector(31 downto 0);
             variable wword : natural;
             variable boff  : natural;

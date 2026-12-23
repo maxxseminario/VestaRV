@@ -92,7 +92,8 @@ architecture sim of decode_legality_tb is
         (OP_IMM, x"687", "101", ZBKB),                -- brev8
         (OP_IMM, x"08F", "001", ZBKB),                -- zip
         (OP_IMM, x"08F", "101", ZBKB),                -- unzip
-        (OP_IMM, "0001000000--", "001", ZKN));        -- sha256sum0 sha256sum1 sha256sig0 sha256sig1
+        (OP_IMM, "0001000000--", "001", ZKN)
+    );  -- sha256sum0 sha256sum1 sha256sig0 sha256sig1
 
     signal instr : std_logic_vector(31 downto 0) := x"00000013";
     signal trap  : std_logic_vector(0 to 255);
@@ -101,9 +102,16 @@ architecture sim of decode_legality_tb is
     function features(n : natural) return isa_t is
         constant s : set_t := std_logic_vector(to_unsigned(n, set_t'length));
     begin
-        return (mul => s(0) = '1', div => s(1) = '1', bitmanip => s(2) = '1', zicond => s(3) = '1',
-                zbkb => s(4) = '1', zbkc => s(5) = '1', zbkx => s(6) = '1', zkn => s(7) = '1',
-                others => false);
+        return (
+            mul      => s(0) = '1',
+            div      => s(1) = '1',
+            bitmanip => s(2) = '1',
+            zicond   => s(3) = '1',
+            zbkb     => s(4) = '1',
+            zbkc     => s(5) = '1',
+            zbkx     => s(6) = '1',
+            zkn      => s(7) = '1',
+            others   => false);
     end function;
 begin
     rs2_0 <= bool2sl(instr(24 downto 20) = "00000");
@@ -119,7 +127,8 @@ begin
                 imm12    => instr(31 downto 20),
                 mask     => "00",
                 rs2_zero => rs2_0,
-                trap     => trap(n));
+                trap     => trap(n)
+            );
     end generate;
 
     process
@@ -135,7 +144,11 @@ begin
                 for f3 in 0 to 7 loop
                     instr(31 downto 20) <= std_logic_vector(to_unsigned(hi, 12));
                     instr(14 downto 12) <= std_logic_vector(to_unsigned(f3, 3));
-                    if imm = 1 then instr(6 downto 0) <= OP_IMM; else instr(6 downto 0) <= OP; end if;
+                    if imm = 1 then
+                        instr(6 downto 0) <= OP_IMM;
+                    else
+                        instr(6 downto 0) <= OP;
+                    end if;
                     wait for 1 ns;
 
                     any_of := (others => '0');

@@ -77,7 +77,11 @@ architecture behavioral of I3C_target_model is
     -- Boolean to std_logic, for driving the obs_* flag ports.
     function to_sl(cond : boolean) return std_logic is
     begin
-        if cond then return '1'; else return '0'; end if;
+        if cond then
+            return '1';
+        else
+            return '0';
+        end if;
     end function;
 
     -- Normalized, so a driver change from a released 'H' to a driven '1' is not an edge.
@@ -89,7 +93,11 @@ begin
     sda_x <= to_X01(sda_in);
 
     -- Single responder process: every bus action is an edge on scl, sda_in or the IBI trigger.
-    resp : process (scl_x, sda_x, cfg_ibi_trigger, cfg_abort)
+    resp : process (
+        scl_x,
+        sda_x,
+        cfg_ibi_trigger,
+        cfg_abort)
         variable active   : boolean := false;   -- inside a START..STOP frame
         variable edge     : natural := 0;   -- SCL rising-edge count since last START/Sr
         variable shift    : std_logic_vector(7 downto 0) := (others => '0');  -- bit-serial capture register
@@ -161,7 +169,8 @@ begin
                 -- SCL falling edge: set up bit ibi_fall for the next sample.
                 if ibi_fall <= 6 then                          -- address, MSB first (OD)
                     if daa_dynaddr(6 - ibi_fall) = '0' then
-                        sda_oe <= '1'; sda_out <= '0';
+                        sda_oe <= '1';
+                        sda_out <= '0';
                     else
                         sda_oe <= '0';                          -- release a 1
                     end if;
@@ -200,8 +209,10 @@ begin
                 ibi_fall := 0;
                 ibi_cnt  := ibi_cnt + 1;
                 obs_ibi_count <= ibi_cnt;
-                sda_oe  <= '0'; sda_out <= '0';
-                scl_oe  <= '0'; scl_out <= '0';
+                sda_oe  <= '0';
+                sda_out <= '0';
+                scl_oe  <= '0';
+                scl_out <= '0';
             end if;
 
         /*
@@ -342,7 +353,8 @@ begin
                     if daa_lost then
                         sda_oe <= '0';
                     elsif daa_id(63 - k) = '0' then
-                        sda_oe <= '1'; sda_out <= '0';
+                        sda_oe <= '1';
+                        sda_out <= '0';
                     else
                         sda_oe <= '0';
                     end if;
@@ -350,7 +362,8 @@ begin
                     sda_oe <= '0';
                 elsif edge = 81 then
                     if not daa_lost then
-                        sda_oe <= '1'; sda_out <= '0';
+                        sda_oe <= '1';
+                        sda_out <= '0';
                     else
                         sda_oe <= '0';
                     end if;
@@ -370,7 +383,8 @@ begin
                     if cfg_daa_enable and shift(7 downto 1) = "1111110" then
                         obs_addr_acked <= to_sl(not assigned);
                         if not assigned then
-                            sda_oe  <= '1'; sda_out <= '0';   -- ACK the broadcast
+                            sda_oe  <= '1';
+                            sda_out <= '0';   -- ACK the broadcast
                             if is_read then                   -- a 7E+R header opens an ENTDAA round
                                 daa_round := true;
                                 daa_lost  := false;
@@ -382,7 +396,8 @@ begin
                         scl_oe <= '0';
                     elsif addr_ok then
                         obs_addr_acked <= '1';
-                        sda_oe  <= '1'; sda_out <= '0';
+                        sda_oe  <= '1';
+                        sda_out <= '0';
                         if legacy_l and cfg_legacy_stretch then
                             -- SCL stretch is legacy-only, and this is an illustrative fixed hold.
                             scl_oe  <= '1', '0' after LEGACY_STRETCH_TIME;

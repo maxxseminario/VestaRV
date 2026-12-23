@@ -22,18 +22,27 @@ package periph_tb_pkg is
 
     -- One byte through the CRC16 engine in commune/CRC16.vhd: MSB-first, no reflection, no final xor.
     -- The default polynomial matches the SYSTEM block.
-    function crc16_byte(d       : std_logic_vector(7 downto 0);
-                        crc_old : std_logic_vector(15 downto 0);
-                        poly    : std_logic_vector(15 downto 0) := x"C857")
+    function crc16_byte(
+        d       : std_logic_vector(7 downto 0);
+        crc_old : std_logic_vector(15 downto 0);
+        poly    : std_logic_vector(15 downto 0) := x"C857")
         return std_logic_vector;
 
     /* ---- self-checking scoreboard ----------------------------------------
        Encapsulates the running error count; failures report at severity WARNING so the whole suite still runs, and the tally drives one PASS/FAIL banner at the end.
        Declare one per bench: `shared variable sb : scoreboard;`. */
     type scoreboard is protected
-        procedure check_bit (tag : in string; got : in std_logic;        exp : in std_logic);
-        procedure check_slv (tag : in string; got : in std_logic_vector; exp : in std_logic_vector);
-        procedure check_true(tag : in string; cond : in boolean);
+        procedure check_bit (
+            tag : in string;
+            got : in std_logic;
+            exp : in std_logic);
+        procedure check_slv (
+            tag : in string;
+            got : in std_logic_vector;
+            exp : in std_logic_vector);
+        procedure check_true(
+            tag  : in string;
+            cond : in boolean);
         impure function errors return natural;
         procedure report_summary(name : in string);
     end protected scoreboard;
@@ -48,30 +57,36 @@ package periph_tb_pkg is
         write_data  : std_logic_vector(31 downto 0);
     end record;
 
-    constant PERIPH_BUS_IDLE : periph_bus_t :=
-        (en_mem => '1', wen => (others => '1'),
-         addr_periph => (others => '0'), write_data => (others => '0'));
+    constant PERIPH_BUS_IDLE : periph_bus_t := (
+        en_mem      => '1',
+        wen         => (others => '1'),
+        addr_periph => (others => '0'),
+        write_data  => (others => '0')
+    );
 
     -- Single-cycle write: select on a falling clk, capture on the rising clk, deselect on the next falling clk.
-    procedure bus_write(signal clk : in    std_logic;
-                        signal b   : inout periph_bus_t;
-                        slot : in natural;
-                        data : in std_logic_vector(31 downto 0));
+    procedure bus_write(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        slot       : in    natural;
+        data       : in    std_logic_vector(31 downto 0));
 
     -- Read: select, let read_data register on the rising clk, then sample after the following falling clk so it has settled.
-    procedure bus_read (signal clk       : in    std_logic;
-                        signal b         : inout periph_bus_t;
-                        signal read_data : in    std_logic_vector(31 downto 0);
-                        slot : in  natural;
-                        data : out std_logic_vector(31 downto 0));
+    procedure bus_read (
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        slot             : in    natural;
+        data             : out   std_logic_vector(31 downto 0));
 
     -- Multi-cycle write: holds the select low across `ncyc` bus clocks.
     -- Needed to clear flags whose clear pulse is consumed synchronously on a different peripheral clock and must overlap one of its edges, for example SYSTEM's wdt_if.
-    procedure bus_write_hold(signal clk : in    std_logic;
-                             signal b   : inout periph_bus_t;
-                             slot : in natural;
-                             data : in std_logic_vector(31 downto 0);
-                             ncyc : in natural);
+    procedure bus_write_hold(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        slot       : in    natural;
+        data       : in    std_logic_vector(31 downto 0);
+        ncyc       : in    natural);
 
 end package periph_tb_pkg;
 
@@ -120,9 +135,10 @@ package body periph_tb_pkg is
         return r;
     end function;
 
-    function crc16_byte(d       : std_logic_vector(7 downto 0);
-                        crc_old : std_logic_vector(15 downto 0);
-                        poly    : std_logic_vector(15 downto 0) := x"C857")
+    function crc16_byte(
+        d       : std_logic_vector(7 downto 0);
+        crc_old : std_logic_vector(15 downto 0);
+        poly    : std_logic_vector(15 downto 0) := x"C857")
         return std_logic_vector is
         variable lfsr : std_logic_vector(15 downto 0);
     begin
@@ -137,7 +153,10 @@ package body periph_tb_pkg is
     type scoreboard is protected body
         variable err : natural := 0;   -- Running failure tally for this bench.
 
-        procedure check_bit(tag : in string; got : in std_logic; exp : in std_logic) is
+        procedure check_bit(
+            tag : in string;
+            got : in std_logic;
+            exp : in std_logic) is
         begin
             if got = exp then report "PASS: " & tag severity note;
             else
@@ -148,7 +167,10 @@ package body periph_tb_pkg is
             end if;
         end procedure;
 
-        procedure check_slv(tag : in string; got : in std_logic_vector; exp : in std_logic_vector) is
+        procedure check_slv(
+            tag : in string;
+            got : in std_logic_vector;
+            exp : in std_logic_vector) is
         begin
             if got = exp then report "PASS: " & tag severity note;
             else
@@ -159,7 +181,9 @@ package body periph_tb_pkg is
             end if;
         end procedure;
 
-        procedure check_true(tag : in string; cond : in boolean) is
+        procedure check_true(
+            tag  : in string;
+            cond : in boolean) is
         begin
             if cond then report "PASS: " & tag severity note;
             else
@@ -196,10 +220,11 @@ package body periph_tb_pkg is
     -- These procedures wait on clk VALUES (`wait until clk = '0'/'1'`), never rising_edge/falling_edge.
     -- The forms are equivalent for a two-value TB clock, but the edge form on an `in` signal parameter can miss a process's first edge-wait after it resumes off the clock grid.
 
-    procedure bus_write(signal clk : in    std_logic;
-                        signal b   : inout periph_bus_t;
-                        slot : in natural;
-                        data : in std_logic_vector(31 downto 0)) is
+    procedure bus_write(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        slot       : in    natural;
+        data       : in    std_logic_vector(31 downto 0)) is
     begin
         wait until clk = '0';
         b.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -212,11 +237,12 @@ package body periph_tb_pkg is
         b.wen    <= (others => '1');
     end procedure;
 
-    procedure bus_read(signal clk       : in    std_logic;
-                       signal b         : inout periph_bus_t;
-                       signal read_data : in    std_logic_vector(31 downto 0);
-                       slot : in  natural;
-                       data : out std_logic_vector(31 downto 0)) is
+    procedure bus_read(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        slot             : in    natural;
+        data             : out   std_logic_vector(31 downto 0)) is
     begin
         wait until clk = '0';
         b.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -227,11 +253,12 @@ package body periph_tb_pkg is
         b.en_mem <= '1';
     end procedure;
 
-    procedure bus_write_hold(signal clk : in    std_logic;
-                             signal b   : inout periph_bus_t;
-                             slot : in natural;
-                             data : in std_logic_vector(31 downto 0);
-                             ncyc : in natural) is
+    procedure bus_write_hold(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        slot       : in    natural;
+        data       : in    std_logic_vector(31 downto 0);
+        ncyc       : in    natural) is
     begin
         wait until clk = '0';
         b.addr_periph <= std_logic_vector(to_unsigned(slot, 6));

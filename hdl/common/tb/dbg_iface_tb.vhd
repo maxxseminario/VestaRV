@@ -72,7 +72,10 @@ architecture sim of dbg_iface_tb is
     signal t2_reqs     : integer := 0;
 
     -- Report one check and tally it, without ever stopping the run.
-    procedure chk(cond : boolean; msg : string; signal f : inout integer) is
+    procedure chk(
+        cond     : boolean;
+        msg      : string;
+        signal f : inout integer) is
     begin
         if cond then
             report "CHECK ok: " & msg severity note;
@@ -124,26 +127,26 @@ begin
             DEBUG_ENTRY_ADDR => DBG_ENTRY_C
         )
         port map (
-            clk       => mclk,
-            resetn    => resetn,
-            hart_id   => x"00000000",
+            clk              => mclk,
+            resetn           => resetn,
+            hart_id          => x"00000000",
             dbg_haltreq      => t1_haltreq,
             dbg_resethaltreq => t1_rsthalt,
             dbg_halted       => t1_halted,
-            flash_mem_en  => t1_fmen,
-            flash_clk_mem => t1_fclk,
-            flash_mab     => t1_fmab,
-            sh_req    => t1_req,
-            sh_we     => t1_we,
-            sh_addr   => t1_addr,
-            sh_wdata  => t1_wdata,
-            sh_gnt    => t1_gnt,
-            sh_done   => t1_done,
-            sh_rdata  => t1_rdata,
-            sh_lrsc   => t1_lrsc,
-            sh_lock   => t1_lock,
-            trap_flag => t1_trap,
-            a0        => t1_a0
+            flash_mem_en     => t1_fmen,
+            flash_clk_mem    => t1_fclk,
+            flash_mab        => t1_fmab,
+            sh_req           => t1_req,
+            sh_we            => t1_we,
+            sh_addr          => t1_addr,
+            sh_wdata         => t1_wdata,
+            sh_gnt           => t1_gnt,
+            sh_done          => t1_done,
+            sh_rdata         => t1_rdata,
+            sh_lrsc          => t1_lrsc,
+            sh_lock          => t1_lock,
+            trap_flag        => t1_trap,
+            a0               => t1_a0
         );
 
     -- DUT 2: ENABLE_DEBUG on with all three debug ports OMITTED, the shape an MCU.vhd tile has when no Debug Module drives them.
@@ -156,23 +159,23 @@ begin
             DEBUG_ENTRY_ADDR => DBG_ENTRY_C
         )
         port map (
-            clk       => mclk,
-            resetn    => resetn,
-            hart_id   => x"00000001",
+            clk           => mclk,
+            resetn        => resetn,
+            hart_id       => x"00000001",
             flash_mem_en  => t2_fmen,
             flash_clk_mem => t2_fclk,
             flash_mab     => t2_fmab,
-            sh_req    => t2_req,
-            sh_we     => t2_we,
-            sh_addr   => t2_addr,
-            sh_wdata  => t2_wdata,
-            sh_gnt    => t2_gnt,
-            sh_done   => t2_done,
-            sh_rdata  => t2_rdata,
-            sh_lrsc   => t2_lrsc,
-            sh_lock   => t2_lock,
-            trap_flag => t2_trap,
-            a0        => t2_a0
+            sh_req        => t2_req,
+            sh_we         => t2_we,
+            sh_addr       => t2_addr,
+            sh_wdata      => t2_wdata,
+            sh_gnt        => t2_gnt,
+            sh_done       => t2_done,
+            sh_rdata      => t2_rdata,
+            sh_lrsc       => t2_lrsc,
+            sh_lock       => t2_lock,
+            trap_flag     => t2_trap,
+            a0            => t2_a0
         );
 
     -- Stimulus: reset both tiles, then run checks A through E in order.
@@ -198,9 +201,11 @@ begin
             "A: dbg_halted stayed low with no halt request (knob-ON inertness)",
             fails);
         reqs_a := t2_reqs;
-        chk(reqs_a > 4,
+        chk(
+            reqs_a > 4,
             "A2: the tie-off instance is RUNNING (shared fetches observed) -- "
-            & "proves the omitted-port default is '0', not '1'", fails);
+                & "proves the omitted-port default is '0', not '1'",
+            fails);
 
         -- ---- B: entry on a running hart. -------------------------------
         -- The responder feeds NOPs from address 0 upward, so the hart is genuinely executing and not merely stalled.
@@ -210,7 +215,9 @@ begin
             wait until rising_edge(mclk);
             if t1_halted = '1' then halted_seen := true; end if;
         end loop;
-        chk(halted_seen, "B: dbg_haltreq raised dbg_halted on a running hart",
+        chk(
+            halted_seen,
+            "B: dbg_haltreq raised dbg_halted on a running hart",
             fails);
 
         -- ---- C: halt is a state, not a level follower. ------------------
@@ -221,15 +228,17 @@ begin
             wait until rising_edge(mclk);
             if t1_halted = '0' then halted_seen := false; end if;
         end loop;
-        chk(halted_seen,
-            "C: dbg_halted STAYED high after dbg_haltreq was dropped "
-            & "(only dret may resume)", fails);
+        chk(
+            halted_seen,
+            "C: dbg_halted STAYED high after dbg_haltreq was dropped " & "(only dret may resume)",
+            fails);
 
         -- ---- D: the tie-off instance never halted and kept fetching. ----
         -- This is what proves the omitted debug ports carry defaults and that the default direction is the safe one.
-        chk(t2_reqs > reqs_a,
-            "D: the omitted-debug-port tile kept fetching throughout "
-            & "(it never halted itself)", fails);
+        chk(
+            t2_reqs > reqs_a,
+            "D: the omitted-debug-port tile kept fetching throughout " & "(it never halted itself)",
+            fails);
 
         -- ---- E: halt on reset. -----------------------------------------
         resetn     <= '0';

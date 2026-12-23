@@ -34,9 +34,15 @@ architecture sim of dma_arb_tb is
         end loop;
         return w;
     end function;
-    function max2(a, b : natural) return natural is
+    function max2(
+        a,
+        b : natural) return natural is
     begin
-        if a > b then return a; else return b; end if;
+        if a > b then
+            return a;
+        else
+            return b;
+        end if;
     end function;
 
     constant MW  : natural := max2(1, clog2(N));   -- = 3 at N=5
@@ -240,18 +246,32 @@ begin
     -- four BFM masters at indices 0..3 (arb_lat_master from arb_lat_tb.vhd)
     gen_masters: for i in 0 to NB-1 generate
         mst: entity work.arb_lat_master
-            generic map (INDEX => i, NTX => NTX, N_RND => N_RND,
-                         N_LRSC => N_LRSC, N_RMW => N_RMW, N_MTX => N_MTX,
-                         BREAK_MODE => BREAK_MODE, N_TOTAL => N)
+            generic map (
+                INDEX      => i,
+                NTX        => NTX,
+                N_RND      => N_RND,
+                N_LRSC     => N_LRSC,
+                N_RMW      => N_RMW,
+                N_MTX      => N_MTX,
+                BREAK_MODE => BREAK_MODE,
+                N_TOTAL    => N
+            )
             port map (
-                clk => clk, resetn => resetn,
-                req => mb_req(i), we => mb_we(i),
-                addr => mb_addr(i), wdata => mb_wdata(i),
-                lock => mb_lock(i), lrsc => mb_lrsc(i),
-                gnt => mb_gnt(i), done => mb_done(i),
-                rdata => mb_rdata, scfail => mb_scfail(i),
-                busy => mb_busy(i),
-                finished => mb_finished(i), err => mb_err(i)
+                clk      => clk,
+                resetn   => resetn,
+                req      => mb_req(i),
+                we       => mb_we(i),
+                addr     => mb_addr(i),
+                wdata    => mb_wdata(i),
+                lock     => mb_lock(i),
+                lrsc     => mb_lrsc(i),
+                gnt      => mb_gnt(i),
+                done     => mb_done(i),
+                rdata    => mb_rdata,
+                scfail   => mb_scfail(i),
+                busy     => mb_busy(i),
+                finished => mb_finished(i),
+                err      => mb_err(i)
             );
     end generate;
 
@@ -271,11 +291,15 @@ begin
     pipes: process(clk, resetn)
     begin
         if resetn = '0' then
-            ob1 <= (others => '0'); ob2 <= (others => '0');
-            ib1 <= (others => '0'); ib2 <= (others => '0');
+            ob1 <= (others => '0');
+            ob2 <= (others => '0');
+            ib1 <= (others => '0');
+            ib2 <= (others => '0');
         elsif rising_edge(clk) then
-            ob1 <= ob0; ob2 <= ob1;
-            ib1 <= ib0; ib2 <= ib1;
+            ob1 <= ob0;
+            ob2 <= ob1;
+            ib1 <= ib0;
+            ib2 <= ib1;
         end if;
     end process;
 
@@ -314,24 +338,47 @@ begin
 
     -- DUT: the real arbiter, widened to N=5 / MW=3
     dut: entity work.mp_arbiter
-        generic map (N => N, ADDR_WIDTH => AW, DATA_WIDTH => DW, MW => MW)
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW,
+            DATA_WIDTH => DW,
+            MW         => MW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            req => a_req, we => a_we, addr => a_addr, wdata => a_wdata,
-            lock => a_lock,
-            gnt => arb_gnt, done => arb_done, rdata => arb_rdata,
-            s_en => s_en, s_master => s_master, s_we => s_we,
-            s_addr => s_addr, s_wdata => s_wdata, s_rdata => s_rdata
+            clk      => clk,
+            resetn   => resetn,
+            req      => a_req,
+            we       => a_we,
+            addr     => a_addr,
+            wdata    => a_wdata,
+            lock     => a_lock,
+            gnt      => arb_gnt,
+            done     => arb_done,
+            rdata    => arb_rdata,
+            s_en     => s_en,
+            s_master => s_master,
+            s_we     => s_we,
+            s_addr   => s_addr,
+            s_wdata  => s_wdata,
+            s_rdata  => s_rdata
         );
 
     -- DUT: the real reservation unit, N=5 (kills matching resv on the DMA write)
     resv0: entity work.resv_unit
-        generic map (N => N, ADDR_WIDTH => AW)
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            lr_sc => a_lrsc, gnt => arb_gnt,
-            s_en => s_en, s_we => s_we, s_addr => s_addr,
-            s_we_gated => s_we_g, sc_fail => arb_scfail
+            clk        => clk,
+            resetn     => resetn,
+            lr_sc      => a_lrsc,
+            gnt        => arb_gnt,
+            s_en       => s_en,
+            s_we       => s_we,
+            s_addr     => s_addr,
+            s_we_gated => s_we_g,
+            sc_fail    => arb_scfail
         );
 
     -- DUT: the real mutex bank at the page-3 slot-0 mirror (words 0xC00-0xC3F)
@@ -341,11 +388,20 @@ begin
     ram_en  <= s_en and not mtx_sel;
 
     mtx0: entity work.mutex_bank
-        generic map (NMUTEX => 16, AW => 4, MW => MW)
+        generic map (
+            NMUTEX => 16,
+            AW     => 4,
+            MW     => MW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            en => mtx_en, we => s_we_g, addr => s_addr(3 downto 0),
-            wdata => s_wdata, master => s_master, rdata => mtx_rdata
+            clk    => clk,
+            resetn => resetn,
+            en     => mtx_en,
+            we     => s_we_g,
+            addr   => s_addr(3 downto 0),
+            wdata  => s_wdata,
+            master => s_master,
+            rdata  => mtx_rdata
         );
 
     -- shared single-port RAM slave: 1-cycle registered read, resv-GATED writes
@@ -382,16 +438,31 @@ begin
     -- the REAL DMA engine, index 4, DEPTH 0
     -- clk and ClkMem are the SAME mclk net and the triggers are tied '0' (mem-to-mem, TRIG=0).
     dma0: DMA
-        generic map (NCH => 4, AW => AWD)
+        generic map (
+            NCH => 4,
+            AW  => AWD
+        )
         port map (
-            clk => clk, resetn => resetn,
-            ClkMem => clk, EnMemPeriph => en_mem, WEn => wen_s,
-            MABPart => dma_mab, wdata => dma_wdata_s, rdata_out => dma_rdata_s,
-            m_req => dma_req, m_we => dma_we, m_addr => dma_addr,
-            m_wdata => dma_wdata, m_gnt => dma_gnt, m_done => dma_done,
-            m_rdata => dma_rdata_m,
-            trig_uart0_rc => '0', trig_qspi0_rxf => '0', trig_nfc0_rxf => '0',
-            irq_done => dma_irq_done, irq_err => dma_irq_err
+            clk            => clk,
+            resetn         => resetn,
+            ClkMem         => clk,
+            EnMemPeriph    => en_mem,
+            WEn            => wen_s,
+            MABPart        => dma_mab,
+            wdata          => dma_wdata_s,
+            rdata_out      => dma_rdata_s,
+            m_req          => dma_req,
+            m_we           => dma_we,
+            m_addr         => dma_addr,
+            m_wdata        => dma_wdata,
+            m_gnt          => dma_gnt,
+            m_done         => dma_done,
+            m_rdata        => dma_rdata_m,
+            trig_uart0_rc  => '0',
+            trig_qspi0_rxf => '0',
+            trig_nfc0_rxf  => '0',
+            irq_done       => dma_irq_done,
+            irq_err        => dma_irq_err
         );
 
     -- DMA slave-port register-bus stimulus
@@ -424,7 +495,9 @@ begin
         type model_t is array (0 to 4*RWORDS-1) of std_logic_vector(31 downto 0);
         variable model    : model_t := (others => (others => '0'));
 
-        procedure reg_write(slot : natural; val : std_logic_vector(31 downto 0)) is
+        procedure reg_write(
+            slot : natural;
+            val  : std_logic_vector(31 downto 0)) is
         begin
             dma_mab     <= conv_std_logic_vector(slot, 6);
             dma_wdata_s <= val;
@@ -436,7 +509,9 @@ begin
             wait until rising_edge(clk);
         end procedure;
 
-        procedure reg_read(slot : natural; val : out std_logic_vector(31 downto 0)) is
+        procedure reg_read(
+            slot : natural;
+            val  : out std_logic_vector(31 downto 0)) is
         begin
             dma_mab <= conv_std_logic_vector(slot, 6);
             wen_s   <= "1111";
@@ -449,8 +524,11 @@ begin
         end procedure;
 
         -- program + launch CH0, poll CHnDONE, W1C it (bounded)
-        procedure run_copy(srcb, dstb, cfgv : std_logic_vector(31 downto 0);
-                           lenw : natural) is
+        procedure run_copy(
+            srcb,
+            dstb,
+            cfgv : std_logic_vector(31 downto 0);
+            lenw : natural) is
         begin
             reg_write(SLOT_C0SRC, srcb);
             reg_write(SLOT_C0DST, dstb);
@@ -471,7 +549,9 @@ begin
             reg_write(SLOT_SR, CH0DONE_W1C);       -- W1C CH0DONE via the slave port
         end procedure;
 
-        impure function ri(lo, hi : integer) return integer is
+        impure function ri(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -531,7 +611,9 @@ begin
             reg_write(SLOT_SR, x"000001FE");
         end procedure;
     begin
-        en_mem <= '1'; wen_s <= "1111"; dma_mab <= (others => '0');
+        en_mem <= '1';
+        wen_s <= "1111";
+        dma_mab <= (others => '0');
         dma_wdata_s <= (others => '0');
         s1 := SEED;
         s2 := 7919;
@@ -552,7 +634,11 @@ begin
                 run_copy(SRC_B_BYTE, DST_BYTE, CFG_BLOCK, DMA_LEN);
             end if;
             for k in 0 to DMA_LEN-1 loop
-                if (it mod 2) = 0 then expw := pat_a(k); else expw := pat_b(k); end if;
+                if (it mod 2) = 0 then
+                    expw := pat_a(k);
+                else
+                    expw := pat_b(k);
+                end if;
                 if shram(DST_W + k) /= expw then
                     dma_data_err <= '1';
                     report "DMA dest mismatch it=" & integer'image(it) &
@@ -581,7 +667,8 @@ begin
         variable done_d : std_logic;
     begin
         if resetn = '0' then
-            dma_busy <= '0'; done_d := '0';
+            dma_busy <= '0';
+            done_d := '0';
         elsif rising_edge(clk) then
             if dma_req = '1' then
                 dma_busy <= '1';
@@ -612,8 +699,10 @@ begin
         variable h_wdata   : std_logic_vector(31 downto 0);
     begin
         if resetn = '0' then
-            prev_req := '0'; gap_ok := true;
-            h_addr := (others => '0'); h_we := (others => '0');
+            prev_req := '0';
+            gap_ok := true;
+            h_addr := (others => '0');
+            h_we := (others => '0');
             h_wdata := (others => '0');
         elsif rising_edge(clk) then
             if dma_req = '1' then
@@ -630,7 +719,9 @@ begin
                         report "DMA PROTOCOL: no observed-low gap between txns"
                             severity error;
                     end if;
-                    h_addr := dma_addr; h_we := dma_we; h_wdata := dma_wdata;
+                    h_addr := dma_addr;
+                    h_we := dma_we;
+                    h_wdata := dma_wdata;
                 end if;
                 gap_ok := false;
             else
@@ -659,12 +750,16 @@ begin
                 tag       := a_lrsc((m+1)*2-1 downto m*2);
                 committed := (s_we_g /= "0000");
                 if tag = "01" then                       -- LR: place reservation
-                    if m < NB then resv_open(m) := '1'; killer(m) := -1; end if;
+                    if m < NB then
+                        resv_open(m) := '1';
+                        killer(m) := -1;
+                    end if;
                 elsif tag = "10" then                    -- SC attempt
                     if committed then                    -- success: kills others
                         for j in 0 to NB-1 loop
                             if j /= m and resv_open(j) = '1' then
-                                killer(j) := m; resv_open(j) := '0';
+                                killer(j) := m;
+                                resv_open(j) := '0';
                             end if;
                         end loop;
                         if m < NB then resv_open(m) := '0'; end if;
@@ -673,14 +768,16 @@ begin
                             if killer(m) = DMA_IDX then
                                 dma_caused_scfail <= '1';
                             end if;
-                            resv_open(m) := '0'; killer(m) := -1;
+                            resv_open(m) := '0';
+                            killer(m) := -1;
                         end if;
                     end if;
                 else                                     -- plain access (tag "00")
                     if committed then                    -- plain write kills all
                         for j in 0 to NB-1 loop
                             if j /= m and resv_open(j) = '1' then
-                                killer(j) := m; resv_open(j) := '0';
+                                killer(j) := m;
+                                resv_open(j) := '0';
                             end if;
                         end loop;
                         if m < NB then resv_open(m) := '0'; end if;

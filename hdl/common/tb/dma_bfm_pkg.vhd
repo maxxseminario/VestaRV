@@ -20,7 +20,9 @@ package dma_bfm_pkg is
     constant DMA_SLOT_DESC : natural := 19;   -- reserved, reads 0
 
     -- Per-channel slot accessor (which: 0=SRC, 1=DST, 2=LEN, 3=CFG).
-    function dma_ch_slot(ch : natural; which : natural) return natural;
+    function dma_ch_slot(
+        ch    : natural;
+        which : natural) return natural;
 
     -- ---- DMA0CR bit positions (slot 0) -------------------------------------
     constant DMA_CR_DMAEN  : natural := 0;
@@ -84,16 +86,21 @@ package dma_bfm_pkg is
 
     -- ---- packers -----------------------------------------------------------
     -- Full 32-bit DMA0CnCFG word.
-    function dma_mk_cfg(sinc, dinc : std_logic;
-                        trig        : std_logic_vector(3 downto 0);
-                        prio, crcen : std_logic) return std_logic_vector;
+    function dma_mk_cfg(
+        sinc,
+        dinc  : std_logic;
+        trig  : std_logic_vector(3 downto 0);
+        prio,
+        crcen : std_logic) return std_logic_vector;
 
     -- Full 32-bit DMA0CR word.
     -- go_mask and abort_mask are 4-bit per-channel masks (bit c is channel c), and both commands self-clear.
-    function dma_mk_cr(dmaen        : std_logic;
-                       go_mask      : std_logic_vector(3 downto 0);
-                       abort_mask   : std_logic_vector(3 downto 0);
-                       doneie, errie: std_logic) return std_logic_vector;
+    function dma_mk_cr(
+        dmaen      : std_logic;
+        go_mask    : std_logic_vector(3 downto 0);
+        abort_mask : std_logic_vector(3 downto 0);
+        doneie,
+        errie      : std_logic) return std_logic_vector;
 
     -- Byte address to 15-bit master-port word address: m_addr = byte(16:2).
     function dma_word_addr(byte_addr : natural) return std_logic_vector;
@@ -103,8 +110,9 @@ package dma_bfm_pkg is
     /* ---- independent CRC16-CDMA2000 reference ------------------------------
        Fold one 32-bit word into the accumulator, bytes b0 through b3 (low byte first); seed the first call with 0xFFFF.
        Identical LFSR math to work.CRC16 in SYSTEM0 via periph_tb_pkg.crc16_byte, and it never reads the DUT. */
-    function dma_crc_word(word : std_logic_vector(31 downto 0);
-                          acc  : std_logic_vector(15 downto 0))
+    function dma_crc_word(
+        word : std_logic_vector(31 downto 0);
+        acc  : std_logic_vector(15 downto 0))
         return std_logic_vector;
 
     /* ---- bounded SR polls (never hang; fail on guard) ----------------------
@@ -114,18 +122,20 @@ package dma_bfm_pkg is
 
     -- Poll DMA0SR.BUSY (bit 0) until it reads '0'.
     -- done_ok comes back false, and the poll never hangs, if BUSY has not cleared within the guard count.
-    procedure dma_wait_busy_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean);
+    procedure dma_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
     -- Poll a single DMA0SR flag bit until it reads exp_val (SET or stays CLEAR).
-    procedure dma_wait_flag(signal clk       : in    std_logic;
-                            signal b         : inout periph_bus_t;
-                            signal read_data : in    std_logic_vector(31 downto 0);
-                            bit_idx          : in    natural;
-                            exp_val          : in    std_logic;
-                            done_ok          : out   boolean);
+    procedure dma_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean);
 
 end package dma_bfm_pkg;
 
@@ -133,14 +143,19 @@ end package dma_bfm_pkg;
 package body dma_bfm_pkg is
 
     -- Channel blocks start at slot 2 and repeat every 4 slots.
-    function dma_ch_slot(ch : natural; which : natural) return natural is
+    function dma_ch_slot(
+        ch    : natural;
+        which : natural) return natural is
     begin
         return 2 + 4*ch + which;
     end function;
 
-    function dma_mk_cfg(sinc, dinc : std_logic;
-                        trig        : std_logic_vector(3 downto 0);
-                        prio, crcen : std_logic) return std_logic_vector is
+    function dma_mk_cfg(
+        sinc,
+        dinc  : std_logic;
+        trig  : std_logic_vector(3 downto 0);
+        prio,
+        crcen : std_logic) return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
         v(DMA_CFG_SINC)     := sinc;
@@ -151,10 +166,12 @@ package body dma_bfm_pkg is
         return v;
     end function;
 
-    function dma_mk_cr(dmaen        : std_logic;
-                       go_mask      : std_logic_vector(3 downto 0);
-                       abort_mask   : std_logic_vector(3 downto 0);
-                       doneie, errie: std_logic) return std_logic_vector is
+    function dma_mk_cr(
+        dmaen      : std_logic;
+        go_mask    : std_logic_vector(3 downto 0);
+        abort_mask : std_logic_vector(3 downto 0);
+        doneie,
+        errie      : std_logic) return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
         v(DMA_CR_DMAEN)   := dmaen;
@@ -177,8 +194,9 @@ package body dma_bfm_pkg is
         return byte_addr / 4;
     end function;
 
-    function dma_crc_word(word : std_logic_vector(31 downto 0);
-                          acc  : std_logic_vector(15 downto 0))
+    function dma_crc_word(
+        word : std_logic_vector(31 downto 0);
+        acc  : std_logic_vector(15 downto 0))
         return std_logic_vector is
         variable c : std_logic_vector(15 downto 0);
     begin
@@ -190,10 +208,11 @@ package body dma_bfm_pkg is
         return c;
     end function;
 
-    procedure dma_wait_busy_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean) is
+    procedure dma_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -210,12 +229,13 @@ package body dma_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure dma_wait_flag(signal clk       : in    std_logic;
-                            signal b         : inout periph_bus_t;
-                            signal read_data : in    std_logic_vector(31 downto 0);
-                            bit_idx          : in    natural;
-                            exp_val          : in    std_logic;
-                            done_ok          : out   boolean) is
+    procedure dma_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin

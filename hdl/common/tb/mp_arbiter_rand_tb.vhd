@@ -47,18 +47,48 @@ begin
     clk <= not clk after 5 ns when not stopped;
 
     dut: entity work.mp_arbiter
-        generic map (N => N, ADDR_WIDTH => AW, DATA_WIDTH => DW, MW => MW)
-        port map (clk => clk, resetn => resetn, req => req, we => we, addr => addr, wdata => wdata, lock => lock,
-                  gnt => gnt, done => done, rdata => rdata, s_en => s_en, s_stall => s_stall, s_master => s_master,
-                  s_we => s_we, s_addr => s_addr, s_wdata => s_wdata, s_rdata => s_rdata);
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW,
+            DATA_WIDTH => DW,
+            MW         => MW
+        )
+        port map (
+            clk      => clk,
+            resetn   => resetn,
+            req      => req,
+            we       => we,
+            addr     => addr,
+            wdata    => wdata,
+            lock     => lock,
+            gnt      => gnt,
+            done     => done,
+            rdata    => rdata,
+            s_en     => s_en,
+            s_stall  => s_stall,
+            s_master => s_master,
+            s_we     => s_we,
+            s_addr   => s_addr,
+            s_wdata  => s_wdata,
+            s_rdata  => s_rdata
+        );
 
     -- Combinational on s_en: the arbiter samples s_stall at the next edge.
     s_stall <= '1' when (s_en = '1' and stall_n > 0) or stall_c > 0 else '0';
 
     test: process
         type mem_t  is array (0 to 2**AW-1) of std_logic_vector(DW-1 downto 0);
-        type st_t   is (GAP, WAITING, STALE, THINK);
-        type kind_t is (PLAIN, LOCK_RD, LOCK_WR);
+        type st_t   is (
+            GAP,
+            WAITING,
+            STALE,
+            THINK
+        );
+        type kind_t is (
+            PLAIN,
+            LOCK_RD,
+            LOCK_WR
+        );
         type master_t is record
             st     : st_t;
             kind   : kind_t;
@@ -84,14 +114,18 @@ begin
         variable since   : natural := 3;                           -- cycles from the last access
         variable load    : natural := 1;                           -- how eagerly the masters ask
 
-        impure function rnd(lo, hi : integer) return integer is
+        impure function rnd(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
-        procedure ok(cond : boolean; msg : string) is
+        procedure ok(
+            cond : boolean;
+            msg  : string) is
         begin
             if not cond then
                 fails := fails + 1;
@@ -99,8 +133,11 @@ begin
             end if;
         end procedure;
 
-        procedure merge(variable v : inout mem_t; a : natural; lanes : std_logic_vector(3 downto 0);
-                        d : std_logic_vector(DW-1 downto 0)) is
+        procedure merge(
+            variable v : inout mem_t;
+            a          : natural;
+            lanes      : std_logic_vector(3 downto 0);
+            d          : std_logic_vector(DW-1 downto 0)) is
         begin
             for l in 0 to 3 loop
                 if lanes(l) = '1' then

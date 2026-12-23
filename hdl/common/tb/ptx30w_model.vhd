@@ -343,7 +343,11 @@ architecture behavioral of ptx30w_model is
     -- A boolean condition as a single std_logic level.
     function to_sl(c : boolean) return std_logic is
     begin
-        if c then return '1'; else return '0'; end if;
+        if c then
+            return '1';
+        else
+            return '0';
+        end if;
     end function;
 
     -- An integer as one byte, wrapped modulo 256.
@@ -375,11 +379,23 @@ begin
     bod_reset <= s_bod;
 
     -- GPO_0 / GPO_1, open drain and active low: the pin is PULLED LOW when the selected GPO_x_CONFIG condition is true.
-    gpo_proc : process (s_gpo0_cfg, s_gpo1_cfg, s_err_stat, s_bc_status,
-                        s_wlcp, s_ship, gpo_poller_ctl, rf_field_present)
-        function gpo_level(cfg : natural; err : natural; bc : natural;
-                           wlcp : natural; ship : std_logic; poller : std_logic;
-                           field : boolean) return std_logic is
+    gpo_proc : process (
+        s_gpo0_cfg,
+        s_gpo1_cfg,
+        s_err_stat,
+        s_bc_status,
+        s_wlcp,
+        s_ship,
+        gpo_poller_ctl,
+        rf_field_present)
+        function gpo_level(
+            cfg    : natural;
+            err    : natural;
+            bc     : natural;
+            wlcp   : natural;
+            ship   : std_logic;
+            poller : std_logic;
+            field  : boolean) return std_logic is
         begin
             case cfg is
                 when 1      => return to_sl(err /= PTX_ERR_NONE);          -- error status
@@ -393,14 +409,26 @@ begin
             end case;
         end function;
     begin
-        gpo0_oe <= gpo_level(s_gpo0_cfg, s_err_stat, s_bc_status, s_wlcp,
-                             s_ship, gpo_poller_ctl, rf_field_present);
+        gpo0_oe <= gpo_level(
+            s_gpo0_cfg,
+            s_err_stat,
+            s_bc_status,
+            s_wlcp,
+            s_ship,
+            gpo_poller_ctl,
+            rf_field_present);
         -- GPO_1 has no startup-circuit-enable option: cfg 6 is RFU there and reads as disabled.
         if s_gpo1_cfg = 6 then
             gpo1_oe <= '0';
         else
-            gpo1_oe <= gpo_level(s_gpo1_cfg, s_err_stat, s_bc_status, s_wlcp,
-                                 s_ship, gpo_poller_ctl, rf_field_present);
+            gpo1_oe <= gpo_level(
+                s_gpo1_cfg,
+                s_err_stat,
+                s_bc_status,
+                s_wlcp,
+                s_ship,
+                gpo_poller_ctl,
+                rf_field_present);
         end if;
     end process gpo_proc;
 
@@ -480,10 +508,26 @@ begin
             end if;
 
             -- NTC state with set/reset hysteresis; the NTC voltage FALLS as the cell gets hotter (constant 69 uA source into the thermistor).
-            if ntc_mv >= 1785 then ecold := true;  elsif ntc_mv <  1717 then ecold := false; end if;
-            if ntc_mv >= 1175 then cold  := true;  elsif ntc_mv <  1115 then cold  := false; end if;
-            if ntc_mv <=  377 then hot   := true;  elsif ntc_mv >   437 then hot   := false; end if;
-            if ntc_mv <=  247 then ehot  := true;  elsif ntc_mv >   305 then ehot  := false; end if;
+            if ntc_mv >= 1785 then
+                ecold := true;
+            elsif ntc_mv <  1717 then
+                ecold := false;
+            end if;
+            if ntc_mv >= 1175 then
+                cold  := true;
+            elsif ntc_mv <  1115 then
+                cold  := false;
+            end if;
+            if ntc_mv <=  377 then
+                hot   := true;
+            elsif ntc_mv >   437 then
+                hot   := false;
+            end if;
+            if ntc_mv <=  247 then
+                ehot  := true;
+            elsif ntc_mv >   305 then
+                ehot  := false;
+            end if;
 
             if    ehot  then ntc := PTX_NTC_EHOT;
             elsif hot   then ntc := PTX_NTC_HOT;
@@ -569,7 +613,11 @@ begin
                 -- battery makes up the difference; VDDC falls back to VDBAT
                 i_budget := 0;
                 i_out    := i_load - i_avail;
-                if vddc_tgt > vbat then vddc := vbat; else vddc := vddc_tgt; end if;
+                if vddc_tgt > vbat then
+                    vddc := vbat;
+                else
+                    vddc := vddc_tgt;
+                end if;
             else
                 -- no battery help: the rail collapses in proportion
                 i_budget := 0;
@@ -638,7 +686,11 @@ begin
             end if;
 
             -- The charge current can never exceed the residual the field left over.
-            if i_target > i_budget then i_chg := i_budget; else i_chg := i_target; end if;
+            if i_target > i_budget then
+                i_chg := i_budget;
+            else
+                i_chg := i_target;
+            end if;
 
             -- Battery integration.
             if bc = PTX_BC_CVM or bc = PTX_BC_DONE then
@@ -653,7 +705,11 @@ begin
             end if;
             if soc < 0.0 then soc := 0.0; end if;
             if soc > 1.0 then soc := 1.0; end if;
-            if bat_connected then vbat := v_of_soc(soc); else vbat := 0; end if;
+            if bat_connected then
+                vbat := v_of_soc(soc);
+            else
+                vbat := 0;
+            end if;
 
             -- Brownout detector with hysteresis; while it holds, the I2C target does not answer.
             if vddc < G_VDDC_BOD_SET_MV then
@@ -720,7 +776,11 @@ begin
     -- I2C TARGET + HOST INTERFACE PROTOCOL + NSC LAYER + TDC; no timing minima are imposed, so the bench picks the bit rate.
     -- Bit engine: `edge` counts SCL rising edges since the last START, so group g = edge/9 and bit-in-group bp = edge mod 9 (group 0 is address+RnW+ACK, group N>=1 is data byte N-1 plus its ACK).
     -- Sample on the rising edge, set this model's own drive up on the falling edge.
-    hip : process (scl, sda_in, tdc_pol_go, tdc_lis_rd_go)
+    hip : process (
+        scl,
+        sda_in,
+        tdc_pol_go,
+        tdc_lis_rd_go)
 
         ---- I2C bit/frame state -----------------------------------------
         variable active   : boolean := false;
@@ -831,7 +891,9 @@ begin
         /*
            HIP response builders
            Open a response frame: FCB goes at byte 2, the payload builds from byte 3, LEN is filled in by resp_end. */
-        procedure resp_begin(op : natural; ack : boolean) is
+        procedure resp_begin(
+            op  : natural;
+            ack : boolean) is
             variable fcb : std_logic_vector(7 downto 0);
         begin
             fcb := std_logic_vector(to_unsigned(op * 16, 8));   -- OPCODE in [7:4]
@@ -862,16 +924,20 @@ begin
             if crc_en then
                 c := ptx_crc_b(tx_buf(0 to tx_ptr - 1));
                 if G_CRC_MSB_FIRST then
-                    resp_put(c(15 downto 8)); resp_put(c(7 downto 0));
+                    resp_put(c(15 downto 8));
+                    resp_put(c(7 downto 0));
                 else
-                    resp_put(c(7 downto 0));  resp_put(c(15 downto 8));
+                    resp_put(c(7 downto 0));
+                    resp_put(c(15 downto 8));
                 end if;
             end if;
             tx_len := tx_ptr;
         end procedure;
 
         --    NSC layer: `d` is the WMSG data payload and `dn` its length.
-        procedure nsc_handle(d : ptx_byte_array; dn : natural) is
+        procedure nsc_handle(
+            d  : ptx_byte_array;
+            dn : natural) is
             variable op   : std_logic_vector(7 downto 0);
             variable ec   : std_logic_vector(7 downto 0);
             variable idx  : natural;
@@ -1057,9 +1123,13 @@ begin
                         resp_end;
                     end if;
                     -- The reset happens after the ACK is sent, so state is cleared here with the ACK frame already staged in tx_buf.
-                    out_valid := false; out_len := 0;
-                    pol_len := 0; pol_ptr := 0; ack_pend := false;
-                    lis_valid := false; lis_len := 0;
+                    out_valid := false;
+                    out_len := 0;
+                    pol_len := 0;
+                    pol_ptr := 0;
+                    ack_pend := false;
+                    lis_valid := false;
+                    lis_len := 0;
                     s_ship_req <= '0';
                     s_rst_tog  <= not s_rst_tog;
 
@@ -1081,7 +1151,11 @@ begin
                         status(4 + i) := std_logic_vector(
                             unsigned(G_DIE_INFO_SEED) + to_unsigned(i, 8));
                     end loop;
-                    if G_OEM_VALID then status(20) := x"01"; else status(20) := x"00"; end if;
+                    if G_OEM_VALID then
+                        status(20) := x"01";
+                    else
+                        status(20) := x"00";
+                    end if;
                     resp_begin(PTX_OP_RSS, false);
                     for i in 0 to np - 1 loop
                         if i < PTX_RSS_LEN then resp_put(status(i));
@@ -1247,7 +1321,11 @@ begin
             if to_X01(sda_in) = '0' then
                 -- START or repeated START: close whatever phase was running.
                 if active then
-                    if is_read then end_read_phase; else end_write_phase; end if;
+                    if is_read then
+                        end_read_phase;
+                    else
+                        end_write_phase;
+                    end if;
                 end if;
                 active    := true;
                 edge      := 0;
@@ -1260,7 +1338,11 @@ begin
             else
                 -- STOP
                 if active then
-                    if is_read then end_read_phase; else end_write_phase; end if;
+                    if is_read then
+                        end_read_phase;
+                    else
+                        end_write_phase;
+                    end if;
                 end if;
                 active := false;
                 sda_oe <= '0';

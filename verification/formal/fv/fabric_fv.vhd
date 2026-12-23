@@ -107,7 +107,9 @@ architecture fv of fabric_fv is
     end function;
 
     -- The slot of a flattened field for master i, on the current or a delayed vector.
-    function kind_of(v : std_logic_vector; i : natural) return std_logic_vector is
+    function kind_of(
+        v : std_logic_vector;
+        i : natural) return std_logic_vector is
     begin
         return v(i*2+1 downto i*2);
     end function;
@@ -115,25 +117,68 @@ architecture fv of fabric_fv is
 begin
 
     arb : entity work.mp_arbiter
-        generic map (N => N, ADDR_WIDTH => AW, DATA_WIDTH => 32, MW => MW)
-        port map (clk => clk, resetn => resetn, req => req, we => we, addr => addr,
-                  wdata => wdata, lock => lock, gnt => gnt, done => done, rdata => arb_rdata,
-                  s_en => s_en, s_stall => s_stall, s_master => s_master, s_we => s_we,
-                  s_addr => s_addr, s_wdata => s_wdata, s_rdata => s_rdata);
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW,
+            DATA_WIDTH => 32,
+            MW         => MW
+        )
+        port map (
+            clk      => clk,
+            resetn   => resetn,
+            req      => req,
+            we       => we,
+            addr     => addr,
+            wdata    => wdata,
+            lock     => lock,
+            gnt      => gnt,
+            done     => done,
+            rdata    => arb_rdata,
+            s_en     => s_en,
+            s_stall  => s_stall,
+            s_master => s_master,
+            s_we     => s_we,
+            s_addr   => s_addr,
+            s_wdata  => s_wdata,
+            s_rdata  => s_rdata
+        );
 
     rsv : entity work.resv_unit
-        generic map (N => N, ADDR_WIDTH => AW)
-        port map (clk => clk, resetn => resetn, lr_sc => lr_sc, gnt => gnt, s_en => s_en,
-                  s_we => s_we, s_addr => s_addr, s_we_gated => s_we_g, sc_fail => sc_fail,
-                  resv_valid_o => open);
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW
+        )
+        port map (
+            clk          => clk,
+            resetn       => resetn,
+            lr_sc        => lr_sc,
+            gnt          => gnt,
+            s_en         => s_en,
+            s_we         => s_we,
+            s_addr       => s_addr,
+            s_we_gated   => s_we_g,
+            sc_fail      => sc_fail,
+            resv_valid_o => open
+        );
 
     mx_en <= s_en and s_addr(AW-1);
 
     mtx : entity work.mutex_bank
-        generic map (NMUTEX => 16, AW => 4, MW => MW)
-        port map (clk => clk, resetn => resetn, en => mx_en, we => s_we_g,
-                  addr => s_addr(3 downto 0), wdata => s_wdata, master => s_master,
-                  rdata => mx_rdata);
+        generic map (
+            NMUTEX => 16,
+            AW     => 4,
+            MW     => MW
+        )
+        port map (
+            clk    => clk,
+            resetn => resetn,
+            en     => mx_en,
+            we     => s_we_g,
+            addr   => s_addr(3 downto 0),
+            wdata  => s_wdata,
+            master => s_master,
+            rdata  => mx_rdata
+        );
 
     gnt_o  <= gnt;
     done_o <= done;
@@ -207,20 +252,32 @@ begin
         variable wr, clean_resv : boolean;
     begin
         if resetn = '0' then
-            req_d <= (others => '0'); lock_d <= (others => '0');
-            we_d <= (others => '0'); addr_d <= (others => '0'); wdata_d <= (others => '0');
+            req_d <= (others => '0');
+            lock_d <= (others => '0');
+            we_d <= (others => '0');
+            addr_d <= (others => '0');
+            wdata_d <= (others => '0');
             lr_sc_d <= (others => '0');
             active <= (others => '0');
-            pending <= (others => '0'); win <= (others => '0'); last_we <= (others => '0');
+            pending <= (others => '0');
+            win <= (others => '0');
+            last_we <= (others => '0');
             wait_cnt <= (others => 0);
-            ref_valid <= (others => '0'); ref_dirty <= (others => '0');
+            ref_valid <= (others => '0');
+            ref_dirty <= (others => '0');
             ref_addr <= (others => (others => '0'));
-            sc_seen <= (others => '0'); sc_dead <= (others => '0');
+            sc_seen <= (others => '0');
+            sc_dead <= (others => '0');
             own_ref <= (others => (others => '0'));
-            exp_valid <= '0'; exp_owner <= (others => '0');
+            exp_valid <= '0';
+            exp_owner <= (others => '0');
         elsif rising_edge(clk) then
-            req_d <= req; lock_d <= lock;
-            we_d <= we; addr_d <= addr; wdata_d <= wdata; lr_sc_d <= lr_sc;
+            req_d <= req;
+            lock_d <= lock;
+            we_d <= we;
+            addr_d <= addr;
+            wdata_d <= wdata;
+            lr_sc_d <= lr_sc;
 
             exp_valid <= '0';
             if s_en = '1' then

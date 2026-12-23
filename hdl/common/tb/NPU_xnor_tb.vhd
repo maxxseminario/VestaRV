@@ -132,8 +132,8 @@ begin
         NpuSramGWEN_out	=> NpuSramGWEN_out,
         NpuSramWEN_out	=> NpuSramWEN_out,
 
-        NpuActive	=> NpuActive,
-        ThinkDoneIrq	=> ThinkDoneIrq
+        NpuActive    => NpuActive,
+        ThinkDoneIrq => ThinkDoneIrq
     );
 
     -- SRAM Clock Gate
@@ -193,7 +193,9 @@ begin
 
 		-- parse_u32: decimal string into a raw 32-bit vector via a 64-bit accumulator; the packed in/w words reach 2**32-1 and would overflow a std.textio read into INTEGER.
 		-- Must be a procedure, not a function: VHDL forbids an access type (line) as a function formal parameter.
-		procedure parse_u32(variable l_in : in line; result : out std_logic_vector(31 downto 0)) is
+		procedure parse_u32(
+            variable l_in : in  line;
+            result        : out std_logic_vector(31 downto 0)) is
 			variable acc : unsigned(63 downto 0) := (others => '0');
 			variable neg : boolean := false;
 			variable ch  : character;
@@ -217,7 +219,9 @@ begin
 
 		----- MMR primitives, all transitions on the falling MMR clock edge -----
 		-- mmr_write: one MMR register write.
-		procedure mmr_write(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure mmr_write(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -231,7 +235,9 @@ begin
 		end procedure;
 
 		-- mmr_read: one MMR register read; Q is sampled two falling edges after CEN asserts.
-		procedure mmr_read(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure mmr_read(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -260,7 +266,9 @@ begin
 		end procedure;
 
 		-- sram_write_word: one word, assuming a burst is already open (CEN asserted, WEN set as the caller wants).
-		procedure sram_write_word(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure sram_write_word(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			MabSramD <= data;
@@ -271,7 +279,9 @@ begin
 		end procedure;
 
 		-- sram_read_word: one word out of an already-open burst; Q is valid on the second gated edge.
-		procedure sram_read_word(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure sram_read_word(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			wait until falling_edge(MabSramCLK);
@@ -281,7 +291,13 @@ begin
 
 		-- think_start: pokes IVSAR/WVSAR/OVSAR/NPUCFG1(THRESH)/NPUCFG2(K)/NPUCR for one case, deriving NW = ceil(K/32).
 		-- NPUCR gets MODE=XNOR, THINK=1, NI=NW-1, NN=N-1, with BEN=AEN=ACTF=TDIE=0 per the firmware contract.
-		procedure think_start(k, n, thresh, ivsar, wvsar, ovsar : integer) is
+		procedure think_start(
+            k,
+            n,
+            thresh,
+            ivsar,
+            wvsar,
+            ovsar : integer) is
 			variable cr : std_logic_vector(31 downto 0);
 			variable nw : integer;
 		begin
@@ -307,7 +323,9 @@ begin
 		end procedure;
 
 		-- think_poll: bounded poll of NPUCR bit16 (THINK).
-		procedure think_poll(bound : natural; ok : out boolean) is
+		procedure think_poll(
+            bound : natural;
+            ok    : out boolean) is
 			variable i : natural := 0;
 		begin
 			ok := false;
@@ -327,9 +345,10 @@ begin
 
 		-- run_xnor_case: loads npu_xnor_<case_name>_{cfg,in,w,exp}.txt, runs the THINK, and compares every output.
 		--   corrupt_first : deliberately wrong first expected value; check_no_x : also assert each output is fully defined.
-		procedure run_xnor_case(case_name     : string;
-		                        corrupt_first : boolean := false;
-		                        check_no_x    : boolean := false) is
+		procedure run_xnor_case(
+            case_name     : string;
+            corrupt_first : boolean := false;
+            check_no_x    : boolean := false) is
 			file cfg_f : text;
 			file in_f  : text;
 			file w_f   : text;
@@ -346,12 +365,18 @@ begin
 			report "[NPU_XNOR_TB] === case: " & case_name & " ===" severity note;
 
 			file_open(cfg_f, "npu_xnor_" & case_name & "_cfg.txt", read_mode);
-			readline(cfg_f, ln); read(ln, k_v);
-			readline(cfg_f, ln); read(ln, n_v);
-			readline(cfg_f, ln); read(ln, thresh_v);
-			readline(cfg_f, ln); read(ln, ivsar_v);
-			readline(cfg_f, ln); read(ln, wvsar_v);
-			readline(cfg_f, ln); read(ln, ovsar_v);
+            readline(cfg_f, ln);
+            read(ln, k_v);
+            readline(cfg_f, ln);
+            read(ln, n_v);
+            readline(cfg_f, ln);
+            read(ln, thresh_v);
+            readline(cfg_f, ln);
+            read(ln, ivsar_v);
+            readline(cfg_f, ln);
+            read(ln, wvsar_v);
+            readline(cfg_f, ln);
+            read(ln, ovsar_v);
 			file_close(cfg_f);
 
 			nw_v := (k_v + 31) / 32;
@@ -388,8 +413,9 @@ begin
 
 			think_start(k_v, n_v, thresh_v, ivsar_v, wvsar_v, ovsar_v);
 			think_poll(THINK_POLL_MAX, poll_ok);
-			sb.check_true(case_name & ": THINK completes within " &
-			              integer'image(THINK_POLL_MAX) & "-cycle bound", poll_ok);
+			sb.check_true(
+                case_name & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
+                poll_ok);
 
 			-- compare outputs (flat neuron order n=0..N-1)
 			file_open(exp_f, "npu_xnor_" & case_name & "_exp.txt", read_mode);
@@ -407,8 +433,9 @@ begin
 				sram_read_word(ovsar_v + outc, rd);
 				act_val := to_integer(signed(rd));
 				if check_no_x then
-					sb.check_true(case_name & ": output " & integer'image(outc) &
-					              " fully defined (no X/U/Z/W/-)", not has_x(rd));
+					sb.check_true(
+                        case_name & ": output " & integer'image(outc) & " fully defined (no X/U/Z/W/-)",
+                        not has_x(rd));
 				end if;
 				sb.check_true(case_name & ": output " & integer'image(outc) &
 				              " match (exp=" & integer'image(exp_val) &
@@ -441,13 +468,17 @@ begin
 		report "[NPU_XNOR_TB] === NPUCFG1/NPUCFG2 readback ===" severity note;
 		mmr_write(MmrAddrNPUCFG1, std_logic_vector(to_signed(-12345, 32)));
 		mmr_read(MmrAddrNPUCFG1, rd);
-		sb.check_slv("NPUCFG1 readback exact (THRESH write/read)", rd,
-		             std_logic_vector(to_signed(-12345, 32)));
+		sb.check_slv(
+            "NPUCFG1 readback exact (THRESH write/read)",
+            rd,
+            std_logic_vector(to_signed(-12345, 32)));
 
 		mmr_write(MmrAddrNPUCFG2, std_logic_vector(to_unsigned(4096, 32)));
 		mmr_read(MmrAddrNPUCFG2, rd);
-		sb.check_slv("NPUCFG2 readback (K=4096 exact, full 16-bit write/read)", rd,
-		             std_logic_vector(to_unsigned(4096, 32)));
+		sb.check_slv(
+            "NPUCFG2 readback (K=4096 exact, full 16-bit write/read)",
+            rd,
+            std_logic_vector(to_unsigned(4096, 32)));
 
 		-- Remaining groups: ordinary file-driven cases.
 		run_xnor_case("tail40");

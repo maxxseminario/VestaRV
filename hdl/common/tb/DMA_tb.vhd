@@ -56,7 +56,11 @@ end entity dma_arb_model;
 
 architecture model of dma_arb_model is
 
-    type state_t is (A_IDLE, A_LATCH, A_DATA);
+    type state_t is (
+        A_IDLE,
+        A_LATCH,
+        A_DATA
+    );
     signal state : state_t := A_IDLE;
 
     -- latched access presented to the slave
@@ -95,7 +99,9 @@ architecture model of dma_arb_model is
     constant MUTEX_HI_W : natural := dma_word_idx(DMA_MUTEX_HI_BYTE);
     constant ROUTER_W   : natural := dma_word_idx(DMA_ROUTER_CLAIM);
 
-    function is_deny_read(idx : natural; we : std_logic_vector(3 downto 0)) return boolean is
+    function is_deny_read(
+        idx : natural;
+        we  : std_logic_vector(3 downto 0)) return boolean is
     begin
         if we /= "0000" then return false; end if;   -- the guard blocks READS only
         if idx >= MUTEX_LO_W and idx <= MUTEX_HI_W then return true; end if;
@@ -127,15 +133,24 @@ begin
     begin
         if resetn = '0' then
             state <= A_IDLE;
-            gnt_i <= '0'; done_i <= '0';
+            gnt_i <= '0';
+            done_i <= '0';
             need_release <= '0';
             s_rdata <= (others => '0');
-            uart_ready <= '0'; qspi_ready <= '0'; nfc_ready <= '0';
-            uart_rl <= 0; qspi_rl <= 0; nfc_rl <= 0;
-            uart_byte <= (others => '0'); qspi_val <= (others => '0');
-            nfc_idx <= 0; qspi_sr_i <= DMA_QSPI_SR_OTHER;
+            uart_ready <= '0';
+            qspi_ready <= '0';
+            nfc_ready <= '0';
+            uart_rl <= 0;
+            qspi_rl <= 0;
+            nfc_rl <= 0;
+            uart_byte <= (others => '0');
+            qspi_val <= (others => '0');
+            nfc_idx <= 0;
+            qspi_sr_i <= DMA_QSPI_SR_OTHER;
             qspi_clr_i <= (others => '0');
-            denied_i <= 0; uart_rd_cnt <= 0; nfc_rd_cnt <= 0;
+            denied_i <= 0;
+            uart_rd_cnt <= 0;
+            nfc_rd_cnt <= 0;
         elsif rising_edge(clk) then
             done_i <= '0';   -- one-cycle strobe default
 
@@ -145,23 +160,41 @@ begin
             end if;
 
             -- pacing re-raise countdowns + arm (re)starts
-            if uart_rl = 1 then uart_ready <= '1'; uart_rl <= 0;
-            elsif uart_rl > 1 then uart_rl <= uart_rl - 1; end if;
-            if qspi_rl = 1 then qspi_ready <= '1'; qspi_rl <= 0;
-            elsif qspi_rl > 1 then qspi_rl <= qspi_rl - 1; end if;
-            if nfc_rl = 1 then nfc_ready <= '1'; nfc_rl <= 0;
-            elsif nfc_rl > 1 then nfc_rl <= nfc_rl - 1; end if;
+            if uart_rl = 1 then
+                uart_ready <= '1';
+                uart_rl <= 0;
+            elsif uart_rl > 1 then
+                uart_rl <= uart_rl - 1;
+            end if;
+            if qspi_rl = 1 then
+                qspi_ready <= '1';
+                qspi_rl <= 0;
+            elsif qspi_rl > 1 then
+                qspi_rl <= qspi_rl - 1;
+            end if;
+            if nfc_rl = 1 then
+                nfc_ready <= '1';
+                nfc_rl <= 0;
+            elsif nfc_rl > 1 then
+                nfc_rl <= nfc_rl - 1;
+            end if;
 
             if arm_uart = '1' then
-                uart_ready <= '0'; uart_byte <= to_unsigned(DMA_UART_SEED, 8);
-                uart_rl <= RAISE; uart_rd_cnt <= 0;
+                uart_ready <= '0';
+                uart_byte <= to_unsigned(DMA_UART_SEED, 8);
+                uart_rl <= RAISE;
+                uart_rd_cnt <= 0;
             end if;
             if arm_qspi = '1' then
-                qspi_ready <= '0'; qspi_val <= to_unsigned(DMA_QSPI_SEED, 8);
+                qspi_ready <= '0';
+                qspi_val <= to_unsigned(DMA_QSPI_SEED, 8);
                 qspi_rl <= RAISE;
             end if;
             if arm_nfc = '1' then
-                nfc_ready <= '0'; nfc_idx <= 0; nfc_rl <= RAISE; nfc_rd_cnt <= 0;
+                nfc_ready <= '0';
+                nfc_idx <= 0;
+                nfc_rl <= RAISE;
+                nfc_rd_cnt <= 0;
             end if;
 
             -- need_release: a served master is eligible again only once its req is OBSERVED low.
@@ -250,12 +283,17 @@ begin
         variable post_done : natural := 0;   -- cycles req held after its done
     begin
         if resetn = '0' then
-            prev_req := '0'; done_seen := false; post_done := 0;
+            prev_req := '0';
+            done_seen := false;
+            post_done := 0;
         elsif rising_edge(clk) then
             if m_req = '1' and prev_req = '0' then
                 -- A rising edge of req starts a new txn, the '0' cycle just passed satisfies the observed-low gap, so capture the payload for the stability check.
-                hold_addr := m_addr; hold_we := m_we; hold_wd := m_wdata;
-                done_seen := false; post_done := 0;
+                hold_addr := m_addr;
+                hold_we := m_we;
+                hold_wd := m_wdata;
+                done_seen := false;
+                post_done := 0;
             elsif m_req = '1' and prev_req = '1' then
                 -- (b) payload must be stable across the whole req-high window
                 if m_addr /= hold_addr or m_we /= hold_we or m_wdata /= hold_wd then
@@ -442,10 +480,30 @@ begin
 
     -- CRC reference: four chained work.CRC16 over bytes b0 through b3.
     -- crc_seed and crc_word are driven by the stim, crc_res is the folded result.
-    c0: CRC16 port map (DataIn => crc_word(7  downto 0),  CrcOld => crc_seed, CrcOut => crc_s1);
-    c1: CRC16 port map (DataIn => crc_word(15 downto 8),  CrcOld => crc_s1,   CrcOut => crc_s2);
-    c2: CRC16 port map (DataIn => crc_word(23 downto 16), CrcOld => crc_s2,   CrcOut => crc_s3);
-    c3: CRC16 port map (DataIn => crc_word(31 downto 24), CrcOld => crc_s3,   CrcOut => crc_res);
+    c0: CRC16
+        port map (
+            DataIn => crc_word(7  downto 0),
+            CrcOld => crc_seed,
+            CrcOut => crc_s1
+        );
+    c1: CRC16
+        port map (
+            DataIn => crc_word(15 downto 8),
+            CrcOld => crc_s1,
+            CrcOut => crc_s2
+        );
+    c2: CRC16
+        port map (
+            DataIn => crc_word(23 downto 16),
+            CrcOld => crc_s2,
+            CrcOut => crc_s3
+        );
+    c3: CRC16
+        port map (
+            DataIn => crc_word(31 downto 24),
+            CrcOld => crc_s3,
+            CrcOut => crc_res
+        );
 
     -- Event-tap monitor: samples evt_done(3:0)/evt_err/ch_busy(3:0), to_X01-normalized per bit, on every clk rising edge.
     -- evt_mon_clear restarts the accumulators to open a new measurement window.
@@ -501,65 +559,128 @@ begin
 
     -- DUT #1 (NCH=4) + its arbiter-side model
     dut : component DMA
-        generic map (NCH => 4, AW => AW)
+        generic map (
+            NCH => 4,
+            AW  => AW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            ClkMem => ClkMem, EnMemPeriph => pbus.en_mem,
-            WEn => pbus.wen, MABPart => pbus.addr_periph,
-            wdata => pbus.write_data, rdata_out => rdata,
-            m_req => m_req, m_we => m_we, m_addr => m_addr, m_wdata => m_wda,
-            m_gnt => m_gnt, m_done => m_done, m_rdata => m_rda,
-            trig_uart0_rc => trig_uart, trig_qspi0_rxf => trig_qspi,
-            trig_nfc0_rxf => trig_nfc,
-            irq_done => irq_done, irq_err => irq_err,
-            task_go => task_go, evt_done => evt_done, evt_err => evt_err,
-            ch_busy => ch_busy
+            clk            => clk,
+            resetn         => resetn,
+            ClkMem         => ClkMem,
+            EnMemPeriph    => pbus.en_mem,
+            WEn            => pbus.wen,
+            MABPart        => pbus.addr_periph,
+            wdata          => pbus.write_data,
+            rdata_out      => rdata,
+            m_req          => m_req,
+            m_we           => m_we,
+            m_addr         => m_addr,
+            m_wdata        => m_wda,
+            m_gnt          => m_gnt,
+            m_done         => m_done,
+            m_rdata        => m_rda,
+            trig_uart0_rc  => trig_uart,
+            trig_qspi0_rxf => trig_qspi,
+            trig_nfc0_rxf  => trig_nfc,
+            irq_done       => irq_done,
+            irq_err        => irq_err,
+            task_go        => task_go,
+            evt_done       => evt_done,
+            evt_err        => evt_err,
+            ch_busy        => ch_busy
         );
 
     arb : entity work.dma_arb_model
         generic map (AW => AW)
         port map (
-            clk => clk, resetn => resetn,
-            m_req => m_req, m_we => m_we, m_addr => m_addr, m_wdata => m_wda,
-            m_gnt => m_gnt, m_done => m_done, m_rdata => m_rda,
-            trig_uart => trig_uart, trig_qspi => trig_qspi, trig_nfc => trig_nfc,
-            arm_uart => arm_uart, arm_qspi => arm_qspi, arm_nfc => arm_nfc,
-            bd_addr => bd_addr, bd_poke => bd_poke, bd_wdata => bd_wda,
-            bd_rdata => bd_rda,
-            prot_err => prot_err, denied_hits => denied_hits,
-            uart_reads => uart_reads, nfc_reads => nfc_reads,
-            qspi_sr_obs => qspi_sr_obs, qspi_clr_wdata => qspi_clr_wdata
+            clk            => clk,
+            resetn         => resetn,
+            m_req          => m_req,
+            m_we           => m_we,
+            m_addr         => m_addr,
+            m_wdata        => m_wda,
+            m_gnt          => m_gnt,
+            m_done         => m_done,
+            m_rdata        => m_rda,
+            trig_uart      => trig_uart,
+            trig_qspi      => trig_qspi,
+            trig_nfc       => trig_nfc,
+            arm_uart       => arm_uart,
+            arm_qspi       => arm_qspi,
+            arm_nfc        => arm_nfc,
+            bd_addr        => bd_addr,
+            bd_poke        => bd_poke,
+            bd_wdata       => bd_wda,
+            bd_rdata       => bd_rda,
+            prot_err       => prot_err,
+            denied_hits    => denied_hits,
+            uart_reads     => uart_reads,
+            nfc_reads      => nfc_reads,
+            qspi_sr_obs    => qspi_sr_obs,
+            qspi_clr_wdata => qspi_clr_wdata
         );
 
     -- DUT #2 (NCH=2) plus its arbiter-side model.
     -- Triggers are tied '0' because this instance only covers mem-to-mem and register shape; backdoor and bus come from the same stim.
     dut2 : component DMA
-        generic map (NCH => 2, AW => AW)
+        generic map (
+            NCH => 2,
+            AW  => AW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            ClkMem => ClkMem, EnMemPeriph => pbus2.en_mem,
-            WEn => pbus2.wen, MABPart => pbus2.addr_periph,
-            wdata => pbus2.write_data, rdata_out => rdata2,
-            m_req => m_req2, m_we => m_we2, m_addr => m_addr2, m_wdata => m_wda2,
-            m_gnt => m_gnt2, m_done => m_done2, m_rdata => m_rda2,
-            trig_uart0_rc => '0', trig_qspi0_rxf => '0', trig_nfc0_rxf => '0',
-            irq_done => irq_done2, irq_err => irq_err2,
-            evt_done => open, evt_err => open, ch_busy => open
+            clk            => clk,
+            resetn         => resetn,
+            ClkMem         => ClkMem,
+            EnMemPeriph    => pbus2.en_mem,
+            WEn            => pbus2.wen,
+            MABPart        => pbus2.addr_periph,
+            wdata          => pbus2.write_data,
+            rdata_out      => rdata2,
+            m_req          => m_req2,
+            m_we           => m_we2,
+            m_addr         => m_addr2,
+            m_wdata        => m_wda2,
+            m_gnt          => m_gnt2,
+            m_done         => m_done2,
+            m_rdata        => m_rda2,
+            trig_uart0_rc  => '0',
+            trig_qspi0_rxf => '0',
+            trig_nfc0_rxf  => '0',
+            irq_done       => irq_done2,
+            irq_err        => irq_err2,
+            evt_done       => open,
+            evt_err        => open,
+            ch_busy        => open
         );
 
     arb2 : entity work.dma_arb_model
         generic map (AW => AW)
         port map (
-            clk => clk, resetn => resetn,
-            m_req => m_req2, m_we => m_we2, m_addr => m_addr2, m_wdata => m_wda2,
-            m_gnt => m_gnt2, m_done => m_done2, m_rdata => m_rda2,
-            trig_uart => open, trig_qspi => open, trig_nfc => open,
-            arm_uart => '0', arm_qspi => '0', arm_nfc => '0',
-            bd_addr => bd_addr2, bd_poke => bd_poke2, bd_wdata => bd_wda2,
-            bd_rdata => bd_rda2,
-            prot_err => prot_err2, denied_hits => denied2,
-            uart_reads => ureads2, nfc_reads => nreads2,
-            qspi_sr_obs => qsr2, qspi_clr_wdata => qclr2
+            clk            => clk,
+            resetn         => resetn,
+            m_req          => m_req2,
+            m_we           => m_we2,
+            m_addr         => m_addr2,
+            m_wdata        => m_wda2,
+            m_gnt          => m_gnt2,
+            m_done         => m_done2,
+            m_rdata        => m_rda2,
+            trig_uart      => open,
+            trig_qspi      => open,
+            trig_nfc       => open,
+            arm_uart       => '0',
+            arm_qspi       => '0',
+            arm_nfc        => '0',
+            bd_addr        => bd_addr2,
+            bd_poke        => bd_poke2,
+            bd_wdata       => bd_wda2,
+            bd_rdata       => bd_rda2,
+            prot_err       => prot_err2,
+            denied_hits    => denied2,
+            uart_reads     => ureads2,
+            nfc_reads      => nreads2,
+            qspi_sr_obs    => qsr2,
+            qspi_clr_wdata => qclr2
         );
 
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
@@ -589,22 +710,33 @@ begin
         variable buf : wbuf_t;
 
         -- Byte-address buffer map: all RAM, in-window, aligned, clear of the peripheral/deny/hole regions, every word index < RAM_WORDS = 0x5000.
-        constant SRCA : natural := 16#10000#;   constant DSTA : natural := 16#10400#;
-        constant SRCB : natural := 16#10800#;   constant DSTB : natural := 16#10C00#;
+        constant SRCA : natural := 16#10000#;
+        constant DSTA : natural := 16#10400#;
+        constant SRCB : natural := 16#10800#;
+        constant DSTB : natural := 16#10C00#;
         constant DSTC : natural := 16#11000#;
-        constant DSTU : natural := 16#11400#;   constant DSTQ : natural := 16#11800#;
+        constant DSTU : natural := 16#11400#;
+        constant DSTQ : natural := 16#11800#;
         constant DSTN : natural := 16#11C00#;
-        constant SRR0 : natural := 16#12000#;   constant DRR0 : natural := 16#12400#;
-        constant SRR1 : natural := 16#12800#;   constant DRR1 : natural := 16#12C00#;
-        constant SRAB : natural := 16#13000#;   constant DRAB : natural := 16#13400#;
-        constant LEGM : natural := 16#6100#;    constant LEGR : natural := 16#7804#;
+        constant SRR0 : natural := 16#12000#;
+        constant DRR0 : natural := 16#12400#;
+        constant SRR1 : natural := 16#12800#;
+        constant DRR1 : natural := 16#12C00#;
+        constant SRAB : natural := 16#13000#;
+        constant DRAB : natural := 16#13400#;
+        constant LEGM : natural := 16#6100#;
+        constant LEGR : natural := 16#7804#;
         constant DLEG : natural := 16#13800#;
         constant DSTT : natural := 16#13C00#;   -- task-launched-copy dst (fresh, clear of DLEG)
 
         -- program a channel's {SRC,DST,LEN,CFG}
-        procedure prog_ch(signal b : inout periph_bus_t;
-                          ch : natural; src_b, dst_b, len : natural;
-                          cfg : std_logic_vector(31 downto 0)) is
+        procedure prog_ch(
+            signal b : inout periph_bus_t;
+            ch       : natural;
+            src_b,
+            dst_b,
+            len      : natural;
+            cfg      : std_logic_vector(31 downto 0)) is
         begin
             bus_write(clk, b, dma_ch_slot(ch,0), std_logic_vector(to_unsigned(src_b,32)));
             bus_write(clk, b, dma_ch_slot(ch,1), std_logic_vector(to_unsigned(dst_b,32)));
@@ -613,20 +745,28 @@ begin
         end procedure;
 
         -- persist DMAEN=1 (+ IE bits), no launch
-        procedure dma_enable(signal b : inout periph_bus_t; doneie, errie : std_logic) is
+        procedure dma_enable(
+            signal b : inout periph_bus_t;
+            doneie,
+            errie    : std_logic) is
         begin
             bus_write(clk, b, DMA_SLOT_CR, dma_mk_cr('1', "0000", "0000", doneie, errie));
         end procedure;
 
         -- launch (DMAEN=1 + go_mask + IE)
-        procedure dma_go(signal b : inout periph_bus_t;
-                         go_mask : std_logic_vector(3 downto 0); doneie, errie : std_logic) is
+        procedure dma_go(
+            signal b : inout periph_bus_t;
+            go_mask  : std_logic_vector(3 downto 0);
+            doneie,
+            errie    : std_logic) is
         begin
             bus_write(clk, b, DMA_SLOT_CR, dma_mk_cr('1', go_mask, "0000", doneie, errie));
         end procedure;
 
         -- W1C an SR mask, then let the clear toggle cross into clk
-        procedure dma_w1c(signal b : inout periph_bus_t; mask : std_logic_vector(31 downto 0)) is
+        procedure dma_w1c(
+            signal b : inout periph_bus_t;
+            mask     : std_logic_vector(31 downto 0)) is
         begin
             bus_write(clk, b, DMA_SLOT_SR, mask);
             wait for 6 * PERIOD;
@@ -655,29 +795,37 @@ begin
         end procedure;
 
         -- backdoor RAM poke of DUT#1's model (one word)
-        procedure ram_poke1(wa : natural; d : std_logic_vector(31 downto 0)) is
+        procedure ram_poke1(
+            wa : natural;
+            d  : std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             bd_addr <= std_logic_vector(to_unsigned(wa, AW));
-            bd_wda  <= d; bd_poke <= '1';
+            bd_wda  <= d;
+            bd_poke <= '1';
             wait until clk = '1';
             wait until clk = '0';
             bd_poke <= '0';
         end procedure;
 
         -- backdoor RAM poke of DUT#2's model (one word)
-        procedure ram_poke2(wa : natural; d : std_logic_vector(31 downto 0)) is
+        procedure ram_poke2(
+            wa : natural;
+            d  : std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             bd_addr2 <= std_logic_vector(to_unsigned(wa, AW));
-            bd_wda2  <= d; bd_poke2 <= '1';
+            bd_wda2  <= d;
+            bd_poke2 <= '1';
             wait until clk = '1';
             wait until clk = '0';
             bd_poke2 <= '0';
         end procedure;
 
         -- backdoor RAM peek of DUT#1's model (bd_rdata is combinational)
-        procedure ram_peek1(wa : natural; d : out std_logic_vector(31 downto 0)) is
+        procedure ram_peek1(
+            wa : natural;
+            d  : out std_logic_vector(31 downto 0)) is
         begin
             bd_addr <= std_logic_vector(to_unsigned(wa, AW));
             wait for 2 * PERIOD;
@@ -685,7 +833,9 @@ begin
         end procedure;
 
         -- backdoor RAM peek of DUT#2's model (bd_rdata is combinational)
-        procedure ram_peek2(wa : natural; d : out std_logic_vector(31 downto 0)) is
+        procedure ram_peek2(
+            wa : natural;
+            d  : out std_logic_vector(31 downto 0)) is
         begin
             bd_addr2 <= std_logic_vector(to_unsigned(wa, AW));
             wait for 2 * PERIOD;
@@ -748,8 +898,10 @@ begin
         dma_go(pbus, "0001", '1', '0');
         -- same-cycle blind window: BUSY must read 1 immediately after GO
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
-        sb.check_bit("G1: BUSY=1 same cycle as CH0 GO (D8 blind window)",
-                     to_X01(rdw(DMA_SR_BUSY)), '1');
+        sb.check_bit(
+            "G1: BUSY=1 same cycle as CH0 GO (D8 blind window)",
+            to_X01(rdw(DMA_SR_BUSY)),
+            '1');
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G1: BUSY clears (bounded)", ok);
         for k in 0 to 3 loop
@@ -831,7 +983,8 @@ begin
         for i in 0 to 400 loop
             bus_read(clk, pbus, rdata, dma_ch_slot(0,2), rdw);
             if to_integer(unsigned(rdw)) < 10 and to_integer(unsigned(rdw)) > 0 then
-                ok := true; exit;
+                ok := true;
+                exit;
             end if;
         end loop;
         sb.check_true("G3: CH0 (PRIO=1) is draining (bounded)", ok);
@@ -845,8 +998,10 @@ begin
         end loop;
         for k in 0 to 2 loop
             ram_peek1(dma_word_idx(DRR1) + k, got);
-            sb.check_slv("G3: CH1 (PRIO=0) dst correct (ran after CH0)", got,
-                         x"BB00" & std_logic_vector(to_unsigned(k, 16)));
+            sb.check_slv(
+                "G3: CH1 (PRIO=0) dst correct (ran after CH0)",
+                got,
+                x"BB00" & std_logic_vector(to_unsigned(k, 16)));
         end loop;
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0 + 2**(DMA_SR_DONE0+1), 32)));
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
@@ -862,7 +1017,8 @@ begin
         for i in 0 to 200 loop
             bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
             if to_X01(rdw(DMA_SR_BUSY)) = '1' and rdw(11 downto 9) = "001" then
-                ok := true; exit;
+                ok := true;
+                exit;
             end if;
         end loop;
         sb.check_true("G3: ACTIVECH = 1 during solo CH1 activity", ok);
@@ -874,50 +1030,80 @@ begin
         dma_enable(pbus, '1', '0');
 
         -- (a) UART0 RC: read-to-clear, ONE word per event, NO extra txn.
-        prog_ch(pbus, 0, DMA_UART_RX_BYTE, DSTU, 4,
-                dma_mk_cfg('0','1', DMA_TRIG_UART, '0','0'));   -- SINC=0 fixed src
+        prog_ch(
+            pbus,
+            0,
+            DMA_UART_RX_BYTE,
+            DSTU,
+            4,
+            dma_mk_cfg('0','1', DMA_TRIG_UART, '0','0'));   -- SINC=0 fixed src
         dma_go(pbus, "0001", '1', '0');
-        wait until clk = '0'; arm_uart <= '1';
-        wait until clk = '1'; wait until clk = '0'; arm_uart <= '0';
+        wait until clk = '0';
+        arm_uart <= '1';
+        wait until clk = '1';
+        wait until clk = '0';
+        arm_uart <= '0';
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G4-UART: BUSY clears (paced drain)", ok);
         for k in 0 to 3 loop
             ram_peek1(dma_word_idx(DSTU) + k, got);
-            sb.check_slv("G4-UART: dst = seed+k byte-in-low-lane (A12)", got,
-                         std_logic_vector(to_unsigned(DMA_UART_SEED + k, 32)));
+            sb.check_slv(
+                "G4-UART: dst = seed+k byte-in-low-lane (A12)",
+                got,
+                std_logic_vector(to_unsigned(DMA_UART_SEED + k, 32)));
         end loop;
         sb.check_true("G4-UART: exactly LEN reads (one word per event)", uart_reads = 4);
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
 
         -- (b) QSPI0 RXFULL: side-effect-free read + M_CLR W1C(bit 2) re-arm.
-        prog_ch(pbus, 0, DMA_QSPI_RX_BYTE, DSTQ, 3,
-                dma_mk_cfg('0','1', DMA_TRIG_QSPI, '0','0'));
+        prog_ch(
+            pbus,
+            0,
+            DMA_QSPI_RX_BYTE,
+            DSTQ,
+            3,
+            dma_mk_cfg('0','1', DMA_TRIG_QSPI, '0','0'));
         dma_go(pbus, "0001", '1', '0');
-        wait until clk = '0'; arm_qspi <= '1';
-        wait until clk = '1'; wait until clk = '0'; arm_qspi <= '0';
+        wait until clk = '0';
+        arm_qspi <= '1';
+        wait until clk = '1';
+        wait until clk = '0';
+        arm_qspi <= '0';
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G4-QSPI: BUSY clears (paced drain + M_CLR)", ok);
         for k in 0 to 2 loop
             ram_peek1(dma_word_idx(DSTQ) + k, got);
-            sb.check_slv("G4-QSPI: dst = seed+k (event-paced)", got,
-                         std_logic_vector(to_unsigned(DMA_QSPI_SEED + k, 32)));
+            sb.check_slv(
+                "G4-QSPI: dst = seed+k (event-paced)",
+                got,
+                std_logic_vector(to_unsigned(DMA_QSPI_SEED + k, 32)));
         end loop;
         sb.check_slv("G4-QSPI: M_CLR wrote ONLY bit 2 (W1C, A11)", qspi_clr_wdata, x"00000004");
         sb.check_slv("G4-QSPI: M_CLR disturbed no other SR bit (A11)", qspi_sr_obs and x"FB", x"0B");
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
 
         -- (c) NFC0 payload-ready: ONE frame event drains LEN words + M_CLR ack.
-        prog_ch(pbus, 0, DMA_NFC_DATA_BYTE, DSTN, 4,
-                dma_mk_cfg('0','1', DMA_TRIG_NFC, '0','0'));
+        prog_ch(
+            pbus,
+            0,
+            DMA_NFC_DATA_BYTE,
+            DSTN,
+            4,
+            dma_mk_cfg('0','1', DMA_TRIG_NFC, '0','0'));
         dma_go(pbus, "0001", '1', '0');
-        wait until clk = '0'; arm_nfc <= '1';
-        wait until clk = '1'; wait until clk = '0'; arm_nfc <= '0';
+        wait until clk = '0';
+        arm_nfc <= '1';
+        wait until clk = '1';
+        wait until clk = '0';
+        arm_nfc <= '0';
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G4-NFC: BUSY clears (frame-burst drain)", ok);
         for k in 0 to 3 loop
             ram_peek1(dma_word_idx(DSTN) + k, got);
-            sb.check_slv("G4-NFC: dst = payload base+k (IDX auto-advance, A10)", got,
-                         std_logic_vector(to_unsigned(DMA_NFC_BASE + k, 32)));
+            sb.check_slv(
+                "G4-NFC: dst = payload base+k (IDX auto-advance, A10)",
+                got,
+                std_logic_vector(to_unsigned(DMA_NFC_BASE + k, 32)));
         end loop;
         sb.check_true("G4-NFC: one frame event drained exactly LEN words", nfc_reads = 4);
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
@@ -925,8 +1111,10 @@ begin
         -- GROUP G5: CRC ride-along
         report "=== GROUP G5: CRC ride-along ===" severity note;
         -- byte-asymmetric buffer so the b0 through b3 byte order is proven
-        buf(0) := x"01020304"; buf(1) := x"A5B6C7D8";
-        buf(2) := x"DEADBEEF"; buf(3) := x"0F1E2D3C";
+        buf(0) := x"01020304";
+        buf(1) := x"A5B6C7D8";
+        buf(2) := x"DEADBEEF";
+        buf(3) := x"0F1E2D3C";
         for k in 0 to 3 loop
             ram_poke1(dma_word_idx(SRCB) + k, buf(k));
         end loop;
@@ -939,8 +1127,10 @@ begin
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G5: BUSY clears (CRCEN copy)", ok);
         bus_read(clk, pbus, rdata, DMA_SLOT_CRC, rdw);
-        sb.check_slv("G5: DMA0CRC = independent CRC16-CDMA2000 ref (seed 0xFFFF, b0->b3)",
-                     rdw(15 downto 0), acc);
+        sb.check_slv(
+            "G5: DMA0CRC = independent CRC16-CDMA2000 ref (seed 0xFFFF, b0->b3)",
+            rdw(15 downto 0),
+            acc);
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
         -- seed reprogram changes the result deterministically
         bus_write(clk, pbus, DMA_SLOT_CRC, x"00000000");
@@ -950,16 +1140,23 @@ begin
         for k in 0 to 3 loop crc_fold(buf(k)); end loop;
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         bus_read(clk, pbus, rdata, DMA_SLOT_CRC, rdw);
-        sb.check_slv("G5: seed=0x0000 reprogram -> different, matching reference",
-                     rdw(15 downto 0), acc);
+        sb.check_slv(
+            "G5: seed=0x0000 reprogram -> different, matching reference",
+            rdw(15 downto 0),
+            acc);
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
 
         -- GROUP G6: deny-guard
         report "=== GROUP G6: deny-guard ===" severity note;
         dma_enable(pbus, '0', '1');   -- ERRIE=1
         -- (a) a read targeting the mutex window 0x6000 sets CHnERR and issues NO master txn
-        prog_ch(pbus, 0, DMA_MUTEX_LO_BYTE, DLEG, 1,
-                dma_mk_cfg('0','0', DMA_TRIG_MEM, '0','0'));
+        prog_ch(
+            pbus,
+            0,
+            DMA_MUTEX_LO_BYTE,
+            DLEG,
+            1,
+            dma_mk_cfg('0','0', DMA_TRIG_MEM, '0','0'));
         dma_go(pbus, "0001", '0', '1');
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G6: BUSY clears after deny abort (mutex)", ok);
@@ -969,8 +1166,13 @@ begin
         sb.check_true("G6: NO master txn issued to a deny word (mutex)", denied_hits = 0);
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_ERR0, 32)));
         -- (b) a read targeting the router CLAIM word 0x7800 sets CHnERR and issues NO txn
-        prog_ch(pbus, 0, DMA_ROUTER_CLAIM, DLEG, 1,
-                dma_mk_cfg('0','0', DMA_TRIG_MEM, '0','0'));
+        prog_ch(
+            pbus,
+            0,
+            DMA_ROUTER_CLAIM,
+            DLEG,
+            1,
+            dma_mk_cfg('0','0', DMA_TRIG_MEM, '0','0'));
         dma_go(pbus, "0001", '0', '1');
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G6: BUSY clears after deny abort (router CLAIM)", ok);
@@ -1082,8 +1284,10 @@ begin
         bus_read(clk, pbus, rdata, dma_ch_slot(0,2), rdw);
         sb.check_true("G8: LEN reflects a partial stop (0 < LEN < 16)",
                       to_integer(unsigned(rdw)) > 0 and to_integer(unsigned(rdw)) < 16);
-        sb.check_bit("G8: handshake never truncated -- m_req never dropped mid-txn",
-                     to_X01(prot_err), '0');
+        sb.check_bit(
+            "G8: handshake never truncated -- m_req never dropped mid-txn",
+            to_X01(prot_err),
+            '0');
 
         -- GROUP G9: W1C + IRQ demux
         report "=== GROUP G9: W1C + IRQ demux ===" severity note;
@@ -1181,16 +1385,20 @@ begin
         pulse_task_go(0);
         -- (b) BUSY same-cycle: bus_read's own select/capture latency puts its data phase >=1 clk after the pulse, so BUSY must already read 1.
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
-        sb.check_bit("G-EV b: BUSY reads 1 immediately after task_go(0) (D8-identical same-cycle cover)",
-                     to_X01(rdw(DMA_SR_BUSY)), '1');
+        sb.check_bit(
+            "G-EV b: BUSY reads 1 immediately after task_go(0) (D8-identical same-cycle cover)",
+            to_X01(rdw(DMA_SR_BUSY)),
+            '1');
         sb.check_true("G-EV b: ch_busy(0) was already high in the task_go(0) pulse cycle (monitor)",
                       ch_busy_highs(0) > 0);
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G-EV a: BUSY clears after the task-launched copy", ok);
         for k in 0 to 3 loop
             ram_peek1(dma_word_idx(DSTT) + k, got);
-            sb.check_slv("G-EV a: task-launched copy dst matches the register-launched equivalent (G1 values)",
-                         got, buf(k));
+            sb.check_slv(
+                "G-EV a: task-launched copy dst matches the register-launched equivalent (G1 values)",
+                got,
+                buf(k));
         end loop;
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
         sb.check_bit("G-EV a: CH0DONE sets for a task-launched copy", to_X01(rdw(DMA_SR_DONE0)), '1');
@@ -1236,14 +1444,18 @@ begin
         sb.check_true("G-EV d: BUSY clears (mid-flight task pulse is a safe no-op)", ok);
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
         sb.check_bit("G-EV d: CH0DONE set (copy completed normally)", to_X01(rdw(DMA_SR_DONE0)), '1');
-        sb.check_bit("G-EV d: CH0ERR stays 0 (mid-flight task pulse is not a reject-at-GO)",
-                     to_X01(rdw(DMA_SR_ERR0)), '0');
+        sb.check_bit(
+            "G-EV d: CH0ERR stays 0 (mid-flight task pulse is not a reject-at-GO)",
+            to_X01(rdw(DMA_SR_ERR0)),
+            '0');
         bus_read(clk, pbus, rdata, dma_ch_slot(0,2), rdw);
         sb.check_slv("G-EV d: CH0 LEN drained to 0 (no double-run restart)", rdw, x"00000000");
         for k in 0 to 15 loop
             ram_peek1(dma_word_idx(DRAB) + k, got);
-            sb.check_slv("G-EV d: DRAB word correct after the mid-flight task pulse (no restart corruption)",
-                         got, buf(k));
+            sb.check_slv(
+                "G-EV d: DRAB word correct after the mid-flight task pulse (no restart corruption)",
+                got,
+                buf(k));
         end loop;
         sb.check_true("G-EV d: exactly one evt_done(0) pulse (no extra run fired)", evt_done_starts(0) = 1);
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
@@ -1258,8 +1470,10 @@ begin
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
         sb.check_bit("G-EV e: LEN=0 task_go(0) -> CH0ERR", to_X01(rdw(DMA_SR_ERR0)), '1');
         sb.check_bit("G-EV e: LEN=0 task_go(0) -> irq_err asserts (ERRIE=1)", to_X01(irq_err), '1');
-        sb.check_bit("G-EV e: LEN=0 task_go(0) -> CH0DONE stays 0 (channel never runs)",
-                     to_X01(rdw(DMA_SR_DONE0)), '0');
+        sb.check_bit(
+            "G-EV e: LEN=0 task_go(0) -> CH0DONE stays 0 (channel never runs)",
+            to_X01(rdw(DMA_SR_DONE0)),
+            '0');
         sb.check_bit("G-EV e: LEN=0 task_go(0) -> BUSY never asserts", to_X01(rdw(DMA_SR_BUSY)), '0');
         ram_peek1(dma_word_idx(DSTT), got);
         sb.check_slv("G-EV e: LEN=0 task_go(0) -> NO transfer (dst sentinel intact)", got, x"5EED5EED");
@@ -1276,12 +1490,16 @@ begin
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G-EV f: BUSY clears (task-launched copy under DONEIE=0/ERRIE=0)", ok);
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
-        sb.check_bit("G-EV f: CH0DONE sets even though DONEIE=0 (status is unconditional)",
-                     to_X01(rdw(DMA_SR_DONE0)), '1');
+        sb.check_bit(
+            "G-EV f: CH0DONE sets even though DONEIE=0 (status is unconditional)",
+            to_X01(rdw(DMA_SR_DONE0)),
+            '1');
         sb.check_true("G-EV f: evt_done(0) still pulses under DONEIE=0 (EVFAB tap is pre-IE)",
                       evt_done_starts(0) = 1);
-        sb.check_bit("G-EV f: irq_done stays low under DONEIE=0 (only the irq path is IE-gated)",
-                     to_X01(irq_done), '0');
+        sb.check_bit(
+            "G-EV f: irq_done stays low under DONEIE=0 (only the irq path is IE-gated)",
+            to_X01(irq_done),
+            '0');
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
 
         -- (g) register-path regression: the producer taps fire for a CPU-launched (register CHnGO) copy too, not only for task_go.
@@ -1303,16 +1521,22 @@ begin
         dma_enable(pbus, '1', '1');
         prog_ch(pbus, 0, DMA_QSPI_RX_BYTE, DSTQ, 1, dma_mk_cfg('0','0', DMA_TRIG_QSPI, '0','0'));
         dma_go(pbus, "0001", '1', '0');
-        wait until clk = '0'; arm_qspi <= '1';
-        wait until clk = '1'; wait until clk = '0'; arm_qspi <= '0';
+        wait until clk = '0';
+        arm_qspi <= '1';
+        wait until clk = '1';
+        wait until clk = '0';
+        arm_qspi <= '0';
         wait until evt_done(0) = '1' for 200 * PERIOD;
         sb.check_bit("G-ACK: no bus request is left at the QSPI done pulse", m_req, '0');
         dma_wait_busy_clear(clk, pbus, rdata, ok);
 
         prog_ch(pbus, 0, DMA_NFC_DATA_BYTE, DSTN, 2, dma_mk_cfg('0','1', DMA_TRIG_NFC, '0','0'));
         dma_go(pbus, "0001", '1', '0');
-        wait until clk = '0'; arm_nfc <= '1';
-        wait until clk = '1'; wait until clk = '0'; arm_nfc <= '0';
+        wait until clk = '0';
+        arm_nfc <= '1';
+        wait until clk = '1';
+        wait until clk = '0';
+        arm_nfc <= '0';
         wait until evt_done(0) = '1' for 200 * PERIOD;
         pulse_task_go(0);
         wait for 60 * PERIOD;
@@ -1326,8 +1550,11 @@ begin
         report "=== GROUP G-RESUME: abort and resume a paced drain ===" severity note;
         for d in 0 to 60 loop
             prog_ch(pbus, 0, DMA_QSPI_RX_BYTE, DSTQ, 2, dma_mk_cfg('0','1', DMA_TRIG_QSPI, '0','0'));
-            wait until clk = '0'; arm_qspi <= '1';
-            wait until clk = '1'; wait until clk = '0'; arm_qspi <= '0';
+            wait until clk = '0';
+            arm_qspi <= '1';
+            wait until clk = '1';
+            wait until clk = '0';
+            arm_qspi <= '0';
             dma_go(pbus, "0001", '0', '0');
             wait for d * PERIOD;
             bus_write(clk, pbus, DMA_SLOT_CR, dma_mk_cr('1', "0000", "0001", '0', '0'));
@@ -1335,16 +1562,23 @@ begin
             sb.check_true("G-RESUME: abort ends the channel", ok);
             bus_read(clk, pbus, rdata, dma_ch_slot(0, 2), rdw);
             if rdw /= x"00000000" then
-                prog_ch(pbus, 0, DMA_QSPI_RX_BYTE, DSTQ + 4 * (2 - to_integer(unsigned(rdw))),
-                        to_integer(unsigned(rdw)), dma_mk_cfg('0','1', DMA_TRIG_QSPI, '0','0'));
+                prog_ch(
+                    pbus,
+                    0,
+                    DMA_QSPI_RX_BYTE,
+                    DSTQ + 4 * (2 - to_integer(unsigned(rdw))),
+                    to_integer(unsigned(rdw)),
+                    dma_mk_cfg('0','1', DMA_TRIG_QSPI, '0','0'));
                 dma_go(pbus, "0001", '0', '0');
                 dma_wait_busy_clear(clk, pbus, rdata, ok);
                 sb.check_true("G-RESUME: resumed channel ends", ok);
             end if;
             for k in 0 to 1 loop
                 ram_peek1(dma_word_idx(DSTQ) + k, got);
-                sb.check_slv("G-RESUME: word " & integer'image(k) & " after an abort at cycle " & integer'image(d),
-                             got, std_logic_vector(to_unsigned(DMA_QSPI_SEED + k, 32)));
+                sb.check_slv(
+                    "G-RESUME: word " & integer'image(k) & " after an abort at cycle " & integer'image(d),
+                    got,
+                    std_logic_vector(to_unsigned(DMA_QSPI_SEED + k, 32)));
             end loop;
         end loop;
         dma_w1c(pbus, x"000001FE");
@@ -1375,19 +1609,26 @@ begin
         sb.check_true("G-SEL: a single-cycle CR write launches the channel", ok);
         for k in 0 to 3 loop
             ram_peek1(dma_word_idx(DSTA) + k, rdw);
-            sb.check_slv("G-SEL: copied word " & integer'image(k), rdw,
-                         x"5E10" & std_logic_vector(to_unsigned(k, 16)));
+            sb.check_slv(
+                "G-SEL: copied word " & integer'image(k),
+                rdw,
+                x"5E10" & std_logic_vector(to_unsigned(k, 16)));
         end loop;
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
         sb.check_bit("G-SEL: CH0DONE set", to_X01(rdw(DMA_SR_DONE0)), '1');
 
         -- The SR write-1-to-clear on one cycle.
-        bus_write(clk, pbus, DMA_SLOT_SR,
-                  std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
+        bus_write(
+            clk,
+            pbus,
+            DMA_SLOT_SR,
+            std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
         wait for 6 * PERIOD;
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
-        sb.check_bit("G-SEL: a single-cycle SR write retires CH0DONE",
-                     to_X01(rdw(DMA_SR_DONE0)), '0');
+        sb.check_bit(
+            "G-SEL: a single-cycle SR write retires CH0DONE",
+            to_X01(rdw(DMA_SR_DONE0)),
+            '0');
 
         -- CHnABORT on one cycle.
         for k in 0 to 15 loop
@@ -1400,17 +1641,22 @@ begin
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         sb.check_true("G-SEL: a single-cycle CR write aborts the channel", ok);
         bus_read(clk, pbus, rdata, DMA_SLOT_SR, rdw);
-        sb.check_bit("G-SEL: an aborted channel sets no CH0DONE",
-                     to_X01(rdw(DMA_SR_DONE0)), '0');
+        sb.check_bit(
+            "G-SEL: an aborted channel sets no CH0DONE",
+            to_X01(rdw(DMA_SR_DONE0)),
+            '0');
 
         -- The CRC seed commit on one cycle.
         bus_write(clk, pbus, DMA_SLOT_CRC, x"00005A5A");
         wait for 4 * PERIOD;
         bus_read(clk, pbus, rdata, DMA_SLOT_CRC, rdw);
-        sb.check_slv("G-SEL: a single-cycle CRC write commits the seed",
-                     rdw(15 downto 0), x"5A5A");
-        dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0
-                                                 + 2**DMA_SR_ERR0, 32)));
+        sb.check_slv(
+            "G-SEL: a single-cycle CRC write commits the seed",
+            rdw(15 downto 0),
+            x"5A5A");
+        dma_w1c(
+            pbus,
+            std_logic_vector(to_unsigned(2**DMA_SR_DONE0 + 2**DMA_SR_ERR0, 32)));
 
         -- GROUP G-NEG: negative control, mandatory and LAST.
         -- Exactly ONE deliberately-wrong expected value: a clean copy checked against a WRONG expected dst word.
@@ -1422,8 +1668,10 @@ begin
         dma_go(pbus, "0001", '1', '0');
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         ram_peek1(dma_word_idx(DSTA), got);
-        sb.check_slv("NEGATIVE CONTROL: wrong expected dst word (must FAIL)",
-                     got, x"5EADC0DE");   -- real value is 0x4A11AB1E
+        sb.check_slv(
+            "NEGATIVE CONTROL: wrong expected dst word (must FAIL)",
+            got,
+            x"5EADC0DE");   -- real value is 0x4A11AB1E
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**DMA_SR_DONE0, 32)));
 
         -- Final verdict: sb.errors must be EXACTLY 1 (the negative control).
@@ -1485,7 +1733,12 @@ architecture sim of DMA_rand_tb is
     type nat_arr  is array (0 to 3) of natural;
     type pipe_arr is array (0 to 3) of std_logic_vector(2 downto 0);
 
-    type kind_t is (K_MEM, K_UART, K_QSPI, K_NFC);
+    type kind_t is (
+        K_MEM,
+        K_UART,
+        K_QSPI,
+        K_NFC
+    );
 
     signal clk, resetn : std_logic := '0';
     signal bus_s       : periph_bus_t := PERIPH_BUS_IDLE;
@@ -1546,16 +1799,36 @@ begin
     clk <= not clk after PERIOD / 2;
 
     dut : entity work.DMA
-        generic map (NCH => NCH, AW => DMA_AW)
+        generic map (
+            NCH => NCH,
+            AW  => DMA_AW
+        )
         port map (
-            clk => clk, resetn => resetn, ClkMem => clk,
-            EnMemPeriph => bus_s.en_mem, WEn => bus_s.wen, MABPart => bus_s.addr_periph,
-            wdata => bus_s.write_data, rdata_out => rdata,
-            m_req => m_req, m_we => m_we, m_addr => m_addr, m_wdata => m_wdata,
-            m_gnt => '0', m_done => m_done, m_rdata => m_rdata,
-            trig_uart0_rc => flag(1), trig_qspi0_rxf => flag(2), trig_nfc0_rxf => flag(3),
-            irq_done => irq_done, irq_err => irq_err,
-            task_go => task_go, evt_done => evt_done, evt_err => evt_err, ch_busy => ch_busy);
+            clk            => clk,
+            resetn         => resetn,
+            ClkMem         => clk,
+            EnMemPeriph    => bus_s.en_mem,
+            WEn            => bus_s.wen,
+            MABPart        => bus_s.addr_periph,
+            wdata          => bus_s.write_data,
+            rdata_out      => rdata,
+            m_req          => m_req,
+            m_we           => m_we,
+            m_addr         => m_addr,
+            m_wdata        => m_wdata,
+            m_gnt          => '0',
+            m_done         => m_done,
+            m_rdata        => m_rdata,
+            trig_uart0_rc  => flag(1),
+            trig_qspi0_rxf => flag(2),
+            trig_nfc0_rxf  => flag(3),
+            irq_done       => irq_done,
+            irq_err        => irq_err,
+            task_go        => task_go,
+            evt_done       => evt_done,
+            evt_err        => evt_err,
+            ch_busy        => ch_busy
+        );
 
     -- Arbiter, data sources and scoreboard. Values sampled at an edge belong to the cycle before it.
     model : process
@@ -1580,7 +1853,12 @@ begin
         variable req_abort, req_active : nat_arr;    -- the two ages when the request appeared
 
         -- transaction in flight, and the word between its read and its write
-        type arb_t is (A_FREE, A_WAIT, A_DONE, A_RELEASE);
+        type arb_t is (
+            A_FREE,
+            A_WAIT,
+            A_DONE,
+            A_RELEASE
+        );
         variable arb      : arb_t := A_FREE;
         variable lat      : natural := 0;
         variable h_addr   : std_logic_vector(DMA_AW-1 downto 0);
@@ -1606,7 +1884,9 @@ begin
         variable addr        : word;
         variable n_word, n_abort, n_err, n_done, n_ack, n_mid : natural := 0;
 
-        impure function ri(lo, hi : integer) return integer is
+        impure function ri(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -1619,7 +1899,9 @@ begin
                 & " cycle=" & integer'image(cycle) & ": " & msg severity failure;
         end procedure;
 
-        procedure chk(ok : boolean; msg : string) is
+        procedure chk(
+            ok  : boolean;
+            msg : string) is
         begin
             if not ok then fail(msg); end if;
         end procedure;
@@ -1791,8 +2073,9 @@ begin
             exp_err := '0';
 
             if rd_chk then
-                chk(rdata = rd_exp or std_match(rdata, rd_alt), "slot " & integer'image(rd_slot) & " reads "
-                    & hex(rdata) & ", expected " & hex(rd_exp));
+                chk(
+                    rdata = rd_exp or std_match(rdata, rd_alt),
+                    "slot " & integer'image(rd_slot) & " reads " & hex(rdata) & ", expected " & hex(rd_exp));
             end if;
 
             -- 2. register access of this cycle: reads
@@ -1839,7 +2122,12 @@ begin
                     abort_q(c) := '1';
                     if maybe_restart(c) = '1' then maybe_abort(c) := '1'; end if;
                 end if;
-                if active(c) = '1' then active_age(c) := active_age(c) + 1; else active_age(c) := 0; abort_age(c) := 0; end if;
+                if active(c) = '1' then
+                    active_age(c) := active_age(c) + 1;
+                else
+                    active_age(c) := 0;
+                    abort_age(c) := 0;
+                end if;
                 if active(c) = '1' and abort_q(c) = '1' then
                     abort_age(c) := abort_age(c) + 1;
                     chk(abort_age(c) < 40 + 8 * (max_lat + 4) or maybe_restart(c) = '1', "abort never ended");
@@ -1931,7 +2219,9 @@ begin
             case arb is
                 when A_FREE =>
                     if m_req = '1' then
-                        h_addr := m_addr; h_we := m_we; h_data := m_wdata;
+                        h_addr := m_addr;
+                        h_we := m_we;
+                        h_data := m_wdata;
                         lat    := ri(0, max_lat);
                         req_abort  := abort_age;
                         req_active := active_age;
@@ -2005,7 +2295,9 @@ begin
         variable ie     : word := x"00003001";
         variable c, k   : natural;
 
-        impure function ri(lo, hi : integer) return integer is
+        impure function ri(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -2038,24 +2330,36 @@ begin
             for i in 1 to n loop tick; end loop;
         end procedure;
 
-        procedure wr(slot : natural; data : word) is
+        procedure wr(
+            slot : natural;
+            data : word) is
         begin
-            bus_s <= (en_mem => '0', wen => "0000", addr_periph => std_logic_vector(to_unsigned(slot, 6)),
-                      write_data => data);
+            bus_s <= (
+                en_mem      => '0',
+                wen         => "0000",
+                addr_periph => std_logic_vector(to_unsigned(slot, 6)),
+                write_data  => data
+            );
             tick;
             bus_s <= PERIPH_BUS_IDLE;
         end procedure;
 
         procedure rd(slot : natural) is
         begin
-            bus_s <= (en_mem => '0', wen => "1111", addr_periph => std_logic_vector(to_unsigned(slot, 6)),
-                      write_data => x"FFFFFFFF");
+            bus_s <= (
+                en_mem      => '0',
+                wen         => "1111",
+                addr_periph => std_logic_vector(to_unsigned(slot, 6)),
+                write_data  => x"FFFFFFFF"
+            );
             tick;
             bus_s <= PERIPH_BUS_IDLE;
         end procedure;
 
         -- the commands are three cycles apart at best behind the real arbiter
-        procedure cmd(go, ab : std_logic_vector(3 downto 0)) is
+        procedure cmd(
+            go,
+            ab : std_logic_vector(3 downto 0)) is
         begin
             wr(DMA_SLOT_CR, ie or w32(to_integer(unsigned(go)) * 2 + to_integer(unsigned(ab)) * 32));
             idle(3);
@@ -2074,7 +2378,10 @@ begin
             return kind_t'val((ch + SEED) mod 4);
         end function;
 
-        impure function mk(ch : natural; paced : boolean; len : word) return desc_t is
+        impure function mk(
+            ch    : natural;
+            paced : boolean;
+            len   : word) return desc_t is
             variable r  : desc_t;
             variable kd : kind_t := K_MEM;
         begin
@@ -2084,9 +2391,18 @@ begin
             r.src := w32(16#10000# + ch * 16#2000# + 4 * ri(0, 63));
             r.cfg := w32(ri(0, 3) + 64 * ri(0, 3));
             case kd is
-                when K_UART => r.src := w32(DMA_UART_RX_BYTE);  r.cfg(5 downto 2) := DMA_TRIG_UART; r.cfg(0) := '0';
-                when K_QSPI => r.src := w32(DMA_QSPI_RX_BYTE);  r.cfg(5 downto 2) := DMA_TRIG_QSPI; r.cfg(0) := '0';
-                when K_NFC  => r.src := w32(DMA_NFC_DATA_BYTE); r.cfg(5 downto 2) := DMA_TRIG_NFC;  r.cfg(0) := '0';
+                when K_UART =>
+                    r.src := w32(DMA_UART_RX_BYTE);
+                    r.cfg(5 downto 2) := DMA_TRIG_UART;
+                    r.cfg(0) := '0';
+                when K_QSPI =>
+                    r.src := w32(DMA_QSPI_RX_BYTE);
+                    r.cfg(5 downto 2) := DMA_TRIG_QSPI;
+                    r.cfg(0) := '0';
+                when K_NFC  =>
+                    r.src := w32(DMA_NFC_DATA_BYTE);
+                    r.cfg(5 downto 2) := DMA_TRIG_NFC;
+                    r.cfg(0) := '0';
                 when K_MEM  => null;
             end case;
             return r;
@@ -2105,13 +2421,18 @@ begin
             idle(4);
         end procedure;
 
-        procedure program(ch : natural; dsc : desc_t) is
+        procedure program(
+            ch  : natural;
+            dsc : desc_t) is
         begin
             guard(ch) := '1';
             if ab_s(ch) = '1' then wait_idle(ch); end if;
-            wr(dma_ch_slot(ch, 0), dsc.src); idle(ri(0, 1));
-            wr(dma_ch_slot(ch, 1), dsc.dst); idle(ri(0, 1));
-            wr(dma_ch_slot(ch, 2), dsc.len); idle(ri(0, 1));
+            wr(dma_ch_slot(ch, 0), dsc.src);
+            idle(ri(0, 1));
+            wr(dma_ch_slot(ch, 1), dsc.dst);
+            idle(ri(0, 1));
+            wr(dma_ch_slot(ch, 2), dsc.len);
+            idle(ri(0, 1));
             wr(dma_ch_slot(ch, 3), dsc.cfg);
             tick;
             if not illegal(dsc) and not (dsc.cfg(0) = '1' and unsigned(dsc.src) < 16#8000#) then
@@ -2188,7 +2509,12 @@ begin
         end function;
 
         -- one short operation with a second command landing d cycles after the launch
-        procedure sweep(ch : natural; paced : boolean; len, dly, what : natural) is
+        procedure sweep(
+            ch    : natural;
+            paced : boolean;
+            len,
+            dly,
+            what  : natural) is
         begin
             drain;
             program(ch, mk(ch, paced, w32(len)));

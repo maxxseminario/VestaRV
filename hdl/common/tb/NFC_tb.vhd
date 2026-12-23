@@ -250,11 +250,11 @@ begin
     reader : entity work.nfc_reader_model
         generic map ( RF_HALF => RF_HALF )
         port map (
-            rf_clk       => rf_clk,
-            rf_rx        => rf_rx,
-            field_detect => field_detect,
-            rf_txmod     => rf_txmod,
-            rf_tx_en     => rf_tx_en,
+            rf_clk             => rf_clk,
+            rf_rx              => rf_rx,
+            field_detect       => field_detect,
+            rf_txmod           => rf_txmod,
+            rf_tx_en           => rf_tx_en,
             cfg_field          => cfg_field,
             cfg_go             => cfg_go,
             cfg_short          => cfg_short,
@@ -269,17 +269,17 @@ begin
             cfg_half           => C_HALF,
             cfg_subcdiv        => C_SUBCDIV,
             cfg_pause          => C_PAUSE,
-            obs_busy         => obs_busy,
-            obs_txn_count    => obs_txn_count,
-            obs_saw_response => obs_saw_response,
-            obs_fdt_ticks    => obs_fdt_ticks,
-            obs_sof_ok       => obs_sof_ok,
-            obs_nbytes       => obs_nbytes,
-            obs_bytes        => obs_bytes,
-            obs_nbits        => obs_nbits,
-            obs_first_bit    => obs_first_bit,
-            obs_parity_ok    => obs_parity_ok,
-            obs_crc_ok       => obs_crc_ok
+            obs_busy           => obs_busy,
+            obs_txn_count      => obs_txn_count,
+            obs_saw_response   => obs_saw_response,
+            obs_fdt_ticks      => obs_fdt_ticks,
+            obs_sof_ok         => obs_sof_ok,
+            obs_nbytes         => obs_nbytes,
+            obs_bytes          => obs_bytes,
+            obs_nbits          => obs_nbits,
+            obs_first_bit      => obs_first_bit,
+            obs_parity_ok      => obs_parity_ok,
+            obs_crc_ok         => obs_crc_ok
         );
 
     -- stimulus
@@ -290,7 +290,9 @@ begin
         variable sr1                   : std_logic_vector(31 downto 0);   -- GROUP 15
         variable s1, s2                : positive := 7;
 
-        impure function rnd(lo, hi : natural) return time is
+        impure function rnd(
+            lo,
+            hi : natural) return time is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -318,7 +320,11 @@ begin
         variable stcode  : natural := 0;
 
         -- CR with NFCEN=1, LISTEN=1, AUTOREAD=1 and the four IE bits selectable.
-        procedure prog_cr(fie, rie, tie, cie : std_logic) is
+        procedure prog_cr(
+            fie,
+            rie,
+            tie,
+            cie : std_logic) is
         begin
             bus_write(clk, pbus, SlotNFCxCR, nfc_mk_cr('1', '1', '1', fie, rie, tie, cie));
         end procedure;
@@ -332,9 +338,14 @@ begin
         end procedure;
 
         -- Launch the reader with the currently-set cfg_bytes and the given frame shape, then block (bounded) until the transaction completes.
-        procedure do_frame(short : boolean; n : natural; appcrc : boolean;
-                           rparity : boolean; partial : natural;
-                           cpar : boolean; ccrc : boolean) is
+        procedure do_frame(
+            short   : boolean;
+            n       : natural;
+            appcrc  : boolean;
+            rparity : boolean;
+            partial : natural;
+            cpar    : boolean;
+            ccrc    : boolean) is
         begin
             cfg_short          <= short;
             cfg_nbytes         <= n;
@@ -345,7 +356,9 @@ begin
             cfg_corrupt_crc    <= ccrc;
             wait for 1 ns;                          -- settle cfg_* before launch
             txn_tgt := txn_tgt + 1;
-            cfg_go <= '1'; wait for 2 ns; cfg_go <= '0';
+            cfg_go <= '1';
+            wait for 2 ns;
+            cfg_go <= '0';
             wait until obs_txn_count = txn_tgt for 500 us;   -- bounded (never hangs)
             -- obs_txn_count is published as the reader finishes decoding the tag's EOF, but the sticky SR flags trail it by the rf-to-clk 2-FF sync plus edge detect.
             -- Wait for that CDC before sampling SR.
@@ -355,9 +368,14 @@ begin
         -- Launch the reader with the currently-set cfg_bytes and RETURN at once, so the
         -- caller can drive the register bus while the transaction is in flight. Pair it
         -- with a bounded `while obs_txn_count /= txn_tgt` poll; do_frame is the blocking form.
-        procedure launch_frame(short : boolean; n : natural; appcrc : boolean;
-                               rparity : boolean; partial : natural;
-                               cpar : boolean; ccrc : boolean) is
+        procedure launch_frame(
+            short   : boolean;
+            n       : natural;
+            appcrc  : boolean;
+            rparity : boolean;
+            partial : natural;
+            cpar    : boolean;
+            ccrc    : boolean) is
         begin
             cfg_short          <= short;
             cfg_nbytes         <= n;
@@ -368,11 +386,16 @@ begin
             cfg_corrupt_crc    <= ccrc;
             wait for 1 ns;                          -- settle cfg_* before launch
             txn_tgt := txn_tgt + 1;
-            cfg_go <= '1'; wait for 2 ns; cfg_go <= '0';
+            cfg_go <= '1';
+            wait for 2 ns;
+            cfg_go <= '0';
         end procedure;
 
         -- One blocking frame with the flags retired after it.
-        procedure send(b : nfc_byte_array; short, appcrc : boolean) is
+        procedure send(
+            b      : nfc_byte_array;
+            short,
+            appcrc : boolean) is
         begin
             cfg_bytes(0 to b'length - 1) <= b;
             do_frame(short, b'length, appcrc, true, 0, false, false);
@@ -399,8 +422,11 @@ begin
         end procedure;
 
         -- Bounded poll until the given flip-count signal reaches at least target; timing-insensitive by construction.
-        procedure wait_flips_ge(signal cnt : in natural; target : natural;
-                                guard_edges : natural; ok : out boolean) is
+        procedure wait_flips_ge(
+            signal cnt  : in  natural;
+            target      : natural;
+            guard_edges : natural;
+            ok          : out boolean) is
             variable g : natural := 0;
         begin
             ok := false;
@@ -448,16 +474,21 @@ begin
         report "=== GROUP 1: CRC_A vectors ===" severity note;
         -- Hand-computed literal anchor (ISO 14443-3 Annex B): after {0x00} crc=0x51FE, after {0x00,0x00} crc=0x1EA0.
         fr := (others => (others => '0'));
-        sb.check_slv("GROUP1: CRC_A({00,00}) = hand literal 0x1EA0",
-                     nfc_crc_a(fr, 2), x"1EA0");
+        sb.check_slv(
+            "GROUP1: CRC_A({00,00}) = hand literal 0x1EA0",
+            nfc_crc_a(fr, 2),
+            x"1EA0");
         -- Round-trip residue: {data, CRC_lo, CRC_hi} re-run through CRC_A yields the ISO residue 0x0000, with data = {0x30,0x00} (a READ command head).
         fr := (others => (others => '0'));
-        fr(0) := x"30"; fr(1) := x"00";
+        fr(0) := x"30";
+        fr(1) := x"00";
         crc := nfc_crc_a(fr, 2);
         fr(2) := crc(7 downto 0);          -- low byte first on air
         fr(3) := crc(15 downto 8);
-        sb.check_slv("GROUP1: CRC_A residue over {data||CRC} = 0x0000",
-                     nfc_crc_a(fr, 4), x"0000");
+        sb.check_slv(
+            "GROUP1: CRC_A residue over {data||CRC} = 0x0000",
+            nfc_crc_a(fr, 4),
+            x"0000");
 
         -- Program the tag identity + compressed timing, then enable.
         bus_write(clk, pbus, SlotNFCxUID, UIDW);
@@ -473,8 +504,10 @@ begin
         sb.check_bit("GROUP2: FIELD_LIVE set", rdw(SrBitFIELDLIVE), '1');
         sb.check_bit("GROUP2: FIELDF set", rdw(SrBitFIELDF), '1');
         sb.check_bit("GROUP2: irq_field asserted (FIELDF & FIELDIE)", irq_field, '1');
-        sb.check_slv("GROUP2: state = IDLE", rdw(11 downto 8),
-                     std_logic_vector(to_unsigned(StIDLE, 4)));
+        sb.check_slv(
+            "GROUP2: state = IDLE",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StIDLE, 4)));
         w1c(x"00000002");                  -- clear FIELDF
         sb.check_bit("GROUP2: irq_field cleared after FIELDF W1C", irq_field, '0');
 
@@ -483,8 +516,14 @@ begin
         fr := (others => (others => '0'));
         fr(0) := x"26";                    -- REQA (7-bit short frame)
         cfg_bytes <= fr;
-        do_frame(short => true, n => 1, appcrc => false, rparity => true,
-                 partial => 0, cpar => false, ccrc => false);
+        do_frame(
+            short   => true,
+            n       => 1,
+            appcrc  => false,
+            rparity => true,
+            partial => 0,
+            cpar    => false,
+            ccrc    => false);
         sb.check_bit("GROUP3: tag responded to REQA", obs_saw_response, '1');
         sb.check_bit("GROUP3: response SOF ok (D)", obs_sof_ok, '1');
         sb.check_true("GROUP3: ATQA is 2 bytes", obs_nbytes = 2);
@@ -494,8 +533,10 @@ begin
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
         sb.check_bit("GROUP3: RXFRAMEF set", rdw(SrBitRXFRAMEF), '1');
         sb.check_bit("GROUP3: TXDONEF set", rdw(SrBitTXDONEF), '1');
-        sb.check_slv("GROUP3: state = READY", rdw(11 downto 8),
-                     std_logic_vector(to_unsigned(StREADY, 4)));
+        sb.check_slv(
+            "GROUP3: state = READY",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StREADY, 4)));
         w1c(x"0000000C");                  -- clear RXFRAMEF|TXDONEF
 
         -- WUPA path
@@ -511,7 +552,8 @@ begin
         report "=== GROUP 4: anticollision + SELECT ===" severity note;
         -- 4a: NVB=0x20 asks for the full UID plus BCC (5 bytes, no CRC)
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"20";
+        fr(0) := x"93";
+        fr(1) := x"20";
         cfg_bytes <= fr;
         do_frame(false, 2, false, true, 0, false, false);
         sb.check_bit("GROUP4a: tag streamed UID", obs_saw_response, '1');
@@ -527,24 +569,35 @@ begin
         -- 4b: partial-NVB MATCH (SEL, NVB=0x24 plus 4 bits of uid0): the tag resumes at UID bit 4.
         -- The exact NVB bit packing is not pinned, so only the response START OFFSET and the match/silent split are checked, not the bit-level reframing.
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"24"; fr(2) := UID0;
+        fr(0) := x"93";
+        fr(1) := x"24";
+        fr(2) := UID0;
         cfg_bytes <= fr;
         do_frame(false, 2, false, false, 4, false, false);
         sb.check_bit("GROUP4b: match -> tag resumed the UID", obs_saw_response, '1');
-        sb.check_bit("GROUP4b: response starts at uid0 bit 4 (split offset)",
-                     obs_first_bit, UID0(4));
+        sb.check_bit(
+            "GROUP4b: response starts at uid0 bit 4 (split offset)",
+            obs_first_bit,
+            UID0(4));
 
         -- 4c: partial-NVB MISMATCH (wrong 4-bit prefix) leaves the tag SILENT
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"24"; fr(2) := UID0 xor x"0F";   -- corrupt low nibble
+        fr(0) := x"93";
+        fr(1) := x"24";
+        fr(2) := UID0 xor x"0F";   -- corrupt low nibble
         cfg_bytes <= fr;
         do_frame(false, 2, false, false, 4, false, false);
         sb.check_bit("GROUP4c: mismatch -> tag stays SILENT", obs_saw_response, '0');
 
         -- 4d: SELECT (NVB=0x70, UID+BCC+CRC_A) is answered with SAK+CRC_A, state ACTIVE
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"70";
-        fr(2) := UID0; fr(3) := UID1; fr(4) := UID2; fr(5) := UID3; fr(6) := BCC;
+        fr(0) := x"93";
+        fr(1) := x"70";
+        fr(2) := UID0;
+        fr(3) := UID1;
+        fr(4) := UID2;
+        fr(5) := UID3;
+        fr(6) := BCC;
         cfg_bytes <= fr;
         do_frame(false, 7, true, true, 0, false, false);
         sb.check_bit("GROUP4d: SELECT answered", obs_saw_response, '1');
@@ -552,29 +605,36 @@ begin
         sb.check_slv("GROUP4d: SAK = 0x00", obs_bytes(0), SAK);
         sb.check_bit("GROUP4d: SAK CRC_A ok", obs_crc_ok, '1');
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-        sb.check_slv("GROUP4d: state = ACTIVE", rdw(11 downto 8),
-                     std_logic_vector(to_unsigned(StACTIVE, 4)));
+        sb.check_slv(
+            "GROUP4d: state = ACTIVE",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StACTIVE, 4)));
         w1c(x"0000000C");
 
         -- GROUP 5: Type-2 READ returns the CPU-loaded 16-byte payload plus CRC_A
         report "=== GROUP 5: READ-BLOCK payload ===" severity note;
         fill_payload;                      -- firmware fills the sensor record
         fr := (others => (others => '0'));
-        fr(0) := x"30"; fr(1) := x"00";    -- READ, block 0
+        fr(0) := x"30";
+        fr(1) := x"00";    -- READ, block 0
         cfg_bytes <= fr;
         do_frame(false, 2, true, true, 0, false, false);
         sb.check_bit("GROUP5: READ answered", obs_saw_response, '1');
         sb.check_true("GROUP5: 16 payload bytes + CRC = 18", obs_nbytes = 18);
         for i in 0 to 15 loop
-            sb.check_slv("GROUP5: READ byte " & integer'image(i) & " = payload",
-                         obs_bytes(i), payload(i));
+            sb.check_slv(
+                "GROUP5: READ byte " & integer'image(i) & " = payload",
+                obs_bytes(i),
+                payload(i));
         end loop;
         sb.check_bit("GROUP5: READ response CRC_A ok", obs_crc_ok, '1');
         sb.check_bit("GROUP5: READ response parity ok", obs_parity_ok, '1');
         neg_val := obs_bytes(0);           -- stash the true byte0 for the neg control
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-        sb.check_slv("GROUP5: still ACTIVE after READ", rdw(11 downto 8),
-                     std_logic_vector(to_unsigned(StACTIVE, 4)));
+        sb.check_slv(
+            "GROUP5: still ACTIVE after READ",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StACTIVE, 4)));
         w1c(x"0000000C");
 
         /* GROUP 5b: the autoread copy against a firmware NFCxDATA write (W5a-1).
@@ -603,7 +663,8 @@ begin
         end loop;
 
         fr := (others => (others => '0'));
-        fr(0) := x"30"; fr(1) := x"00";    -- READ, block 0
+        fr(0) := x"30";
+        fr(1) := x"00";    -- READ, block 0
         cfg_bytes <= fr;
         cfg_short          <= false;
         cfg_nbytes         <= 2;
@@ -614,7 +675,9 @@ begin
         cfg_corrupt_crc    <= false;
         wait for 1 ns;
         txn_tgt := txn_tgt + 1;
-        cfg_go <= '1'; wait for 2 ns; cfg_go <= '0';
+        cfg_go <= '1';
+        wait for 2 ns;
+        cfg_go <= '0';
 
         wr_passes := 0;
         while obs_txn_count /= txn_tgt loop
@@ -634,10 +697,13 @@ begin
         sb.check_true("GROUP5b: the write burst really spanned the frame, "
                       & integer'image(wr_passes) & " pass(es) of 16 bytes",
                       wr_passes >= 2 and wr_passes <= 200);
-        sb.check_bit("GROUP5b: no reply while a firmware NFCxDATA write is in flight",
-                     obs_saw_response, '0');
+        sb.check_bit(
+            "GROUP5b: no reply while a firmware NFCxDATA write is in flight",
+            obs_saw_response,
+            '0');
         if obs_saw_response = '1' then
-            na := 0; nb := 0;
+            na := 0;
+            nb := 0;
             for i in 0 to 15 loop
                 if obs_bytes(i) = payload(i)  then na := na + 1; end if;
                 if obs_bytes(i) = payload2(i) then nb := nb + 1; end if;
@@ -656,33 +722,43 @@ begin
         end loop;
         fill_payload;
         fr := (others => (others => '0'));
-        fr(0) := x"30"; fr(1) := x"00";
+        fr(0) := x"30";
+        fr(1) := x"00";
         cfg_bytes <= fr;
         do_frame(false, 2, true, true, 0, false, false);
-        sb.check_bit("GROUP5b: the retry is answered once the window is quiet",
-                     obs_saw_response, '1');
+        sb.check_bit(
+            "GROUP5b: the retry is answered once the window is quiet",
+            obs_saw_response,
+            '1');
         sb.check_true("GROUP5b: retry returns 16 payload bytes + CRC", obs_nbytes = 18);
         for i in 0 to 15 loop
-            sb.check_slv("GROUP5b: retry byte " & integer'image(i) & " = the new block",
-                         obs_bytes(i), payload2(i));
+            sb.check_slv(
+                "GROUP5b: retry byte " & integer'image(i) & " = the new block",
+                obs_bytes(i),
+                payload2(i));
         end loop;
         sb.check_bit("GROUP5b: retry CRC_A ok", obs_crc_ok, '1');
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-        sb.check_slv("GROUP5b: still ACTIVE after the deferral and the retry",
-                     rdw(11 downto 8), std_logic_vector(to_unsigned(StACTIVE, 4)));
+        sb.check_slv(
+            "GROUP5b: still ACTIVE after the deferral and the retry",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StACTIVE, 4)));
         w1c(x"0000000C");
 
         -- GROUP 6: HLTA enters HALT silently, REQA is ignored, WUPA re-wakes
         report "=== GROUP 6: HLTA + wake rules ===" severity note;
         fr := (others => (others => '0'));
-        fr(0) := x"50"; fr(1) := x"00";    -- HLTA
+        fr(0) := x"50";
+        fr(1) := x"00";    -- HLTA
         cfg_bytes <= fr;
         do_frame(false, 2, true, true, 0, false, false);
         sb.check_bit("GROUP6: HLTA is silent (no response)", obs_saw_response, '0');
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
         sb.check_bit("GROUP6: HALTED set", rdw(SrBitHALTED), '1');
-        sb.check_slv("GROUP6: state = HALT", rdw(11 downto 8),
-                     std_logic_vector(to_unsigned(StHALT, 4)));
+        sb.check_slv(
+            "GROUP6: state = HALT",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StHALT, 4)));
         w1c(x"0000000C");
 
         -- REQA is IGNORED in HALT (ISO rule)
@@ -700,8 +776,10 @@ begin
         sb.check_bit("GROUP6: WUPA re-wakes from HALT", obs_saw_response, '1');
         sb.check_slv("GROUP6: WUPA ATQA byte0 = 0x44", obs_bytes(0), x"44");
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-        sb.check_slv("GROUP6: state = READY after WUPA", rdw(11 downto 8),
-                     std_logic_vector(to_unsigned(StREADY, 4)));
+        sb.check_slv(
+            "GROUP6: state = READY after WUPA",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StREADY, 4)));
         w1c(x"0000000C");
 
         /* GROUP 6c: back-to-back STATE transitions with the legality monitor armed.
@@ -713,13 +791,19 @@ begin
         wait for PERIOD;
         for i in 1 to 6 loop
             fr := (others => (others => '0'));          -- SELECT: READY -> ACTIVE
-            fr(0) := x"93"; fr(1) := x"70";
-            fr(2) := UID0; fr(3) := UID1; fr(4) := UID2; fr(5) := UID3; fr(6) := BCC;
+            fr(0) := x"93";
+            fr(1) := x"70";
+            fr(2) := UID0;
+            fr(3) := UID1;
+            fr(4) := UID2;
+            fr(5) := UID3;
+            fr(6) := BCC;
             cfg_bytes <= fr;
             do_frame(false, 7, true, true, 0, false, false);
 
             fr := (others => (others => '0'));          -- HLTA: ACTIVE -> HALT (three bits)
-            fr(0) := x"50"; fr(1) := x"00";
+            fr(0) := x"50";
+            fr(1) := x"00";
             cfg_bytes <= fr;
             do_frame(false, 2, true, true, 0, false, false);
 
@@ -732,20 +816,26 @@ begin
         end loop;
         st_mon_en <= '0';
         wait for PERIOD;
-        sb.check_true("GROUP6c: the burst moved STATE at least 12 times (monitor not vacuous), saw "
-                      & integer'image(st_changes), st_changes >= 12);
-        sb.check_true("GROUP6c: SR.STATE never held a code above " & integer'image(ST_MAX)
-                      & " over " & integer'image(st_samples) & " clk samples (last bad code "
-                      & hex(st_bad_code) & ")", st_illegal = 0);
+        sb.check_true(
+            "GROUP6c: the burst moved STATE at least 12 times (monitor not vacuous), saw " & integer'image(st_changes),
+            st_changes >= 12);
+        sb.check_true(
+            "GROUP6c: SR.STATE never held a code above " & integer'image(ST_MAX)
+                & " over " & integer'image(st_samples) & " clk samples (last bad code "
+                & hex(st_bad_code) & ")",
+            st_illegal = 0);
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-        sb.check_slv("GROUP6c: state = READY at the end of the burst", rdw(11 downto 8),
-                     std_logic_vector(to_unsigned(StREADY, 4)));
+        sb.check_slv(
+            "GROUP6c: state = READY at the end of the burst",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StREADY, 4)));
 
         -- GROUP 7: parity and CRC injection set PARERRF/CRCERRF and irq_crcerr, and the frame is dropped
         report "=== GROUP 7: parity / CRC injection ===" severity note;
         -- 7a parity: anticollision with a flipped parity bit sets PARERRF and the tag stays silent
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"20";
+        fr(0) := x"93";
+        fr(1) := x"20";
         cfg_bytes <= fr;
         do_frame(false, 2, false, true, 0, true, false);   -- cpar=true
         sb.check_bit("GROUP7a: parity-error frame dropped (silent)", obs_saw_response, '0');
@@ -757,8 +847,13 @@ begin
 
         -- 7b CRC: SELECT with a corrupted appended CRC_A sets CRCERRF and yields no SAK
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"70";
-        fr(2) := UID0; fr(3) := UID1; fr(4) := UID2; fr(5) := UID3; fr(6) := BCC;
+        fr(0) := x"93";
+        fr(1) := x"70";
+        fr(2) := UID0;
+        fr(3) := UID1;
+        fr(4) := UID2;
+        fr(5) := UID3;
+        fr(6) := BCC;
         cfg_bytes <= fr;
         do_frame(false, 7, true, true, 0, false, true);    -- ccrc=true
         sb.check_bit("GROUP7b: bad-CRC SELECT unanswered", obs_saw_response, '0');
@@ -771,7 +866,8 @@ begin
         -- Bounded and inconclusive-safe: a missing response reports a note, never a failure.
         report "=== GROUP 8: FDT compressed ===" severity note;
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"20";
+        fr(0) := x"93";
+        fr(1) := x"20";
         cfg_bytes <= fr;
         do_frame(false, 2, false, true, 0, false, false);
         fdt1 := obs_fdt_ticks;
@@ -807,22 +903,26 @@ begin
            Measured 29 here and 33 on the pre-Y33 RTL, the four being this frame's 2n. */
         report "=== GROUP 8b: reply latency, EOC to rf_tx_en ===" severity note;
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"20";
+        fr(0) := x"93";
+        fr(1) := x"20";
         cfg_bytes <= fr;
         do_frame(false, 2, false, true, 0, false, false);
         fdt1 := obs_fdt_ticks;
         sb.check_bit("GROUP8b: two-byte anticollision answered", obs_saw_response, '1');
-        sb.check_true("GROUP8b: the reply lands at the programmed FDT + "
-                      & integer'image(C_RESP_LAT) & " = "
-                      & integer'image(C_FDT + C_RESP_LAT)
-                      & " rf_clk ticks for a five-byte CRC-less reply, measured "
-                      & integer'image(fdt1), fdt1 = C_FDT + C_RESP_LAT);
+        sb.check_true(
+            "GROUP8b: the reply lands at the programmed FDT + "
+                & integer'image(C_RESP_LAT) & " = "
+                & integer'image(C_FDT + C_RESP_LAT)
+                & " rf_clk ticks for a five-byte CRC-less reply, measured "
+                & integer'image(fdt1),
+            fdt1 = C_FDT + C_RESP_LAT);
         w1c(x"0000003E");
 
         -- GROUP 9: IRQ lines (rxf/txdone) + NFCEN/LISTEN launch guards
         report "=== GROUP 9: IRQ + launch guards ===" severity note;
         fr := (others => (others => '0'));
-        fr(0) := x"93"; fr(1) := x"20";
+        fr(0) := x"93";
+        fr(1) := x"20";
         cfg_bytes <= fr;
         do_frame(false, 2, false, true, 0, false, false);
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
@@ -857,8 +957,10 @@ begin
         evt_mon_reset;
         cfg_field <= '0';
         wait for 40 * PERIOD;              -- settle the field-drop synchronizer
-        sb.check_true("G-EVa0: dropping the (already-live) field produces no evt_field flip "
-                     & "(rise-only, setup for the rise below)", evt_field_flips = 0);
+        sb.check_true(
+            "G-EVa0: dropping the (already-live) field produces no evt_field flip "
+                & "(rise-only, setup for the rise below)",
+            evt_field_flips = 0);
 
         cfg_field <= '1';                  -- provoke the field-detect RISE
         wait_flips_ge(evt_field_flips, 1, 200, done_ok);
@@ -871,8 +973,9 @@ begin
         -- Drop and re-raise the field for exactly one MORE flip; the drop itself must not flip, verified by zero flips in between.
         cfg_field <= '0';
         wait for 40 * PERIOD;
-        sb.check_true("G-EVa2: dropping the field produces NO evt_field flip (rise-only; "
-                     & "still 1 total)", evt_field_flips = 1);
+        sb.check_true(
+            "G-EVa2: dropping the field produces NO evt_field flip (rise-only; " & "still 1 total)",
+            evt_field_flips = 1);
         cfg_field <= '1';
         wait_flips_ge(evt_field_flips, 2, 200, done_ok);
         sb.check_true("G-EVa3: re-raising the field reaches 2 total flips (bounded poll)", done_ok);
@@ -886,8 +989,14 @@ begin
         fr := (others => (others => '0'));
         fr(0) := x"26";                    -- REQA
         cfg_bytes <= fr;
-        do_frame(short => true, n => 1, appcrc => false, rparity => true,
-                 partial => 0, cpar => false, ccrc => false);
+        do_frame(
+            short   => true,
+            n       => 1,
+            appcrc  => false,
+            rparity => true,
+            partial => 0,
+            cpar    => false,
+            ccrc    => false);
         sb.check_bit("G-EVb1: tag responded to REQA", obs_saw_response, '1');
         sb.check_true("G-EVb1: evt_rxframe flips exactly once for one rx frame",
                       evt_rxf_flips = 1);
@@ -895,11 +1004,18 @@ begin
         sb.check_bit("G-EVb1: RXFRAMEF set alongside the evt_rxframe flip", rdw(SrBitRXFRAMEF), '1');
 
         cfg_bytes <= fr;                   -- second frame, RXFRAMEF left set (no W1C)
-        do_frame(short => true, n => 1, appcrc => false, rparity => true,
-                 partial => 0, cpar => false, ccrc => false);
+        do_frame(
+            short   => true,
+            n       => 1,
+            appcrc  => false,
+            rparity => true,
+            partial => 0,
+            cpar    => false,
+            ccrc    => false);
         sb.check_bit("G-EVb2: tag responded to the second REQA", obs_saw_response, '1');
-        sb.check_true("G-EVb2: evt_rxframe flips again despite RXFRAMEF still set "
-                     & "(no W1C between)", evt_rxf_flips = 2);
+        sb.check_true(
+            "G-EVb2: evt_rxframe flips again despite RXFRAMEF still set " & "(no W1C between)",
+            evt_rxf_flips = 2);
         w1c(x"0000000C");                  -- clear RXFRAMEF|TXDONEF now
 
         -- G-EVc: mask FIELDIE and RXFRAMEIE off; the toggles must still flip, since the taps are pre-IE, while irq_field and irq_rxf stay low because the IRQs are post-mask.
@@ -912,18 +1028,28 @@ begin
         wait_flips_ge(evt_field_flips, 1, 200, done_ok);
         sb.check_true("G-EVc1: evt_field still flips with FIELDIE=0 (bounded poll)", done_ok);
         sb.check_true("G-EVc1: evt_field flip count is EXACTLY 1", evt_field_flips = 1);
-        sb.check_bit("G-EVc1: irq_field stays low with FIELDIE=0 (masked, unlike evt_field)",
-                     to_X01(irq_field), '0');
+        sb.check_bit(
+            "G-EVc1: irq_field stays low with FIELDIE=0 (masked, unlike evt_field)",
+            to_X01(irq_field),
+            '0');
         w1c(x"00000002");
 
         fr := (others => (others => '0'));
         fr(0) := x"26";                    -- REQA
         cfg_bytes <= fr;
-        do_frame(short => true, n => 1, appcrc => false, rparity => true,
-                 partial => 0, cpar => false, ccrc => false);
+        do_frame(
+            short   => true,
+            n       => 1,
+            appcrc  => false,
+            rparity => true,
+            partial => 0,
+            cpar    => false,
+            ccrc    => false);
         sb.check_true("G-EVc2: evt_rxframe still flips with RXFRAMEIE=0", evt_rxf_flips = 1);
-        sb.check_bit("G-EVc2: irq_rxf stays low with RXFRAMEIE=0 (masked, unlike evt_rxframe)",
-                     to_X01(irq_rxf), '0');
+        sb.check_bit(
+            "G-EVc2: irq_rxf stays low with RXFRAMEIE=0 (masked, unlike evt_rxframe)",
+            to_X01(irq_rxf),
+            '0');
         w1c(x"0000000C");
         prog_cr('1', '1', '1', '1');       -- restore FIELDIE/RXFRAMEIE
 
@@ -948,16 +1074,24 @@ begin
         -- NFCSTATE is BINARY and its four bits must reach the bus as one word: a read may
         -- return the old code or the new one and nothing else, so any code above StHALT is
         -- a word the FSM never held.
-        sr_reads := 0; sr_bad := 0; guard := 0;
+        sr_reads := 0;
+        sr_bad := 0;
+        guard := 0;
         for i in 1 to 3 loop
             fr := (others => (others => '0'));          -- SELECT: READY -> ACTIVE
-            fr(0) := x"93"; fr(1) := x"70";
-            fr(2) := UID0; fr(3) := UID1; fr(4) := UID2; fr(5) := UID3; fr(6) := BCC;
+            fr(0) := x"93";
+            fr(1) := x"70";
+            fr(2) := UID0;
+            fr(3) := UID1;
+            fr(4) := UID2;
+            fr(5) := UID3;
+            fr(6) := BCC;
             cfg_bytes <= fr;
             launch_frame(false, 7, true, true, 0, false, false);
             while obs_txn_count /= txn_tgt and guard < 20000 loop
                 bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-                guard := guard + 1; sr_reads := sr_reads + 1;
+                guard := guard + 1;
+                sr_reads := sr_reads + 1;
                 if is_x(rdw(11 downto 8)) then
                     sr_bad := sr_bad + 1;
                 else
@@ -970,12 +1104,14 @@ begin
             end loop;
 
             fr := (others => (others => '0'));          -- HLTA: ACTIVE -> HALT
-            fr(0) := x"50"; fr(1) := x"00";
+            fr(0) := x"50";
+            fr(1) := x"00";
             cfg_bytes <= fr;
             launch_frame(false, 2, true, true, 0, false, false);
             while obs_txn_count /= txn_tgt and guard < 20000 loop
                 bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-                guard := guard + 1; sr_reads := sr_reads + 1;
+                guard := guard + 1;
+                sr_reads := sr_reads + 1;
                 if is_x(rdw(11 downto 8)) then
                     sr_bad := sr_bad + 1;
                 else
@@ -993,7 +1129,8 @@ begin
             launch_frame(true, 1, false, true, 0, false, false);
             while obs_txn_count /= txn_tgt and guard < 20000 loop
                 bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-                guard := guard + 1; sr_reads := sr_reads + 1;
+                guard := guard + 1;
+                sr_reads := sr_reads + 1;
                 if is_x(rdw(11 downto 8)) then
                     sr_bad := sr_bad + 1;
                 else
@@ -1008,16 +1145,22 @@ begin
         end loop;
         wait for 30 * PERIOD;
 
-        sb.check_true("GROUP12a: the SR poll is not vacuous, " & integer'image(sr_reads)
-                      & " bus reads of NFCxSR taken while the ISO state moved", sr_reads >= 100);
+        sb.check_true(
+            "GROUP12a: the SR poll is not vacuous, " & integer'image(sr_reads)
+                & " bus reads of NFCxSR taken while the ISO state moved",
+            sr_reads >= 100);
         sb.check_true("GROUP12a: the poll saw READY, ACTIVE and HALT through the bus",
                       saw_ready and saw_active and saw_halt);
-        sb.check_true("GROUP12a: no NFCxSR read returned a NFCSTATE code above "
-                      & integer'image(StHALT) & " (" & integer'image(sr_bad) & " bad of "
-                      & integer'image(sr_reads) & ")", sr_bad = 0);
+        sb.check_true(
+            "GROUP12a: no NFCxSR read returned a NFCSTATE code above "
+                & integer'image(StHALT) & " (" & integer'image(sr_bad) & " bad of "
+                & integer'image(sr_reads) & ")",
+            sr_bad = 0);
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-        sb.check_slv("GROUP12a: state = READY at the end of the poll", rdw(11 downto 8),
-                     std_logic_vector(to_unsigned(StREADY, 4)));
+        sb.check_slv(
+            "GROUP12a: state = READY at the end of the poll",
+            rdw(11 downto 8),
+            std_logic_vector(to_unsigned(StREADY, 4)));
 
         -- 12b: NFCxDBG read continuously while both rf_clk frame counters advance.
         -- The word is [31:16] tx_frame_count, [15:0] rx_frame_count. Neither half may go
@@ -1026,17 +1169,26 @@ begin
         bus_read(clk, pbus, rdata_out, SlotNFCxDBG, rdw);
         rx_first := to_integer(unsigned(to_X01(rdw(15 downto 0))));
         tx_first := to_integer(unsigned(to_X01(rdw(31 downto 16))));
-        rx_prev_c := rx_first; tx_prev_c := tx_first;
-        dbg_reads := 0; dbg_bad := 0; guard := 0;
+        rx_prev_c := rx_first;
+        tx_prev_c := tx_first;
+        dbg_reads := 0;
+        dbg_bad := 0;
+        guard := 0;
         for i in 1 to 3 loop
             fr := (others => (others => '0'));          -- SELECT, answered with SAK
-            fr(0) := x"93"; fr(1) := x"70";
-            fr(2) := UID0; fr(3) := UID1; fr(4) := UID2; fr(5) := UID3; fr(6) := BCC;
+            fr(0) := x"93";
+            fr(1) := x"70";
+            fr(2) := UID0;
+            fr(3) := UID1;
+            fr(4) := UID2;
+            fr(5) := UID3;
+            fr(6) := BCC;
             cfg_bytes <= fr;
             launch_frame(false, 7, true, true, 0, false, false);
             while obs_txn_count /= txn_tgt and guard < 20000 loop
                 bus_read(clk, pbus, rdata_out, SlotNFCxDBG, rdw);
-                guard := guard + 1; dbg_reads := dbg_reads + 1;
+                guard := guard + 1;
+                dbg_reads := dbg_reads + 1;
                 if is_x(rdw) then
                     dbg_bad := dbg_bad + 1;
                 else
@@ -1045,7 +1197,8 @@ begin
                     if rx_cnt < rx_prev_c or tx_cnt < tx_prev_c or tx_cnt > rx_cnt then
                         dbg_bad := dbg_bad + 1;
                     end if;
-                    rx_prev_c := rx_cnt; tx_prev_c := tx_cnt;
+                    rx_prev_c := rx_cnt;
+                    tx_prev_c := tx_cnt;
                 end if;
             end loop;
 
@@ -1055,7 +1208,8 @@ begin
             launch_frame(true, 1, false, true, 0, false, false);
             while obs_txn_count /= txn_tgt and guard < 20000 loop
                 bus_read(clk, pbus, rdata_out, SlotNFCxDBG, rdw);
-                guard := guard + 1; dbg_reads := dbg_reads + 1;
+                guard := guard + 1;
+                dbg_reads := dbg_reads + 1;
                 if is_x(rdw) then
                     dbg_bad := dbg_bad + 1;
                 else
@@ -1064,7 +1218,8 @@ begin
                     if rx_cnt < rx_prev_c or tx_cnt < tx_prev_c or tx_cnt > rx_cnt then
                         dbg_bad := dbg_bad + 1;
                     end if;
-                    rx_prev_c := rx_cnt; tx_prev_c := tx_cnt;
+                    rx_prev_c := rx_cnt;
+                    tx_prev_c := tx_cnt;
                 end if;
             end loop;
             w1c(x"0000003E");
@@ -1098,21 +1253,26 @@ begin
         bus_write(clk, pbus, SlotNFCxIDX, nfc_mk_idx(0, '1', '0'));
         for i in 0 to 15 loop
             bus_read(clk, pbus, rdata_out, SlotNFCxDATA, rdw);
-            sb.check_slv("GROUP12c: TX window byte " & integer'image(i)
-                         & " reads back through the auto-index", rdw(7 downto 0), win(i));
+            sb.check_slv(
+                "GROUP12c: TX window byte " & integer'image(i) & " reads back through the auto-index",
+                rdw(7 downto 0),
+                win(i));
         end loop;
         -- A fixed index with AINC off returns the same byte on every access.
         bus_write(clk, pbus, SlotNFCxIDX, nfc_mk_idx(5, '0', '0'));
         bus_read(clk, pbus, rdata_out, SlotNFCxDATA, rdw);
         sb.check_slv("GROUP12c: fixed index 5, first read", rdw(7 downto 0), win(5));
         bus_read(clk, pbus, rdata_out, SlotNFCxDATA, rdw);
-        sb.check_slv("GROUP12c: fixed index 5, repeated read is the same byte",
-                     rdw(7 downto 0), win(5));
+        sb.check_slv(
+            "GROUP12c: fixed index 5, repeated read is the same byte",
+            rdw(7 downto 0),
+            win(5));
 
         -- The receive window, after a READ frame the tag answers out of AUTOREAD.
         wait for 40 * PERIOD;               -- quiet the window before the autoread copy
         rxframe := (others => (others => '0'));
-        rxframe(0) := x"30"; rxframe(1) := x"00";
+        rxframe(0) := x"30";
+        rxframe(1) := x"00";
         crc := nfc_crc_a(rxframe, 2);
         rxframe(2) := crc(7 downto 0);
         rxframe(3) := crc(15 downto 8);
@@ -1121,16 +1281,20 @@ begin
 
         bus_read(clk, pbus, rdata_out, SlotNFCxRXST, rdw);
         sb.check_slv("GROUP12c: RXST command byte = 0x30 (READ)", rdw(7 downto 0), x"30");
-        sb.check_slv("GROUP12c: RXST length = 4 bytes (2 data + CRC_A)",
-                     rdw(15 downto 8), x"04");
+        sb.check_slv(
+            "GROUP12c: RXST length = 4 bytes (2 data + CRC_A)",
+            rdw(15 downto 8),
+            x"04");
         sb.check_bit("GROUP12c: RXST CRC ok", rdw(16), '1');
         sb.check_bit("GROUP12c: RXST parity ok", rdw(17), '1');
 
         bus_write(clk, pbus, SlotNFCxIDX, nfc_mk_idx(0, '1', '1'));   -- RX window, auto-inc
         for i in 0 to 3 loop
             bus_read(clk, pbus, rdata_out, SlotNFCxDATA, rdw);
-            sb.check_slv("GROUP12c: RX window byte " & integer'image(i)
-                         & " = the frame on air", rdw(7 downto 0), rxframe(i));
+            sb.check_slv(
+                "GROUP12c: RX window byte " & integer'image(i) & " = the frame on air",
+                rdw(7 downto 0),
+                rxframe(i));
         end loop;
         bus_write(clk, pbus, SlotNFCxIDX, nfc_mk_idx(0, '1', '0'));   -- back to the TX window
 
@@ -1165,8 +1329,10 @@ begin
         bus_write(clk, pbus, SlotNFCxSR, x"00000004");    -- ONE-cycle W1C of RXFRAMEF
         sb.check_bit("GROUP12d: irq_rxf falls at the ClkMem edge of the clear", irq_rxf, '0');
         bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-        sb.check_bit("GROUP12d: RXFRAMEF reads back cleared on the next access",
-                     rdw(SrBitRXFRAMEF), '0');
+        sb.check_bit(
+            "GROUP12d: RXFRAMEF reads back cleared on the next access",
+            rdw(SrBitRXFRAMEF),
+            '0');
         w1c(x"0000003E");
 
         -- GROUP 13a: BUSY holds from the frame through to the reply, the rf_clk between end of frame and parse included.
@@ -1174,8 +1340,12 @@ begin
         send((x"50", x"00"), false, true);                 -- to HALT
         cfg_bytes(0) <= x"52";
         launch_frame(true, 1, false, true, 0, false, false);
-        pbus <= (en_mem => '0', wen => "1111", addr_periph => std_logic_vector(to_unsigned(SlotNFCxSR, 6)),
-                 write_data => (others => '0'));
+        pbus <= (
+            en_mem      => '0',
+            wen         => "1111",
+            addr_periph => std_logic_vector(to_unsigned(SlotNFCxSR, 6)),
+            write_data  => (others => '0')
+        );
         wait until rdata_out(SrBitBUSY) = '1' for 100 * PERIOD;
         guard := 0;
         while rf_tx_en = '0' and obs_txn_count /= txn_tgt loop
@@ -1221,8 +1391,10 @@ begin
             bus_write(clk, pbus, SlotNFCxCR, nfc_mk_cr('1', '1', '1', '1', '1', '1', '1') or x"00000004");
             wait until obs_txn_count = txn_tgt for 500 us;
             bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-            sb.check_slv("GROUP13c: HALTCLR at offset " & integer'image(d) & " leaves HALT", rdw(11 downto 8),
-                         std_logic_vector(to_unsigned(StIDLE, 4)));
+            sb.check_slv(
+                "GROUP13c: HALTCLR at offset " & integer'image(d) & " leaves HALT",
+                rdw(11 downto 8),
+                std_logic_vector(to_unsigned(StIDLE, 4)));
         end loop;
 
         -- GROUP 13d: an anticollision frame that ends before the UID bytes its NVB claims gets no reply, whatever the
@@ -1259,7 +1431,15 @@ begin
                     when SrBitFIELDF =>
                         cfg_field <= '1';
                     when SrBitCRCERRF =>
-                        fr(0 to 6) := (x"93", x"70", UID0, UID1, UID2, UID3, BCC);
+                        fr(0 to 6) := (
+                            x"93",
+                            x"70",
+                            UID0,
+                            UID1,
+                            UID2,
+                            UID3,
+                            BCC
+                        );
                         cfg_bytes  <= fr;
                         launch_frame(false, 7, true, true, 0, false, true);
                     when SrBitPARERRF =>
@@ -1287,20 +1467,29 @@ begin
                 if t_clr = 0 ns then
                     delay := t_evt(f) - t_start;
                 elsif t_evt(f) >= t_clr - 2 * PERIOD then
-                    sb.check_bit("GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
-                                 & ", an event that no read has seen is kept", rdw(f), '1');
+                    sb.check_bit(
+                        "GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
+                            & ", an event that no read has seen is kept",
+                        rdw(f),
+                        '1');
                     if t_evt(f) = t_clr - 2 * PERIOD then
                         met := met + 1;
                     end if;
                 else
-                    sb.check_bit("GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
-                                 & ", an event that a read could see is cleared", rdw(f), '0');
+                    sb.check_bit(
+                        "GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
+                            & ", an event that a read could see is cleared",
+                        rdw(f),
+                        '0');
                 end if;
                 w1c(x"0000003E");
                 wait for 20 * PERIOD;
                 bus_read(clk, pbus, rdata_out, SlotNFCxSR, rdw);
-                sb.check_bit("GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
-                             & ", one event sets the flag once", rdw(f), '0');
+                sb.check_bit(
+                    "GROUP14: SR bit " & integer'image(f) & " step " & integer'image(d)
+                        & ", one event sets the flag once",
+                    rdw(f),
+                    '0');
             end loop;
             sb.check_true("GROUP14: SR bit " & integer'image(f) & ", an event met its clear", met >= 1);
         end loop;
@@ -1355,8 +1544,10 @@ begin
         -- GROUP-NEG: NEGATIVE CONTROL, one deliberately wrong expected READ byte.
         -- It MUST report exactly one mismatch, which is how the scoreboard proves it can fail.
         report "=== GROUP-NEG: NEGATIVE CONTROL ===" severity note;
-        sb.check_slv("NEGATIVE CONTROL: wrong expected READ byte0 (must FAIL)",
-                     neg_val, std_logic_vector(unsigned(neg_val) + 1));
+        sb.check_slv(
+            "NEGATIVE CONTROL: wrong expected READ byte0 (must FAIL)",
+            neg_val,
+            std_logic_vector(unsigned(neg_val) + 1));
 
         -- Final verdict: sb.errors must be EXACTLY 1 (the negative control).
         wait for 1 us;

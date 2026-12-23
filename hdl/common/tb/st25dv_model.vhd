@@ -88,8 +88,16 @@ begin
     gpo_out <= '0';
 
     -- The whole device: I2C slave protocol, memories, dynamic registers, mailbox, GPO and energy harvesting.
-    dev : process (scl, sda_in, resetn, vcc_on,
-                   rf_field, rf_put_msg, rf_get_msg, rf_write_ee, cfg_veh_ua)
+    dev : process (
+        scl,
+        sda_in,
+        resetn,
+        vcc_on,
+        rf_field,
+        rf_put_msg,
+        rf_get_msg,
+        rf_write_ee,
+        cfg_veh_ua)
 
         -- NONVOLATILE state (EEPROM; survives resetn)
         variable umem : byte_mem_t(0 to 8191) := (others => x"00");  -- user EEPROM, factory-initialized to 00h
@@ -97,19 +105,25 @@ begin
 
         -- System configuration area 0000h..0023h at its factory values; 0010h..0023h are read-only.
         variable sysr : byte_mem_t(0 to 35) := (
-            16#00# => x"11",              -- GPO1   : GPO_EN + FIELD_CHANGE_EN
-            16#01# => x"0C",              -- GPO2   : IT_TIME = 011b
-            16#02# => x"01",              -- EH_MODE: 1 = EH on demand
-            16#0E# => x"1A",              -- I2C_CFG: code 1010b, E0=1, RFSW off
-            16#14# => x"FF",              -- MEM_SIZE LSB (07FFh = 2048 blocks)
-            16#15# => x"07",              -- MEM_SIZE MSB
-            16#16# => x"03",              -- BLK_SIZE
-            16#17# => IC_REF_VAL,         -- IC_REF
-            16#18# => x"11", 16#19# => x"22", 16#1A# => x"33",   -- UID 0..2, synthetic serial number
-            16#1B# => x"44", 16#1C# => x"55",                     -- UID 3..4, synthetic serial number
-            16#1D# => x"51", 16#1E# => x"02", 16#1F# => x"E0",    -- UID 5..7, the ST25DV64KC-IE values
-            16#20# => IC_REV_VAL,         -- IC_REV (placeholder)
-            others => x"00");
+            16#00# => x"11",       -- GPO1   : GPO_EN + FIELD_CHANGE_EN
+            16#01# => x"0C",       -- GPO2   : IT_TIME = 011b
+            16#02# => x"01",       -- EH_MODE: 1 = EH on demand
+            16#0E# => x"1A",       -- I2C_CFG: code 1010b, E0=1, RFSW off
+            16#14# => x"FF",       -- MEM_SIZE LSB (07FFh = 2048 blocks)
+            16#15# => x"07",       -- MEM_SIZE MSB
+            16#16# => x"03",       -- BLK_SIZE
+            16#17# => IC_REF_VAL,  -- IC_REF
+            16#18# => x"11",
+            16#19# => x"22",
+            16#1A# => x"33",       -- UID 0..2, synthetic serial number
+            16#1B# => x"44",
+            16#1C# => x"55",       -- UID 3..4, synthetic serial number
+            16#1D# => x"51",
+            16#1E# => x"02",
+            16#1F# => x"E0",       -- UID 5..7, the ST25DV64KC-IE values
+            16#20# => IC_REV_VAL,  -- IC_REV (placeholder)
+            others => x"00"
+        );
 
         -- VOLATILE state (dynamic registers + mailbox; reset at boot)
         variable mbox        : byte_mem_t(0 to 255) := (others => x"00");
@@ -166,42 +180,53 @@ begin
 
         -- Read one byte at address `a` in space `e2`: a sequential read walks off user memory into the dynamic registers and mailbox, and anything above 2107h reads FFh.
         -- ok=false means an UNSUCCESSFUL read: the master sees FFh and the internal address counter freezes (I2C dead state).
-        procedure rd_fetch(a  : in  natural;
-                           e2 : in  std_logic;
-                           d  : out std_logic_vector(7 downto 0);
-                           ok : out boolean) is
+        procedure rd_fetch(
+            a  : in  natural;
+            e2 : in  std_logic;
+            d  : out std_logic_vector(7 downto 0);
+            ok : out boolean) is
         begin
             d  := x"FF";
             ok := false;
             if e2 = '1' then
                 if a <= A_SYS_TOP then
-                    d := sysr(a); ok := true;
+                    d := sysr(a);
+                    ok := true;
                 elsif a >= A_PWD and a <= A_PWD + 7 then
                     -- password bytes are readable only with the session open
                     if sso = '1' then
-                        d := pwd(a - A_PWD); ok := true;
+                        d := pwd(a - A_PWD);
+                        ok := true;
                     end if;
                 end if;
             else
                 if a <= A_USER_TOP then
-                    d := umem(a); ok := true;
+                    d := umem(a);
+                    ok := true;
                 elsif a = 16#2000# then                    -- GPO_CTRL_Dyn
-                    d := "0000000" & gpo_dyn_en; ok := true;
+                    d := "0000000" & gpo_dyn_en;
+                    ok := true;
                 elsif a = 16#2001# then                    -- ST reserved
-                    d := x"00"; ok := true;
+                    d := x"00";
+                    ok := true;
                 elsif a = 16#2002# then                    -- EH_CTRL_Dyn
                     d := "0000" & to_X01(vcc_on) & to_X01(rf_field) & eh_en & eh_en;
                     ok := true;
                 elsif a = 16#2003# then                    -- RF_MNGT_Dyn
-                    d := rf_mngt_dyn; ok := true;
+                    d := rf_mngt_dyn;
+                    ok := true;
                 elsif a = 16#2004# then                    -- I2C_SSO_Dyn
-                    d := "0000000" & sso; ok := true;
+                    d := "0000000" & sso;
+                    ok := true;
                 elsif a = 16#2005# then                    -- IT_STS_Dyn
-                    d := it_sts; ok := true;
+                    d := it_sts;
+                    ok := true;
                 elsif a = 16#2006# then                    -- MB_CTRL_Dyn
-                    d := mb_ctrl; ok := true;
+                    d := mb_ctrl;
+                    ok := true;
                 elsif a = 16#2007# then                    -- MB_LEN_Dyn
-                    d := mb_len; ok := true;
+                    d := mb_len;
+                    ok := true;
                 elsif a >= A_MB_LO and a <= A_MB_HI then   -- FTM mailbox
                     if mb_ctrl(0) = '1' then
                         ok := true;                        -- mailbox is enabled, so the read succeeds
@@ -216,7 +241,9 @@ begin
         end procedure;
 
         -- Write inhibition for data byte index `k` of the current frame; ok=true means ACK.
-        procedure wr_allowed(k : in natural; ok : out boolean) is
+        procedure wr_allowed(
+            k  : in  natural;
+            ok : out boolean) is
             variable aa : natural;
         begin
             ok := false;
@@ -580,7 +607,11 @@ begin
                             end if;
                         end if;
                     end if;
-                    if ackit then sda_oe <= '1'; else sda_oe <= '0'; end if;
+                    if ackit then
+                        sda_oe <= '1';
+                    else
+                        sda_oe <= '0';
+                    end if;
                 else
                     sda_oe <= '0';                        -- master drives the data bits
                 end if;

@@ -101,8 +101,14 @@ begin
 
     -- Castalia's receiving pad: Vih of a 3.3 V CMOS input, no Schmitt.
     sup_cold : entity work.supply_supervisor
-        generic map (V_RISE_MV => 2000, V_HYST_MV => 0)
-        port map (vsense_mv => cd_okmv, pgood => cd_pgood);
+        generic map (
+            V_RISE_MV => 2000,
+            V_HYST_MV => 0
+        )
+        port map (
+            vsense_mv => cd_okmv,
+            pgood     => cd_pgood
+        );
 
     u_size1 : entity work.harvest_supply_model
         generic map (
@@ -119,15 +125,20 @@ begin
             IQ_NA           => 0           -- idealized: pure arithmetic
         )
         port map (
-            load_ua   => sz_la,
-            vstor_mv  => s1_vstor,
-            vout_mv   => open, vout_aux_mv => open,
-            vbat_ok   => open, vbat_ok_mv  => open,
-            cold_start => open, charging => open, ov => open, uv => open,
-            ilim      => open,
-            e_in_uj   => open,
-            e_load_uj => s1_eload,
-            e_stor_uj => s1_estor
+            load_ua     => sz_la,
+            vstor_mv    => s1_vstor,
+            vout_mv     => open,
+            vout_aux_mv => open,
+            vbat_ok     => open,
+            vbat_ok_mv  => open,
+            cold_start  => open,
+            charging    => open,
+            ov          => open,
+            uv          => open,
+            ilim        => open,
+            e_in_uj     => open,
+            e_load_uj   => s1_eload,
+            e_stor_uj   => s1_estor
         );
 
     u_size2 : entity work.harvest_supply_model
@@ -145,13 +156,20 @@ begin
             IQ_NA           => 0
         )
         port map (
-            load_ua   => sz_la,
-            vstor_mv  => s2_vstor,
-            vout_mv   => open, vout_aux_mv => open,
-            vbat_ok   => open, vbat_ok_mv  => open,
-            cold_start => open, charging => open, ov => open, uv => open,
-            ilim      => open,
-            e_in_uj   => open, e_load_uj => open, e_stor_uj => open
+            load_ua     => sz_la,
+            vstor_mv    => s2_vstor,
+            vout_mv     => open,
+            vout_aux_mv => open,
+            vbat_ok     => open,
+            vbat_ok_mv  => open,
+            cold_start  => open,
+            charging    => open,
+            ov          => open,
+            uv          => open,
+            ilim        => open,
+            e_in_uj     => open,
+            e_load_uj   => open,
+            e_stor_uj   => open
         );
 
     u_brown : entity work.harvest_supply_model
@@ -167,24 +185,34 @@ begin
             VBAT_OK_HYST_MV => 2800
         )
         port map (
-            vin_mv     => br_vin,
-            iin_ua     => br_iin,
-            load_ua    => br_la,
-            vstor_mv   => br_vstor,
-            vout_mv    => br_vout,
+            vin_mv      => br_vin,
+            iin_ua      => br_iin,
+            load_ua     => br_la,
+            vstor_mv    => br_vstor,
+            vout_mv     => br_vout,
             vout_aux_mv => open,
-            vbat_ok    => br_ok,
-            vbat_ok_mv => br_okmv,
-            cold_start => open, charging => open, ov => open,
-            uv         => br_uv,
-            ilim       => open,
-            e_in_uj    => open, e_load_uj => open, e_stor_uj => open
+            vbat_ok     => br_ok,
+            vbat_ok_mv  => br_okmv,
+            cold_start  => open,
+            charging    => open,
+            ov          => open,
+            uv          => br_uv,
+            ilim        => open,
+            e_in_uj     => open,
+            e_load_uj   => open,
+            e_stor_uj   => open
         );
 
     -- Same receiver model as u_cold's, but with 200 mV of pad hysteresis.
     sup_brown : entity work.supply_supervisor
-        generic map (V_RISE_MV => 2000, V_HYST_MV => 200)
-        port map (vsense_mv => br_okmv, pgood => br_pgood);
+        generic map (
+            V_RISE_MV => 2000,
+            V_HYST_MV => 200
+        )
+        port map (
+            vsense_mv => br_okmv,
+            pgood     => br_pgood
+        );
 
     u_ramp : entity work.harvest_supply_model
         generic map (
@@ -199,34 +227,63 @@ begin
             VBAT_OV_MV      => 5000
         )
         port map (
-            vin_mv     => rp_vin,
-            iin_ua     => rp_iin,
-            vstor_mv   => rp_vstor,
-            vout_mv    => open, vout_aux_mv => open,
-            vbat_ok    => open, vbat_ok_mv  => open,
-            cold_start => open, charging => open, ov => open, uv => open,
-            ilim       => open,
-            e_in_uj    => open, e_load_uj => open, e_stor_uj => open
+            vin_mv      => rp_vin,
+            iin_ua      => rp_iin,
+            vstor_mv    => rp_vstor,
+            vout_mv     => open,
+            vout_aux_mv => open,
+            vbat_ok     => open,
+            vbat_ok_mv  => open,
+            cold_start  => open,
+            charging    => open,
+            ov          => open,
+            uv          => open,
+            ilim        => open,
+            e_in_uj     => open,
+            e_load_uj   => open,
+            e_stor_uj   => open
         );
 
     -- A: the pessimistic real receiver, no hysteresis and no filter.
     sup_a : entity work.supply_supervisor
-        generic map (V_RISE_MV => RAMP_VTH, V_HYST_MV => 0,
-                     VNOISE_MV => RAMP_NOISE, NOISE_SEED => RAMP_SEED)
-        port map (vsense_mv => rp_vstor, pgood => pg_a);
+        generic map (
+            V_RISE_MV  => RAMP_VTH,
+            V_HYST_MV  => 0,
+            VNOISE_MV  => RAMP_NOISE,
+            NOISE_SEED => RAMP_SEED
+        )
+        port map (
+            vsense_mv => rp_vstor,
+            pgood     => pg_a
+        );
 
     -- B: candidate fix 1, hysteresis wider than ripple plus noise.
     sup_b : entity work.supply_supervisor
-        generic map (V_RISE_MV => RAMP_VTH, V_HYST_MV => 100,
-                     VNOISE_MV => RAMP_NOISE, NOISE_SEED => RAMP_SEED)
-        port map (vsense_mv => rp_vstor, pgood => pg_b);
+        generic map (
+            V_RISE_MV  => RAMP_VTH,
+            V_HYST_MV  => 100,
+            VNOISE_MV  => RAMP_NOISE,
+            NOISE_SEED => RAMP_SEED
+        )
+        port map (
+            vsense_mv => rp_vstor,
+            pgood     => pg_b
+        );
 
     -- C: candidate fix 2, de-glitch longer than the crossing takes.
     sup_c : entity work.supply_supervisor
-        generic map (V_RISE_MV => RAMP_VTH, V_HYST_MV => 0,
-                     T_ASSERT => 3 ms, T_DEASSERT => 3 ms,
-                     VNOISE_MV => RAMP_NOISE, NOISE_SEED => RAMP_SEED)
-        port map (vsense_mv => rp_vstor, pgood => pg_c);
+        generic map (
+            V_RISE_MV  => RAMP_VTH,
+            V_HYST_MV  => 0,
+            T_ASSERT   => 3 ms,
+            T_DEASSERT => 3 ms,
+            VNOISE_MV  => RAMP_NOISE,
+            NOISE_SEED => RAMP_SEED
+        )
+        port map (
+            vsense_mv => rp_vstor,
+            pgood     => pg_c
+        );
 
     -- edge counters (armed by the bench so earlier groups cannot pollute)
     cnt_a : process (pg_a, ramp_arm)
@@ -290,8 +347,9 @@ begin
         cd_vin <= 500;
         cd_iin <= 5000;
         wait for 5 ms;
-        sb.check_true("G-COLD no charge below VIN(CS) despite 2.5 mW offered, "
-                      & "vstor = " & n2s(cd_vstor) & " mV", cd_vstor = 0);
+        sb.check_true(
+            "G-COLD no charge below VIN(CS) despite 2.5 mW offered, " & "vstor = " & n2s(cd_vstor) & " mV",
+            cd_vstor = 0);
         sb.check_true("G-COLD charging deasserted below VIN(CS)", cd_chg = '0');
 
         -- at VIN(CS) the cold-start pump engages
@@ -314,8 +372,9 @@ begin
         sb.check_true("G-COLD cold-start duration " & n2s(lag_us)
                       & " us within the 7.03 uJ / 150 uW budget [30000,60000]",
                       lag_us >= 30000 and lag_us <= 60000);
-        sb.check_true("G-COLD VSTOR at cold-start exit >= 1730 mV, got "
-                      & n2s(cd_vstor), cd_vstor >= 1730);
+        sb.check_true(
+            "G-COLD VSTOR at cold-start exit >= 1730 mV, got " & n2s(cd_vstor),
+            cd_vstor >= 1730);
 
         -- main boost charger (80%) now runs; VBAT_OK asserts at 2800 mV
         ok := true;
@@ -352,8 +411,9 @@ begin
         sb.check_true("G-COLD charger stops under OV", cd_chg = '0');
         sb.check_true("G-COLD buck rail regulates at 3300 mV, got " & n2s(cd_vout),
                       cd_vout >= 3295 and cd_vout <= 3305);
-        sb.check_true("G-COLD companion rail regulates at 1000 mV, got "
-                      & n2s(cd_vaux), cd_vaux >= 995 and cd_vaux <= 1005);
+        sb.check_true(
+            "G-COLD companion rail regulates at 1000 mV, got " & n2s(cd_vaux),
+            cd_vaux >= 995 and cd_vaux <= 1005);
 
         -- buck peak output current is 110 mA (feature list); ask for 200 mA
         cd_la <= 200000;
@@ -427,8 +487,9 @@ begin
         wait until br_pgood = '1' for 80 ms;
         if br_pgood /= '1' then ok := false; end if;
         sb.check_true("G-BROWN PGOOD re-asserts once the buffer recovers", ok);
-        sb.check_true("G-BROWN VSTOR back above the rising threshold, got "
-                      & n2s(br_vstor), br_vstor >= 2800);
+        sb.check_true(
+            "G-BROWN VSTOR back above the rising threshold, got " & n2s(br_vstor),
+            br_vstor >= 2800);
         wait for 1 ms;
         sb.check_true("G-BROWN exactly 2 PGOOD edges over the cycle, got "
                       & n2s(n_br) & " -- no chatter at either crossing",
@@ -460,8 +521,9 @@ begin
                       & " mV -- the internally-set 1950 mV threshold, "
                       & "expect [1900,1965]",
                       br_vstor >= 1900 and br_vstor <= 1965);
-        sb.check_true("G-UV rail A is shed at UV, vout = " & n2s(br_vout)
-                      & " mV", br_vout = 0);
+        sb.check_true(
+            "G-UV rail A is shed at UV, vout = " & n2s(br_vout) & " mV",
+            br_vout = 0);
 
         -- Hold the 12.3 mW demand: the shed must leave only the 488 nA Iq, so the storage node stops falling.
         v_hold := br_vstor;
@@ -486,8 +548,9 @@ begin
                       & "15 mV internal hysteresis, expect [1963,1980]",
                       br_vstor >= 1963 and br_vstor <= 1980);
         wait until br_vstor >= 2100 for 40 ms;
-        sb.check_true("G-UV rail A regulates again, vout = " & n2s(br_vout)
-                      & " mV", br_vout >= 1795 and br_vout <= 1805);
+        sb.check_true(
+            "G-UV rail A regulates again, vout = " & n2s(br_vout) & " mV",
+            br_vout >= 1795 and br_vout <= 1805);
         br_vin <= 0;
         br_iin <= 0;
 
@@ -513,22 +576,26 @@ begin
                & "  B(hyst 100 mV) = " & n2s(n_b)
                & "  C(de-glitch 3 ms) = " & n2s(n_c);
 
-        sb.check_true("G-RAMP node crossed the threshold, ended at "
-                      & n2s(rp_vstor) & " mV", rp_vstor > RAMP_VTH + 100);
+        sb.check_true(
+            "G-RAMP node crossed the threshold, ended at " & n2s(rp_vstor) & " mV",
+            rp_vstor > RAMP_VTH + 100);
         sb.check_true("G-RAMP A CHATTERS: " & n2s(n_a)
                       & " PGOOD edges with zero hysteresis and no filter",
                       n_a >= 10);
-        sb.check_true("G-RAMP B is CLEAN: " & n2s(n_b)
-                      & " edge with 100 mV of hysteresis", n_b = 1);
-        sb.check_true("G-RAMP C is CLEAN: " & n2s(n_c)
-                      & " edge with a 3 ms de-glitch", n_c = 1);
+        sb.check_true(
+            "G-RAMP B is CLEAN: " & n2s(n_b) & " edge with 100 mV of hysteresis",
+            n_b = 1);
+        sb.check_true(
+            "G-RAMP C is CLEAN: " & n2s(n_c) & " edge with a 3 ms de-glitch",
+            n_c = 1);
         sb.check_true("G-RAMP all three end asserted",
                       pg_a = '1' and pg_b = '1' and pg_c = '1');
 
         report "G-NEG: negative control (this failure is EXPECTED)";
         if NEGCTRL then
-            sb.check_true("G-NEG (EXPECTED FAILURE) 1 mF ends at 9999 mV, got "
-                          & n2s(s1_vstor), s1_vstor = 9999);
+            sb.check_true(
+                "G-NEG (EXPECTED FAILURE) 1 mF ends at 9999 mV, got " & n2s(s1_vstor),
+                s1_vstor = 9999);
         end if;
 
         -- verdict

@@ -134,8 +134,8 @@ begin
         NpuSramGWEN_out	=> NpuSramGWEN_out,
         NpuSramWEN_out	=> NpuSramWEN_out,
 
-        NpuActive	=> NpuActive,
-        ThinkDoneIrq	=> ThinkDoneIrq
+        NpuActive    => NpuActive,
+        ThinkDoneIrq => ThinkDoneIrq
     );
 
     -- SRAM Clock Gate
@@ -195,11 +195,17 @@ begin
 		-- to_sl: integer 0/1 to std_logic, for packing the single-bit NPUCR fields.
 		function to_sl(v : integer) return std_logic is
 		begin
-			if v = 0 then return '0'; else return '1'; end if;
+            if v = 0 then
+                return '0';
+            else
+                return '1';
+            end if;
 		end function;
 
 		----- MMR primitives (falling-edge idiom) -----
-		procedure mmr_write(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure mmr_write(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -212,7 +218,9 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
-		procedure mmr_read(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure mmr_read(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -240,7 +248,9 @@ begin
 		end procedure;
 
 		-- One word, assuming a burst is already open (CEN asserted, WEN as the caller wants it).
-		procedure sram_write_word(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure sram_write_word(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			MabSramD <= data;
@@ -250,7 +260,9 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
-		procedure sram_read_word(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure sram_read_word(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			wait until falling_edge(MabSramCLK);
@@ -260,7 +272,16 @@ begin
 
 		-- think_start: pokes IVSAR/WVSAR/OVSAR/NPUCFG1(M-1)/NPUCR for one case.
 		-- NPUCR is written with MODE=GEMM, THINK=1, NI=K-1, NN=N-1 and BEN/AEN/ACTF as given.
-		procedure think_start(m, k, n, ben, aen, actf, ivsar, wvsar, ovsar : integer) is
+		procedure think_start(
+            m,
+            k,
+            n,
+            ben,
+            aen,
+            actf,
+            ivsar,
+            wvsar,
+            ovsar : integer) is
 			variable cfg1, cr : std_logic_vector(31 downto 0);
 		begin
 			mmr_write(MmrAddrNPUIVSAR, (31 downto 12 => '0') & std_logic_vector(to_unsigned(ivsar, 12)));
@@ -284,7 +305,9 @@ begin
 		end procedure;
 
 		-- think_poll: bounded poll of NPUCR bit 16 (THINK); GEMM has no zero-iteration path, so there is no "zero writes" side-channel to sample.
-		procedure think_poll(bound : natural; ok : out boolean) is
+		procedure think_poll(
+            bound : natural;
+            ok    : out boolean) is
 			variable i : natural := 0;
 		begin
 			ok := false;
@@ -305,11 +328,12 @@ begin
 		/* run_gemm_case: loads npu_gemm_<case_name>_{cfg,in,w,exp}.txt, runs the THINK, compares every output, and writes npu_gemm_<case_name>_act.txt with the actuals for post-mortem.
 		     check_no_x : also assert each output is fully defined.  corrupt_mid : deliberately corrupt the MID-POSITION expected value, index (M*N)/2 with integer division, for the negative control.
 		     force_actf >= 0 overrides the cfg file's ACTF, and a non-empty exp_file_name overrides the default expected file, so an ACTF re-run compares against the matching golden. */
-		procedure run_gemm_case(case_name     : string;
-		                        check_no_x    : boolean := false;
-		                        corrupt_mid   : boolean := false;
-		                        force_actf    : integer := -1;
-		                        exp_file_name : string := "") is
+		procedure run_gemm_case(
+            case_name     : string;
+            check_no_x    : boolean := false;
+            corrupt_mid   : boolean := false;
+            force_actf    : integer := -1;
+            exp_file_name : string := "") is
 			file cfg_f : text;
 			file in_f  : text;
 			file w_f   : text;
@@ -329,15 +353,24 @@ begin
 			report "[NPU_GEMM_TB] === case: " & case_name & " ===" severity note;
 
 			file_open(cfg_f, "npu_gemm_" & case_name & "_cfg.txt", read_mode);
-			readline(cfg_f, ln); read(ln, m_v);
-			readline(cfg_f, ln); read(ln, k_v);
-			readline(cfg_f, ln); read(ln, n_v);
-			readline(cfg_f, ln); read(ln, ben_v);
-			readline(cfg_f, ln); read(ln, aen_v);
-			readline(cfg_f, ln); read(ln, actf_v);
-			readline(cfg_f, ln); read(ln, ivsar_v);
-			readline(cfg_f, ln); read(ln, wvsar_v);
-			readline(cfg_f, ln); read(ln, ovsar_v);
+            readline(cfg_f, ln);
+            read(ln, m_v);
+            readline(cfg_f, ln);
+            read(ln, k_v);
+            readline(cfg_f, ln);
+            read(ln, n_v);
+            readline(cfg_f, ln);
+            read(ln, ben_v);
+            readline(cfg_f, ln);
+            read(ln, aen_v);
+            readline(cfg_f, ln);
+            read(ln, actf_v);
+            readline(cfg_f, ln);
+            read(ln, ivsar_v);
+            readline(cfg_f, ln);
+            read(ln, wvsar_v);
+            readline(cfg_f, ln);
+            read(ln, ovsar_v);
 			file_close(cfg_f);
 
 			if force_actf >= 0 then
@@ -381,8 +414,9 @@ begin
 
 			think_start(m_v, k_v, n_v, ben_v, aen_v, actf_use, ivsar_v, wvsar_v, ovsar_v);
 			think_poll(THINK_POLL_MAX, poll_ok);
-			sb.check_true(case_name & ": THINK completes within " &
-			              integer'image(THINK_POLL_MAX) & "-cycle bound", poll_ok);
+			sb.check_true(
+                case_name & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
+                poll_ok);
 
 			-- Compare outputs in flat row-major m*N+n order, writing the actuals out for post-mortem.
 			if exp_file_name'length > 0 then
@@ -408,8 +442,9 @@ begin
 				write(act_ln, act_val);
 				writeline(act_f, act_ln);
 				if check_no_x then
-					sb.check_true(case_name & ": output " & integer'image(outc) &
-					              " fully defined (no X/U/Z/W/-)", not has_x(rd));
+					sb.check_true(
+                        case_name & ": output " & integer'image(outc) & " fully defined (no X/U/Z/W/-)",
+                        not has_x(rd));
 				end if;
 				sb.check_true(case_name & ": output " & integer'image(outc) &
 				              " match (exp=" & integer'image(exp_val) &
@@ -444,8 +479,10 @@ begin
 		report "[NPU_GEMM_TB] === NPUCFG1/reserved-offset readback ===" severity note;
 		mmr_write(MmrAddrNPUCFG1, std_logic_vector(to_signed(-12345, 32)));
 		mmr_read(MmrAddrNPUCFG1, rd);
-		sb.check_slv("NPUCFG1 readback exact (full 32-bit write/read)", rd,
-		             std_logic_vector(to_signed(-12345, 32)));
+		sb.check_slv(
+            "NPUCFG1 readback exact (full 32-bit write/read)",
+            rd,
+            std_logic_vector(to_signed(-12345, 32)));
 
 		mmr_write(MmrAddrNPUCFG3, x"FFFFFFFF");
 		mmr_read(MmrAddrNPUCFG3, rd);

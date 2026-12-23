@@ -150,19 +150,31 @@ begin
 
     dut : entity work.SYSTEM
         port map (
-            clk_lfxt_in => clk_lfxt_in, clk_hfxt_in => clk,
-            clk_dco0_in => clk_dco0_in, clk_dco1_in => clk_dco1_in,
-            resetn_in => resetn_in, resetn_por => resetn_por, resetn_sys => resetn_sys,
-            irq_sys_wdt => irq_sys_wdt,
+            clk_lfxt_in    => clk_lfxt_in,
+            clk_hfxt_in    => clk,
+            clk_dco0_in    => clk_dco0_in,
+            clk_dco1_in    => clk_dco1_in,
+            resetn_in      => resetn_in,
+            resetn_por     => resetn_por,
+            resetn_sys     => resetn_sys,
+            irq_sys_wdt    => irq_sys_wdt,
             wdt_irq_routed => wdt_irq_routed,
             -- wdt_irq_complete is left at its port default '0'.
-            clk_mem => clk_mem, en_mem => pbus.en_mem, wen => pbus.wen,
-            addr_periph => pbus.addr_periph, write_data => pbus.write_data, read_data => read_data,
-            mclk_out => mclk_out, smclk_out => smclk_out,
-            clk_lfxt_out => clk_lfxt_out, clk_hfxt_out => clk_hfxt_out,
-            en_dco0_out => en_dco0_out, DCO0_BIAS => DCO0_BIAS,
-            en_dco1_out => en_dco1_out, DCO1_BIAS => DCO1_BIAS,
-            PGEN_mem => PGEN_mem
+            clk_mem        => clk_mem,
+            en_mem         => pbus.en_mem,
+            wen            => pbus.wen,
+            addr_periph    => pbus.addr_periph,
+            write_data     => pbus.write_data,
+            read_data      => read_data,
+            mclk_out       => mclk_out,
+            smclk_out      => smclk_out,
+            clk_lfxt_out   => clk_lfxt_out,
+            clk_hfxt_out   => clk_hfxt_out,
+            en_dco0_out    => en_dco0_out,
+            DCO0_BIAS      => DCO0_BIAS,
+            en_dco1_out    => en_dco1_out,
+            DCO1_BIAS      => DCO1_BIAS,
+            PGEN_mem       => PGEN_mem
         );
 
     -- Single stimulus thread: releases reset, then walks the numbered check groups in order.
@@ -174,9 +186,10 @@ begin
         -- periph_tb_pkg.bus_write always asserts all four lanes, so it cannot
         -- express a byte lane, and SYSTEM has one register (WDT_PASS) that
         -- accepts NOTHING ELSE.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -324,15 +337,19 @@ begin
         -- and must NOT fold in the reset CRCDATA byte of 0x00.
         bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"000000B1");
         bus_read(clk, pbus, read_data, RegSlotSYS_CRC_STATE, rdw);
-        sb.check_slv("no seed write since reset: the chain starts from 0xFFFF",
-                     rdw(15 downto 0), CRC_B1_FROM_FFFF);
+        sb.check_slv(
+            "no seed write since reset: the chain starts from 0xFFFF",
+            rdw(15 downto 0),
+            CRC_B1_FROM_FFFF);
 
         -- (a) a seed other than 0xFFFF reaches the engine.
         bus_write(clk, pbus, RegSlotSYS_CRC_STATE, x"0000FF00");
         bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000077");
         bus_read(clk, pbus, read_data, RegSlotSYS_CRC_STATE, rdw);
-        sb.check_slv("a 0xFF00 seed is what the next byte folds against",
-                     rdw(15 downto 0), CRC_77_FROM_FF00);
+        sb.check_slv(
+            "a 0xFF00 seed is what the next byte folds against",
+            rdw(15 downto 0),
+            CRC_77_FROM_FF00);
         -- the negative control: the discarded-seed RTL returned this instead.
         sb.check_true("... and not the 0xFFFF chain the old RTL forced",
                       rdw(15 downto 0) /= crc16_byte(x"77", x"FFFF"));
@@ -344,19 +361,26 @@ begin
         bus_write_lanes(RegSlotSYS_CRC_STATE, "1101", x"0000AA00");
         bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000077");
         bus_read(clk, pbus, read_data, RegSlotSYS_CRC_STATE, rdw);
-        sb.check_slv("a lane-1 seed write loads the high byte and seeds with it",
-                     rdw(15 downto 0), crc16_byte(x"77", x"AA00"));
+        sb.check_slv(
+            "a lane-1 seed write loads the high byte and seeds with it",
+            rdw(15 downto 0),
+            crc16_byte(x"77", x"AA00"));
 
         -- The running chain from the documented 0xFFFF seed, against the Python value.
         bus_write(clk, pbus, RegSlotSYS_CRC_STATE, x"0000FFFF");        -- initial value
         crc := x"FFFF";
-        bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000012"); crc := crc16_byte(x"12", crc);
-        bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000034"); crc := crc16_byte(x"34", crc);
-        bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000056"); crc := crc16_byte(x"56", crc);
+        bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000012");
+        crc := crc16_byte(x"12", crc);
+        bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000034");
+        crc := crc16_byte(x"34", crc);
+        bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000056");
+        crc := crc16_byte(x"56", crc);
         bus_read(clk, pbus, read_data, RegSlotSYS_CRC_STATE, rdw);
         sb.check_slv("CRC16 over {12,34,56} matches model", rdw(15 downto 0), crc);
-        sb.check_slv("CRC16 over {12,34,56} matches the Python reference",
-                     rdw(15 downto 0), CRC_123456_FROM_FFFF);
+        sb.check_slv(
+            "CRC16 over {12,34,56} matches the Python reference",
+            rdw(15 downto 0),
+            CRC_123456_FROM_FFFF);
 
         -- What the seed is FOR: the same message CRC'd in two chunks, the partial
         -- state saved and reloaded between them, gives the unsplit answer.
@@ -370,8 +394,10 @@ begin
         bus_write(clk, pbus, RegSlotSYS_CRC_STATE, (31 downto 16 => '0') & crc);   -- reload
         bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"00000056");
         bus_read(clk, pbus, read_data, RegSlotSYS_CRC_STATE, rdw);
-        sb.check_slv("a partial state reloaded mid-message resumes the chain",
-                     rdw(15 downto 0), CRC_123456_FROM_FFFF);
+        sb.check_slv(
+            "a partial state reloaded mid-message resumes the chain",
+            rdw(15 downto 0),
+            CRC_123456_FROM_FFFF);
 
         -- (c) a second seed write mid-stream restarts: the result depends on the
         -- new seed and on nothing before it.
@@ -385,8 +411,10 @@ begin
         bus_write(clk, pbus, RegSlotSYS_CRC_STATE, x"00003C5A");   -- restart mid-stream
         bus_write(clk, pbus, RegSlotSYS_CRC_DATA, x"000000A5");
         bus_read(clk, pbus, read_data, RegSlotSYS_CRC_STATE, rdw);
-        sb.check_slv("a second seed write restarts the chain from the new seed",
-                     rdw(15 downto 0), crc16_byte(x"A5", x"3C5A"));
+        sb.check_slv(
+            "a second seed write restarts the chain from the new seed",
+            rdw(15 downto 0),
+            crc16_byte(x"A5", x"3C5A"));
         sb.check_true("... and carries nothing over from the bytes before it",
                       rdw(15 downto 0) /= crc16_byte(x"A5", crc));
 
@@ -545,8 +573,9 @@ begin
         bus_write(clk, pbus, RegSlotSYS_WDT_SR, x"00000002");   -- ONE-cycle W1C
         wait for 6 * PERIOD;
         clr_mon_arm <= '0';
-        sb.check_true("GROUP5d: the clr_wdt_if monitor is not vacuous, "
-                      & integer'image(clr_if_n) & " high phase(s)", clr_if_n = 1);
+        sb.check_true(
+            "GROUP5d: the clr_wdt_if monitor is not vacuous, " & integer'image(clr_if_n) & " high phase(s)",
+            clr_if_n = 1);
         sb.check_true("GROUP5d: clr_wdt_if is at least two clk_mem periods wide, measured "
                       & integer'image(clr_if_w / 1 ns) & " ns against "
                       & integer'image((2 * PERIOD) / 1 ns) & " ns",
@@ -564,8 +593,9 @@ begin
         bus_write(clk, pbus, RegSlotSYS_WDT_PASS, WDT_CLR_PASSWD);
         wait for 6 * PERIOD;
         clr_mon_arm <= '0';
-        sb.check_true("GROUP5d: the clr_wdt monitor is not vacuous, "
-                      & integer'image(clr_wdt_n) & " high phase(s)", clr_wdt_n = 1);
+        sb.check_true(
+            "GROUP5d: the clr_wdt monitor is not vacuous, " & integer'image(clr_wdt_n) & " high phase(s)",
+            clr_wdt_n = 1);
         sb.check_true("GROUP5d: clr_wdt is at least two clk_mem periods wide, measured "
                       & integer'image(clr_wdt_w / 1 ns) & " ns against "
                       & integer'image((2 * PERIOD) / 1 ns) & " ns",
@@ -577,16 +607,20 @@ begin
         bus_write(clk, pbus, RegSlotSYS_WDT_PASS, WDT_UNLCK_PASSWD);
         bus_write(clk, pbus, RegSlotSYS_WDT_CR, x"00000000");   -- disable, inside the window
         bus_read(clk, pbus, read_data, RegSlotSYS_WDT_CR, rdw);
-        sb.check_slv("GROUP5d: a single-cycle password opens the unlock window "
-                     & "(WDT_CR takes the write)", rdw(7 downto 0), x"00");
+        sb.check_slv(
+            "GROUP5d: a single-cycle password opens the unlock window " & "(WDT_CR takes the write)",
+            rdw(7 downto 0),
+            x"00");
         wdt_irq_routed <= '0';
 
         -- GROUP 6: clock tree activity.
         report "=== GROUP 6: clocks ===" severity note;
 
         -- All four clock outputs should be toggling at the reset defaults.
-        v1 := cnt_mclk;  r1 := cnt_smclk;
-        v2 := cnt_hfxt;  r2 := cnt_lfxt;
+        v1 := cnt_mclk;
+        r1 := cnt_smclk;
+        v2 := cnt_hfxt;
+        r2 := cnt_lfxt;
         wait for 60 * PERIOD;
         sb.check_true("mclk_out toggling",     cnt_mclk  > v1);
         sb.check_true("smclk_out toggling",    cnt_smclk > r1);
@@ -596,9 +630,11 @@ begin
         -- mclk divide-by-2 (mclk_div = CLK_DIV_CR(2:0) = 001): mclk edges over a window should be about half the reference edges over the same window.
         bus_write(clk, pbus, RegSlotSYS_CLK_DIV_CR, x"00000001");
         wait for 20 * PERIOD;                                 -- Let the divider settle.
-        v1 := cnt_mclk; r1 := cnt_ref;
+        v1 := cnt_mclk;
+        r1 := cnt_ref;
         wait for 200 * PERIOD;
-        v2 := cnt_mclk - v1;   r2 := cnt_ref - r1;
+        v2 := cnt_mclk - v1;
+        r2 := cnt_ref - r1;
         sb.check_true("mclk divide-by-2 halves edge rate", abs(r2 - 2*v2) <= 4);
         bus_write(clk, pbus, RegSlotSYS_CLK_DIV_CR, x"00000000");
 

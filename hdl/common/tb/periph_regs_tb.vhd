@@ -54,11 +54,17 @@ architecture sim of periph_regs_tb is
     -- owned (T_HWOWN(0) = 0x3) but which an ALIAS WORD of this same block drives.
     -- Without this row the hook on it would reach no logic at all, so GROUP 8b is
     -- the whole proof that HWALIAS is load-bearing.
-    constant T_HWALIAS : tab_t := (0 => x"00000004", others => (others => '0'));
+    constant T_HWALIAS : tab_t := (
+        0      => x"00000004",
+        others => (others => '0')
+    );
 
     -- Word 5's reset is the table's 0 OR-ed with a per-instance generic, which is
     -- how I2C's default slave address and GPIO's RstValPxOUT reach their flops.
-    constant T_RSTOR  : tab_t := (W_WIDE_C => x"000000F0", others => (others => '0'));
+    constant T_RSTOR  : tab_t := (
+        W_WIDE_C => x"000000F0",
+        others   => (others => '0')
+    );
     -- Word 6 takes a write only from WEn = "0000".
     constant T_FULLWR : std_logic_vector(0 to NW-1) := "0000001";
 
@@ -115,54 +121,135 @@ begin
 
     dut_p : entity work.periph_regs
         generic map (
-            NWORDS => NW, RSTVAL => T_RSTVAL, RSTVAL_OR => T_RSTOR,
-            IMPL => T_IMPL, W1C => T_W1C,
-            WOSET => T_WOSET, WOT => T_WOT, PULSE => T_PULSE, RCLR => T_RCLR,
-            HWOWN => T_HWOWN, HWALIAS => T_HWALIAS,
-            RDTHRU => T_RDTHRU, WIDEWR => T_WIDEWR,
-            FULLWR => T_FULLWR, STROBE_HOLD => false)
+            NWORDS      => NW,
+            RSTVAL      => T_RSTVAL,
+            RSTVAL_OR   => T_RSTOR,
+            IMPL        => T_IMPL,
+            W1C         => T_W1C,
+            WOSET       => T_WOSET,
+            WOT         => T_WOT,
+            PULSE       => T_PULSE,
+            RCLR        => T_RCLR,
+            HWOWN       => T_HWOWN,
+            HWALIAS     => T_HWALIAS,
+            RDTHRU      => T_RDTHRU,
+            WIDEWR      => T_WIDEWR,
+            FULLWR      => T_FULLWR,
+            STROBE_HOLD => false
+        )
         port map (
-            ClkMem => clk, resetn => resetn, EnMemPeriph => en_n, WEn => wen,
-            MABPart => addr, wdata => wdata, rdata_out => p_rdata, regs => p_regs,
-            wr_inhibit => inh, hw_rd => hw_rd, hw_we => hw_we, hw_wdata => hw_wdata,
-            hw_set => hw_set, hw_clr => hw_clr,
-            acc_hit => p_acc, rd_hit => p_rdh, wr_hit => p_wrh,
-            rd_strobe => p_rds, wr_strobe => p_wrs, wr_pulse => p_pulse,
-            w1c_hit => p_w1c, woset_hit => p_woset, wot_hit => p_wot, rd_clr => p_rdclr);
+            ClkMem      => clk,
+            resetn      => resetn,
+            EnMemPeriph => en_n,
+            WEn         => wen,
+            MABPart     => addr,
+            wdata       => wdata,
+            rdata_out   => p_rdata,
+            regs        => p_regs,
+            wr_inhibit  => inh,
+            hw_rd       => hw_rd,
+            hw_we       => hw_we,
+            hw_wdata    => hw_wdata,
+            hw_set      => hw_set,
+            hw_clr      => hw_clr,
+            acc_hit     => p_acc,
+            rd_hit      => p_rdh,
+            wr_hit      => p_wrh,
+            rd_strobe   => p_rds,
+            wr_strobe   => p_wrs,
+            wr_pulse    => p_pulse,
+            w1c_hit     => p_w1c,
+            woset_hit   => p_woset,
+            wot_hit     => p_wot,
+            rd_clr      => p_rdclr
+        );
 
     dut_h : entity work.periph_regs
         generic map (
-            NWORDS => NW, RSTVAL => T_RSTVAL, RSTVAL_OR => T_RSTOR,
-            IMPL => T_IMPL, W1C => T_W1C,
-            WOSET => T_WOSET, WOT => T_WOT, PULSE => T_PULSE, RCLR => T_RCLR,
-            HWOWN => T_HWOWN, HWALIAS => T_HWALIAS,
-            RDTHRU => T_RDTHRU, WIDEWR => T_WIDEWR,
-            FULLWR => T_FULLWR, STROBE_HOLD => true)
+            NWORDS      => NW,
+            RSTVAL      => T_RSTVAL,
+            RSTVAL_OR   => T_RSTOR,
+            IMPL        => T_IMPL,
+            W1C         => T_W1C,
+            WOSET       => T_WOSET,
+            WOT         => T_WOT,
+            PULSE       => T_PULSE,
+            RCLR        => T_RCLR,
+            HWOWN       => T_HWOWN,
+            HWALIAS     => T_HWALIAS,
+            RDTHRU      => T_RDTHRU,
+            WIDEWR      => T_WIDEWR,
+            FULLWR      => T_FULLWR,
+            STROBE_HOLD => true
+        )
         port map (
-            ClkMem => clk, resetn => resetn, EnMemPeriph => en_n, WEn => wen,
-            MABPart => addr, wdata => wdata, rdata_out => h_rdata, regs => h_regs,
-            wr_inhibit => inh, hw_rd => hw_rd, hw_we => hw_we, hw_wdata => hw_wdata,
-            hw_set => hw_set, hw_clr => hw_clr,
-            rd_strobe => h_rds, wr_strobe => h_wrs, wr_pulse => h_pulse,
-            w1c_hit => h_w1c, woset_hit => h_woset, wot_hit => h_wot, rd_clr => h_rdclr);
+            ClkMem      => clk,
+            resetn      => resetn,
+            EnMemPeriph => en_n,
+            WEn         => wen,
+            MABPart     => addr,
+            wdata       => wdata,
+            rdata_out   => h_rdata,
+            regs        => h_regs,
+            wr_inhibit  => inh,
+            hw_rd       => hw_rd,
+            hw_we       => hw_we,
+            hw_wdata    => hw_wdata,
+            hw_set      => hw_set,
+            hw_clr      => hw_clr,
+            rd_strobe   => h_rds,
+            wr_strobe   => h_wrs,
+            wr_pulse    => h_pulse,
+            w1c_hit     => h_w1c,
+            woset_hit   => h_woset,
+            wot_hit     => h_wot,
+            rd_clr      => h_rdclr
+        );
 
     -- REGISTERED_READ = false: rdata_out is the read mux itself. Everything else
     -- is dut_p's.
     dut_c : entity work.periph_regs
         generic map (
-            NWORDS => NW, RSTVAL => T_RSTVAL, RSTVAL_OR => T_RSTOR,
-            IMPL => T_IMPL, W1C => T_W1C,
-            WOSET => T_WOSET, WOT => T_WOT, PULSE => T_PULSE, RCLR => T_RCLR,
-            HWOWN => T_HWOWN, HWALIAS => T_HWALIAS,
-            RDTHRU => T_RDTHRU, WIDEWR => T_WIDEWR,
-            FULLWR => T_FULLWR, STROBE_HOLD => false, REGISTERED_READ => false)
+            NWORDS          => NW,
+            RSTVAL          => T_RSTVAL,
+            RSTVAL_OR       => T_RSTOR,
+            IMPL            => T_IMPL,
+            W1C             => T_W1C,
+            WOSET           => T_WOSET,
+            WOT             => T_WOT,
+            PULSE           => T_PULSE,
+            RCLR            => T_RCLR,
+            HWOWN           => T_HWOWN,
+            HWALIAS         => T_HWALIAS,
+            RDTHRU          => T_RDTHRU,
+            WIDEWR          => T_WIDEWR,
+            FULLWR          => T_FULLWR,
+            STROBE_HOLD     => false,
+            REGISTERED_READ => false
+        )
         port map (
-            ClkMem => clk, resetn => resetn, EnMemPeriph => en_n, WEn => wen,
-            MABPart => addr, wdata => wdata, rdata_out => c_rdata, regs => open,
-            wr_inhibit => inh, hw_rd => hw_rd, hw_we => hw_we, hw_wdata => hw_wdata,
-            hw_set => hw_set, hw_clr => hw_clr,
-            rd_strobe => open, wr_strobe => open, wr_pulse => open,
-            w1c_hit => open, woset_hit => open, wot_hit => open, rd_clr => open);
+            ClkMem      => clk,
+            resetn      => resetn,
+            EnMemPeriph => en_n,
+            WEn         => wen,
+            MABPart     => addr,
+            wdata       => wdata,
+            rdata_out   => c_rdata,
+            regs        => open,
+            wr_inhibit  => inh,
+            hw_rd       => hw_rd,
+            hw_we       => hw_we,
+            hw_wdata    => hw_wdata,
+            hw_set      => hw_set,
+            hw_clr      => hw_clr,
+            rd_strobe   => open,
+            wr_strobe   => open,
+            wr_pulse    => open,
+            w1c_hit     => open,
+            woset_hit   => open,
+            wot_hit     => open,
+            rd_clr      => open
+        );
 
     watchdog : process
     begin
@@ -182,9 +269,10 @@ begin
         -- deselect on the next falling edge, which is the house access shape.
         -- Sampling happens 1 ns after the capture edge, while the peripheral is
         -- still selected, so a held strobe is observable in both modes.
-        procedure access_word(slot  : in natural;
-                              lanes : in std_logic_vector(3 downto 0);
-                              data  : in word) is
+        procedure access_word(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in word) is
         begin
             wait until clk = '0';
             addr  <= std_logic_vector(to_unsigned(slot, 6));
@@ -202,14 +290,18 @@ begin
             wen  <= (others => '1');
         end procedure;
 
-        procedure wr(slot : in natural; lanes : in std_logic_vector(3 downto 0);
-                     data : in word) is
+        procedure wr(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in word) is
         begin
             access_word(slot, lanes, data);
             release_bus;
         end procedure;
 
-        procedure rdw(slot : in natural; data : out word) is
+        procedure rdw(
+            slot : in  natural;
+            data : out word) is
         begin
             access_word(slot, "1111", (others => '0'));
             data := p_rdata;
@@ -218,8 +310,12 @@ begin
 
     begin
         resetn <= '0';
-        hw_rd  <= (W_FLAGS => x"000000A5", W_DATA => x"DEADBEEF",
-                   W_VAL => x"CAFEBABE", others => (others => '0'));
+        hw_rd  <= (
+            W_FLAGS => x"000000A5",
+            W_DATA  => x"DEADBEEF",
+            W_VAL   => x"CAFEBABE",
+            others  => (others => '0')
+        );
         wait for 4 * PERIOD;
         wait for 1 ns;
         resetn <= '1';
@@ -230,8 +326,10 @@ begin
         rdw(W_CTRL, rd);
         sb.check_slv("CTRL reads its reset word", rd, x"00001234");
         rdw(W_WIDE, rd);
-        sb.check_slv("RSTVAL_OR: WIDE resets to the OR of the table and the generic",
-                     rd, x"000000F0");
+        sb.check_slv(
+            "RSTVAL_OR: WIDE resets to the OR of the table and the generic",
+            rd,
+            x"000000F0");
         rdw(W_FLAGS, rd);
         sb.check_slv("FLAGS holds no flop and reads hw_rd", rd, x"000000A5");
         rdw(W_DATA, rd);
@@ -272,8 +370,10 @@ begin
         -- GROUP 3: WIDEWR, and that RDTHRU storage really is written.
         report "=== GROUP 3: WIDEWR and RDTHRU storage ===" severity note;
         wr(W_VAL, "1110", x"0F0E0D0C");
-        sb.check_slv("WIDEWR: one enabled lane writes all 32 bits",
-                     p_regs(W_VAL), x"0F0E0D0C");
+        sb.check_slv(
+            "WIDEWR: one enabled lane writes all 32 bits",
+            p_regs(W_VAL),
+            x"0F0E0D0C");
         rdw(W_VAL, rd);
         sb.check_slv("RDTHRU: the read still comes from hw_rd", rd, x"CAFEBABE");
 
@@ -316,22 +416,34 @@ begin
         -- GROUP 6: the hardware hooks and their priority.
         report "=== GROUP 6: hw_set / hw_clr / hw_we ===" severity note;
         wr(W_CTRL, "0000", x"00000000");
-        hw_set <= (W_CTRL => x"00000001", others => (others => '0'));
+        hw_set <= (
+            W_CTRL => x"00000001",
+            others => (others => '0')
+        );
         wait until clk = '1';
         wait for 1 ns;
         hw_set <= (others => (others => '0'));
         rdw(W_CTRL, rd);
         sb.check_slv("hw_set sets a stored bit", rd, x"00000001");
 
-        hw_clr <= (W_CTRL => x"00000001", others => (others => '0'));
+        hw_clr <= (
+            W_CTRL => x"00000001",
+            others => (others => '0')
+        );
         wait until clk = '1';
         wait for 1 ns;
         hw_clr <= (others => (others => '0'));
         rdw(W_CTRL, rd);
         sb.check_slv("hw_clr clears a stored bit", rd, ZEROW);
 
-        hw_we    <= (W_CTRL => x"00000003", others => (others => '0'));
-        hw_wdata <= (W_CTRL => x"00000002", others => (others => '0'));
+        hw_we    <= (
+            W_CTRL => x"00000003",
+            others => (others => '0')
+        );
+        hw_wdata <= (
+            W_CTRL => x"00000002",
+            others => (others => '0')
+        );
         wait until clk = '1';
         wait for 1 ns;
         hw_we <= (others => (others => '0'));
@@ -340,7 +452,10 @@ begin
 
         -- A CPU write and a hardware clear on the same edge: the clear wins,
         -- which is the safe direction for an enable bit.
-        hw_clr <= (W_CTRL => x"00000002", others => (others => '0'));
+        hw_clr <= (
+            W_CTRL => x"00000002",
+            others => (others => '0')
+        );
         access_word(W_CTRL, "0000", x"00000003");
         hw_clr <= (others => (others => '0'));
         release_bus;
@@ -368,8 +483,10 @@ begin
         wen  <= (others => '1');
         wait for 1 ns;
         sb.check_bit("hold mode: retires asynchronously on deselect", h_wrs(W_CMD), '0');
-        sb.check_bit("pulse mode: survives the deselect until the next edge",
-                     p_wrs(W_CMD), '1');
+        sb.check_bit(
+            "pulse mode: survives the deselect until the next edge",
+            p_wrs(W_CMD),
+            '1');
         wait until clk = '1';
         wait for 1 ns;
         sb.check_bit("pulse mode: retires on the next ClkMem edge", p_wrs(W_CMD), '0');
@@ -383,22 +500,32 @@ begin
         resetn <= '1';
         wait for 2 * PERIOD;
         rdw(W_WIDE, rd);
-        sb.check_slv("reset returns WIDE to its reset word, generic included",
-                     rd, x"000000F0");
+        sb.check_slv(
+            "reset returns WIDE to its reset word, generic included",
+            rd,
+            x"000000F0");
         rdw(W_CTRL, rd);
         sb.check_slv("reset returns CTRL to its reset word", rd, x"00001234");
 
         -- GROUP 8b: HWALIAS, the hook mask beyond HWOWN.
         report "=== GROUP 8b: HWALIAS ===" severity note;
         wr(W_CTRL, "0000", x"00000000");
-        hw_set <= (W_CTRL => x"00000004", others => (others => '0'));
+        hw_set <= (
+            W_CTRL => x"00000004",
+            others => (others => '0')
+        );
         wait until clk = '1';
         wait for 1 ns;
         hw_set <= (others => (others => '0'));
         rdw(W_CTRL, rd);
-        sb.check_slv("HWALIAS: a bit outside HWOWN takes the hook once it is aliased",
-                     rd, x"00000004");
-        hw_clr <= (W_CTRL => x"00000004", others => (others => '0'));
+        sb.check_slv(
+            "HWALIAS: a bit outside HWOWN takes the hook once it is aliased",
+            rd,
+            x"00000004");
+        hw_clr <= (
+            W_CTRL => x"00000004",
+            others => (others => '0')
+        );
         wait until clk = '1';
         wait for 1 ns;
         hw_clr <= (others => (others => '0'));
@@ -431,7 +558,10 @@ begin
 
         -- GROUP 10: wr_inhibit, the per-word write qualifier.
         report "=== GROUP 10: wr_inhibit ===" severity note;
-        inh <= (W_WIDE => '1', others => '0');
+        inh <= (
+            W_WIDE => '1',
+            others => '0'
+        );
         wait until clk = '1';
         wr(W_WIDE, "0000", x"5EADC0DE");
         rdw(W_WIDE, rd);
@@ -446,17 +576,24 @@ begin
         release_bus;
 
         -- The arms go with the write: a refused write arms nothing.
-        inh <= (W_FLAGS => '1', others => '0');
+        inh <= (
+            W_FLAGS => '1',
+            others  => '0'
+        );
         wait until clk = '1';
         access_word(W_FLAGS, "1110", x"0000000F");
-        sb.check_slv("wr_inhibit: the W1C arm is suppressed with the write",
-                     p_w1c(W_FLAGS), ZEROW);
+        sb.check_slv(
+            "wr_inhibit: the W1C arm is suppressed with the write",
+            p_w1c(W_FLAGS),
+            ZEROW);
         release_bus;
         inh <= (others => '0');
         wait until clk = '1';
         access_word(W_FLAGS, "1110", x"0000000F");
-        sb.check_slv("wr_inhibit released: the W1C arm arms again",
-                     p_w1c(W_FLAGS), x"0000000F");
+        sb.check_slv(
+            "wr_inhibit released: the W1C arm arms again",
+            p_w1c(W_FLAGS),
+            x"0000000F");
         release_bus;
         wr(W_WIDE, "0000", x"5EADC0DE");
         rdw(W_WIDE, rd);
@@ -471,8 +608,10 @@ begin
         wen  <= (others => '1');
         en_n <= '0';
         wait for PERIOD / 4;   -- decode settled, still before the capture edge
-        sb.check_slv("combinational read: the word is on the bus BEFORE the capture edge",
-                     c_rdata, x"40FFEE01");
+        sb.check_slv(
+            "combinational read: the word is on the bus BEFORE the capture edge",
+            c_rdata,
+            x"40FFEE01");
         rd := c_rdata;
         wait until clk = '1';
         wait for 1 ns;
@@ -481,8 +620,10 @@ begin
         release_bus;
         wait until clk = '1';
         wait for 1 ns;
-        sb.check_slv("combinational read: collapses to word 0 on deselect",
-                     c_rdata, x"00001234");
+        sb.check_slv(
+            "combinational read: collapses to word 0 on deselect",
+            c_rdata,
+            x"00001234");
         sb.check_slv("registered read: holds word 0 on deselect too", p_rdata, x"00001234");
 
         -- GROUP 12: rd_hit / wr_hit, the unregistered direction-split hooks.
@@ -518,8 +659,10 @@ begin
         -- is NEITHER a read nor a write. Wiring rd_hit or wr_hit to acc_hit, or
         -- forgetting either qualifier, fails exactly here.
         access_word(W_PASS, "1110", x"11111111");
-        sb.check_bit("negative control: a FULLWR partial write raises acc_hit",
-                     p_acc(W_PASS), '1');
+        sb.check_bit(
+            "negative control: a FULLWR partial write raises acc_hit",
+            p_acc(W_PASS),
+            '1');
         sb.check_bit("negative control: but not wr_hit", p_wrh(W_PASS), '0');
         sb.check_bit("negative control: and not rd_hit either", p_rdh(W_PASS), '0');
         release_bus;
@@ -527,11 +670,16 @@ begin
         sb.check_bit("FULLWR: the four-lane write does raise wr_hit", p_wrh(W_PASS), '1');
         release_bus;
 
-        inh <= (W_WIDE => '1', others => '0');
+        inh <= (
+            W_WIDE => '1',
+            others => '0'
+        );
         wait until clk = '1';
         access_word(W_WIDE, "0000", x"5EADC0DE");
-        sb.check_bit("negative control: an inhibited write raises acc_hit",
-                     p_acc(W_WIDE), '1');
+        sb.check_bit(
+            "negative control: an inhibited write raises acc_hit",
+            p_acc(W_WIDE),
+            '1');
         sb.check_bit("negative control: but not wr_hit", p_wrh(W_WIDE), '0');
         sb.check_bit("negative control: and not rd_hit either", p_rdh(W_WIDE), '0');
         release_bus;
@@ -569,14 +717,18 @@ begin
         hw_rd(W_FLAGS) <= x"7FFF0000";
         wait until clk = '1';
         wait for 1 ns;
-        sb.check_slv("a source that moves between select and the capture edge is returned WHOLE at its new value",
-                     p_rdata, x"7FFF0000");
+        sb.check_slv(
+            "a source that moves between select and the capture edge is returned WHOLE at its new value",
+            p_rdata,
+            x"7FFF0000");
 
         -- Still selected, past the capture edge: a further move is not this read's.
         hw_rd(W_FLAGS) <= x"05A5A5A5";
         wait for PERIOD / 4;
-        sb.check_slv("a source that moves AFTER the capture edge does not reach this read",
-                     p_rdata, x"7FFF0000");
+        sb.check_slv(
+            "a source that moves AFTER the capture edge does not reach this read",
+            p_rdata,
+            x"7FFF0000");
         release_bus;
         hw_rd(W_FLAGS) <= x"000000A5";
         wait until clk = '1';
@@ -599,20 +751,26 @@ begin
         wait until clk = '0';
         addr <= std_logic_vector(to_unsigned(W_WIDE, 6));   -- still selected
         wait for 1 ns;
-        sb.check_slv("back-to-back: the first word stands while the second is addressed",
-                     p_rdata, x"00005678");
+        sb.check_slv(
+            "back-to-back: the first word stands while the second is addressed",
+            p_rdata,
+            x"00005678");
         wait until clk = '1';        -- capture edge 2: WIDE
         wait for 1 ns;
-        sb.check_slv("back-to-back: the second word arrives one ClkMem edge later",
-                     p_rdata, x"1234ABCD");
+        sb.check_slv(
+            "back-to-back: the second word arrives one ClkMem edge later",
+            p_rdata,
+            x"1234ABCD");
         release_bus;
 
         -- And the documented idle behaviour: deselected, the decode parks on
         -- WORD_BASE, so the next edge reloads word 0 over the snapshot.
         wait until clk = '1';
         wait for 1 ns;
-        sb.check_slv("deselected, the read register reloads WORD_BASE on the next edge",
-                     p_rdata, x"00005678");
+        sb.check_slv(
+            "deselected, the read register reloads WORD_BASE on the next edge",
+            p_rdata,
+            x"00005678");
 
         wait for 2 * PERIOD;
         sb.report_summary("PERIPH_REGS TB");

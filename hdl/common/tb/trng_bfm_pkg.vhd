@@ -41,9 +41,12 @@ package trng_bfm_pkg is
     constant TRNG_REF_TAPS : std_logic_vector(31 downto 0) := x"A3000000";
 
     -- Build a TRNG0CR word in the field layout above, where bits 31:12 are reserved and left 0.
-    function trng_mk_cr(en, drdyie, almie : std_logic;
-                        rosel : std_logic_vector(3 downto 0);
-                        decim : std_logic_vector(3 downto 0))
+    function trng_mk_cr(
+        en,
+        drdyie,
+        almie : std_logic;
+        rosel : std_logic_vector(3 downto 0);
+        decim : std_logic_vector(3 downto 0))
         return std_logic_vector;
 
     -- One Galois LFSR step, reproducing TrngRoEnsemble_sim's recurrence exactly.
@@ -56,18 +59,20 @@ package trng_bfm_pkg is
         return std_logic_vector;
 
     -- Bounded poll of a single TRNG0SR flag bit until it reads exp_val.
-    procedure trng_wait_flag(signal clk       : in    std_logic;
-                             signal b         : inout periph_bus_t;
-                             signal read_data : in    std_logic_vector(31 downto 0);
-                             bit_idx          : in    natural;
-                             exp_val          : in    std_logic;
-                             done_ok          : out   boolean);
+    procedure trng_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean);
 
     -- Bounded poll of TRNG0SR.DRDY (bit 0) until it reads '1'.
-    procedure trng_wait_drdy(signal clk       : in    std_logic;
-                             signal b         : inout periph_bus_t;
-                             signal read_data : in    std_logic_vector(31 downto 0);
-                             done_ok          : out   boolean);
+    procedure trng_wait_drdy(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
 end package trng_bfm_pkg;
 
@@ -75,9 +80,12 @@ end package trng_bfm_pkg;
 package body trng_bfm_pkg is
 
     -- Place each control field at its bit position, leaving the reserved bits at 0.
-    function trng_mk_cr(en, drdyie, almie : std_logic;
-                        rosel : std_logic_vector(3 downto 0);
-                        decim : std_logic_vector(3 downto 0))
+    function trng_mk_cr(
+        en,
+        drdyie,
+        almie : std_logic;
+        rosel : std_logic_vector(3 downto 0);
+        decim : std_logic_vector(3 downto 0))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -108,12 +116,13 @@ package body trng_bfm_pkg is
     end function;
 
     -- Re-read TRNG0SR until the named bit matches, or until the guard bound expires.
-    procedure trng_wait_flag(signal clk       : in    std_logic;
-                             signal b         : inout periph_bus_t;
-                             signal read_data : in    std_logic_vector(31 downto 0);
-                             bit_idx          : in    natural;
-                             exp_val          : in    std_logic;
-                             done_ok          : out   boolean) is
+    procedure trng_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -130,10 +139,11 @@ package body trng_bfm_pkg is
     end procedure;
 
     -- Convenience wrapper: the DRDY case of trng_wait_flag.
-    procedure trng_wait_drdy(signal clk       : in    std_logic;
-                             signal b         : inout periph_bus_t;
-                             signal read_data : in    std_logic_vector(31 downto 0);
-                             done_ok          : out   boolean) is
+    procedure trng_wait_drdy(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
     begin
         trng_wait_flag(clk, b, read_data, TRNG_SR_DRDY, '1', done_ok);
     end procedure;

@@ -45,8 +45,10 @@ begin
     clk_gen: process
     begin
         while not stop_clock loop
-            clk <= '0'; wait for CLK_PERIOD/2;
-            clk <= '1'; wait for CLK_PERIOD/2;
+            clk <= '0';
+            wait for CLK_PERIOD/2;
+            clk <= '1';
+            wait for CLK_PERIOD/2;
         end loop;
         wait;
     end process;
@@ -86,7 +88,9 @@ begin
         variable d1   : word_t;
         variable d2   : word_t;
 
-        procedure check(cond : boolean; msg : string) is
+        procedure check(
+            cond : boolean;
+            msg  : string) is
         begin
             if not cond then
                 errs := errs + 1;
@@ -95,19 +99,27 @@ begin
         end procedure;
 
         -- CLINT write; bus contract is en strobed for exactly one clk
-        procedure cwr(a : natural; d : word_t;
-                      lanes : std_logic_vector(3 downto 0)) is
+        procedure cwr(
+            a     : natural;
+            d     : word_t;
+            lanes : std_logic_vector(3 downto 0)) is
         begin
-            c_en <= '1'; c_we <= lanes;
-            c_addr <= conv_std_logic_vector(a, 4); c_wdata <= d;
+            c_en <= '1';
+            c_we <= lanes;
+            c_addr <= conv_std_logic_vector(a, 4);
+            c_wdata <= d;
             wait until rising_edge(clk);
-            c_en <= '0'; c_we <= (others => '0');
+            c_en <= '0';
+            c_we <= (others => '0');
         end procedure;
 
         -- CLINT read: address accepted at T, registered data back at T+1
-        procedure crd(a : natural; d : out word_t) is
+        procedure crd(
+            a : natural;
+            d : out word_t) is
         begin
-            c_en <= '1'; c_we <= (others => '0');
+            c_en <= '1';
+            c_we <= (others => '0');
             c_addr <= conv_std_logic_vector(a, 4);
             wait until rising_edge(clk);          -- address accepted at T
             c_en <= '0';
@@ -123,8 +135,11 @@ begin
         end procedure;
 
         -- Poll mtip(h) for a level; the budget must trip well inside the tb watchdog
-        procedure wait_mtip(h : natural; val : std_logic;
-                            budget : natural; msg : string) is
+        procedure wait_mtip(
+            h      : natural;
+            val    : std_logic;
+            budget : natural;
+            msg    : string) is
             variable n : natural := 0;
         begin
             while mtip(h) /= val and n < budget loop
@@ -158,10 +173,13 @@ begin
         crd(CA_MTIME_LO, rd);
         check(rd > t1, "A: mtime lo not free-running");
 
-        crd(6, rd);  check(rd = x"00000000", "A: CLINT reserved word 6 not 0");
-        crd(7, rd);  check(rd = x"00000000", "A: CLINT reserved word 7 not 0");
+        crd(6, rd);
+        check(rd = x"00000000", "A: CLINT reserved word 6 not 0");
+        crd(7, rd);
+        check(rd = x"00000000", "A: CLINT reserved word 7 not 0");
         cwr(6, x"FFFFFFFF", "1111");   -- Writes to reserved words must be dead
-        crd(6, rd);  check(rd = x"00000000", "A: CLINT reserved word 6 took a write");
+        crd(6, rd);
+        check(rd = x"00000000", "A: CLINT reserved word 6 took a write");
 
         report "PHASE B: CLINT msip IPIs";
         cwr(CA_MSIP0 + 2, x"00000001", "1111");        -- IPI to hart 2

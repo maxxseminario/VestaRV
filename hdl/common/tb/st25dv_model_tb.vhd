@@ -137,24 +137,24 @@ begin
             IC_REV_VAL => x"01"
         )
         port map (
-            resetn => resetn,
-            vcc_on => vcc_on,
-            scl     => scl,
-            sda_in  => sda,
-            sda_out => d_sda_out,
-            sda_oe  => d_sda_oe,
-            gpo_out => d_gpo_out,
-            gpo_oe  => d_gpo_oe,
-            eh_enabled   => eh_enabled,
-            veh_active   => veh_active,
-            veh_avail_ua => veh_avail_ua,
-            cfg_veh_ua   => cfg_veh_ua,
-            rf_field    => rf_field,
-            rf_put_msg  => rf_put_msg,
-            rf_put_len  => rf_put_len,
-            rf_put_seed => rf_put_seed,
-            rf_get_msg  => rf_get_msg,
-            rf_write_ee => rf_write_ee,
+            resetn          => resetn,
+            vcc_on          => vcc_on,
+            scl             => scl,
+            sda_in          => sda,
+            sda_out         => d_sda_out,
+            sda_oe          => d_sda_oe,
+            gpo_out         => d_gpo_out,
+            gpo_oe          => d_gpo_oe,
+            eh_enabled      => eh_enabled,
+            veh_active      => veh_active,
+            veh_avail_ua    => veh_avail_ua,
+            cfg_veh_ua      => cfg_veh_ua,
+            rf_field        => rf_field,
+            rf_put_msg      => rf_put_msg,
+            rf_put_len      => rf_put_len,
+            rf_put_seed     => rf_put_seed,
+            rf_get_msg      => rf_get_msg,
+            rf_write_ee     => rf_write_ee,
             obs_devsel      => obs_devsel,
             obs_addr        => obs_addr,
             obs_txn_count   => obs_txn_count,
@@ -198,50 +198,71 @@ begin
         -- ---- framing -------------------------------------------------------
         procedure i2c_start is
         begin
-            sda_rel;  wait for T_Q;      -- bus idle high
-            scl_rel;  wait for T_HALF;
-            sda_low;  wait for T_HALF;   -- SDA falls while SCL is high, a START
-            scl_low;  wait for T_Q;
+            sda_rel;
+            wait for T_Q;      -- bus idle high
+            scl_rel;
+            wait for T_HALF;
+            sda_low;
+            wait for T_HALF;   -- SDA falls while SCL is high, a START
+            scl_low;
+            wait for T_Q;
         end procedure;
 
         procedure i2c_rstart is
         begin
             -- entered with SCL held low by the master
-            sda_rel;  wait for T_HALF;
-            scl_rel;  wait for T_HALF;
-            sda_low;  wait for T_HALF;   -- repeated START
-            scl_low;  wait for T_Q;
+            sda_rel;
+            wait for T_HALF;
+            scl_rel;
+            wait for T_HALF;
+            sda_low;
+            wait for T_HALF;   -- repeated START
+            scl_low;
+            wait for T_Q;
         end procedure;
 
         procedure i2c_stop is
         begin
-            sda_low;  wait for T_HALF;   -- SCL low here
-            scl_rel;  wait for T_HALF;
-            sda_rel;  wait for T_HALF;   -- SDA rises while SCL is high, a STOP
+            sda_low;
+            wait for T_HALF;   -- SCL low here
+            scl_rel;
+            wait for T_HALF;
+            sda_rel;
+            wait for T_HALF;   -- SDA rises while SCL is high, a STOP
         end procedure;
 
         -- ---- bit slots -----------------------------------------------------
         procedure wr_bit(v : in std_logic) is
         begin
-            if v = '1' then sda_rel; else sda_low; end if;
+            if v = '1' then
+                sda_rel;
+            else
+                sda_low;
+            end if;
             wait for T_HALF;             -- setup while SCL low
-            scl_rel;  wait for T_HALF;   -- tHIGH
-            scl_low;  wait for T_Q;      -- guard: SDA never moves with the edge
+            scl_rel;
+            wait for T_HALF;   -- tHIGH
+            scl_low;
+            wait for T_Q;      -- guard: SDA never moves with the edge
         end procedure;
 
         procedure rd_bit(v : out std_logic) is
         begin
-            sda_rel;  wait for T_HALF;   -- release: the slave owns SDA
-            scl_rel;  wait for T_HALF/2; -- sample mid-tHIGH
+            sda_rel;
+            wait for T_HALF;   -- release: the slave owns SDA
+            scl_rel;
+            wait for T_HALF/2; -- sample mid-tHIGH
             v := to_X01(sda);
             wait for T_HALF/2;
-            scl_low;  wait for T_Q;
+            scl_low;
+            wait for T_Q;
         end procedure;
 
         -- ---- byte slots ----------------------------------------------------
         -- acked = '1' when the SLAVE pulled SDA low in the 9th bit slot.
-        procedure wr_byte(d : in std_logic_vector(7 downto 0);
-                          acked : out std_logic) is
+        procedure wr_byte(
+            d     : in  std_logic_vector(7 downto 0);
+            acked : out std_logic) is
             variable lv : std_logic;
         begin
             for i in 7 downto 0 loop
@@ -252,8 +273,9 @@ begin
         end procedure;
 
         -- do_ack = '1' makes the master ACK (continue), '0' makes it NACK (last byte).
-        procedure rd_byte(do_ack : in std_logic;
-                          d      : out std_logic_vector(7 downto 0)) is
+        procedure rd_byte(
+            do_ack : in  std_logic;
+            d      : out std_logic_vector(7 downto 0)) is
             variable lv : std_logic;
             variable v  : std_logic_vector(7 downto 0);
         begin
@@ -267,8 +289,9 @@ begin
 
         -- ---- transactions --------------------------------------------------
         -- Device-select-only ACK probe: a read device select is followed by one consumed byte so the slave releases SDA before the STOP, since a slave still sourcing a data bit makes a STOP impossible.
-        procedure dev_probe(dsel : in std_logic_vector(7 downto 0);
-                            acked : out boolean) is
+        procedure dev_probe(
+            dsel  : in  std_logic_vector(7 downto 0);
+            acked : out boolean) is
             variable a : std_logic;
             variable d : std_logic_vector(7 downto 0);
         begin
@@ -282,27 +305,40 @@ begin
         end procedure;
 
         -- Byte or sequential write: device select, the 2 address bytes, then n data bytes, counting every NACK seen.
-        procedure mem_write(dsel    : in  std_logic_vector(7 downto 0);
-                            addr    : in  natural;
-                            d       : in  byte_arr;
-                            n       : in  natural;
-                            all_ack : out boolean;
-                            nacks   : out natural) is
+        procedure mem_write(
+            dsel    : in  std_logic_vector(7 downto 0);
+            addr    : in  natural;
+            d       : in  byte_arr;
+            n       : in  natural;
+            all_ack : out boolean;
+            nacks   : out natural) is
             variable a  : std_logic;
             variable c  : natural := 0;
             variable ok : boolean := true;
         begin
             i2c_start;
             wr_byte(dsel, a);
-            if a = '0' then ok := false; c := c + 1; end if;
+            if a = '0' then
+                ok := false;
+                c := c + 1;
+            end if;
             if a = '1' then
                 wr_byte(std_logic_vector(to_unsigned(addr / 256, 8)), a);
-                if a = '0' then ok := false; c := c + 1; end if;
+                if a = '0' then
+                    ok := false;
+                    c := c + 1;
+                end if;
                 wr_byte(std_logic_vector(to_unsigned(addr mod 256, 8)), a);
-                if a = '0' then ok := false; c := c + 1; end if;
+                if a = '0' then
+                    ok := false;
+                    c := c + 1;
+                end if;
                 for i in 0 to n - 1 loop
                     wr_byte(d(i), a);
-                    if a = '0' then ok := false; c := c + 1; end if;
+                    if a = '0' then
+                        ok := false;
+                        c := c + 1;
+                    end if;
                 end loop;
             end if;
             i2c_stop;
@@ -311,11 +347,13 @@ begin
         end procedure;
 
         -- Random address read: dummy write of the 2 address bytes, repeated START, read device select, n bytes, master NACKs the last.
-        procedure mem_read(dw, dr : in  std_logic_vector(7 downto 0);
-                           addr   : in  natural;
-                           n      : in  natural;
-                           d      : out byte_arr;
-                           ok     : out boolean) is
+        procedure mem_read(
+            dw,
+            dr   : in  std_logic_vector(7 downto 0);
+            addr : in  natural;
+            n    : in  natural;
+            d    : out byte_arr;
+            ok   : out boolean) is
             variable a    : std_logic;
             variable v    : std_logic_vector(7 downto 0);
             variable good : boolean := true;
@@ -331,7 +369,11 @@ begin
             wr_byte(dr, a);
             if a = '0' then good := false; end if;
             for i in 0 to n - 1 loop
-                if i = n - 1 then rd_byte('0', v); else rd_byte('1', v); end if;
+                if i = n - 1 then
+                    rd_byte('0', v);
+                else
+                    rd_byte('1', v);
+                end if;
                 d(i) := v;
             end loop;
             i2c_stop;
@@ -339,10 +381,11 @@ begin
         end procedure;
 
         -- ACK polling of the internal write cycle.
-        procedure poll_ready(dsel  : in  std_logic_vector(7 downto 0);
-                             maxn  : in  natural;
-                             tries : out natural;
-                             ok    : out boolean) is
+        procedure poll_ready(
+            dsel  : in  std_logic_vector(7 downto 0);
+            maxn  : in  natural;
+            tries : out natural;
+            ok    : out boolean) is
             variable a : std_logic;
             variable c : natural := 0;
         begin
@@ -352,16 +395,20 @@ begin
                 wr_byte(dsel, a);
                 i2c_stop;
                 c := c + 1;
-                if a = '1' then ok := true; exit; end if;
+                if a = '1' then
+                    ok := true;
+                    exit;
+                end if;
                 exit when c >= maxn;
             end loop;
             tries := c;
         end procedure;
 
         -- I2C present/write password command: AEh, 09h, 00h, PWD[8], validation code, PWD[8].
-        procedure pwd_cmd(p       : in  byte_arr;
-                          code    : in  std_logic_vector(7 downto 0);
-                          all_ack : out boolean) is
+        procedure pwd_cmd(
+            p       : in  byte_arr;
+            code    : in  std_logic_vector(7 downto 0);
+            all_ack : out boolean) is
             variable dat : byte_arr(0 to 31);
             variable c   : natural;
         begin
@@ -390,8 +437,10 @@ begin
 
         sb.check_bit("G-INIT 1: not busy after boot", to_X01(obs_busy), '0');
         sb.check_bit("G-INIT 2: I2C security session CLOSED after boot", to_X01(obs_i2c_sso), '0');
-        sb.check_bit("G-INIT 3: EH_EN = 0 after boot (EH_MODE factory 01h = on demand)",
-                     to_X01(eh_enabled), '0');
+        sb.check_bit(
+            "G-INIT 3: EH_EN = 0 after boot (EH_MODE factory 01h = on demand)",
+            to_X01(eh_enabled),
+            '0');
         sb.check_bit("G-INIT 4: V_EH High-Z after boot", to_X01(veh_active), '0');
         sb.check_bit("G-INIT 5: GPO released (no pending interrupt)", to_X01(gpo), '1');
         sb.check_bit("G-INIT 6: SDA released by the model at idle", to_X01(sda), '1');
@@ -430,8 +479,10 @@ begin
         -- Sequential read across two bytes: MEM_SIZE = 07FFh, LSB first.
         mem_read(DS_SW, DS_SR, 16#0014#, 2, rd, okv);
         sb.check_slv("G-SYSRD 3: MEM_SIZE LSB (0014h) = FFh", rd(0), x"FF");
-        sb.check_slv("G-SYSRD 4: MEM_SIZE MSB (0015h) = 07h (2048 blocks = 64 Kbit)",
-                     rd(1), x"07");
+        sb.check_slv(
+            "G-SYSRD 4: MEM_SIZE MSB (0015h) = 07h (2048 blocks = 64 Kbit)",
+            rd(1),
+            x"07");
 
         -- UID bytes 5 to 7 are datasheet-defined: 51h 02h E0h.
         mem_read(DS_SW, DS_SR, 16#001D#, 3, rd, okv);
@@ -446,8 +497,10 @@ begin
         mem_read(DS_SW, DS_SR, 16#0002#, 1, rd, okv);
         sb.check_slv("G-SYSRD 10: EH_MODE factory = 01h (EH on demand)", rd(0), x"01");
         mem_read(DS_SW, DS_SR, 16#000E#, 1, rd, okv);
-        sb.check_slv("G-SYSRD 11: I2C_CFG factory = 1Ah (code 1010b, E0=1, RFSW disabled)",
-                     rd(0), x"1A");
+        sb.check_slv(
+            "G-SYSRD 11: I2C_CFG factory = 1Ah (code 1010b, E0=1, RFSW disabled)",
+            rd(0),
+            x"1A");
 
         -- G-PWD: system configuration writes and the security session.
         report "=== GROUP G-PWD: security session / configuration write ===" severity note;
@@ -467,8 +520,10 @@ begin
         pwd_cmd(pw, x"09", okv);
         sb.check_true("G-PWD 4: present-password frame is fully ACKed (17 data bytes)", okv);
         wait for 1 us;
-        sb.check_bit("G-PWD 5a: wrong password leaves the session CLOSED (obs)",
-                     to_X01(obs_i2c_sso), '0');
+        sb.check_bit(
+            "G-PWD 5a: wrong password leaves the session CLOSED (obs)",
+            to_X01(obs_i2c_sso),
+            '0');
         -- I2C_SSO_Dyn is a DYNAMIC register: E2=0 (A6h/A7h), not the system code.
         mem_read(DS_UW, DS_UR, 16#2004#, 1, rd, okv);
         sb.check_slv("G-PWD 5b: I2C_SSO_Dyn (2004h) reads 00h", rd(0), x"00");
@@ -478,8 +533,10 @@ begin
         pwd_cmd(pw, x"09", okv);
         sb.check_true("G-PWD 6: present-password frame is fully ACKed", okv);
         wait for 1 us;
-        sb.check_bit("G-PWD 7: correct password OPENS the session (obs)",
-                     to_X01(obs_i2c_sso), '1');
+        sb.check_bit(
+            "G-PWD 7: correct password OPENS the session (obs)",
+            to_X01(obs_i2c_sso),
+            '1');
         mem_read(DS_UW, DS_UR, 16#2004#, 1, rd, okv);
         sb.check_slv("G-PWD 8: I2C_SSO_Dyn (2004h, device select A7h) reads 01h", rd(0), x"01");
 
@@ -501,7 +558,8 @@ begin
         sb.check_slv("G-PWD 14: IC_REF unchanged", rd(0), x"51");
 
         -- (f) More than ONE byte in the system area is inhibited.
-        wd(0) := x"0C"; wd(1) := x"01";
+        wd(0) := x"0C";
+        wd(1) := x"01";
         mem_write(DS_SW, 16#0001#, wd, 2, okv, nk);
         sb.check_true("G-PWD 15: second byte of a system-area sequential write is NACKed",
                       (not okv) and nk = 1);
@@ -530,7 +588,10 @@ begin
         sb.check_slv("G-EE 6: byte reads back as 5Ah", rd(0), x"5A");
 
         -- (b) Sequential write of 4 bytes inside one 16-byte row.
-        wd(0) := x"11"; wd(1) := x"22"; wd(2) := x"33"; wd(3) := x"44";
+        wd(0) := x"11";
+        wd(1) := x"22";
+        wd(2) := x"33";
+        wd(3) := x"44";
         mem_write(DS_UW, 16#0200#, wd, 4, okv, nk);
         sb.check_true("G-EE 7: 4-byte sequential write is fully ACKed", okv);
         poll_ready(DS_UW, 2000, tries, okv);
@@ -547,8 +608,10 @@ begin
         sb.check_bit("G-EE 13: current-address read device select ACKs", ak, '1');
         rd_byte('0', b);
         i2c_stop;
-        sb.check_slv("G-EE 14: current-address read returns 0204h (counter advanced past the 4 bytes)",
-                     b, x"00");
+        sb.check_slv(
+            "G-EE 14: current-address read returns 0204h (counter advanced past the 4 bytes)",
+            b,
+            x"00");
 
         -- (d) An unmapped E2=0 address reads FFh: an unsuccessful read returns all ones.
         mem_read(DS_UW, DS_UR, 16#3000#, 1, rd, okv);
@@ -593,14 +656,18 @@ begin
         wait for 1 us;
         rf_put_msg <= '1';
         wait for 20 us;
-        sb.check_bit("G-MB 8: GPO is ASSERTED (low) by the RF_PUT_MSG interrupt",
-                     to_X01(gpo), '0');
+        sb.check_bit(
+            "G-MB 8: GPO is ASSERTED (low) by the RF_PUT_MSG interrupt",
+            to_X01(gpo),
+            '0');
         sb.check_true("G-MB 9: exactly one GPO falling edge", gpo_falls = 1);
         rf_put_msg <= '0';
         -- IT pulse = 301 us - 3*37.65 us = 188.05 us, well clear by 260 us.
         wait for 260 us;
-        sb.check_bit("G-MB 10: GPO pulse has expired (interrupt self-clears)",
-                     to_X01(gpo), '1');
+        sb.check_bit(
+            "G-MB 10: GPO pulse has expired (interrupt self-clears)",
+            to_X01(gpo),
+            '1');
 
         mem_read(DS_UW, DS_UR, 16#2005#, 1, rd, okv);
         sb.check_slv("G-MB 11: IT_STS_Dyn reports RF_PUT_MSG (bit 5)", rd(0), x"20");
@@ -608,8 +675,10 @@ begin
         sb.check_slv("G-MB 12: IT_STS_Dyn is CLEARED BY READING", rd(0), x"00");
 
         mem_read(DS_UW, DS_UR, 16#2006#, 1, rd, okv);
-        sb.check_slv("G-MB 13: MB_CTRL_Dyn = 85h (MB_EN + RF_PUT_MSG + RF_CURRENT_MSG)",
-                     rd(0), x"85");
+        sb.check_slv(
+            "G-MB 13: MB_CTRL_Dyn = 85h (MB_EN + RF_PUT_MSG + RF_CURRENT_MSG)",
+            rd(0),
+            x"85");
         mem_read(DS_UW, DS_UR, 16#2007#, 1, rd, okv);
         sb.check_slv("G-MB 14: MB_LEN_Dyn = 07h (message length minus 1)", rd(0), x"07");
 
@@ -619,20 +688,27 @@ begin
         sb.check_slv("G-MB 16: mailbox byte 3", rd(3), x"43");
         sb.check_slv("G-MB 17: mailbox byte 7 (last)", rd(7), x"47");
         mem_read(DS_UW, DS_UR, 16#2006#, 1, rd, okv);
-        sb.check_slv("G-MB 18: MB_CTRL_Dyn = 81h after the I2C read (RF_PUT_MSG cleared)",
-                     rd(0), x"81");
+        sb.check_slv(
+            "G-MB 18: MB_CTRL_Dyn = 81h after the I2C read (RF_PUT_MSG cleared)",
+            rd(0),
+            x"81");
 
         -- (g) Past the end of the message the mailbox reads FFh, with no rollover.
         mem_read(DS_UW, DS_UR, 16#2010#, 1, rd, okv);
         sb.check_slv("G-MB 19: mailbox read past the message end returns FFh", rd(0), x"FF");
 
         -- (h) I2C puts a 4-byte message for the RF side.
-        wd(0) := x"C0"; wd(1) := x"C1"; wd(2) := x"C2"; wd(3) := x"C3";
+        wd(0) := x"C0";
+        wd(1) := x"C1";
+        wd(2) := x"C2";
+        wd(3) := x"C3";
         mem_write(DS_UW, 16#2008#, wd, 4, okv, nk);
         sb.check_true("G-MB 20: I2C mailbox write is fully ACKed", okv);
         mem_read(DS_UW, DS_UR, 16#2006#, 1, rd, okv);
-        sb.check_slv("G-MB 21: MB_CTRL_Dyn = 43h (HOST_PUT_MSG + HOST_CURRENT_MSG)",
-                     rd(0), x"43");
+        sb.check_slv(
+            "G-MB 21: MB_CTRL_Dyn = 43h (HOST_PUT_MSG + HOST_CURRENT_MSG)",
+            rd(0),
+            x"43");
         mem_read(DS_UW, DS_UR, 16#2007#, 1, rd, okv);
         sb.check_slv("G-MB 22: MB_LEN_Dyn = 03h", rd(0), x"03");
 
@@ -657,8 +733,10 @@ begin
         wait for 260 us;
         sb.check_true("G-MB 26: exactly one GPO pulse for RF_GET_MSG", gpo_falls = 1);
         mem_read(DS_UW, DS_UR, 16#2006#, 1, rd, okv);
-        sb.check_slv("G-MB 27: MB_CTRL_Dyn = 41h after the RF read (HOST_PUT_MSG cleared)",
-                     rd(0), x"41");
+        sb.check_slv(
+            "G-MB 27: MB_CTRL_Dyn = 41h after the RF read (HOST_PUT_MSG cleared)",
+            rd(0),
+            x"41");
         mem_read(DS_UW, DS_UR, 16#2005#, 1, rd, okv);
         sb.check_slv("G-MB 28: IT_STS_Dyn reports RF_GET_MSG (bit 6)", rd(0), x"40");
 
@@ -691,8 +769,10 @@ begin
         sb.check_true("G-GPO 5: no GPO pulse while GPO_CTRL_Dyn.GPO_EN = 0", gpo_falls = 0);
         sb.check_bit("G-GPO 6: GPO stays released", to_X01(gpo), '1');
         mem_read(DS_UW, DS_UR, 16#2005#, 1, rd, okv);
-        sb.check_slv("G-GPO 7: FIELD_FALLING (bit 3) still recorded in IT_STS_Dyn",
-                     rd(0), x"08");
+        sb.check_slv(
+            "G-GPO 7: FIELD_FALLING (bit 3) still recorded in IT_STS_Dyn",
+            rd(0),
+            x"08");
 
         -- (c) Re-enable the GPO pin.
         wd(0) := x"01";
@@ -700,8 +780,10 @@ begin
         gpo_mon_reset;
         rf_field <= '1';
         wait for 20 us;
-        sb.check_bit("G-GPO 8: GPO pulses again once GPO_CTRL_Dyn.GPO_EN is restored",
-                     to_X01(gpo), '0');
+        sb.check_bit(
+            "G-GPO 8: GPO pulses again once GPO_CTRL_Dyn.GPO_EN is restored",
+            to_X01(gpo),
+            '0');
         wait for 300 us;
 
         -- (d) RF_WRITE interrupt source (GPO1 b7): an RF-side EEPROM write.
@@ -749,36 +831,48 @@ begin
         report "=== GROUP G-EH: energy harvesting ===" severity note;
 
         -- rf_field is currently '1' but EH_EN is still 0 (EH_MODE = 01h).
-        sb.check_bit("G-EH 1: RF field present but EH disabled -> V_EH High-Z",
-                     to_X01(veh_active), '0');
+        sb.check_bit(
+            "G-EH 1: RF field present but EH disabled -> V_EH High-Z",
+            to_X01(veh_active),
+            '0');
         sb.check_true("G-EH 2: no harvested current advertised while High-Z",
                       veh_avail_ua = 0);
         mem_read(DS_UW, DS_UR, 16#2002#, 1, rd, okv);
-        sb.check_slv("G-EH 3: EH_CTRL_Dyn = 0Ch (FIELD_ON + VCC_ON, EH_EN/EH_ON = 0)",
-                     rd(0), x"0C");
+        sb.check_slv(
+            "G-EH 3: EH_CTRL_Dyn = 0Ch (FIELD_ON + VCC_ON, EH_EN/EH_ON = 0)",
+            rd(0),
+            x"0C");
 
         -- Enable EH on demand through the dynamic register.
         wd(0) := x"01";
         mem_write(DS_UW, 16#2002#, wd, 1, okv, nk);
         sb.check_true("G-EH 4: EH_CTRL_Dyn write is ACKed", okv);
         wait for 1 us;
-        sb.check_bit("G-EH 5: EH_EN set -> V_EH delivering (field present)",
-                     to_X01(veh_active), '1');
+        sb.check_bit(
+            "G-EH 5: EH_EN set -> V_EH delivering (field present)",
+            to_X01(veh_active),
+            '1');
         sb.check_true("G-EH 6: bench-supplied harvested current is advertised",
                       veh_avail_ua = 250);
         mem_read(DS_UW, DS_UR, 16#2002#, 1, rd, okv);
-        sb.check_slv("G-EH 7: EH_CTRL_Dyn = 0Fh (EH_EN + EH_ON + FIELD_ON + VCC_ON)",
-                     rd(0), x"0F");
+        sb.check_slv(
+            "G-EH 7: EH_CTRL_Dyn = 0Fh (EH_EN + EH_ON + FIELD_ON + VCC_ON)",
+            rd(0),
+            x"0F");
 
         -- Remove the field: V_EH goes High-Z but EH_EN stays set.
         rf_field <= '0';
         wait for 400 us;                    -- let the field-change pulse expire
         sb.check_bit("G-EH 8: no RF field -> V_EH High-Z again", to_X01(veh_active), '0');
-        sb.check_bit("G-EH 9: EH_EN is unaffected by the field going away",
-                     to_X01(eh_enabled), '1');
+        sb.check_bit(
+            "G-EH 9: EH_EN is unaffected by the field going away",
+            to_X01(eh_enabled),
+            '1');
         mem_read(DS_UW, DS_UR, 16#2002#, 1, rd, okv);
-        sb.check_slv("G-EH 10: EH_CTRL_Dyn = 0Bh (EH_EN + EH_ON + VCC_ON, FIELD_ON clear)",
-                     rd(0), x"0B");
+        sb.check_slv(
+            "G-EH 10: EH_CTRL_Dyn = 0Bh (EH_EN + EH_ON + VCC_ON, FIELD_ON clear)",
+            rd(0),
+            x"0B");
 
         -- EH_MODE = 0 forces EH_EN to 1.
         wd(0) := x"00";
@@ -790,18 +884,24 @@ begin
         sb.check_true("G-EH 12: EH_MODE write is ACKed", okv);
         poll_ready(DS_SW, 2000, tries, okv);
         sb.check_true("G-EH 13: EH_MODE write cycle completes", okv);
-        sb.check_bit("G-EH 14: writing 0 into EH_MODE forces EH_EN to 1",
-                     to_X01(eh_enabled), '1');
+        sb.check_bit(
+            "G-EH 14: writing 0 into EH_MODE forces EH_EN to 1",
+            to_X01(eh_enabled),
+            '1');
 
         -- A fresh boot now enables EH straight away.
         resetn <= '0';
         wait for 2 us;
         resetn <= '1';
         wait for 2 us;
-        sb.check_bit("G-EH 15: after POR with EH_MODE = 0, EH_EN is set at boot",
-                     to_X01(eh_enabled), '1');
-        sb.check_bit("G-EH 16: the security session is closed again by POR",
-                     to_X01(obs_i2c_sso), '0');
+        sb.check_bit(
+            "G-EH 15: after POR with EH_MODE = 0, EH_EN is set at boot",
+            to_X01(eh_enabled),
+            '1');
+        sb.check_bit(
+            "G-EH 16: the security session is closed again by POR",
+            to_X01(obs_i2c_sso),
+            '0');
         mem_read(DS_UW, DS_UR, 16#0100#, 1, rd, okv);
         sb.check_slv("G-EE/POR: user EEPROM is nonvolatile across POR", rd(0), x"5A");
 

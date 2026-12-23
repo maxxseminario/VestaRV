@@ -27,9 +27,8 @@ package tb_defs is
     function get_pass_logo return string;
 
     procedure check_file_exists(
-        constant filename : in string;
-        variable exists : out boolean
-    );
+        constant filename : in  string;
+        variable exists   : out boolean);
     
 end package tb_defs;
 
@@ -149,9 +148,8 @@ package body tb_defs is
 
     -- Probe for a file by opening it read-only, then closing it again if the open succeeded.
     procedure check_file_exists(
-            constant filename : in string;
-            variable exists : out boolean
-        ) is
+        constant filename : in  string;
+        variable exists   : out boolean) is
             file test_file : text;
             variable file_status : file_open_status;
         begin

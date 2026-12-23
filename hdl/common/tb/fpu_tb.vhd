@@ -59,13 +59,40 @@ architecture tb of fpu_tb is
     function hexc(c : character) return integer is
     begin
         case c is
-            when '0' => return 0;  when '1' => return 1;  when '2' => return 2;
-            when '3' => return 3;  when '4' => return 4;  when '5' => return 5;
-            when '6' => return 6;  when '7' => return 7;  when '8' => return 8;
-            when '9' => return 9;  when 'A' | 'a' => return 10;
-            when 'B' | 'b' => return 11; when 'C' | 'c' => return 12;
-            when 'D' | 'd' => return 13; when 'E' | 'e' => return 14;
-            when 'F' | 'f' => return 15; when others => return 0;
+            when '0' =>
+                return 0;
+            when '1' =>
+                return 1;
+            when '2' =>
+                return 2;
+            when '3' =>
+                return 3;
+            when '4' =>
+                return 4;
+            when '5' =>
+                return 5;
+            when '6' =>
+                return 6;
+            when '7' =>
+                return 7;
+            when '8' =>
+                return 8;
+            when '9' =>
+                return 9;
+            when 'A' | 'a' =>
+                return 10;
+            when 'B' | 'b' =>
+                return 11;
+            when 'C' | 'c' =>
+                return 12;
+            when 'D' | 'd' =>
+                return 13;
+            when 'E' | 'e' =>
+                return 14;
+            when 'F' | 'f' =>
+                return 15;
+            when others =>
+                return 0;
         end case;
     end function;
 
@@ -133,18 +160,37 @@ architecture tb of fpu_tb is
 begin
 
     dut_multi : fpu
-        port map (clk, resetn, fpu_start, fp_op, rm, fp_a, fp_b, fp_c,
-                  fpu_done, fp_result, fp_flags);
+        port map (
+            clk,
+            resetn,
+            fpu_start,
+            fp_op,
+            rm,
+            fp_a,
+            fp_b,
+            fp_c,
+            fpu_done,
+            fp_result,
+            fp_flags
+        );
 
     dut_simple : fpu_simple
-        port map (fp_s_op, fp_s_a, fp_s_b, fp_s_result, fp_s_flags);
+        port map (
+            fp_s_op,
+            fp_s_a,
+            fp_s_b,
+            fp_s_result,
+            fp_s_flags
+        );
 
     -- 100 MHz free-running clock, stopped when the stimulus process finishes
     clkgen : process
     begin
         while not sim_done loop
-            clk <= '0'; wait for 5 ns;
-            clk <= '1'; wait for 5 ns;
+            clk <= '0';
+            wait for 5 ns;
+            clk <= '1';
+            wait for 5 ns;
         end loop;
         wait;
     end process;
@@ -201,13 +247,20 @@ begin
         -- One vector per line: kind, op, rounding mode, a, b, c, expected result, expected flags
         while not endfile(vf) loop
             readline(vf, L);
-            read(L, kc); read(L, sp);
-            read(L, op2); read(L, sp);
-            read(L, rc); read(L, sp);
-            read(L, ah); read(L, sp);
-            read(L, bh); read(L, sp);
-            read(L, chs); read(L, sp);
-            read(L, rh); read(L, sp);
+            read(L, kc);
+            read(L, sp);
+            read(L, op2);
+            read(L, sp);
+            read(L, rc);
+            read(L, sp);
+            read(L, ah);
+            read(L, sp);
+            read(L, bh);
+            read(L, sp);
+            read(L, chs);
+            read(L, sp);
+            read(L, rh);
+            read(L, sp);
             read(L, fh);
 
             kind := hexc(kc);
@@ -250,15 +303,20 @@ begin
                 end if;
                 fp_op <= std_logic_vector(to_unsigned(opv, 4));
                 rm    <= std_logic_vector(to_unsigned(rmv, 3));
-                fp_a  <= av; fp_b <= bv; fp_c <= cv;
+                fp_a  <= av;
+                fp_b <= bv;
+                fp_c <= cv;
                 fpu_start <= '1';
                 cyc := 0;
                 loop
                     wait until rising_edge(clk);
                     cyc := cyc + 1;
                     if cyc = 1 then
-                        fp_a <= not av; fp_b <= not bv; fp_c <= not cv;
-                        fp_op <= not fp_op; rm <= not rm;
+                        fp_a <= not av;
+                        fp_b <= not bv;
+                        fp_c <= not cv;
+                        fp_op <= not fp_op;
+                        rm <= not rm;
                         if pulse then
                             fpu_start <= '0';
                         end if;
@@ -282,7 +340,9 @@ begin
 
                 -- Track the min and max done latency seen for this op
                 if not cinit(opv) then
-                    cmin(opv) := cyc; cmax(opv) := cyc; cinit(opv) := true;
+                    cmin(opv) := cyc;
+                    cmax(opv) := cyc;
+                    cinit(opv) := true;
                 else
                     if cyc < cmin(opv) then cmin(opv) := cyc; end if;
                     if cyc > cmax(opv) then cmax(opv) := cyc; end if;

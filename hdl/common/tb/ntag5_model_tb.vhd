@@ -85,9 +85,10 @@ architecture sim of ntag5_model_tb is
        Bench-owned bit-banged I2C MASTER.
        Cell shape, entered and left with SCL LOW: set SDA, tq, release SCL, tq, sample, tq, pull SCL, tq.
        Release both lines and hold the bus idle for one quarter bit. */
-    procedure i2c_idle(signal sdao : out std_logic;
-                       signal sclo : out std_logic;
-                       tq : in time) is
+    procedure i2c_idle(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
     begin
         sdao <= '0';
         sclo <= '0';
@@ -95,94 +96,128 @@ architecture sim of ntag5_model_tb is
     end procedure;
 
     -- START from an idle (both released) bus; leaves SCL low.
-    procedure i2c_start(signal sdao : out std_logic;
-                        signal sclo : out std_logic;
-                        tq : in time) is
+    procedure i2c_start(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
     begin
-        sdao <= '0'; sclo <= '0'; wait for tq;   -- both high
-        sdao <= '1';               wait for tq;  -- SDA falls while SCL is high: START
-        sclo <= '1';               wait for tq;  -- SCL low
+        sdao <= '0';
+        sclo <= '0';
+        wait for tq;   -- both high
+        sdao <= '1';
+        wait for tq;  -- SDA falls while SCL is high: START
+        sclo <= '1';
+        wait for tq;  -- SCL low
     end procedure;
 
     -- repeated-START from SCL low; leaves SCL low.
-    procedure i2c_rstart(signal sdao : out std_logic;
-                         signal sclo : out std_logic;
-                         tq : in time) is
+    procedure i2c_rstart(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
     begin
-        sdao <= '0'; wait for tq;                -- release SDA while SCL low
-        sclo <= '0'; wait for tq;                -- SCL high
-        sdao <= '1'; wait for tq;                -- SDA falls while SCL is high: repeated START
-        sclo <= '1'; wait for tq;                -- SCL low
+        sdao <= '0';
+        wait for tq;                -- release SDA while SCL low
+        sclo <= '0';
+        wait for tq;                -- SCL high
+        sdao <= '1';
+        wait for tq;                -- SDA falls while SCL is high: repeated START
+        sclo <= '1';
+        wait for tq;                -- SCL low
     end procedure;
 
     -- STOP from SCL low; leaves the bus idle.
-    procedure i2c_stop(signal sdao : out std_logic;
-                       signal sclo : out std_logic;
-                       tq : in time) is
+    procedure i2c_stop(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
     begin
-        sdao <= '1'; wait for tq;                -- SDA low while SCL low
-        sclo <= '0'; wait for tq;                -- SCL high
-        sdao <= '0'; wait for tq;                -- SDA rises while SCL is high: STOP
+        sdao <= '1';
+        wait for tq;                -- SDA low while SCL low
+        sclo <= '0';
+        wait for tq;                -- SCL high
+        sdao <= '0';
+        wait for tq;                -- SDA rises while SCL is high: STOP
                      wait for tq;
     end procedure;
 
     -- Write one byte MSB-first and sample the slave's ACK; ack is true on ACK.
-    procedure i2c_wbyte(signal sdao : out std_logic;
-                        signal sclo : out std_logic;
-                        signal sdai : in  std_logic;
-                        tq   : in  time;
-                        b    : in  std_logic_vector(7 downto 0);
-                        ack  : out boolean) is
+    procedure i2c_wbyte(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        b           : in  std_logic_vector(7 downto 0);
+        ack         : out boolean) is
     begin
         for i in 7 downto 0 loop
-            if b(i) = '0' then sdao <= '1'; else sdao <= '0'; end if;
+            if b(i) = '0' then
+                sdao <= '1';
+            else
+                sdao <= '0';
+            end if;
             wait for tq;
-            sclo <= '0'; wait for tq;            -- SCL rises: slave samples
+            sclo <= '0';
+            wait for tq;            -- SCL rises: slave samples
                          wait for tq;
-            sclo <= '1'; wait for tq;            -- SCL falls: slave sets up
+            sclo <= '1';
+            wait for tq;            -- SCL falls: slave sets up
         end loop;
-        sdao <= '0';    wait for tq;             -- release for the ACK slot
-        sclo <= '0';    wait for tq;             -- SCL high
+        sdao <= '0';
+        wait for tq;             -- release for the ACK slot
+        sclo <= '0';
+        wait for tq;             -- SCL high
         ack := (to_X01(sdai) = '0');             -- mid-high sample
                         wait for tq;
-        sclo <= '1';    wait for tq;
+        sclo <= '1';
+        wait for tq;
     end procedure;
 
     -- Read one byte MSB-first; send ACK (ack=true) or NACK (false) afterwards.
-    procedure i2c_rbyte(signal sdao : out std_logic;
-                        signal sclo : out std_logic;
-                        signal sdai : in  std_logic;
-                        tq   : in  time;
-                        ack  : in  boolean;
-                        b    : out std_logic_vector(7 downto 0)) is
+    procedure i2c_rbyte(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        ack         : in  boolean;
+        b           : out std_logic_vector(7 downto 0)) is
         variable v : std_logic_vector(7 downto 0) := (others => '0');
     begin
         sdao <= '0';                             -- released for the whole byte
         for i in 7 downto 0 loop
             wait for tq;
-            sclo <= '0'; wait for tq;            -- SCL high
+            sclo <= '0';
+            wait for tq;            -- SCL high
             v(i) := to_X01(sdai);                -- mid-high sample
                          wait for tq;
-            sclo <= '1'; wait for tq;
+            sclo <= '1';
+            wait for tq;
         end loop;
-        if ack then sdao <= '1'; else sdao <= '0'; end if;
+        if ack then
+            sdao <= '1';
+        else
+            sdao <= '0';
+        end if;
         wait for tq;
-        sclo <= '0'; wait for tq;
+        sclo <= '0';
+        wait for tq;
                      wait for tq;
-        sclo <= '1'; wait for tq;
+        sclo <= '1';
+        wait for tq;
         sdao <= '0';
         b := v;
     end procedure;
 
     --    Frame helpers: data(0) is BL_AD1, data(1) is BL_AD0, then the payload.
     --    nack_idx is the index into `data` of the FIRST byte the model NACKed, or -1 when every byte was ACKed.
-    procedure i2c_write_frame(signal sdao : out std_logic;
-                              signal sclo : out std_logic;
-                              signal sdai : in  std_logic;
-                              tq       : in  time;
-                              data     : in  u8_arr;
-                              addr_ack : out boolean;
-                              nack_idx : out integer) is
+    procedure i2c_write_frame(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        data        : in  u8_arr;
+        addr_ack    : out boolean;
+        nack_idx    : out integer) is
         variable a  : boolean;
         variable ni : integer := -1;
     begin
@@ -203,13 +238,14 @@ architecture sim of ntag5_model_tb is
     end procedure;
 
     -- Read n bytes into d(0 .. n-1); the last byte is NACKed by the master.
-    procedure i2c_read_frame(signal sdao : out std_logic;
-                             signal sclo : out std_logic;
-                             signal sdai : in  std_logic;
-                             tq       : in  time;
-                             n        : in  natural;
-                             addr_ack : out boolean;
-                             d        : out u8_arr) is
+    procedure i2c_read_frame(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        n           : in  natural;
+        addr_ack    : out boolean;
+        d           : out u8_arr) is
         variable a : boolean;
         variable b : std_logic_vector(7 downto 0);
     begin
@@ -306,49 +342,74 @@ begin
         variable f2     : u8_arr(0 to 1);
 
         -- write one 4-byte block (EEPROM / configuration)
-        procedure wr_block(blk : in natural;
-                           b0, b1, b2, b3 : in std_logic_vector(7 downto 0);
-                           aa : out boolean; nn : out integer) is
+        procedure wr_block(
+            blk : in  natural;
+            b0,
+            b1,
+            b2,
+            b3  : in  std_logic_vector(7 downto 0);
+            aa  : out boolean;
+            nn  : out integer) is
             variable f : u8_arr(0 to 5);
         begin
-            f(0) := blk_hi(blk); f(1) := blk_lo(blk);
-            f(2) := b0; f(3) := b1; f(4) := b2; f(5) := b3;
+            f(0) := blk_hi(blk);
+            f(1) := blk_lo(blk);
+            f(2) := b0;
+            f(3) := b1;
+            f(4) := b2;
+            f(5) := b3;
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
         -- set the MEMORY read pointer (BL_AD1/BL_AD0 then STOP)
-        procedure set_ptr(blk : in natural; aa : out boolean; nn : out integer) is
+        procedure set_ptr(
+            blk : in  natural;
+            aa  : out boolean;
+            nn  : out integer) is
             variable f : u8_arr(0 to 1);
         begin
-            f(0) := blk_hi(blk); f(1) := blk_lo(blk);
+            f(0) := blk_hi(blk);
+            f(1) := blk_lo(blk);
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
         -- set the REGISTER read pointer (BL_AD1/BL_AD0/REGA then STOP)
-        procedure set_reg_ptr(blk : in natural; rega : in natural;
-                              aa : out boolean; nn : out integer) is
+        procedure set_reg_ptr(
+            blk  : in  natural;
+            rega : in  natural;
+            aa   : out boolean;
+            nn   : out integer) is
             variable f : u8_arr(0 to 2);
         begin
-            f(0) := blk_hi(blk); f(1) := blk_lo(blk);
+            f(0) := blk_hi(blk);
+            f(1) := blk_lo(blk);
             f(2) := std_logic_vector(to_unsigned(rega, 8));
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
         -- WRITE REGISTER: BL_AD1 BL_AD0 REGA MASK REGDAT
-        procedure wr_reg(blk : in natural; rega : in natural;
-                         mask, dat : in std_logic_vector(7 downto 0);
-                         aa : out boolean; nn : out integer) is
+        procedure wr_reg(
+            blk  : in  natural;
+            rega : in  natural;
+            mask,
+            dat  : in  std_logic_vector(7 downto 0);
+            aa   : out boolean;
+            nn   : out integer) is
             variable f : u8_arr(0 to 4);
         begin
-            f(0) := blk_hi(blk); f(1) := blk_lo(blk);
+            f(0) := blk_hi(blk);
+            f(1) := blk_lo(blk);
             f(2) := std_logic_vector(to_unsigned(rega, 8));
-            f(3) := mask; f(4) := dat;
+            f(3) := mask;
+            f(4) := dat;
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
         -- READ REGISTER round trip: pointer frame then a 1-byte read frame
-        procedure rd_reg(blk : in natural; rega : in natural;
-                         val : out std_logic_vector(7 downto 0)) is
+        procedure rd_reg(
+            blk  : in  natural;
+            rega : in  natural;
+            val  : out std_logic_vector(7 downto 0)) is
             variable aa : boolean;
             variable nn : integer;
             variable d  : u8_arr(0 to 0);
@@ -403,8 +464,10 @@ begin
         report "=== G-MEM: block-addressed memory access ===" severity note;
         wr_block(16#0010#, x"A1", x"A2", x"A3", x"A4", aack, ni);
         sb.check_true("G-MEM: EEPROM block write fully ACKed", ni = -1);
-        sb.check_slv("G-MEM: model latched block address 0010h",
-                     nat16(obs_last_block), nat16(16#0010#));
+        sb.check_slv(
+            "G-MEM: model latched block address 0010h",
+            nat16(obs_last_block),
+            nat16(16#0010#));
         sb.check_bit("G-MEM: programming cycle started", obs_eep_busy, '1');
         wait for T_PROG_WAIT;
         sb.check_bit("G-MEM: programming cycle finished", obs_eep_busy, '0');
@@ -420,8 +483,10 @@ begin
         sb.check_slv("G-MEM: 0010h.3 = A4h", rd8(3), x"A4");
         sb.check_slv("G-MEM: auto-inc into 0011h.0 = B1h", rd8(4), x"B1");
         sb.check_slv("G-MEM: 0011h.3 = B4h", rd8(7), x"B4");
-        sb.check_slv("G-MEM: model sourced 8 bytes",
-                     nat16(obs_rbyte_count), nat16(8));
+        sb.check_slv(
+            "G-MEM: model sourced 8 bytes",
+            nat16(obs_rbyte_count),
+            nat16(8));
 
         -- the counter block 01FFh is not accessible from I2C
         set_ptr(16#01FF#, aack, ni);
@@ -585,8 +650,10 @@ begin
         rf_field <= '1';
         wait for 2 us;
         sb.check_bit("G-PT: ED released before any reader write", ed_n, 'H');
-        sb.check_bit("G-PT: SRAM_DATA_READY clear before the transfer",
-                     obs_sram_data_ready, '0');
+        sb.check_bit(
+            "G-PT: SRAM_DATA_READY clear before the transfer",
+            obs_sram_data_ready,
+            '0');
 
         -- "a reader showed up and wrote the SRAM"
         rf_data      <= x"30";
@@ -596,8 +663,10 @@ begin
         wait for 1 us;
         rf_write_sram <= '0';
         wait for 1 us;
-        sb.check_bit("G-PT: SRAM_DATA_READY set by the reader write",
-                     obs_sram_data_ready, '1');
+        sb.check_bit(
+            "G-PT: SRAM_DATA_READY set by the reader write",
+            obs_sram_data_ready,
+            '1');
         sb.check_bit("G-PT: ED asserted (host may read the SRAM)", ed_n, '0');
 
         rd_reg(16#10A0#, 0, rv);
@@ -610,22 +679,28 @@ begin
         sb.check_slv("G-PT: SRAM byte 0 = seed 30h", rd4(0), x"30");
         sb.check_slv("G-PT: SRAM byte 1 = 31h",      rd4(1), x"31");
         sb.check_slv("G-PT: SRAM byte 3 = 33h",      rd4(3), x"33");
-        sb.check_bit("G-PT: still ready before the terminator block",
-                     obs_sram_data_ready, '1');
+        sb.check_bit(
+            "G-PT: still ready before the terminator block",
+            obs_sram_data_ready,
+            '1');
 
         -- reading the terminator block 203Fh completes the handshake
         set_ptr(16#203F#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-PT: terminator byte 0 = 2Ch", rd4(0), x"2C");
-        sb.check_bit("G-PT: SRAM_DATA_READY cleared by the terminator read",
-                     obs_sram_data_ready, '0');
+        sb.check_bit(
+            "G-PT: SRAM_DATA_READY cleared by the terminator read",
+            obs_sram_data_ready,
+            '0');
         sb.check_bit("G-PT: ED released after the handshake", ed_n, 'H');
 
         -- SRAM is volatile and writable from I2C too (no programming cycle)
         wr_block(16#2001#, x"11", x"22", x"33", x"44", aack, ni);
         sb.check_true("G-PT: SRAM block write fully ACKed", ni = -1);
-        sb.check_bit("G-PT: SRAM write starts no programming cycle",
-                     obs_eep_busy, '0');
+        sb.check_bit(
+            "G-PT: SRAM write starts no programming cycle",
+            obs_eep_busy,
+            '0');
         set_ptr(16#2001#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-PT: SRAM write round trip byte 0", rd4(0), x"11");
@@ -677,8 +752,10 @@ begin
         sb.check_true("G-LOCK: read-only register write is ACKed on the bus",
                       ni = -1);
         rd_reg(16#10A7#, 0, rv);
-        sb.check_bit("G-LOCK: read-only EH_CONFIG_REG did NOT change",
-                     rv(0), '0');
+        sb.check_bit(
+            "G-LOCK: read-only EH_CONFIG_REG did NOT change",
+            rv(0),
+            '0');
 
         -- G-ERR: unmapped-block read and write, access during the EEPROM programming cycle, and DISABLE_I2C.
         report "=== G-ERR: error handling ===" severity note;
@@ -719,12 +796,17 @@ begin
 
         -- G-SPEED: the same round trip at 100 kHz standard mode
         report "=== G-SPEED: 100 kHz standard mode ===" severity note;
-        f6(0) := blk_hi(16#0018#); f6(1) := blk_lo(16#0018#);
-        f6(2) := x"5A"; f6(3) := x"A5"; f6(4) := x"3C"; f6(5) := x"C3";
+        f6(0) := blk_hi(16#0018#);
+        f6(1) := blk_lo(16#0018#);
+        f6(2) := x"5A";
+        f6(3) := x"A5";
+        f6(4) := x"3C";
+        f6(5) := x"C3";
         i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_STD, f6, aack, ni);
         sb.check_true("G-SPEED: 100 kHz write frame fully ACKed", ni = -1);
         wait for T_PROG_WAIT;
-        f2(0) := blk_hi(16#0018#); f2(1) := blk_lo(16#0018#);
+        f2(0) := blk_hi(16#0018#);
+        f2(1) := blk_lo(16#0018#);
         i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_STD, f2, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_STD, 4, aack, rd4);
         sb.check_slv("G-SPEED: 100 kHz read byte 0", rd4(0), x"5A");
@@ -734,8 +816,10 @@ begin
         -- It MUST fail, proving the checker path fires; exactly one failure is expected over the whole run.
         report "=== G-NEG: NEGATIVE CONTROL ===" severity note;
         if NEGCTRL then
-            sb.check_slv("NEGATIVE CONTROL: wrong expected EEPROM byte (must FAIL)",
-                         rd4(0), std_logic_vector(unsigned(rd4(0)) + 1));
+            sb.check_slv(
+                "NEGATIVE CONTROL: wrong expected EEPROM byte (must FAIL)",
+                rd4(0),
+                std_logic_vector(unsigned(rd4(0)) + 1));
         end if;
 
         -- verdict

@@ -193,12 +193,12 @@ begin
     -- Bit-banged I2C controller (master) model
     host : component i2c_host_model
         port map (
-            scl_in => scl_bus_x01,
-            sda_in => sda_bus_x01,
-            sda_out => host_sda_out,
-            sda_oe  => host_sda_oe,
-            scl_out => host_scl_out,
-            scl_oe  => host_scl_oe,
+            scl_in          => scl_bus_x01,
+            sda_in          => sda_bus_x01,
+            sda_out         => host_sda_out,
+            sda_oe          => host_sda_oe,
+            scl_out         => host_scl_out,
+            scl_oe          => host_scl_oe,
             cfg_go          => cfg_go,
             cfg_op          => cfg_op,
             cfg_sr          => cfg_sr,
@@ -211,14 +211,14 @@ begin
             cfg_hold        => cfg_hold,
             cfg_corrupt     => cfg_corrupt,
             cfg_tick_period => PERIOD,
-            obs_count     => obs_count,
-            obs_addr_ack  => obs_addr_ack,
-            obs_wr_ack    => obs_wr_ack,
-            obs_rdata     => obs_rdata,
-            obs_wait_scl  => obs_wait_scl,
-            obs_stretched => obs_stretched,
-            obs_timeout   => obs_timeout,
-            obs_viol      => obs_viol
+            obs_count       => obs_count,
+            obs_addr_ack    => obs_addr_ack,
+            obs_wr_ack      => obs_wr_ack,
+            obs_rdata       => obs_rdata,
+            obs_wait_scl    => obs_wait_scl,
+            obs_stretched   => obs_stretched,
+            obs_timeout     => obs_timeout,
+            obs_viol        => obs_viol
         );
 
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
@@ -243,17 +243,23 @@ begin
         variable ok  : boolean;
         variable seg : natural := 0;
 
-        procedure set_cr(en, gcen, csen, aeie, dataie : std_logic;
-                         sad  : std_logic_vector(6 downto 0);
-                         sadm : std_logic_vector(6 downto 0)) is
+        procedure set_cr(
+            en,
+            gcen,
+            csen,
+            aeie,
+            dataie : std_logic;
+            sad    : std_logic_vector(6 downto 0);
+            sadm   : std_logic_vector(6 downto 0)) is
         begin
             bus_write(clk, pbus, I2CT_SLOT_CR, i2ct_mk_cr(en, gcen, csen, aeie, dataie, sad, sadm));
         end procedure;
 
         -- A write with an explicit byte-lane pattern. The shared BFM always drives WEn = "0000" (a full-word write), so a lane is inexpressible through it and GROUP G-LANE needs this local copy.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -274,14 +280,24 @@ begin
         end procedure;
 
         -- Launch one host-model segment, NON-blocking: returns after the go pulse so the TB can service a stretch before completion.
-        procedure launch(op : natural; sr, stop : boolean;
-                         addr : std_logic_vector(6 downto 0);
-                         rnw : std_logic; nbytes : natural;
-                         corrupt : boolean := false; hold : natural := 0) is
+        procedure launch(
+            op      : natural;
+            sr,
+            stop    : boolean;
+            addr    : std_logic_vector(6 downto 0);
+            rnw     : std_logic;
+            nbytes  : natural;
+            corrupt : boolean := false;
+            hold    : natural := 0) is
         begin
-            cfg_op <= op; cfg_sr <= sr; cfg_stop <= stop;
-            cfg_addr <= addr; cfg_rnw <= rnw; cfg_nbytes <= nbytes;
-            cfg_corrupt <= corrupt; cfg_hold <= hold;
+            cfg_op <= op;
+            cfg_sr <= sr;
+            cfg_stop <= stop;
+            cfg_addr <= addr;
+            cfg_rnw <= rnw;
+            cfg_nbytes <= nbytes;
+            cfg_corrupt <= corrupt;
+            cfg_hold <= hold;
             wait for 2 ns;
             cfg_go <= '1';
             wait for 2 ns;
@@ -319,7 +335,10 @@ begin
         begin
             done_ok := false;
             loop
-                if to_X01(obs_wait_scl) = '1' then done_ok := true; exit; end if;
+                if to_X01(obs_wait_scl) = '1' then
+                    done_ok := true;
+                    exit;
+                end if;
                 wait for PERIOD;
                 g := g + 1;
                 exit when g > 400000;
@@ -362,12 +381,16 @@ begin
         report "=== GROUP G-LANE: byte lanes and reserved bits ===" severity note;
         bus_write_lanes(I2CT_SLOT_CR, "1110", x"007F7F1E");
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: a lane-0 CR write moves SAD at 14:8 and SADM at 22:16 too (WIDEWR)",
-                     rdw, x"007F7F1E");
+        sb.check_slv(
+            "G-LANE: a lane-0 CR write moves SAD at 14:8 and SADM at 22:16 too (WIDEWR)",
+            rdw,
+            x"007F7F1E");
         bus_write(clk, pbus, I2CT_SLOT_CR, x"00807FE0");
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: CR bits 7:5 and 15 are reserved, hold no flop and read 0",
-                     rdw, x"00007F00");
+        sb.check_slv(
+            "G-LANE: CR bits 7:5 and 15 are reserved, hold no flop and read 0",
+            rdw,
+            x"00007F00");
 
         bus_write_lanes(I2CT_SLOT_TX, "1110", x"0000005A");
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_TX, rdw);
@@ -378,12 +401,16 @@ begin
 
         bus_write_lanes(I2CT_SLOT_WDG, "1101", x"0000A5A5");
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_WDG, rdw);
-        sb.check_slv("G-LANE: a lane-1 WDG write moves the whole WDTO field (WIDEWR; "
-                     & "the old decode dropped it)", rdw, x"0000A5A5");
+        sb.check_slv(
+            "G-LANE: a lane-1 WDG write moves the whole WDTO field (WIDEWR; " & "the old decode dropped it)",
+            rdw,
+            x"0000A5A5");
         bus_write_lanes(I2CT_SLOT_CR, "1011", x"00000000");
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: a lane-2 CR write also moves the whole word (WIDEWR)",
-                     rdw, x"00000000");
+        sb.check_slv(
+            "G-LANE: a lane-2 CR write also moves the whole word (WIDEWR)",
+            rdw,
+            x"00000000");
         bus_write(clk, pbus, I2CT_SLOT_WDG, x"00000000");
 
         -- GROUP G1: address match / mask / mismatch
@@ -454,7 +481,8 @@ begin
         sb.check_slv("G3: RX = 0x0F, MSB-first (a reversed capture reads 0xF0)", rdw(7 downto 0), x"0F");
         w1c(x"000007DC");
 
-        cfg_wdata(0) <= x"11"; cfg_wdata(1) <= x"22";
+        cfg_wdata(0) <= x"11";
+        cfg_wdata(1) <= x"22";
         launch(I2CT_OP_XFER, false, true, SAD, '0', 2);   -- 2 bytes, no read between
         finish;
         sb.check_bit("G3: first byte ACKed", to_X01(obs_wr_ack(0)), '1');
@@ -655,8 +683,10 @@ begin
         finish;
         sb.check_true("G-EV c1: evt_amf pulses with AEIE=0 (pre-IE tap)", evt_amf_starts = 1);
         wait for 2 * PERIOD;
-        sb.check_bit("G-EV c2: irq_ae stays low despite the pulse (AEIE=0 masks the IRQ, not the tap)",
-                     to_X01(irq_ae), '0');
+        sb.check_bit(
+            "G-EV c2: irq_ae stays low despite the pulse (AEIE=0 masks the IRQ, not the tap)",
+            to_X01(irq_ae),
+            '0');
         w1c(x"000007DC");
 
         -- G-EV-d: a non-matching address produces NO evt_amf pulse over the whole transaction.
@@ -806,7 +836,11 @@ architecture sim of I2CTarget_rand_tb is
 
     -- byte logs
     constant LOG_N : natural := 256;
-    type state_t is (OPEN_B, ACKED, DROPPED);
+    type state_t is (
+        OPEN_B,
+        ACKED,
+        DROPPED
+    );
     type hlog_t is array (0 to LOG_N-1) of state_t;
     signal h_log   : hlog_t := (others => DROPPED);
     signal h_n     : natural := 0;                    -- bytes the host has sent
@@ -826,7 +860,9 @@ architecture sim of I2CTarget_rand_tb is
         return std_logic_vector(to_unsigned(n, 32));
     end function;
 
-    procedure fail(cyc : natural; msg : string) is
+    procedure fail(
+        cyc : natural;
+        msg : string) is
     begin
         report "I2CTARGET_RAND_TB FAIL SEED=" & integer'image(SEED) & " cycle=" & integer'image(cyc) & ": " & msg
             severity failure;
@@ -840,14 +876,31 @@ begin
 
     dut : entity work.I2CTarget
         port map (
-            clk => clk, resetn => resetn, irq_ae => irq_ae, irq_data => irq_data, ClkMem => clk,
-            EnMemPeriph => bus_s.en_mem, WEn => bus_s.wen, MABPart => bus_s.addr_periph,
-            wdata => bus_s.write_data, rdata_out => rdata,
-            SDA_IN => sda, SDA_DIR => sda_dir, SCL_IN => scl, SCL_DIR => scl_dir, evt_amf => evt_amf);
+            clk         => clk,
+            resetn      => resetn,
+            irq_ae      => irq_ae,
+            irq_data    => irq_data,
+            ClkMem      => clk,
+            EnMemPeriph => bus_s.en_mem,
+            WEn         => bus_s.wen,
+            MABPart     => bus_s.addr_periph,
+            wdata       => bus_s.write_data,
+            rdata_out   => rdata,
+            SDA_IN      => sda,
+            SDA_DIR     => sda_dir,
+            SCL_IN      => scl,
+            SCL_DIR     => scl_dir,
+            evt_amf     => evt_amf
+        );
 
     -- Reference model. Values sampled at an edge belong to the cycle before it.
     model : process
-        type mode_t is (OFF, ADDR, RX, TX);
+        type mode_t is (
+            OFF,
+            ADDR,
+            RX,
+            TX
+        );
         type pipe_t is array (2 downto 0) of word;
         variable mode        : mode_t := OFF;
         variable pos         : natural := 0;          -- SCL rises in this nine-bit frame
@@ -873,14 +926,21 @@ begin
         variable lost        : natural;
         variable n_hit, n_ovf, n_rst, n_err, n_ff, n_str : natural := 0;
 
-        procedure chk(ok : boolean; msg : string) is
+        procedure chk(
+            ok  : boolean;
+            msg : string) is
         begin
             if not ok then fail(cycle, msg); end if;
         end procedure;
 
         procedure restart(m : mode_t) is
         begin
-            mode := m; pos := 0; load := '0'; rx_wait := '0'; x_sda := '0'; x_scl := '0';
+            mode := m;
+            pos := 0;
+            load := '0';
+            rx_wait := '0';
+            x_sda := '0';
+            x_scl := '0';
         end procedure;
     begin
         wait until resetn = '1';
@@ -894,15 +954,18 @@ begin
             chk(evt_amf = x_evt, "evt_amf is " & std_logic'image(evt_amf));
             chk(irq_ae = (any(sr and x"000007CC") and cr(I2CT_CR_AEIE)), "irq_ae is " & std_logic'image(irq_ae));
             chk(irq_data = (any(sr and x"00000030") and cr(I2CT_CR_DATAIE)), "irq_data is " & std_logic'image(irq_data));
-            chk(not rd_chk or rdata = rd_exp, "slot " & integer'image(slot) & " reads " & hex(rdata)
-                & ", expected " & hex(rd_exp));
+            chk(
+                not rd_chk or rdata = rd_exp,
+                "slot " & integer'image(slot) & " reads " & hex(rdata) & ", expected " & hex(rd_exp));
             x_evt := '0';
 
             slot   := to_integer(unsigned(bus_s.addr_periph));
             rd_chk := bus_s.en_mem = '0' and bus_s.wen = "1111";
             case slot is
                 when I2CT_SLOT_CR  => rd_exp := cr;
-                when I2CT_SLOT_SR  => rd_exp := sr; rd_exp(I2CT_SR_TXE) := sr(I2CT_SR_TXE) and not any(tx_p);
+                when I2CT_SLOT_SR  =>
+                    rd_exp := sr;
+                    rd_exp(I2CT_SR_TXE) := sr(I2CT_SR_TXE) and not any(tx_p);
                 when I2CT_SLOT_TX  => rd_exp := x"000000" & tx_reg;
                 when I2CT_SLOT_RX  => rd_exp := x"000000" & rx_d;
                 when I2CT_SLOT_WDG => rd_exp := wdg;
@@ -921,23 +984,38 @@ begin
                 restart(OFF);
                 sr(I2CT_SR_BUSY) := '0';
                 low_n := 0;
-                if tx_p(2) = '1' then hold := '1'; hold_d := tx_reg; end if;
+                if tx_p(2) = '1' then
+                    hold := '1';
+                    hold_d := tx_reg;
+                end if;
             else
                 -- a wanted byte: send the staged one, stretch for it, or send 0xFF
                 if load = '1' then
                     if hold = '1' then
-                        tx_d := hold_d; hold := '0'; load := '0'; x_scl := '0'; x_sda := not tx_d(7);
+                        tx_d := hold_d;
+                        hold := '0';
+                        load := '0';
+                        x_scl := '0';
+                        x_sda := not tx_d(7);
                     elsif cr(I2CT_CR_CSEN) = '1' then
                         if x_scl = '0' then n_str := n_str + 1; end if;
                         x_scl := '1';
                     else
-                        tx_d := x"FF"; load := '0'; x_scl := '0'; x_sda := '0'; n_ff := n_ff + 1;
+                        tx_d := x"FF";
+                        load := '0';
+                        x_scl := '0';
+                        x_sda := '0';
+                        n_ff := n_ff + 1;
                     end if;
                 end if;
                 -- a byte written in the very cycle the last one leaves stays staged
-                if tx_p(2) = '1' then hold := '1'; hold_d := tx_reg; end if;
+                if tx_p(2) = '1' then
+                    hold := '1';
+                    hold_d := tx_reg;
+                end if;
                 if rx_wait = '1' and was_rxf = '0' then
-                    rx_wait := '0'; x_scl := '0';
+                    rx_wait := '0';
+                    x_scl := '0';
                 end if;
 
                 if mode /= OFF and rise = '1' then
@@ -952,7 +1030,9 @@ begin
                         end loop;
                         gc := cr(I2CT_CR_GCEN) = '1' and sh = x"00";
                         if match or gc then
-                            ack := '1'; x_evt := '1'; n_hit := n_hit + 1;
+                            ack := '1';
+                            x_evt := '1';
+                            n_hit := n_hit + 1;
                             sr(I2CT_SR_AMF) := '1';
                             sr(I2CT_SR_TM)  := sh(0);
                             if gc then sr(I2CT_SR_GCF) := '1'; end if;
@@ -962,9 +1042,12 @@ begin
                     elsif mode = RX and pos = 8 then
                         ack := not was_rxf;
                         if ack = '1' then
-                            rx_d := sh; sr(I2CT_SR_RXF) := '1';
+                            rx_d := sh;
+                            sr(I2CT_SR_RXF) := '1';
                         else
-                            sr(I2CT_SR_OVF) := '1'; sr(I2CT_SR_NACKF) := '1'; n_ovf := n_ovf + 1;
+                            sr(I2CT_SR_OVF) := '1';
+                            sr(I2CT_SR_NACKF) := '1';
+                            n_ovf := n_ovf + 1;
                         end if;
                     elsif mode = TX and pos = 9 then
                         host_nack := d2;
@@ -972,13 +1055,17 @@ begin
                     end if;
                 elsif mode /= OFF and fall = '1' then
                     if pos = 9 then
-                        x_sda := '0'; pos := 0;
+                        x_sda := '0';
+                        pos := 0;
                         if mode = RX and cr(I2CT_CR_CSEN) = '1' and was_rxf = '1' then
-                            rx_wait := '1'; x_scl := '1'; n_str := n_str + 1;
+                            rx_wait := '1';
+                            x_scl := '1';
+                            n_str := n_str + 1;
                         elsif mode = ADDR and sr(I2CT_SR_TM) = '0' then
                             mode := RX;
                         elsif mode = ADDR then
-                            mode := TX; load := '1';
+                            mode := TX;
+                            load := '1';
                         elsif mode = TX and host_nack = '1' then
                             mode := OFF;
                         elsif mode = TX then
@@ -999,7 +1086,10 @@ begin
                     sr(I2CT_SR_BUSY)  := '0';
                 elsif c2 = '1' and c3 = '1' and d2 = '0' and d3 = '1' then
                     restart(ADDR);
-                    if was_busy = '1' then sr(I2CT_SR_RSTARTF) := '1'; n_rst := n_rst + 1; end if;
+                    if was_busy = '1' then
+                        sr(I2CT_SR_RSTARTF) := '1';
+                        n_rst := n_rst + 1;
+                    end if;
                     sr(I2CT_SR_BUSY) := '1';
                 end if;
 
@@ -1018,8 +1108,12 @@ begin
                 end if;
             end if;
 
-            d3 := d2; d2 := d1; d1 := sda;
-            c3 := c2; c2 := c1; c1 := scl;
+            d3 := d2;
+            d2 := d1;
+            d1 := sda;
+            c3 := c2;
+            c2 := c1;
+            c1 := scl;
 
             clr  := (others => '0');
             tx_p := tx_p(1 downto 0) & '0';
@@ -1027,7 +1121,9 @@ begin
                 case slot is
                     when I2CT_SLOT_CR  => cr     := bus_s.write_data and x"007F7F1F";
                     when I2CT_SLOT_SR  => clr    := bus_s.write_data and x"000007DC";
-                    when I2CT_SLOT_TX  => tx_reg := bus_s.write_data(7 downto 0); tx_p(0) := '1';
+                    when I2CT_SLOT_TX  =>
+                        tx_reg := bus_s.write_data(7 downto 0);
+                        tx_p(0) := '1';
                     when I2CT_SLOT_WDG => wdg    := bus_s.write_data and x"0000FFFF";
                     when others        => null;
                 end case;
@@ -1067,7 +1163,9 @@ begin
         variable losses : natural := 0;
         variable poked  : boolean := false;
 
-        impure function ri(lo, hi : integer) return integer is
+        impure function ri(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -1084,10 +1182,16 @@ begin
             wait until falling_edge(clk);
         end procedure;
 
-        procedure wr(slot : natural; data : word) is
+        procedure wr(
+            slot : natural;
+            data : word) is
         begin
-            bus_s <= (en_mem => '0', wen => "0000", addr_periph => std_logic_vector(to_unsigned(slot, 6)),
-                      write_data => data);
+            bus_s <= (
+                en_mem      => '0',
+                wen         => "0000",
+                addr_periph => std_logic_vector(to_unsigned(slot, 6)),
+                write_data  => data
+            );
             tick;
             bus_s <= PERIPH_BUS_IDLE;
         end procedure;
@@ -1115,8 +1219,12 @@ begin
 
         procedure rd(slot : natural) is
         begin
-            bus_s <= (en_mem => '0', wen => "1111", addr_periph => std_logic_vector(to_unsigned(slot, 6)),
-                      write_data => x"FFFFFFFF");
+            bus_s <= (
+                en_mem      => '0',
+                wen         => "1111",
+                addr_periph => std_logic_vector(to_unsigned(slot, 6)),
+                write_data  => x"FFFFFFFF"
+            );
             tick;
             v     := rdata;
             bus_s <= PERIPH_BUS_IDLE;
@@ -1213,7 +1321,9 @@ begin
         variable full   : boolean;
         variable steal  : boolean;
 
-        impure function ri(lo, hi : integer) return integer is
+        impure function ri(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -1227,7 +1337,11 @@ begin
 
         impure function coin(permille : natural) return std_logic is
         begin
-            if chance(permille) then return '1'; else return '0'; end if;
+            if chance(permille) then
+                return '1';
+            else
+                return '0';
+            end if;
         end function;
 
         -- never land on a clock edge
@@ -1237,7 +1351,9 @@ begin
             if now mod (PERIOD / 2) = 0 ns then wait for 1 ps; end if;
         end procedure;
 
-        procedure clocks(lo, hi : natural) is       -- in hundredths of a cycle
+        procedure clocks(
+            lo,
+            hi : natural) is       -- in hundredths of a cycle
         begin
             pause(ri(lo, hi) * (PERIOD / 100));
         end procedure;
@@ -1343,8 +1459,14 @@ begin
 
         procedure configure is
         begin
-            cr := i2ct_mk_cr('1', coin(500), coin(600), '1', '1',
-                             std_logic_vector(to_unsigned(ri(0, 127), 7)), "0000000");
+            cr := i2ct_mk_cr(
+                '1',
+                coin(500),
+                coin(600),
+                '1',
+                '1',
+                std_logic_vector(to_unsigned(ri(0, 127), 7)),
+                "0000000");
             if chance(300) then
                 cr(I2CT_CR_SADM_LO + 6 downto I2CT_CR_SADM_LO) := std_logic_vector(to_unsigned(2**ri(0, 7) - 1, 7));
             end if;
@@ -1359,7 +1481,9 @@ begin
         end procedure;
 
         -- one addressed transfer from SCL low; returns early when it is cut
-        procedure transfer(rnw : std_logic; nbytes : natural) is
+        procedure transfer(
+            rnw    : std_logic;
+            nbytes : natural) is
         begin
             if chance(800) then
                 target := cr(I2CT_CR_SAD_LO + 6 downto I2CT_CR_SAD_LO) & rnw;
@@ -1420,7 +1544,11 @@ begin
                         fail(cycle, "a target that is off drives data");
                     end if;
                     if cut = 0 then return; end if;
-                    if k = nbytes then pulse('1'); else pulse('0'); end if;
+                    if k = nbytes then
+                        pulse('1');
+                    else
+                        pulse('0');
+                    end if;
                 end if;
             end loop;
         end procedure;
@@ -1438,7 +1566,10 @@ begin
                 wait for 40 * PERIOD;
                 configure;
             end if;
-            if chance(100) then glitch; pause(half); end if;
+            if chance(100) then
+                glitch;
+                pause(half);
+            end if;
 
             -- START from the idle bus, then transfers joined by repeated STARTs
             host_sda <= '0';
@@ -1449,7 +1580,10 @@ begin
                 transfer(coin(500), ri(0, 4));
                 if cut = 0 then
                     h_stray <= h_stray + 1;
-                    if chance(200) then glitch; h_stray <= h_stray + 2; end if;
+                    if chance(200) then
+                        glitch;
+                        h_stray <= h_stray + 2;
+                    end if;
                 end if;
                 exit when chance(600);
                 start(ok);

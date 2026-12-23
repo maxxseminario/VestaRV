@@ -58,9 +58,14 @@ begin
         variable expected : std_logic_vector(31 downto 0);
         variable lane     : natural;
     begin
-        req <= '0'; we <= (others => '0'); addr <= (others => '0'); wdata <= (others => '0');
+        req <= '0';
+        we <= (others => '0');
+        addr <= (others => '0');
+        wdata <= (others => '0');
         lock <= '0';
-        finished <= '0'; err <= '0'; ready <= '0';
+        finished <= '0';
+        err <= '0';
+        ready <= '0';
         wait until resetn = '1';
         wait until rising_edge(clk);
 
@@ -69,16 +74,22 @@ begin
 
         -- WRITE pass (full word: all four lane strobes)
         for k in 0 to NTX-1 loop
-            req <= '1'; we <= "1111"; addr <= addr_for(k); wdata <= data_for(k);
+            req <= '1';
+            we <= "1111";
+            addr <= addr_for(k);
+            wdata <= data_for(k);
             wait until done = '1';           -- transaction complete
             wait until rising_edge(clk);      -- hold req through the done cycle
-            req <= '0'; we <= (others => '0');
+            req <= '0';
+            we <= (others => '0');
             wait until rising_edge(clk);      -- re-request 2 cycles after done
         end loop;
 
         -- READ-BACK pass
         for k in 0 to NTX-1 loop
-            req <= '1'; we <= (others => '0'); addr <= addr_for(k);
+            req <= '1';
+            we <= (others => '0');
+            addr <= addr_for(k);
             wait until done = '1';
             rd := rdata;                      -- valid on the done cycle
             if rd /= data_for(k) then
@@ -93,16 +104,22 @@ begin
 
         -- BYTE-LANE pass: overwrite ONE byte of word 0 with 0xEE and check the merged word, since the other lanes must be untouched.
         lane := INDEX mod 4;
-        req <= '1'; addr <= addr_for(0); wdata <= x"EEEEEEEE";
-        we <= (others => '0'); we(lane) <= '1';
+        req <= '1';
+        addr <= addr_for(0);
+        wdata <= x"EEEEEEEE";
+        we <= (others => '0');
+        we(lane) <= '1';
         wait until done = '1';
         wait until rising_edge(clk);
-        req <= '0'; we <= (others => '0');
+        req <= '0';
+        we <= (others => '0');
         wait until rising_edge(clk);
 
         expected := data_for(0);
         expected((lane+1)*8-1 downto lane*8) := x"EE";
-        req <= '1'; we <= (others => '0'); addr <= addr_for(0);
+        req <= '1';
+        we <= (others => '0');
+        addr <= addr_for(0);
         wait until done = '1';
         rd := rdata;
         if rd /= expected then
@@ -119,18 +136,23 @@ begin
         -- lock rises with the read request, the write follows 2 idle cycles after the read's ack, lock drops after the write completes; any lost update here means broken locking.
         for k in 0 to N_RMW-1 loop
             lock <= '1';
-            req <= '1'; we <= (others => '0'); addr <= CTR_ADDR;
+            req <= '1';
+            we <= (others => '0');
+            addr <= CTR_ADDR;
             wait until done = '1';
             rd := rdata;                      -- counter old value
             wait until rising_edge(clk);      -- stale req through the done cycle
             req <= '0';
             wait until rising_edge(clk);      -- AMO_WRITEBACK
             wait until rising_edge(clk);      -- AMO_COMPUTE
-            req <= '1'; we <= "1111"; addr <= CTR_ADDR;
+            req <= '1';
+            we <= "1111";
+            addr <= CTR_ADDR;
             wdata <= rd + 1;                  -- read-modify-write
             wait until done = '1';
             wait until rising_edge(clk);
-            req <= '0'; we <= (others => '0');
+            req <= '0';
+            we <= (others => '0');
             lock <= '0';                      -- AMO_COMPLETE
             wait until rising_edge(clk);
         end loop;
@@ -143,7 +165,9 @@ begin
             while sp_phase < p loop
                 wait until rising_edge(clk);
             end loop;
-            req <= '1'; we <= (others => '0'); addr <= addr_for(0);
+            req <= '1';
+            we <= (others => '0');
+            addr <= addr_for(0);
             wait until done = '1';
             rd := rdata;
             if rd /= expected then
@@ -247,7 +271,11 @@ architecture sim of mp_arbiter_tb is
 
     -- s_stall is named explicitly: it defaults to '0' on the entity, so a declaration that omits it still binds and elaborates, leaving the port untested.
     component mp_arbiter
-        generic (N : natural; ADDR_WIDTH : natural; DATA_WIDTH : natural);
+        generic (
+            N          : natural;
+            ADDR_WIDTH : natural;
+            DATA_WIDTH : natural
+        );
         port (
             clk    : in  std_logic;
             resetn : in  std_logic;
@@ -284,28 +312,53 @@ begin
     -- master BFMs (4 concurrent contenders)
     gen_masters: for i in 0 to N-1 generate
         mst: entity work.mp_master
-            generic map (INDEX => i, NTX => NTX, N_RMW => N_RMW)
+            generic map (
+                INDEX => i,
+                NTX   => NTX,
+                N_RMW => N_RMW
+            )
             port map (
-                clk => clk, resetn => resetn,
-                req => m_req(i), we => m_we(i),
-                addr => m_addr(i), wdata => m_wdata(i),
-                lock => m_lock(i),
-                gnt => m_gnt(i), done => m_done(i), rdata => a_rdata,
-                sp_phase => sp_phase, ready => m_ready(i),
-                finished => m_finished(i), err => m_err(i)
+                clk      => clk,
+                resetn   => resetn,
+                req      => m_req(i),
+                we       => m_we(i),
+                addr     => m_addr(i),
+                wdata    => m_wdata(i),
+                lock     => m_lock(i),
+                gnt      => m_gnt(i),
+                done     => m_done(i),
+                rdata    => a_rdata,
+                sp_phase => sp_phase,
+                ready    => m_ready(i),
+                finished => m_finished(i),
+                err      => m_err(i)
             );
     end generate;
 
     -- DUT
     dut: mp_arbiter
-        generic map (N => N, ADDR_WIDTH => AW, DATA_WIDTH => DW)
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW,
+            DATA_WIDTH => DW
+        )
         port map (
-            clk => clk, resetn => resetn,
-            req => m_req, we => f_we, addr => f_addr, wdata => f_wdata,
-            lock => m_lock,
-            gnt => m_gnt, done => m_done, rdata => a_rdata,
-            s_en => s_en, s_stall => s_stall, s_we => s_we, s_addr => s_addr,
-            s_wdata => s_wdata, s_rdata => s_rdata
+            clk     => clk,
+            resetn  => resetn,
+            req     => m_req,
+            we      => f_we,
+            addr    => f_addr,
+            wdata   => f_wdata,
+            lock    => m_lock,
+            gnt     => m_gnt,
+            done    => m_done,
+            rdata   => a_rdata,
+            s_en    => s_en,
+            s_stall => s_stall,
+            s_we    => s_we,
+            s_addr  => s_addr,
+            s_wdata => s_wdata,
+            s_rdata => s_rdata
         );
 
     -- THE STALL GENERATOR, same shape as the real aperture sequencer: s_stall is `launch or busy`, combinational on the enable strobe.
@@ -355,7 +408,9 @@ begin
                     severity error;
             end if;
             if (not active) and s_en = '1' then
-                active := true; n := 0; sc := 0;
+                active := true;
+                n := 0;
+                sc := 0;
             end if;
             if active then
                 n := n + 1;
@@ -374,9 +429,11 @@ begin
                     else
                         n_stalled <= n_stalled + 1;
                         if sp_phase = 1 then
-                            stall_lat1 <= n; stall_cyc1 <= sc;
+                            stall_lat1 <= n;
+                            stall_cyc1 <= sc;
                         else
-                            stall_lat2 <= n; stall_cyc2 <= sc;
+                            stall_lat2 <= n;
+                            stall_cyc2 <= sc;
                         end if;
                     end if;
                 end if;

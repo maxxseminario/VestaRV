@@ -119,41 +119,55 @@ architecture behavioral of ntag5_model is
     --   index = (block - 10A0h)*4 + REGA
     constant REG_I2C_WMASK : byte_arr_t(0 to REG_BLOCKS*4 - 1) := (
         --  A0h STATUS0: EEPROM_WR_ERROR(6), SYNCH_BLOCK_WRITE(4), _READ(3)
-         0 => x"58",
+        0      => x"58",
         --  A0h STATUS1: I2C_IF_LOCKED(1)
-         1 => x"02",
+        1      => x"02",
         --  A1h CONFIG_0_REG: DISABLE_NFC(5), AUTO_STANDBY_MODE_EN(0)
-         4 => x"21",
+        4      => x"21",
         --  A1h CONFIG_1_REG: ARBITER_MODE(3:2), PT_TRANSFER_DIR(0)
-         5 => x"0D",
+        5      => x"0D",
         --  A1h CONFIG_2_REG: all read-only from I2C
-         6 => x"00",
+        6      => x"00",
         --  A2h SYNC_DATA_BLOCK_REG bytes 0..2: R/W from both interfaces
-         8 => x"FF",  9 => x"FF", 10 => x"FF",
+        8      => x"FF",
+        9      => x"FF",
+        10     => x"FF",
         --  A3h PWM_GPIO_CONFIG_REG bytes 0..2
-        12 => x"FF", 13 => x"FF", 14 => x"FF",
+        12     => x"FF",
+        13     => x"FF",
+        14     => x"FF",
         --  A4h/A5h PWM duty registers
-        16 => x"FF", 17 => x"FF", 18 => x"FF", 19 => x"FF",
-        20 => x"FF", 21 => x"FF", 22 => x"FF", 23 => x"FF",
+        16     => x"FF",
+        17     => x"FF",
+        18     => x"FF",
+        19     => x"FF",
+        20     => x"FF",
+        21     => x"FF",
+        22     => x"FF",
+        23     => x"FF",
         --  A6h WDT_CONFIG_REG bytes 0..2
-        24 => x"FF", 25 => x"FF", 26 => x"FF",
+        24     => x"FF",
+        25     => x"FF",
+        26     => x"FF",
         --  A7h EH_CONFIG_REG: R from I2C in EVERY bit ([L] Tab. 97)
-        28 => x"00",
+        28     => x"00",
         --  A8h ED_CONFIG_REG: source nibble only, 7:4 are RFU
-        32 => x"0F",
+        32     => x"0F",
         --  A9h I2C_SLAVE_ADDR_REG: R from I2C
-        36 => x"00",
+        36     => x"00",
         --  A9h I2C_SLAVE_CONFIG_REG: I2C_SOFT_RESET(3), I2C_S_REPEATED_START(2)
-        37 => x"0C",
+        37     => x"0C",
         --  AAh RESET_GEN_REG
-        40 => x"FF",
+        40     => x"FF",
         --  ABh ED_INTR_CLEAR_REG: ED_INTR_CLEAR(0)
-        44 => x"01",
+        44     => x"01",
         --  ACh I2C master address / length registers
-        48 => x"FF", 49 => x"FF",
+        48     => x"FF",
+        49     => x"FF",
         --  ADh I2C_M_STATUS_REG: "no write access to these registers"
-        52 => x"00",
-        others => x"00");
+        52     => x"00",
+        others => x"00"
+    );
 
     -- Delivery content of the user EEPROM ([L] Tab. 7 / [B] Tab. 6): the NFC Forum capability container plus the www.nxp.com/nfc NDEF message.
     -- DEVIATION for determinism: the rest of EEPROM and all of SRAM start at 00h, where the real part delivers random EEPROM and uninitialised SRAM.
@@ -161,17 +175,35 @@ architecture behavioral of ntag5_model is
         variable e : byte_arr_t(0 to EEP_BYTES - 1) := (others => x"00");
     begin
         --        blk 00h: E1 40 80 09   (capability container)
-        e(0)  := x"E1"; e(1)  := x"40"; e(2)  := x"80"; e(3)  := x"09";
+        e(0)  := x"E1";
+        e(1)  := x"40";
+        e(2)  := x"80";
+        e(3)  := x"09";
         --        blk 01h: 03 10 D1 01
-        e(4)  := x"03"; e(5)  := x"10"; e(6)  := x"D1"; e(7)  := x"01";
+        e(4)  := x"03";
+        e(5)  := x"10";
+        e(6)  := x"D1";
+        e(7)  := x"01";
         --        blk 02h: 0C 55 01 6E
-        e(8)  := x"0C"; e(9)  := x"55"; e(10) := x"01"; e(11) := x"6E";
+        e(8)  := x"0C";
+        e(9)  := x"55";
+        e(10) := x"01";
+        e(11) := x"6E";
         --        blk 03h: 78 70 2E 63
-        e(12) := x"78"; e(13) := x"70"; e(14) := x"2E"; e(15) := x"63";
+        e(12) := x"78";
+        e(13) := x"70";
+        e(14) := x"2E";
+        e(15) := x"63";
         --        blk 04h: 6F 6D 2F 6E
-        e(16) := x"6F"; e(17) := x"6D"; e(18) := x"2F"; e(19) := x"6E";
+        e(16) := x"6F";
+        e(17) := x"6D";
+        e(18) := x"2F";
+        e(19) := x"6E";
         --        blk 05h: 66 63 FE 00
-        e(20) := x"66"; e(21) := x"63"; e(22) := x"FE"; e(23) := x"00";
+        e(20) := x"66";
+        e(21) := x"63";
+        e(22) := x"FE";
+        e(23) := x"00";
         return e;
     end function;
 
@@ -240,7 +272,11 @@ architecture behavioral of ntag5_model is
     -- boolean to std_logic, for driving the observation outputs.
     function to_sl(cond : boolean) return std_logic is
     begin
-        if cond then return '1'; else return '0'; end if;
+        if cond then
+            return '1';
+        else
+            return '0';
+        end if;
     end function;
 
     -- True only for the two ordering codes this model claims to cover.
@@ -273,8 +309,14 @@ begin
 
     -- One process owns the bus FSM, all four memories, the RF stimulus reactions and every derived output.
     -- Memories live in process variables; the derived outputs (ED pin, EH decode, observation) are recomputed unconditionally at the BOTTOM of every activation.
-    slave : process (scl, sda_in, rf_field, rf_power_ok,
-                     rf_write_sram, rf_read_sram, rf_disable_i2c)
+    slave : process (
+        scl,
+        sda_in,
+        rf_field,
+        rf_power_ok,
+        rf_write_sram,
+        rf_read_sram,
+        rf_disable_i2c)
 
         -- ---- memories --------------------------------------------------
         variable eep  : byte_arr_t(0 to EEP_BYTES - 1)      := eep_init;
@@ -336,8 +378,10 @@ begin
 
         -- Read one byte of MEMORY space (not registers).
         -- A restricted or unmapped block, and SRAM while SRAM_ENABLE is 0, reads FFh ([L] 8.3.1.5); extending that rule to unmapped blocks is an ASSUMPTION.
-        procedure mem_read(blk : in natural; byt : in natural;
-                           val : out std_logic_vector(7 downto 0)) is
+        procedure mem_read(
+            blk : in  natural;
+            byt : in  natural;
+            val : out std_logic_vector(7 downto 0)) is
         begin
             if blk <= BLK_USER_LAST_RW then
                 val := eep(blk*4 + byt);
@@ -748,10 +792,18 @@ begin
         -- EH_VOUT_V_SEL: the harvested output voltage, in millivolts.
         -- The RFU code 11b drives 0 mV and eh_vout_rfu_v, an ASSUMPTION: the part's behavior for an RFU code is undefined.
         case ehb(2 downto 1) is
-            when "00"   => eh_vout_mv <= 1800; eh_vout_rfu_v <= '0';
-            when "01"   => eh_vout_mv <= 2400; eh_vout_rfu_v <= '0';
-            when "10"   => eh_vout_mv <= 3000; eh_vout_rfu_v <= '0';
-            when others => eh_vout_mv <= 0;    eh_vout_rfu_v <= '1';  -- RFU
+            when "00"   =>
+                eh_vout_mv <= 1800;
+                eh_vout_rfu_v <= '0';
+            when "01"   =>
+                eh_vout_mv <= 2400;
+                eh_vout_rfu_v <= '0';
+            when "10"   =>
+                eh_vout_mv <= 3000;
+                eh_vout_rfu_v <= '0';
+            when others =>
+                eh_vout_mv <= 0;
+                eh_vout_rfu_v <= '1';  -- RFU
         end case;
 
         eh_en_v := ehb(0) or regs(RGO_EH*4 + 0)(0);

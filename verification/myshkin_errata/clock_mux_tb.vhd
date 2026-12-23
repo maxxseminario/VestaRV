@@ -28,8 +28,18 @@ begin
     end generate;
 
     dut: entity work.ClockMuxGlitchFree
-        generic map (CLK_COUNT => 2, SEL_WIDTH => 1, CLK_DEFAULT => 0)
-        port map (resetn => resetn, Sel => sel, ClkIn => clk, ClkEn => open, ClkOut => q);
+        generic map (
+            CLK_COUNT   => 2,
+            SEL_WIDTH   => 1,
+            CLK_DEFAULT => 0
+        )
+        port map (
+            resetn => resetn,
+            Sel    => sel,
+            ClkIn  => clk,
+            ClkEn  => open,
+            ClkOut => q
+        );
 
     watch: process (q)
         variable last  : time := 0 ns;

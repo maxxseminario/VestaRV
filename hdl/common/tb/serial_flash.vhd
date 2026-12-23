@@ -39,7 +39,14 @@ architecture behavioral of serial_flash is
 
 	type memoryt is array (0 to RamSizeWords - 1) of std_logic_vector(31 downto 0);
 	signal mem : memoryt;
-	type stateT is (Idle, RXAdd1, RXAdd2, RXAdd3, Reading, ReadStatus);
+	type stateT is (
+        Idle,
+        RXAdd1,
+        RXAdd2,
+        RXAdd3,
+        Reading,
+        ReadStatus
+    );
 	signal state : stateT;
 	signal bitcount : natural range 0 to 8;
 	signal RXSr : std_logic_vector(7 downto 0);
@@ -186,7 +193,10 @@ end process read_file;
 							end if;
 							Address := std_logic_vector(unsigned(Address) + 1);
 						elsif state = ReadStatus then
-							TXSr <= (7 => ReadyBit, others => '0');
+							TXSr <= (
+                                7      => ReadyBit,
+                                others => '0'
+                            );
 						end if;
 					else
 						TXSr <= (others => '0');

@@ -54,8 +54,10 @@ architecture behavioral of QSPI_flash_model is
         end case;
     end function;
 
-    function drive_nibble(word : std_logic_vector(31 downto 0);
-                          nibble_idx : natural; lanes : natural)
+    function drive_nibble(
+        word       : std_logic_vector(31 downto 0);
+        nibble_idx : natural;
+        lanes      : natural)
         return std_logic_vector is
         variable hi : integer;
         variable v  : std_logic_vector(3 downto 0) := "0000";

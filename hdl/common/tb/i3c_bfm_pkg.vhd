@@ -48,44 +48,65 @@ package i3c_bfm_pkg is
 
     -- Deterministic read-data reference for I3C private reads, which carry no memory address, so the target's 7-bit address is the only identity available.
     -- Byte i, counting from the first byte the target drives, is seed xor (zero-extended target_addr + i).
-    function i3c_read_pattern(target_addr : std_logic_vector(6 downto 0);
-                              seed        : std_logic_vector(7 downto 0);
-                              byte_idx    : natural)
+    function i3c_read_pattern(
+        target_addr : std_logic_vector(6 downto 0);
+        seed        : std_logic_vector(7 downto 0);
+        byte_idx    : natural)
         return std_logic_vector;
 
     -- Build a full 32-bit I3CxCR word: EN bit 0, BUSMODE bit 1, SDAPP bit 2, IBIEN bit 3, ODBR bits 15:8, PPBR bits 23:16, TCIE bit 24, ERRIE bit 25, DAAIE bit 26, IBIIE bit 27, RXFIE bit 28, TXEIE bit 29.
     -- Bit 4 (HDR and hot-join) and bits 7:5 are reserved and stay 0.
-    function i3c_mk_cr(i3cen, busmode, sdapp, ibien              : std_logic;
-                       tcie, errie, daaie, ibiie, rxfie, txeie   : std_logic;
-                       odbr, ppbr                                : std_logic_vector(7 downto 0))
+    function i3c_mk_cr(
+        i3cen,
+        busmode,
+        sdapp,
+        ibien : std_logic;
+        tcie,
+        errie,
+        daaie,
+        ibiie,
+        rxfie,
+        txeie : std_logic;
+        odbr,
+        ppbr  : std_logic_vector(7 downto 0))
         return std_logic_vector;
 
     -- Build a full 32-bit I3CxCMD word: ADDR bits 6:0, RNW bit 7, SR bit 8, STOPEN bit 9, CCC bit 10, CCCDIR bit 11, DAARUN bit 12, DASA bit 13, DLEN bits 23:16, CCCOP bits 31:24.
     -- Writing this word on lane 0 LAUNCHES the transaction; the write is ignored when I3CEN=0 or BUSY=1.
-    function i3c_mk_cmd(addr                                  : std_logic_vector(6 downto 0);
-                        rnw, sr, stopen, ccc, cccdir, daarun, dasa : std_logic;
-                        dlen                                  : std_logic_vector(7 downto 0);
-                        ccop                                  : std_logic_vector(7 downto 0) := (others => '0'))
+    function i3c_mk_cmd(
+        addr : std_logic_vector(6 downto 0);
+        rnw,
+        sr,
+        stopen,
+        ccc,
+        cccdir,
+        daarun,
+        dasa : std_logic;
+        dlen : std_logic_vector(7 downto 0);
+        ccop : std_logic_vector(7 downto 0) := (others => '0'))
         return std_logic_vector;
 
     -- Bounded poll of I3CxSR.BUSY (bit 0); done_ok is false if the guard count expires first.
-    procedure i3c_wait_busy_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean);
+    procedure i3c_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
     -- Bounded poll of I3CxSR.BUSY until it reads '1': catch the IBI service window rising before waiting for it to clear, else the poll can see BUSY=0 before it ever rose.
-    procedure i3c_wait_busy_set(signal clk       : in    std_logic;
-                                signal b         : inout periph_bus_t;
-                                signal read_data : in    std_logic_vector(31 downto 0);
-                                done_ok          : out   boolean);
+    procedure i3c_wait_busy_set(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
     -- Bounded poll of a single I3CxSR bit until it reads '1', e.g. TXEIF to feed the next TX byte or RXFULL to drain the next RX byte.
-    procedure i3c_wait_sr_bit_set(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  bit_idx          : in    natural;
-                                  done_ok          : out   boolean);
+    procedure i3c_wait_sr_bit_set(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        done_ok          : out   boolean);
 
 end package i3c_bfm_pkg;
 
@@ -102,9 +123,10 @@ package body i3c_bfm_pkg is
         return not p;
     end function;
 
-    function i3c_read_pattern(target_addr : std_logic_vector(6 downto 0);
-                              seed        : std_logic_vector(7 downto 0);
-                              byte_idx    : natural)
+    function i3c_read_pattern(
+        target_addr : std_logic_vector(6 downto 0);
+        seed        : std_logic_vector(7 downto 0);
+        byte_idx    : natural)
         return std_logic_vector is
         variable addr8 : unsigned(7 downto 0);
     begin
@@ -113,9 +135,19 @@ package body i3c_bfm_pkg is
         return seed xor std_logic_vector(addr8 + byte_idx);
     end function;
 
-    function i3c_mk_cr(i3cen, busmode, sdapp, ibien            : std_logic;
-                       tcie, errie, daaie, ibiie, rxfie, txeie : std_logic;
-                       odbr, ppbr                              : std_logic_vector(7 downto 0))
+    function i3c_mk_cr(
+        i3cen,
+        busmode,
+        sdapp,
+        ibien : std_logic;
+        tcie,
+        errie,
+        daaie,
+        ibiie,
+        rxfie,
+        txeie : std_logic;
+        odbr,
+        ppbr  : std_logic_vector(7 downto 0))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -134,10 +166,17 @@ package body i3c_bfm_pkg is
         return v;
     end function;
 
-    function i3c_mk_cmd(addr                                       : std_logic_vector(6 downto 0);
-                        rnw, sr, stopen, ccc, cccdir, daarun, dasa : std_logic;
-                        dlen                                       : std_logic_vector(7 downto 0);
-                        ccop                                       : std_logic_vector(7 downto 0) := (others => '0'))
+    function i3c_mk_cmd(
+        addr : std_logic_vector(6 downto 0);
+        rnw,
+        sr,
+        stopen,
+        ccc,
+        cccdir,
+        daarun,
+        dasa : std_logic;
+        dlen : std_logic_vector(7 downto 0);
+        ccop : std_logic_vector(7 downto 0) := (others => '0'))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -154,10 +193,11 @@ package body i3c_bfm_pkg is
         return v;
     end function;
 
-    procedure i3c_wait_busy_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean) is
+    procedure i3c_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -173,11 +213,12 @@ package body i3c_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure i3c_wait_sr_bit_set(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  bit_idx          : in    natural;
-                                  done_ok          : out   boolean) is
+    procedure i3c_wait_sr_bit_set(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -193,10 +234,11 @@ package body i3c_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure i3c_wait_busy_set(signal clk       : in    std_logic;
-                                signal b         : inout periph_bus_t;
-                                signal read_data : in    std_logic_vector(31 downto 0);
-                                done_ok          : out   boolean) is
+    procedure i3c_wait_busy_set(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin

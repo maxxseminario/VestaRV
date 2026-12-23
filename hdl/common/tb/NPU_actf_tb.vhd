@@ -133,8 +133,8 @@ begin
         NpuSramGWEN_out	=> NpuSramGWEN_out,
         NpuSramWEN_out	=> NpuSramWEN_out,
 
-        NpuActive	=> NpuActive,
-        ThinkDoneIrq	=> ThinkDoneIrq
+        NpuActive    => NpuActive,
+        ThinkDoneIrq => ThinkDoneIrq
     );
 
     -- SRAM Clock Gate
@@ -195,12 +195,18 @@ begin
 		-- to_sl: integer flag to a single bit, 0 gives '0' and anything else gives '1'.
 		function to_sl(v : integer) return std_logic is
 		begin
-			if v = 0 then return '0'; else return '1'; end if;
+            if v = 0 then
+                return '0';
+            else
+                return '1';
+            end if;
 		end function;
 
 		----- MMR primitives, all transitions on the falling MMR clock edge -----
 		-- mmr_write: one MMR register write.
-		procedure mmr_write(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure mmr_write(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -214,7 +220,9 @@ begin
 		end procedure;
 
 		-- mmr_read: one MMR register read; Q is sampled two falling edges after CEN asserts.
-		procedure mmr_read(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure mmr_read(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -243,7 +251,9 @@ begin
 		end procedure;
 
 		-- sram_write_word: one word, assuming a burst is already open (CEN asserted, WEN set as the caller wants).
-		procedure sram_write_word(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure sram_write_word(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			MabSramD <= data;
@@ -254,7 +264,9 @@ begin
 		end procedure;
 
 		-- sram_read_word: one word out of an already-open burst; Q is valid on the second gated edge.
-		procedure sram_read_word(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure sram_read_word(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			wait until falling_edge(MabSramCLK);
@@ -263,7 +275,15 @@ begin
 		end procedure;
 
 		-- think_start: pokes IVSAR/WVSAR/OVSAR/NPUCR for one case, with MODE=MLP, THINK=1 and NI/NN/BEN/AEN/ACTF as given.
-		procedure think_start(ni, nn, ben, aen, actf, ivsar, wvsar, ovsar : integer) is
+		procedure think_start(
+            ni,
+            nn,
+            ben,
+            aen,
+            actf,
+            ivsar,
+            wvsar,
+            ovsar : integer) is
 			variable cr : std_logic_vector(31 downto 0);
 		begin
 			mmr_write(MmrAddrNPUIVSAR, (31 downto 12 => '0') & std_logic_vector(to_unsigned(ivsar, 12)));
@@ -283,7 +303,9 @@ begin
 		end procedure;
 
 		-- think_poll: bounded poll of NPUCR bit16 (THINK).
-		procedure think_poll(bound : natural; ok : out boolean) is
+		procedure think_poll(
+            bound : natural;
+            ok    : out boolean) is
 			variable i : natural := 0;
 		begin
 			ok := false;
@@ -303,10 +325,11 @@ begin
 
 		-- run_actf_case: loads npu_actf_<case_name>_{cfg,in,w,exp}.txt, runs the THINK, and compares every output.
 		--   check_no_x : also assert each output is fully defined; corrupt_mid : corrupt the mid-position expected value ((NN+1)/2); force_actf : a value >= 0 overrides the cfg file's ACTF.
-		procedure run_actf_case(case_name     : string;
-		                        check_no_x    : boolean := false;
-		                        corrupt_mid   : boolean := false;
-		                        force_actf    : integer := -1) is
+		procedure run_actf_case(
+            case_name   : string;
+            check_no_x  : boolean := false;
+            corrupt_mid : boolean := false;
+            force_actf  : integer := -1) is
 			file cfg_f : text;
 			file in_f  : text;
 			file w_f   : text;
@@ -324,14 +347,22 @@ begin
 			report "[NPU_ACTF_TB] === case: " & case_name & " ===" severity note;
 
 			file_open(cfg_f, "npu_actf_" & case_name & "_cfg.txt", read_mode);
-			readline(cfg_f, ln); read(ln, ni_v);
-			readline(cfg_f, ln); read(ln, nn_v);
-			readline(cfg_f, ln); read(ln, ben_v);
-			readline(cfg_f, ln); read(ln, aen_v);
-			readline(cfg_f, ln); read(ln, actf_v);
-			readline(cfg_f, ln); read(ln, ivsar_v);
-			readline(cfg_f, ln); read(ln, wvsar_v);
-			readline(cfg_f, ln); read(ln, ovsar_v);
+            readline(cfg_f, ln);
+            read(ln, ni_v);
+            readline(cfg_f, ln);
+            read(ln, nn_v);
+            readline(cfg_f, ln);
+            read(ln, ben_v);
+            readline(cfg_f, ln);
+            read(ln, aen_v);
+            readline(cfg_f, ln);
+            read(ln, actf_v);
+            readline(cfg_f, ln);
+            read(ln, ivsar_v);
+            readline(cfg_f, ln);
+            read(ln, wvsar_v);
+            readline(cfg_f, ln);
+            read(ln, ovsar_v);
 			file_close(cfg_f);
 
 			if force_actf >= 0 then
@@ -375,8 +406,9 @@ begin
 
 			think_start(ni_v, nn_v, ben_v, aen_v, actf_use, ivsar_v, wvsar_v, ovsar_v);
 			think_poll(THINK_POLL_MAX, poll_ok);
-			sb.check_true(case_name & ": THINK completes within " &
-			              integer'image(THINK_POLL_MAX) & "-cycle bound", poll_ok);
+			sb.check_true(
+                case_name & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
+                poll_ok);
 
 			-- compare outputs (flat neuron order)
 			file_open(exp_f, "npu_actf_" & case_name & "_exp.txt", read_mode);
@@ -395,8 +427,9 @@ begin
 				sram_read_word(ovsar_v + outc, rd);
 				act_val := to_integer(signed(rd));
 				if check_no_x then
-					sb.check_true(case_name & ": output " & integer'image(outc) &
-					              " fully defined (no X/U/Z/W/-)", not has_x(rd));
+					sb.check_true(
+                        case_name & ": output " & integer'image(outc) & " fully defined (no X/U/Z/W/-)",
+                        not has_x(rd));
 				end if;
 				sb.check_true(case_name & ": output " & integer'image(outc) &
 				              " match (exp=" & integer'image(exp_val) &
@@ -436,8 +469,10 @@ begin
 		          std_logic_vector(to_unsigned(0, 8)) &   -- 15:8 NI
 		          std_logic_vector(to_unsigned(0, 8)));   -- 7:0 NN
 		mmr_read(MmrAddrNPUCR, rd);
-		sb.check_slv("NPUCR ACTF field readback (bits 25:23, THINK=0 no launch)",
-		             rd(25 downto 23), "110");
+		sb.check_slv(
+            "NPUCR ACTF field readback (bits 25:23, THINK=0 no launch)",
+            rd(25 downto 23),
+            "110");
 
 		-- Remaining groups: ordinary file-driven cases.
 		run_actf_case("relu");

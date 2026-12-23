@@ -533,7 +533,10 @@ begin
 						'0'						&		-- NPUAEN (Layer-2 tail value, preserved)
 						'0'						&		-- NPUTHINK = 0 (do not start a THINK here)
 						(15 downto 0 => '0');
-		MabMmrWEN	<= (2 => MEM_ASSERT, others => MEM_DEASSERT);
+		MabMmrWEN	<= (
+            2      => MEM_ASSERT,
+            others => MEM_DEASSERT
+        );
 		MabMmrCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabMmrCLK);
 		MabMmrWEN	<= (others => MEM_DEASSERT);
@@ -554,7 +557,10 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUSR, MabMmrA'length));
 		MabMmrD		<= (31 downto 1 => '0') & '0';
-		MabMmrWEN	<= (0 => MEM_ASSERT, others => MEM_DEASSERT);
+		MabMmrWEN	<= (
+            0      => MEM_ASSERT,
+            others => MEM_DEASSERT
+        );
 		MabMmrCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabMmrCLK);
 		MabMmrWEN	<= (others => MEM_DEASSERT);
@@ -582,7 +588,10 @@ begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUSR, MabMmrA'length));
 			MabMmrD		<= (31 downto 1 => '0') & '1';
-			MabMmrWEN	<= (0 => MEM_ASSERT, others => MEM_DEASSERT);
+			MabMmrWEN	<= (
+                0      => MEM_ASSERT,
+                others => MEM_DEASSERT
+            );
 			MabMmrCEN	<= MEM_ASSERT;
 			wait until falling_edge(MabMmrCLK);
 			MabMmrWEN	<= (others => MEM_DEASSERT);
@@ -687,7 +696,10 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUSR, MabMmrA'length));
 		MabMmrD		<= (31 downto 1 => '0') & '1';
-		MabMmrWEN	<= (0 => MEM_ASSERT, others => MEM_DEASSERT);
+		MabMmrWEN	<= (
+            0      => MEM_ASSERT,
+            others => MEM_DEASSERT
+        );
 		MabMmrCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabMmrCLK);
 		MabMmrWEN	<= (others => MEM_DEASSERT);
@@ -759,7 +771,10 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrD		<= (31 downto 20 => '0') & '0' & '0' & '0' & '0' & (15 downto 0 => '0');
-		MabMmrWEN	<= (2 => MEM_ASSERT, others => MEM_DEASSERT);
+		MabMmrWEN	<= (
+            2      => MEM_ASSERT,
+            others => MEM_DEASSERT
+        );
 		MabMmrCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabMmrCLK);
 		MabMmrWEN	<= (others => MEM_DEASSERT);

@@ -179,12 +179,19 @@ begin
         constant BR_C   : int_arr := (0, 1, 6);
 
         -- Only a failure prints, so a sweep stays readable.
-        procedure swept(ok : boolean; k, i, d : integer; what : string) is
+        procedure swept(
+            ok   : boolean;
+            k,
+            i,
+            d    : integer;
+            what : string) is
         begin
             checks := checks + 1;
             if not ok then
-                sb.check_true("ratio " & integer'image(k) & " divider " & integer'image(i) & " step " & integer'image(d)
-                              & ": " & what, false);
+                sb.check_true(
+                    "ratio " & integer'image(k) & " divider " & integer'image(i) & " step " & integer'image(d)
+                        & ": " & what,
+                    false);
             end if;
         end procedure;
 
@@ -209,12 +216,21 @@ begin
 
         -- Program the flash model's shape for the NEXT transaction, then drive ADR/TX/CR/CMD to launch it.
         -- CR is always written with QSPIEN=1, so the launch-guard checks (QSPIEN=0 or BUSY=1) drive the registers directly instead of calling this.
-        procedure qspi_launch(cmdw, adrw, datw, awid, dlen : std_logic_vector(1 downto 0);
-                              dir, cpol, cpha, tcie, rxfie  : std_logic;
-                              dummy   : natural;
-                              opcode  : std_logic_vector(7 downto 0);
-                              addr    : std_logic_vector(31 downto 0);
-                              txdata  : std_logic_vector(31 downto 0)) is
+        procedure qspi_launch(
+            cmdw,
+            adrw,
+            datw,
+            awid,
+            dlen   : std_logic_vector(1 downto 0);
+            dir,
+            cpol,
+            cpha,
+            tcie,
+            rxfie  : std_logic;
+            dummy  : natural;
+            opcode : std_logic_vector(7 downto 0);
+            addr   : std_logic_vector(31 downto 0);
+            txdata : std_logic_vector(31 downto 0)) is
             variable cl, al, dl : natural;
         begin
             cl := qspi_width_lanes(cmdw);
@@ -254,10 +270,22 @@ begin
                 bus_write(clk, pbus, SlotQSPIxTX, txdata);
             end if;
 
-            bus_write(clk, pbus, SlotQSPIxCR,
-                      qspi_mk_cr('1', cpol, cpha, tcie, rxfie, cmdw, adrw, datw, awid,
-                                 std_logic_vector(to_unsigned(dummy, 5)),
-                                 std_logic_vector(to_unsigned(0, 8))));
+            bus_write(
+                clk,
+                pbus,
+                SlotQSPIxCR,
+                qspi_mk_cr(
+                    '1',
+                    cpol,
+                    cpha,
+                    tcie,
+                    rxfie,
+                    cmdw,
+                    adrw,
+                    datw,
+                    awid,
+                    std_logic_vector(to_unsigned(dummy, 5)),
+                    std_logic_vector(to_unsigned(0, 8))));
 
             bus_write(clk, pbus, SlotQSPIxCMD, qspi_mk_cmd(opcode, dlen, dir));  -- LAUNCH
         end procedure;
@@ -265,9 +293,10 @@ begin
         -- Byte-lane write. periph_tb_pkg.bus_write always drives WEn = "0000", so a
         -- per-lane write cannot be expressed through the shared BFM; GROUP 0 below needs
         -- one to prove that each lane reaches exactly the bits the register map says.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -363,9 +392,21 @@ begin
         -- GROUP 1: single-mode (1-1-1) 8-bit READ, AWID=24, DUMMY=0
         report "=== GROUP 1: single-mode 8-bit READ ===" severity note;
 
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "01", dlen => "01",
-                    dir => '1', cpol => '0', cpha => '0', tcie => '1', rxfie => '1',
-                    dummy => 0, opcode => x"03", addr => x"00123456", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "01",
+            dlen   => "01",
+            dir    => '1',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '1',
+            rxfie  => '1',
+            dummy  => 0,
+            opcode => x"03",
+            addr   => x"00123456",
+            txdata => (others => '0'));
 
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP1: BUSY cleared within bound", done_ok);
@@ -400,9 +441,21 @@ begin
         -- GROUP 2: 1-1-1 32-bit WRITE
         report "=== GROUP 2: single-mode 32-bit WRITE ===" severity note;
 
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "01", dlen => "11",
-                    dir => '0', cpol => '0', cpha => '0', tcie => '1', rxfie => '0',
-                    dummy => 0, opcode => x"02", addr => x"00ABCDEF", txdata => x"11223344");
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "01",
+            dlen   => "11",
+            dir    => '0',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '1',
+            rxfie  => '0',
+            dummy  => 0,
+            opcode => x"02",
+            addr   => x"00ABCDEF",
+            txdata => x"11223344");
 
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP2: BUSY cleared within bound", done_ok);
@@ -419,9 +472,21 @@ begin
 
         -- GROUP 2b: once QSPITXEIF is set, a new QSPIxTX word no longer changes the one on the wire.
         report "=== GROUP 2b: QSPIxTX after QSPITXEIF ===" severity note;
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "01", dlen => "11",
-                    dir => '0', cpol => '0', cpha => '0', tcie => '0', rxfie => '0',
-                    dummy => 0, opcode => x"02", addr => x"00000100", txdata => x"5EADBEEF");
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "01",
+            dlen   => "11",
+            dir    => '0',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '0',
+            rxfie  => '0',
+            dummy  => 0,
+            opcode => x"02",
+            addr   => x"00000100",
+            txdata => x"5EADBEEF");
         for n in 1 to 1000 loop
             bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
             exit when rdw(1) = '1';
@@ -436,9 +501,21 @@ begin
         -- GROUP 3: command-only (DLEN=00, AWID=00)
         report "=== GROUP 3: command-only ===" severity note;
 
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "00", dlen => "00",
-                    dir => '0', cpol => '0', cpha => '0', tcie => '1', rxfie => '0',
-                    dummy => 0, opcode => x"06", addr => (others => '0'), txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "00",
+            dlen   => "00",
+            dir    => '0',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '1',
+            rxfie  => '0',
+            dummy  => 0,
+            opcode => x"06",
+            addr   => (others => '0'),
+            txdata => (others => '0'));
 
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP3: BUSY cleared within bound", done_ok);
@@ -451,9 +528,21 @@ begin
         report "=== GROUP 4: quad-lane READ (1-1-4 and 4-4-4) ===" severity note;
 
         -- 4a: 1-1-4, single-lane cmd/addr with quad-lane 32-bit data.
-        qspi_launch(cmdw => "00", adrw => "00", datw => "10", awid => "01", dlen => "11",
-                    dir => '1', cpol => '0', cpha => '0', tcie => '1', rxfie => '1',
-                    dummy => 8, opcode => x"EB", addr => x"00445566", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "10",
+            awid   => "01",
+            dlen   => "11",
+            dir    => '1',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '1',
+            rxfie  => '1',
+            dummy  => 8,
+            opcode => x"EB",
+            addr   => x"00445566",
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP4a (1-1-4): BUSY cleared within bound", done_ok);
         sb.check_slv("GROUP4a: model saw opcode 0xEB", obs_cmd, x"EB");
@@ -463,9 +552,21 @@ begin
         qspi_w1c_clear(x"0000000E");
 
         -- 4b: 4-4-4, quad-lane cmd/addr/data.
-        qspi_launch(cmdw => "10", adrw => "10", datw => "10", awid => "01", dlen => "11",
-                    dir => '1', cpol => '0', cpha => '0', tcie => '1', rxfie => '1',
-                    dummy => 8, opcode => x"EC", addr => x"00778899", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "10",
+            adrw   => "10",
+            datw   => "10",
+            awid   => "01",
+            dlen   => "11",
+            dir    => '1',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '1',
+            rxfie  => '1',
+            dummy  => 8,
+            opcode => x"EC",
+            addr   => x"00778899",
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP4b (4-4-4): BUSY cleared within bound", done_ok);
         sb.check_slv("GROUP4b: model saw opcode 0xEC", obs_cmd, x"EC");
@@ -478,9 +579,21 @@ begin
         -- GROUP 5: dual-lane (DATW=2-bit) 16-bit READ, DUMMY=2
         report "=== GROUP 5: dual-lane 16-bit READ ===" severity note;
 
-        qspi_launch(cmdw => "00", adrw => "00", datw => "01", awid => "01", dlen => "10",
-                    dir => '1', cpol => '0', cpha => '0', tcie => '1', rxfie => '1',
-                    dummy => 2, opcode => x"3B", addr => x"00AABBCC", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "01",
+            awid   => "01",
+            dlen   => "10",
+            dir    => '1',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '1',
+            rxfie  => '1',
+            dummy  => 2,
+            opcode => x"3B",
+            addr   => x"00AABBCC",
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP5: BUSY cleared within bound", done_ok);
         sb.check_slv("GROUP5: model saw opcode 0x3B", obs_cmd, x"3B");
@@ -492,9 +605,21 @@ begin
         -- GROUP 6: CPOL=1 / CPHA=1 (repeat of GROUP 1's shape)
         report "=== GROUP 6: CPOL=1/CPHA=1 ===" severity note;
 
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "01", dlen => "01",
-                    dir => '1', cpol => '1', cpha => '1', tcie => '1', rxfie => '1',
-                    dummy => 0, opcode => x"03", addr => x"00998877", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "01",
+            dlen   => "01",
+            dir    => '1',
+            cpol   => '1',
+            cpha   => '1',
+            tcie   => '1',
+            rxfie  => '1',
+            dummy  => 0,
+            opcode => x"03",
+            addr   => x"00998877",
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP6: BUSY cleared within bound (CPOL=1/CPHA=1)", done_ok);
         sb.check_slv("GROUP6: model saw opcode 0x03", obs_cmd, x"03");
@@ -522,9 +647,21 @@ begin
         -- (b) BUSY=1: a second CMD write while a transaction is in flight must be ignored and must not corrupt the in-flight one.
         --     Launch a long quad read, then race a second CMD write in; this assumes BUSY asserts within a few `clk` of the launch.
         txn_before := obs_txn_count;
-        qspi_launch(cmdw => "10", adrw => "10", datw => "10", awid => "01", dlen => "11",
-                    dir => '1', cpol => '0', cpha => '0', tcie => '0', rxfie => '0',
-                    dummy => 8, opcode => x"5C", addr => x"00112233", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "10",
+            adrw   => "10",
+            datw   => "10",
+            awid   => "01",
+            dlen   => "11",
+            dir    => '1',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '0',
+            rxfie  => '0',
+            dummy  => 8,
+            opcode => x"5C",
+            addr   => x"00112233",
+            txdata => (others => '0'));
         wait for 3 * PERIOD;
         bus_write(clk, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"5D", "00", '0'));   -- must be ignored (BUSY)
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
@@ -537,9 +674,21 @@ begin
         report "=== GROUP 8: interrupts ===" severity note;
 
         -- (a) TCIE=1: irq_tc rises with TCIF, falls after W1C.
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "00", dlen => "00",
-                    dir => '0', cpol => '0', cpha => '0', tcie => '1', rxfie => '0',
-                    dummy => 0, opcode => x"04", addr => (others => '0'), txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "00",
+            dlen   => "00",
+            dir    => '0',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '1',
+            rxfie  => '0',
+            dummy  => 0,
+            opcode => x"04",
+            addr   => (others => '0'),
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP8a: BUSY cleared within bound", done_ok);
         sb.check_bit("GROUP8a: irq_tc asserted (TCIF & TCIE)", irq_tc, '1');
@@ -547,9 +696,21 @@ begin
         sb.check_bit("GROUP8a: irq_tc cleared after TCIF W1C", irq_tc, '0');
 
         -- (b) TCIE=0: TCIF still sets, irq_tc stays low.
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "00", dlen => "00",
-                    dir => '0', cpol => '0', cpha => '0', tcie => '0', rxfie => '0',
-                    dummy => 0, opcode => x"05", addr => (others => '0'), txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "00",
+            dlen   => "00",
+            dir    => '0',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '0',
+            rxfie  => '0',
+            dummy  => 0,
+            opcode => x"05",
+            addr   => (others => '0'),
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP8b: BUSY cleared within bound", done_ok);
         bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
@@ -558,9 +719,21 @@ begin
         qspi_w1c_clear(x"0000000E");
 
         -- (c) RXFIE=1: irq_rxf rises with RXFULL, falls after W1C.
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "01", dlen => "01",
-                    dir => '1', cpol => '0', cpha => '0', tcie => '0', rxfie => '1',
-                    dummy => 0, opcode => x"03", addr => x"00000001", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "01",
+            dlen   => "01",
+            dir    => '1',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '0',
+            rxfie  => '1',
+            dummy  => 0,
+            opcode => x"03",
+            addr   => x"00000001",
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP8c: BUSY cleared within bound", done_ok);
         sb.check_bit("GROUP8c: irq_rxf asserted (RXFULL & RXFIE)", irq_rxf, '1');
@@ -572,14 +745,28 @@ begin
         -- Hand-computed expectation: a 1-1-4 32-bit read from 0x00000000 with seed 0xA5 gives MSB-first byte i = 0xA5 xor i, i.e. 0xA5A4A7A6.
         report "=== GROUP 8d: DIRECTED literal RX check ===" severity note;
 
-        qspi_launch(cmdw => "00", adrw => "00", datw => "10", awid => "01", dlen => "11",
-                    dir => '1', cpol => '0', cpha => '0', tcie => '0', rxfie => '0',
-                    dummy => 8, opcode => x"6B", addr => x"00000000", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "10",
+            awid   => "01",
+            dlen   => "11",
+            dir    => '1',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '0',
+            rxfie  => '0',
+            dummy  => 8,
+            opcode => x"6B",
+            addr   => x"00000000",
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP8d: BUSY cleared within bound", done_ok);
         bus_read(clk, pbus, rdata_out, SlotQSPIxRX, rdw);
-        sb.check_slv("GROUP8d: RX matches HAND-COMPUTED literal 0xA5A4A7A6",
-                     rdw, x"A5A4A7A6");
+        sb.check_slv(
+            "GROUP8d: RX matches HAND-COMPUTED literal 0xA5A4A7A6",
+            rdw,
+            x"A5A4A7A6");
         qspi_w1c_clear(x"0000000E");
 
         -- GROUP 10: BUSY reads 1 from an accepted launch to the end of its transaction, wherever the launch lands around
@@ -594,9 +781,22 @@ begin
             wait for 10 * PERIOD;
             step := maximum(PERIOD, mem_per) / 3;
             for i in BR_C'range loop
-                bus_write(ClkMem, pbus, SlotQSPIxCR,
-                          qspi_mk_cr('1', '0', '0', '0', '0', "00", "00", "00", "00", "00000",
-                                     std_logic_vector(to_unsigned(BR_C(i), 8))));
+                bus_write(
+                    ClkMem,
+                    pbus,
+                    SlotQSPIxCR,
+                    qspi_mk_cr(
+                        '1',
+                        '0',
+                        '0',
+                        '0',
+                        '0',
+                        "00",
+                        "00",
+                        "00",
+                        "00",
+                        "00000",
+                        std_logic_vector(to_unsigned(BR_C(i), 8))));
                 frame := 18 * (BR_C(i) + 1) * PERIOD;   -- 16 SCK edges, the launch and the return to idle
                 for d in -12 to 12 loop
                     txns := obs_txn_count;
@@ -615,8 +815,12 @@ begin
                 bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
                 t_clr := now - mem_per / 2;
                 hold_sr_until_idle(done_ok);
-                swept(cs_fell - t_clr > PERIOD and cs_fell - t_clr < (3 + BR_C(i)) * PERIOD, k, i, 0,
-                      "CS falls after two SMCLK edges, not " & time'image(cs_fell - t_clr));
+                swept(
+                    cs_fell - t_clr > PERIOD and cs_fell - t_clr < (3 + BR_C(i)) * PERIOD,
+                    k,
+                    i,
+                    0,
+                    "CS falls after two SMCLK edges, not " & time'image(cs_fell - t_clr));
                 wait for 40 * (BR_C(i) + 1) * PERIOD + 8 * step;
                 -- Software that clears the flags, launches and waits for a flag.
                 for d in 1 to 3 loop
@@ -676,16 +880,30 @@ begin
         -- Counted as exactly 1 expected failure in the final banner.
         report "=== GROUP 9: NEGATIVE CONTROL ===" severity note;
 
-        qspi_launch(cmdw => "00", adrw => "00", datw => "00", awid => "01", dlen => "01",
-                    dir => '1', cpol => '0', cpha => '0', tcie => '0', rxfie => '0',
-                    dummy => 0, opcode => x"03", addr => x"00000042", txdata => (others => '0'));
+        qspi_launch(
+            cmdw   => "00",
+            adrw   => "00",
+            datw   => "00",
+            awid   => "01",
+            dlen   => "01",
+            dir    => '1',
+            cpol   => '0',
+            cpha   => '0',
+            tcie   => '0',
+            rxfie  => '0',
+            dummy  => 0,
+            opcode => x"03",
+            addr   => x"00000042",
+            txdata => (others => '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP9: BUSY cleared within bound", done_ok);
         expected_word := qspi_read_pattern(x"00000042", x"A5");
         expected_byte := expected_word(31 downto 24);
         bus_read(clk, pbus, rdata_out, SlotQSPIxRX, rdw);
-        sb.check_slv("NEGATIVE CONTROL: deliberately wrong RX expectation (must FAIL)",
-                     rdw(7 downto 0), std_logic_vector(unsigned(expected_byte) + 1));
+        sb.check_slv(
+            "NEGATIVE CONTROL: deliberately wrong RX expectation (must FAIL)",
+            rdw(7 downto 0),
+            std_logic_vector(unsigned(expected_byte) + 1));
         qspi_w1c_clear(x"0000000E");
 
         -- Final verdict: sb.errors must be EXACTLY 1 (the negative control above) for an overall PASS.

@@ -61,7 +61,15 @@ architecture sim of tile_pmp_tb is
     constant R_PEEK    : natural := 16#60#;      -- an address for the debugger to read or write
     constant R_LEAP    : natural := 16#64#;      -- and one to go on at, sometimes just outside its code
 
-    type event_t is (BOOT, TRAP_ENTRY, MRET_M, MRET_U, DEBUG_ENTRY, DRET_M, DRET_U);
+    type event_t is (
+        BOOT,
+        TRAP_ENTRY,
+        MRET_M,
+        MRET_U,
+        DEBUG_ENTRY,
+        DRET_M,
+        DRET_U
+    );
     type counts_t is array (event_t) of natural;
 
     signal clk     : std_logic := '0';
@@ -101,11 +109,15 @@ architecture sim of tile_pmp_tb is
     signal addrs : std_logic_vector(479 downto 0);
     signal mpp, prv : std_logic_vector(1 downto 0);
 
-    function u(v, w : natural) return std_logic_vector is
+    function u(
+        v,
+        w : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(v, w));
     end function;
-    function s(v : integer; w : natural) return std_logic_vector is
+    function s(
+        v : integer;
+        w : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_signed(v, w));
     end function;
@@ -122,11 +134,14 @@ architecture sim of tile_pmp_tb is
     end function;
 
     -- The PMP rules on whole byte ranges: the lowest-numbered entry that covers the word decides.
-    function allowed(cfg     : std_logic_vector(127 downto 0);
-                     addrs   : std_logic_vector(479 downto 0);
-                     a       : word_t;
-                     m       : boolean;                         -- M-mode
-                     r, w, x : std_logic) return boolean is
+    function allowed(
+        cfg   : std_logic_vector(127 downto 0);
+        addrs : std_logic_vector(479 downto 0);
+        a     : word_t;
+        m     : boolean;  -- M-mode
+        r,
+        w,
+        x     : std_logic) return boolean is
         variable word, first, size : unsigned(34 downto 0);
         variable below : unsigned(34 downto 0) := (others => '0');
         variable top   : unsigned(34 downto 0);
@@ -184,28 +199,91 @@ begin
     s_stall <= '1' when stall_n > 0 else '0';
 
     tile: entity work.hart_tile
-        generic map (SH_AW => AW, ENABLE_IF_AHEAD => IF_AHEAD, ENABLE_ZIHINT => true, ENABLE_TRAPCSR => true,
-                     ENABLE_ZICBOZ => true, ENABLE_ZCMP => true, ENABLE_UMODE => true, ENABLE_PMP => true,
-                     ENABLE_DEBUG => true, DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32))
+        generic map (
+            SH_AW            => AW,
+            ENABLE_IF_AHEAD  => IF_AHEAD,
+            ENABLE_ZIHINT    => true,
+            ENABLE_TRAPCSR   => true,
+            ENABLE_ZICBOZ    => true,
+            ENABLE_ZCMP      => true,
+            ENABLE_UMODE     => true,
+            ENABLE_PMP       => true,
+            ENABLE_DEBUG     => true,
+            DEBUG_ENTRY_ADDR => u(DEBUG_AT, 32)
+        )
         port map (
-            clk => clk, resetn => resetn, hart_id => x"00000000",
-            msip_in => line(0), mtip_in => line(1), meip_in => line(2), dbg_haltreq => haltreq, dbg_halted => halted,
-            flash_mem_en => open, flash_clk_mem => open, flash_mab => open,
-            sh_req => req(0), sh_we => we(3 downto 0), sh_addr => addr(AW-1 downto 0),
-            sh_wdata => wdata(31 downto 0), sh_gnt => gnt(0), sh_done => done(0), sh_rdata => rdata,
-            sh_lrsc => lrsc(1 downto 0), sh_scfail => scfail(0), sh_resv_valid => resv(0), sh_lock => lock(0),
-            tcm_ext_rdata => open, tcm_ext_done => open, trap_flag => open, a0 => open);
+            clk           => clk,
+            resetn        => resetn,
+            hart_id       => x"00000000",
+            msip_in       => line(0),
+            mtip_in       => line(1),
+            meip_in       => line(2),
+            dbg_haltreq   => haltreq,
+            dbg_halted    => halted,
+            flash_mem_en  => open,
+            flash_clk_mem => open,
+            flash_mab     => open,
+            sh_req        => req(0),
+            sh_we         => we(3 downto 0),
+            sh_addr       => addr(AW-1 downto 0),
+            sh_wdata      => wdata(31 downto 0),
+            sh_gnt        => gnt(0),
+            sh_done       => done(0),
+            sh_rdata      => rdata,
+            sh_lrsc       => lrsc(1 downto 0),
+            sh_scfail     => scfail(0),
+            sh_resv_valid => resv(0),
+            sh_lock       => lock(0),
+            tcm_ext_rdata => open,
+            tcm_ext_done  => open,
+            trap_flag     => open,
+            a0            => open
+        );
 
     arbiter: entity work.mp_arbiter
-        generic map (N => N, ADDR_WIDTH => AW, DATA_WIDTH => 32, MW => 2)
-        port map (clk => clk, resetn => resetn, req => req, we => we, addr => addr, wdata => wdata, lock => lock,
-                  gnt => gnt, done => done, rdata => rdata, s_en => s_en, s_stall => s_stall, s_master => s_owner,
-                  s_we => s_we, s_addr => s_addr, s_wdata => s_wdata, s_rdata => s_rdata);
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW,
+            DATA_WIDTH => 32,
+            MW         => 2
+        )
+        port map (
+            clk      => clk,
+            resetn   => resetn,
+            req      => req,
+            we       => we,
+            addr     => addr,
+            wdata    => wdata,
+            lock     => lock,
+            gnt      => gnt,
+            done     => done,
+            rdata    => rdata,
+            s_en     => s_en,
+            s_stall  => s_stall,
+            s_master => s_owner,
+            s_we     => s_we,
+            s_addr   => s_addr,
+            s_wdata  => s_wdata,
+            s_rdata  => s_rdata
+        );
 
     reservations: entity work.resv_unit
-        generic map (N => N, ADDR_WIDTH => AW)
-        port map (clk => clk, resetn => resetn, lr_sc => lrsc, gnt => gnt, s_en => s_en, s_we => s_we,
-                  s_addr => s_addr, s_we_gated => s_we_ok, sc_fail => scfail, resv_valid_o => resv);
+        generic map (
+            N          => N,
+            ADDR_WIDTH => AW
+        )
+        port map (
+            clk          => clk,
+            resetn       => resetn,
+            lr_sc        => lrsc,
+            gnt          => gnt,
+            s_en         => s_en,
+            s_we         => s_we,
+            s_addr       => s_addr,
+            s_we_gated   => s_we_ok,
+            sc_fail      => scfail,
+            resv_valid_o => resv
+        );
 
     memory: process
         variable ram     : words_t(0 to 63) := (others => x"00000000");
@@ -217,7 +295,9 @@ begin
         variable peeks   : natural := 0;               -- in this halt; after 12 they are harmless
         variable edge    : natural := TCM;             -- where some PMP entry begins or ends
 
-        impure function rnd(lo, hi : integer) return integer is
+        impure function rnd(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -394,14 +474,24 @@ begin
             elsif a = IO + R_MEPC then
                 s_rdata <= u(rnd_pc, 32);
             elsif a = IO + R_MSTATUS then
-                s_rdata <= (17 => one_in(4), 12 | 11 => one_in(3), 7 => not one_in(4), others => '0');
+                s_rdata <= (
+                    17      => one_in(4),
+                    12 | 11 => one_in(3),
+                    7       => not one_in(4),
+                    others  => '0'
+                );
             elsif a = IO + R_POINTER then
                 s_rdata <= u(DATA_AT + 4 * rnd(0, 63) + rnd(0, 1) * (TCM - 16#C00#), 32);
                 if rnd(0, 1) = 0 then
                     s_rdata <= u(4 * rnd(AREA_AT / 4 - 1, DEBUG_END / 4), 32);
                 end if;
             elsif a = IO + R_DCSR then
-                s_rdata <= (15 | 12 => one_in(2), 2 => one_in(4), 1 | 0 => one_in(2), others => '0');
+                s_rdata <= (
+                    15 | 12 => one_in(2),
+                    2       => one_in(4),
+                    1 | 0   => one_in(2),
+                    others  => '0'
+                );
             elsif a = IO + R_DPC then
                 s_rdata <= halt_pc when rnd(0, 1) = 0 else u(rnd_pc, 32);
             else
@@ -492,7 +582,9 @@ begin
         variable low, high : half_t;
         variable fails     : natural := 0;
 
-        procedure ok(cond : boolean; msg : string) is
+        procedure ok(
+            cond : boolean;
+            msg  : string) is
         begin
             if not cond then
                 fails := fails + 1;
@@ -503,7 +595,10 @@ begin
                        severity warning;
             end if;
         end procedure;
-        impure function runs(a : word_t; as_m, as_d : boolean) return boolean is
+        impure function runs(
+            a    : word_t;
+            as_m,
+            as_d : boolean) return boolean is
         begin
             return (as_d and of_debugger(a)) or allowed(cfg, addrs, a, as_m, '0', '0', '1');
         end function;
@@ -581,8 +676,14 @@ begin
                 if data_op = '1' then
                     plain := low(6 downto 0) = "0000011" or low(6 downto 0) = "0100011" or
                              (low(1 downto 0) = "00" and (low(15 downto 13) = "010" or low(15 downto 13) = "110"));
-                    legal := allowed(cfg, addrs, data_at_v,
-                                     d or (m and mprv = '0') or (mprv = '1' and mpp = "11"), data_rd, data_wr, '0');
+                    legal := allowed(
+                        cfg,
+                        addrs,
+                        data_at_v,
+                        d or (m and mprv = '0') or (mprv = '1' and mpp = "11"),
+                        data_rd,
+                        data_wr,
+                        '0');
                     ok((data_deny = '0') = (legal or (d and plain and in_area(data_at_v))),
                        "wrong check of a data access");
                     if in_area(data_at_v) and not legal then
@@ -621,7 +722,9 @@ begin
         variable kind  : natural := SEED;            -- of the next access of the debugger
         variable stuck : natural := 0;
 
-        impure function rnd(lo, hi : integer) return integer is
+        impure function rnd(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -639,35 +742,56 @@ begin
             op16(i(15 downto 0));
             op16(i(31 downto 16));
         end procedure;
-        procedure itype(imm, rs1, f3, rd : integer; opcode : natural := 16#13#) is
+        procedure itype(
+            imm,
+            rs1,
+            f3,
+            rd     : integer;
+            opcode : natural := 16#13#) is
         begin
             op32(s(imm, 12) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(opcode, 7));
         end procedure;
-        procedure lw(rd, rs1, imm : integer) is
+        procedure lw(
+            rd,
+            rs1,
+            imm : integer) is
         begin
             itype(imm, rs1, 2, rd, 16#03#);
         end procedure;
-        procedure sw(rs2, rs1, imm : integer) is
+        procedure sw(
+            rs2,
+            rs1,
+            imm : integer) is
             variable i : std_logic_vector(11 downto 0);
         begin
             i := s(imm, 12);
             op32(i(11 downto 5) & u(rs2, 5) & u(rs1, 5) & "010" & i(4 downto 0) & u(16#23#, 7));
         end procedure;
-        procedure branch(f3, rs1, rs2 : natural; target : integer) is
+        procedure branch(
+            f3,
+            rs1,
+            rs2    : natural;
+            target : integer) is
             variable i : std_logic_vector(12 downto 0);
         begin
             i := s(target - pc, 13);
             op32(i(12) & i(10 downto 5) & u(rs2, 5) & u(rs1, 5) & u(f3, 3) & i(4 downto 1) & i(11) & u(16#63#, 7));
         end procedure;
-        procedure csrw(csr, rs1 : natural) is
+        procedure csrw(
+            csr,
+            rs1 : natural) is
         begin
             op32(u(csr, 12) & u(rs1, 5) & "001" & "00000" & u(16#73#, 7));
         end procedure;
-        procedure csrr(rd, csr : natural) is
+        procedure csrr(
+            rd,
+            csr : natural) is
         begin
             op32(u(csr, 12) & "00000" & "010" & u(rd, 5) & u(16#73#, 7));
         end procedure;
-        procedure li(rd : natural; v : natural) is
+        procedure li(
+            rd : natural;
+            v  : natural) is
         begin
             op32(u((v + 16#800#) / 16#1000#, 20) & u(rd, 5) & u(16#37#, 7));
             itype(to_integer(signed(u(v mod 16#1000#, 12))), rd, 0, rd);
@@ -706,7 +830,10 @@ begin
                     op16(x"0001");
             end case;
         end procedure;
-        procedure load_csr(csr, reg, tmp : natural) is
+        procedure load_csr(
+            csr,
+            reg,
+            tmp : natural) is
         begin
             lw(tmp, 27, reg);
             csrw(csr, tmp);

@@ -7,7 +7,10 @@ use ieee.numeric_std.all;
 use ieee.math_real.all;
 
 entity pmp_fv_tb is
-    generic (VECTORS : natural := 200000; SEED : positive := 1);
+    generic (
+        VECTORS : natural := 200000;
+        SEED    : positive := 1
+    );
 end entity;
 
 architecture tb of pmp_fv_tb is
@@ -18,8 +21,19 @@ architecture tb of pmp_fv_tb is
     signal viol : std_logic_vector(5 downto 0);
     signal cov  : std_logic_vector(3 downto 0);
 begin
-    dut : entity work.pmp_fv port map (cfg_flat, addr_flat, f_addr, f_priv_m, d_addr, d_priv_m,
-                                       d_read, d_write, viol, cov);
+    dut : entity work.pmp_fv
+        port map (
+            cfg_flat,
+            addr_flat,
+            f_addr,
+            f_priv_m,
+            d_addr,
+            d_priv_m,
+            d_read,
+            d_write,
+            viol,
+            cov
+        );
     stim : process
         variable s1 : positive := SEED + 101;
         variable s2 : positive := SEED + 211;
@@ -51,7 +65,9 @@ begin
             for i in 0 to 15 loop
                 if i < c then
                     cfg(8*i+4 downto 8*i+3) := std_logic_vector(to_unsigned(rnd(4), 2));
-                    cfg(8*i+2) := rbit; cfg(8*i+1) := rbit; cfg(8*i) := rbit;
+                    cfg(8*i+2) := rbit;
+                    cfg(8*i+1) := rbit;
+                    cfg(8*i) := rbit;
                     if rnd(4) = 0 then cfg(8*i+7) := '1'; end if;
                 end if;
                 -- Word addresses near 0x400, with a run of trailing ones for NAPOT; rarely the extremes.
@@ -65,12 +81,14 @@ begin
                 if rnd(64) = 0 then adr(30*i+29 downto 30*i) := (others => '1'); end if;
                 if rnd(64) = 0 then adr(30*i+29 downto 30*i) := (others => '0'); end if;
             end loop;
-            cfg_flat <= cfg; addr_flat <= adr;
+            cfg_flat <= cfg;
+            addr_flat <= adr;
             a := to_unsigned((16#400# + rnd(96)) * 4, 32);
             if rnd(32) = 0 then a := (others => '1'); end if;
             d_addr <= std_logic_vector(a);
             f_addr <= std_logic_vector(a + to_unsigned(4 * rnd(3), 32));
-            d_priv_m <= rbit; f_priv_m <= rbit;
+            d_priv_m <= rbit;
+            f_priv_m <= rbit;
             k := rnd(3);
             d_read  <= '1' when k /= 1 else '0';
             d_write <= '1' when k /= 0 else '0';

@@ -109,8 +109,9 @@ def main():
     v.append("")
     v.append("    mcu0: entity work.MCU")
     v.append("        port map (")
+    longest = max(len(p[0]) for p in ports)
     for i, (name, mode, typ) in enumerate(ports):
-        v.append("            %s => %s%s" % (name, name, "," if i < len(ports) - 1 else ""))
+        v.append("            %s => %s%s" % (name.ljust(longest), name, "," if i < len(ports) - 1 else ""))
     v.append("        );")
     v.append("")
     v.append("    -- to_X01 is a wire in synthesis; in simulation it turns a weak pull ('L', 'H') into the 0 or 1 a pad delivers.")

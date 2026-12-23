@@ -28,10 +28,11 @@ architecture fv of pmp_fv is
     signal f16, d16, f8, d8, foff, doff : std_logic;
 
     -- Is byte address a inside entry i's region?  Everything is 34-bit byte math.
-    function in_region(cfg  : std_logic_vector(127 downto 0);
-                       adr  : std_logic_vector(479 downto 0);
-                       i    : natural;
-                       a    : std_logic_vector(31 downto 0)) return boolean is
+    function in_region(
+        cfg : std_logic_vector(127 downto 0);
+        adr : std_logic_vector(479 downto 0);
+        i   : natural;
+        a   : std_logic_vector(31 downto 0)) return boolean is
         variable mode : std_logic_vector(1 downto 0);
         variable p    : unsigned(29 downto 0);
         variable x    : unsigned(33 downto 0);
@@ -66,12 +67,15 @@ architecture fv of pmp_fv is
         end case;
     end function;
 
-    function grant(cfg   : std_logic_vector(127 downto 0);
-                   adr   : std_logic_vector(479 downto 0);
-                   a     : std_logic_vector(31 downto 0);
-                   m     : std_logic;
-                   r, w, x : std_logic;
-                   count : natural) return std_logic is
+    function grant(
+        cfg   : std_logic_vector(127 downto 0);
+        adr   : std_logic_vector(479 downto 0);
+        a     : std_logic_vector(31 downto 0);
+        m     : std_logic;
+        r,
+        w,
+        x     : std_logic;
+        count : natural) return std_logic is
         variable e : std_logic_vector(7 downto 0);
     begin
         for i in 0 to 15 loop
@@ -90,9 +94,10 @@ architecture fv of pmp_fv is
         return m;
     end function;
 
-    function first_hit0(cfg : std_logic_vector(127 downto 0);
-                        adr : std_logic_vector(479 downto 0);
-                        a   : std_logic_vector(31 downto 0)) return boolean is
+    function first_hit0(
+        cfg : std_logic_vector(127 downto 0);
+        adr : std_logic_vector(479 downto 0);
+        a   : std_logic_vector(31 downto 0)) return boolean is
     begin
         if in_region(cfg, adr, 0, a) then
             return false;
@@ -105,12 +110,57 @@ architecture fv of pmp_fv is
         return false;
     end function;
 begin
-    dut16 : entity work.pmp_unit generic map (ENABLE_PMP => true, PMP_ENTRIES => 16)
-        port map (cfg_flat, addr_flat, f_addr, f_priv_m, f16, d_addr, d_priv_m, d_read, d_write, d16);
-    dut8 : entity work.pmp_unit generic map (ENABLE_PMP => true, PMP_ENTRIES => 8)
-        port map (cfg_flat, addr_flat, f_addr, f_priv_m, f8, d_addr, d_priv_m, d_read, d_write, d8);
-    dutoff : entity work.pmp_unit generic map (ENABLE_PMP => false, PMP_ENTRIES => 16)
-        port map (cfg_flat, addr_flat, f_addr, f_priv_m, foff, d_addr, d_priv_m, d_read, d_write, doff);
+    dut16 : entity work.pmp_unit
+        generic map (
+            ENABLE_PMP  => true,
+            PMP_ENTRIES => 16
+        )
+        port map (
+            cfg_flat,
+            addr_flat,
+            f_addr,
+            f_priv_m,
+            f16,
+            d_addr,
+            d_priv_m,
+            d_read,
+            d_write,
+            d16
+        );
+    dut8 : entity work.pmp_unit
+        generic map (
+            ENABLE_PMP  => true,
+            PMP_ENTRIES => 8
+        )
+        port map (
+            cfg_flat,
+            addr_flat,
+            f_addr,
+            f_priv_m,
+            f8,
+            d_addr,
+            d_priv_m,
+            d_read,
+            d_write,
+            d8
+        );
+    dutoff : entity work.pmp_unit
+        generic map (
+            ENABLE_PMP  => false,
+            PMP_ENTRIES => 16
+        )
+        port map (
+            cfg_flat,
+            addr_flat,
+            f_addr,
+            f_priv_m,
+            foff,
+            d_addr,
+            d_priv_m,
+            d_read,
+            d_write,
+            doff
+        );
 
     -- Entries 8..15 are not masked here for dut8: `count` is the whole statement of the truncation.
     viol(0) <= '1' when f16 /= grant(cfg_flat, addr_flat, f_addr, f_priv_m, '0', '0', '1', 16) else '0';

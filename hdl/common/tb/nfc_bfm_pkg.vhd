@@ -59,45 +59,66 @@ package nfc_bfm_pkg is
     function nfc_parity(data : std_logic_vector(7 downto 0)) return std_logic;
 
     -- Block check character: BCC is uid0 xor uid1 xor uid2 xor uid3.
-    function nfc_bcc(u0, u1, u2, u3 : std_logic_vector(7 downto 0))
+    function nfc_bcc(
+        u0,
+        u1,
+        u2,
+        u3 : std_logic_vector(7 downto 0))
         return std_logic_vector;
 
     -- CRC_A per ISO/IEC 14443-3: reflected polynomial 0x8408, init 0x6363, reference CRC_A of {00,00} = 0x1EA0.
     -- Returns the 16-bit register; on air the low byte crc(7:0) goes first, then crc(15:8), each LSB-first.
-    function nfc_crc_a(data : nfc_byte_array; n : natural)
+    function nfc_crc_a(
+        data : nfc_byte_array;
+        n    : natural)
         return std_logic_vector;
 
     -- Build a full 32-bit NFCxCR word.
-    function nfc_mk_cr(nfcen, listen, autoread            : std_logic;
-                       fieldie, rxfie, txie, crcie        : std_logic;
-                       rfdiv                              : std_logic_vector(3 downto 0) := (others => '0'))
+    function nfc_mk_cr(
+        nfcen,
+        listen,
+        autoread : std_logic;
+        fieldie,
+        rxfie,
+        txie,
+        crcie    : std_logic;
+        rfdiv    : std_logic_vector(3 downto 0) := (others => '0'))
         return std_logic_vector;
 
     -- Build a full 32-bit NFCxCFG word: ATQA in bits 15:0, SAK in bits 23:16.
-    function nfc_mk_cfg(atqa : std_logic_vector(15 downto 0);
-                        sak  : std_logic_vector(7 downto 0))
+    function nfc_mk_cfg(
+        atqa : std_logic_vector(15 downto 0);
+        sak  : std_logic_vector(7 downto 0))
         return std_logic_vector;
 
     -- Build a full 32-bit NFCxTIM word: FDT in bits 15:0, ETU in bits 23:16, SUBCDIV in bits 31:24.
-    function nfc_mk_tim(fdt : natural; etu : natural; subcdiv : natural)
+    function nfc_mk_tim(
+        fdt     : natural;
+        etu     : natural;
+        subcdiv : natural)
         return std_logic_vector;
 
     -- Build a full 32-bit NFCxIDX word: IDX in bits 5:0, IDXAINC in bit 6, IDXSEL in bit 8.
-    function nfc_mk_idx(idx : natural; ainc : std_logic; sel : std_logic)
+    function nfc_mk_idx(
+        idx  : natural;
+        ainc : std_logic;
+        sel  : std_logic)
         return std_logic_vector;
 
     -- Bounded poll of NFCxSR.BUSY (bit 0) until it reads '0'; done_ok is false if the guard count expires first.
-    procedure nfc_wait_busy_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean);
+    procedure nfc_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
     -- Bounded poll of a single NFCxSR bit until it reads '1'; done_ok is false if the guard count expires first.
-    procedure nfc_wait_sr_bit_set(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  bit_idx          : in    natural;
-                                  done_ok          : out   boolean);
+    procedure nfc_wait_sr_bit_set(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        done_ok          : out   boolean);
 
 end package nfc_bfm_pkg;
 
@@ -113,13 +134,19 @@ package body nfc_bfm_pkg is
         return not p;                 -- Inverting the XOR-reduce gives odd parity over {data, parity}.
     end function;
 
-    function nfc_bcc(u0, u1, u2, u3 : std_logic_vector(7 downto 0))
+    function nfc_bcc(
+        u0,
+        u1,
+        u2,
+        u3 : std_logic_vector(7 downto 0))
         return std_logic_vector is
     begin
         return u0 xor u1 xor u2 xor u3;
     end function;
 
-    function nfc_crc_a(data : nfc_byte_array; n : natural)
+    function nfc_crc_a(
+        data : nfc_byte_array;
+        n    : natural)
         return std_logic_vector is
         variable crc : std_logic_vector(15 downto 0) := x"6363";   -- ISO 14443-3 initial value.
         variable b   : std_logic_vector(7 downto 0);
@@ -139,9 +166,15 @@ package body nfc_bfm_pkg is
         return crc;
     end function;
 
-    function nfc_mk_cr(nfcen, listen, autoread     : std_logic;
-                       fieldie, rxfie, txie, crcie : std_logic;
-                       rfdiv                       : std_logic_vector(3 downto 0) := (others => '0'))
+    function nfc_mk_cr(
+        nfcen,
+        listen,
+        autoread : std_logic;
+        fieldie,
+        rxfie,
+        txie,
+        crcie    : std_logic;
+        rfdiv    : std_logic_vector(3 downto 0) := (others => '0'))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -156,8 +189,9 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
-    function nfc_mk_cfg(atqa : std_logic_vector(15 downto 0);
-                        sak  : std_logic_vector(7 downto 0))
+    function nfc_mk_cfg(
+        atqa : std_logic_vector(15 downto 0);
+        sak  : std_logic_vector(7 downto 0))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -166,7 +200,10 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
-    function nfc_mk_tim(fdt : natural; etu : natural; subcdiv : natural)
+    function nfc_mk_tim(
+        fdt     : natural;
+        etu     : natural;
+        subcdiv : natural)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -176,7 +213,10 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
-    function nfc_mk_idx(idx : natural; ainc : std_logic; sel : std_logic)
+    function nfc_mk_idx(
+        idx  : natural;
+        ainc : std_logic;
+        sel  : std_logic)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -186,10 +226,11 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
-    procedure nfc_wait_busy_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean) is
+    procedure nfc_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -205,11 +246,12 @@ package body nfc_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure nfc_wait_sr_bit_set(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  bit_idx          : in    natural;
-                                  done_ok          : out   boolean) is
+    procedure nfc_wait_sr_bit_set(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin

@@ -43,9 +43,19 @@ architecture tb of w1c_flags_tb is
     end procedure;
 begin
     dut: entity work.w1c_flags
-        generic map (WIDTH => WIDTH, COUNT => COUNT)
-        port map (clk => clk, ClkMem => ClkMem, resetn => resetn, evt => evt, clr => clr,
-                  new_q => new_q, flags => flags);
+        generic map (
+            WIDTH => WIDTH,
+            COUNT => COUNT
+        )
+        port map (
+            clk    => clk,
+            ClkMem => ClkMem,
+            resetn => resetn,
+            evt    => evt,
+            clr    => clr,
+            new_q  => new_q,
+            flags  => flags
+        );
 
     clk_gen: process
     begin
@@ -188,7 +198,9 @@ begin
         variable kind, spacing : natural;
         variable stops : boolean;
 
-        impure function rnd(lo, hi : real) return real is
+        impure function rnd(
+            lo,
+            hi : real) return real is
         begin
             uniform(s1, s2, r);
             return lo + r * (hi - lo);

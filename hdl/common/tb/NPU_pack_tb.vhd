@@ -137,8 +137,8 @@ begin
 		NpuSramGWEN_out	=> NpuSramGWEN_out,
 		NpuSramWEN_out	=> NpuSramWEN_out,
 
-		NpuActive	=> NpuActive,
-		ThinkDoneIrq	=> ThinkDoneIrq
+		NpuActive    => NpuActive,
+		ThinkDoneIrq => ThinkDoneIrq
 	);
 
 	-- SRAM Clock Gate
@@ -201,7 +201,11 @@ begin
 		-- to_sl: integer 0/1 to std_logic, for packing the single-bit NPUCR fields.
 		function to_sl(v : integer) return std_logic is
 		begin
-			if v = 0 then return '0'; else return '1'; end if;
+            if v = 0 then
+                return '0';
+            else
+                return '1';
+            end if;
 		end function;
 
 		/* One step of a maximal-length 32-bit LFSR, sixteen shifts at a time so consecutive draws are uncorrelated.
@@ -218,8 +222,9 @@ begin
 		/* A pseudo-random packed operand with a magnitude FLOOR.
 		   The floor matters: a near-zero weight makes its neuron insensitive to that weight, which would let a packing bug pass unnoticed, and it is also what makes the negative control's single perturbation guaranteed-visible.
 		   Magnitude lands in [2048, 16383], i.e. +-0.5 for a Q0.15 input and +-4.0 for a Q3.12 weight. */
-		procedure rand_operand(variable r : inout std_logic_vector(31 downto 0);
-		                       result     : out integer) is
+		procedure rand_operand(
+            variable r : inout std_logic_vector(31 downto 0);
+            result     : out   integer) is
 			variable m : integer;
 		begin
 			step_lfsr(r);
@@ -234,7 +239,9 @@ begin
 		end procedure;
 
 		----- MMR primitives (falling-edge idiom, identical to the other NPU benches) -----
-		procedure mmr_write(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure mmr_write(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -247,7 +254,9 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
-		procedure mmr_read(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure mmr_read(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA   <= std_logic_vector(to_unsigned(addr, 4));
@@ -273,7 +282,9 @@ begin
 			MabSramCEN <= MEM_DEASSERT;
 		end procedure;
 
-		procedure sram_write_word(addr : natural; data : std_logic_vector(31 downto 0)) is
+		procedure sram_write_word(
+            addr : natural;
+            data : std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			MabSramD <= data;
@@ -283,7 +294,9 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
-		procedure sram_read_word(addr : natural; result : out std_logic_vector(31 downto 0)) is
+		procedure sram_read_word(
+            addr   : natural;
+            result : out std_logic_vector(31 downto 0)) is
 		begin
 			MabSramA <= std_logic_vector(to_unsigned(addr, 12));
 			wait until falling_edge(MabSramCLK);
@@ -292,7 +305,16 @@ begin
 		end procedure;
 
 		-- One NPUCR word.  The two new bits ride byte lane 3 with ACTF, which is why the lane-3 write in the RTL had to widen from 25:24 to 27:24.
-		function cr_word(mode, ben, aen, actf, think, wpk, xpk, ni_m1, nn_m1 : integer)
+		function cr_word(
+            mode,
+            ben,
+            aen,
+            actf,
+            think,
+            wpk,
+            xpk,
+            ni_m1,
+            nn_m1 : integer)
 			return std_logic_vector is
 		begin
 			return "0000" &									-- 31:28 unimplemented, read 0
@@ -309,7 +331,9 @@ begin
 		end function;
 
 		-- Bounded poll of NPUCR bit 16 (THINK).  Bit 16 is the NPUTHINK flop re-inserted into the readback; if that re-insertion ever regressed, every case here would time out rather than silently pass.
-		procedure think_poll(bound : natural; ok : out boolean) is
+		procedure think_poll(
+            bound : natural;
+            ok    : out boolean) is
 			variable i : natural := 0;
 		begin
 			ok := false;
@@ -328,11 +352,21 @@ begin
 		end procedure;
 
 		-- Program the address registers, the per-mode config words and NPUCR (with THINK), then wait for completion.
-		procedure run_think(tag : string;
-		                    mode, ben, aen, actf, wpk, xpk : integer;
-		                    ni_m1, nn_m1 : integer;
-		                    cfg1, cfg2 : std_logic_vector(31 downto 0);
-		                    ivsar, wvsar, ovsar : natural) is
+		procedure run_think(
+            tag   : string;
+            mode,
+            ben,
+            aen,
+            actf,
+            wpk,
+            xpk   : integer;
+            ni_m1,
+            nn_m1 : integer;
+            cfg1,
+            cfg2  : std_logic_vector(31 downto 0);
+            ivsar,
+            wvsar,
+            ovsar : natural) is
 			variable poll_ok : boolean;
 		begin
 			mmr_write(MmrAddrNPUIVSAR, (31 downto 12 => '0') & std_logic_vector(to_unsigned(ivsar, 12)));
@@ -342,13 +376,17 @@ begin
 			mmr_write(MmrAddrNPUCFG2, cfg2);
 			mmr_write(MmrAddrNPUCR, cr_word(mode, ben, aen, actf, 1, wpk, xpk, ni_m1, nn_m1));
 			think_poll(THINK_POLL_MAX, poll_ok);
-			sb.check_true(tag & ": THINK completes within " & integer'image(THINK_POLL_MAX) &
-			              "-cycle bound", poll_ok);
+			sb.check_true(
+                tag & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
+                poll_ok);
 		end procedure;
 
 		/* Stage nx inputs and nw weights in BOTH layouts.
 		   corrupt_w >= 0 perturbs that one weight ELEMENT in the PACKED copy only (bit 12 of the 16-bit half, i.e. exactly 1.0 in Q3.12) and leaves the unpacked copy alone -- the negative control. */
-		procedure stage_operands(nx, nw : natural; corrupt_w : integer) is
+		procedure stage_operands(
+            nx,
+            nw        : natural;
+            corrupt_w : integer) is
 			variable lo, hi : std_logic_vector(15 downto 0);
 			variable h		: std_logic_vector(15 downto 0);
 		begin
@@ -382,9 +420,13 @@ begin
 				end if;
 				if corrupt_w >= 0 then
 					if corrupt_w = 2*j then
-						h := lo; h(12) := not h(12); lo := h;
+                        h := lo;
+                        h(12) := not h(12);
+                        lo := h;
 					elsif corrupt_w = (2*j + 1) then
-						h := hi; h(12) := not h(12); hi := h;
+                        h := hi;
+                        h(12) := not h(12);
+                        hi := h;
 					end if;
 				end if;
 				sram_write_word(IW_P + j, hi & lo);
@@ -394,13 +436,22 @@ begin
 
 		/* One differential case: run unpacked into OY_REF, run packed into OY_DUT, demand equality on nout words.
 		   Also demands that the reference is not identically zero, so a DUT that wrote nothing (or wrote zeros) cannot pass vacuously. */
-		procedure run_case(case_name : string;
-		                   mode, ben, aen, actf : integer;
-		                   ni_m1, nn_m1 : integer;
-		                   cfg1, cfg2 : std_logic_vector(31 downto 0);
-		                   nx, nw, nout : natural;
-		                   use_wpk, use_xpk : integer;
-		                   corrupt_w : integer := -1) is
+		procedure run_case(
+            case_name : string;
+            mode,
+            ben,
+            aen,
+            actf      : integer;
+            ni_m1,
+            nn_m1     : integer;
+            cfg1,
+            cfg2      : std_logic_vector(31 downto 0);
+            nx,
+            nw,
+            nout      : natural;
+            use_wpk,
+            use_xpk   : integer;
+            corrupt_w : integer := -1) is
 			variable ref_w, dut_w : std_logic_vector(31 downto 0);
 			variable any_nonzero  : boolean := false;
 			variable iv, wv       : natural;
@@ -412,14 +463,48 @@ begin
 			stage_operands(nx, nw, corrupt_w);
 
 			-- Reference leg: both bits CLEAR, one element per word.
-			run_think(case_name & "/ref", mode, ben, aen, actf, 0, 0,
-			          ni_m1, nn_m1, cfg1, cfg2, IX_U, IW_U, OY_REF);
+			run_think(
+                case_name & "/ref",
+                mode,
+                ben,
+                aen,
+                actf,
+                0,
+                0,
+                ni_m1,
+                nn_m1,
+                cfg1,
+                cfg2,
+                IX_U,
+                IW_U,
+                OY_REF);
 
 			-- Device leg: the bits under test, over the packed copies of the same numbers.
-			if use_xpk = 1 then iv := IX_P; else iv := IX_U; end if;
-			if use_wpk = 1 then wv := IW_P; else wv := IW_U; end if;
-			run_think(case_name & "/pack", mode, ben, aen, actf, use_wpk, use_xpk,
-			          ni_m1, nn_m1, cfg1, cfg2, iv, wv, OY_DUT);
+            if use_xpk = 1 then
+                iv := IX_P;
+            else
+                iv := IX_U;
+            end if;
+            if use_wpk = 1 then
+                wv := IW_P;
+            else
+                wv := IW_U;
+            end if;
+			run_think(
+                case_name & "/pack",
+                mode,
+                ben,
+                aen,
+                actf,
+                use_wpk,
+                use_xpk,
+                ni_m1,
+                nn_m1,
+                cfg1,
+                cfg2,
+                iv,
+                wv,
+                OY_DUT);
 
 			sram_burst_start;
 			for i in 0 to nout - 1 loop
@@ -478,8 +563,10 @@ begin
 		sb.check_bit("NPUCR.NPUXPK (27) reads back set", to_X01(rd(27)), '1');
 		sb.check_slv("NPUCR bits 31:28 still read 0", rd(31 downto 28), "0000");
 		sb.check_bit("NPUCR.NPUTHINK (16) reads 0 with no THINK pending", to_X01(rd(16)), '0');
-		sb.check_slv("NPUCR.NPUNI/NPUNN survive the widened lane-3 write", rd(15 downto 0),
-		             x"5A3C");
+		sb.check_slv(
+            "NPUCR.NPUNI/NPUNN survive the widened lane-3 write",
+            rd(15 downto 0),
+            x"5A3C");
 		mmr_write(MmrAddrNPUCR, cr_word(0, 0, 0, 0, 0, 0, 0, 0, 0));
 		mmr_read(MmrAddrNPUCR, rd);
 		sb.check_slv("NPUCR pack bits clear again", rd(27 downto 26), "00");
@@ -488,8 +575,22 @@ begin
 		cfg1_v := (others => '0');
 		cfg2_v := (others => '0');
 		run_case("mlp_xpk", 0, 0, 0, 0, 6, 4, cfg1_v, cfg2_v, 7, 35, 5, 0, 1);
-		run_case("mlp_wpk", 0, 0, 0, 0, 6, 4, cfg1_v, cfg2_v, 7, 35, 5, 1, 0,
-		         corrupt_w => corrupt_idx);
+		run_case(
+            "mlp_wpk",
+            0,
+            0,
+            0,
+            0,
+            6,
+            4,
+            cfg1_v,
+            cfg2_v,
+            7,
+            35,
+            5,
+            1,
+            0,
+            corrupt_w => corrupt_idx);
 		run_case("mlp_both", 0, 0, 0, 0, 6, 4, cfg1_v, cfg2_v, 7, 35, 5, 1, 1);
 
 		-- MLP with NPUBEN: each neuron's weight block is 1+K = 5 elements, an ODD count, so neuron n's block starts in the low half for even n and the high half for odd n.
@@ -533,17 +634,45 @@ begin
 		sram_burst_stop;
 		cfg1_v := (others => '0');							-- THRESH = 0
 		cfg2_v := std_logic_vector(to_unsigned(40, 32));	-- K = 40
-		run_think("xnor/bits-clear", 2, 0, 0, 0, 0, 0, 1, 2, cfg1_v, cfg2_v,
-		          IX_U, IW_U, OY_REF);
-		run_think("xnor/bits-set",   2, 0, 0, 0, 1, 1, 1, 2, cfg1_v, cfg2_v,
-		          IX_U, IW_U, OY_DUT);
+		run_think(
+            "xnor/bits-clear",
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            cfg1_v,
+            cfg2_v,
+            IX_U,
+            IW_U,
+            OY_REF);
+		run_think(
+            "xnor/bits-set",
+            2,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            2,
+            cfg1_v,
+            cfg2_v,
+            IX_U,
+            IW_U,
+            OY_DUT);
 		sram_burst_start;
 		for i in 0 to 2 loop
 			sram_read_word(OY_REF + i, ref_w);
 			sram_read_word(OY_DUT + i, dut_w);
-			sb.check_true("xnor_bits_inert: output " & integer'image(i) &
-			              " unaffected by NPUWPK/NPUXPK (clear=" & simg(ref_w) &
-			              ", set=" & simg(dut_w) & ")", dut_w = ref_w);
+			sb.check_true(
+                "xnor_bits_inert: output " & integer'image(i) &
+                    " unaffected by NPUWPK/NPUXPK (clear=" & simg(ref_w) &
+                    ", set=" & simg(dut_w) & ")",
+                dut_w = ref_w);
 			sb.check_true("xnor_bits_inert: output " & integer'image(i) &
 			              " is a +-1.0 decision word",
 			              (ref_w = x"01000000") or (ref_w = x"FF000000"));

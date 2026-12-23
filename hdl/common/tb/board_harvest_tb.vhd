@@ -230,9 +230,10 @@ architecture sim of board_harvest_tb is
     -- bit-banged I2C MASTER (the board programmer, not the chip): every cell is entered and left with SCL LOW.
     --   cell order: set SDA, tq, release SCL, tq, sample, tq, pull SCL, tq
     -- Park the bus: release both open-drain drivers and settle for one quarter bit.
-    procedure i2c_idle(signal sdao : out std_logic;
-                       signal sclo : out std_logic;
-                       tq : in time) is
+    procedure i2c_idle(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
     begin
         sdao <= '0';
         sclo <= '0';
@@ -240,83 +241,112 @@ architecture sim of board_harvest_tb is
     end procedure;
 
     -- START condition: release both lines, pull SDA low while SCL is still high, then pull SCL low.
-    procedure i2c_start(signal sdao : out std_logic;
-                        signal sclo : out std_logic;
-                        tq : in time) is
+    procedure i2c_start(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
     begin
-        sdao <= '0'; sclo <= '0'; wait for tq;
-        sdao <= '1';               wait for tq;
-        sclo <= '1';               wait for tq;
+        sdao <= '0';
+        sclo <= '0';
+        wait for tq;
+        sdao <= '1';
+        wait for tq;
+        sclo <= '1';
+        wait for tq;
     end procedure;
 
     -- STOP condition: hold SDA low, release SCL, then release SDA while SCL is high, and leave the bus idle.
-    procedure i2c_stop(signal sdao : out std_logic;
-                       signal sclo : out std_logic;
-                       tq : in time) is
+    procedure i2c_stop(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
     begin
-        sdao <= '1'; wait for tq;
-        sclo <= '0'; wait for tq;
-        sdao <= '0'; wait for tq;
+        sdao <= '1';
+        wait for tq;
+        sclo <= '0';
+        wait for tq;
+        sdao <= '0';
+        wait for tq;
                      wait for tq;
     end procedure;
 
     -- Write one byte MSB first, then sample the ninth cell; ack is true when the slave pulled SDA low.
-    procedure i2c_wbyte(signal sdao : out std_logic;
-                        signal sclo : out std_logic;
-                        signal sdai : in  std_logic;
-                        tq   : in  time;
-                        b    : in  std_logic_vector(7 downto 0);
-                        ack  : out boolean) is
+    procedure i2c_wbyte(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        b           : in  std_logic_vector(7 downto 0);
+        ack         : out boolean) is
     begin
         for i in 7 downto 0 loop
-            if b(i) = '0' then sdao <= '1'; else sdao <= '0'; end if;
+            if b(i) = '0' then
+                sdao <= '1';
+            else
+                sdao <= '0';
+            end if;
             wait for tq;
-            sclo <= '0'; wait for tq;
+            sclo <= '0';
+            wait for tq;
                          wait for tq;
-            sclo <= '1'; wait for tq;
+            sclo <= '1';
+            wait for tq;
         end loop;
-        sdao <= '0';    wait for tq;
-        sclo <= '0';    wait for tq;
+        sdao <= '0';
+        wait for tq;
+        sclo <= '0';
+        wait for tq;
         ack := (to_X01(sdai) = '0');
                         wait for tq;
-        sclo <= '1';    wait for tq;
+        sclo <= '1';
+        wait for tq;
     end procedure;
 
     -- Read one byte MSB first, then drive ACK when ack is true or leave the line released for a NACK.
-    procedure i2c_rbyte(signal sdao : out std_logic;
-                        signal sclo : out std_logic;
-                        signal sdai : in  std_logic;
-                        tq   : in  time;
-                        ack  : in  boolean;
-                        b    : out std_logic_vector(7 downto 0)) is
+    procedure i2c_rbyte(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        ack         : in  boolean;
+        b           : out std_logic_vector(7 downto 0)) is
         variable v : std_logic_vector(7 downto 0) := (others => '0');
     begin
         sdao <= '0';
         for i in 7 downto 0 loop
             wait for tq;
-            sclo <= '0'; wait for tq;
+            sclo <= '0';
+            wait for tq;
             v(i) := to_X01(sdai);
                          wait for tq;
-            sclo <= '1'; wait for tq;
+            sclo <= '1';
+            wait for tq;
         end loop;
-        if ack then sdao <= '1'; else sdao <= '0'; end if;
+        if ack then
+            sdao <= '1';
+        else
+            sdao <= '0';
+        end if;
         wait for tq;
-        sclo <= '0'; wait for tq;
+        sclo <= '0';
+        wait for tq;
                      wait for tq;
-        sclo <= '1'; wait for tq;
+        sclo <= '1';
+        wait for tq;
         sdao <= '0';
         b := v;
     end procedure;
 
     -- One write frame: START, the device address with the write bit, then every data byte, then STOP.
     -- nack_idx returns the index of the first byte the slave did not ACK, or -1 when the whole frame was ACKed.
-    procedure i2c_write_frame(signal sdao : out std_logic;
-                              signal sclo : out std_logic;
-                              signal sdai : in  std_logic;
-                              tq       : in  time;
-                              data     : in  u8_arr;
-                              addr_ack : out boolean;
-                              nack_idx : out integer) is
+    procedure i2c_write_frame(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        data        : in  u8_arr;
+        addr_ack    : out boolean;
+        nack_idx    : out integer) is
         variable a  : boolean;
         variable ni : integer := -1;
     begin
@@ -337,13 +367,14 @@ architecture sim of board_harvest_tb is
     end procedure;
 
     -- One read frame: START, the device address with the read bit, then n bytes ACKed except the last, then STOP.
-    procedure i2c_read_frame(signal sdao : out std_logic;
-                             signal sclo : out std_logic;
-                             signal sdai : in  std_logic;
-                             tq       : in  time;
-                             n        : in  natural;
-                             addr_ack : out boolean;
-                             d        : out u8_arr) is
+    procedure i2c_read_frame(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        n           : in  natural;
+        addr_ack    : out boolean;
+        d           : out u8_arr) is
         variable a : boolean;
         variable b : std_logic_vector(7 downto 0);
     begin
@@ -406,50 +437,87 @@ begin
             resetn_dir => resetn_dir,
             resetn_ren => resetn_ren,
 
-            prt1_in => prt1_in, prt1_out => prt1_out,
-            prt1_dir => prt1_dir, prt1_ren => prt1_ren,
-            prt2_in => prt2_in, prt2_out => prt2_out,
-            prt2_dir => prt2_dir, prt2_ren => prt2_ren,
-            prt3_in => prt3_in, prt3_out => prt3_out,
-            prt3_dir => prt3_dir, prt3_ren => prt3_ren,
-            prt4_in => prt4_in, prt4_out => prt4_out,
-            prt4_dir => prt4_dir, prt4_ren => prt4_ren,
-            prt5_in => prt5_in, prt5_out => prt5_out,
-            prt5_dir => prt5_dir, prt5_ren => prt5_ren,
-            prt6_in => prt6_in, prt6_out => prt6_out,
-            prt6_dir => prt6_dir, prt6_ren => prt6_ren
+            prt1_in    => prt1_in,
+            prt1_out   => prt1_out,
+            prt1_dir   => prt1_dir,
+            prt1_ren   => prt1_ren,
+            prt2_in    => prt2_in,
+            prt2_out   => prt2_out,
+            prt2_dir   => prt2_dir,
+            prt2_ren   => prt2_ren,
+            prt3_in    => prt3_in,
+            prt3_out   => prt3_out,
+            prt3_dir   => prt3_dir,
+            prt3_ren   => prt3_ren,
+            prt4_in    => prt4_in,
+            prt4_out   => prt4_out,
+            prt4_dir   => prt4_dir,
+            prt4_ren   => prt4_ren,
+            prt5_in    => prt5_in,
+            prt5_out   => prt5_out,
+            prt5_dir   => prt5_dir,
+            prt5_ren   => prt5_ren,
+            prt6_in    => prt6_in,
+            prt6_out   => prt6_out,
+            prt6_dir   => prt6_dir,
+            prt6_ren   => prt6_ren
         );
 
     a0 <= << signal dut.a0 : std_logic_vector(31 downto 0) >>;
 
     -- Pads, identical to riscv_tb: reset, P1 = SPI flash plus crystals, P2/P3 unused here, P4 = the I2C0 home pads the NTAG 5 hangs on.
     reset_pad : entity work.PDUW16SDGZ_G
-        port map (I => resetn_out, OEN => resetn_dir, REN => resetn_ren,
-                  PAD => resetn_pad, C => resetn_in);
+        port map (
+            I   => resetn_out,
+            OEN => resetn_dir,
+            REN => resetn_ren,
+            PAD => resetn_pad,
+            C   => resetn_in
+        );
     resetn_pad <= resetn;
 
     pad_prt1_gen : for i in 7 downto 0 generate
         pad_p1 : entity work.PDUW16SDGZ_G
-            port map (I => prt1_out(i), OEN => prt1_dir(i), REN => prt1_ren(i),
-                      PAD => prt1(i), C => prt1_in(i));
+            port map (
+                I   => prt1_out(i),
+                OEN => prt1_dir(i),
+                REN => prt1_ren(i),
+                PAD => prt1(i),
+                C   => prt1_in(i)
+            );
     end generate;
 
     pad_prt2_gen : for i in 7 downto 0 generate
         pad_p2 : entity work.PDUW16SDGZ_G
-            port map (I => prt2_out(i), OEN => prt2_dir(i), REN => prt2_ren(i),
-                      PAD => prt2(i), C => prt2_in(i));
+            port map (
+                I   => prt2_out(i),
+                OEN => prt2_dir(i),
+                REN => prt2_ren(i),
+                PAD => prt2(i),
+                C   => prt2_in(i)
+            );
     end generate;
 
     pad_prt3_gen : for i in 7 downto 0 generate
         pad_p3 : entity work.PDUW16SDGZ_G
-            port map (I => prt3_out(i), OEN => prt3_dir(i), REN => prt3_ren(i),
-                      PAD => prt3(i), C => prt3_in(i));
+            port map (
+                I   => prt3_out(i),
+                OEN => prt3_dir(i),
+                REN => prt3_ren(i),
+                PAD => prt3(i),
+                C   => prt3_in(i)
+            );
     end generate;
 
     pad_prt4_gen : for i in 7 downto 0 generate
         pad_p4 : entity work.PDUW16SDGZ_G
-            port map (I => prt4_out(i), OEN => prt4_dir(i), REN => prt4_ren(i),
-                      PAD => prt4(i), C => prt4_in(i));
+            port map (
+                I   => prt4_out(i),
+                OEN => prt4_dir(i),
+                REN => prt4_ren(i),
+                PAD => prt4(i),
+                C   => prt4_in(i)
+            );
     end generate;
 
     -- crystals into GPIO0
@@ -646,11 +714,11 @@ begin
     reader : entity work.nfc_reader_model
         generic map ( RF_HALF => RF_HALF )
         port map (
-            rf_clk       => rf_clk_w,
-            rf_rx        => rf_rx_w,
-            field_detect => field_detect_w,
-            rf_txmod     => rf_txmod_w,
-            rf_tx_en     => rf_tx_en_w,
+            rf_clk             => rf_clk_w,
+            rf_rx              => rf_rx_w,
+            field_detect       => field_detect_w,
+            rf_txmod           => rf_txmod_w,
+            rf_tx_en           => rf_tx_en_w,
             cfg_field          => cfg_field,
             cfg_go             => cfg_go,
             cfg_short          => cfg_short,
@@ -665,17 +733,17 @@ begin
             cfg_half           => C_HALF,
             cfg_subcdiv        => C_SUBCDIV,
             cfg_pause          => C_PAUSE,
-            obs_busy         => obs_busy,
-            obs_txn_count    => obs_txn_count,
-            obs_saw_response => obs_saw_response,
-            obs_fdt_ticks    => obs_fdt_ticks,
-            obs_sof_ok       => obs_sof_ok,
-            obs_nbytes       => obs_nbytes,
-            obs_bytes        => obs_bytes,
-            obs_nbits        => obs_nbits,
-            obs_first_bit    => obs_first_bit,
-            obs_parity_ok    => obs_parity_ok,
-            obs_crc_ok       => obs_crc_ok
+            obs_busy           => obs_busy,
+            obs_txn_count      => obs_txn_count,
+            obs_saw_response   => obs_saw_response,
+            obs_fdt_ticks      => obs_fdt_ticks,
+            obs_sof_ok         => obs_sof_ok,
+            obs_nbytes         => obs_nbytes,
+            obs_bytes          => obs_bytes,
+            obs_nbits          => obs_nbits,
+            obs_first_bit      => obs_first_bit,
+            obs_parity_ok      => obs_parity_ok,
+            obs_crc_ok         => obs_crc_ok
         );
 
     -- the field the reader radiates IS the field the tag harvests
@@ -734,28 +802,45 @@ begin
         variable i       : integer;
 
         -- write one 4-byte configuration/EEPROM block
-        procedure wr_block(blk : in natural;
-                           b0, b1, b2, b3 : in std_logic_vector(7 downto 0);
-                           aa : out boolean; nn : out integer) is
+        procedure wr_block(
+            blk : in  natural;
+            b0,
+            b1,
+            b2,
+            b3  : in  std_logic_vector(7 downto 0);
+            aa  : out boolean;
+            nn  : out integer) is
             variable f : u8_arr(0 to 5);
         begin
-            f(0) := blk_hi(blk); f(1) := blk_lo(blk);
-            f(2) := b0; f(3) := b1; f(4) := b2; f(5) := b3;
+            f(0) := blk_hi(blk);
+            f(1) := blk_lo(blk);
+            f(2) := b0;
+            f(3) := b1;
+            f(4) := b2;
+            f(5) := b3;
             i2c_write_frame(m_sda_oe, m_scl_oe, prt4(0), TQ_I2C, f, aa, nn);
         end procedure;
 
         -- set the MEMORY read pointer (BL_AD1/BL_AD0 then STOP)
-        procedure set_ptr(blk : in natural; aa : out boolean; nn : out integer) is
+        procedure set_ptr(
+            blk : in  natural;
+            aa  : out boolean;
+            nn  : out integer) is
             variable f : u8_arr(0 to 1);
         begin
-            f(0) := blk_hi(blk); f(1) := blk_lo(blk);
+            f(0) := blk_hi(blk);
+            f(1) := blk_lo(blk);
             i2c_write_frame(m_sda_oe, m_scl_oe, prt4(0), TQ_I2C, f, aa, nn);
         end procedure;
 
         -- Launch one reader transaction and block, bounded, until it ends.
         -- The budget covers the uncompressed NFCxTIM reset profile: a 16-byte AUTOREAD response is ~1.1 ms of air time at ETU=128 x 50 ns.
-        procedure do_frame(short : boolean; n : natural; appcrc : boolean;
-                           rparity : boolean; partial : natural) is
+        procedure do_frame(
+            short   : boolean;
+            n       : natural;
+            appcrc  : boolean;
+            rparity : boolean;
+            partial : natural) is
         begin
             cfg_short          <= short;
             cfg_nbytes         <= n;
@@ -766,7 +851,9 @@ begin
             cfg_corrupt_crc    <= false;
             wait for 1 ns;
             txn_tgt := txn_tgt + 1;
-            cfg_go <= '1'; wait for 2 ns; cfg_go <= '0';
+            cfg_go <= '1';
+            wait for 2 ns;
+            cfg_go <= '0';
             wait until obs_txn_count = txn_tgt for 6 ms;   -- bounded
             if obs_txn_count /= txn_tgt then
                 report "BOARD-HARVEST: FATAL -- reader transaction " &
@@ -778,8 +865,9 @@ begin
 
         -- Full Type-2 sequence (REQA, anticollision, SELECT, READ) against NFC0's AUTOREAD hardware.
         -- tag names the check group; pwrsts is the PWRSTS byte this boot must have published as payload byte 2.
-        procedure serve_sequence(tag : in string;
-                                 pwrsts : in std_logic_vector(7 downto 0)) is
+        procedure serve_sequence(
+            tag    : in string;
+            pwrsts : in std_logic_vector(7 downto 0)) is
             variable f : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
         begin
             -- REQA, expecting an ATQA
@@ -796,7 +884,8 @@ begin
 
             -- anticollision (SEL=0x93, NVB=0x20), expecting UID + BCC
             f := (others => (others => '0'));
-            f(0) := x"93"; f(1) := x"20";
+            f(0) := x"93";
+            f(1) := x"20";
             cfg_bytes <= f;
             do_frame(false, 2, false, true, 0);
             sb.check_bit(tag & ": tag streamed the UID", obs_saw_response, '1');
@@ -810,8 +899,13 @@ begin
 
             -- SELECT (NVB=0x70, UID+BCC+CRC_A), expecting a SAK
             f := (others => (others => '0'));
-            f(0) := x"93"; f(1) := x"70";
-            f(2) := UID0; f(3) := UID1; f(4) := UID2; f(5) := UID3; f(6) := BCCV;
+            f(0) := x"93";
+            f(1) := x"70";
+            f(2) := UID0;
+            f(3) := UID1;
+            f(4) := UID2;
+            f(5) := UID3;
+            f(6) := BCCV;
             cfg_bytes <= f;
             do_frame(false, 7, true, true, 0);
             sb.check_bit(tag & ": SELECT answered", obs_saw_response, '1');
@@ -821,7 +915,8 @@ begin
 
             -- READ block 0, expecting the ROM-provisioned status record
             f := (others => (others => '0'));
-            f(0) := x"30"; f(1) := x"00";
+            f(0) := x"30";
+            f(1) := x"00";
             cfg_bytes <= f;
             do_frame(false, 2, true, true, 0);
             sb.check_bit(tag & ": READ answered", obs_saw_response, '1');
@@ -830,8 +925,10 @@ begin
             sb.check_slv(tag & ": payload[1] = 'V' (0x56)", obs_bytes(1), x"56");
             sb.check_slv(tag & ": payload[2] = PWRSTS snapshot", obs_bytes(2), pwrsts);
             for k in 3 to 15 loop
-                sb.check_slv(tag & ": payload[" & integer'image(k) &
-                             "] = 0x00 (unwritten window)", obs_bytes(k), x"00");
+                sb.check_slv(
+                    tag & ": payload[" & integer'image(k) & "] = 0x00 (unwritten window)",
+                    obs_bytes(k),
+                    x"00");
             end loop;
             sb.check_bit(tag & ": READ response CRC_A ok", obs_crc_ok, '1');
             sb.check_bit(tag & ": READ response parity ok", obs_parity_ok, '1');
@@ -881,8 +978,10 @@ begin
             report "GROUP-NEG: first flash CS fell at " & time'image(now) severity note;
 
             wait until flash_awake = '1' for 5 ms;
-            sb.check_bit("GROUP-NEG: flash model awake (real SPI traffic)",
-                         flash_awake, '1');
+            sb.check_bit(
+                "GROUP-NEG: flash model awake (real SPI traffic)",
+                flash_awake,
+                '1');
 
             -- End state: the downloaded image runs and reaches the pass contract (a0 = 0xCAFEBABE), which needs the whole chain, SPI wake, HFREAD, segment download into the TCM, jump to 0x8200 and execution.
             -- Do not gate on boot_done_flag instead: serial_flash's awake bit only falls on a deep-power-down (B9h) opcode the bootrom never sends, so the flag never sets.
@@ -895,16 +994,22 @@ begin
             end if;
             report "GROUP-NEG: a0 = CAFEBABE at " & time'image(now) &
                    ", flash CS falls = " & integer'image(cs_fall_cnt) severity note;
-            sb.check_slv("GROUP-NEG: downloaded image ran and PASSED (a0=CAFEBABE)",
-                         a0, PASS_LABEL);
+            sb.check_slv(
+                "GROUP-NEG: downloaded image ran and PASSED (a0=CAFEBABE)",
+                a0,
+                PASS_LABEL);
 
             sb.check_true("GROUP-NEG: many flash accesses (a real download)",
                           cs_fall_cnt >= 2);
-            sb.check_bit("GROUP-NEG: PGOOD still low through the whole boot",
-                         pgood, '0');
+            sb.check_bit(
+                "GROUP-NEG: PGOOD still low through the whole boot",
+                pgood,
+                '0');
             sb.check_true("GROUP-NEG: PGOOD never rose", pg_rise = 0);
-            sb.check_bit("GROUP-NEG: NFC0 never armed (harvested path not taken)",
-                         afe_en_w, '0');
+            sb.check_bit(
+                "GROUP-NEG: NFC0 never armed (harvested path not taken)",
+                afe_en_w,
+                '0');
         else
             report "=== GROUP-NEG: SKIPPED (NEGCTRL = false) ===" severity note;
 
@@ -927,11 +1032,15 @@ begin
             wr_block(16#103D#, x"75", x"00", x"00", x"00", aack, ni);
             sb.check_true("G-FACTORY: EH_CONFIG frame addressed", aack);
             sb.check_true("G-FACTORY: EH_CONFIG frame fully ACKed", ni = -1);
-            sb.check_slv("G-FACTORY: model latched block 103Dh",
-                         nat16(obs_last_block), nat16(16#103D#));
+            sb.check_slv(
+                "G-FACTORY: model latched block 103Dh",
+                nat16(obs_last_block),
+                nat16(16#103D#));
             wait for 3 * T_PROG;
-            sb.check_bit("G-FACTORY: EEPROM programming cycle finished",
-                         obs_eep_busy, '0');
+            sb.check_bit(
+                "G-FACTORY: EEPROM programming cycle finished",
+                obs_eep_busy,
+                '0');
 
             set_ptr(16#103D#, aack, ni);
             sb.check_true("G-FACTORY: read pointer frame fully ACKed", ni = -1);
@@ -940,12 +1049,18 @@ begin
             sb.check_slv("G-FACTORY: EH_CONFIG reads back 0x75", rd1(0), x"75");
 
             sb.check_bit("G-FACTORY: eh_enabled decoded", eh_enabled, '1');
-            sb.check_slv("G-FACTORY: EH_VOUT_V_SEL = 3.0 V",
-                         nat16(eh_vout_mv), nat16(3000));
-            sb.check_slv("G-FACTORY: EH_VOUT_I_SEL = 12.5 mA",
-                         nat16(eh_iout_ua), nat16(12500));
-            sb.check_bit("G-FACTORY: EH VOUT still off (no field yet)",
-                         eh_vout_on, '0');
+            sb.check_slv(
+                "G-FACTORY: EH_VOUT_V_SEL = 3.0 V",
+                nat16(eh_vout_mv),
+                nat16(3000));
+            sb.check_slv(
+                "G-FACTORY: EH_VOUT_I_SEL = 12.5 mA",
+                nat16(eh_iout_ua),
+                nat16(12500));
+            sb.check_bit(
+                "G-FACTORY: EH VOUT still off (no field yet)",
+                eh_vout_on,
+                '0');
             sb.check_true("G-FACTORY: no I2C byte was NACKed", obs_nack_count = 0);
 
             -- G-HOLD: field off and strap high, so the boot gate holds
@@ -960,19 +1075,27 @@ begin
                           cs_fall_cnt = 0);
             sb.check_bit("G-HOLD: flash model never woken", flash_awake, '0');
             sb.check_bit("G-HOLD: NFC0 never armed (afe_en low)", afe_en_w, '0');
-            sb.check_slv("G-HOLD: P6 outputs idle (GPIO5 AF never selected)",
-                         prt6_out(5 downto 3), "000");
+            sb.check_slv(
+                "G-HOLD: P6 outputs idle (GPIO5 AF never selected)",
+                prt6_out(5 downto 3),
+                "000");
 
             -- G-RAMP: the reader arrives
             report "=== G-RAMP: field on -> harvest -> supercap charges ===" severity note;
             field_on <= '1';
             wait for 20 us;
-            sb.check_bit("G-RAMP: NTAG 5 EH VOUT on (field + power ok)",
-                         eh_vout_on, '1');
-            sb.check_slv("G-RAMP: harvester input = 3.0 V",
-                         nat16(vin_mv), nat16(3000));
-            sb.check_slv("G-RAMP: harvester input = 12.5 mA",
-                         nat16(iin_ua), nat16(12500));
+            sb.check_bit(
+                "G-RAMP: NTAG 5 EH VOUT on (field + power ok)",
+                eh_vout_on,
+                '1');
+            sb.check_slv(
+                "G-RAMP: harvester input = 3.0 V",
+                nat16(vin_mv),
+                nat16(3000));
+            sb.check_slv(
+                "G-RAMP: harvester input = 12.5 mA",
+                nat16(iin_ua),
+                nat16(12500));
             sb.check_bit("G-RAMP: PMIC charging", charging, '1');
             sb.check_bit("G-RAMP: cold-start circuit engaged", cold_start, '1');
 
@@ -1038,8 +1161,10 @@ begin
             sb.check_true("G-BOOT: a0 is not the PASS label (no test firmware ran)",
                           a0 /= PASS_LABEL);
             sb.check_true("G-BOOT: a0 is not the FAIL label", a0 /= FAIL_LABEL);
-            sb.check_slv("G-BOOT: a0 = SYSTEM0 base (harvested ROM path residue)",
-                         a0, x"00004900");
+            sb.check_slv(
+                "G-BOOT: a0 = SYSTEM0 base (harvested ROM path residue)",
+                a0,
+                x"00004900");
             sb.check_bit("G-BOOT: PGOOD still high", pgood, '1');
 
             wait for 100 us;   -- let the boot finish parking
@@ -1061,8 +1186,10 @@ begin
             field_on <= '0';
             wait for 20 us;
             sb.check_bit("G-BROWN: NTAG 5 EH VOUT off", eh_vout_on, '0');
-            sb.check_slv("G-BROWN: harvester input collapsed to 0 mV",
-                         nat16(vin_mv), nat16(0));
+            sb.check_slv(
+                "G-BROWN: harvester input collapsed to 0 mV",
+                nat16(vin_mv),
+                nat16(0));
             sb.check_bit("G-BROWN: PMIC no longer charging", charging, '0');
             v_prev := vstor_mv;
 
@@ -1080,8 +1207,10 @@ begin
                           vstor_mv < v_prev);
             sb.check_true("G-BROWN: exactly ONE PGOOD falling edge", pg_fall = 1);
             sb.check_true("G-BROWN: still exactly one PGOOD rising edge", pg_rise = 1);
-            sb.check_bit("G-BROWN: PMIC VBAT_OK deasserted (below 2400 mV)",
-                         vbat_ok, '0');
+            sb.check_bit(
+                "G-BROWN: PMIC VBAT_OK deasserted (below 2400 mV)",
+                vbat_ok,
+                '0');
             sb.check_true("G-BROWN: VSTOR below the 2400 mV falling threshold",
                           vstor_mv < 2400);
             -- the chip must NOT restart on its own while held

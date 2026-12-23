@@ -39,30 +39,60 @@ begin
 
     -- The product shape: 16 entries, PMP enabled.
     dut16 : entity work.pmp_unit
-        generic map (ENABLE_PMP => true, PMP_ENTRIES => 16)
+        generic map (
+            ENABLE_PMP  => true,
+            PMP_ENTRIES => 16
+        )
         port map (
-            pmp_cfg_flat => cfg_flat, pmp_addr_flat => addr_flat,
-            f_addr => f_addr, f_priv_m => f_priv_m, f_grant => f16,
-            d_addr => d_addr, d_priv_m => d_priv_m,
-            d_read => d_read, d_write => d_write, d_grant => d16);
+            pmp_cfg_flat  => cfg_flat,
+            pmp_addr_flat => addr_flat,
+            f_addr        => f_addr,
+            f_priv_m      => f_priv_m,
+            f_grant       => f16,
+            d_addr        => d_addr,
+            d_priv_m      => d_priv_m,
+            d_read        => d_read,
+            d_write       => d_write,
+            d_grant       => d16
+        );
 
     -- Half bank: entries 8 and above must be dead here.
     dut8 : entity work.pmp_unit
-        generic map (ENABLE_PMP => true, PMP_ENTRIES => 8)
+        generic map (
+            ENABLE_PMP  => true,
+            PMP_ENTRIES => 8
+        )
         port map (
-            pmp_cfg_flat => cfg_flat, pmp_addr_flat => addr_flat,
-            f_addr => f_addr, f_priv_m => f_priv_m, f_grant => f8,
-            d_addr => d_addr, d_priv_m => d_priv_m,
-            d_read => d_read, d_write => d_write, d_grant => d8);
+            pmp_cfg_flat  => cfg_flat,
+            pmp_addr_flat => addr_flat,
+            f_addr        => f_addr,
+            f_priv_m      => f_priv_m,
+            f_grant       => f8,
+            d_addr        => d_addr,
+            d_priv_m      => d_priv_m,
+            d_read        => d_read,
+            d_write       => d_write,
+            d_grant       => d8
+        );
 
     -- PMP folded away: both grants must be constant '1'.
     dutoff : entity work.pmp_unit
-        generic map (ENABLE_PMP => false, PMP_ENTRIES => 16)
+        generic map (
+            ENABLE_PMP  => false,
+            PMP_ENTRIES => 16
+        )
         port map (
-            pmp_cfg_flat => cfg_flat, pmp_addr_flat => addr_flat,
-            f_addr => f_addr, f_priv_m => f_priv_m, f_grant => foff,
-            d_addr => d_addr, d_priv_m => d_priv_m,
-            d_read => d_read, d_write => d_write, d_grant => doff);
+            pmp_cfg_flat  => cfg_flat,
+            pmp_addr_flat => addr_flat,
+            f_addr        => f_addr,
+            f_priv_m      => f_priv_m,
+            f_grant       => foff,
+            d_addr        => d_addr,
+            d_priv_m      => d_priv_m,
+            d_read        => d_read,
+            d_write       => d_write,
+            d_grant       => doff
+        );
 
     -- Single stimulus process: it walks the phases in order and tallies the checks.
     stim : process
@@ -77,12 +107,16 @@ begin
             addr_flat <= (others => '0');
         end procedure;
 
-        procedure set_cfg(i : integer; v : std_logic_vector(7 downto 0)) is
+        procedure set_cfg(
+            i : integer;
+            v : std_logic_vector(7 downto 0)) is
         begin
             cfg_flat(8*i+7 downto 8*i) <= v;
         end procedure;
 
-        procedure set_addr(i : integer; v : unsigned(29 downto 0)) is
+        procedure set_addr(
+            i : integer;
+            v : unsigned(29 downto 0)) is
         begin
             addr_flat(30*i+29 downto 30*i) <= std_logic_vector(v);
         end procedure;
@@ -97,7 +131,9 @@ begin
         end function;
 
         -- pmpaddr for a NAPOT region of `size` bytes (size >= 8, power of two) based at `base`: base/4 + (size/8 - 1).
-        function napot(base : integer; size : integer) return unsigned is
+        function napot(
+            base : integer;
+            size : integer) return unsigned is
         begin
             return to_unsigned(base/4 + (size/8 - 1), 30);
         end function;
@@ -113,7 +149,10 @@ begin
         end procedure;
 
         -- Count one check and report the named mismatch if the grant is wrong.
-        procedure expect(name : string; got : std_logic; exp : std_logic) is
+        procedure expect(
+            name : string;
+            got  : std_logic;
+            exp  : std_logic) is
         begin
             nchk := nchk + 1;
             if got /= exp then
@@ -126,9 +165,13 @@ begin
         end procedure;
 
         -- A DATA access: privilege, R/W request and address in, expected dut16 grant out.
-        procedure dchk(name : string; priv : std_logic;
-                       rd : std_logic; wr : std_logic;
-                       byte_addr : integer; exp : std_logic) is
+        procedure dchk(
+            name      : string;
+            priv      : std_logic;
+            rd        : std_logic;
+            wr        : std_logic;
+            byte_addr : integer;
+            exp       : std_logic) is
         begin
             d_priv_m <= priv;
             d_read   <= rd;
@@ -139,8 +182,11 @@ begin
         end procedure;
 
         -- A FETCH access (X permission at priv).
-        procedure fchk(name : string; priv : std_logic;
-                       byte_addr : integer; exp : std_logic) is
+        procedure fchk(
+            name      : string;
+            priv      : std_logic;
+            byte_addr : integer;
+            exp       : std_logic) is
         begin
             f_priv_m <= priv;
             f_addr   <= std_logic_vector(to_unsigned(byte_addr, 32));
@@ -149,9 +195,13 @@ begin
         end procedure;
 
         -- Same DATA access, asserted on the PMP_ENTRIES=8 instance.
-        procedure dchk8(name : string; priv : std_logic;
-                        rd : std_logic; wr : std_logic;
-                        byte_addr : integer; exp : std_logic) is
+        procedure dchk8(
+            name      : string;
+            priv      : std_logic;
+            rd        : std_logic;
+            wr        : std_logic;
+            byte_addr : integer;
+            exp       : std_logic) is
         begin
             d_priv_m <= priv;
             d_read   <= rd;
@@ -162,9 +212,12 @@ begin
         end procedure;
 
         -- Same DATA/FETCH access, asserted on the ENABLE_PMP=false instance.
-        procedure offchk(name : string; priv : std_logic;
-                         rd : std_logic; wr : std_logic;
-                         byte_addr : integer) is
+        procedure offchk(
+            name      : string;
+            priv      : std_logic;
+            rd        : std_logic;
+            wr        : std_logic;
+            byte_addr : integer) is
         begin
             d_priv_m <= priv;
             f_priv_m <= priv;
@@ -181,7 +234,8 @@ begin
         report "=== pmp_unit_tb start ===";
 
         -- P0: empty bank (the reset state), so no entry can match; M grants and U denies.
-        clear_bank; settle;
+        clear_bank;
+        settle;
         dchk("P0.M.read",   '1', '1', '0', 16#00008000#, '1');
         dchk("P0.M.write",  '1', '0', '1', 16#00008000#, '1');
         dchk("P0.U.read",   '0', '1', '0', 16#00008000#, '0');
@@ -190,11 +244,16 @@ begin
         fchk("P0.U.fetch",  '0',           16#00008000#, '0');
 
         -- P1: TOR. e0 RWX covers [0x0000, 0x1000); e1 no-perms covers [0x1000, 0x2000); e2 is A=OFF and never matches, but its pmpaddr VALUE is e3's TOR base; e3 R|X covers [0x3000, 0x4000).
-        clear_bank; settle;
-        set_cfg(0, x"0F"); set_addr(0, wa(16#00001000#));   -- TOR, R|W|X
-        set_cfg(1, x"08"); set_addr(1, wa(16#00002000#));   -- TOR, no perms
-        set_cfg(2, x"00"); set_addr(2, wa(16#00003000#));   -- OFF (base only)
-        set_cfg(3, x"0D"); set_addr(3, wa(16#00004000#));   -- TOR, R|X (no W)
+        clear_bank;
+        settle;
+        set_cfg(0, x"0F");
+        set_addr(0, wa(16#00001000#));   -- TOR, R|W|X
+        set_cfg(1, x"08");
+        set_addr(1, wa(16#00002000#));   -- TOR, no perms
+        set_cfg(2, x"00");
+        set_addr(2, wa(16#00003000#));   -- OFF (base only)
+        set_cfg(3, x"0D");
+        set_addr(3, wa(16#00004000#));   -- TOR, R|X (no W)
         settle;
 
         -- Entry 0's lower bound really is 0.
@@ -218,8 +277,10 @@ begin
         fchk("P1.tor3.fetch",   '0',           16#00003000#, '1');
 
         -- P2: NA4, exact word equality only; e0 is NA4 R|W at 0x8000.
-        clear_bank; settle;
-        set_cfg(0, x"13"); set_addr(0, wa(16#00008000#));   -- NA4, R|W (no X)
+        clear_bank;
+        settle;
+        set_cfg(0, x"13");
+        set_addr(0, wa(16#00008000#));   -- NA4, R|W (no X)
         settle;
         dchk("P2.na4.hit",      '0', '1', '0', 16#00008000#, '1');
         dchk("P2.na4.hit.wr",   '0', '0', '1', 16#00008000#, '1');
@@ -231,7 +292,8 @@ begin
         fchk("P2.na4.fetch",    '0',           16#00008000#, '0');
 
         -- P3: NAPOT size decode at 8 B, 16 B, 4 KB and the all-ones full span.
-        clear_bank; settle;
+        clear_bank;
+        settle;
         set_cfg(0, x"1F");                                  -- NAPOT, R|W|X
         set_addr(0, napot(16#00010000#, 8));                -- 8 bytes
         settle;
@@ -264,9 +326,12 @@ begin
         report "=== pmp_unit_tb: phases P0-P3 done ===";
 
         -- P4a: the LOWEST-numbered match decides ALONE, so e1 (full-span RWX) must not rescue e0's deny over 4 KB at 0x30000.
-        clear_bank; settle;
-        set_cfg(0, x"18"); set_addr(0, napot(16#00030000#, 4096));  -- NAPOT, ---
-        set_cfg(1, x"1F"); set_addr(1, NAPOT_ALL);                  -- NAPOT, RWX
+        clear_bank;
+        settle;
+        set_cfg(0, x"18");
+        set_addr(0, napot(16#00030000#, 4096));  -- NAPOT, ---
+        set_cfg(1, x"1F");
+        set_addr(1, NAPOT_ALL);                  -- NAPOT, RWX
         settle;
         dchk("P4a.inside.deny", '0', '1', '0', 16#00030000#, '0');
         dchk("P4a.inside.top",  '0', '1', '0', 16#00030FFC#, '0');
@@ -275,9 +340,12 @@ begin
         dchk("P4a.outside",     '0', '1', '0', 16#00040000#, '1');
 
         -- P4b: the mirror case, so e1 (full-span deny-all) must not revoke e0's NA4 R|W grant at 0x50000.
-        clear_bank; settle;
-        set_cfg(0, x"13"); set_addr(0, wa(16#00050000#));           -- NA4, R|W
-        set_cfg(1, x"18"); set_addr(1, NAPOT_ALL);                  -- NAPOT, ---
+        clear_bank;
+        settle;
+        set_cfg(0, x"13");
+        set_addr(0, wa(16#00050000#));           -- NA4, R|W
+        set_cfg(1, x"18");
+        set_addr(1, NAPOT_ALL);                  -- NAPOT, ---
         settle;
         dchk("P4b.hit.grant",   '0', '1', '0', 16#00050000#, '1');
         dchk("P4b.hit.write",   '0', '0', '1', 16#00050000#, '1');
@@ -286,8 +354,10 @@ begin
 
         -- P5: M-mode and the LOCK bit, on the SAME region unlocked then locked.
         -- Unlocked, M is not constrained at all; locked, the entry enforces on M exactly as on U.
-        clear_bank; settle;
-        set_cfg(0, x"18"); set_addr(0, napot(16#00060000#, 4096));  -- NAPOT, --- , L=0
+        clear_bank;
+        settle;
+        set_cfg(0, x"18");
+        set_addr(0, napot(16#00060000#, 4096));  -- NAPOT, --- , L=0
         settle;
         dchk("P5.unlocked.M",   '1', '1', '0', 16#00060000#, '1');
         dchk("P5.unlocked.U",   '0', '1', '0', 16#00060000#, '0');
@@ -310,7 +380,8 @@ begin
 
         -- P6: R / W / X selectivity, on a locked full-span entry so BOTH privileges take the permission path.
         -- d_read = d_write = '1' is the LR/SC/AMO shape, which needs R AND W.
-        clear_bank; settle;
+        clear_bank;
+        settle;
         set_addr(0, NAPOT_ALL);
         set_cfg(0, x"99");                                          -- L=1, NAPOT, R only
         settle;
@@ -341,35 +412,44 @@ begin
         report "=== pmp_unit_tb: phases P4-P6 done ===";
 
         -- P7: entries 8 and 12 are LIVE on dut16 and DEAD on dut8 (its check loop never reaches them), so the identical bank grants U on dut16 and denies U on dut8.
-        clear_bank; settle;
-        set_cfg(8, x"1F"); set_addr(8, NAPOT_ALL);                  -- NAPOT full span, RWX
+        clear_bank;
+        settle;
+        set_cfg(8, x"1F");
+        set_addr(8, NAPOT_ALL);                  -- NAPOT full span, RWX
         settle;
         dchk ("P7.e8.dut16.U",  '0', '1', '0', 16#00008000#, '1');
         dchk8("P7.e8.dut8.U",   '0', '1', '0', 16#00008000#, '0');
         dchk8("P7.e8.dut8.M",   '1', '1', '0', 16#00008000#, '1');
 
-        clear_bank; settle;
-        set_cfg(12, x"1F"); set_addr(12, NAPOT_ALL);
+        clear_bank;
+        settle;
+        set_cfg(12, x"1F");
+        set_addr(12, NAPOT_ALL);
         settle;
         dchk ("P7.e12.dut16.U", '0', '1', '0', 16#00008000#, '1');
         dchk8("P7.e12.dut8.U",  '0', '1', '0', 16#00008000#, '0');
 
         -- A LOW entry is live on both shapes, which proves dut8 is not simply dead.
-        clear_bank; settle;
-        set_cfg(0, x"1F"); set_addr(0, NAPOT_ALL);
+        clear_bank;
+        settle;
+        set_cfg(0, x"1F");
+        set_addr(0, NAPOT_ALL);
         settle;
         dchk ("P7.e0.dut16.U",  '0', '1', '0', 16#00008000#, '1');
         dchk8("P7.e0.dut8.U",   '0', '1', '0', 16#00008000#, '1');
 
         -- P8: with ENABLE_PMP = false BOTH grants are constant '1', even against a bank that denies U everything.
         -- Also in U-mode with an empty bank: the no-match-U-denies rule must not exist there either.
-        clear_bank; settle;
-        set_cfg(0, x"98"); set_addr(0, NAPOT_ALL);                  -- L=1, NAPOT, ---
+        clear_bank;
+        settle;
+        set_cfg(0, x"98");
+        set_addr(0, NAPOT_ALL);                  -- L=1, NAPOT, ---
         settle;
         offchk("P8.denyall.U", '0', '1', '1', 16#00008000#);
         offchk("P8.denyall.M", '1', '1', '1', 16#00008000#);
 
-        clear_bank; settle;
+        clear_bank;
+        settle;
         offchk("P8.empty.U",   '0', '1', '0', 16#00008000#);
         offchk("P8.empty.M",   '1', '0', '1', 16#00008000#);
 

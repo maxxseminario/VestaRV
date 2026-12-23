@@ -55,7 +55,11 @@ begin
     clk <= not clk after CLK_PERIOD / 2 when not done else '0';
 
     dut: entity work.irq_router
-        generic map (NHARTS => NHARTS, NUM_SRCS => NUM_SRCS, MW => MW)
+        generic map (
+            NHARTS   => NHARTS,
+            NUM_SRCS => NUM_SRCS,
+            MW       => MW
+        )
         port map (
             clk          => clk,
             resetn       => resetn,
@@ -85,8 +89,10 @@ begin
         end procedure;
 
         -- Read: a one-cycle strobe, with the registered result sampled the cycle after it.
-        procedure bus_read(waddr : natural; mst : natural;
-                           variable v : out std_logic_vector(31 downto 0)) is
+        procedure bus_read(
+            waddr      : natural;
+            mst        : natural;
+            variable v : out std_logic_vector(31 downto 0)) is
         begin
             wait until rising_edge(clk);
             en     <= '1';
@@ -100,9 +106,11 @@ begin
         end procedure;
 
         -- Write: same one-cycle strobe, with the byte lanes carried in we.
-        procedure bus_write(waddr : natural; mst : natural;
-                            v : std_logic_vector(31 downto 0);
-                            lanes : std_logic_vector(3 downto 0)) is
+        procedure bus_write(
+            waddr : natural;
+            mst   : natural;
+            v     : std_logic_vector(31 downto 0);
+            lanes : std_logic_vector(3 downto 0)) is
         begin
             wait until rising_edge(clk);
             en     <= '1';
@@ -117,7 +125,9 @@ begin
         end procedure;
 
         -- Scoreboard: report and tally a failed condition, leave a passing one silent.
-        procedure check(cond : boolean; msg : string) is
+        procedure check(
+            cond : boolean;
+            msg  : string) is
         begin
             if not cond then
                 fails <= fails + 1;

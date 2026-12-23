@@ -22,15 +22,27 @@ architecture sim of clock_mux_tb is
 begin
 
     dut: entity work.ClockMuxGlitchFree
-        generic map (CLK_COUNT => 3, SEL_WIDTH => 2, CLK_DEFAULT => 0)
-        port map (resetn => resetn, Sel => sel, ClkIn => ck, ClkEn => open, ClkOut => ck_out);
+        generic map (
+            CLK_COUNT   => 3,
+            SEL_WIDTH   => 2,
+            CLK_DEFAULT => 0
+        )
+        port map (
+            resetn => resetn,
+            Sel    => sel,
+            ClkIn  => ck,
+            ClkEn  => open,
+            ClkOut => ck_out
+        );
 
     stim: process
         variable both, stopped : natural := 0;
         variable open1, open2  : boolean;
 
         -- One pulse on clock i. passed says whether it reached the output.
-        procedure pulse(i : natural; passed : out boolean) is
+        procedure pulse(
+            i      : natural;
+            passed : out boolean) is
         begin
             ck(i) <= '1';
             wait for 5 ns;

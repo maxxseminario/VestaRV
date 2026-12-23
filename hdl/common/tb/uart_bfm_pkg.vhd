@@ -12,34 +12,37 @@ package uart_bfm_pkg is
 
     -- Capture one frame off the TX pad.
     -- Self-syncs on the start bit and samples each bit at its centre; works for 8N1 and 8-data+parity.
-    procedure uart_capture_tx(constant bit_period : in  time;
-                              signal   tx         : in  std_logic;
-                              parity_en : in  boolean;
-                              data_o    : out std_logic_vector(7 downto 0);
-                              parity_o  : out std_logic;
-                              stop_o    : out std_logic);
+    procedure uart_capture_tx(
+        constant bit_period : in  time;
+        signal tx           : in  std_logic;
+        parity_en           : in  boolean;
+        data_o              : out std_logic_vector(7 downto 0);
+        parity_o            : out std_logic;
+        stop_o              : out std_logic);
 
     -- Drive one frame onto the RX pad.
-    procedure uart_drive_rx(constant bit_period : in time;
-                            signal   clk : in    std_logic;
-                            signal   rx  : out   std_logic;
-                            data           : in std_logic_vector(7 downto 0);
-                            parity_en      : in boolean;
-                            psel           : in std_logic;
-                            corrupt_parity : in boolean;
-                            good_stop      : in boolean);
+    procedure uart_drive_rx(
+        constant bit_period : in  time;
+        signal clk          : in  std_logic;
+        signal rx           : out std_logic;
+        data                : in  std_logic_vector(7 downto 0);
+        parity_en           : in  boolean;
+        psel                : in  std_logic;
+        corrupt_parity      : in  boolean;
+        good_stop           : in  boolean);
 
 end package uart_bfm_pkg;
 
 
 package body uart_bfm_pkg is
 
-    procedure uart_capture_tx(constant bit_period : in  time;
-                              signal   tx         : in  std_logic;
-                              parity_en : in  boolean;
-                              data_o    : out std_logic_vector(7 downto 0);
-                              parity_o  : out std_logic;
-                              stop_o    : out std_logic) is
+    procedure uart_capture_tx(
+        constant bit_period : in  time;
+        signal tx           : in  std_logic;
+        parity_en           : in  boolean;
+        data_o              : out std_logic_vector(7 downto 0);
+        parity_o            : out std_logic;
+        stop_o              : out std_logic) is
         variable d : std_logic_vector(7 downto 0);
     begin
         wait until tx = '0';                        -- start bit (mark falls to space)
@@ -60,14 +63,15 @@ package body uart_bfm_pkg is
         wait for 2 * bit_period;
     end procedure;
 
-    procedure uart_drive_rx(constant bit_period : in time;
-                            signal   clk : in    std_logic;
-                            signal   rx  : out   std_logic;
-                            data           : in std_logic_vector(7 downto 0);
-                            parity_en      : in boolean;
-                            psel           : in std_logic;
-                            corrupt_parity : in boolean;
-                            good_stop      : in boolean) is
+    procedure uart_drive_rx(
+        constant bit_period : in  time;
+        signal clk          : in  std_logic;
+        signal rx           : out std_logic;
+        data                : in  std_logic_vector(7 downto 0);
+        parity_en           : in  boolean;
+        psel                : in  std_logic;
+        corrupt_parity      : in  boolean;
+        good_stop           : in  boolean) is
         variable p : std_logic;
     begin
         -- Parity bit: the select value XORed with every data bit.

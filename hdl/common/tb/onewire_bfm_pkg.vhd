@@ -82,45 +82,60 @@ package onewire_bfm_pkg is
     constant OW_POLL_GUARD : natural := 6000;
 
     -- Build a full 32-bit OW0CMD word (OP[2:0], BITVAL bit 8).
-    function ow_mk_cmd(op : std_logic_vector(2 downto 0); bitval : std_logic)
+    function ow_mk_cmd(
+        op     : std_logic_vector(2 downto 0);
+        bitval : std_logic)
         return std_logic_vector;
 
     -- Build a full 32-bit OW0CR word.
-    function ow_mk_cr(owen, ods, spuen, tcie, errie : std_logic)
+    function ow_mk_cr(
+        owen,
+        ods,
+        spuen,
+        tcie,
+        errie : std_logic)
         return std_logic_vector;
 
     -- Convert a tick count into simulation time using the bench's own tick period, which is a TB-known constant and never a DUT read.
-    function ow_ticks(n : natural; tick_period : time) return time;
+    function ow_ticks(
+        n           : natural;
+        tick_period : time) return time;
 
     -- Pulse-width checker: returns '1' (violation) if low_dur falls outside [min_ticks,max_ticks] * tick_period, or unconditionally when force_viol is set.
     -- force_viol is the timing-corruption self-test flag: it proves the checker's flag path fires without relying on exact boundary math.
-    function ow_win_violation(low_dur           : time;
-                              min_ticks, max_ticks : natural;
-                              tick_period          : time;
-                              force_viol           : boolean)
+    function ow_win_violation(
+        low_dur     : time;
+        min_ticks,
+        max_ticks   : natural;
+        tick_period : time;
+        force_viol  : boolean)
         return std_logic;
 
     -- Bounded poll of OW0SR.BUSY (bit 0) until it reads '0', which happens at OW_DONE.
     -- done_ok comes back false, and the poll never hangs, if BUSY has not cleared within the guard count.
-    procedure ow_wait_busy_clear(signal clk       : in    std_logic;
-                                 signal b         : inout periph_bus_t;
-                                 signal read_data : in    std_logic_vector(31 downto 0);
-                                 done_ok          : out   boolean);
+    procedure ow_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
     -- Bounded poll of a single OW0SR flag bit until it reads exp_val.
-    procedure ow_wait_flag(signal clk       : in    std_logic;
-                           signal b         : inout periph_bus_t;
-                           signal read_data : in    std_logic_vector(31 downto 0);
-                           bit_idx          : in    natural;
-                           exp_val          : in    std_logic;
-                           done_ok          : out   boolean);
+    procedure ow_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean);
 
 end package onewire_bfm_pkg;
 
 
 package body onewire_bfm_pkg is
 
-    function ow_mk_cmd(op : std_logic_vector(2 downto 0); bitval : std_logic)
+    function ow_mk_cmd(
+        op     : std_logic_vector(2 downto 0);
+        bitval : std_logic)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -129,7 +144,12 @@ package body onewire_bfm_pkg is
         return v;
     end function;
 
-    function ow_mk_cr(owen, ods, spuen, tcie, errie : std_logic)
+    function ow_mk_cr(
+        owen,
+        ods,
+        spuen,
+        tcie,
+        errie : std_logic)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -141,15 +161,19 @@ package body onewire_bfm_pkg is
         return v;
     end function;
 
-    function ow_ticks(n : natural; tick_period : time) return time is
+    function ow_ticks(
+        n           : natural;
+        tick_period : time) return time is
     begin
         return n * tick_period;
     end function;
 
-    function ow_win_violation(low_dur           : time;
-                              min_ticks, max_ticks : natural;
-                              tick_period          : time;
-                              force_viol           : boolean)
+    function ow_win_violation(
+        low_dur     : time;
+        min_ticks,
+        max_ticks   : natural;
+        tick_period : time;
+        force_viol  : boolean)
         return std_logic is
     begin
         -- TICK-QUANTIZATION FLOOR: the DUT asserts its drive-low mid-tick, unaligned to the free-running OW0DIV tick, so a phase programmed for n ticks produces a low pulse in ((n-1), n] * tick_period.
@@ -165,10 +189,11 @@ package body onewire_bfm_pkg is
         end if;
     end function;
 
-    procedure ow_wait_busy_clear(signal clk       : in    std_logic;
-                                 signal b         : inout periph_bus_t;
-                                 signal read_data : in    std_logic_vector(31 downto 0);
-                                 done_ok          : out   boolean) is
+    procedure ow_wait_busy_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
         variable s      : std_logic_vector(31 downto 0);
         variable guard  : natural := 0;
         variable aguard : natural := 0;
@@ -193,12 +218,13 @@ package body onewire_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure ow_wait_flag(signal clk       : in    std_logic;
-                           signal b         : inout periph_bus_t;
-                           signal read_data : in    std_logic_vector(31 downto 0);
-                           bit_idx          : in    natural;
-                           exp_val          : in    std_logic;
-                           done_ok          : out   boolean) is
+    procedure ow_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin

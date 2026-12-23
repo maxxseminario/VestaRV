@@ -100,14 +100,26 @@ architecture behavioral of harvest_supply_model is
     constant TAU_S   : real    := real(OK_RSER_OHM) * real(OK_CLOAD_PF) * 1.0e-12;
 
     -- Real-valued min/max helpers (no VHDL-2008 minimum/maximum in this compile).
-    function rmin(a, b : real) return real is
+    function rmin(
+        a,
+        b : real) return real is
     begin
-        if a < b then return a; else return b; end if;
+        if a < b then
+            return a;
+        else
+            return b;
+        end if;
     end function;
 
-    function rmax(a, b : real) return real is
+    function rmax(
+        a,
+        b : real) return real is
     begin
-        if a > b then return a; else return b; end if;
+        if a > b then
+            return a;
+        else
+            return b;
+        end if;
     end function;
 
     -- Volts to millivolts, clamped at zero.
@@ -115,7 +127,11 @@ architecture behavioral of harvest_supply_model is
         variable i : integer;
     begin
         i := integer(v * 1000.0);
-        if i < 0 then return 0; else return i; end if;
+        if i < 0 then
+            return 0;
+        else
+            return i;
+        end if;
     end function;
 
     -- Joules to microjoules, clamped at zero.
@@ -123,13 +139,21 @@ architecture behavioral of harvest_supply_model is
         variable i : integer;
     begin
         i := integer(e * 1.0e6);
-        if i < 0 then return 0; else return i; end if;
+        if i < 0 then
+            return 0;
+        else
+            return i;
+        end if;
     end function;
 
     -- Boolean state to a drivable std_logic level.
     function to_sl(c : boolean) return std_logic is
     begin
-        if c then return '1'; else return '0'; end if;
+        if c then
+            return '1';
+        else
+            return '0';
+        end if;
     end function;
 
 begin

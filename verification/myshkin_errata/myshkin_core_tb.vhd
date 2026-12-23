@@ -47,12 +47,27 @@ begin
     mask <= addr(1 downto 0);
 
     dut : entity work.vesta
-        generic map (PC_RST_VAL => x"00008200", NUM_IRQS => 16)
+        generic map (
+            PC_RST_VAL => x"00008200",
+            NUM_IRQS   => 16
+        )
         port map (
-            clk => clk, resetn => resetn, sleep => sleep, clk_cpu => clk_cpu,
-            data_addr => addr, wen => wen, write_data => wd, read_data => rd, mask => mask,
-            irq_vector => z16, irq_priority => z16, irq_en => z16, irq_recursion_en => '0',
-            isr_ret => ret, trap_flag => trap, a0 => a0
+            clk              => clk,
+            resetn           => resetn,
+            sleep            => sleep,
+            clk_cpu          => clk_cpu,
+            data_addr        => addr,
+            wen              => wen,
+            write_data       => wd,
+            read_data        => rd,
+            mask             => mask,
+            irq_vector       => z16,
+            irq_priority     => z16,
+            irq_en           => z16,
+            irq_recursion_en => '0',
+            isr_ret          => ret,
+            trap_flag        => trap,
+            a0               => a0
         );
 
     mem : process(clk_cpu, resetn)

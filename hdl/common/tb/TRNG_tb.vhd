@@ -180,9 +180,11 @@ begin
     ref_cdc: process(resetn, clk)
     begin
         if resetn = '0' then
-            ref_s1 <= '0'; ref_s2 <= '0';
+            ref_s1 <= '0';
+            ref_s2 <= '0';
         elsif rising_edge(clk) then
-            ref_s1 <= ref_lfsr(0); ref_s2 <= ref_s1;
+            ref_s1 <= ref_lfsr(0);
+            ref_s2 <= ref_s1;
         end if;
     end process ref_cdc;
     ref_sync <= ref_s2;
@@ -295,9 +297,13 @@ begin
     ref_consume_cdc: process(resetn, clk)
     begin
         if resetn = '0' then
-            rc1 <= '0'; rc2 <= '0'; rcprev <= '0';
+            rc1 <= '0';
+            rc2 <= '0';
+            rcprev <= '0';
         elsif rising_edge(clk) then
-            rc1 <= ref_consume_tgl; rc2 <= rc1; rcprev <= rc2;
+            rc1 <= ref_consume_tgl;
+            rc2 <= rc1;
+            rcprev <= rc2;
         end if;
     end process ref_consume_cdc;
     ref_consume_pulse <= '1' when (rc2 /= rcprev) else '0';
@@ -309,9 +315,12 @@ begin
         variable quiet_ok      : boolean;
 
         -- Write TRNG0CR and advance the reference model's shadow copies in lockstep, at the same cycle alignment as the DUT's own trng_cr commit.
-        procedure set_cr(en, drdyie, almie : std_logic;
-                         rosel : std_logic_vector(3 downto 0);
-                         decim : std_logic_vector(3 downto 0)) is
+        procedure set_cr(
+            en,
+            drdyie,
+            almie : std_logic;
+            rosel : std_logic_vector(3 downto 0);
+            decim : std_logic_vector(3 downto 0)) is
         begin
             bus_write(clk, pbus, TRNG_SLOT_CR, trng_mk_cr(en, drdyie, almie, rosel, decim));
             ref_en    <= en;
@@ -328,9 +337,10 @@ begin
         -- A write with an explicit byte-lane pattern. The shared BFM always
         -- drives WEn = "0000" (a full-word write), so a lane is inexpressible
         -- through it and GROUP G-LANE needs this local copy.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -425,37 +435,49 @@ begin
         report "=== GROUP G-LANE: byte lanes and reserved bits ===" severity note;
         bus_write_lanes(TRNG_SLOT_CR, "1110", x"00000FF6");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: a lane-0 CR write moves TRNGDECIM at 11:8 too (WIDEWR)",
-                     rdw, x"00000FF6");
+        sb.check_slv(
+            "G-LANE: a lane-0 CR write moves TRNGDECIM at 11:8 too (WIDEWR)",
+            rdw,
+            x"00000FF6");
         bus_write(clk, pbus, TRNG_SLOT_CR, x"00000008");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: CR bit 3 is reserved, holds no flop and reads 0",
-                     rdw, x"00000000");
+        sb.check_slv(
+            "G-LANE: CR bit 3 is reserved, holds no flop and reads 0",
+            rdw,
+            x"00000000");
 
         bus_write_lanes(TRNG_SLOT_HT, "1110", x"0000005A");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_HT, rdw);
         sb.check_slv("G-LANE: a lane-0 HT write moves TRNGRCTC", rdw, x"0000005A");
         bus_write_lanes(TRNG_SLOT_HT, "1101", x"00FF0000");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_HT, rdw);
-        sb.check_slv("G-LANE: HT ignores lane 1, which holds no stored bit "
-                     & "(TRNGRUNLEN is read-only)", rdw, x"0000005A");
+        sb.check_slv(
+            "G-LANE: HT ignores lane 1, which holds no stored bit " & "(TRNGRUNLEN is read-only)",
+            rdw,
+            x"0000005A");
 
         bus_write_lanes(TRNG_SLOT_CR, "1101", x"00000226");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: a lane-1 CR write moves the whole word (WIDEWR; "
-                     & "the old decode dropped it)", rdw, x"00000226");
+        sb.check_slv(
+            "G-LANE: a lane-1 CR write moves the whole word (WIDEWR; " & "the old decode dropped it)",
+            rdw,
+            x"00000226");
         bus_write_lanes(TRNG_SLOT_CR, "1011", x"00000000");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: a lane-2 CR write also moves the whole word (WIDEWR)",
-                     rdw, x"00000000");
+        sb.check_slv(
+            "G-LANE: a lane-2 CR write also moves the whole word (WIDEWR)",
+            rdw,
+            x"00000000");
 
         -- GROUP G1: harvest / DRDY
         report "=== GROUP G1: harvest / DRDY ===" severity note;
         set_cr('1', '1', '0', "0000", "0000");   -- EN=1, DRDYIE=1, ALMIE=0, ROSEL=0000 (all rings), DECIM=0
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G1: DRDY sets after 32 decimated samples (bounded)", ok);
-        sb.check_bit("G1: reference model's word_valid also true (independent timing match)",
-                     to_X01(ref_word_valid), '1');
+        sb.check_bit(
+            "G1: reference model's word_valid also true (independent timing match)",
+            to_X01(ref_word_valid),
+            '1');
         sb.check_bit("G1: irq_trng asserts (DRDY & DRDYIE)", to_X01(irq_trng), '1');
         exp_word := ref_word;
         read_dr(rdw);
@@ -464,8 +486,10 @@ begin
         -- GROUP G2: read-consume + blind window
         report "=== GROUP G2: read-consume + blind window ===" severity note;
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
-        sb.check_bit("G2: DRDY=0 immediately after the consuming DR read (blind window closed)",
-                     to_X01(rdw(TRNG_SR_DRDY)), '0');
+        sb.check_bit(
+            "G2: DRDY=0 immediately after the consuming DR read (blind window closed)",
+            to_X01(rdw(TRNG_SR_DRDY)),
+            '0');
         read_dr(rdw);
         sb.check_slv("G2: DR read while DRDY=0 returns 0, no spurious consume", rdw, x"00000000");
         trng_wait_drdy(clk, pbus, rdata_out, ok);
@@ -502,8 +526,10 @@ begin
         sb.check_true("G4: word assembles under the new ROSEL (bounded)", ok);
         exp_word := ref_word;
         read_dr(rdw);
-        sb.check_slv("G4: word matches the replay using the SAME new sel (forwarding proven)",
-                     rdw, exp_word);
+        sb.check_slv(
+            "G4: word matches the replay using the SAME new sel (forwarding proven)",
+            rdw,
+            exp_word);
 
         -- GROUP G5: health alarm / RCT
         report "=== GROUP G5: health alarm / RCT ===" severity note;
@@ -519,8 +545,10 @@ begin
         sb.check_true("G5: ALMF sets on a stuck run reaching RCTC=8 (bounded)", ok);
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
         sb.check_bit("G5: RUN drops once ALMF is set (auto-halt)", to_X01(rdw(TRNG_SR_RUN)), '0');
-        sb.check_bit("G5: DRDY never asserted (halted before a word could complete)",
-                     to_X01(rdw(TRNG_SR_DRDY)), '0');
+        sb.check_bit(
+            "G5: DRDY never asserted (halted before a word could complete)",
+            to_X01(rdw(TRNG_SR_DRDY)),
+            '0');
         sb.check_bit("G5: irq_trng asserts (ALMF & ALMIE)", to_X01(irq_trng), '1');
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_HT, rdw);
         -- "At least", not "equal": the decimator-to-health-test hand-off is a registered pipeline stage, so a sample already in flight when alm_halt takes effect is still counted.
@@ -550,8 +578,10 @@ begin
         set_cr('1', '0', '1', "0000", "0000");
         wait for 10 * PERIOD;
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
-        sb.check_bit("G5: RCTC=0(=>32) has NOT tripped after only 10 stuck samples",
-                     to_X01(rdw(TRNG_SR_ALMF)), '0');
+        sb.check_bit(
+            "G5: RCTC=0(=>32) has NOT tripped after only 10 stuck samples",
+            to_X01(rdw(TRNG_SR_ALMF)),
+            '0');
         trng_wait_flag(clk, pbus, rdata_out, TRNG_SR_ALMF, '1', ok);
         sb.check_true("G5: RCTC=0(=>32) DOES trip once the run reaches 32 (bounded)", ok);
 
@@ -581,11 +611,15 @@ begin
         g5_force_en <= '0';
         write_ht(x"00");
         w1c_almf;
-        sb.check_bit("G6: irq_trng still high after W1C ALMF (DRDY source remains)",
-                     to_X01(irq_trng), '1');
+        sb.check_bit(
+            "G6: irq_trng still high after W1C ALMF (DRDY source remains)",
+            to_X01(irq_trng),
+            '1');
         read_dr(rdw);
-        sb.check_bit("G6: irq_trng drops once the DRDY source is consumed too",
-                     to_X01(irq_trng), '0');
+        sb.check_bit(
+            "G6: irq_trng drops once the DRDY source is consumed too",
+            to_X01(irq_trng),
+            '0');
 
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G6: a fresh word arrives for the masking check (bounded)", ok);
@@ -618,14 +652,20 @@ begin
         sb.check_true("G-EV a1: word assembles (bounded)", ok);
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
         sb.check_bit("G-EV a2: SR.DRDY reads 1", to_X01(rdw(TRNG_SR_DRDY)), '1');
-        sb.check_bit("G-EV a3: evt_drdy = 1 at the same observation point SR.DRDY reads 1",
-                     to_X01(evt_drdy), '1');
+        sb.check_bit(
+            "G-EV a3: evt_drdy = 1 at the same observation point SR.DRDY reads 1",
+            to_X01(evt_drdy),
+            '1');
         read_dr(rdw);   -- consuming read
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
-        sb.check_bit("G-EV a4: SR.DRDY = 0 immediately after the consuming DR read (blind window)",
-                     to_X01(rdw(TRNG_SR_DRDY)), '0');
-        sb.check_bit("G-EV a5: evt_drdy = 0 at the same post-consume observation point",
-                     to_X01(evt_drdy), '0');
+        sb.check_bit(
+            "G-EV a4: SR.DRDY = 0 immediately after the consuming DR read (blind window)",
+            to_X01(rdw(TRNG_SR_DRDY)),
+            '0');
+        sb.check_bit(
+            "G-EV a5: evt_drdy = 0 at the same post-consume observation point",
+            to_X01(evt_drdy),
+            '0');
 
         -- G-EV-b: DISCIPLINE CHECK, DRDYIE=0 (and ALMIE=0) has ZERO effect on evt_drdy: the level still rises for a fresh word while irq_trng stays masked low.
         set_cr('1', '0', '0', "0000", "0000");   -- DRDYIE=0, ALMIE=0
@@ -633,10 +673,14 @@ begin
         sb.check_true("G-EV b1: word assembles under DRDYIE=0 (bounded)", ok);
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
         sb.check_bit("G-EV b2: SR.DRDY reads 1 even though DRDYIE=0", to_X01(rdw(TRNG_SR_DRDY)), '1');
-        sb.check_bit("G-EV b3: evt_drdy = 1 under DRDYIE=0 (pre-IE tap, undisturbed by the mask)",
-                     to_X01(evt_drdy), '1');
-        sb.check_bit("G-EV b4: irq_trng stays 0 (DRDYIE=0 masks the IRQ, never evt_drdy)",
-                     to_X01(irq_trng), '0');
+        sb.check_bit(
+            "G-EV b3: evt_drdy = 1 under DRDYIE=0 (pre-IE tap, undisturbed by the mask)",
+            to_X01(evt_drdy),
+            '1');
+        sb.check_bit(
+            "G-EV b4: irq_trng stays 0 (DRDYIE=0 masks the IRQ, never evt_drdy)",
+            to_X01(irq_trng),
+            '0');
 
         -- G-EV-c: quiet window, consume the pending word, halt generation (EN=0), and confirm evt_drdy stays 0 throughout a bounded window, with no stray toggles once the source is idle and the word is drained.
         read_dr(rdw);
@@ -648,8 +692,9 @@ begin
                 quiet_ok := false;
             end if;
         end loop;
-        sb.check_true("G-EV c1: evt_drdy stays 0 over a bounded 40-clk quiet window "
-                     & "(halted, consumed)", quiet_ok);
+        sb.check_true(
+            "G-EV c1: evt_drdy stays 0 over a bounded 40-clk quiet window " & "(halted, consumed)",
+            quiet_ok);
 
         -- GROUP G-NEG: negative control, always last: exactly ONE deliberately wrong expected value, a wrong entropy word after a clean, known harvest.
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
@@ -663,8 +708,10 @@ begin
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G-NEG setup: word assembles (bounded)", ok);
         read_dr(rdw);
-        sb.check_slv("NEGATIVE CONTROL: wrong expected entropy word (must FAIL)",
-                     rdw, x"00000000");
+        sb.check_slv(
+            "NEGATIVE CONTROL: wrong expected entropy word (must FAIL)",
+            rdw,
+            x"00000000");
 
         -- Final verdict: sb.errors must be EXACTLY 1 (the negative control).
         wait for 1 us;

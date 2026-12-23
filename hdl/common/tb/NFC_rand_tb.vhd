@@ -23,7 +23,11 @@ end entity NFC_rand_tb;
 
 architecture sim of NFC_rand_tb is
 
-    type sym_t is (SX, SY, SZ);
+    type sym_t is (
+        SX,
+        SY,
+        SZ
+    );
     type sym_vec is array (natural range <>) of sym_t;
 
     -- What one frame must cause: the reply bits, the next STATE and the NFCxSR event flags.
@@ -74,13 +78,27 @@ begin
 
     dut : entity work.NFC
         port map (
-            clk => clk, resetn => resetn,
-            irq_field => irq(1), irq_rxf => irq(2), irq_txdone => irq(3), irq_crcerr => irq(4),
-            ClkMem => ClkMem, EnMemPeriph => pbus.en_mem, WEn => pbus.wen,
-            MABPart => pbus.addr_periph, wdata => pbus.write_data, rdata_out => rdata_out,
-            rf_clk => rf_clk, field_detect => field, rf_rx => rf_rx,
-            rf_txmod => rf_txmod, rf_tx_en => rf_tx_en, afe_en => afe_en,
-            evt_field => evt_field, evt_rxframe => evt_rx);
+            clk          => clk,
+            resetn       => resetn,
+            irq_field    => irq(1),
+            irq_rxf      => irq(2),
+            irq_txdone   => irq(3),
+            irq_crcerr   => irq(4),
+            ClkMem       => ClkMem,
+            EnMemPeriph  => pbus.en_mem,
+            WEn          => pbus.wen,
+            MABPart      => pbus.addr_periph,
+            wdata        => pbus.write_data,
+            rdata_out    => rdata_out,
+            rf_clk       => rf_clk,
+            field_detect => field,
+            rf_rx        => rf_rx,
+            rf_txmod     => rf_txmod,
+            rf_tx_en     => rf_tx_en,
+            afe_en       => afe_en,
+            evt_field    => evt_field,
+            evt_rxframe  => evt_rx
+        );
 
     -- Plays syms as a modified-Miller pause envelope.
     sender : process
@@ -155,7 +173,10 @@ begin
     end process;
 
     -- A tag without a field cannot modulate: counts rf_clk ticks of transmission once the loss has crossed.
-    dark_mon : process (rf_clk, clk, field)
+    dark_mon : process (
+        rf_clk,
+        clk,
+        field)
         variable nc, nr : natural := 0;
     begin
         if field /= '0' then
@@ -206,7 +227,9 @@ begin
             return '0';
         end function;
 
-        impure function rnd(lo, hi : integer) return integer is
+        impure function rnd(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -233,7 +256,9 @@ begin
                    & " bits of the last byte, parity error at " & integer'image(fpar);
         end function;
 
-        procedure check(ok : boolean; msg : string) is
+        procedure check(
+            ok  : boolean;
+            msg : string) is
         begin
             if not ok then
                 errs := errs + 1;
@@ -242,7 +267,9 @@ begin
             end if;
         end procedure;
 
-        impure function dbg(tx, rx : natural) return std_logic_vector is
+        impure function dbg(
+            tx,
+            rx : natural) return std_logic_vector is
         begin
             return std_logic_vector(to_unsigned(tx, 16) & to_unsigned(rx, 16));
         end function;
@@ -260,7 +287,9 @@ begin
             wait for 32 * (h_clk + h_mem + h_rf);
         end procedure;
 
-        procedure wr(slot : natural; d : std_logic_vector(31 downto 0)) is
+        procedure wr(
+            slot : natural;
+            d    : std_logic_vector(31 downto 0)) is
         begin
             bus_write(ClkMem, pbus, slot, d);
         end procedure;
@@ -270,7 +299,10 @@ begin
             bus_read(ClkMem, pbus, rdata_out, slot, rdw);
         end procedure;
 
-        procedure cr(en, listen, haltclr : std_logic) is
+        procedure cr(
+            en,
+            listen,
+            haltclr : std_logic) is
             variable v : std_logic_vector(31 downto 0) := nfc_mk_cr(en, listen, '1', '1', '1', '1', '1');
         begin
             v(CrBitHALTCLR) := haltclr;
@@ -330,10 +362,20 @@ begin
             fn         := fn + 2;
         end procedure;
 
-        type cmd_t is (REQA, WUPA, ANTI, SEL, RDBLK, HLTA, JUNK);
+        type cmd_t is (
+            REQA,
+            WUPA,
+            ANTI,
+            SEL,
+            RDBLK,
+            HLTA,
+            JUNK
+        );
 
         -- pct_bad: how often a frame is damaged (CRC, parity, length or a wrong UID).
-        procedure mk(c : cmd_t; pct_bad : natural) is
+        procedure mk(
+            c       : cmd_t;
+            pct_bad : natural) is
             variable k : natural;
         begin
             fb    := (others => (others => '0'));
@@ -412,7 +454,11 @@ begin
             variable rb         : nfc_byte_array(0 to 31);
 
             -- the reply is bytes first to last of rb, the first one from bit split on and then without parity
-            procedure answer(first, last, split : natural; next_st : natural) is
+            procedure answer(
+                first,
+                last,
+                split   : natural;
+                next_st : natural) is
             begin
                 ex.reply    := true;
                 ex.state    := next_st;
@@ -438,8 +484,16 @@ begin
                 rb(n + 1) := c(15 downto 8);
             end procedure;
         begin
-            ex := (reply => false, bits => (others => '0'), n => 0, state => st,
-                   flags => "00010", rxst => (others => '0'), crcv => true, pay => false);
+            ex := (
+                reply => false,
+                bits  => (others => '0'),
+                n     => 0,
+                state => st,
+                flags => "00010",
+                rxst  => (others => '0'),
+                crcv  => true,
+                pay   => false
+            );
             for j in 0 to ftail - 1 loop
                 tail(j) := fb(fn)(j);
             end loop;
@@ -595,7 +649,9 @@ begin
         end procedure;
 
         -- One undisturbed exchange. traffic: 0 none, 1 hold a status read and watch BUSY, 2 random register accesses.
-        procedure xact(traffic : natural; msg : string) is
+        procedure xact(
+            traffic : natural;
+            msg     : string) is
             variable n0, g0, b0 : natural;
         begin
             predict;
@@ -604,8 +660,12 @@ begin
             b0 := cap_bad;
             launch(chance(50));
             if traffic = 1 and ex.reply then
-                pbus <= (en_mem => '0', wen => "1111", addr_periph => std_logic_vector(to_unsigned(SlotNFCxSR, 6)),
-                         write_data => (others => '0'));
+                pbus <= (
+                    en_mem      => '0',
+                    wen         => "1111",
+                    addr_periph => std_logic_vector(to_unsigned(SlotNFCxSR, 6)),
+                    write_data  => (others => '0')
+                );
                 wait for 10 * (h_clk + h_mem + h_rf);
                 poll_on <= '1';
             elsif traffic = 2 then
@@ -644,8 +704,10 @@ begin
                 end if;
                 check(cap_n = n0 + 1, msg & ": no complete reply");
                 if cap_n = n0 + 1 then
-                    check(reply_is(ex), msg & ": wrong reply, " & integer'image(cap_ticks) & " ticks, expected "
-                          & integer'image((ex.n + 2) * etu));
+                    check(
+                        reply_is(ex),
+                        msg & ": wrong reply, " & integer'image(cap_ticks) & " ticks, expected "
+                            & integer'image((ex.n + 2) * etu));
                 end if;
                 txc := (txc + 1) mod 65536;
             else
@@ -916,8 +978,9 @@ begin
                 check(rdw = x"00000000" or rdw(17 downto 0) = ex.rxst or rdw(17 downto 0) = old_rxst,
                       "RXST after disable is torn: " & hex(rdw));
                 rd(SlotNFCxDBG);
-                check(rdw = x"00000000" or rdw = dbg(txc, rxc) or rdw = dbg(txc, rxc + 1)
-                      or rdw = dbg(txc + 1, rxc + 1), "DBG after disable is torn: " & hex(rdw));
+                check(
+                    rdw = x"00000000" or rdw = dbg(txc, rxc) or rdw = dbg(txc, rxc + 1) or rdw = dbg(txc + 1, rxc + 1),
+                    "DBG after disable is torn: " & hex(rdw));
                 cr('1', '1', '0');
                 settle;
                 resync("disable sweep");
@@ -951,8 +1014,9 @@ begin
             rd(SlotNFCxSR);
             flags    := flags or ex.flags;
             flags(k) := rdw(k);
-            check(rdw(5 downto 1) = flags, "W1C of bit " & integer'image(k) & " left flags "
-                  & bin(rdw(5 downto 1)) & ", expected " & bin(flags));
+            check(
+                rdw(5 downto 1) = flags,
+                "W1C of bit " & integer'image(k) & " left flags " & bin(rdw(5 downto 1)) & ", expected " & bin(flags));
             rxc := rxc + 1;
             if ex.reply then
                 txc := txc + 1;

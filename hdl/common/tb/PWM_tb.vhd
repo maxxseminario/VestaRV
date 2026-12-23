@@ -220,9 +220,10 @@ begin
 
         -- W1C the given SR mask, then a dummy CR read to retire the gated-ClkMem write pulse before the next SR read.
         -- A write with an explicit byte-lane pattern. The shared BFM always drives WEn = "0000" (a full-word write), so a lane is inexpressible through it and GROUP G-LANE needs this local copy.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -276,7 +277,9 @@ begin
 
         -- Bounded wait for evt_period to sample '1' on a clk rising edge, used once to absorb the degenerate first-enable boundary before an exact-count window opens.
         -- It reads only the exported evt_period port, never a DUT internal.
-        procedure wait_for_evt_period_high(guard : natural; ok : out boolean) is
+        procedure wait_for_evt_period_high(
+            guard : natural;
+            ok    : out boolean) is
             variable g : natural := 0;
         begin
             ok := false;
@@ -303,7 +306,10 @@ begin
 
         -- Stage the buffered waveform words PER, DTY0 and DTY1.
         -- Safe to call at any time; the staged values take effect at the next period boundary once PWMEN=1.
-        procedure stage_waveform(per, dty0, dty1 : natural) is
+        procedure stage_waveform(
+            per,
+            dty0,
+            dty1 : natural) is
         begin
             bus_write(clk, pbus, PWM_SLOT_PER,  std_logic_vector(to_unsigned(per,  32)));
             bus_write(clk, pbus, PWM_SLOT_DTY0, std_logic_vector(to_unsigned(dty0, 32)));
@@ -312,7 +318,9 @@ begin
 
         -- Sync to the next RISING edge of pwm_out(ch), discarding any falling edge seen first.
         -- Bounded, since each pwm_wait_transition call is internally guarded, and it gives up with ok=false after a few tries.
-        procedure sync_rising(ch : natural range 0 to 1; ok : out boolean) is
+        procedure sync_rising(
+            ch : natural range 0 to 1;
+            ok : out boolean) is
             variable e   : natural;
             variable lvl : std_logic;
             variable tries : natural := 0;
@@ -334,16 +342,21 @@ begin
 
         -- Measure one full high-plus-low cycle starting from the NEXT rising edge of pwm_out(ch).
         -- Returns the high-run length and the following low-run length, both in clk edges, and stays checker-independent because it only watches pwm_out.
-        procedure measure_cycle(ch : natural range 0 to 1;
-                                hi_len, lo_len : out natural;
-                                ok : out boolean) is
+        procedure measure_cycle(
+            ch     : natural range 0 to 1;
+            hi_len,
+            lo_len : out natural;
+            ok     : out boolean) is
             variable e   : natural;
             variable lvl : std_logic;
             variable ok1, ok3 : boolean;
         begin
             sync_rising(ch, ok1);
             if not ok1 then
-                hi_len := 0; lo_len := 0; ok := false; return;
+                hi_len := 0;
+                lo_len := 0;
+                ok := false;
+                return;
             end if;
             pwm_wait_transition(clk, pwm_out, ch, hi_len, lvl, ok2);   -- expect falling
             pwm_wait_transition(clk, pwm_out, ch, lo_len, lvl, ok3);   -- expect rising
@@ -351,8 +364,11 @@ begin
         end procedure;
 
         -- Confirm pwm_out(ch) stays at a constant level for `window` clk edges, used for the duty=0 and duty>=PER+1 corners and for the safe-level checks; it never reads a DUT internal.
-        procedure expect_constant(ch : natural range 0 to 1; window : natural;
-                                  lvl_out : out std_logic; ok : out boolean) is
+        procedure expect_constant(
+            ch      : natural range 0 to 1;
+            window  : natural;
+            lvl_out : out std_logic;
+            ok      : out boolean) is
             variable lvl0 : std_logic;
         begin
             lvl0 := to_X01(pwm_out(ch));
@@ -368,7 +384,9 @@ begin
 
         -- Arm PWMEN, CH0EN, CH1EN and FLTEN with the given IE bits, wait for a fresh PEVF, trip FLTTRIG (an explicit-act write, then a restoring write with FLTTRIG=0), wait for FLTF, then FREEZE the engine (PWMEN=0) so neither flag re-arms while the caller runs its W1C and mask checks.
         -- It does not itself check pass or fail: the caller reads SR and the irqs afterward.
-        procedure arm_and_freeze(fltie, pevie : std_logic) is
+        procedure arm_and_freeze(
+            fltie,
+            pevie : std_logic) is
             variable ok_local : boolean;
         begin
             bus_write(clk, pbus, PWM_SLOT_CR, pwm_mk_cr('1', '1', '1', pevie, fltie, '1', '0', "0000"));
@@ -419,28 +437,38 @@ begin
         report "=== GROUP G-LANE: byte lanes ===" severity note;
         bus_write_lanes(PWM_SLOT_CR, "1110", x"000F1186");
         bus_read(clk, pbus, rdata_out, PWM_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: a lane-0 CR write moves only the enables and PEVIE",
-                     rdw, x"00000086");
+        sb.check_slv(
+            "G-LANE: a lane-0 CR write moves only the enables and PEVIE",
+            rdw,
+            x"00000086");
         bus_write_lanes(PWM_SLOT_CR, "1101", x"000F1186");
         bus_read(clk, pbus, rdata_out, PWM_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: a lane-1 CR write adds FLTIE and FLTEN only",
-                     rdw, x"00001186");
+        sb.check_slv(
+            "G-LANE: a lane-1 CR write adds FLTIE and FLTEN only",
+            rdw,
+            x"00001186");
         bus_write_lanes(PWM_SLOT_CR, "1011", x"000F1186");
         bus_read(clk, pbus, rdata_out, PWM_SLOT_CR, rdw);
         sb.check_slv("G-LANE: a lane-2 CR write adds PSC only", rdw, x"000F1186");
         bus_write_lanes(PWM_SLOT_CR, "0111", x"00000000");
         bus_read(clk, pbus, rdata_out, PWM_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: CR ignores lane 3, which holds no stored bit",
-                     rdw, x"000F1186");
+        sb.check_slv(
+            "G-LANE: CR ignores lane 3, which holds no stored bit",
+            rdw,
+            x"000F1186");
 
         bus_write_lanes(PWM_SLOT_POL, "1110", x"00000033");
         bus_read(clk, pbus, rdata_out, PWM_SLOT_POL, rdw);
-        sb.check_slv("G-LANE: a lane-0 POL write moves POL0/POL1 and SAFE0/SAFE1",
-                     rdw, x"00000033");
+        sb.check_slv(
+            "G-LANE: a lane-0 POL write moves POL0/POL1 and SAFE0/SAFE1",
+            rdw,
+            x"00000033");
         bus_write_lanes(PWM_SLOT_POL, "1101", x"0000FF00");
         bus_read(clk, pbus, rdata_out, PWM_SLOT_POL, rdw);
-        sb.check_slv("G-LANE: POL ignores lane 1, which holds no stored bit",
-                     rdw, x"00000033");
+        sb.check_slv(
+            "G-LANE: POL ignores lane 1, which holds no stored bit",
+            rdw,
+            x"00000033");
 
         bus_write(clk, pbus, PWM_SLOT_CR, x"00000000");
         bus_write(clk, pbus, PWM_SLOT_POL, x"00000000");
@@ -494,8 +522,9 @@ begin
         pwm_wait_transition(clk, pwm_out, 0, e_a, lvl_a, ok);       -- expect falling
         sb.check_true("G2a: (a) interval straddling the write observed", ok);
         sb.check_bit("G2a: (a) it is a falling edge", lvl_a, '0');
-        sb.check_true("G2a: (a) straddling interval = OLD duty EXACTLY (write captured at " &
-                      "cnt=1, so 1+e = 12, no runt)", 1 + e_a = 12);
+        sb.check_true(
+            "G2a: (a) straddling interval = OLD duty EXACTLY (write captured at " & "cnt=1, so 1+e = 12, no runt)",
+            1 + e_a = 12);
 
         pwm_wait_transition(clk, pwm_out, 0, e_b, lvl_b, ok);       -- expect rising (next boundary)
         sb.check_true("G2a: boundary-rising edge observed", ok);
@@ -543,8 +572,9 @@ begin
         bus_write(clk, pbus, PWM_SLOT_PER, x"0000002F"); -- stage PER = 47 (new period = 48), captured at true cnt=1
         pwm_wait_transition(clk, pwm_out, 0, e_a, lvl_a, ok);       -- expect falling, duty unaffected
         sb.check_true("G2b: straddling falling edge observed", ok);
-        sb.check_true("G2b: duty UNCHANGED by a PER-only write (write captured at cnt=1, " &
-                      "so 1+e = DTY0 = 12)", 1 + e_a = 12);
+        sb.check_true(
+            "G2b: duty UNCHANGED by a PER-only write (write captured at cnt=1, " & "so 1+e = DTY0 = 12)",
+            1 + e_a = 12);
 
         pwm_wait_transition(clk, pwm_out, 0, e_b, lvl_b, ok);       -- expect rising, OLD period still governs
         sb.check_true("G2b: boundary-rising edge observed", ok);
@@ -867,8 +897,10 @@ begin
         sb.check_true("G-EV c2: that evt_fault pulse is exactly one clk wide", evt_fault_highs = 1);
 
         bus_read(clk, pbus, rdata_out, PWM_SLOT_SR, rdw);
-        sb.check_bit("G-EV c3: FLTF reads 1 after the task_flttrig pulse (trips exactly like a "
-                     & "register FLTTRIG)", to_X01(rdw(PWM_SR_FLTF)), '1');
+        sb.check_bit(
+            "G-EV c3: FLTF reads 1 after the task_flttrig pulse (trips exactly like a " & "register FLTTRIG)",
+            to_X01(rdw(PWM_SR_FLTF)),
+            '1');
         sb.check_bit("G-EV c4: pwm_out(0) forced to SAFE0=1", to_X01(pwm_out(0)), '1');
         sb.check_bit("G-EV c5: pwm_out(1) forced to SAFE1=0", to_X01(pwm_out(1)), '0');
 
@@ -893,8 +925,10 @@ begin
                       evt_fault_starts = 0 and evt_fault_highs = 0);
 
         bus_read(clk, pbus, rdata_out, PWM_SLOT_SR, rdw);
-        sb.check_bit("G-EV d2: FLTF stays 0 (a task pulse with FLTEN=0 does nothing)",
-                     to_X01(rdw(PWM_SR_FLTF)), '0');
+        sb.check_bit(
+            "G-EV d2: FLTF stays 0 (a task pulse with FLTEN=0 does nothing)",
+            to_X01(rdw(PWM_SR_FLTF)),
+            '0');
         measure_cycle(0, hi, lo, ok);
         sb.check_true("G-EV d3: CH0 output unaffected by the inert task pulse (still running, duty=4)",
                       ok and hi = 4);

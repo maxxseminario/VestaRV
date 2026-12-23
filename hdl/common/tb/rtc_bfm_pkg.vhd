@@ -43,33 +43,45 @@ package rtc_bfm_pkg is
 
     -- Build a full 32-bit RTC0CR word.
     -- IE bits stay in the mclk domain and gate irq_rtc combinationally; EN bits cross to LFXT.
-    function rtc_mk_cr(rtcen, almen, ticken, almie, tickie : std_logic)
+    function rtc_mk_cr(
+        rtcen,
+        almen,
+        ticken,
+        almie,
+        tickie : std_logic)
         return std_logic_vector;
 
     -- Assemble the 47-bit combined value {SEC[31:0], SUB[14:0]} from a SEC read word and a SUB read word.
     -- The result is compared against the free-running lfxt-edge reference the bench maintains.
-    function rtc_combined(sec, sub : std_logic_vector(31 downto 0))
+    function rtc_combined(
+        sec,
+        sub : std_logic_vector(31 downto 0))
         return unsigned;
 
     -- True when the absolute difference of two 47-bit combined counter values is at most bound.
     -- Bounds the DUT snapshot's staleness, about one lfxt period plus a few clk, against the TB reference window.
-    function rtc_within(a, b : unsigned; bound : natural) return boolean;
+    function rtc_within(
+        a,
+        b     : unsigned;
+        bound : natural) return boolean;
 
     -- Bounded poll of RTC0SR.SYNC (bit 0) until it reads '0', i.e. the commit has crossed into the LFXT domain.
     -- done_ok comes back false, never a hang, if SYNC has not cleared within the guard count.
-    procedure rtc_wait_sync_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean);
+    procedure rtc_wait_sync_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
     -- Bounded poll of a single RTC0SR flag bit until it reads exp_val, so it can wait for a flag to set or confirm one stays clear.
     -- done_ok comes back false, never a hang, if the bit has not reached exp_val within the guard count.
-    procedure rtc_wait_flag(signal clk       : in    std_logic;
-                            signal b         : inout periph_bus_t;
-                            signal read_data : in    std_logic_vector(31 downto 0);
-                            bit_idx          : in    natural;
-                            exp_val          : in    std_logic;
-                            done_ok          : out   boolean);
+    procedure rtc_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean);
 
     -- Guard bound for the SR polls; the bench compresses every wait to a few hundred lfxt ticks by presetting the time.
     -- One iteration is a bus_read of about 4 clk, so 8000 iterations is roughly 6400 lfxt ticks: bounded and well inside the watchdog.
@@ -80,7 +92,12 @@ end package rtc_bfm_pkg;
 
 package body rtc_bfm_pkg is
 
-    function rtc_mk_cr(rtcen, almen, ticken, almie, tickie : std_logic)
+    function rtc_mk_cr(
+        rtcen,
+        almen,
+        ticken,
+        almie,
+        tickie : std_logic)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -92,13 +109,18 @@ package body rtc_bfm_pkg is
         return v;
     end function;
 
-    function rtc_combined(sec, sub : std_logic_vector(31 downto 0))
+    function rtc_combined(
+        sec,
+        sub : std_logic_vector(31 downto 0))
         return unsigned is
     begin
         return unsigned(sec) & unsigned(sub(RTC_SUB_BITS - 1 downto 0));
     end function;
 
-    function rtc_within(a, b : unsigned; bound : natural) return boolean is
+    function rtc_within(
+        a,
+        b     : unsigned;
+        bound : natural) return boolean is
     begin
         if a >= b then
             return (a - b) <= to_unsigned(bound, a'length);
@@ -107,10 +129,11 @@ package body rtc_bfm_pkg is
         end if;
     end function;
 
-    procedure rtc_wait_sync_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean) is
+    procedure rtc_wait_sync_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -126,12 +149,13 @@ package body rtc_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure rtc_wait_flag(signal clk       : in    std_logic;
-                            signal b         : inout periph_bus_t;
-                            signal read_data : in    std_logic_vector(31 downto 0);
-                            bit_idx          : in    natural;
-                            exp_val          : in    std_logic;
-                            done_ok          : out   boolean) is
+    procedure rtc_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin

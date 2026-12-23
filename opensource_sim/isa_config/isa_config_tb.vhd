@@ -38,13 +38,32 @@ end entity;
 
 architecture sim of isa_config_tb is
     constant isa : isa_t := (
-        mul => ENABLE_MUL, div => ENABLE_DIV, atomics => ENABLE_ATOMICS, compressed => ENABLE_COMPRESSED,
-        bitmanip => ENABLE_BITMANIP, zicond => ENABLE_ZICOND, zcb => ENABLE_ZCB, zimop => ENABLE_ZIMOP,
-        zihint => ENABLE_ZIHINT, zihpm => ENABLE_ZIHPM, zawrs => ENABLE_ZAWRS, zabha => ENABLE_ZABHA,
-        zacas => ENABLE_ZACAS, zicboz => ENABLE_ZICBOZ, zcmp => ENABLE_ZCMP, zcmt => ENABLE_ZCMT,
-        zbkb => ENABLE_ZBKB, zbkc => ENABLE_ZBKC, zbkx => ENABLE_ZBKX, zkn => ENABLE_ZKN,
-        zfinx => ENABLE_ZFINX, trapcsr => ENABLE_TRAPCSR, umode => ENABLE_UMODE, pmp => ENABLE_PMP,
-        debug => ENABLE_DEBUG);
+        mul        => ENABLE_MUL,
+        div        => ENABLE_DIV,
+        atomics    => ENABLE_ATOMICS,
+        compressed => ENABLE_COMPRESSED,
+        bitmanip   => ENABLE_BITMANIP,
+        zicond     => ENABLE_ZICOND,
+        zcb        => ENABLE_ZCB,
+        zimop      => ENABLE_ZIMOP,
+        zihint     => ENABLE_ZIHINT,
+        zihpm      => ENABLE_ZIHPM,
+        zawrs      => ENABLE_ZAWRS,
+        zabha      => ENABLE_ZABHA,
+        zacas      => ENABLE_ZACAS,
+        zicboz     => ENABLE_ZICBOZ,
+        zcmp       => ENABLE_ZCMP,
+        zcmt       => ENABLE_ZCMT,
+        zbkb       => ENABLE_ZBKB,
+        zbkc       => ENABLE_ZBKC,
+        zbkx       => ENABLE_ZBKX,
+        zkn        => ENABLE_ZKN,
+        zfinx      => ENABLE_ZFINX,
+        trapcsr    => ENABLE_TRAPCSR,
+        umode      => ENABLE_UMODE,
+        pmp        => ENABLE_PMP,
+        debug      => ENABLE_DEBUG
+    );
 
     type probe_t is record
         name  : string(1 to 10);
@@ -81,7 +100,8 @@ architecture sim of isa_config_tb is
         ("mepc      ", x"341020F3"),
         ("mret      ", x"30200073"),
         ("pmpcfg0   ", x"3A0020F3"),
-        ("dcsr      ", x"7B0020F3"));
+        ("dcsr      ", x"7B0020F3")
+    );
 
     signal instr, decoded   : std_logic_vector(31 downto 0) := (others => '0');
     signal trap, pause_hint : std_logic;
@@ -89,7 +109,12 @@ begin
     gen_cdec: if isa.compressed generate
         c_dec_inst: entity work.c_dec
             generic map (isa => isa)
-            port map (resetn => '1', instr_in => instr, instr_out => decoded, is_compressed => open);
+            port map (
+                resetn        => '1',
+                instr_in      => instr,
+                instr_out     => decoded,
+                is_compressed => open
+            );
     end generate;
     gen_no_cdec: if not isa.compressed generate
         decoded <= instr;
@@ -106,7 +131,8 @@ begin
             mask       => "00",
             debug_mode => '1',
             pause_hint => pause_hint,
-            trap       => trap);
+            trap       => trap
+        );
 
     process
         variable l        : line;

@@ -33,18 +33,73 @@ begin
     clk_lfxt <= not clk_lfxt after clk_lfxt_period / 2;
 
     -- Weak pulls: the bench's own driver on every pin is 'L'. BOOT is strapped high.
-    p0_0 <= 'L'; p0_1 <= 'L'; p0_2 <= 'L'; p0_3 <= 'L'; p0_6 <= 'L'; p0_7 <= '1';
-    p1_0 <= 'L'; p1_1 <= 'L'; p1_2 <= 'L'; p1_3 <= 'L'; p1_4 <= 'L'; p1_5 <= 'H'; p1_6 <= 'L'; p1_7 <= 'L';
-    p2_0 <= 'L'; p2_1 <= 'L'; p2_2 <= 'L'; p2_3 <= 'L'; p2_4 <= 'L'; p2_5 <= 'L'; p2_6 <= 'L'; p2_7 <= 'L';
-    p3_0 <= 'L'; p3_1 <= 'L'; p3_2 <= 'L'; p3_3 <= 'L'; p3_4 <= 'L'; p3_5 <= 'L'; p3_6 <= 'L'; p3_7 <= 'L';
+    p0_0 <= 'L';
+    p0_1 <= 'L';
+    p0_2 <= 'L';
+    p0_3 <= 'L';
+    p0_6 <= 'L';
+    p0_7 <= '1';
+    p1_0 <= 'L';
+    p1_1 <= 'L';
+    p1_2 <= 'L';
+    p1_3 <= 'L';
+    p1_4 <= 'L';
+    p1_5 <= 'H';
+    p1_6 <= 'L';
+    p1_7 <= 'L';
+    p2_0 <= 'L';
+    p2_1 <= 'L';
+    p2_2 <= 'L';
+    p2_3 <= 'L';
+    p2_4 <= 'L';
+    p2_5 <= 'L';
+    p2_6 <= 'L';
+    p2_7 <= 'L';
+    p3_0 <= 'L';
+    p3_1 <= 'L';
+    p3_2 <= 'L';
+    p3_3 <= 'L';
+    p3_4 <= 'L';
+    p3_5 <= 'L';
+    p3_6 <= 'L';
+    p3_7 <= 'L';
 
     dut: entity work.fpga_top
         port map (
-            clk_hfxt => clk_hfxt, clk_lfxt => clk_lfxt, resetn => resetn, pass_led => pass_led,
-            p0_0 => p0_0, p0_1 => p0_1, p0_2 => p0_2, p0_3 => p0_3, p0_6 => p0_6, p0_7 => p0_7,
-            p1_0 => p1_0, p1_1 => p1_1, p1_2 => p1_2, p1_3 => p1_3, p1_4 => p1_4, p1_5 => p1_5, p1_6 => p1_6, p1_7 => p1_7,
-            p2_0 => p2_0, p2_1 => p2_1, p2_2 => p2_2, p2_3 => p2_3, p2_4 => p2_4, p2_5 => p2_5, p2_6 => p2_6, p2_7 => p2_7,
-            p3_0 => p3_0, p3_1 => p3_1, p3_2 => p3_2, p3_3 => p3_3, p3_4 => p3_4, p3_5 => p3_5, p3_6 => p3_6, p3_7 => p3_7
+            clk_hfxt => clk_hfxt,
+            clk_lfxt => clk_lfxt,
+            resetn   => resetn,
+            pass_led => pass_led,
+            p0_0     => p0_0,
+            p0_1     => p0_1,
+            p0_2     => p0_2,
+            p0_3     => p0_3,
+            p0_6     => p0_6,
+            p0_7     => p0_7,
+            p1_0     => p1_0,
+            p1_1     => p1_1,
+            p1_2     => p1_2,
+            p1_3     => p1_3,
+            p1_4     => p1_4,
+            p1_5     => p1_5,
+            p1_6     => p1_6,
+            p1_7     => p1_7,
+            p2_0     => p2_0,
+            p2_1     => p2_1,
+            p2_2     => p2_2,
+            p2_3     => p2_3,
+            p2_4     => p2_4,
+            p2_5     => p2_5,
+            p2_6     => p2_6,
+            p2_7     => p2_7,
+            p3_0     => p3_0,
+            p3_1     => p3_1,
+            p3_2     => p3_2,
+            p3_3     => p3_3,
+            p3_4     => p3_4,
+            p3_5     => p3_5,
+            p3_6     => p3_6,
+            p3_7     => p3_7
         );
 
     flash_reset <= not resetn;
@@ -55,8 +110,13 @@ begin
             SwapBytesIn32BitWord => false
         )
         port map (
-            CSb => p0_0, SPCLK => p0_3, MOSI => p0_2, MISO => p0_1,
-            mem_reset => flash_reset, awake => flash_awake, RAM_FILE_PATH => FLASH_IMAGE
+            CSb           => p0_0,
+            SPCLK         => p0_3,
+            MOSI          => p0_2,
+            MISO          => p0_1,
+            mem_reset     => flash_reset,
+            awake         => flash_awake,
+            RAM_FILE_PATH => FLASH_IMAGE
         );
 
     -- Reset is pulsed from '1', as asic_default_boot_tb does: serial_flash.vhd loads its image on

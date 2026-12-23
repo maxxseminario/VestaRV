@@ -110,7 +110,9 @@ architecture tb of jtag_dtm_tb is
     signal done   : boolean := false;
     signal ref_errs : natural := 0;                             -- tdo bits that differ from tap_ref
 
-    function mix(h : std_logic_vector(31 downto 0); w : std_logic_vector(40 downto 0)) return std_logic_vector is
+    function mix(
+        h : std_logic_vector(31 downto 0);
+        w : std_logic_vector(40 downto 0)) return std_logic_vector is
     begin
         return (h(26 downto 0) & h(31 downto 27)) xor w(31 downto 0) xor ("00000000000000000000000" & w(40 downto 32));
     end function;
@@ -121,13 +123,43 @@ begin
 
     -- An independent TAP: it follows the pins and checks every tdo bit of an IR, IDCODE, BYPASS or dtmcs scan.
     tap_ref: process(tck, trstn)
-        type tap_t is (tlr, rti, seldr, capdr, shdr, ex1dr, pdr, ex2dr, updr, selir, capir, shir, ex1ir, pir, ex2ir, upir);
+        type tap_t is (
+            tlr,
+            rti,
+            seldr,
+            capdr,
+            shdr,
+            ex1dr,
+            pdr,
+            ex2dr,
+            updr,
+            selir,
+            capir,
+            shir,
+            ex1ir,
+            pir,
+            ex2ir,
+            upir
+        );
         type next_t is array (tap_t, std_logic range '0' to '1') of tap_t;
         constant NXT : next_t := (
-            tlr   => (rti, tlr),    rti   => (rti, seldr),   seldr => (capdr, selir), capdr => (shdr, ex1dr),
-            shdr  => (shdr, ex1dr), ex1dr => (pdr, updr),    pdr   => (pdr, ex2dr),   ex2dr => (shdr, updr),
-            updr  => (rti, seldr),  selir => (capir, tlr),   capir => (shir, ex1ir),  shir  => (shir, ex1ir),
-            ex1ir => (pir, upir),   pir   => (pir, ex2ir),   ex2ir => (shir, upir),   upir  => (rti, seldr));
+            tlr   => (rti, tlr),
+            rti   => (rti, seldr),
+            seldr => (capdr, selir),
+            capdr => (shdr, ex1dr),
+            shdr  => (shdr, ex1dr),
+            ex1dr => (pdr, updr),
+            pdr   => (pdr, ex2dr),
+            ex2dr => (shdr, updr),
+            updr  => (rti, seldr),
+            selir => (capir, tlr),
+            capir => (shir, ex1ir),
+            shir  => (shir, ex1ir),
+            ex1ir => (pir, upir),
+            pir   => (pir, ex2ir),
+            ex2ir => (shir, upir),
+            upir  => (rti, seldr)
+        );
         variable st   : tap_t := tlr;
         variable ir   : std_logic_vector(4 downto 0) := IR_IDCODE;
         variable ish  : std_logic_vector(4 downto 0);
@@ -180,13 +212,13 @@ begin
             IDLE_CYCLES  => IDLE_CYC
         )
         port map (
-            tck   => tck,
-            tms   => tms,
-            tdi   => tdi,
-            tdo   => tdo,
-            trstn => trstn,
-            clk    => clk,
-            resetn => resetn,
+            tck           => tck,
+            tms           => tms,
+            tdi           => tdi,
+            tdo           => tdo,
+            trstn         => trstn,
+            clk           => clk,
+            resetn        => resetn,
             dmi_req_valid => dmi_req_valid,
             dmi_req_op    => dmi_req_op,
             dmi_req_addr  => dmi_req_addr,
@@ -205,13 +237,13 @@ begin
             IDLE_CYCLES  => IDLE_CYC
         )
         port map (
-            tck   => tck,
-            tms   => tms,
-            tdi   => tdi,
-            tdo   => tdo_off,
-            trstn => trstn,
-            clk    => clk,
-            resetn => resetn,
+            tck           => tck,
+            tms           => tms,
+            tdi           => tdi,
+            tdo           => tdo_off,
+            trstn         => trstn,
+            clk           => clk,
+            resetn        => resetn,
             dmi_req_valid => req_valid_off,
             dmi_req_op    => req_op_off,
             dmi_req_addr  => req_addr_off,
@@ -328,7 +360,9 @@ begin
         variable s2       : positive := 2203;
         variable pauses   : boolean := false;             -- DR scans take random trips through Pause-DR
 
-        impure function rnd(lo, hi : integer) return integer is
+        impure function rnd(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
@@ -348,7 +382,9 @@ begin
         end function;
 
         -- Record a failed expectation and keep going, so one run reports every defect.
-        procedure check(cond : boolean; msg : string) is
+        procedure check(
+            cond : boolean;
+            msg  : string) is
         begin
             checks <= checks + 1;
             if not cond then
@@ -361,8 +397,10 @@ begin
         -- One TCK cycle. tms/tdi are presented while tck is low, tdo is
         -- sampled just before the rising edge (it was driven at the previous
         -- falling edge), then tck rises and falls.
-        procedure tck_cycle(t : std_logic; d : std_logic;
-                            variable q : out std_logic) is
+        procedure tck_cycle(
+            t          : std_logic;
+            d          : std_logic;
+            variable q : out std_logic) is
         begin
             tms <= t;
             tdi <= d;
@@ -373,7 +411,9 @@ begin
             tck <= '0';
         end procedure;
 
-        procedure tck_n(t : std_logic; n : natural) is
+        procedure tck_n(
+            t : std_logic;
+            n : natural) is
             variable q : std_logic;
         begin
             for i in 1 to n loop
@@ -398,8 +438,9 @@ begin
 
         -- IR scan from Run-Test/Idle, back to Run-Test/Idle.
         -- Returns the Capture-IR value, which 1149.1 requires to end in "01".
-        procedure scan_ir(v : std_logic_vector(4 downto 0);
-                          variable cap : out std_logic_vector(4 downto 0)) is
+        procedure scan_ir(
+            v            : std_logic_vector(4 downto 0);
+            variable cap : out std_logic_vector(4 downto 0)) is
             variable q  : std_logic;
             variable ov : std_logic_vector(4 downto 0);
         begin
@@ -421,8 +462,9 @@ begin
         end procedure;
 
         -- DR scan from Run-Test/Idle, back to Run-Test/Idle. LSB first.
-        procedure scan_dr(din : std_logic_vector;
-                          variable dout : out std_logic_vector) is
+        procedure scan_dr(
+            din           : std_logic_vector;
+            variable dout : out std_logic_vector) is
             variable dv : std_logic_vector(din'length - 1 downto 0) := din;
             variable ov : std_logic_vector(din'length - 1 downto 0) := (others => '0');
             variable q  : std_logic;
@@ -457,12 +499,13 @@ begin
 
         -- A DMI DR scan: op[1:0], data[33:2], address[40:34].
         -- It delivers the PREVIOUS transaction's result and arms this one.
-        procedure dmi_scan(op   : std_logic_vector(1 downto 0);
-                           addr : std_logic_vector(6 downto 0);
-                           data : std_logic_vector(31 downto 0);
-                           variable rop   : out std_logic_vector(1 downto 0);
-                           variable raddr : out std_logic_vector(6 downto 0);
-                           variable rdata : out std_logic_vector(31 downto 0)) is
+        procedure dmi_scan(
+            op             : std_logic_vector(1 downto 0);
+            addr           : std_logic_vector(6 downto 0);
+            data           : std_logic_vector(31 downto 0);
+            variable rop   : out std_logic_vector(1 downto 0);
+            variable raddr : out std_logic_vector(6 downto 0);
+            variable rdata : out std_logic_vector(31 downto 0)) is
             variable din  : std_logic_vector(40 downto 0);
             variable dout : std_logic_vector(40 downto 0);
         begin
@@ -493,7 +536,9 @@ begin
         variable sent   : natural;                              -- slv_accepts once everything has settled
         variable failed : boolean;                              -- the last request fails and its flag is not cleared
 
-        procedure ok(cond : boolean; msg : string) is
+        procedure ok(
+            cond : boolean;
+            msg  : string) is
         begin
             if not cond then
                 check(false, "seed " & integer'image(SEED) & " case " & integer'image(case_v) & ": " & msg);
@@ -659,8 +704,9 @@ begin
 
         -- TRSTn leaves IR = IDCODE, so the first DR scan is the 32-bit IDCODE.
         scan_dr(x"00000000", w32);
-        check(w32 = IDCODE_VAL, "A4: IDCODE after trstn release is " &
-              integer'image(conv_integer(w32(15 downto 0))) & " (low half)");
+        check(
+            w32 = IDCODE_VAL,
+            "A4: IDCODE after trstn release is " & integer'image(conv_integer(w32(15 downto 0))) & " (low half)");
 
         -- IDCODE is a CONSTANT loaded at Capture-DR: shifting a pattern through
         -- it must change nothing on the next scan.

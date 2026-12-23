@@ -138,22 +138,22 @@ begin
     model : component OneWire_target_model
         port map (
             mon_dir            => dut_dq_dir,
-            dq_out              => model_dq_out,
-            dq_oe               => model_dq_oe,
-            cfg_op              => cfg_op,
-            cfg_ods             => cfg_ods,
-            cfg_present         => cfg_present,
-            cfg_stuck_low       => cfg_stuck_low,
-            cfg_rd_pattern      => cfg_rd_pattern,
-            cfg_tick_period     => TICKP,
-            cfg_corrupt_window  => cfg_corrupt_window,
-            cfg_arm             => cfg_arm,
-            obs_wbyte     => obs_wbyte,
-            obs_wbits     => obs_wbits,
-            obs_viol_rstl => obs_viol_rstl,
-            obs_viol_w0l  => obs_viol_w0l,
-            obs_viol_w1l  => obs_viol_w1l,
-            obs_viol_rl   => obs_viol_rl
+            dq_out             => model_dq_out,
+            dq_oe              => model_dq_oe,
+            cfg_op             => cfg_op,
+            cfg_ods            => cfg_ods,
+            cfg_present        => cfg_present,
+            cfg_stuck_low      => cfg_stuck_low,
+            cfg_rd_pattern     => cfg_rd_pattern,
+            cfg_tick_period    => TICKP,
+            cfg_corrupt_window => cfg_corrupt_window,
+            cfg_arm            => cfg_arm,
+            obs_wbyte          => obs_wbyte,
+            obs_wbits          => obs_wbits,
+            obs_viol_rstl      => obs_viol_rstl,
+            obs_viol_w0l       => obs_viol_w0l,
+            obs_viol_w1l       => obs_viol_w1l,
+            obs_viol_rl        => obs_viol_rl
         );
 
     -- Watchdog: abort with a FAIL banner if the stimulus hangs; the expected sim time is a small fraction of this budget, so it fires only on a true hang.
@@ -177,12 +177,13 @@ begin
         variable ok      : boolean;
 
         -- Re-arm the target model for the operation about to be launched; the configuration then holds until the next arm.
-        procedure ow_arm(op      : std_logic_vector(2 downto 0);
-                         ods      : std_logic;
-                         present  : boolean;
-                         stuck    : boolean;
-                         pattern  : std_logic_vector(7 downto 0);
-                         corrupt  : boolean) is
+        procedure ow_arm(
+            op      : std_logic_vector(2 downto 0);
+            ods     : std_logic;
+            present : boolean;
+            stuck   : boolean;
+            pattern : std_logic_vector(7 downto 0);
+            corrupt : boolean) is
         begin
             cfg_op             <= op;
             cfg_ods            <= ods;
@@ -198,21 +199,28 @@ begin
         end procedure;
 
         -- Launch: a single OW0CMD lane-0 write.
-        procedure ow_launch(op : std_logic_vector(2 downto 0); bitval : std_logic) is
+        procedure ow_launch(
+            op     : std_logic_vector(2 downto 0);
+            bitval : std_logic) is
         begin
             bus_write(clk, pbus, OW_SLOT_CMD, ow_mk_cmd(op, bitval));
         end procedure;
 
         -- Program OW0CR: enable, overdrive select and the two interrupt enables.
-        procedure ow_set_cr(owen, ods, tcie, errie : std_logic) is
+        procedure ow_set_cr(
+            owen,
+            ods,
+            tcie,
+            errie : std_logic) is
         begin
             bus_write(clk, pbus, OW_SLOT_CR, ow_mk_cr(owen, ods, '0', tcie, errie));
         end procedure;
 
         -- A write with an explicit byte-lane pattern. The shared BFM always drives WEn = "0000" (a full-word write), so a lane is inexpressible through it and GROUP G-LANE needs this local copy.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -262,12 +270,16 @@ begin
         report "=== GROUP G-LANE: byte lanes ===" severity note;
         bus_write_lanes(OW_SLOT_CMD, "1110", x"00000102");
         bus_read(clk, pbus, rdata_out, OW_SLOT_CMD, rdw);
-        sb.check_slv("G-LANE: a lane-0 CMD write moves OWBITVAL at bit 8 too (WIDEWR)",
-                     rdw, x"00000102");
+        sb.check_slv(
+            "G-LANE: a lane-0 CMD write moves OWBITVAL at bit 8 too (WIDEWR)",
+            rdw,
+            x"00000102");
         bus_write_lanes(OW_SLOT_CR, "1110", x"0000001E");
         bus_read(clk, pbus, rdata_out, OW_SLOT_CR, rdw);
-        sb.check_slv("G-LANE: a lane-0 CR write moves OWERRIE..OWODS (OWEN left 0)",
-                     rdw, x"0000001E");
+        sb.check_slv(
+            "G-LANE: a lane-0 CR write moves OWERRIE..OWODS (OWEN left 0)",
+            rdw,
+            x"0000001E");
         bus_write_lanes(OW_SLOT_CR, "1101", x"0000FF00");
         bus_read(clk, pbus, rdata_out, OW_SLOT_CR, rdw);
         sb.check_slv("G-LANE: CR ignores lane 1, which holds no stored bit", rdw, x"0000001E");
@@ -277,12 +289,16 @@ begin
         -- drain is waited out below.
         bus_write_lanes(OW_SLOT_DIV, "1101", x"00000100");
         bus_read(clk, pbus, rdata_out, OW_SLOT_DIV, rdw);
-        sb.check_slv("G-LANE: a lane-1 DIV write moves the whole OWDIV field (WIDEWR; "
-                     & "the old decode dropped it)", rdw, x"00000100");
+        sb.check_slv(
+            "G-LANE: a lane-1 DIV write moves the whole OWDIV field (WIDEWR; " & "the old decode dropped it)",
+            rdw,
+            x"00000100");
         bus_write_lanes(OW_SLOT_CMD, "1011", x"00000000");
         bus_read(clk, pbus, rdata_out, OW_SLOT_CMD, rdw);
-        sb.check_slv("G-LANE: a lane-2 CMD write also moves the whole word (WIDEWR)",
-                     rdw, x"00000000");
+        sb.check_slv(
+            "G-LANE: a lane-2 CMD write also moves the whole word (WIDEWR)",
+            rdw,
+            x"00000000");
         ow_set_cr('0', '0', '0', '0');   -- back to the reset CR before the protocol groups
 
         -- Program the compression divisor, after the reset-default checks that need DIV at 0 and before any protocol op, so every tick below is OW0DIV_VAL+1 clk and the DQ sync stays sub-tick even in overdrive.
@@ -298,11 +314,15 @@ begin
         ow_launch(OW_OP_WRBIT, '1');
         wait for 4 * PERIOD;
         bus_read(clk, pbus, rdata_out, OW_SLOT_SR, rdw);
-        sb.check_bit("G1: launch suppressed while OWEN=0 (BUSY stays 0)",
-                     to_X01(rdw(OW_SR_BUSY)), '0');
+        sb.check_bit(
+            "G1: launch suppressed while OWEN=0 (BUSY stays 0)",
+            to_X01(rdw(OW_SR_BUSY)),
+            '0');
         bus_read(clk, pbus, rdata_out, OW_SLOT_CMD, rdw);
-        sb.check_slv("G1: OW0CMD content always captured even when OWEN=0 (D8)",
-                     rdw, ow_mk_cmd(OW_OP_WRBIT, '1'));
+        sb.check_slv(
+            "G1: OW0CMD content always captured even when OWEN=0 (D8)",
+            rdw,
+            ow_mk_cmd(OW_OP_WRBIT, '1'));
 
         -- Enable the master, then RESET with the model present.
         ow_set_cr('1', '0', '0', '0');
@@ -318,8 +338,10 @@ begin
         sb.check_bit("G1: NOPRES=0 with the model present", to_X01(rdw(OW_SR_NOPRES)), '0');
         sb.check_bit("G1: SHORT=0 (clean reset)", to_X01(rdw(OW_SR_SHORT)), '0');
         sb.check_bit("G1: TCIF=1 at completion", to_X01(rdw(OW_SR_TCIF)), '1');
-        sb.check_bit("G1: model observed an in-window tRSTL pulse (STD)",
-                     to_X01(obs_viol_rstl), '0');
+        sb.check_bit(
+            "G1: model observed an in-window tRSTL pulse (STD)",
+            to_X01(obs_viol_rstl),
+            '0');
         ow_w1c(x"00000002");   -- W1C TCIF
 
         -- RESET with the model absent (no device).
@@ -340,8 +362,10 @@ begin
         ow_launch(OW_OP_WRBYTE, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
         sb.check_true("G2: BUSY clears after WRBYTE", ok);
-        sb.check_slv("G2: model captured 0x0F, LSB-first order (asymmetric byte)",
-                     obs_wbyte, x"0F");
+        sb.check_slv(
+            "G2: model captured 0x0F, LSB-first order (asymmetric byte)",
+            obs_wbyte,
+            x"0F");
         sb.check_true("G2: model captured all 8 bits", obs_wbits = 8);
         sb.check_bit("G2: every write-0 pulse in the standard window", to_X01(obs_viol_w0l), '0');
         sb.check_bit("G2: every write-1 pulse in the standard window", to_X01(obs_viol_w1l), '0');
@@ -356,8 +380,10 @@ begin
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
         sb.check_true("G3: BUSY clears after RDBYTE", ok);
         bus_read(clk, pbus, rdata_out, OW_SLOT_RX, rdw);
-        sb.check_slv("G3: RX = model's driven pattern 0x3C, LSB-first assembly",
-                     rdw(7 downto 0), x"3C");
+        sb.check_slv(
+            "G3: RX = model's driven pattern 0x3C, LSB-first assembly",
+            rdw(7 downto 0),
+            x"3C");
         bus_read(clk, pbus, rdata_out, OW_SLOT_SR, rdw);
         sb.check_bit("G3: TCIF=1 at completion", to_X01(rdw(OW_SR_TCIF)), '1');
         ow_w1c(x"00000002");
@@ -440,8 +466,10 @@ begin
         sb.check_true("G6: BUSY clears despite the stuck bus (fixed-tick FSM)", ok);
         bus_read(clk, pbus, rdata_out, OW_SLOT_SR, rdw);
         sb.check_bit("G6: SHORT=1 (bus never returns high, A5)", to_X01(rdw(OW_SR_SHORT)), '1');
-        sb.check_bit("G6: NOPRES=0 -- SHORT wins, NOPRES suppressed (A5)",
-                     to_X01(rdw(OW_SR_NOPRES)), '0');
+        sb.check_bit(
+            "G6: NOPRES=0 -- SHORT wins, NOPRES suppressed (A5)",
+            to_X01(rdw(OW_SR_NOPRES)),
+            '0');
         sb.check_bit("G6: TCIF=1 at completion (SHORT leg)", to_X01(rdw(OW_SR_TCIF)), '1');
         ow_w1c(x"00000012");   -- W1C TCIF|SHORT
 
@@ -450,11 +478,15 @@ begin
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
         sb.check_true("G6: BUSY clears after the corrupt-window RESET", ok);
-        sb.check_bit("G6: model timing checker fires under the corrupt-window self-test",
-                     to_X01(obs_viol_rstl), '1');
+        sb.check_bit(
+            "G6: model timing checker fires under the corrupt-window self-test",
+            to_X01(obs_viol_rstl),
+            '1');
         bus_read(clk, pbus, rdata_out, OW_SLOT_SR, rdw);
-        sb.check_bit("G6: the DUT's own SHORT stays clear (only the model's checker was corrupted)",
-                     to_X01(rdw(OW_SR_SHORT)), '0');
+        sb.check_bit(
+            "G6: the DUT's own SHORT stays clear (only the model's checker was corrupted)",
+            to_X01(rdw(OW_SR_SHORT)),
+            '0');
         ow_w1c(x"00000002");
 
         -- irq_ow = (TCIF & TCIE) or ((NOPRES|SHORT) & ERRIE), combinational.
@@ -505,8 +537,10 @@ begin
         sb.check_bit("G7: TCIF pending under IE=0", to_X01(rdw(OW_SR_TCIF)), '1');
         sb.check_bit("G7: NOPRES pending under IE=0", to_X01(rdw(OW_SR_NOPRES)), '1');
         wait for 2 * PERIOD;
-        sb.check_bit("G7: irq_ow stays low with both flags pending but both IE=0",
-                     to_X01(irq_ow), '0');
+        sb.check_bit(
+            "G7: irq_ow stays low with both flags pending but both IE=0",
+            to_X01(irq_ow),
+            '0');
         ow_w1c(x"0000000A");
 
         -- Mandatory negative control, LAST: exactly ONE deliberately wrong expected value, PRES at the wrong polarity after a clean, present RESET.
@@ -516,8 +550,10 @@ begin
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
         bus_read(clk, pbus, rdata_out, OW_SLOT_SR, rdw);
-        sb.check_bit("NEGATIVE CONTROL: wrong expected PRES polarity (must FAIL)",
-                     to_X01(rdw(OW_SR_PRES)), '0');
+        sb.check_bit(
+            "NEGATIVE CONTROL: wrong expected PRES polarity (must FAIL)",
+            to_X01(rdw(OW_SR_PRES)),
+            '0');
         ow_w1c(x"00000002");
 
         -- Final verdict: sb.errors must be EXACTLY 1, the negative control.

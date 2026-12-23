@@ -78,30 +78,33 @@ package evfab_bfm_pkg is
 
     -- Build an EVFCHnCFG write word (EVSEL[4:0], TASKSEL[11:8]), leaving reserved bits and ENR at 0.
     -- ENR is read-only and a write to it is ignored by the DUT.
-    function evfab_mk_cfg(evsel   : natural range 0 to 31;
-                          tasksel : natural range 0 to 15)
+    function evfab_mk_cfg(
+        evsel   : natural range 0 to 31;
+        tasksel : natural range 0 to 15)
         return std_logic_vector;
 
     -- Action-visibility settle: 4 clk, one above the 3-clk contract, between an action write (CHTRIG/EVTRIG/W1C) and the read that checks it.
     procedure evfab_settle(signal clk : in std_logic);
 
     -- Bounded poll of one bit of a given register slot until it reads exp_val.
-    procedure evfab_wait_reg_bit(signal clk       : in    std_logic;
-                                 signal b         : inout periph_bus_t;
-                                 signal read_data : in    std_logic_vector(31 downto 0);
-                                 slot             : in    natural;
-                                 bit_idx          : in    natural;
-                                 exp_val          : in    std_logic;
-                                 done_ok          : out   boolean);
+    procedure evfab_wait_reg_bit(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        slot             : in    natural;
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean);
 
     -- Bounded direct wait on a task_pulse bit, which is a DUT port signal and not a register.
     -- It counts clk edges taken so callers can assert exact latency: 1 clk for P mode, 3 for T/L.
-    procedure evfab_wait_task_pulse(signal clk : in  std_logic;
-                                    signal tp  : in  std_logic_vector;
-                                    idx        : in  natural;
-                                    max_cyc    : in  natural;
-                                    cyc_taken  : out natural;
-                                    done_ok    : out boolean);
+    procedure evfab_wait_task_pulse(
+        signal clk : in  std_logic;
+        signal tp  : in  std_logic_vector;
+        idx        : in  natural;
+        max_cyc    : in  natural;
+        cyc_taken  : out natural;
+        done_ok    : out boolean);
 
     -- TB SHADOW MODEL: it mirrors the event and GPIO0 front ends, the crossbar plus output register and the stickies, purely from TB-commanded config and TB-driven stimulus.
     -- See the file header for the call-timing contract.
@@ -114,7 +117,12 @@ package evfab_bfm_pkg is
         s2       : std_logic;
         prv      : std_logic;
     end record;
-    constant EVFAB_FE_ZERO : evfab_fe_t := (raw_prev => '0', s1 => '0', s2 => '0', prv => '0');
+    constant EVFAB_FE_ZERO : evfab_fe_t := (
+        raw_prev => '0',
+        s1       => '0',
+        s2       => '0',
+        prv      => '0'
+    );
 
     type evfab_ev_fe_arr_t is array (0 to EVFAB_N_EV - 1) of evfab_fe_t;
     type evfab_gp_fe_arr_t is array (0 to 7) of evfab_fe_t;
@@ -124,7 +132,10 @@ package evfab_bfm_pkg is
         evsel   : natural range 0 to 31;
         tasksel : natural range 0 to 15;
     end record;
-    constant EVFAB_CH_CFG_ZERO : evfab_ch_cfg_t := (evsel => 0, tasksel => 0);
+    constant EVFAB_CH_CFG_ZERO : evfab_ch_cfg_t := (
+        evsel   => 0,
+        tasksel => 0
+    );
     type evfab_ch_cfg_arr_t is array (0 to EVFAB_N_CH - 1) of evfab_ch_cfg_t;
 
     -- Per-task same-cycle firing-collision counts, the OVR merge term.
@@ -146,27 +157,32 @@ package evfab_bfm_pkg is
 
     procedure evfab_shadow_reset(variable sh : inout evfab_shadow_t);
 
-    procedure evfab_shadow_set_cr_en(variable sh : inout evfab_shadow_t;
-                                     val         : in    std_logic);
+    procedure evfab_shadow_set_cr_en(
+        variable sh : inout evfab_shadow_t;
+        val         : in    std_logic);
 
-    procedure evfab_shadow_set_chen(variable sh : inout evfab_shadow_t;
-                                    val         : in    std_logic_vector(EVFAB_N_CH - 1 downto 0));
+    procedure evfab_shadow_set_chen(
+        variable sh : inout evfab_shadow_t;
+        val         : in    std_logic_vector(EVFAB_N_CH - 1 downto 0));
 
-    procedure evfab_shadow_set_cfg(variable sh : inout evfab_shadow_t;
-                                   ch          : in    natural;
-                                   evsel       : in    natural;
-                                   tasksel     : in    natural);
+    procedure evfab_shadow_set_cfg(
+        variable sh : inout evfab_shadow_t;
+        ch          : in    natural;
+        evsel       : in    natural;
+        tasksel     : in    natural);
 
-    procedure evfab_shadow_set_gpiomask(variable sh : inout evfab_shadow_t;
-                                        val         : in    std_logic_vector(7 downto 0));
+    procedure evfab_shadow_set_gpiomask(
+        variable sh : inout evfab_shadow_t;
+        val         : in    std_logic_vector(7 downto 0));
 
     -- ONE call per clk period (see the header's timing contract).
     -- It returns the task_pulse vector expected to be observed on the DUT for THIS period, and folds this period's traffic into the running FIRED/OVR/EVSTAT sticky shadows (set wins, no clears modeled; see the header).
-    procedure evfab_shadow_tick(variable sh    : inout evfab_shadow_t;
-                                ev_in           : in    std_logic_vector(EVFAB_N_EV - 1 downto 0);
-                                gpio0_evin      : in    std_logic_vector(7 downto 0);
-                                task_busy       : in    std_logic_vector(EVFAB_N_TASK - 1 downto 0);
-                                task_pulse_exp  : out   std_logic_vector(EVFAB_N_TASK - 1 downto 0));
+    procedure evfab_shadow_tick(
+        variable sh    : inout evfab_shadow_t;
+        ev_in          : in    std_logic_vector(EVFAB_N_EV - 1 downto 0);
+        gpio0_evin     : in    std_logic_vector(7 downto 0);
+        task_busy      : in    std_logic_vector(EVFAB_N_TASK - 1 downto 0);
+        task_pulse_exp : out   std_logic_vector(EVFAB_N_TASK - 1 downto 0));
 
 end package evfab_bfm_pkg;
 
@@ -188,8 +204,9 @@ package body evfab_bfm_pkg is
         return EVFAB_MODE_LVL(e) = '1';
     end function;
 
-    function evfab_mk_cfg(evsel   : natural range 0 to 31;
-                          tasksel : natural range 0 to 15)
+    function evfab_mk_cfg(
+        evsel   : natural range 0 to 31;
+        tasksel : natural range 0 to 15)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -207,13 +224,14 @@ package body evfab_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure evfab_wait_reg_bit(signal clk       : in    std_logic;
-                                 signal b         : inout periph_bus_t;
-                                 signal read_data : in    std_logic_vector(31 downto 0);
-                                 slot             : in    natural;
-                                 bit_idx          : in    natural;
-                                 exp_val          : in    std_logic;
-                                 done_ok          : out   boolean) is
+    procedure evfab_wait_reg_bit(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        slot             : in    natural;
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -229,12 +247,13 @@ package body evfab_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure evfab_wait_task_pulse(signal clk : in  std_logic;
-                                    signal tp  : in  std_logic_vector;
-                                    idx        : in  natural;
-                                    max_cyc    : in  natural;
-                                    cyc_taken  : out natural;
-                                    done_ok    : out boolean) is
+    procedure evfab_wait_task_pulse(
+        signal clk : in  std_logic;
+        signal tp  : in  std_logic_vector;
+        idx        : in  natural;
+        max_cyc    : in  natural;
+        cyc_taken  : out natural;
+        done_ok    : out boolean) is
     begin
         done_ok   := false;
         cyc_taken := 0;
@@ -271,38 +290,43 @@ package body evfab_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure evfab_shadow_set_cr_en(variable sh : inout evfab_shadow_t;
-                                     val         : in    std_logic) is
+    procedure evfab_shadow_set_cr_en(
+        variable sh : inout evfab_shadow_t;
+        val         : in    std_logic) is
     begin
         sh.cr_en := val;
     end procedure;
 
-    procedure evfab_shadow_set_chen(variable sh : inout evfab_shadow_t;
-                                    val         : in    std_logic_vector(EVFAB_N_CH - 1 downto 0)) is
+    procedure evfab_shadow_set_chen(
+        variable sh : inout evfab_shadow_t;
+        val         : in    std_logic_vector(EVFAB_N_CH - 1 downto 0)) is
     begin
         sh.chen := val;
     end procedure;
 
-    procedure evfab_shadow_set_cfg(variable sh : inout evfab_shadow_t;
-                                   ch          : in    natural;
-                                   evsel       : in    natural;
-                                   tasksel     : in    natural) is
+    procedure evfab_shadow_set_cfg(
+        variable sh : inout evfab_shadow_t;
+        ch          : in    natural;
+        evsel       : in    natural;
+        tasksel     : in    natural) is
     begin
         sh.cfg(ch).evsel   := evsel;
         sh.cfg(ch).tasksel := tasksel;
     end procedure;
 
-    procedure evfab_shadow_set_gpiomask(variable sh : inout evfab_shadow_t;
-                                        val         : in    std_logic_vector(7 downto 0)) is
+    procedure evfab_shadow_set_gpiomask(
+        variable sh : inout evfab_shadow_t;
+        val         : in    std_logic_vector(7 downto 0)) is
     begin
         sh.gpiomask := val;
     end procedure;
 
-    procedure evfab_shadow_tick(variable sh    : inout evfab_shadow_t;
-                                ev_in           : in    std_logic_vector(EVFAB_N_EV - 1 downto 0);
-                                gpio0_evin      : in    std_logic_vector(7 downto 0);
-                                task_busy       : in    std_logic_vector(EVFAB_N_TASK - 1 downto 0);
-                                task_pulse_exp  : out   std_logic_vector(EVFAB_N_TASK - 1 downto 0)) is
+    procedure evfab_shadow_tick(
+        variable sh    : inout evfab_shadow_t;
+        ev_in          : in    std_logic_vector(EVFAB_N_EV - 1 downto 0);
+        gpio0_evin     : in    std_logic_vector(7 downto 0);
+        task_busy      : in    std_logic_vector(EVFAB_N_TASK - 1 downto 0);
+        task_pulse_exp : out   std_logic_vector(EVFAB_N_TASK - 1 downto 0)) is
         variable ev_front  : std_logic_vector(EVFAB_N_EV - 1 downto 0) := (others => '0');
         variable gp_front  : std_logic_vector(7 downto 0)              := (others => '0');
         variable gp15      : std_logic;

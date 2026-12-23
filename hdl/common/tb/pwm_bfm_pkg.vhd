@@ -53,47 +53,68 @@ package pwm_bfm_pkg is
 
     -- Build a full 32-bit PWM0CR word.
     -- EN/FLTEN/FLTTRIG/PSC cross to the clk engine; PEVIE/FLTIE stay in the clk domain and gate the IRQs combinationally.
-    function pwm_mk_cr(pwmen, ch0en, ch1en, pevie, fltie, flten, flttrig : std_logic;
-                        psc : std_logic_vector(3 downto 0) := "0000")
+    function pwm_mk_cr(
+        pwmen,
+        ch0en,
+        ch1en,
+        pevie,
+        fltie,
+        flten,
+        flttrig : std_logic;
+        psc     : std_logic_vector(3 downto 0) := "0000")
         return std_logic_vector;
 
     -- Build a full 32-bit PWM0POL word; SAFEn is an absolute output level, not a polarity.
-    function pwm_mk_pol(pol0, pol1, safe0, safe1 : std_logic) return std_logic_vector;
+    function pwm_mk_pol(
+        pol0,
+        pol1,
+        safe0,
+        safe1 : std_logic) return std_logic_vector;
 
     -- Guard bound for every bounded poll or wait here; the longest legitimate wait is one PWM period, a few tens of clk edges at this bench's compressed PSC/PER.
     constant PWM_POLL_GUARD : natural := 4000;
 
     -- Bounded poll of a single PWM0SR bit until it reads exp_val.
     -- done_ok comes back false, never a hang, if the bit has not reached exp_val within the guard count.
-    procedure pwm_wait_flag(signal clk       : in    std_logic;
-                            signal b         : inout periph_bus_t;
-                            signal read_data : in    std_logic_vector(31 downto 0);
-                            bit_idx          : in    natural;
-                            exp_val          : in    std_logic;
-                            done_ok          : out   boolean);
+    procedure pwm_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean);
 
     -- Bounded poll of PWM0SR.UPDF (bit 2) until it reads '0', i.e. the staged waveform was absorbed at a period boundary.
-    procedure pwm_wait_updf_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean);
+    procedure pwm_wait_updf_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean);
 
     -- Waits for the next change of pwm_out(ch) away from its level at call time, counting elapsed clk rising edges, and returns that count plus the new level.
     -- done_ok comes back false on a bounded timeout, which is also how the bench proves a constant output at the duty=0 and duty>=PER+1 corners.
-    procedure pwm_wait_transition(signal clk      : in  std_logic;
-                                  signal pwm_out  : in  std_logic_vector(1 downto 0);
-                                  ch              : in  natural range 0 to 1;
-                                  elapsed         : out natural;
-                                  new_level       : out std_logic;
-                                  done_ok         : out boolean);
+    procedure pwm_wait_transition(
+        signal clk     : in  std_logic;
+        signal pwm_out : in  std_logic_vector(1 downto 0);
+        ch             : in  natural range 0 to 1;
+        elapsed        : out natural;
+        new_level      : out std_logic;
+        done_ok        : out boolean);
 
 end package pwm_bfm_pkg;
 
 
 package body pwm_bfm_pkg is
 
-    function pwm_mk_cr(pwmen, ch0en, ch1en, pevie, fltie, flten, flttrig : std_logic;
-                        psc : std_logic_vector(3 downto 0) := "0000")
+    function pwm_mk_cr(
+        pwmen,
+        ch0en,
+        ch1en,
+        pevie,
+        fltie,
+        flten,
+        flttrig : std_logic;
+        psc     : std_logic_vector(3 downto 0) := "0000")
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -108,7 +129,11 @@ package body pwm_bfm_pkg is
         return v;
     end function;
 
-    function pwm_mk_pol(pol0, pol1, safe0, safe1 : std_logic) return std_logic_vector is
+    function pwm_mk_pol(
+        pol0,
+        pol1,
+        safe0,
+        safe1 : std_logic) return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
         v(PWM_POL_POL0)  := pol0;
@@ -118,12 +143,13 @@ package body pwm_bfm_pkg is
         return v;
     end function;
 
-    procedure pwm_wait_flag(signal clk       : in    std_logic;
-                            signal b         : inout periph_bus_t;
-                            signal read_data : in    std_logic_vector(31 downto 0);
-                            bit_idx          : in    natural;
-                            exp_val          : in    std_logic;
-                            done_ok          : out   boolean) is
+    procedure pwm_wait_flag(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        bit_idx          : in    natural;
+        exp_val          : in    std_logic;
+        done_ok          : out   boolean) is
         variable s     : std_logic_vector(31 downto 0);
         variable guard : natural := 0;
     begin
@@ -139,20 +165,22 @@ package body pwm_bfm_pkg is
         end loop;
     end procedure;
 
-    procedure pwm_wait_updf_clear(signal clk       : in    std_logic;
-                                  signal b         : inout periph_bus_t;
-                                  signal read_data : in    std_logic_vector(31 downto 0);
-                                  done_ok          : out   boolean) is
+    procedure pwm_wait_updf_clear(
+        signal clk       : in    std_logic;
+        signal b         : inout periph_bus_t;
+        signal read_data : in    std_logic_vector(31 downto 0);
+        done_ok          : out   boolean) is
     begin
         pwm_wait_flag(clk, b, read_data, PWM_SR_UPDF, '0', done_ok);
     end procedure;
 
-    procedure pwm_wait_transition(signal clk      : in  std_logic;
-                                  signal pwm_out  : in  std_logic_vector(1 downto 0);
-                                  ch              : in  natural range 0 to 1;
-                                  elapsed         : out natural;
-                                  new_level       : out std_logic;
-                                  done_ok         : out boolean) is
+    procedure pwm_wait_transition(
+        signal clk     : in  std_logic;
+        signal pwm_out : in  std_logic_vector(1 downto 0);
+        ch             : in  natural range 0 to 1;
+        elapsed        : out natural;
+        new_level      : out std_logic;
+        done_ok        : out boolean) is
         variable start_lvl : std_logic;
         variable cnt       : natural := 0;
     begin

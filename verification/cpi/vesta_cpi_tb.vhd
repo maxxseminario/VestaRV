@@ -237,7 +237,9 @@ begin
             end if;
 
             if a0 = x"CAFEBABE" then
-                write(ln, string'("CPIRESULT ") & TEST_NAME
+                write(
+                    ln,
+                    string'("CPIRESULT ") & TEST_NAME
                         & " status=PASS"
                         & " cyc_total=" & integer'image(cyc_total)
                         & " ins_total=" & integer'image(ins_total)
@@ -248,7 +250,9 @@ begin
                 wait for CLK_PERIOD_NS;
                 finish(0);
             elsif a0 = x"DEADBEEF" then
-                write(ln, string'("CPIRESULT ") & TEST_NAME
+                write(
+                    ln,
+                    string'("CPIRESULT ") & TEST_NAME
                         & " status=FAIL"
                         & " cyc_total=" & integer'image(cyc_total)
                         & " ins_total=" & integer'image(ins_total)
@@ -259,7 +263,9 @@ begin
                 wait for CLK_PERIOD_NS;
                 finish(1);
             elsif cyc_total >= WATCHDOG_CYCLES then
-                write(ln, string'("CPIRESULT ") & TEST_NAME
+                write(
+                    ln,
+                    string'("CPIRESULT ") & TEST_NAME
                         & " status=TIMEOUT"
                         & " cyc_total=" & integer'image(cyc_total)
                         & " ins_total=" & integer'image(ins_total)

@@ -90,9 +90,10 @@ begin
         -- bus_write with the byte lanes chosen by the caller: periph_tb_pkg's own
         -- procedure always drives all four. Lanes are active low, lane i covering
         -- bits 8*i+7 downto 8*i.
-        procedure bus_write_lane(slot : in natural;
-                                 lanes : in std_logic_vector(3 downto 0);
-                                 data : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lane(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -107,7 +108,9 @@ begin
 
         -- Bounded poll of SKELxSR.DONE. A bench never waits a fixed number of
         -- edges for a datapath it does not own the clock of.
-        procedure poll_done(guard : in natural; ok : out boolean) is
+        procedure poll_done(
+            guard : in  natural;
+            ok    : out boolean) is
             variable v : std_logic_vector(31 downto 0);
         begin
             ok := false;

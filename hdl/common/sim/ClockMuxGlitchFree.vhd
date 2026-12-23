@@ -68,7 +68,10 @@ end PREICG;
 architecture behavioral of PREICG is
     signal ClkSync : std_logic := '0';
 begin
-    process (SE, CK, E)
+    process (
+        SE,
+        CK,
+        E)
     begin
         if SE = '1' then
             ClkSync <= '1';

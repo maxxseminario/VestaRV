@@ -184,9 +184,10 @@ begin
         -- per-lane write cannot be expressed through the shared BFM; GROUP G0b below needs
         -- one, because every write in this block is qualified on lane 0 and nothing else
         -- proves it.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -221,9 +222,10 @@ begin
         end procedure;
 
         -- Read the coherent SEC/SUB snapshot pair and return the TB 47-bit combined value plus the reference window [ref_lo, ref_hi] captured around the two bus reads.
-        procedure read_wall(dutv : out unsigned(RTC_CNT_BITS - 1 downto 0);
-                            lo   : out unsigned(RTC_CNT_BITS - 1 downto 0);
-                            hi   : out unsigned(RTC_CNT_BITS - 1 downto 0)) is
+        procedure read_wall(
+            dutv : out unsigned(RTC_CNT_BITS - 1 downto 0);
+            lo   : out unsigned(RTC_CNT_BITS - 1 downto 0);
+            hi   : out unsigned(RTC_CNT_BITS - 1 downto 0)) is
             variable s, u : std_logic_vector(31 downto 0);
         begin
             lo := ref_count;
@@ -235,8 +237,9 @@ begin
 
         -- Set-time to {sec, sub}: stage SUB, commit both by writing SEC, poll SR.SYNC from busy to clear, and anchor the TB reference to the same value.
         -- Leaves the wall clock counting from {sec, sub}.
-        procedure set_time(sec : std_logic_vector(31 downto 0);
-                           sub : std_logic_vector(14 downto 0)) is
+        procedure set_time(
+            sec : std_logic_vector(31 downto 0);
+            sub : std_logic_vector(14 downto 0)) is
             variable done_ok : boolean;
         begin
             bus_write(clk, pbus, RTC_SLOT_SUB, x"0000" & '0' & sub);   -- stage SUB [14:0]
@@ -257,16 +260,22 @@ begin
             variable done_ok : boolean;
         begin
             set_time(secbase, "111111100000000");         -- SUB = 0x7F00 (256 from wrap)
-            bus_write(clk, pbus, RTC_SLOT_ALM,
-                      std_logic_vector(unsigned(secbase) + 1));
+            bus_write(
+                clk,
+                pbus,
+                RTC_SLOT_ALM,
+                std_logic_vector(unsigned(secbase) + 1));
             rtc_wait_sync_clear(clk, pbus, rdata_out, done_ok);
             bus_write(clk, pbus, RTC_SLOT_PER, x"00000004");
             rtc_wait_sync_clear(clk, pbus, rdata_out, done_ok);
             -- Clear any STALE flags left by a previous leg, THEN enable and wait for BOTH flags to be freshly pending.
             -- A masked ALMF left pending would satisfy the ALMF wait instantly, freezing the engines before any tick fires.
             w1c(x"00000006");
-            bus_write(clk, pbus, RTC_SLOT_CR,
-                      rtc_mk_cr('1', '1', '1', '1', '1'));  -- all EN + all IE
+            bus_write(
+                clk,
+                pbus,
+                RTC_SLOT_CR,
+                rtc_mk_cr('1', '1', '1', '1', '1'));  -- all EN + all IE
             rtc_wait_flag(clk, pbus, rdata_out, RTC_SR_ALMF, '1', done_ok);
             rtc_wait_flag(clk, pbus, rdata_out, RTC_SR_TICKF, '1', done_ok);
         end procedure;
@@ -465,8 +474,10 @@ begin
         -- G4c: one-shot: with ALM unchanged, SEC rolls from 0x101 to 0x102, leaving the match with no new rising edge of equality, so no re-fire.
         wait for 400 * (2 * LFXT_HALF);                -- cross out of the match second
         bus_read(clk, pbus, rdata_out, RTC_SLOT_SR, rdw);
-        sb.check_bit("G4c: one-shot -- no ALMF re-fire the next second",
-                     to_X01(rdw(RTC_SR_ALMF)), '0');
+        sb.check_bit(
+            "G4c: one-shot -- no ALMF re-fire the next second",
+            to_X01(rdw(RTC_SR_ALMF)),
+            '0');
 
         -- G4d: re-arm (write a new ALM, jump near the next boundary) fires again.
         bus_write(clk, pbus, RTC_SLOT_ALM, x"00000103");   -- ALM = 0x103
@@ -485,8 +496,10 @@ begin
         set_time(x"00000200", "111111100000000");     -- SEC=0x200, SUB=0x7F00
         wait for 400 * (2 * LFXT_HALF);                -- past the would-be match
         bus_read(clk, pbus, rdata_out, RTC_SLOT_SR, rdw);
-        sb.check_bit("G4e: ALMEN=0 suppresses ALMF (no fire)",
-                     to_X01(rdw(RTC_SR_ALMF)), '0');
+        sb.check_bit(
+            "G4e: ALMEN=0 suppresses ALMF (no fire)",
+            to_X01(rdw(RTC_SR_ALMF)),
+            '0');
 
         -- Hygiene: disable alarm engine, clear flags, back to RTCEN only.
         bus_write(clk, pbus, RTC_SLOT_CR, rtc_mk_cr('1', '0', '0', '0', '0'));
@@ -707,15 +720,19 @@ begin
 
         evt_mon_reset;
         bus_write(clk, pbus, RTC_SLOT_CR, rtc_mk_cr('1', '1', '1', '0', '0')); -- RTCEN|ALMEN|TICKEN, both IE=0
-        sb.check_bit("G-EV c0: irq_rtc low right after enabling with both IE=0",
-                     to_X01(irq_rtc), '0');
+        sb.check_bit(
+            "G-EV c0: irq_rtc low right after enabling with both IE=0",
+            to_X01(irq_rtc),
+            '0');
 
         rtc_wait_flag(clk, pbus, rdata_out, RTC_SR_TICKF, '1', ok);
         sb.check_true("G-EV c1: TICKF still sets with TICKIE=0 (bounded wait)", ok);
         sb.check_true("G-EV c2: evt_tick still pulsed (>=1) with TICKIE=0 (pre-IE tap)",
                       evt_tick_starts >= 1);
-        sb.check_bit("G-EV c3: irq_rtc stays low with TICKF pending but TICKIE=0",
-                     to_X01(irq_rtc), '0');
+        sb.check_bit(
+            "G-EV c3: irq_rtc stays low with TICKF pending but TICKIE=0",
+            to_X01(irq_rtc),
+            '0');
         w1c(x"00000004");                                  -- W1C TICKF (TICKEN stays on)
 
         rtc_wait_flag(clk, pbus, rdata_out, RTC_SR_ALMF, '1', ok);
@@ -724,8 +741,10 @@ begin
                       evt_alarm_starts = 1);
         sb.check_true("G-EV c6: that evt_alarm pulse is exactly one clk wide",
                       evt_alarm_highs = 1);
-        sb.check_bit("G-EV c7: irq_rtc stays low with ALMF pending but ALMIE=0",
-                     to_X01(irq_rtc), '0');
+        sb.check_bit(
+            "G-EV c7: irq_rtc stays low with ALMF pending but ALMIE=0",
+            to_X01(irq_rtc),
+            '0');
 
         -- Hygiene: disable engines, clear flags.
         bus_write(clk, pbus, RTC_SLOT_CR, rtc_mk_cr('1', '0', '0', '0', '0'));
@@ -743,8 +762,10 @@ begin
         -- Compare a freshly-read SEC against a wrong literal.
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
         bus_read(clk, pbus, rdata_out, RTC_SLOT_SEC, secw);
-        sb.check_slv("NEGATIVE CONTROL: wrong expected SEC (must FAIL)",
-                     secw, std_logic_vector(unsigned(secw) + 1));
+        sb.check_slv(
+            "NEGATIVE CONTROL: wrong expected SEC (must FAIL)",
+            secw,
+            std_logic_vector(unsigned(secw) + 1));
 
         -- Final verdict: sb.errors must be EXACTLY 1 (the negative control).
         wait for 1 us;

@@ -279,8 +279,10 @@ begin
         end procedure;
 
         -- CPU CR write coincident with a task pulse on the SAME clk_mem rising edge: mirrors periph_tb_pkg.bus_write's timing with task_start/task_stop asserted across the capture edge.
-        procedure coincident_cr_write_task(cr_word : std_logic_vector(31 downto 0);
-                                            do_start, do_stop : std_logic) is
+        procedure coincident_cr_write_task(
+            cr_word : std_logic_vector(31 downto 0);
+            do_start,
+            do_stop : std_logic) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(RegSlotTIMxCR, 6));
@@ -298,7 +300,9 @@ begin
         end procedure;
 
         -- Bounded poll until two TIMxVAL reads, a few clk apart, differ: never assume a fixed edge count before relying on the timer running.
-        procedure poll_val_counting(guard : natural; ok : out boolean) is
+        procedure poll_val_counting(
+            guard : natural;
+            ok    : out boolean) is
             variable v0, v1 : std_logic_vector(31 downto 0);
             variable g : natural := 0;
         begin
@@ -318,8 +322,11 @@ begin
         end procedure;
 
         -- Bounded poll of one TIMxSR bit until it reads `exp`.
-        procedure poll_sr_bit(bit_idx : natural; exp : std_logic;
-                              guard : natural; ok : out boolean) is
+        procedure poll_sr_bit(
+            bit_idx : natural;
+            exp     : std_logic;
+            guard   : natural;
+            ok      : out boolean) is
             variable r : std_logic_vector(31 downto 0);
             variable g : natural := 0;
         begin
@@ -336,8 +343,11 @@ begin
         end procedure;
 
         -- Bounded poll until the given flip-count signal (evt_cmp0_flips or evt_ovf_flips) reaches at least `target`.
-        procedure wait_flips_ge(signal cnt : in natural; target : natural;
-                                guard_edges : natural; ok : out boolean) is
+        procedure wait_flips_ge(
+            signal cnt  : in  natural;
+            target      : natural;
+            guard_edges : natural;
+            ok          : out boolean) is
             variable g : natural := 0;
         begin
             ok := false;
@@ -358,7 +368,11 @@ begin
         begin
             for i in 1 to n loop
                 wait until clk = '1';
-                took := (0 => irq_cmp0, 2 => irq_cmp2, others => '0');
+                took := (
+                    0      => irq_cmp0,
+                    2      => irq_cmp2,
+                    others => '0'
+                );
                 if irq_cmp0 = '1' then
                     n_cmp0 := n_cmp0 + 1;
                 end if;
@@ -469,14 +483,18 @@ begin
         bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");     -- baseline: disabled
         coincident_cr_write_task(x"00000000", '1', '0');      -- CPU writes bit6=0, task_start=1
         bus_read(clk, pbus, read_data, RegSlotTIMxCR, rdw);
-        sb.check_bit("G4d: coincident CPU write (bit6=0) + task_start -> CR(6)=1 (task wins)",
-                     to_X01(rdw(6)), '1');
+        sb.check_bit(
+            "G4d: coincident CPU write (bit6=0) + task_start -> CR(6)=1 (task wins)",
+            to_X01(rdw(6)),
+            '1');
 
         -- Direction 2: the CPU write sets CR bit6=1 while task_stop pulses on the SAME edge, so CR(6) ends up 0 and the task wins in the other direction too.
         coincident_cr_write_task(x"00000040", '0', '1');      -- CPU writes bit6=1, task_stop=1
         bus_read(clk, pbus, read_data, RegSlotTIMxCR, rdw);
-        sb.check_bit("G4e: coincident CPU write (bit6=1) + task_stop -> CR(6)=0 (task wins)",
-                     to_X01(rdw(6)), '0');
+        sb.check_bit(
+            "G4e: coincident CPU write (bit6=1) + task_stop -> CR(6)=0 (task wins)",
+            to_X01(rdw(6)),
+            '0');
 
         -- GROUP G5: discipline, evt_compare0 flips on a match even with the compare0 interrupt ENABLE masked.
         -- Producer taps are derived from the flags' SET conditions, never from the post-mask IRQs.
@@ -490,11 +508,15 @@ begin
 
         wait_flips_ge(evt_cmp0_flips, 1, 80, ok);
         sb.check_true("G5a: evt_compare0 still flips on match with compare0_int_enable masked (bounded poll)", ok);
-        sb.check_bit("G5b: irq_cmp0 stays 0 (post-mask IRQ, unlike the raw evt_compare0 tap)",
-                     to_X01(irq_cmp0), '0');
+        sb.check_bit(
+            "G5b: irq_cmp0 stays 0 (post-mask IRQ, unlike the raw evt_compare0 tap)",
+            to_X01(irq_cmp0),
+            '0');
         bus_read(clk, pbus, read_data, RegSlotTIMxSR, rdw);
-        sb.check_bit("G5c: the raw compare0 flag (SR bit0) is set even though the IRQ is masked",
-                     to_X01(rdw(0)), '1');
+        sb.check_bit(
+            "G5c: the raw compare0 flag (SR bit0) is set even though the IRQ is masked",
+            to_X01(rdw(0)),
+            '1');
         bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");     -- disable
 
         -- GROUP G6: the three registers no other group touches.
@@ -652,8 +674,10 @@ begin
                 n_cmp2 := 0;
                 bus_write(clk, pbus, RegSlotTIMxCR, x"000601C5");   -- clk / 64, mclk, TEN, CMP2RST, CMP2IE, CMP0IE
                 take_ticks(64 * 40);
-                sb.check_true("G9: tick of " & integer'image(counts) & ", " & integer'image(evt_cmp0_flips) & " compare 0 matches, "
-                              & integer'image(n_cmp0) & " flags", n_cmp0 = evt_cmp0_flips and evt_cmp0_flips > 15);
+                sb.check_true(
+                    "G9: tick of " & integer'image(counts) & ", " & integer'image(evt_cmp0_flips) & " compare 0 matches, "
+                        & integer'image(n_cmp0) & " flags",
+                    n_cmp0 = evt_cmp0_flips and evt_cmp0_flips > 15);
                 sb.check_true("G9: tick of " & integer'image(counts) & ", " & integer'image(n_cmp2) & " CMP2IF",
                               n_cmp2 <= n_cmp0 and n_cmp2 >= n_cmp0 - 1);
                 for n in 1 to 8 loop
@@ -664,8 +688,10 @@ begin
                         bus_write(clk, pbus, RegSlotTIMxCR, x"00060185");
                     end if;
                     take_ticks(6);
-                    sb.check_true("G9: a stop right after an event leaves its flag, " & integer'image(evt_cmp0_flips) & " matches, "
-                                  & integer'image(n_cmp0) & " flags", n_cmp0 = evt_cmp0_flips);
+                    sb.check_true(
+                        "G9: a stop right after an event leaves its flag, " & integer'image(evt_cmp0_flips) & " matches, "
+                            & integer'image(n_cmp0) & " flags",
+                        n_cmp0 = evt_cmp0_flips);
                     take_ticks(200);
                     if by_task then
                         pulse1(task_start);

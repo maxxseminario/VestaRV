@@ -77,12 +77,24 @@ begin
         -- Assigning dq_oe here cancels any pending presence, stuck or read-hold waveform, since this process is its only driver.
         if cfg_arm'event and to_X01(cfg_arm) = '1' then
             case cfg_op is
-                when OW_OP_RESET  => mode := M_RESET; nbits := 1;
-                when OW_OP_WRBIT  => mode := M_WRITE; nbits := 1;
-                when OW_OP_WRBYTE => mode := M_WRITE; nbits := 8;
-                when OW_OP_RDBIT  => mode := M_READ;  nbits := 1;
-                when OW_OP_RDBYTE => mode := M_READ;  nbits := 8;
-                when others       => mode := M_IDLE;  nbits := 0;
+                when OW_OP_RESET  =>
+                    mode := M_RESET;
+                    nbits := 1;
+                when OW_OP_WRBIT  =>
+                    mode := M_WRITE;
+                    nbits := 1;
+                when OW_OP_WRBYTE =>
+                    mode := M_WRITE;
+                    nbits := 8;
+                when OW_OP_RDBIT  =>
+                    mode := M_READ;
+                    nbits := 1;
+                when OW_OP_RDBYTE =>
+                    mode := M_READ;
+                    nbits := 8;
+                when others       =>
+                    mode := M_IDLE;
+                    nbits := 0;
             end case;
             bit_idx    := 0;
             wbyte      := (others => '0');
@@ -113,11 +125,19 @@ begin
 
                 when M_RESET =>     -- Check tRSTL, then answer presence, go stuck-low, or stay silent.
                     if ods_v = '0' then
-                        obs_viol_rstl <= ow_win_violation(low_dur, OW_T_RSTL_STD_MIN,
-                                             OW_T_RSTL_STD_MAX, tickp, corrupt_v);
+                        obs_viol_rstl <= ow_win_violation(
+                            low_dur,
+                            OW_T_RSTL_STD_MIN,
+                            OW_T_RSTL_STD_MAX,
+                            tickp,
+                            corrupt_v);
                     else
-                        obs_viol_rstl <= ow_win_violation(low_dur, OW_T_RSTL_OD_MIN,
-                                             OW_T_RSTL_OD_MAX, tickp, corrupt_v);
+                        obs_viol_rstl <= ow_win_violation(
+                            low_dur,
+                            OW_T_RSTL_OD_MIN,
+                            OW_T_RSTL_OD_MAX,
+                            tickp,
+                            corrupt_v);
                     end if;
 
                     if stuck_v then
@@ -138,20 +158,36 @@ begin
                     if low_dur <= thresh then
                         bitv := '1';
                         if ods_v = '0' then
-                            obs_viol_w1l <= ow_win_violation(low_dur, OW_T_W1L_STD_MIN,
-                                               OW_T_W1L_STD_MAX, tickp, corrupt_v);
+                            obs_viol_w1l <= ow_win_violation(
+                                low_dur,
+                                OW_T_W1L_STD_MIN,
+                                OW_T_W1L_STD_MAX,
+                                tickp,
+                                corrupt_v);
                         else
-                            obs_viol_w1l <= ow_win_violation(low_dur, OW_T_W1L_OD_MIN,
-                                               OW_T_W1L_OD_MAX, tickp, corrupt_v);
+                            obs_viol_w1l <= ow_win_violation(
+                                low_dur,
+                                OW_T_W1L_OD_MIN,
+                                OW_T_W1L_OD_MAX,
+                                tickp,
+                                corrupt_v);
                         end if;
                     else
                         bitv := '0';
                         if ods_v = '0' then
-                            obs_viol_w0l <= ow_win_violation(low_dur, OW_T_W0L_STD_MIN,
-                                               OW_T_W0L_STD_MAX, tickp, corrupt_v);
+                            obs_viol_w0l <= ow_win_violation(
+                                low_dur,
+                                OW_T_W0L_STD_MIN,
+                                OW_T_W0L_STD_MAX,
+                                tickp,
+                                corrupt_v);
                         else
-                            obs_viol_w0l <= ow_win_violation(low_dur, OW_T_W0L_OD_MIN,
-                                               OW_T_W0L_OD_MAX, tickp, corrupt_v);
+                            obs_viol_w0l <= ow_win_violation(
+                                low_dur,
+                                OW_T_W0L_OD_MIN,
+                                OW_T_W0L_OD_MAX,
+                                tickp,
+                                corrupt_v);
                         end if;
                     end if;
 
@@ -165,11 +201,19 @@ begin
 
                 when M_READ =>      -- Window-check the master's initiating pulse, then source the pattern bit.
                     if ods_v = '0' then
-                        obs_viol_rl <= ow_win_violation(low_dur, OW_T_RL_STD_MIN,
-                                           OW_T_RL_STD_MAX, tickp, corrupt_v);
+                        obs_viol_rl <= ow_win_violation(
+                            low_dur,
+                            OW_T_RL_STD_MIN,
+                            OW_T_RL_STD_MAX,
+                            tickp,
+                            corrupt_v);
                     else
-                        obs_viol_rl <= ow_win_violation(low_dur, OW_T_RL_OD_MIN,
-                                           OW_T_RL_OD_MAX, tickp, corrupt_v);
+                        obs_viol_rl <= ow_win_violation(
+                            low_dur,
+                            OW_T_RL_OD_MIN,
+                            OW_T_RL_OD_MAX,
+                            tickp,
+                            corrupt_v);
                     end if;
 
                     if pattern_v(bit_idx) = '0' then

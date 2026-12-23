@@ -144,37 +144,39 @@ begin
         -- 417 ns, which is the half period of a 1.2 MHz SCK with an even duty.
         -- The ratio is therefore 8.3 against the minimum of 8, so the elaboration
         -- assert is graded at the limit rather than with slack.
-        generic map ( ENABLE_EXTENDED_MEM => false,
-                      PCLK_HZ             => 10000000,
-                      SCK_SLAVE_MAX_HZ    => 1200000 )
+        generic map (
+            ENABLE_EXTENDED_MEM => false,
+            PCLK_HZ             => 10000000,
+            SCK_SLAVE_MAX_HZ    => 1200000
+        )
         port map (
-            clk         => smclk,
-            mclk        => '0',
-            resetn      => resetn,
-            irq_tc      => irq_tc,
-            irq_te      => irq_te,
-            clk_mem     => clk_mem,
-            en_mem      => pbus.en_mem,
-            wen         => pbus.wen,
-            write_data  => pbus.write_data,
-            read_data   => read_data,
-            addr_periph => pbus.addr_periph,
-            cs_in       => cs_in,
-            sck_in      => spie.sck,
-            sck_out     => sck_out,
-            sck_dir     => sck_dir,
-            sck_ren     => sck_ren,
-            sck_ren_in  => sck_ren_in,
-            mosi_in     => spie.mosi,
-            mosi_out    => mosi_out,
-            mosi_dir    => mosi_dir,
-            mosi_ren    => mosi_ren,
-            mosi_ren_in => mosi_ren_in,
-            miso_in     => miso_in,
-            miso_out    => miso_out,
-            miso_dir    => miso_dir,
-            miso_ren    => miso_ren,
-            miso_ren_in => miso_ren_in,
+            clk             => smclk,
+            mclk            => '0',
+            resetn          => resetn,
+            irq_tc          => irq_tc,
+            irq_te          => irq_te,
+            clk_mem         => clk_mem,
+            en_mem          => pbus.en_mem,
+            wen             => pbus.wen,
+            write_data      => pbus.write_data,
+            read_data       => read_data,
+            addr_periph     => pbus.addr_periph,
+            cs_in           => cs_in,
+            sck_in          => spie.sck,
+            sck_out         => sck_out,
+            sck_dir         => sck_dir,
+            sck_ren         => sck_ren,
+            sck_ren_in      => sck_ren_in,
+            mosi_in         => spie.mosi,
+            mosi_out        => mosi_out,
+            mosi_dir        => mosi_dir,
+            mosi_ren        => mosi_ren,
+            mosi_ren_in     => mosi_ren_in,
+            miso_in         => miso_in,
+            miso_out        => miso_out,
+            miso_dir        => miso_dir,
+            miso_ren        => miso_ren,
+            miso_ren_in     => miso_ren_in,
             en_mem_flash    => '1',
             clk_mem_flash   => '0',
             mab             => (others => '0'),
@@ -216,15 +218,27 @@ begin
         variable t_wr   : time;
         constant BR_C   : int_arr := (0, 1, 6);
         type div_arr is array (natural range <>) of int_arr(0 to 1);
-        constant DIV_C  : div_arr := ((6, 0), (0, 6), (255, 0), (0, 40));   -- old and new divider
+        constant DIV_C  : div_arr := (
+            (6, 0),
+            (0, 6),
+            (255, 0),
+            (0, 40)
+        );  -- old and new divider
 
         -- Only a failure prints, so a sweep stays readable.
-        procedure swept(ok : boolean; k, i, d : integer; what : string) is
+        procedure swept(
+            ok   : boolean;
+            k,
+            i,
+            d    : integer;
+            what : string) is
         begin
             checks := checks + 1;
             if not ok then
-                sb.check_true("ratio " & integer'image(k) & " divider " & integer'image(i) & " step " & integer'image(d)
-                              & ": " & what, false);
+                sb.check_true(
+                    "ratio " & integer'image(k) & " divider " & integer'image(i) & " step " & integer'image(d)
+                        & ": " & what,
+                    false);
             end if;
         end procedure;
 
@@ -255,7 +269,9 @@ begin
         end procedure;
 
         -- One frame in loopback, not swept: it takes the baud counter to the divider just written.
-        procedure warm_up(k, i : natural) is
+        procedure warm_up(
+            k,
+            i : natural) is
             variable d  : std_logic_vector(31 downto 0);
             variable ok : boolean;
         begin
@@ -284,9 +300,10 @@ begin
         -- Write with only SOME byte lanes enabled. periph_tb_pkg.bus_write always
         -- drives all four, so it cannot grade a lane at all; this is the same
         -- access shape with WEn under the caller's control.
-        procedure bus_write_lanes(slot  : in natural;
-                                  lanes : in std_logic_vector(3 downto 0);
-                                  data  : in std_logic_vector(31 downto 0)) is
+        procedure bus_write_lanes(
+            slot  : in natural;
+            lanes : in std_logic_vector(3 downto 0);
+            data  : in std_logic_vector(31 downto 0)) is
         begin
             wait until smclk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
@@ -309,27 +326,37 @@ begin
         -- One SCK period driving a single bit into the slave port, the same shape
         -- spi_ext_send_byte uses. GROUP 10 needs bit granularity because it has to stop
         -- one bit short of the word boundary, where SPITEIF is allowed to set.
-        procedure spi_ext_send_bit(signal e : inout spi_ext_master_t;
-                                   b : in std_logic; half : in time) is
+        procedure spi_ext_send_bit(
+            signal e : inout spi_ext_master_t;
+            b        : in    std_logic;
+            half     : in    time) is
         begin
-            e.mosi <= b;   wait for half;
-            e.sck  <= '1'; wait for half;   -- leading edge (slave shifts out)
-            e.sck  <= '0'; wait for half;   -- trailing edge (slave samples MOSI)
+            e.mosi <= b;
+            wait for half;
+            e.sck  <= '1';
+            wait for half;   -- leading edge (slave shifts out)
+            e.sck  <= '0';
+            wait for half;   -- trailing edge (slave samples MOSI)
         end procedure;
 
         -- The same bit, with the MISO sample a real master would take. The slave
         -- launches MISO from the LEADING edge and the master reads it at the
         -- TRAILING edge, so q is what an external master would latch and the check
         -- on it is a check on the launch latency: exactly what oversampling costs.
-        procedure spi_ext_xfer_bit(signal e : inout spi_ext_master_t;
-                                   b : in std_logic; half : in time;
-                                   signal miso : in std_logic;
-                                   q : out std_logic) is
+        procedure spi_ext_xfer_bit(
+            signal e    : inout spi_ext_master_t;
+            b           : in    std_logic;
+            half        : in    time;
+            signal miso : in    std_logic;
+            q           : out   std_logic) is
         begin
-            e.mosi <= b;   wait for half;
-            e.sck  <= '1'; wait for half;   -- leading edge (slave shifts out)
+            e.mosi <= b;
+            wait for half;
+            e.sck  <= '1';
+            wait for half;   -- leading edge (slave shifts out)
             q := miso;                      -- the master samples at the trailing edge
-            e.sck  <= '0'; wait for half;   -- trailing edge (slave samples MOSI)
+            e.sck  <= '0';
+            wait for half;   -- trailing edge (slave samples MOSI)
         end procedure;
 
     begin
@@ -360,12 +387,16 @@ begin
         sb.check_bit("irq_tc low at reset", irq_tc, '0');
         sb.check_bit("irq_te low at reset", irq_te, '0');
 
-        sck_ren_in <= '1'; mosi_ren_in <= '1'; miso_ren_in <= '1';
+        sck_ren_in <= '1';
+        mosi_ren_in <= '1';
+        miso_ren_in <= '1';
         wait for 1 ns;
         sb.check_bit("sck_ren passthrough",  sck_ren,  '1');
         sb.check_bit("mosi_ren passthrough", mosi_ren, '1');
         sb.check_bit("miso_ren passthrough", miso_ren, '1');
-        sck_ren_in <= '0'; mosi_ren_in <= '0'; miso_ren_in <= '0';
+        sck_ren_in <= '0';
+        mosi_ren_in <= '0';
+        miso_ren_in <= '0';
 
         -- GROUP 2: control register read/write
         report "=== GROUP 2: control register ===" severity note;
@@ -594,10 +625,14 @@ begin
             spi_ext_send_bit(spie, sword(0), SCK_ASY);
             bus_write(smclk, pbus, RegSlotSPIxSR, x"00000001");   -- W1C SPITEIF
             bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
-            sb.check_bit("GROUP10 word " & integer'image(w)
-                         & ": TEIF cleared one bit into the word", rdw(0), '0');
-            sb.check_bit("GROUP10 word " & integer'image(w)
-                         & ": irq_te low one bit into the word", irq_te, '0');
+            sb.check_bit(
+                "GROUP10 word " & integer'image(w) & ": TEIF cleared one bit into the word",
+                rdw(0),
+                '0');
+            sb.check_bit(
+                "GROUP10 word " & integer'image(w) & ": irq_te low one bit into the word",
+                irq_te,
+                '0');
 
             teif_mon_en <= '1';
             wait until smclk = '1';
@@ -606,9 +641,10 @@ begin
                 spi_ext_send_bit(spie, sword(b), SCK_ASY);
             end loop;
             wait until smclk = '1';
-            sb.check_bit("GROUP10 word " & integer'image(w)
-                         & ": TEIF never set across bits 1 to 30, carries at 8, 16 and 24",
-                         teif_mon_hit, '0');
+            sb.check_bit(
+                "GROUP10 word " & integer'image(w) & ": TEIF never set across bits 1 to 30, carries at 8, 16 and 24",
+                teif_mon_hit,
+                '0');
             teif_mon_en <= '0';
             wait until smclk = '0';
 
@@ -616,13 +652,19 @@ begin
             spi_ext_send_bit(spie, sword(31), SCK_ASY);
             wait for 8 * PERIOD;
             bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
-            sb.check_bit("GROUP10 word " & integer'image(w)
-                         & ": TEIF set at the end of the word", rdw(0), '1');
-            sb.check_bit("GROUP10 word " & integer'image(w)
-                         & ": TCIF set at the end of the word", rdw(1), '1');
+            sb.check_bit(
+                "GROUP10 word " & integer'image(w) & ": TEIF set at the end of the word",
+                rdw(0),
+                '1');
+            sb.check_bit(
+                "GROUP10 word " & integer'image(w) & ": TCIF set at the end of the word",
+                rdw(1),
+                '1');
             bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
-            sb.check_slv("GROUP10 word " & integer'image(w) & ": slave received the word",
-                         rdw, sword);
+            sb.check_slv(
+                "GROUP10 word " & integer'image(w) & ": slave received the word",
+                rdw,
+                sword);
             bus_write(smclk, pbus, RegSlotSPIxSR, x"00000003");   -- retire TEIF and TCIF
             wait for 23 ns;                                       -- shift the next word's phase
         end loop;
@@ -661,8 +703,10 @@ begin
         end loop;
         wait for 8 * PERIOD;
 
-        sb.check_slv("GROUP11: MISO stream matches the transmit word",
-                     miso_seen, SLAVE_TX_MISO);
+        sb.check_slv(
+            "GROUP11: MISO stream matches the transmit word",
+            miso_seen,
+            SLAVE_TX_MISO);
         bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
         sb.check_bit("GROUP11: TCIF set at the end of the word", rdw(1), '1');
         -- RX last: any access to that slot retires SPITCIF.
@@ -682,8 +726,11 @@ begin
         for k in 0 to 9 loop
             set_ratio(k);
             for i in BR_C'range loop
-                bus_write(clk_mem, pbus, RegSlotSPIxCR,
-                          x"00000080" or std_logic_vector(to_unsigned(BR_C(i) * 2 ** SPIBR_LSB, 32)));
+                bus_write(
+                    clk_mem,
+                    pbus,
+                    RegSlotSPIxCR,
+                    x"00000080" or std_logic_vector(to_unsigned(BR_C(i) * 2 ** SPIBR_LSB, 32)));
                 frame := 18 * (BR_C(i) + 1) * PERIOD;   -- 16 SCK edges, the launch and the return to idle
                 warm_up(k, i);
                 for d in -12 to 12 loop
@@ -716,8 +763,12 @@ begin
                 bus_write(clk_mem, pbus, RegSlotSPIxTX, x"000000A5");
                 t_wr := now - mem_per / 2;
                 hold_sr_until_idle(ok);
-                swept(sck_start - t_wr > PERIOD and sck_start - t_wr < 3 * PERIOD, k, 0, d,
-                      "the first SCK edge comes after two SMCLK edges, not " & time'image(sck_start - t_wr));
+                swept(
+                    sck_start - t_wr > PERIOD and sck_start - t_wr < 3 * PERIOD,
+                    k,
+                    0,
+                    d,
+                    "the first SCK edge comes after two SMCLK edges, not " & time'image(sck_start - t_wr));
             end loop;
         end loop;
 
@@ -731,12 +782,18 @@ begin
             set_ratio(k);
             for i in DIV_C'range loop
                 for m in 0 to 1 loop                                   -- after SPITEIF, after SPIBUSY = 0
-                    bus_write(clk_mem, pbus, RegSlotSPIxCR,
-                              x"00000080" or std_logic_vector(to_unsigned(DIV_C(i)(0) * 2 ** SPIBR_LSB, 32)));
+                    bus_write(
+                        clk_mem,
+                        pbus,
+                        RegSlotSPIxCR,
+                        x"00000080" or std_logic_vector(to_unsigned(DIV_C(i)(0) * 2 ** SPIBR_LSB, 32)));
                     frame := 18 * (maximum(DIV_C(i)(0), DIV_C(i)(1)) + 1) * PERIOD;
                     warm_up(k, i);
-                    bus_write(clk_mem, pbus, RegSlotSPIxCR,
-                              x"00000080" or std_logic_vector(to_unsigned(DIV_C(i)(1) * 2 ** SPIBR_LSB, 32)));
+                    bus_write(
+                        clk_mem,
+                        pbus,
+                        RegSlotSPIxCR,
+                        x"00000080" or std_logic_vector(to_unsigned(DIV_C(i)(1) * 2 ** SPIBR_LSB, 32)));
                     bus_write(clk_mem, pbus, RegSlotSPIxSR, x"00000003");
                     gap_min <= 2 * (DIV_C(i)(1) + 1) * PERIOD;
                     edges := sck_edges;
@@ -758,8 +815,12 @@ begin
                     swept(ok and sck_edges = edges + 32, k, i, m, "BUSY covers the second frame");
                     swept(mosi_bits = x"3CA5", k, i, m, "both words are sent once and in order");
                     if m = 0 and mem_per <= PERIOD then
-                        swept(sck_last - sck_start = 31 * (DIV_C(i)(1) + 1) * PERIOD, k, i, m,
-                              "two queued frames have no gap, SCK runs for " & time'image(sck_last - sck_start));
+                        swept(
+                            sck_last - sck_start = 31 * (DIV_C(i)(1) + 1) * PERIOD,
+                            k,
+                            i,
+                            m,
+                            "two queued frames have no gap, SCK runs for " & time'image(sck_last - sck_start));
                     end if;
                     wait for 2 * frame + 8 * step;
                     swept(sck_edges = edges + 32, k, i, m, "no third frame");
@@ -774,8 +835,11 @@ begin
         for k in 0 to 9 loop
             set_ratio(k);
             for i in BR_C'range loop
-                bus_write(clk_mem, pbus, RegSlotSPIxCR,
-                          x"00000080" or std_logic_vector(to_unsigned(BR_C(i) * 2 ** SPIBR_LSB, 32)));
+                bus_write(
+                    clk_mem,
+                    pbus,
+                    RegSlotSPIxCR,
+                    x"00000080" or std_logic_vector(to_unsigned(BR_C(i) * 2 ** SPIBR_LSB, 32)));
                 frame := 18 * (BR_C(i) + 1) * PERIOD;
                 edges := sck_edges;
                 for d in 1 to 4 loop
@@ -805,8 +869,11 @@ begin
                 set_ratio(k);
                 bus_write(clk_mem, pbus, RegSlotSPIxCR, x"00000000");
                 cs_in <= not bool2sl(m = 1);
-                bus_write(clk_mem, pbus, RegSlotSPIxCR,
-                          x"00000F80" or std_logic_vector(to_unsigned(m * 2 ** SPISM_LSB, 32)));
+                bus_write(
+                    clk_mem,
+                    pbus,
+                    RegSlotSPIxCR,
+                    x"00000F80" or std_logic_vector(to_unsigned(m * 2 ** SPISM_LSB, 32)));
                 frame := 16 * 16 * PERIOD;
                 for d in -4 to 24 loop
                     if m = 0 then

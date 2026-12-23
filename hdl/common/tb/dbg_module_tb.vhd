@@ -136,8 +136,10 @@ begin
     clk_gen: process
     begin
         if done then wait; end if;
-        clk <= '0'; wait for clk_period / 2;
-        clk <= '1'; wait for clk_period / 2;
+        clk <= '0';
+        wait for clk_period / 2;
+        clk <= '1';
+        wait for clk_period / 2;
     end process;
 
     dut: entity work.debug_module
@@ -150,27 +152,27 @@ begin
             ENTRY_ADDR   => x"00010780"
         )
         port map (
-            clk    => clk,
-            resetn => resetn,
-            dmi_req_valid => dmi_req_valid,
-            dmi_req_op    => dmi_req_op,
-            dmi_req_addr  => dmi_req_addr,
-            dmi_req_data  => dmi_req_data,
-            dmi_req_ready => dmi_req_ready,
-            dmi_rsp_valid => dmi_rsp_valid,
-            dmi_rsp_data  => dmi_rsp_data,
-            dmi_rsp_op    => dmi_rsp_op,
+            clk              => clk,
+            resetn           => resetn,
+            dmi_req_valid    => dmi_req_valid,
+            dmi_req_op       => dmi_req_op,
+            dmi_req_addr     => dmi_req_addr,
+            dmi_req_data     => dmi_req_data,
+            dmi_req_ready    => dmi_req_ready,
+            dmi_rsp_valid    => dmi_rsp_valid,
+            dmi_rsp_data     => dmi_rsp_data,
+            dmi_rsp_op       => dmi_rsp_op,
             dbg_haltreq      => dbg_haltreq,
             dbg_resethaltreq => dbg_resethaltreq,
             dbg_halted       => dbg_halted,
             hart_unavail     => hart_unavail,
-            m_req   => m_req,
-            m_we    => m_we,
-            m_addr  => m_addr,
-            m_wdata => m_wdata,
-            m_gnt   => m_gnt,
-            m_done  => m_done,
-            m_rdata => m_rdata
+            m_req            => m_req,
+            m_we             => m_we,
+            m_addr           => m_addr,
+            m_wdata          => m_wdata,
+            m_gnt            => m_gnt,
+            m_done           => m_done,
+            m_rdata          => m_rdata
         );
 
     -- THE REST OF THE CHIP, in one process because the RAM and the hart share the same storage.
@@ -179,7 +181,14 @@ begin
     -- Re-entry is triggered by the DM's OWN read of the DONE token rather than by a delay, so the bench cannot race the poll loop and cannot be tuned into passing.
     chip_model: process(clk, resetn)
         type mem_t is array (0 to BAND_W-1) of std_logic_vector(31 downto 0);
-        type hstate_t is (H_RUN, H_ENTER, H_IDLE, H_EXEC, H_DONE, H_REENTER);
+        type hstate_t is (
+            H_RUN,
+            H_ENTER,
+            H_IDLE,
+            H_EXEC,
+            H_DONE,
+            H_REENTER
+        );
         type hstate_arr is array (0 to NH-1) of hstate_t;
         type hcnt_arr is array (0 to NH-1) of integer;
         variable mem    : mem_t;
@@ -207,7 +216,11 @@ begin
 
         impure function lat(fixed : integer) return integer is
         begin
-            if rnd_lat then return 1 + rnd(59); else return fixed; end if;
+            if rnd_lat then
+                return 1 + rnd(59);
+            else
+                return fixed;
+            end if;
         end function;
     begin
         if resetn = '0' then
@@ -344,7 +357,9 @@ begin
     stim: process
 
         -- Grade one check, counting it either way.
-        procedure chk(cond : boolean; msg : string) is
+        procedure chk(
+            cond : boolean;
+            msg  : string) is
         begin
             checks <= checks + 1;
             if cond then
@@ -358,16 +373,18 @@ begin
         end procedure;
 
         -- ONE DMI transaction: valid is held until ready is sampled high, then the one-shot response is collected.
-        procedure dmi_x(op    : in  std_logic_vector(1 downto 0);
-                        addr  : in  integer;
-                        wdata : in  std_logic_vector(31 downto 0);
-                        rop   : out std_logic_vector(1 downto 0);
-                        rdata : out std_logic_vector(31 downto 0)) is
+        procedure dmi_x(
+            op    : in  std_logic_vector(1 downto 0);
+            addr  : in  integer;
+            wdata : in  std_logic_vector(31 downto 0);
+            rop   : out std_logic_vector(1 downto 0);
+            rdata : out std_logic_vector(31 downto 0)) is
             variable accepted : boolean := false;
             variable got      : boolean := false;
         begin
             if dmi_dead then
-                rop := "11"; rdata := (others => '0');
+                rop := "11";
+                rdata := (others => '0');
                 return;
             end if;
             wait until falling_edge(clk);
@@ -377,11 +394,15 @@ begin
             dmi_req_valid <= '1';
             for i in 0 to W_XACT loop
                 wait until falling_edge(clk);
-                if dmi_req_ready = '1' then accepted := true; exit; end if;
+                if dmi_req_ready = '1' then
+                    accepted := true;
+                    exit;
+                end if;
             end loop;
             dmi_req_valid <= '0';
             dmi_req_op    <= "00";
-            rop := "11"; rdata := (others => '0');
+            rop := "11";
+            rdata := (others => '0');
             if not accepted then
                 report "DMI: no req_ready inside budget -- port latched DEAD"
                     severity warning;
@@ -391,7 +412,9 @@ begin
             for i in 0 to W_XACT loop
                 wait until falling_edge(clk);
                 if dmi_rsp_valid = '1' then
-                    rop := dmi_rsp_op; rdata := dmi_rsp_data; got := true;
+                    rop := dmi_rsp_op;
+                    rdata := dmi_rsp_data;
+                    got := true;
                     exit;
                 end if;
             end loop;
@@ -400,16 +423,21 @@ begin
             end if;
         end procedure;
 
-        procedure dmi_rd(addr : in integer; d : out std_logic_vector(31 downto 0);
-                         rop : out std_logic_vector(1 downto 0)) is
+        procedure dmi_rd(
+            addr : in  integer;
+            d    : out std_logic_vector(31 downto 0);
+            rop  : out std_logic_vector(1 downto 0)) is
             variable rr : std_logic_vector(1 downto 0);
             variable dd : std_logic_vector(31 downto 0);
         begin
             dmi_x(OP_READ, addr, (others => '0'), rr, dd);
-            d := dd; rop := rr;
+            d := dd;
+            rop := rr;
         end procedure;
 
-        procedure dmi_wr(addr : in integer; d : in std_logic_vector(31 downto 0)) is
+        procedure dmi_wr(
+            addr : in integer;
+            d    : in std_logic_vector(31 downto 0)) is
             variable rr : std_logic_vector(1 downto 0);
             variable dd : std_logic_vector(31 downto 0);
         begin
@@ -418,7 +446,10 @@ begin
 
         -- Field extract from a DMI word.
         -- The temporary is THIRTY-ONE bits, not 32: conv_integer rejects a 32-bit argument outright, whatever its value.
-        function fld(v : std_logic_vector(31 downto 0); hi, lo : integer) return integer is
+        function fld(
+            v  : std_logic_vector(31 downto 0);
+            hi,
+            lo : integer) return integer is
             variable t : std_logic_vector(30 downto 0) := (others => '0');
         begin
             t(hi-lo downto 0) := v(hi downto lo);
@@ -426,7 +457,9 @@ begin
         end function;
 
         -- Build a dmcontrol write word; dmactive is always kept set, because clearing it resets the DM and must be a deliberate act.
-        function dmcontrol_w(hartsel : integer; extra : std_logic_vector(31 downto 0))
+        function dmcontrol_w(
+            hartsel : integer;
+            extra   : std_logic_vector(31 downto 0))
                 return std_logic_vector is
             variable v : std_logic_vector(31 downto 0);
         begin
@@ -469,14 +502,18 @@ begin
         variable r0     : int_arr;
         variable e0     : integer;
 
-        impure function rnd(lo, hi : integer) return integer is
+        impure function rnd(
+            lo,
+            hi : integer) return integer is
             variable r : real;
         begin
             uniform(s1, s2, r);
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
-        procedure ok(cond : boolean; msg : string) is
+        procedure ok(
+            cond : boolean;
+            msg  : string) is
         begin
             if not cond then
                 chk(false, "seed " & integer'image(SEED) & " case " & integer'image(where_v) & ": " & msg);
@@ -490,7 +527,9 @@ begin
             end loop;
         end procedure;
 
-        procedure sel(h : integer; bits : std_logic_vector(31 downto 0) := x"00000000") is
+        procedure sel(
+            h    : integer;
+            bits : std_logic_vector(31 downto 0) := x"00000000") is
         begin
             dmi_wr(A_DMCONTROL, dmcontrol_w(h, bits));
         end procedure;
@@ -513,15 +552,19 @@ begin
             ok(dbg_halted(h) = '1', "hart " & integer'image(h) & " halts");
         end procedure;
 
-        procedure wait_resumes(h, n : integer) is
+        procedure wait_resumes(
+            h,
+            n : integer) is
         begin
             for i in 0 to 6000 loop
                 exit when res_count(h) = n;
                 ticks(1);
             end loop;
             ticks(4);
-            ok(res_count(h) = n, "hart " & integer'image(h) & " resumes " & integer'image(n - r0(h)) & " time(s), took "
-               & integer'image(res_count(h) - r0(h)));
+            ok(
+                res_count(h) = n,
+                "hart " & integer'image(h) & " resumes " & integer'image(n - r0(h)) & " time(s), took "
+                    & integer'image(res_count(h) - r0(h)));
         end procedure;
 
         procedure idle_dm(e : out integer) is
@@ -924,8 +967,10 @@ begin
                 wait_busy(d2);
                 clear_cmderr;
             end loop;
-            chk(stuck < 0, "J" & integer'image(kind + 1) & ": a queued resume survives a colliding access"
-                & " (stuck at delay " & integer'image(stuck) & ")");
+            chk(
+                stuck < 0,
+                "J" & integer'image(kind + 1) & ": a queued resume survives a colliding access"
+                    & " (stuck at delay " & integer'image(stuck) & ")");
             if stuck >= 0 then
                 resetn <= '0';
                 wait for clk_period * 5;

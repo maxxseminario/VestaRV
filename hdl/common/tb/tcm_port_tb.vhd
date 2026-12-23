@@ -136,7 +136,10 @@ architecture sim of tcm_port_tb is
     -- Trap latch: a trapped core is a dead bench, so say so rather than time out.
     signal trap_seen : std_logic := '0';
 
-    procedure chk(cond : boolean; msg : string; signal f : inout integer) is
+    procedure chk(
+        cond     : boolean;
+        msg      : string;
+        signal f : inout integer) is
     begin
         if cond then
             report "CHECK ok: " & msg severity note;
@@ -160,15 +163,16 @@ architecture sim of tcm_port_tb is
 
     -- The external requester: req is held until done AND THEN RETURNS LOW FOR AT LEAST ONE mclk, because the tile's one-shot (tx_served) rearms on req being low; the trailing wait guarantees that gap so back-to-back calls stay legal.
     -- `cyc` counts mclk edges from the first edge after req was raised to the edge on which done was sampled, which is the latency the port is pinned by.
-    procedure ext_read(signal   clk_s   : in  std_logic;
-                       signal   req_s   : out std_logic;
-                       signal   addr_s  : out std_logic_vector(10 downto 0);
-                       signal   done_s  : in  std_logic;
-                       signal   rdata_s : in  std_logic_vector(31 downto 0);
-                       constant widx    : in  integer;
-                       variable d       : out std_logic_vector(31 downto 0);
-                       variable cyc     : out integer;
-                       variable timeout : out boolean) is
+    procedure ext_read(
+        signal clk_s     : in  std_logic;
+        signal req_s     : out std_logic;
+        signal addr_s    : out std_logic_vector(10 downto 0);
+        signal done_s    : in  std_logic;
+        signal rdata_s   : in  std_logic_vector(31 downto 0);
+        constant widx    : in  integer;
+        variable d       : out std_logic_vector(31 downto 0);
+        variable cyc     : out integer;
+        variable timeout : out boolean) is
         variable n : integer := 0;
     begin
         req_s   <= '1';
@@ -290,27 +294,27 @@ begin
             SH_AW      => SH_AW_C
         )
         port map (
-            clk       => mclk,
-            resetn    => resetn,
-            hart_id   => x"00000001",
+            clk           => mclk,
+            resetn        => resetn,
+            hart_id       => x"00000001",
             flash_mem_en  => t_fmen,
             flash_clk_mem => t_fclk,
             flash_mab     => t_fmab,
-            sh_req    => sh_req,
-            sh_we     => sh_we,
-            sh_addr   => sh_addr,
-            sh_wdata  => sh_wdata,
-            sh_gnt    => sh_gnt,
-            sh_done   => sh_done,
-            sh_rdata  => sh_rdata,
-            sh_lrsc   => sh_lrsc,
-            sh_lock   => sh_lock,
+            sh_req        => sh_req,
+            sh_we         => sh_we,
+            sh_addr       => sh_addr,
+            sh_wdata      => sh_wdata,
+            sh_gnt        => sh_gnt,
+            sh_done       => sh_done,
+            sh_rdata      => sh_rdata,
+            sh_lrsc       => sh_lrsc,
+            sh_lock       => sh_lock,
             tcm_ext_req   => x_req,
             tcm_ext_addr  => x_addr,
             tcm_ext_rdata => x_rdata,
             tcm_ext_done  => x_done,
-            trap_flag => t_trap,
-            a0        => t_a0
+            trap_flag     => t_trap,
+            a0            => t_a0
         );
 
     stim: process
@@ -343,8 +347,10 @@ begin
         chk(not saw_done,
             "T5a: no tcm_ext_done while resetn is low (request during reset ignored)",
             fails);
-        chk(x_rdata = x"00000000",
-            "T5a: tcm_ext_rdata parked at its reset value through reset", fails);
+        chk(
+            x_rdata = x"00000000",
+            "T5a: tcm_ext_rdata parked at its reset value through reset",
+            fails);
         x_req <= '0';
         wait until rising_edge(mclk);
         wait until rising_edge(mclk);
@@ -360,9 +366,10 @@ begin
                 exit;
             end if;
         end loop;
-        chk(boot_ok,
-            "BOOT: the tile booted from the shared BFM and published READY "
-            & "(it planted its TCM patterns)", fails);
+        chk(
+            boot_ok,
+            "BOOT: the tile booted from the shared BFM and published READY " & "(it planted its TCM patterns)",
+            fails);
         chk(trap_seen = '0', "BOOT: the core did not trap while planting", fails);
         if not boot_ok then
             report "tcm_port_tb: core never booted -- remaining checks are vacuous"
@@ -401,14 +408,18 @@ begin
             end if;
         end if;
         chk(n_to = 0, "T1: every external read completed (no handshake timeout)", fails);
-        chk(n_bad = 0,
-            "T1: all 17 externally-read words match what the core planted", fails);
+        chk(
+            n_bad = 0,
+            "T1: all 17 externally-read words match what the core planted",
+            fails);
         report "tcm_port_tb: external read latency, mclk edges from request to "
             & "done sample: min " & integer'image(cyc_min)
             & " max " & integer'image(cyc_max) severity note;
-        chk(cyc_min = cyc_max,
+        chk(
+            cyc_min = cyc_max,
             "T1: the transaction latency is DETERMINISTIC (min = max) -- the "
-            & "port does not depend on what the core happens to be doing", fails);
+                & "port does not depend on what the core happens to be doing",
+            fails);
 
         -- T2  CONTENTION.  Same sweep against a core running its check loop, asserting BOTH sides at once: every external word still correct, and the core's mismatch count still 0 with its iteration count advancing.
         -- The core side catches the interesting bug, since an external read that clobbers the SRAM Q a frozen core still held is invisible from out here; its negative control is an RTL mutation (drop the Q shadow, or switch the ram0 mux on the raw request) re-run against T2.
@@ -432,18 +443,23 @@ begin
             end if;
         end loop;
         chk(n_to = 0, "T2: every contended external read completed", fails);
-        chk(n_bad = 0,
-            "T2: every contended external read returned the planted value "
-            & "(408 reads against a running core)", fails);
-        chk(shram(RPT_ERRS) = x"00000000",
+        chk(
+            n_bad = 0,
+            "T2: every contended external read returned the planted value " & "(408 reads against a running core)",
+            fails);
+        chk(
+            shram(RPT_ERRS) = x"00000000",
             "T2: the CORE still reads its own TCM correctly under contention "
-            & "(its published mismatch count is 0) -- got "
-            & hex8(shram(RPT_ERRS)), fails);
+                & "(its published mismatch count is 0) -- got "
+                & hex8(shram(RPT_ERRS)),
+            fails);
         it1 := ctr(shram(RPT_ITERS));
-        chk(it1 > it0,
+        chk(
+            it1 > it0,
             "T2: the core kept making progress through the contention window "
-            & "(iterations " & integer'image(it0) & " -> "
-            & integer'image(it1) & ")", fails);
+                & "(iterations " & integer'image(it0) & " -> "
+                & integer'image(it1) & ")",
+            fails);
         chk(trap_seen = '0', "T2: the core did not trap under contention", fails);
 
         -- T3  SELF-PROGRESS / NO LIVELOCK.  ext_read issues the minimum legal cadence (one idle mclk between transactions), the worst case the port can be driven at.
@@ -476,11 +492,14 @@ begin
                 exit;
             end if;
         end loop;
-        chk(boot_ok,
-            "T3: the core kept running after the hammer stopped", fails);
-        chk(shram(RPT_ERRS) = x"00000000",
-            "T3: still no core-side mismatches after the hammer -- got "
-            & hex8(shram(RPT_ERRS)), fails);
+        chk(
+            boot_ok,
+            "T3: the core kept running after the hammer stopped",
+            fails);
+        chk(
+            shram(RPT_ERRS) = x"00000000",
+            "T3: still no core-side mismatches after the hammer -- got " & hex8(shram(RPT_ERRS)),
+            fails);
 
         -- T5  HANDSHAKE DETAIL.
         -- T5b: done is exactly ONE mclk wide, and rdata is valid with it.
@@ -499,8 +518,10 @@ begin
             "T5b: tcm_ext_rdata is VALID WITH the done pulse (value-with-pulse)",
             fails);
         wait until rising_edge(mclk);
-        chk(x_done = '0',
-            "T5b: tcm_ext_done is exactly ONE mclk wide", fails);
+        chk(
+            x_done = '0',
+            "T5b: tcm_ext_done is exactly ONE mclk wide",
+            fails);
         -- T5c: rdata HOLDS after done, with the request dropped and the core still running underneath.
         x_req <= '0';
         stable := true;
@@ -512,20 +533,28 @@ begin
                 report "T5c: spurious tcm_ext_done with no request" severity warning;
             end if;
         end loop;
-        chk(stable,
+        chk(
+            stable,
             "T5c: tcm_ext_rdata HELD its value for 200 mclk after done, and no "
-            & "spurious done fired with the request low", fails);
+                & "spurious done fired with the request low",
+            fails);
 
         -- T5d: back-to-back transactions to DIFFERENT addresses, so rdata must actually change.
         -- That is what rules out a bench which would pass T5c against a port that never updates at all.
         ext_read(mclk, x_req, x_addr, x_done, x_rdata, 3, d, cyc, to_flag);
-        chk((not to_flag) and d = plant_val(3),
-            "T5d: back-to-back transaction 1 of 2 read word 3 correctly", fails);
+        chk(
+            (not to_flag) and d = plant_val(3),
+            "T5d: back-to-back transaction 1 of 2 read word 3 correctly",
+            fails);
         ext_read(mclk, x_req, x_addr, x_done, x_rdata, POISON_IDX, d, cyc, to_flag);
-        chk((not to_flag) and d = POISON_VAL,
+        chk(
+            (not to_flag) and d = POISON_VAL,
             "T5d: back-to-back transaction 2 of 2 read word 100 correctly "
-            & "(the one-shot rearmed on the single idle cycle)", fails);
-        chk(trap_seen = '0', "T5: the core never trapped anywhere in this run",
+                & "(the one-shot rearmed on the single idle cycle)",
+            fails);
+        chk(
+            trap_seen = '0',
+            "T5: the core never trapped anywhere in this run",
             fails);
 
         -- T6  SELF-ACCESS / LONG FREEZE.  Each pass arms the BFM to stall the fetch the core issues while it is in MEMORY_WAIT on `lw t3,0(t0)`, waits for that stall to start, lets a few more mclk pass so the external read lands at a different phase of the freeze each time, then fires ONE external read of the poison word.
@@ -552,8 +581,16 @@ begin
             for n in 0 to (k mod 6) loop
                 wait until rising_edge(mclk);
             end loop;
-            ext_read(mclk, x_req, x_addr, x_done, x_rdata, POISON_IDX,
-                     d, cyc, to_flag);
+            ext_read(
+                mclk,
+                x_req,
+                x_addr,
+                x_done,
+                x_rdata,
+                POISON_IDX,
+                d,
+                cyc,
+                to_flag);
             if to_flag then
                 n_to := n_to + 1;
             elsif d /= POISON_VAL then
@@ -569,24 +606,32 @@ begin
         report "tcm_port_tb: T6 stall window measured " &
             integer'image(stall_len) & " mclk (external transaction is ~7)"
             severity note;
-        chk(stall_len > 10,
+        chk(
+            stall_len > 10,
             "T6: the core's freeze really did outlast the external transaction "
-            & "(stalled fetch held " & integer'image(stall_len) & " mclk) -- "
-            & "the topology under test is present, not vacuous", fails);
-        chk(n_to = 0, "T6: every external read inside a long freeze completed",
+                & "(stalled fetch held " & integer'image(stall_len) & " mclk) -- "
+                & "the topology under test is present, not vacuous",
             fails);
-        chk(n_bad = 0,
+        chk(
+            n_to = 0,
+            "T6: every external read inside a long freeze completed",
+            fails);
+        chk(
+            n_bad = 0,
             "T6: every external read inside a long freeze returned the poison "
-            & "word (the PORT side is unaffected by the freeze)", fails);
+                & "word (the PORT side is unaffected by the freeze)",
+            fails);
         chk(shram(RPT_ERRS) = x"00000000",
             "T6: the CORE's own load result survived an external read taken "
             & "while it was frozen on a LONGER shared transaction -- its "
             & "published mismatch count is 0 -- got " & hex8(shram(RPT_ERRS)),
             fails);
         it1 := ctr(shram(RPT_ITERS));
-        chk(it1 > it0,
+        chk(
+            it1 > it0,
             "T6: the core kept making progress across the long freezes ("
-            & integer'image(it0) & " -> " & integer'image(it1) & ")", fails);
+                & integer'image(it0) & " -> " & integer'image(it1) & ")",
+            fails);
         chk(trap_seen = '0',
             "T6: the core did not trap (a corrupted load feeds compare/branch, "
             & "and the chip-level flavour of this bug was a PC excursion)",

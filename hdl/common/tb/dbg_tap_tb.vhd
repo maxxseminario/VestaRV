@@ -128,27 +128,41 @@ begin
     ProcClkHFXT: process
     begin
         if done then wait; end if;
-        mclk <= '0'; wait for clk_hfxt_period / 2;
-        mclk <= '1'; wait for clk_hfxt_period / 2;
+        mclk <= '0';
+        wait for clk_hfxt_period / 2;
+        mclk <= '1';
+        wait for clk_hfxt_period / 2;
     end process;
 
     -- Free-running 32.768 kHz slow clock, driven onto the LFXT pad.
     ProcClkLFXT: process
     begin
         if done then wait; end if;
-        clk_lfxt <= '0'; wait for clk_lfxt_period / 2;
-        clk_lfxt <= '1'; wait for clk_lfxt_period / 2;
+        clk_lfxt <= '0';
+        wait for clk_lfxt_period / 2;
+        clk_lfxt <= '1';
+        wait for clk_lfxt_period / 2;
     end process;
 
     resetn_pad <= resetn;
     reset_pad: entity work.PDUW16SDGZ_G
-        port map (I => resetn_out, OEN => resetn_dir, REN => resetn_ren,
-                  PAD => resetn_pad, C => resetn_in);
+        port map (
+            I   => resetn_out,
+            OEN => resetn_dir,
+            REN => resetn_ren,
+            PAD => resetn_pad,
+            C   => resetn_in
+        );
 
     pad_prt1_gen: for i in 7 downto 0 generate
         pad_p1: entity work.PDUW16SDGZ_G
-            port map (I => prt1_out(i), OEN => prt1_dir(i), REN => prt1_ren(i),
-                      PAD => prt1(i), C => prt1_in(i));
+            port map (
+                I   => prt1_out(i),
+                OEN => prt1_dir(i),
+                REN => prt1_ren(i),
+                PAD => prt1(i),
+                C   => prt1_in(i)
+            );
     end generate;
 
     prt1(pnum_gpio0_hfxt) <= mclk;
@@ -195,27 +209,52 @@ begin
     end process;
 
     spi_slave_flash: serial_flash
-        generic map (ProgramAddress => 16#0000#, RamSizeBytes => 16#8100#,
-                     SwapBytesIn32BitWord => false)
-        port map (CSb => cs_flash,
-                  SPCLK => prt1(pnum_gpio0_spi_clk),
-                  MOSI  => prt1(pnum_gpio0_mosi),
-                  MISO  => spi_miso,
-                  mem_reset => not resetn,
-                  awake => flash_awake,
-                  RAM_FILE_PATH => ram_file_name);
+        generic map (
+            ProgramAddress       => 16#0000#,
+            RamSizeBytes         => 16#8100#,
+            SwapBytesIn32BitWord => false
+        )
+        port map (
+            CSb           => cs_flash,
+            SPCLK         => prt1(pnum_gpio0_spi_clk),
+            MOSI          => prt1(pnum_gpio0_mosi),
+            MISO          => spi_miso,
+            mem_reset     => not resetn,
+            awake         => flash_awake,
+            RAM_FILE_PATH => ram_file_name
+        );
 
     -- The DUT is bound as an entity, not a component, so the JTAG and DMI formals are named and a missing one is an elaboration error.
     dut: entity work.MCU
         port map (
-            resetn_in => resetn_in, resetn_out => resetn_out,
-            resetn_dir => resetn_dir, resetn_ren => resetn_ren,
-            prt1_in => prt1_in, prt1_out => prt1_out, prt1_dir => prt1_dir, prt1_ren => prt1_ren,
-            prt2_in => prt2_in, prt2_out => prt2_out, prt2_dir => prt2_dir, prt2_ren => prt2_ren,
-            prt3_in => prt3_in, prt3_out => prt3_out, prt3_dir => prt3_dir, prt3_ren => prt3_ren,
-            prt4_in => prt4_in, prt4_out => prt4_out, prt4_dir => prt4_dir, prt4_ren => prt4_ren,
-            prt5_in => prt5_in, prt5_out => prt5_out, prt5_dir => prt5_dir, prt5_ren => prt5_ren,
-            prt6_in => prt6_in, prt6_out => prt6_out, prt6_dir => prt6_dir, prt6_ren => prt6_ren,
+            resetn_in     => resetn_in,
+            resetn_out    => resetn_out,
+            resetn_dir    => resetn_dir,
+            resetn_ren    => resetn_ren,
+            prt1_in       => prt1_in,
+            prt1_out      => prt1_out,
+            prt1_dir      => prt1_dir,
+            prt1_ren      => prt1_ren,
+            prt2_in       => prt2_in,
+            prt2_out      => prt2_out,
+            prt2_dir      => prt2_dir,
+            prt2_ren      => prt2_ren,
+            prt3_in       => prt3_in,
+            prt3_out      => prt3_out,
+            prt3_dir      => prt3_dir,
+            prt3_ren      => prt3_ren,
+            prt4_in       => prt4_in,
+            prt4_out      => prt4_out,
+            prt4_dir      => prt4_dir,
+            prt4_ren      => prt4_ren,
+            prt5_in       => prt5_in,
+            prt5_out      => prt5_out,
+            prt5_dir      => prt5_dir,
+            prt5_ren      => prt5_ren,
+            prt6_in       => prt6_in,
+            prt6_out      => prt6_out,
+            prt6_dir      => prt6_dir,
+            prt6_ren      => prt6_ren,
             dmi_req_valid => dmi_req_valid,
             dmi_req_op    => dmi_req_op,
             dmi_req_addr  => dmi_req_addr,
@@ -224,11 +263,11 @@ begin
             dmi_rsp_valid => dmi_rsp_valid,
             dmi_rsp_data  => dmi_rsp_data,
             dmi_rsp_op    => dmi_rsp_op,
-            tck   => tck,
-            tms   => tms,
-            tdi   => tdi,
-            tdo   => tdo,
-            trstn => trstn
+            tck           => tck,
+            tms           => tms,
+            tdi           => tdi,
+            tdo           => tdo,
+            trstn         => trstn
         );
 
     -- The check sequence.
@@ -244,7 +283,9 @@ begin
         variable i    : integer;
 
         -- Record one check: a note on pass, a warning on fail, never an error, so the run continues.
-        procedure chk(cond : boolean; msg : string) is
+        procedure chk(
+            cond : boolean;
+            msg  : string) is
         begin
             checks <= checks + 1;
             if cond then
@@ -258,7 +299,9 @@ begin
 
         -- One TCK cycle: TCK is low on entry and on exit, TDO settled and readable on exit.
         -- TMS/TDI are presented a setup window before the rising edge; driving TMS and TCK in one delta races the DUT edge process.
-        procedure tck_cycle(tms_v : std_logic; tdi_v : std_logic) is
+        procedure tck_cycle(
+            tms_v : std_logic;
+            tdi_v : std_logic) is
         begin
             tms <= tms_v;
             tdi <= tdi_v;
@@ -297,8 +340,9 @@ begin
 
         -- Shift a 32-bit DR from Run-Test/Idle, ending back in Run-Test/Idle.
         -- LSB-first, and TDO is sampled BEFORE each cycle.
-        procedure scan_dr32(vout : std_logic_vector(31 downto 0);
-                            vin  : out std_logic_vector(31 downto 0)) is
+        procedure scan_dr32(
+            vout : std_logic_vector(31 downto 0);
+            vin  : out std_logic_vector(31 downto 0)) is
             variable c : std_logic_vector(31 downto 0);
         begin
             c := (others => '0');
@@ -319,8 +363,9 @@ begin
         end procedure;
 
         -- Same scan as scan_dr32 for the 41-bit DMI DR.
-        procedure scan_dr41(vout : std_logic_vector(40 downto 0);
-                            vin  : out std_logic_vector(40 downto 0)) is
+        procedure scan_dr41(
+            vout : std_logic_vector(40 downto 0);
+            vin  : out std_logic_vector(40 downto 0)) is
             variable c : std_logic_vector(40 downto 0);
         begin
             c := (others => '0');
@@ -341,9 +386,10 @@ begin
         end procedure;
 
         -- Build a 41-bit dmi DR word: op[1:0], data[33:2], address[40:34].
-        function dmi_word(op : std_logic_vector(1 downto 0);
-                          dat : std_logic_vector(31 downto 0);
-                          adr : integer) return std_logic_vector is
+        function dmi_word(
+            op  : std_logic_vector(1 downto 0);
+            dat : std_logic_vector(31 downto 0);
+            adr : integer) return std_logic_vector is
             variable w : std_logic_vector(40 downto 0);
         begin
             w := (others => '0');
@@ -354,11 +400,12 @@ begin
         end function;
 
         -- One logical DMI transaction over the TAP: arm, dwell, NOP-capture, retry through dmireset on busy, bounded by N_RETRY.
-        procedure tap_dmi(op : std_logic_vector(1 downto 0);
-                          adr : integer;
-                          dat : std_logic_vector(31 downto 0);
-                          rop_o : out std_logic_vector(1 downto 0);
-                          rdat_o : out std_logic_vector(31 downto 0)) is
+        procedure tap_dmi(
+            op     : std_logic_vector(1 downto 0);
+            adr    : integer;
+            dat    : std_logic_vector(31 downto 0);
+            rop_o  : out std_logic_vector(1 downto 0);
+            rdat_o : out std_logic_vector(31 downto 0)) is
             variable cap : std_logic_vector(40 downto 0);
             variable dc  : std_logic_vector(31 downto 0);
             variable junk : std_logic_vector(31 downto 0);
@@ -401,11 +448,12 @@ begin
         end procedure;
 
         -- One raw DMI transaction on the direct dmi_* port, so this bench can also assert the OR-merge at run time.
-        procedure raw_dmi(op : std_logic_vector(1 downto 0);
-                          adr : integer;
-                          dat : std_logic_vector(31 downto 0);
-                          rop_o : out std_logic_vector(1 downto 0);
-                          rdat_o : out std_logic_vector(31 downto 0)) is
+        procedure raw_dmi(
+            op     : std_logic_vector(1 downto 0);
+            adr    : integer;
+            dat    : std_logic_vector(31 downto 0);
+            rop_o  : out std_logic_vector(1 downto 0);
+            rdat_o : out std_logic_vector(31 downto 0)) is
             variable n : integer;
             variable got : boolean;
         begin
@@ -498,8 +546,10 @@ begin
             wait for 50 us;
             i := i + 1;
         end loop;
-        chk(boot_seen, "J5a: the chip BOOTED (the SPI flash was driven) -- "
-                     & "so a later failure is about the DM, not the plumbing");
+        chk(
+            boot_seen,
+            "J5a: the chip BOOTED (the SPI flash was driven) -- "
+                & "so a later failure is about the DM, not the plumbing");
 
         tap_tlr;
         scan_dr32(x"00000000", dr32);

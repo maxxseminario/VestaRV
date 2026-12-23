@@ -282,14 +282,35 @@ begin
 
     dut: MCU
     port map (
-        resetn_in => resetn_in, resetn_out => resetn_out, resetn_dir => resetn_dir, resetn_ren => resetn_ren,
-        prt1_in => prt1_in, prt1_out => prt1_out, prt1_dir => prt1_dir, prt1_ren => prt1_ren,
-        prt2_in => prt2_in, prt2_out => prt2_out, prt2_dir => prt2_dir, prt2_ren => prt2_ren,
-        prt3_in => prt3_in, prt3_out => prt3_out, prt3_dir => prt3_dir, prt3_ren => prt3_ren,
-        prt4_in => prt4_in, prt4_out => prt4_out, prt4_dir => prt4_dir, prt4_ren => prt4_ren,
-        prt5_in => prt5_in, prt5_out => prt5_out, prt5_dir => prt5_dir, prt5_ren => prt5_ren,
-        prt6_in => prt6_in, prt6_out => prt6_out, prt6_dir => prt6_dir, prt6_ren => prt6_ren,
-        a0 => a0
+        resetn_in  => resetn_in,
+        resetn_out => resetn_out,
+        resetn_dir => resetn_dir,
+        resetn_ren => resetn_ren,
+        prt1_in    => prt1_in,
+        prt1_out   => prt1_out,
+        prt1_dir   => prt1_dir,
+        prt1_ren   => prt1_ren,
+        prt2_in    => prt2_in,
+        prt2_out   => prt2_out,
+        prt2_dir   => prt2_dir,
+        prt2_ren   => prt2_ren,
+        prt3_in    => prt3_in,
+        prt3_out   => prt3_out,
+        prt3_dir   => prt3_dir,
+        prt3_ren   => prt3_ren,
+        prt4_in    => prt4_in,
+        prt4_out   => prt4_out,
+        prt4_dir   => prt4_dir,
+        prt4_ren   => prt4_ren,
+        prt5_in    => prt5_in,
+        prt5_out   => prt5_out,
+        prt5_dir   => prt5_dir,
+        prt5_ren   => prt5_ren,
+        prt6_in    => prt6_in,
+        prt6_out   => prt6_out,
+        prt6_dir   => prt6_dir,
+        prt6_ren   => prt6_ren,
+        a0         => a0
     );
 
     -- GPIO4/GPIO5 have no package pads.
@@ -297,26 +318,56 @@ begin
     prt6_in <= (others => '0');
 
     reset_pad: entity work.PDUW16SDGZ_G
-    port map (I => resetn_out, OEN => resetn_dir, REN => resetn_ren, PAD => resetn_pad, C => resetn_in);
+    port map (
+        I   => resetn_out,
+        OEN => resetn_dir,
+        REN => resetn_ren,
+        PAD => resetn_pad,
+        C   => resetn_in
+    );
 
     pad_prt1_gen: for i in 7 downto 0 generate
         pad_p1: entity work.PDUW16SDGZ_G
-        port map (I => prt1_out(i), OEN => prt1_dir(i), REN => prt1_ren(i), PAD => prt1(i), C => prt1_in(i));
+        port map (
+            I   => prt1_out(i),
+            OEN => prt1_dir(i),
+            REN => prt1_ren(i),
+            PAD => prt1(i),
+            C   => prt1_in(i)
+        );
     end generate;
 
     pad_prt2_gen: for i in 7 downto 0 generate
         pad_p2: entity work.PDUW16SDGZ_G
-        port map (I => prt2_out(i), OEN => prt2_dir(i), REN => prt2_ren(i), PAD => prt2(i), C => prt2_in(i));
+        port map (
+            I   => prt2_out(i),
+            OEN => prt2_dir(i),
+            REN => prt2_ren(i),
+            PAD => prt2(i),
+            C   => prt2_in(i)
+        );
     end generate;
 
     pad_prt3_gen: for i in 7 downto 0 generate
         pad_p3: entity work.PDUW16SDGZ_G
-        port map (I => prt3_out(i), OEN => prt3_dir(i), REN => prt3_ren(i), PAD => prt3(i), C => prt3_in(i));
+        port map (
+            I   => prt3_out(i),
+            OEN => prt3_dir(i),
+            REN => prt3_ren(i),
+            PAD => prt3(i),
+            C   => prt3_in(i)
+        );
     end generate;
 
     pad_prt4_gen: for i in 7 downto 0 generate
         pad_p4: entity work.PDUW16SDGZ_G
-        port map (I => prt4_out(i), OEN => prt4_dir(i), REN => prt4_ren(i), PAD => prt4(i), C => prt4_in(i));
+        port map (
+            I   => prt4_out(i),
+            OEN => prt4_dir(i),
+            REN => prt4_ren(i),
+            PAD => prt4(i),
+            C   => prt4_in(i)
+        );
     end generate;
 
 end behavior;

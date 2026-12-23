@@ -79,7 +79,9 @@ architecture sim of ptx30w_model_tb is
     shared variable sb : scoreboard;
 
     -- Independent CRC_B (ISO/IEC 14443-3 Type B), written from the standard and deliberately not shared with the model's ptx_crc_b.
-    function crc_b_tb(d : ptx_byte_array; n : natural) return std_logic_vector is
+    function crc_b_tb(
+        d : ptx_byte_array;
+        n : natural) return std_logic_vector is
         variable r : unsigned(15 downto 0) := x"FFFF";
         variable b : unsigned(15 downto 0);
     begin
@@ -188,31 +190,46 @@ begin
         -- START: SDA falls while SCL is released high.
         procedure i2c_start is
         begin
-            sda_rel; scl_rel; wait for SCL_HALF;
-            sda_low;          wait for SCL_HALF;
-            scl_low;          wait for SCL_HALF;
+            sda_rel;
+            scl_rel;
+            wait for SCL_HALF;
+            sda_low;
+            wait for SCL_HALF;
+            scl_low;
+            wait for SCL_HALF;
         end procedure;
 
         procedure i2c_rstart is    -- bus left with SCL held low
         begin
-            sda_rel;          wait for SCL_HALF;
-            scl_rel;          wait for SCL_HALF;
-            sda_low;          wait for SCL_HALF;
-            scl_low;          wait for SCL_HALF;
+            sda_rel;
+            wait for SCL_HALF;
+            scl_rel;
+            wait for SCL_HALF;
+            sda_low;
+            wait for SCL_HALF;
+            scl_low;
+            wait for SCL_HALF;
         end procedure;
 
         -- STOP: SDA rises while SCL is released high.
         procedure i2c_stop is
         begin
-            sda_low;          wait for SCL_HALF;
-            scl_rel;          wait for SCL_HALF;
-            sda_rel;          wait for SCL_HALF;
+            sda_low;
+            wait for SCL_HALF;
+            scl_rel;
+            wait for SCL_HALF;
+            sda_rel;
+            wait for SCL_HALF;
         end procedure;
 
         -- Drive one bit the MASTER sources.
         procedure wr_bit(b : std_logic) is
         begin
-            if b = '1' then sda_rel; else sda_low; end if;
+            if b = '1' then
+                sda_rel;
+            else
+                sda_low;
+            end if;
             wait for SCL_HALF;
             scl_rel;
             wait for SCL_HALF;
@@ -232,7 +249,9 @@ begin
         end procedure;
 
         -- Write one byte MSB first, then sample the target's ACK slot.
-        procedure wr_byte(d : std_logic_vector(7 downto 0); ack : out std_logic) is
+        procedure wr_byte(
+            d   : std_logic_vector(7 downto 0);
+            ack : out std_logic) is
             variable a : std_logic;
         begin
             for i in 7 downto 0 loop wr_bit(d(i)); end loop;
@@ -259,22 +278,25 @@ begin
         end procedure;
 
         -- Address phase only; leaves the bus with SCL low so the caller can carry on, repeated-START, or STOP.
-        procedure addr_phase(a : std_logic_vector(6 downto 0);
-                             rnw : std_logic; ack : out std_logic) is
+        procedure addr_phase(
+            a   : std_logic_vector(6 downto 0);
+            rnw : std_logic;
+            ack : out std_logic) is
         begin
             wr_byte(a & rnw, ack);
         end procedure;
 
         -- HIP layer: the wire frame is LEN(2, MSB first) | FCB | payload | optional CRC, and there is no SOF byte over I2C because the I2C START is the SOF.
         -- Send a command frame; with_stop false leaves the bus held (SCL low) so a repeated START can follow.
-        procedure hip_cmd(op        : natural;
-                          rak       : boolean;
-                          use_crc   : boolean;
-                          payload   : ptx_msg_t;
-                          plen      : natural;
-                          corrupt   : boolean;
-                          with_stop : boolean;
-                          addr_ack  : out std_logic) is
+        procedure hip_cmd(
+            op        : natural;
+            rak       : boolean;
+            use_crc   : boolean;
+            payload   : ptx_msg_t;
+            plen      : natural;
+            corrupt   : boolean;
+            with_stop : boolean;
+            addr_ack  : out std_logic) is
             variable frame : ptx_msg_t := (others => (others => '0'));
             variable flen  : natural;
             variable lenf  : natural;
@@ -318,16 +340,21 @@ begin
 
         -- Read a response frame: 2 LEN bytes then LEN more, ACKing all but the last; ACKing the final byte would leave the target driving and the STOP could never be issued.
         -- sr selects a repeated START on an already-held bus instead of a fresh START.
-        procedure hip_resp(sr   : boolean;
-                           resp : out ptx_msg_t;
-                           rlen : out natural;
-                           aack : out std_logic) is
+        procedure hip_resp(
+            sr   : boolean;
+            resp : out ptx_msg_t;
+            rlen : out natural;
+            aack : out std_logic) is
             variable r : ptx_msg_t := (others => (others => '0'));
             variable a : std_logic;
             variable b : std_logic_vector(7 downto 0);
             variable n : natural;
         begin
-            if sr then i2c_rstart; else i2c_start; end if;
+            if sr then
+                i2c_rstart;
+            else
+                i2c_start;
+            end if;
             addr_phase(DEV_ADDR, '1', a);
             aack := a;
             if a = '0' then
@@ -336,8 +363,11 @@ begin
                 rlen := 0;
                 return;
             end if;
-            rd_byte(b); r(0) := b; send_ack('1');
-            rd_byte(b); r(1) := b;
+            rd_byte(b);
+            r(0) := b;
+            send_ack('1');
+            rd_byte(b);
+            r(1) := b;
             n := to_nat(r(0)) * 256 + to_nat(r(1));
             if n = 0 then
                 send_ack('0');
@@ -350,7 +380,11 @@ begin
             for i in 0 to n - 1 loop
                 rd_byte(b);
                 r(2 + i) := b;
-                if i = n - 1 then send_ack('0'); else send_ack('1'); end if;
+                if i = n - 1 then
+                    send_ack('0');
+                else
+                    send_ack('1');
+                end if;
             end loop;
             i2c_stop;
             resp := r;
@@ -368,7 +402,10 @@ begin
         variable neg_val : std_logic_vector(7 downto 0) := x"00";
 
         -- Send an NSC command inside a WMSG at input-buffer address 0, with no RAK so no HIP response is produced.
-        procedure nsc_send(msg : ptx_msg_t; mlen : natural; aok : out std_logic) is
+        procedure nsc_send(
+            msg  : ptx_msg_t;
+            mlen : natural;
+            aok  : out std_logic) is
             variable p : ptx_msg_t := (others => (others => '0'));
         begin
             p(0) := x"00";                     -- ADDR = input buffer 0
@@ -379,7 +416,9 @@ begin
         end procedure;
 
         -- Receive sequence: RML for the length, then RMSG for the message; returns the NSC payload, i.e. the RMSG response with LEN and FCB stripped.
-        procedure nsc_recv(msg : out ptx_msg_t; mlen : out natural) is
+        procedure nsc_recv(
+            msg  : out ptx_msg_t;
+            mlen : out natural) is
             variable p  : ptx_msg_t := (others => (others => '0'));
             variable r  : ptx_msg_t := (others => (others => '0'));
             variable rl : natural;
@@ -456,15 +495,23 @@ begin
         hip_resp(true, resp, rlen, aack);
 
         sb.check_true("G-RSS: response LEN = 1 (FCB) + N = 21", rlen = 21);
-        sb.check_slv("G-RSS: response FCB echoes OPCODE 0x2, RAK=0, CRC=0",
-                     resp(2), x"20");
-        sb.check_slv("G-RSS: status[0] = ACK/NAK of the previous command = 0x00",
-                     resp(3), PTX_NAK_NONE);
+        sb.check_slv(
+            "G-RSS: response FCB echoes OPCODE 0x2, RAK=0, CRC=0",
+            resp(2),
+            x"20");
+        sb.check_slv(
+            "G-RSS: status[0] = ACK/NAK of the previous command = 0x00",
+            resp(3),
+            PTX_NAK_NONE);
         sb.check_slv("G-RSS: status[1] = HW_VERSION", resp(4), x"30");
-        sb.check_slv("G-RSS: status[2:3] = FW_VERSION MSB first (hi)",
-                     resp(5), x"14");
-        sb.check_slv("G-RSS: status[2:3] = FW_VERSION MSB first (lo)",
-                     resp(6), x"8B");
+        sb.check_slv(
+            "G-RSS: status[2:3] = FW_VERSION MSB first (hi)",
+            resp(5),
+            x"14");
+        sb.check_slv(
+            "G-RSS: status[2:3] = FW_VERSION MSB first (lo)",
+            resp(6),
+            x"8B");
         sb.check_slv("G-RSS: status[4] = DIE_INFO[0]", resp(7), x"D0");
         sb.check_slv("G-RSS: status[19] = DIE_INFO[15]", resp(22), x"DF");
         neg_val := resp(4);                     -- stashed for the negative control
@@ -488,19 +535,25 @@ begin
         pay(0) := x"00";
         hip_cmd(PTX_OP_RSS, false, false, pay, 1, false, true, aack);
         wait for 5 us;
-        sb.check_slv("G-RSS: N=0 stores NAK 0x04 (invalid parameter)",
-                     obs_last_nak, PTX_NAK_PARAM);
+        sb.check_slv(
+            "G-RSS: N=0 stores NAK 0x04 (invalid parameter)",
+            obs_last_nak,
+            PTX_NAK_PARAM);
         pay(0) := x"01";
         hip_cmd(PTX_OP_RSS, false, false, pay, 1, false, false, aack);
         hip_resp(true, resp, rlen, aack);
-        sb.check_slv("G-RSS: the stored NAK is readable as status[0]",
-                     resp(3), PTX_NAK_PARAM);
+        sb.check_slv(
+            "G-RSS: the stored NAK is readable as status[0]",
+            resp(3),
+            PTX_NAK_PARAM);
 
         -- An unknown opcode is NAK 0x01 with no response.
         hip_cmd(16#5#, false, false, pay, 0, false, true, aack);
         wait for 5 us;
-        sb.check_slv("G-RSS: unknown OPCODE stores NAK 0x01 (invalid command)",
-                     obs_last_nak, PTX_NAK_CMD);
+        sb.check_slv(
+            "G-RSS: unknown OPCODE stores NAK 0x01 (invalid command)",
+            obs_last_nak,
+            PTX_NAK_CMD);
 
         -- A LEN that does not match the bytes actually sent is NAK 0x02; built by hand here, LEN says 4 but only FCB is sent.
         i2c_start;
@@ -510,8 +563,10 @@ begin
         wr_byte(x"20", ack);                    -- FCB only
         i2c_stop;
         wait for 5 us;
-        sb.check_slv("G-RSS: short frame stores NAK 0x02 (invalid length)",
-                     obs_last_nak, PTX_NAK_LEN);
+        sb.check_slv(
+            "G-RSS: short frame stores NAK 0x02 (invalid length)",
+            obs_last_nak,
+            PTX_NAK_LEN);
 
         -- G-CRC: the optional FCB.CRC field, CRC_B over LEN+FCB+payload, checked against this bench's own implementation.
         report "=== G-CRC: FCB.CRC frames ===" severity note;
@@ -522,17 +577,23 @@ begin
                       rlen = 7);
         sb.check_slv("G-CRC: response FCB has the CRC bit set", resp(2), x"22");
         c16 := crc_b_tb(resp, rlen);            -- LEN + FCB + payload = rlen bytes
-        sb.check_slv("G-CRC: response CRC_B low byte matches an independent CRC",
-                     resp(rlen), c16(7 downto 0));
-        sb.check_slv("G-CRC: response CRC_B high byte matches",
-                     resp(rlen + 1), c16(15 downto 8));
+        sb.check_slv(
+            "G-CRC: response CRC_B low byte matches an independent CRC",
+            resp(rlen),
+            c16(7 downto 0));
+        sb.check_slv(
+            "G-CRC: response CRC_B high byte matches",
+            resp(rlen + 1),
+            c16(15 downto 8));
 
         -- Corrupted command CRC: no response, NAK 0x03 recorded.
         pay(0) := x"04";
         hip_cmd(PTX_OP_RSS, false, true, pay, 1, true, true, aack);
         wait for 5 us;
-        sb.check_slv("G-CRC: corrupted command CRC stores NAK 0x03",
-                     obs_last_nak, PTX_NAK_CRC);
+        sb.check_slv(
+            "G-CRC: corrupted command CRC stores NAK 0x03",
+            obs_last_nak,
+            PTX_NAK_CRC);
 
         -- G-IRQ: a WMSG carrying an NSC command produces a response in the output buffer, IRQ rises, RML gives the length, RMSG reads it and IRQ falls.
         report "=== G-IRQ: IRQ assert / RML / RMSG / IRQ clear ===" severity note;
@@ -543,8 +604,10 @@ begin
         sb.check_bit("G-IRQ: WMSG address phase ACKed", ack, '1');
         wait for 5 us;
         sb.check_bit("G-IRQ: IRQ asserted once a message is pending", irq, '1');
-        sb.check_slv("G-IRQ: WMSG with RAK=0 produced no NAK",
-                     obs_last_nak, PTX_NAK_NONE);
+        sb.check_slv(
+            "G-IRQ: WMSG with RAK=0 produced no NAK",
+            obs_last_nak,
+            PTX_NAK_NONE);
 
         -- The RML response is FCB + ML(2, MSB first), so LEN 3.
         hip_cmd(PTX_OP_RML, false, false, pay, 0, false, false, aack);
@@ -552,19 +615,22 @@ begin
         sb.check_true("G-IRQ: RML response LEN = 3", rlen = 3);
         sb.check_slv("G-IRQ: RML response FCB echoes OPCODE 0x9", resp(2), x"90");
         n := to_nat(resp(3)) * 256 + to_nat(resp(4));
-        sb.check_true("G-IRQ: RML reports ML = 10 for NSC_GET_PARAM_RSP "
-                      & "(Figure 36 shows RML=0x0A)", n = 10);
+        sb.check_true(
+            "G-IRQ: RML reports ML = 10 for NSC_GET_PARAM_RSP " & "(Figure 36 shows RML=0x0A)",
+            n = 10);
         sb.check_bit("G-IRQ: IRQ still asserted after RML", irq, '1');
 
         -- A short RMSG (N < ML) must leave the message pending.
-        pay(0) := x"00"; pay(1) := x"04";
+        pay(0) := x"00";
+        pay(1) := x"04";
         hip_cmd(PTX_OP_RMSG, false, false, pay, 2, false, false, aack);
         hip_resp(true, resp, rlen, aack);
         sb.check_true("G-IRQ: short RMSG N=4 gives LEN=5", rlen = 5);
         sb.check_bit("G-IRQ: IRQ stays asserted after a short RMSG", irq, '1');
 
         -- Full RMSG retires the message and drops IRQ.
-        pay(0) := x"00"; pay(1) := x"0A";
+        pay(0) := x"00";
+        pay(1) := x"0A";
         hip_cmd(PTX_OP_RMSG, false, false, pay, 2, false, false, aack);
         hip_resp(true, resp, rlen, aack);
         sb.check_true("G-IRQ: full RMSG N=10 gives LEN=11", rlen = 11);
@@ -598,15 +664,19 @@ begin
                       abs(((to_nat(resp(6)) * 125) / 10 + 2400) - vbat_mv) <= 13);
         sb.check_true("G-NSC: RD#6 VDDC_ADC_VAL decodes to vddc_mv within 1 LSB",
                       abs(((to_nat(resp(7)) * 125) / 10 + 2400) - vddc_mv) <= 13);
-        sb.check_slv("G-NSC: RD#7 NTC_STATUS = 0x00 (normal range)",
-                     resp(8), x"00");
+        sb.check_slv(
+            "G-NSC: RD#7 NTC_STATUS = 0x00 (normal range)",
+            resp(8),
+            x"00");
         sb.check_true("G-NSC: RD#8 WLCP_CONNECTED is non-zero with a field present",
                       to_nat(resp(9)) /= 0);
 
         -- NSC_SET_PARAM: two parameters then EoC, and the response is {0x02, EC}.
         pay(0) := PTX_NSC_SET_PARAM;
-        pay(1) := u8(PTX_ID_ICHG);  pay(2) := x"32";   -- ICHG code 0x32 ~ 100 mA
-        pay(3) := u8(PTX_ID_VTERM); pay(4) := x"11";   -- VTERM code 0x11 = 4.18 V
+        pay(1) := u8(PTX_ID_ICHG);
+        pay(2) := x"32";   -- ICHG code 0x32 ~ 100 mA
+        pay(3) := u8(PTX_ID_VTERM);
+        pay(4) := x"11";   -- VTERM code 0x11 = 4.18 V
         pay(5) := x"00";                               -- EoC
         nsc_send(pay, 6, ack);
         wait for 5 us;
@@ -617,13 +687,16 @@ begin
 
         -- An unknown WR parameter ID is EC 0x02.
         pay(0) := PTX_NSC_SET_PARAM;
-        pay(1) := x"7E"; pay(2) := x"00";
+        pay(1) := x"7E";
+        pay(2) := x"00";
         pay(3) := x"00";
         nsc_send(pay, 4, ack);
         wait for 5 us;
         nsc_recv(resp, rlen);
-        sb.check_slv("G-NSC: unknown WR parameter ID gives EC 0x02",
-                     resp(1), PTX_EC_PARAM);
+        sb.check_slv(
+            "G-NSC: unknown WR parameter ID gives EC 0x02",
+            resp(1),
+            PTX_EC_PARAM);
 
         -- G-TDCP: poller to host, 70 bytes into the 64-byte TDC_BUF_POL (H1 + 63 data), so it must chunk 63 + 7 and the second chunk may only appear once the host has read the first.
         report "=== G-TDCP: TDC poller -> host, 70 bytes, chunked ===" severity note;
@@ -640,23 +713,31 @@ begin
         sb.check_bit("G-TDCP: IRQ asserted for the first poller chunk", irq, '1');
         nsc_recv(resp, rlen);
         sb.check_true("G-TDCP: chunk 1 is 1 header + 63 data bytes", rlen = 64);
-        sb.check_slv("G-TDCP: chunk 1 header is NSC_DATA_MSG with length 63",
-                     resp(0), x"BF");           -- opcode 10b, length 63
+        sb.check_slv(
+            "G-TDCP: chunk 1 header is NSC_DATA_MSG with length 63",
+            resp(0),
+            x"BF");           -- opcode 10b, length 63
         sb.check_slv("G-TDCP: chunk 1 data[0]", resp(1), x"40");
         sb.check_slv("G-TDCP: chunk 1 data[62]", resp(63), x"7E");
 
         wait for 5 us;
-        sb.check_bit("G-TDCP: IRQ re-asserts for the second chunk once the "
-                     & "buffer is free (4.6.2.1 step 18)", irq, '1');
+        sb.check_bit(
+            "G-TDCP: IRQ re-asserts for the second chunk once the " & "buffer is free (4.6.2.1 step 18)",
+            irq,
+            '1');
         nsc_recv(resp, rlen);
         sb.check_true("G-TDCP: chunk 2 is 1 header + 7 data bytes", rlen = 8);
-        sb.check_slv("G-TDCP: chunk 2 header is NSC_DATA_MSG with length 7",
-                     resp(0), x"87");
+        sb.check_slv(
+            "G-TDCP: chunk 2 header is NSC_DATA_MSG with length 7",
+            resp(0),
+            x"87");
         sb.check_slv("G-TDCP: chunk 2 data[0] continues the stream", resp(1), x"7F");
         sb.check_slv("G-TDCP: chunk 2 data[6] is the last byte", resp(7), x"85");
         wait for 5 us;
-        sb.check_bit("G-TDCP: IRQ clears when the whole message is delivered",
-                     irq, '0');
+        sb.check_bit(
+            "G-TDCP: IRQ clears when the whole message is delivered",
+            irq,
+            '0');
 
         -- G-TDCL: the same 70 bytes host to poller as two NSC_DATA_MSGs of 63 + 7, with TDC_BUF_LIS[0][7] as the full flag, the write-buffer-full NAK 0x05, and NSC_DATA_ACK flow control.
         report "=== G-TDCL: TDC host -> poller, chunking + flow control ===" severity note;
@@ -666,14 +747,20 @@ begin
         end loop;
         nsc_send(pay, 64, ack);
         wait for 5 us;
-        sb.check_bit("G-TDCL: TDC_BUF_LIS[0][7] set after the host write",
-                     lis_valid, '1');
+        sb.check_bit(
+            "G-TDCL: TDC_BUF_LIS[0][7] set after the host write",
+            lis_valid,
+            '1');
         sb.check_true("G-TDCL: TDC_BUF_LIS holds 63 payload bytes", lis_len = 63);
         sb.check_slv("G-TDCL: TDC_BUF_LIS[0] is H1 = 0x80 | 63", lis_data(0), x"BF");
-        sb.check_slv("G-TDCL: TDC_BUF_LIS[1] = first payload byte",
-                     lis_data(1), x"A0");
-        sb.check_slv("G-TDCL: TDC_BUF_LIS[63] = last payload byte",
-                     lis_data(63), x"DE");
+        sb.check_slv(
+            "G-TDCL: TDC_BUF_LIS[1] = first payload byte",
+            lis_data(1),
+            x"A0");
+        sb.check_slv(
+            "G-TDCL: TDC_BUF_LIS[63] = last payload byte",
+            lis_data(63),
+            x"DE");
         sb.check_bit("G-TDCL: no NSC_DATA_ACK yet (poller has not read)", irq, '0');
 
         -- A second data message before the poller has read is write-buffer-full, NAK 0x05.
@@ -683,8 +770,10 @@ begin
         end loop;
         nsc_send(pay, 8, ack);
         wait for 5 us;
-        sb.check_slv("G-TDCL: second data WMSG into a full buffer -> NAK 0x05",
-                     obs_last_nak, PTX_NAK_FULL);
+        sb.check_slv(
+            "G-TDCL: second data WMSG into a full buffer -> NAK 0x05",
+            obs_last_nak,
+            PTX_NAK_FULL);
         sb.check_true("G-TDCL: the rejected message did not overwrite the buffer",
                       lis_len = 63);
 
@@ -693,13 +782,17 @@ begin
         wait for 1 us;
         lis_rd_go <= '0';
         wait for 5 us;
-        sb.check_bit("G-TDCL: TDC_BUF_LIS[0][7] cleared after the poller read",
-                     lis_valid, '0');
+        sb.check_bit(
+            "G-TDCL: TDC_BUF_LIS[0][7] cleared after the poller read",
+            lis_valid,
+            '0');
         sb.check_bit("G-TDCL: NSC_DATA_ACK pending -> IRQ", irq, '1');
         nsc_recv(resp, rlen);
         sb.check_true("G-TDCL: NSC_DATA_ACK is a single byte", rlen = 1);
-        sb.check_slv("G-TDCL: NSC_DATA_ACK = opcode 10b with length 0 (Figure 24)",
-                     resp(0), x"80");
+        sb.check_slv(
+            "G-TDCL: NSC_DATA_ACK = opcode 10b with length 0 (Figure 24)",
+            resp(0),
+            x"80");
 
         -- Now the second chunk is accepted.
         pay(0) := x"87";
@@ -708,8 +801,10 @@ begin
         end loop;
         nsc_send(pay, 8, ack);
         wait for 5 us;
-        sb.check_slv("G-TDCL: second chunk accepted after the ACK (no NAK)",
-                     obs_last_nak, PTX_NAK_NONE);
+        sb.check_slv(
+            "G-TDCL: second chunk accepted after the ACK (no NAK)",
+            obs_last_nak,
+            PTX_NAK_NONE);
         sb.check_true("G-TDCL: TDC_BUF_LIS now holds the 7-byte tail",
                       lis_len = 7);
         sb.check_slv("G-TDCL: tail byte 0", lis_data(1), x"E0");
@@ -733,8 +828,10 @@ begin
                       chg_state = PTX_BC_TCM);
         sb.check_true("G-PWR: trickle charge current is HARVEST limited (< 10 mA)",
                       ibat_ua > 5000 and ibat_ua < 9990);
-        sb.check_bit("G-PWR: vdmcu_good high, 3.3 V LDO out of dropout",
-                     vdmcu_good, '1');
+        sb.check_bit(
+            "G-PWR: vdmcu_good high, 3.3 V LDO out of dropout",
+            vdmcu_good,
+            '1');
         sb.check_true("G-PWR: VDMCU sits at its 3.3 V target", vdmcu_mv = 3300);
 
         -- 2. Plenty of power: the charger now runs at its programmed trickle current, 10% of ICHG.
@@ -771,8 +868,10 @@ begin
         nsc_send(pay, 1, ack);
         wait for 5 us;
         nsc_recv(resp, rlen);
-        sb.check_slv("G-PWR: NSC_GET_PARAM reports BC_STATUS = 4",
-                     resp(5), x"04");
+        sb.check_slv(
+            "G-PWR: NSC_GET_PARAM reports BC_STATUS = 4",
+            resp(5),
+            x"04");
 
         -- G-NTC: the NTC monitor thresholds and their VNTC_*_SET / VNTC_*_RESET hysteresis, where the NTC pin voltage FALLS as the cell heats up (constant 69 uA INTC into the thermistor).
         report "=== G-NTC: NTC thresholds and hysteresis ===" severity note;
@@ -785,8 +884,9 @@ begin
 
         ntc_v <= 280;                            -- inside the eHot hysteresis band
         wait for 4 * PWR_TICK;
-        sb.check_true("G-NTC: eHot HOLDS between VNTC_EHOT_SET and "
-                      & "VNTC_EHOT_RESET (305 mV)", ntc_state = PTX_NTC_EHOT);
+        sb.check_true(
+            "G-NTC: eHot HOLDS between VNTC_EHOT_SET and " & "VNTC_EHOT_RESET (305 mV)",
+            ntc_state = PTX_NTC_EHOT);
 
         ntc_v <= 330;                            -- above EHOT_RESET, below HOT_SET
         wait for 4 * PWR_TICK;
@@ -807,41 +907,53 @@ begin
         nsc_send(pay, 1, ack);
         wait for 5 us;
         nsc_recv(resp, rlen);
-        sb.check_slv("G-NTC: ERROR_STATUS still latched on the first read",
-                     resp(4), u8(PTX_ERR_BATTEMP));
+        sb.check_slv(
+            "G-NTC: ERROR_STATUS still latched on the first read",
+            resp(4),
+            u8(PTX_ERR_BATTEMP));
         wait for 4 * PWR_TICK;
         pay(0) := PTX_NSC_GET_PARAM;
         nsc_send(pay, 1, ack);
         wait for 5 us;
         nsc_recv(resp, rlen);
-        sb.check_slv("G-NTC: ERROR_STATUS cleared by the read (4.8.1)",
-                     resp(4), u8(PTX_ERR_NONE));
+        sb.check_slv(
+            "G-NTC: ERROR_STATUS cleared by the read (4.8.1)",
+            resp(4),
+            u8(PTX_ERR_NONE));
 
         -- 6. IVDMCU limit: above 50 mA the LDO folds back and vdmcu_good drops.
         vdmcu_load <= 60;
         wait for 4 * PWR_TICK;
-        sb.check_bit("G-PWR: vdmcu_good drops above the 50 mA IVDMCU limit",
-                     vdmcu_good, '0');
+        sb.check_bit(
+            "G-PWR: vdmcu_good drops above the 50 mA IVDMCU limit",
+            vdmcu_good,
+            '0');
         sb.check_true("G-PWR: VDMCU folds back below its target",
                       vdmcu_mv < 3300);
         vdmcu_load <= 0;
         wait for 4 * PWR_TICK;
-        sb.check_bit("G-PWR: vdmcu_good recovers when the load is removed",
-                     vdmcu_good, '1');
+        sb.check_bit(
+            "G-PWR: vdmcu_good recovers when the load is removed",
+            vdmcu_good,
+            '1');
 
         -- 7. VDDC brownout: no field and no battery collapses VDDC, so the BOD asserts and the I2C target stops answering.
         rf_field  <= false;
         bat_conn  <= false;
         vddc_load <= 5;
         wait for 8 * PWR_TICK;
-        sb.check_bit("G-PWR: VDDC brownout asserted with no field and no battery",
-                     bod_reset, '1');
+        sb.check_bit(
+            "G-PWR: VDDC brownout asserted with no field and no battery",
+            bod_reset,
+            '1');
         sb.check_bit("G-PWR: vdmcu_good is low in brownout", vdmcu_good, '0');
         i2c_start;
         addr_phase(DEV_ADDR, '0', ack);
         i2c_stop;
-        sb.check_bit("G-PWR: I2C target does not answer while held in BOD reset",
-                     ack, '0');
+        sb.check_bit(
+            "G-PWR: I2C target does not answer while held in BOD reset",
+            ack,
+            '0');
 
         bat_conn  <= true;
         vddc_load <= 0;
@@ -854,26 +966,34 @@ begin
         pay(0) := x"02";                        -- invalid DFYS
         hip_cmd(PTX_OP_RST, true, false, pay, 1, false, true, aack);
         wait for 5 us;
-        sb.check_slv("G-RST: DFYS other than 0x01 stores NAK 0x04",
-                     obs_last_nak, PTX_NAK_PARAM);
+        sb.check_slv(
+            "G-RST: DFYS other than 0x01 stores NAK 0x04",
+            obs_last_nak,
+            PTX_NAK_PARAM);
 
         pay(0) := x"01";
         hip_cmd(PTX_OP_RST, true, false, pay, 1, false, false, aack);
         hip_resp(true, resp, rlen, aack);
         sb.check_true("G-RST: acknowledge frame LEN = 2 (FCB + ACK)", rlen = 2);
-        sb.check_slv("G-RST: acknowledge FCB has RAK set (4.8.3.4)",
-                     resp(2), x"14");
+        sb.check_slv(
+            "G-RST: acknowledge FCB has RAK set (4.8.3.4)",
+            resp(2),
+            x"14");
         sb.check_slv("G-RST: ACK value is 0x00", resp(3), x"00");
         wait for 5 us;
-        sb.check_bit("G-RST: reset cleared any pending message (IRQ low)",
-                     irq, '0');
+        sb.check_bit(
+            "G-RST: reset cleared any pending message (IRQ low)",
+            irq,
+            '0');
         sb.check_bit("G-RST: reset cleared TDC_BUF_LIS", lis_valid, '0');
 
         -- G-NEG: mandatory negative control, LAST: one deliberately wrong expectation so a passing run proves the scoreboard can fail.
         report "=== G-NEG: NEGATIVE CONTROL ===" severity note;
         if NEGCTRL then
-            sb.check_slv("NEGATIVE CONTROL: wrong expected HW_VERSION (must FAIL)",
-                         neg_val, std_logic_vector(unsigned(neg_val) + 1));
+            sb.check_slv(
+                "NEGATIVE CONTROL: wrong expected HW_VERSION (must FAIL)",
+                neg_val,
+                std_logic_vector(unsigned(neg_val) + 1));
         end if;
 
         -- Verdict: exactly one failure, the negative control.
