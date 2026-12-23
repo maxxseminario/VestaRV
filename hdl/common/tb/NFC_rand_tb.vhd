@@ -40,7 +40,6 @@ architecture sim of NFC_rand_tb is
         state : natural;
         flags : std_logic_vector(5 downto 1);
         rxst  : std_logic_vector(17 downto 0);
-        crcv  : boolean;   -- up to nine bytes: past them the decoder folds zeros into the CRC and reports it bad
         pay   : boolean;
     end record;
 
@@ -472,7 +471,7 @@ begin
                     end if;
             end case;
             if fn > 0 and chance(pct_bad / 2) then
-                fpar := rnd(0, minimum(fn - 1, 8));
+                fpar := rnd(0, fn - 1);
             end if;
         end procedure;
 
@@ -523,7 +522,6 @@ begin
                 state => st,
                 flags => "00010",
                 rxst  => (others => '0'),
-                crcv  => true,
                 pay   => false
             );
             for j in 0 to ftail - 1 loop
@@ -547,8 +545,6 @@ begin
             if fn >= 2 then
                 crcok := nfc_crc_a(fb, fn - 2) = fb(fn - 1) & fb(fn - 2);
             end if;
-            ex.crcv := fn <= 9;
-            crcok   := crcok and ex.crcv;
             ex.rxst := bool2sl(fpar < 0) & bool2sl(crcok) & std_logic_vector(to_unsigned(fn, 8)) & fb(0);
             if fpar >= 0 then
                 ex.flags(SrBitPARERRF) := '1';
@@ -559,7 +555,7 @@ begin
             if st = StREADY and fb(0) = x"93" and fn >= 2 and fb(1) = x"70" then
                 if not crcok then
                     ex.flags(SrBitCRCERRF) := '1';
-                elsif fb(5) & fb(4) & fb(3) & fb(2) = uid and fb(6) = nfc_bcc(fb(2), fb(3), fb(4), fb(5)) then
+                elsif fn = 9 and fb(5) & fb(4) & fb(3) & fb(2) = uid and fb(6) = nfc_bcc(fb(2), fb(3), fb(4), fb(5)) then
                     rb(0) := sak;
                     add_crc(1);
                     answer(0, 2, 0, StACTIVE);

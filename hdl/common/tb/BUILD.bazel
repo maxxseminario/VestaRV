@@ -1273,6 +1273,23 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# Frames of one byte up to the ISO 14443-3 maximum, and every reply length.
+ghdl_test(
+    name = "NFC_len_tb",
+    size = "medium",
+    srcs = [
+        ":nfc_rtl",
+        "periph_tb_pkg.vhd",
+        "nfc_bfm_pkg.vhd",
+        "nfc_reader_model.vhd",
+        "NFC_len_tb.vhd",
+    ],
+    entity = "NFC_len_tb",
+    pass_pattern = "NFC_LEN_TB PASS",
+    sim_timeout_s = 280,
+    tags = ["ghdl"],
+)
+
 # Seeded random and delay-sweep bench. Set generics SEED, EPISODES and STEPS for a longer run.
 ghdl_test(
     name = "NFC_rand_tb",
