@@ -211,7 +211,7 @@ begin
                     end if;
                 elsif unsigned(imm_ci) /= 0 then
                     dec := (31 downto 17 => c(12)) & c(6 downto 2) & rd & U_LUI_OPCODE;
-                elsif isa.zimop and c(7) = '1' then
+                elsif isa.zimop and c(11) = '0' and c(7) = '1' then
                     dec := x"00000013";
                 end if;
             when "01100" =>

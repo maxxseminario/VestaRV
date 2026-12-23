@@ -66,12 +66,22 @@ RVTEST_CODE_BEGIN
     MUST_TRAP 0x9005                # c.srli s0, 33
     MUST_TRAP 0x9405                # c.srai s0, 33
 
+    # c.lui with a zero immediate, outside the c.mop.n range
+    MUST_TRAP 0x6401                # c.lui s0, 0
+    MUST_TRAP 0x6881                # c.lui a7, 0
+    MUST_TRAP 0x6F81                # c.lui t6, 0
+
     # ---- must run ----
     # Shift hints
     MUST_RUN  0x0402                # c.slli s0, 0
     MUST_RUN  0x0006                # c.slli x0, 1
     MUST_RUN  0x8001                # c.srli s0, 0
     MUST_RUN  0x8401                # c.srai s0, 0
+
+    # c.lui hint, and c.mop.n
+    MUST_RUN  0x6005                # c.lui x0, 1
+    MUST_RUN  0x6081                # c.mop.1
+    MUST_RUN  0x6781                # c.mop.15
 
     li   t1, 1
     csrw 0x7C0, t1
