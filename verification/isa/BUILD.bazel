@@ -638,6 +638,9 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# Reference values for //hdl/common/tb:FPSigmoid_tb.
+exports_files(["tests/periph/NPU_data/sig_approx_fp.txt"])
+
 # The chip-config NPU MLP golden set, consumed by //verification/npu.
 filegroup(
     name = "npu_data",

@@ -86,6 +86,32 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+vhdl_source_set(
+    name = "fpsigmoid_rtl",
+    paths = [
+        "hdl/common/commune/fixed_float_types_c.vhdl",
+        "hdl/common/commune/fixed_pkg_c.vhdl",
+        "hdl/common/commune/FPSigmoid.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# Every input of the NPU sigmoid against its reference values.
+ghdl_test(
+    name = "FPSigmoid_tb",
+    size = "medium",
+    srcs = [
+        ":fpsigmoid_rtl",
+        "FPSigmoid_tb.vhd",
+    ],
+    entity = "FPSigmoid_tb",
+    image = "//verification/isa:tests/periph/NPU_data/sig_approx_fp.txt",
+    image_generic = "VECFILE",
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 280,
+    tags = ["ghdl"],
+)
+
 # Unit benches ported from the untracked xcelium/mp_test runners to GHDL. A bench is ported
 # only when its entire source closure is tracked VHDL. dbg_iface is absent because it
 # instantiates ARM_IP_RAM, a vendor macro not in this repository. tcm_port lives at
