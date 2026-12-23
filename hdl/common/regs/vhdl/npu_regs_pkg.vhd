@@ -120,7 +120,7 @@ package npu_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         NPUSR_WORD => x"00000001",
-        others => (others => '0')
+        others     => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
@@ -129,7 +129,7 @@ package npu_regs_pkg is
     constant HWOWN    : reg_arr_t := (
         NPUCR_WORD => x"00010000",
         NPUSR_WORD => x"00000001",
-        others => (others => '0')
+        others     => (others => '0')
     );
 
 end package npu_regs_pkg;

@@ -149,8 +149,10 @@ architecture behav of hart_tile is
     constant SH_WIN_ZERO : std_logic_vector(31 downto SH_AW+2) := (others => '0');
     constant SH_TCM_ZERO : std_logic_vector(SH_AW+1 downto 16) := (others => '0');
 
-    constant TILE_IRQ_EN  : std_logic_vector(NUM_IRQS-1 downto 0) :=
-        (IRQB_EXT_MEIP | IRQB_CLINT_MSIP | IRQB_CLINT_MTIP => '1', others => '0');
+    constant TILE_IRQ_EN  : std_logic_vector(NUM_IRQS-1 downto 0) := (
+        IRQB_EXT_MEIP | IRQB_CLINT_MSIP | IRQB_CLINT_MTIP => '1',
+        others                                            => '0'
+    );
     constant TILE_IRQ_PRI : std_logic_vector(NUM_IRQS-1 downto 0) := (others => '0');
 
     signal tile_irq_vec : std_logic_vector(NUM_IRQS-1 downto 0);
@@ -327,7 +329,8 @@ begin
         IRQB_EXT_MEIP   => bnd_meip_r,
         IRQB_CLINT_MSIP => bnd_msip_r,
         IRQB_CLINT_MTIP => bnd_mtip_r,
-        others          => '0');
+        others          => '0'
+    );
 
     core_rst_stretch: process (clk, resetn)
     begin

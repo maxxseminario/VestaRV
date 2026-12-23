@@ -147,18 +147,18 @@ package pwm_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         PWMxSR_WORD => x"00000003",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (
         PWMxCR_WORD => x"00004000",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
         PWMxSR_WORD => x"00000007",
-        others => (others => '0')
+        others      => (others => '0')
     );
 
 end package pwm_regs_pkg;

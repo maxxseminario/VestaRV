@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
-index b05aad0..02b8e8d 100644
+index af6c447..7ff4314 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -495,7 +495,7 @@ begin
+@@ -544,7 +544,7 @@ begin
                  end if;
  
                  if trap_entry_we = '1' then

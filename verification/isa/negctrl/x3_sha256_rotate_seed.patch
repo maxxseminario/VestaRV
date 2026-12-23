@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/alu_zkn.vhd b/hdl/common/vesta/alu_zkn.vhd
-index 1c2f569..5ad446a 100644
+index 1d0bddb..5b02d0d 100644
 --- a/hdl/common/vesta/alu_zkn.vhd
 +++ b/hdl/common/vesta/alu_zkn.vhd
-@@ -126,7 +126,7 @@ begin
+@@ -141,7 +141,7 @@ begin
              when "0111100" | "0111101" | "0111110" | "0111111" =>
                  result <= aes32_datapath(a, b, bs, op(1) = '1', op(0) = '1');
  

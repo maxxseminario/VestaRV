@@ -31,7 +31,10 @@ begin
     Tick   <= '1' when (Cnt and Mask(CntWidth - 1 downto 0)) = 0 else '0';
     GateEn <= En and Tick;
 
-    process (resetn, En, ClkIn)
+    process (
+        resetn,
+        En,
+        ClkIn)
     begin
         if resetn = '0' or En = '0' then
             Cnt <= (others => '0');

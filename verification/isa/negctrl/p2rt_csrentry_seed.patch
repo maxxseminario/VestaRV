@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -952,7 +952,9 @@
+@@ -992,7 +992,9 @@ begin
      pmp_if_squash  <= '1' when ENABLE_PMP and current_state = EXECUTE and pmp_f_deny_r = '1' else '0';
      dec_squash     <= trap_entry_seq or pmp_if_squash;
      dec_dispatch   <= fetch_ok and not fetch_bubble;

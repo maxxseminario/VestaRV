@@ -40,8 +40,10 @@ begin
     XDomain      <= XSignBit & XOutOfRangeF;
     with XDomain select YOutTemp <=
         YInt3                                                when "10",
-        resize(to_sfixed(1, YOutTemp'high + 1, YOutTemp'low) - YInt3,
-               YOutTemp'high, YOutTemp'low)                  when "00",
+        resize(
+            to_sfixed(1, YOutTemp'high + 1, YOutTemp'low) - YInt3,
+            YOutTemp'high,
+            YOutTemp'low)                  when "00",
         to_sfixed(1, YOutTemp'high, YOutTemp'low)            when "01",
         to_sfixed(0, YOutTemp'high, YOutTemp'low)            when others;
     Y <= to_slv(YOutTemp);

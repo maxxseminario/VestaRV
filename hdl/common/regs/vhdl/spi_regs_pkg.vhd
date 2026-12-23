@@ -115,7 +115,7 @@ package spi_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         SPIxSR_WORD => x"00000003",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
@@ -125,7 +125,7 @@ package spi_regs_pkg is
         SPIxSR_WORD => x"00000007",
         SPIxTX_WORD => x"FFFFFFFF",
         SPIxRX_WORD => x"FFFFFFFF",
-        others => (others => '0')
+        others      => (others => '0')
     );
 
 end package spi_regs_pkg;

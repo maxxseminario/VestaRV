@@ -61,7 +61,11 @@ begin
     -- The arbiter serializes accesses, and the read returns the owner from before the claim.
     own_new <= uint2slv(slv2uint(master) + 1, 32);
 
-    claim_proc: process (rd_hit_s, regs_q, own_new, addr)
+    claim_proc: process (
+        rd_hit_s,
+        regs_q,
+        own_new,
+        addr)
         variable idx : integer range 0 to NMUTEX-1;
     begin
         hw_we_s    <= (others => (others => '0'));

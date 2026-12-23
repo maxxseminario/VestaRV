@@ -112,7 +112,14 @@ begin
         end loop;
     end process;
 
-    rd_proc: process (sr_words, pgood_s2, field_s2, strap_sampled, strap_valid, boot_hold_r, rls_latch)
+    rd_proc: process (
+        sr_words,
+        pgood_s2,
+        field_s2,
+        strap_sampled,
+        strap_valid,
+        boot_hold_r,
+        rls_latch)
     begin
         hw_rd_s <= (others => (others => '0'));
         for w in 1 to NSRW loop
@@ -167,8 +174,17 @@ begin
 
     pad_sync_d <= pgood_pad & field_detect & strap_pad;
     u_sync_pads : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2, RST_VAL => PAD_RST)
-        port map (clk => clk, areset => resetn, d => pad_sync_d, q => pad_sync_q);
+        generic map (
+            WIDTH   => 3,
+            DEPTH   => 2,
+            RST_VAL => PAD_RST
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => pad_sync_d,
+            q      => pad_sync_q
+        );
     pgood_s2 <= pad_sync_q(2);
     field_s2 <= pad_sync_q(1);
     strap_s2 <= pad_sync_q(0);

@@ -431,12 +431,12 @@ GENERIC_BLOCKS = {
     # event-fabric tasks on the same two masks.
     'gpio': dict(vhdl='GPIO.vhd', regfile='gpio_regs_pkg',
                  require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                          r'STROBE_HOLD => false',
+                          r'STROBE_HOLD\s*=>\s*false',
                           r'RSTVAL_OR   => RSTVAL_OR_GPIO',
                           r'r\(RegSlotPxOUT\) := RstValPxOUT and IMPL\(RegSlotPxOUT\);',
-                          r'hw_set_s   <= \(RegSlotPxOUT => woset_s\(RegSlotPxOUTS\) or task_set,',
-                          r'hw_clr_s   <= \(RegSlotPxOUT => w1c_s\(RegSlotPxOUTC\) or task_clr,',
-                          r'hw_we_s    <= \(RegSlotPxOUT => wot_s\(RegSlotPxOUTT\),',
+                          r'hw_set_s\s*<= \(\s*RegSlotPxOUT\s*=>\s*woset_s\(RegSlotPxOUTS\) or task_set,',
+                          r'hw_clr_s\s*<= \(\s*RegSlotPxOUT\s*=>\s*w1c_s\(RegSlotPxOUTC\) or task_clr,',
+                          r'hw_we_s\s*<= \(\s*RegSlotPxOUT\s*=>\s*wot_s\(RegSlotPxOUTT\),',
                           r'clr_if <= w1c_s\(RegSlotPxIF\)\(num_pins - 1 downto 0\);',
                           r'NUM_AFS\s+:\s+natural := 8;']),
     # SPI is a periph_regs block: no case decode, no reset branch,
@@ -446,8 +446,8 @@ GENERIC_BLOCKS = {
     # `wen /= "1111"` qualifier itself.
     'spi': dict(vhdl='SPI.vhd', regfile='spi_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                         r'STROBE_HOLD => true',
-                         r'RDTHRU      => SPI_RDTHRU',
+                         r'STROBE_HOLD\s*=>\s*true',
+                         r'RDTHRU\s*=>\s*SPI_RDTHRU',
                          r'r\(RegSlotSPIxFOS\) := \x271\x27;',
                          r'clr_spi_teif <= w1c_s\(RegSlotSPIxSR\)\(SPITEIF_LSB\) or clr_teif_now or teif_shadow;',
                          r'or rd_str\(RegSlotSPIxRX\) or wr_str\(RegSlotSPIxRX\)',
@@ -458,9 +458,9 @@ GENERIC_BLOCKS = {
     # used to say.
     'timer': dict(vhdl='TIMER.vhd', regfile='timer_regs_pkg',
                   require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                           r'STROBE_HOLD => true',
-                           r'WIDEWR      => "00100000"',
-                           r'RDTHRU      => "00100000"',
+                           r'STROBE_HOLD\s*=>\s*true',
+                           r'WIDEWR\s*=>\s*"00100000"',
+                           r'RDTHRU\s*=>\s*"00100000"',
                            r'latch_timer_value <= wr_str\(RegSlotTIMxVAL\)',
                            r"(?s)irq_cmp0 <= sr_flags\(CMP0IF_LSB\).*sr_clr <= \(W1C\(RegSlotTIMxSR\)\(sr_clr'range\) and "
                            r"write_data\(sr_clr'range\) and\s+\(sr_clr'range => wrh_s\(RegSlotTIMxSR\)"]),
@@ -471,10 +471,10 @@ GENERIC_BLOCKS = {
     # FULLWR on WDT_PASS, wr_inhibit on WDT_CR.
     'system': dict(vhdl='SYSTEM.vhd', regfile='system_regs_pkg',
                    require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                            r'STROBE_HOLD => true',
+                            r'STROBE_HOLD\s*=>\s*true',
                             r'FULLWR      => "000000000000100000"',
-                            r'RDTHRU      => "000010000000100000"',
-                            r"wr_inh <= \(RegSlotSYS_WDT_CR => not unlocked, others => '0'\);",
+                            r'RDTHRU\s*=>\s*"000010000000100000"',
+                            r"wr_inh <= \(\s*RegSlotSYS_WDT_CR\s*=> not unlocked,\s*others\s*=> '0'\s*\);",
                             r'and write_data = WDT_UNLCK_PASSWD else',
                             r'and write_data = WDT_CLR_PASSWD   else',
                             r'clr_wdt_if <= w1c_s\(RegSlotSYS_WDT_SR\)\(SYSWDTIF_LSB\)']),
@@ -485,8 +485,8 @@ GENERIC_BLOCKS = {
     # and MCU.vhd's bridge is the flop.
     'npu': dict(vhdl='NPU.vhd', regfile='npu_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                         r'REGISTERED_READ\t=> false',
-                         r'STROBE_HOLD\t\t=> false',
+                         r'REGISTERED_READ\s*=>\s*false',
+                         r'STROBE_HOLD\s*=>\s*false',
                          r'NPUTHINK\s*<=\s*regs_q\(MmrAddrNPUCR\)\(NPUTHINK_LSB\);',
                          r'NPUTHINK_LSB => task_think',
                          r'NPUTHINK_LSB => NpuDone',
@@ -497,7 +497,7 @@ GENERIC_BLOCKS = {
     # guard that still takes the combinational acc_hit plus its own WEn(0).
     'qspi': dict(vhdl='QSPI.vhd', regfile='qspi_regs_pkg',
                  require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                          r'STROBE_HOLD => true',
+                          r'STROBE_HOLD\s*=>\s*true',
                           r"(?s)irq_tc  <= sr_flags\(QSPITCIF_LSB\).*sr_clr <= W1C\(SLOT_SR\)\(sr_clr'range\) and "
                           r"wdata\(sr_clr'range\) and \(sr_clr'range => acc_s\(SLOT_SR\)",
                           r"acc_s\(SLOT_CMD\) = '1' and WEn\(0\) = '0'",
@@ -508,11 +508,11 @@ GENERIC_BLOCKS = {
     # storage through RSTVAL_OR because the .rdl cannot describe a generic.
     'i2c': dict(vhdl='I2C.vhd', regfile='i2c_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                         r'REGISTERED_READ => false',
-                         r'STROBE_HOLD     => true',
+                         r'REGISTERED_READ\s*=>\s*false',
+                         r'STROBE_HOLD\s*=>\s*true',
                          r'RSTVAL_OR       => RSTVAL_OR_I2C',
                          r'RegSlotI2CxAR => pad\(default_SAD\)',
-                         r"wr_inh <= \(RegSlotI2CxMTX => not I2CMEN, others => '0'\);",
+                         r"wr_inh <= \(\s*RegSlotI2CxMTX\s*=> not I2CMEN,\s*others\s*=> '0'\s*\);",
                          r"(?s)irq_str  <= I2CxSR\(I2CSTR_LSB\).*W1C\(RegSlotI2CxSR\)\(7 downto 0\) and "
                          r"wdata\(7 downto 0\) .*and \(15 downto 0 => wrh_s\(RegSlotI2CxSR\)\);.*"
                          r"sr_clr\(I2CSTR_LSB downto I2CSPR_LSB\)"]),
@@ -526,7 +526,7 @@ GENERIC_BLOCKS = {
                   literalSlots=_CLINT_SLOTS, storage=_CLINT_RESET,
                   require=[r'u_regs\s*:\s*entity work\.periph_regs',
                            r'constant NW\s*:\s*natural\s*:=\s*NWORDS\(NHARTS, MTIME_W, CMP_W\);',
-                           r'NWORDS      => NW',
+                           r'NWORDS\s*=>\s*NW',
                            r'constant MTIME_W\s*:\s*natural\s*:=\s*\(\(4\*NHARTS \+ 15\) / 16\) \* 4;',
                            r'constant CMP_W\s*:\s*natural\s*:=\s*MTIME_W \+ 4;',
                            r'assert CMP_W \+ 2\*NHARTS <= 64',
@@ -544,8 +544,8 @@ GENERIC_BLOCKS = {
                        literalSlots=_MUTEX_SLOTS, storage=_MUTEX_RESET,
                        require=[r'u_regs\s*:\s*entity work\.periph_regs',
                                 r'constant NW\s*:\s*natural\s*:=\s*NWORDS\(NMUTEX, MW\);',
-                                r'NWORDS      => NW',
-                                r'WIDEWR      => ALL_WIDE',
+                                r'NWORDS\s*=>\s*NW',
+                                r'WIDEWR\s*=>\s*ALL_WIDE',
                                 r'assert 2\*\*AW = NMUTEX',
                                 r'constant OWNER_MASK\s*:\s*word\s*:=\s*IMPL\(NMUTEX, MW\)\(0\);',
                                 r'inhib_s <= \(others => \'0\'\) when wdata = x"00000000"',
@@ -566,8 +566,8 @@ GENERIC_BLOCKS = {
                      literalSlots=_PWR_SLOTS, storage=_PWR_RESET,
                      require=[r'u_regs\s*:\s*entity work\.periph_regs',
                               r'constant NW\s*:\s*natural\s*:=\s*NWORDS\(NHARTS\);',
-                              r'NWORDS      => NW',
-                              r'WIDEWR      => "10000101"',
+                              r'NWORDS\s*=>\s*NW',
+                              r'WIDEWR\s*=>\s*"10000101"',
                               r'constant W_PWRWAKE\s*:\s*(?:integer|natural)\s*:=\s*5;',
                               r'constant W_PWRSTS\s*:\s*(?:integer|natural)\s*:=\s*6;',
                               r'constant W_TASKWKM\s*:\s*(?:integer|natural)\s*:=\s*7;',
@@ -585,8 +585,8 @@ GENERIC_BLOCKS = {
                    literalSlots=_PMX_SLOTS, storage=_PMX_RESET,
                    require=[r'u_regs\s*:\s*entity work\.periph_regs',
                             r'constant NW\s*:\s*natural\s*:=\s*NWORDS\(NPADS\);',
-                            r'NWORDS      => NW',
-                            r'STROBE_HOLD => false',
+                            r'NWORDS\s*=>\s*NW',
+                            r'STROBE_HOLD\s*=>\s*false',
                             r'constant NINW\s*:\s*natural\s*:=\s*\(NPADS \+ 31\) / 32;',
                             r'constant NSELW\s*:\s*natural\s*:=\s*\(NPADS \+ 7\) / 8;',
                             r'constant W_PMXIN0\s*:\s*natural\s*:=\s*W_PMXCAP \+ 1;',
@@ -602,8 +602,8 @@ GENERIC_BLOCKS = {
     # (SDAPP = 1) is now the package's RSTVAL row, which is what the reader reads.
     'i3c': dict(vhdl='I3C.vhd', regfile='i3c_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                         r'STROBE_HOLD => true',
-                         r'RDTHRU      => "000001110"',
+                         r'STROBE_HOLD\s*=>\s*true',
+                         r'RDTHRU\s*=>\s*"000001110"',
                          r"(?s)sr_clr <= \(W1C\(SLOT_SR\)\(10 downto 8\) and wdata\(10 downto 8\) and "
                          r"\(10 downto 8 => wrh_s\(SLOT_SR\).*if sr_clr\(I3CIBIP_LSB\) = '1' then\s+ibip_flag   <= '0';",
                          r"acc_s\(SLOT_TX\) = '1' and WEn\(0\) = '0'",
@@ -615,8 +615,8 @@ GENERIC_BLOCKS = {
     # which is why nfc.rdl gives that field hw = rw.
     'nfc': dict(vhdl='NFC.vhd', regfile='nfc_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                         r'STROBE_HOLD => true',
-                         r'RDTHRU      => "0000000100"',
+                         r'STROBE_HOLD\s*=>\s*true',
+                         r'RDTHRU\s*=>\s*"0000000100"',
                          r'idx_inc  <= acc_s\(SLOT_DATA\) and idx_ainc;',
                          r'NFCIDX_MSB downto NFCIDX_LSB => idx_inc',
                          r"(?s)irq_field   <= sr_flags\(NFCFIELDF_LSB\).*sr_clr <= W1C\(SLOT_SR\)\(sr_clr'range\) and "
@@ -629,8 +629,8 @@ GENERIC_BLOCKS = {
     # is forced to a read when lane 0 is not enabled.
     'rtc': dict(vhdl='RTC.vhd', regfile='rtc_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                         r'RDTHRU      => "0110000"',
-                         r'WIDEWR      => "0111100"',
+                         r'RDTHRU\s*=>\s*"0110000"',
+                         r'WIDEWR\s*=>\s*"0111100"',
                          r'wen_eff <= WEn when WEn\(0\) = \'0\' else "1111";',
                          r'constant SLOT_TRIM\s*:\s*natural\s*:=\s*6;']),
     # PWM is a periph_regs block: the fourteen per-field flops are
@@ -641,7 +641,7 @@ GENERIC_BLOCKS = {
     # would be sampled a whole bus access late.
     'pwm': dict(vhdl='PWM.vhd', regfile='pwm_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                         r'STROBE_HOLD => false',
+                         r'STROBE_HOLD\s*=>\s*false',
                          r"acc_s\(SLOT_PER\) = '1' or acc_s\(SLOT_DTY0\) = '1'",
                          r"wdata\(FLTTRIG_LSB\) = '1'",
                          r"if wdata\(FLTF_LSB\) = '1' then clr_flt_tgl <= not clr_flt_tgl;"]),
@@ -651,7 +651,7 @@ GENERIC_BLOCKS = {
     # The OWxCMD write snapshots OWODS and OWxTX and launches, off acc_hit.
     'onewire': dict(vhdl='OneWire.vhd', regfile='onewire_regs_pkg',
                     require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                             r'WIDEWR      => "0100100"',
+                             r'WIDEWR\s*=>\s*"0100100"',
                              r"cmd_wr <= '1' when \(acc_s\(SLOT_CMD\) = '1' and WEn\(0\) = '0'\)",
                              r"if wdata\(OWTCIF_LSB\)   = '1' then clr_tcif_tgl"]),
     # DMA is a periph_regs block. It decoded a bare integer word
@@ -662,9 +662,9 @@ GENERIC_BLOCKS = {
     # command toggles take acc_hit and not the registered wr_pulse / w1c_hit.
     'dma': dict(vhdl='DMA.vhd', regfile='dma_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                         r'STROBE_HOLD => true',
-                         r'RDTHRU      => DMA_RDTHRU',
-                         r'WIDEWR      => DMA_WIDEWR',
+                         r'STROBE_HOLD\s*=>\s*true',
+                         r'RDTHRU\s*=>\s*DMA_RDTHRU',
+                         r'WIDEWR\s*=>\s*DMA_WIDEWR',
                          r'cr_hit  <= acc_s\(DMAxCR_WORD\)  and not WEn\(0\);',
                          r'sr_hit  <= acc_s\(DMAxSR_WORD\)  and not WEn\(0\);',
                          r'r\(wLen\(ch\)\) := \x271\x27;',
@@ -680,7 +680,7 @@ GENERIC_BLOCKS = {
     # WEn(0) qualifier).
     'trng': dict(vhdl='TRNG.vhd', regfile='trng_regs_pkg',
                  require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                          r'WIDEWR      => "1000"',
+                          r'WIDEWR\s*=>\s*"1000"',
                           r'rd_hit      => rdh_s,',
                           r'dr_read_acc <= rdh_s\(SLOT_DR\);',
                           r"wdata\(TRNGALMF_LSB\) = '1'"]),
@@ -690,7 +690,7 @@ GENERIC_BLOCKS = {
     # buffer, which the module now holds, and launches off acc_hit.
     'i2ctarget': dict(vhdl='I2CTarget.vhd', regfile='i2ctarget_regs_pkg',
                       require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                               r'WIDEWR      => "10001"',
+                               r'WIDEWR\s*=>\s*"10001"',
                                r"if acc_s\(SLOT_TX\) = '1' and WEn\(0\) = '0' then",
                                r"if wdata\(I2CTAMF_LSB\)     = '1' then clr_amf_tgl"]),
     # EVFAB is on periph_regs, on a SPARSE table: twenty-nine
@@ -705,13 +705,13 @@ GENERIC_BLOCKS = {
     'evfab': dict(vhdl='EVFAB.vhd', regfile='evfab_regs_pkg',
                   require=[r'u_regs\s*:\s*entity work\.periph_regs',
                            r'HWALIAS     => HWALIAS_EVF',
-                           r'RDTHRU      => RDTHRU_EVF',
-                           r'WIDEWR      => WIDEWR_EVF',
+                           r'RDTHRU\s*=>\s*RDTHRU_EVF',
+                           r'WIDEWR\s*=>\s*WIDEWR_EVF',
                            r"wr_inh <= \(others => WEn\(0\)\);",
                            r"when wrh_s\(SLOT_CHENSET\) = '1' else",
                            r"when wrh_s\(SLOT_CHENCLR\) = '1' else",
-                           r'hw_set_s <= \(SLOT_CHEN => set_word, others => \(others => .0.\)\);',
-                           r'hw_clr_s <= \(SLOT_CHEN => clr_word, others => \(others => .0.\)\);',
+                           r'hw_set_s <= \(\s*SLOT_CHEN\s*=> set_word,\s*others\s*=> \(others => .0.\)\s*\);',
+                           r'hw_clr_s <= \(\s*SLOT_CHEN\s*=> clr_word,\s*others\s*=> \(others => .0.\)\s*\);',
                            r'constant CAP_CONST\s*:\s*std_logic_vector\(31 downto 0\)',
                            r'N_CH\s*:\s*natural\s*:=\s*8;', r'N_EV\s*:\s*natural\s*:=\s*16;',
                            r'N_TASK\s*:\s*natural\s*:=\s*10;', r'VER\s*:\s*natural\s*:=\s*1']),
@@ -740,7 +740,7 @@ def _wrapRequire(spec, reader):
 # test_uart_write_one_to_clear_bits.
 _UART_SPEC = dict(vhdl='UART.vhd', regfile='uart_regs_pkg',
                   require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                           r'STROBE_HOLD => false',
+                           r'STROBE_HOLD\s*=>\s*false',
                            r'clr_UTCIF <= w1c_s\(RegSlotUARTxSR\)\(TCIF_LSB\);',
                            r'clr_SR_RX <= rd_str\(RegSlotUARTxRX\) or wr_str\(RegSlotUARTxRX\);'])
 

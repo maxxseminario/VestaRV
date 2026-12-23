@@ -9,6 +9,8 @@ import datetime
 import os
 import re
 
+from vhdl_lists import onePerLine
+
 EMDASH = '—'
 
 
@@ -20,6 +22,11 @@ def generatedOnStamp():
 	if epoch.isdigit():
 		return datetime.datetime.utcfromtimestamp(int(epoch)).strftime('%Y/%m/%d at %H:%M:%S')
 	return datetime.datetime.now().strftime('%Y/%m/%d at %H:%M:%S')
+
+
+def isArgusFamily(nHarts, chipName):
+	'''True for the Argus chips, whose generated files are frozen.'''
+	return nHarts == 18 or str(chipName or '').lower().startswith('argus')
 
 
 def _clog2(n):
@@ -3020,8 +3027,7 @@ class McuVhdEmitter():
 		return '1CA57EEF'
 
 	def isArgusFamily(self):
-		name = str(self.chipNameConfigured or '')
-		return self.nHarts() == 18 or name.lower().startswith('argus')
+		return isArgusFamily(self.nHarts(), self.chipNameConfigured)
 
 	def jtagIdleCycles(self):
 		'''dtmcs.idle [14:12] in TCK cycles, and it is truthful rather than advertising 0 while
@@ -4208,8 +4214,9 @@ def generateMcuVhd(gen, templatePath, outPath):
 		raise Exception('MCU.vhd emitter: template regions ' + str(sorted(seen))
 			+ ' do not match the expected set ' + str(sorted(expected)))
 
+	text = re.sub(r'\n{3,}', '\n\n', '\n'.join(out))
 	with open(outPath, 'w', newline='\n') as f:
-		f.write(re.sub(r'\n{3,}', '\n\n', '\n'.join(out)))
+		f.write(text if emitter.isArgusFamily() else onePerLine(text))
 
 	print('VHDL MCU top-level saved to ' + outPath)
 	return

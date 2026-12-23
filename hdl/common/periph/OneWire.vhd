@@ -35,19 +35,54 @@ architecture behavioral of OneWire is
 
     -- Phase lengths in 0.5 us ticks, (standard, overdrive). Overdrive samples at tick 3; 4 would hit the tRDV edge.
     type ticks_t is array (0 to 1) of natural;
-    constant T_RST_LOW  : ticks_t := (960, 96);
-    constant T_PRESENCE : ticks_t := (140, 18);
-    constant T_RST_HIGH : ticks_t := (960, 96);
-    constant T_W1_LOW   : ticks_t := (12, 2);
-    constant T_W1_REL   : ticks_t := (140 - 12, 20 - 2);
-    constant T_W0_LOW   : ticks_t := (120, 16);
-    constant T_W0_REL   : ticks_t := (140 - 120, 20 - 16);
-    constant T_RD_LOW   : ticks_t := (12, 2);
-    constant T_RD_REL   : ticks_t := (26 - 12, 3 - 2);
-    constant T_RD_FILL  : ticks_t := (140 - 26, 20 - 3);
-    constant T_REC      : ticks_t := (4, 4);
+    constant T_RST_LOW  : ticks_t := (
+        960,
+        96
+    );
+    constant T_PRESENCE : ticks_t := (
+        140,
+        18
+    );
+    constant T_RST_HIGH : ticks_t := (
+        960,
+        96
+    );
+    constant T_W1_LOW   : ticks_t := (
+        12,
+        2
+    );
+    constant T_W1_REL   : ticks_t := (
+        140 - 12,
+        20 - 2
+    );
+    constant T_W0_LOW   : ticks_t := (
+        120,
+        16
+    );
+    constant T_W0_REL   : ticks_t := (
+        140 - 120,
+        20 - 16
+    );
+    constant T_RD_LOW   : ticks_t := (
+        12,
+        2
+    );
+    constant T_RD_REL   : ticks_t := (
+        26 - 12,
+        3 - 2
+    );
+    constant T_RD_FILL  : ticks_t := (
+        140 - 26,
+        20 - 3
+    );
+    constant T_REC      : ticks_t := (
+        4,
+        4
+    );
 
-    function pick(t : ticks_t; ods : std_logic) return natural is
+    function pick(
+        t   : ticks_t;
+        ods : std_logic) return natural is
     begin
         if ods = '0' then
             return t(0);
@@ -55,10 +90,22 @@ architecture behavioral of OneWire is
         return t(1);
     end function;
 
-    type t_ow_state is (OW_IDLE, R_LOW, R_REL, R_SAMPLE, R_HIGH,
-                        W_LOW, W_REL, W_REC,
-                        RD_LOW, RD_REL, RD_SAMPLE, RD_FILL, RD_REC,
-                        OW_DONE);
+    type t_ow_state is (
+        OW_IDLE,
+        R_LOW,
+        R_REL,
+        R_SAMPLE,
+        R_HIGH,
+        W_LOW,
+        W_REL,
+        W_REC,
+        RD_LOW,
+        RD_REL,
+        RD_SAMPLE,
+        RD_FILL,
+        RD_REC,
+        OW_DONE
+    );
     signal ow_state : t_ow_state;
 
     signal regs_q, hw_rd_s : reg_arr_t;
@@ -108,9 +155,11 @@ begin
     -- BUSY reads the raw level: busy_c2 only shifts on bus accesses and would be stale after a launch.
     sr_rd   <= (31 downto OWSHORT_MSB + 1 => '0') & short_flag & nopres_flag &
                pres_flag & tcif_flag & (busy or launch_pending);
-    hw_rd_s <= (SLOT_RX => (31 downto OWRX_MSB + 1 => '0') & rx_shift,
-                SLOT_SR => sr_rd,
-                others  => (others => '0'));
+    hw_rd_s <= (
+        SLOT_RX => (31 downto OWRX_MSB + 1 => '0') & rx_shift,
+        SLOT_SR => sr_rd,
+        others  => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -124,7 +173,8 @@ begin
             RCLR        => RCLR,
             HWOWN       => HWOWN,
             WIDEWR      => "0100100",
-            STROBE_HOLD => false)
+            STROBE_HOLD => false
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -135,7 +185,8 @@ begin
             rdata_out   => rdata_out,
             regs        => regs_q,
             hw_rd       => hw_rd_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
     cmd_wr <= '1' when (acc_s(SLOT_CMD) = '1' and WEn(0) = '0') else '0';
 
@@ -165,18 +216,42 @@ begin
     end process;
 
     u_sync_busy : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d(0) => busy, q => busy_c2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d(0)   => busy,
+            q      => busy_c2
+        );
 
     req_tgl_d <= clr_short_tgl & clr_nopres_tgl & clr_tcif_tgl & launch_tgl;
 
     u_sync_req_tgl : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => req_tgl_d, q => req_tgl_q);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => req_tgl_d,
+            q      => req_tgl_q
+        );
 
     u_sync_ow_dq_in : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => OW_DQ_IN, q => dq_s2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => OW_DQ_IN,
+            q      => dq_s2
+        );
     dq_sync <= dq_s2(0);
 
     clk_cdc: process(resetn, clk)

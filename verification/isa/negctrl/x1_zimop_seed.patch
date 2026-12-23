@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
-index 37bfbb5..13824a0 100644
+index 897e92f..0db12cf 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -240,6 +240,7 @@ begin
+@@ -251,6 +251,7 @@ begin
                pc_plus_4     when result_Src = "010" else
                pc_target     when result_Src = "011" else
                csr_rdata     when result_Src = "100" else

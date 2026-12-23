@@ -355,35 +355,35 @@ package evfab_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         EVFCHENCLR_WORD => x"000000FF",
-        EVFFIRED_WORD => x"000000FF",
-        EVFOVR_WORD => x"000000FF",
-        EVFEVSTAT_WORD => x"0000FFFF",
-        others => (others => '0')
+        EVFFIRED_WORD   => x"000000FF",
+        EVFOVR_WORD     => x"000000FF",
+        EVFEVSTAT_WORD  => x"0000FFFF",
+        others          => (others => '0')
     );
     constant WOSET    : reg_arr_t := (
         EVFCHENSET_WORD => x"000000FF",
-        others => (others => '0')
+        others          => (others => '0')
     );
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        EVFSR_WORD => x"00000003",
-        EVFCAP_WORD => x"FFFFFFFF",
+        EVFSR_WORD      => x"00000003",
+        EVFCAP_WORD     => x"FFFFFFFF",
         EVFCHENSET_WORD => x"000000FF",
         EVFCHENCLR_WORD => x"000000FF",
-        EVFFIRED_WORD => x"000000FF",
-        EVFOVR_WORD => x"000000FF",
-        EVFEVSTAT_WORD => x"0000FFFF",
-        EVFCH0CFG_WORD => x"80000000",
-        EVFCH1CFG_WORD => x"80000000",
-        EVFCH2CFG_WORD => x"80000000",
-        EVFCH3CFG_WORD => x"80000000",
-        EVFCH4CFG_WORD => x"80000000",
-        EVFCH5CFG_WORD => x"80000000",
-        EVFCH6CFG_WORD => x"80000000",
-        EVFCH7CFG_WORD => x"80000000",
-        others => (others => '0')
+        EVFFIRED_WORD   => x"000000FF",
+        EVFOVR_WORD     => x"000000FF",
+        EVFEVSTAT_WORD  => x"0000FFFF",
+        EVFCH0CFG_WORD  => x"80000000",
+        EVFCH1CFG_WORD  => x"80000000",
+        EVFCH2CFG_WORD  => x"80000000",
+        EVFCH3CFG_WORD  => x"80000000",
+        EVFCH4CFG_WORD  => x"80000000",
+        EVFCH5CFG_WORD  => x"80000000",
+        EVFCH6CFG_WORD  => x"80000000",
+        EVFCH7CFG_WORD  => x"80000000",
+        others          => (others => '0')
     );
 
 end package evfab_regs_pkg;

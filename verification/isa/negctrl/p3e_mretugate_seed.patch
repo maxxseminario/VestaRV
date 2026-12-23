@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/maindec.vhd
 +++ b/hdl/common/vesta/maindec.vhd
-@@ -173,7 +173,7 @@
+@@ -176,7 +176,7 @@ begin
      wake_rq   <= bool2sl(op = CUSTOM_OPCODE and funct3 = SLP_FN3 and funct7 = WAKE_FN7 and not u_gate);
      ecall_op  <= bool2sl(isa.trapcsr and is_system and funct3 = PRIV_FN3 and imm12 = ECALL_IMM12);
      ebreak_op <= bool2sl(isa.trapcsr and is_system and funct3 = PRIV_FN3 and imm12 = EBREAK_IMM12);

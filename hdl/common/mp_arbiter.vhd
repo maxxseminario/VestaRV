@@ -35,7 +35,12 @@ entity mp_arbiter is
 end entity;
 
 architecture behav of mp_arbiter is
-    type state_t is (IDLE, LATCH, DATA, LOCKED);
+    type state_t is (
+        IDLE,
+        LATCH,
+        DATA,
+        LOCKED
+    );
     signal state : state_t := IDLE;
 
     signal cur    : natural range 0 to N-1 := 0;
@@ -47,17 +52,23 @@ architecture behav of mp_arbiter is
     signal need_release : std_logic_vector(N-1 downto 0) := (others => '0');
 
     -- One helper per width: Genus rejects a slice whose width is a function argument (CDFG-231).
-    function we_of(v : std_logic_vector; i : natural) return std_logic_vector is
+    function we_of(
+        v : std_logic_vector;
+        i : natural) return std_logic_vector is
     begin
         return v((i+1)*4-1 downto i*4);
     end function;
 
-    function addr_of(v : std_logic_vector; i : natural) return std_logic_vector is
+    function addr_of(
+        v : std_logic_vector;
+        i : natural) return std_logic_vector is
     begin
         return v((i+1)*ADDR_WIDTH-1 downto i*ADDR_WIDTH);
     end function;
 
-    function wdata_of(v : std_logic_vector; i : natural) return std_logic_vector is
+    function wdata_of(
+        v : std_logic_vector;
+        i : natural) return std_logic_vector is
     begin
         return v((i+1)*DATA_WIDTH-1 downto i*DATA_WIDTH);
     end function;

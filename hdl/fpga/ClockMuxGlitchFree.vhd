@@ -22,7 +22,9 @@ entity ClockMuxGlitchFree is
 end ClockMuxGlitchFree;
 
 architecture fpga of ClockMuxGlitchFree is
-    function OneHot(n : natural; w : natural) return std_logic_vector is
+    function OneHot(
+        n : natural;
+        w : natural) return std_logic_vector is
         variable r : std_logic_vector(w-1 downto 0) := (others => '0');
     begin
         r(n) := '1';

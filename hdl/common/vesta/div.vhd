@@ -21,7 +21,11 @@ entity div is
 end entity div;
 
 architecture rtl of div is
-    type state_t is (IDLE, WORK, COMPLETED);
+    type state_t is (
+        IDLE,
+        WORK,
+        COMPLETED
+    );
     signal state : state_t;
 
     signal N_u, D_u   : unsigned(XLEN-1 downto 0);
@@ -37,14 +41,19 @@ architecture rtl of div is
 
     constant ZERO    : std_logic_vector(XLEN-1 downto 0) := (others => '0');
     constant ALLONES : std_logic_vector(XLEN-1 downto 0) := (others => '1');
-    constant MININT  : std_logic_vector(XLEN-1 downto 0) := (XLEN-1 => '1', others => '0');
+    constant MININT  : std_logic_vector(XLEN-1 downto 0) := (
+        XLEN-1 => '1',
+        others => '0'
+    );
 begin
     rdy <= '1' when resetn = '0' or state = IDLE or state = COMPLETED else '0';
 
     process(clk, resetn)
         variable rem_v, quo_v : unsigned(XLEN-1 downto 0);
 
-        procedure step(num, den : in unsigned(XLEN-1 downto 0)) is
+        procedure step(
+            num,
+            den : in unsigned(XLEN-1 downto 0)) is
         begin
             rem_v := rem_v(XLEN-2 downto 0) & num(cnt);
             if rem_v >= den then

@@ -13,7 +13,8 @@ entity alu is
     port (
         resetn          : in  std_logic;
         clk             : in  std_logic;
-        a, b            : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b               : in  std_logic_vector(XLEN-1 downto 0);
         alu_control     : in  std_logic_vector(6 downto 0);
         bs              : in  std_logic_vector(1 downto 0);
         div_start       : in  std_logic;
@@ -27,7 +28,11 @@ end entity alu;
 
 architecture behav of alu is
     subtype xword is std_logic_vector(XLEN-1 downto 0);
-    type alu_state_t is (ALU_IDLE, ALU_DIV_WAIT, ALU_DIV_DONE);
+    type alu_state_t is (
+        ALU_IDLE,
+        ALU_DIV_WAIT,
+        ALU_DIV_DONE
+    );
 
     constant ALU_ZERO_X : xword := (others => '0');
 
@@ -43,7 +48,10 @@ architecture behav of alu is
     signal base_res, mul_res, div_res, minmax_res, zicond_res, bitmanip_res : xword;
     signal zbb_zbkb_res, zbkb_res, clmul_res, zbkx_res, zkn_res             : xword;
 begin
-    base: process(a, b, alu_control)
+    base: process(
+        a,
+        b,
+        alu_control)
         variable shamt : natural range 0 to XLEN-1;
     begin
         base_res <= (others => '0');
@@ -72,57 +80,106 @@ begin
 
     gen_mul: if isa.mul generate
         multiplier: entity work.alu_mul
-            port map (a => a, b => b, op => alu_control, result => mul_res);
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                result => mul_res
+            );
     end generate;
     gen_no_mul: if not isa.mul generate mul_res <= (others => '0'); end generate;
 
     gen_minmax: if isa.atomics or isa.bitmanip generate
         minmax: entity work.alu_minmax
-            generic map (AMO => isa.atomics, ZBB => isa.bitmanip)
-            port map (a => a, b => b, op => alu_control, result => minmax_res);
+            generic map (
+                AMO => isa.atomics,
+                ZBB => isa.bitmanip
+            )
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                result => minmax_res
+            );
     end generate;
     gen_no_minmax: if not (isa.atomics or isa.bitmanip) generate minmax_res <= (others => '0'); end generate;
 
     gen_zicond: if isa.zicond generate
         zicond: entity work.alu_zicond
-            port map (a => a, b => b, op => alu_control, result => zicond_res);
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                result => zicond_res
+            );
     end generate;
     gen_no_zicond: if not isa.zicond generate zicond_res <= (others => '0'); end generate;
 
     gen_bitmanip: if isa.bitmanip generate
         bitmanip: entity work.alu_bitmanip
-            port map (a => a, b => b, op => alu_control, result => bitmanip_res);
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                result => bitmanip_res
+            );
     end generate;
     gen_no_bitmanip: if not isa.bitmanip generate bitmanip_res <= (others => '0'); end generate;
 
     gen_zbb_zbkb: if isa.bitmanip or isa.zbkb generate
         zbb_zbkb: entity work.alu_zbb_zbkb
-            port map (a => a, b => b, op => alu_control, result => zbb_zbkb_res);
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                result => zbb_zbkb_res
+            );
     end generate;
     gen_no_zbb_zbkb: if not (isa.bitmanip or isa.zbkb) generate zbb_zbkb_res <= (others => '0'); end generate;
 
     gen_zbkb: if isa.zbkb generate
         zbkb: entity work.alu_zbkb
-            port map (a => a, b => b, op => alu_control, result => zbkb_res);
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                result => zbkb_res
+            );
     end generate;
     gen_no_zbkb: if not isa.zbkb generate zbkb_res <= (others => '0'); end generate;
 
     gen_clmul: if isa.bitmanip or isa.zbkc generate
         clmul: entity work.alu_clmul
             generic map (CLMULR => isa.bitmanip)
-            port map (a => a, b => b, op => alu_control, result => clmul_res);
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                result => clmul_res
+            );
     end generate;
     gen_no_clmul: if not (isa.bitmanip or isa.zbkc) generate clmul_res <= (others => '0'); end generate;
 
     gen_zbkx: if isa.zbkx generate
         zbkx: entity work.alu_zbkx
-            port map (a => a, b => b, op => alu_control, result => zbkx_res);
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                result => zbkx_res
+            );
     end generate;
     gen_no_zbkx: if not isa.zbkx generate zbkx_res <= (others => '0'); end generate;
 
     gen_zkn: if isa.zkn generate
         zkn: entity work.alu_zkn
-            port map (a => a, b => b, op => alu_control, bs => bs, result => zkn_res);
+            port map (
+                a      => a,
+                b      => b,
+                op     => alu_control,
+                bs     => bs,
+                result => zkn_res
+            );
     end generate;
     gen_no_zkn: if not isa.zkn generate zkn_res <= (others => '0'); end generate;
 

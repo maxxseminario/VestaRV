@@ -285,20 +285,20 @@ package dma_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         DMAxSR_WORD => x"000001FE",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        DMAxSR_WORD => x"00000FFF",
+        DMAxSR_WORD    => x"00000FFF",
         DMAxC0LEN_WORD => x"FFFFFFFF",
         DMAxC1LEN_WORD => x"FFFFFFFF",
         DMAxC2LEN_WORD => x"FFFFFFFF",
         DMAxC3LEN_WORD => x"FFFFFFFF",
-        DMAxCRC_WORD => x"0000FFFF",
-        others => (others => '0')
+        DMAxCRC_WORD   => x"0000FFFF",
+        others         => (others => '0')
     );
 
 end package dma_regs_pkg;

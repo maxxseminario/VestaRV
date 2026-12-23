@@ -188,16 +188,48 @@ architecture struct of vesta is
 
     -- vesta_tracer mirrors this order positionally: append new states at the tail, never insert or reorder.
     type cpu_state is (
-        INITIALIZE, SLEEPING, EXECUTE, MEMORY_WAIT, DIV_WAIT, DIV_DONE,
-        FPU_FETCH3, FPU_WAIT, FPU_DONE,
-        IRQ_SV, IRQ_REST, IRQ_JUMP, TRAP_STATE,
-        MTRAP_SV, MTRAP_JUMP, MTRAP_RET,
-        AMO_READ, AMO_WRITEBACK, AMO_COMPUTE, AMO_WRITE, AMO_COMPLETE,
-        LR_READ, SC_CHECK, FENCE_WAIT, PAUSE_WAIT, WRS_WAIT,
-        CBOZ_WRITE, CBOZ_GAP,
-        ZCM_PUSH_ST, ZCM_PUSH_GAP, ZCM_POP_LD, ZCM_POP_WB, ZCM_A0Z, ZCM_SP_COMMIT,
-        ZCM_RET, ZCM_MV1, ZCM_MV2, ZCM_JT_LD, ZCM_JT_WB,
-        DBG_SV, DBG_JUMP, DBG_RET
+        INITIALIZE,
+        SLEEPING,
+        EXECUTE,
+        MEMORY_WAIT,
+        DIV_WAIT,
+        DIV_DONE,
+        FPU_FETCH3,
+        FPU_WAIT,
+        FPU_DONE,
+        IRQ_SV,
+        IRQ_REST,
+        IRQ_JUMP,
+        TRAP_STATE,
+        MTRAP_SV,
+        MTRAP_JUMP,
+        MTRAP_RET,
+        AMO_READ,
+        AMO_WRITEBACK,
+        AMO_COMPUTE,
+        AMO_WRITE,
+        AMO_COMPLETE,
+        LR_READ,
+        SC_CHECK,
+        FENCE_WAIT,
+        PAUSE_WAIT,
+        WRS_WAIT,
+        CBOZ_WRITE,
+        CBOZ_GAP,
+        ZCM_PUSH_ST,
+        ZCM_PUSH_GAP,
+        ZCM_POP_LD,
+        ZCM_POP_WB,
+        ZCM_A0Z,
+        ZCM_SP_COMMIT,
+        ZCM_RET,
+        ZCM_MV1,
+        ZCM_MV2,
+        ZCM_JT_LD,
+        ZCM_JT_WB,
+        DBG_SV,
+        DBG_JUMP,
+        DBG_RET
     );
     signal current_state, next_state : cpu_state;
     signal fault_state, divert_state, exec_next : cpu_state;
@@ -224,23 +256,26 @@ architecture struct of vesta is
         ZCM_MV1       => '1',
         ZCM_MV2       => '1',
         ZCM_JT_WB     => '1',
-        others        => '0');
+        others        => '0'
+    );
 
     constant sp_commit_allowed : commit_perm_t := (
         IRQ_SV        => '1',
         IRQ_REST      => '1',
         ZCM_SP_COMMIT => '1',
-        others        => '0');
+        others        => '0'
+    );
 
     constant st_commit_allowed : lanes_perm_t := (
-        EXECUTE       => "1111",
-        INITIALIZE    => "1111",
-        AMO_WRITE     => "1111",
-        SC_CHECK      => "1111",
-        CBOZ_WRITE    => "1111",
-        ZCM_PUSH_ST   => "1111",
-        IRQ_SV        => "1111",
-        others        => "0000");
+        EXECUTE     => "1111",
+        INITIALIZE  => "1111",
+        AMO_WRITE   => "1111",
+        SC_CHECK    => "1111",
+        CBOZ_WRITE  => "1111",
+        ZCM_PUSH_ST => "1111",
+        IRQ_SV      => "1111",
+        others      => "0000"
+    );
 
     signal pc, pc_next, pc_next_trad, pc_next_reg, pc_next_trad_reg : std_logic_vector(XLEN-1 downto 0);
     signal pc_plus_2, pc_plus_4, pc_link, pc_target                 : std_logic_vector(XLEN-1 downto 0);
@@ -424,8 +459,9 @@ architecture struct of vesta is
         end if;
     end function;
 
-    function zcm_stackadj(rlist : std_logic_vector(3 downto 0);
-                          spimm : std_logic_vector(1 downto 0)) return integer is
+    function zcm_stackadj(
+        rlist : std_logic_vector(3 downto 0);
+        spimm : std_logic_vector(1 downto 0)) return integer is
         variable r, base : integer;
     begin
         r := to_integer(unsigned(rlist));
@@ -1190,11 +1226,19 @@ begin
                 may_divert := isr_ret = '0';
 
             when DIV_WAIT =>
-                if alu_done = '1' then step_to(DIV_DONE); else step_to(DIV_WAIT); end if;
+                if alu_done = '1' then
+                    step_to(DIV_DONE);
+                else
+                    step_to(DIV_WAIT);
+                end if;
             when FPU_FETCH3 =>
                 step_to(FPU_WAIT);
             when FPU_WAIT =>
-                if fpu_done_sig = '1' then step_to(FPU_DONE); else step_to(FPU_WAIT); end if;
+                if fpu_done_sig = '1' then
+                    step_to(FPU_DONE);
+                else
+                    step_to(FPU_WAIT);
+                end if;
             when DIV_DONE | FPU_DONE | AMO_COMPLETE =>
                 may_divert := true;
 
@@ -1204,7 +1248,11 @@ begin
                 if sleep_cpu = '1' then step_to(SLEEPING); end if;
                 may_divert := true;
             when TRAP_STATE =>
-                if dbg_halt_take = '1' then step_to(DBG_SV); else step_to(TRAP_STATE); end if;
+                if dbg_halt_take = '1' then
+                    step_to(DBG_SV);
+                else
+                    step_to(TRAP_STATE);
+                end if;
             when MTRAP_SV =>
                 step_to(MTRAP_JUMP);
             -- An instruction that these lead to may lead back here without another chance to divert.
@@ -1225,11 +1273,19 @@ begin
 
             when CBOZ_WRITE => step_to(CBOZ_GAP);
             when CBOZ_GAP =>
-                if cboz_idx = CBOZ_WORDS - 1 then step_to(MEMORY_WAIT); else step_to(CBOZ_WRITE); end if;
+                if cboz_idx = CBOZ_WORDS - 1 then
+                    step_to(MEMORY_WAIT);
+                else
+                    step_to(CBOZ_WRITE);
+                end if;
 
             when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
             when ZCM_PUSH_GAP =>
-                if zcm_last = '1' then step_to(ZCM_SP_COMMIT); else step_to(ZCM_PUSH_ST); end if;
+                if zcm_last = '1' then
+                    step_to(ZCM_SP_COMMIT);
+                else
+                    step_to(ZCM_PUSH_ST);
+                end if;
             when ZCM_POP_LD => step_to(ZCM_POP_WB);
             when ZCM_POP_WB =>
                 if zcm_last = '0' then
@@ -1241,7 +1297,11 @@ begin
                 end if;
             when ZCM_A0Z => step_to(ZCM_SP_COMMIT);
             when ZCM_SP_COMMIT =>
-                if zcm_is_popret = '1' then step_to(ZCM_RET); else step_to(MEMORY_WAIT); end if;
+                if zcm_is_popret = '1' then
+                    step_to(ZCM_RET);
+                else
+                    step_to(MEMORY_WAIT);
+                end if;
             when ZCM_MV1   => step_to(ZCM_MV2);
             when ZCM_MV2   => step_to(MEMORY_WAIT);
             when ZCM_JT_LD => step_to(ZCM_JT_WB);
@@ -1362,50 +1422,50 @@ begin
     controller_inst: entity work.controller
         generic map (isa => isa)
         port map (
-            resetn           => resetn,
-            op               => opcode,
-            funct3           => funct3,
-            funct7           => instr_curr(31 downto 25),
-            imm12            => instr_curr(31 downto 20),
-            mask             => mask,
-            Zero             => Zero,
-            result_src       => result_src,
-            wen              => wen_controller,
-            pc_src           => pc_src,
-            ALU_src          => ALU_src,
-            div_op           => is_div_op,
-            reg_write        => reg_write_ctrl,
-            jump             => open,
-            jalr             => jalr,
-            imm_src          => imm_src,
-            alu_control      => alu_control,
-            isr_ret          => isr_ret,
-            sleep_rq         => sleep_rq,
-            wake_rq          => wake_rq,
-            ecall_op         => ecall_op,
-            ebreak_op        => ebreak_op,
-            mret_op          => mret_op,
-            wfi_op           => wfi_op,
-            dret_op          => dret_op,
-            debug_mode       => debug_mode,
-            priv_m           => trap_priv_mode,
-            status_tw        => trap_status_tw,
-            mcounteren_bits  => trap_mcounteren,
-            csr_rs1_zero     => csr_rs1_zero,
-            rs2_zero         => rs2_zero,
-            wrs_op           => wrs_op,
-            wrs_sto          => wrs_sto,
-            mem_access_instr => mem_access_controller,
-            trap             => trap,
-            amo_op           => amo_op,
-            lr_op            => lr_op,
-            sc_op            => sc_op,
-            fence_op         => fence_op,
-            cboz_op          => cboz_op,
-            zcm_op           => zcm_op,
-            pause_hint       => pause_hint,
-            csr_op           => csr_op,
-            csr_valid        => csr_valid,
+            resetn            => resetn,
+            op                => opcode,
+            funct3            => funct3,
+            funct7            => instr_curr(31 downto 25),
+            imm12             => instr_curr(31 downto 20),
+            mask              => mask,
+            Zero              => Zero,
+            result_src        => result_src,
+            wen               => wen_controller,
+            pc_src            => pc_src,
+            ALU_src           => ALU_src,
+            div_op            => is_div_op,
+            reg_write         => reg_write_ctrl,
+            jump              => open,
+            jalr              => jalr,
+            imm_src           => imm_src,
+            alu_control       => alu_control,
+            isr_ret           => isr_ret,
+            sleep_rq          => sleep_rq,
+            wake_rq           => wake_rq,
+            ecall_op          => ecall_op,
+            ebreak_op         => ebreak_op,
+            mret_op           => mret_op,
+            wfi_op            => wfi_op,
+            dret_op           => dret_op,
+            debug_mode        => debug_mode,
+            priv_m            => trap_priv_mode,
+            status_tw         => trap_status_tw,
+            mcounteren_bits   => trap_mcounteren,
+            csr_rs1_zero      => csr_rs1_zero,
+            rs2_zero          => rs2_zero,
+            wrs_op            => wrs_op,
+            wrs_sto           => wrs_sto,
+            mem_access_instr  => mem_access_controller,
+            trap              => trap,
+            amo_op            => amo_op,
+            lr_op             => lr_op,
+            sc_op             => sc_op,
+            fence_op          => fence_op,
+            cboz_op           => cboz_op,
+            zcm_op            => zcm_op,
+            pause_hint        => pause_hint,
+            csr_op            => csr_op,
+            csr_valid         => csr_valid,
             is_fp_singlecycle => is_fp_singlecycle,
             is_fp_multicycle  => is_fp_multicycle,
             is_fp_fma         => is_fp_fma,
@@ -1423,55 +1483,55 @@ begin
             TRACE_ENABLE => TRACE_ENABLE
         )
         port map (
-            clk         => clk_cpu,
-            resetn      => resetn,
-            pc          => pc,
-            pc_plus_4   => pc_link,
-            result_src  => dp_result_src,
-            pc_src      => pc_src,
-            ALU_src     => ALU_src,
-            reg_write   => reg_write_dp,
-            jalr        => jalr,
-            imm_src     => imm_src,
-            funct3      => funct3,
-            mask        => mask,
-            alu_control => alu_control_dp,
-            div_start   => div_start,
-            div_dispatch => div_dispatch,
-            amo_phase   => amo_phase,
-            cas_op      => cas_op,
-            zcm_rs_addr    => zcm_rs_addr,
-            zcm_rs_sel     => zcm_rs_sel,
-            zcm_rd_addr    => zcm_rd_addr,
-            zcm_rd_sel     => zcm_rd_sel,
-            zcm_move_sel   => zcm_move_sel,
-            zcm_loadwb_sel => zcm_loadwb_sel,
-            Zero        => Zero,
-            pc_target   => pc_target,
-            instr       => instr_curr,
-            ALU_result  => ALU_result,
+            clk             => clk_cpu,
+            resetn          => resetn,
+            pc              => pc,
+            pc_plus_4       => pc_link,
+            result_src      => dp_result_src,
+            pc_src          => pc_src,
+            ALU_src         => ALU_src,
+            reg_write       => reg_write_dp,
+            jalr            => jalr,
+            imm_src         => imm_src,
+            funct3          => funct3,
+            mask            => mask,
+            alu_control     => alu_control_dp,
+            div_start       => div_start,
+            div_dispatch    => div_dispatch,
+            amo_phase       => amo_phase,
+            cas_op          => cas_op,
+            zcm_rs_addr     => zcm_rs_addr,
+            zcm_rs_sel      => zcm_rs_sel,
+            zcm_rd_addr     => zcm_rd_addr,
+            zcm_rd_sel      => zcm_rd_sel,
+            zcm_move_sel    => zcm_move_sel,
+            zcm_loadwb_sel  => zcm_loadwb_sel,
+            Zero            => Zero,
+            pc_target       => pc_target,
+            instr           => instr_curr,
+            ALU_result      => ALU_result,
             ALU_result_base => ALU_result_base,
-            rs1_value   => rs1_value,
-            amo_addr_low => amo_addr_low,
-            cas_match   => cas_match_reg,
-            alu_done    => alu_done,
-            write_data  => write_data_dp,
-            read_data   => read_data,
-            sp_in       => sp_write_data,
-            sp_out      => stack_pointer,
-            sp_write_en => sp_write_en,
-            csr_valid   => csr_valid,
-            csr_rdata   => csr_rdata,
-            csr_wdata   => csr_wdata,
-            fp_op_latch => fp_op_latch,
-            fp_fetch3   => fp_fetch3,
-            fpu_start   => fpu_start,
-            frm_value   => frm_value,
-            fpu_done    => fpu_done_sig,
-            fp_flags    => fp_flags,
-            trc_rd_addr => trc_rd_addr,
-            trc_rd_data => trc_rd_data,
-            a0          => a0
+            rs1_value       => rs1_value,
+            amo_addr_low    => amo_addr_low,
+            cas_match       => cas_match_reg,
+            alu_done        => alu_done,
+            write_data      => write_data_dp,
+            read_data       => read_data,
+            sp_in           => sp_write_data,
+            sp_out          => stack_pointer,
+            sp_write_en     => sp_write_en,
+            csr_valid       => csr_valid,
+            csr_rdata       => csr_rdata,
+            csr_wdata       => csr_wdata,
+            fp_op_latch     => fp_op_latch,
+            fp_fetch3       => fp_fetch3,
+            fpu_start       => fpu_start,
+            frm_value       => frm_value,
+            fpu_done        => fpu_done_sig,
+            fp_flags        => fp_flags,
+            trc_rd_addr     => trc_rd_addr,
+            trc_rd_data     => trc_rd_data,
+            a0              => a0
         );
 
     irq_handler_inst: entity work.irq_handler
@@ -1480,20 +1540,20 @@ begin
             DATA_WIDTH => XLEN
         )
         port map (
-            clk             => clk,
-            resetn          => resetn,
-            irq             => irq_vector,
-            irq_en          => irq_en_eff,
-            irq_pri         => irq_priority,
+            clk              => clk,
+            resetn           => resetn,
+            irq              => irq_vector,
+            irq_en           => irq_en_eff,
+            irq_pri          => irq_priority,
             irq_recursion_en => irq_recursion_en,
-            irq_active      => irq_active,
-            isr_ret         => isr_ret_eff,
-            irq_save        => irq_save,
-            irq_save_ack    => irq_save_ack,
-            irq_restore     => irq_restore,
-            irq_restore_ack => irq_restore_ack,
-            ivt_jump        => open,
-            ivt_entry       => ivt_entry
+            irq_active       => irq_active,
+            isr_ret          => isr_ret_eff,
+            irq_save         => irq_save,
+            irq_save_ack     => irq_save_ack,
+            irq_restore      => irq_restore,
+            irq_restore_ack  => irq_restore_ack,
+            ivt_jump         => open,
+            ivt_entry        => ivt_entry
         );
 
     gen_cdec: if ENABLE_COMPRESSED generate
@@ -1567,8 +1627,8 @@ begin
             mie_bits       => trap_mie_bits,
             legacy_mode    => trap_legacy_mode,
 
-            priv_mode      => trap_priv_mode,
-            status_tw      => trap_status_tw,
+            priv_mode       => trap_priv_mode,
+            status_tw       => trap_status_tw,
             mcounteren_bits => trap_mcounteren,
 
             csr_rs1_zero   => csr_rs1_zero,

@@ -20,7 +20,10 @@ architecture rtl of fpu_simple is
     constant PZERO : std_logic_vector(31 downto 0) := x"00000000";
     constant NZERO : std_logic_vector(31 downto 0) := x"80000000";
 begin
-    process(fp_s_op, fp_s_a, fp_s_b)
+    process(
+        fp_s_op,
+        fp_s_a,
+        fp_s_b)
         variable a, b                         : std_logic_vector(31 downto 0);
         variable maga, magb                   : unsigned(30 downto 0);
         variable a_zero, a_sub, a_inf         : boolean;

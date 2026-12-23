@@ -78,7 +78,11 @@ architecture behavioral of SPI is
     constant SPI_RDTHRU : std_logic_vector(0 to NWORDS-1) := fosRdThru;
 
     -- Right-aligns the 8, 16 or 32-bit frame held at the top or bottom of v, then optionally swaps its bytes.
-    function align(v : std_logic_vector(31 downto 0); at_top, swap : std_logic; dl : std_logic_vector(1 downto 0))
+    function align(
+        v    : std_logic_vector(31 downto 0);
+        at_top,
+        swap : std_logic;
+        dl   : std_logic_vector(1 downto 0))
         return std_logic_vector is
         variable r : std_logic_vector(31 downto 0) := v;
     begin
@@ -153,8 +157,15 @@ architecture behavioral of SPI is
     signal clr_spi_tcif, clr_spi_teif       : std_logic;
     signal busy_pend, busy_pend_d           : std_logic;
 
-    type FlashState_t is (FlashStateCSHigh, FlashStateSendCmd, FlashStateWaitCmd, FlashStateAddr,
-                          FlashStateRead, FlashStateIdle1, FlashStateIdle2);
+    type FlashState_t is (
+        FlashStateCSHigh,
+        FlashStateSendCmd,
+        FlashStateWaitCmd,
+        FlashStateAddr,
+        FlashStateRead,
+        FlashStateIdle1,
+        FlashStateIdle2
+    );
     signal FlashState                                  : FlashState_t;
     signal ClkFlash, EnClkFlash, FlashActive           : std_logic;
     signal FlashDelay                                  : std_logic_vector(1 downto 0);
@@ -208,9 +219,16 @@ begin
     en_clk_baud_src <= spi_en and (tx_in_progress or start_go or StartTXFlash) and not spi_mode;
 
     cg_clk_baud_src: entity work.ClkGate
-        port map (ClkIn => not clk, En => en_clk_baud_src, ClkOut => clk_baud_src);
+        port map (
+            ClkIn  => not clk,
+            En     => en_clk_baud_src,
+            ClkOut => clk_baud_src
+        );
 
-    baud_cntr_proc: process(clk_baud_src, resetn, spi_en)
+    baud_cntr_proc: process(
+        clk_baud_src,
+        resetn,
+        spi_en)
     begin
         if resetn = '0' or spi_en = '0' then
             baud_counter <= (others => '0');
@@ -226,7 +244,11 @@ begin
     en_clk_baud <= '1' when baud_counter = "00000000" and en_clk_baud_src = '1' else '0';
 
     cg_clk_baud: entity work.ClkGate
-        port map (ClkIn => not clk, En => en_clk_baud, ClkOut => clk_baud);
+        port map (
+            ClkIn  => not clk,
+            En     => en_clk_baud,
+            ClkOut => clk_baud
+        );
 
     -- Frames shift LSB first, so MSB-first frames are bit-reversed, which also moves them to the other end of the word.
     tx_data_align   <= reverse_slv_order(TXDataFlash) when spi_fen = '1' else
@@ -241,13 +263,29 @@ begin
 
     -- clr_start_tx ends start_go at once, before start_q has followed.
     u_sync_start_tx : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => start_tx, q => start_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => start_tx,
+            q      => start_q
+        );
 
     start_go <= start_tx and start_q(0);
 
-    process(resetn, clk_baud, spi_en, spi_mode, tx_in_progress, start_go, StartTXFlash,
-            clr_spi_teif, spi_cpol)
+    process(
+        resetn,
+        clk_baud,
+        spi_en,
+        spi_mode,
+        tx_in_progress,
+        start_go,
+        StartTXFlash,
+        clr_spi_teif,
+        spi_cpol)
         variable load : boolean;
     begin
         if resetn = '0' or spi_en = '0' or spi_mode = '1' then
@@ -316,8 +354,17 @@ begin
     slv_sync_d <= cs_in & sck_in & mosi_in;
 
     u_sync_slave_pins : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2, RST_VAL => "100")
-        port map (clk => clk, areset => resetn, d => slv_sync_d, q => slv_sync_q);
+        generic map (
+            WIDTH   => 3,
+            DEPTH   => 2,
+            RST_VAL => "100"
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => slv_sync_d,
+            q      => slv_sync_q
+        );
 
     cs_s      <= slv_sync_q(2);
     sck_slave <= slv_sync_q(1) xor spi_cpol;
@@ -335,7 +382,11 @@ begin
     sck_lead  <= sck_slave and not sck_slave_d;
     sck_trail <= not sck_slave and sck_slave_d;
 
-    process(resetn, spi_mode, spi_en, clk)
+    process(
+        resetn,
+        spi_mode,
+        spi_en,
+        clk)
     begin
         if resetn = '0' or spi_en = '0' or spi_mode = '0' then
             s_tx_sreg <= (others => '0');
@@ -348,7 +399,12 @@ begin
         end if;
     end process;
 
-    process(clk, resetn, clr_spi_teif, spi_en, spi_mode)
+    process(
+        clk,
+        resetn,
+        clr_spi_teif,
+        spi_en,
+        spi_mode)
     begin
         if resetn = '0' or clr_spi_teif = '1' or spi_en = '0' or spi_mode = '0' then
             s_spi_teif <= '0';
@@ -359,7 +415,12 @@ begin
         end if;
     end process;
 
-    process(resetn, spi_en, spi_mode, cs_s, clk)
+    process(
+        resetn,
+        spi_en,
+        spi_mode,
+        cs_s,
+        clk)
         variable last_bit : boolean;
     begin
         if resetn = '0' or spi_en = '0' or spi_mode = '0' or cs_s = '1' then
@@ -398,8 +459,16 @@ begin
     gen_flash: if ENABLE_EXTENDED_MEM generate
         cfa_sync_d(0) <= ClearFlashActive_smclk;
         u_sync_ClearFlashActive_smclk : entity work.sync
-            generic map (WIDTH => 1, DEPTH => 2)
-            port map (clk => mclk, areset => resetn, d => cfa_sync_d, q => cfa_sync_q);
+            generic map (
+                WIDTH => 1,
+                DEPTH => 2
+            )
+            port map (
+                clk    => mclk,
+                areset => resetn,
+                d      => cfa_sync_d,
+                q      => cfa_sync_q
+            );
         ClearFlashActive_s2 <= cfa_sync_q(0);
 
         process(mclk, resetn)
@@ -416,7 +485,12 @@ begin
         -- Kept as a separate stage: the clear must land after a coincident clk_mem_flash edge.
         ClearFlashActive <= ClearFlashActive_pulse;
 
-        process(resetn, spi_en, spi_fen, ClearFlashActive, clk_mem_flash)
+        process(
+            resetn,
+            spi_en,
+            spi_fen,
+            ClearFlashActive,
+            clk_mem_flash)
         begin
             if resetn = '0' or spi_en = '0' or spi_fen = '0' or ClearFlashActive = '1' then
                 FlashActive <= '0';
@@ -430,9 +504,17 @@ begin
         EnClkFlash <= FlashActive or ClearFlashActive_smclk;
 
         CGFlash: entity work.ClkGate
-            port map (ClkIn => clk, En => EnClkFlash, ClkOut => ClkFlash);
+            port map (
+                ClkIn  => clk,
+                En     => EnClkFlash,
+                ClkOut => ClkFlash
+            );
 
-        process(resetn, spi_en, spi_fen, ClkFlash)
+        process(
+            resetn,
+            spi_en,
+            spi_fen,
+            ClkFlash)
         begin
             if resetn = '0' or spi_en = '0' or spi_fen = '0' then
                 FlashState             <= FlashStateCSHigh;
@@ -511,8 +593,16 @@ begin
 
     sr_sync_d <= spi_busy & spi_txeif;
     u_sync_SPIxSR : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => sr_sync_d, q => sr_sync_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => sr_sync_d,
+            q      => sr_sync_q
+        );
 
     clr_spi_tcif <= (wrh_s(RegSlotSPIxSR) and not wen(0) and write_data(SPITCIF_LSB)) or acc_s(RegSlotSPIxRX)
                     or rd_str(RegSlotSPIxRX) or wr_str(RegSlotSPIxRX)
@@ -549,14 +639,24 @@ begin
     end process;
 
     -- rx_done keeps SPITCIF in step with SPIBUSY, which falls one edge before the flop.
-    SPIxSR_mem <= (SPIBUSY_LSB => sr_sync_q(1) or busy_pend or busy_pend_d,
-                   SPITCIF_LSB => spi_tcif or (rx_done and spi_en and not spi_fen),
-                   SPITEIF_LSB => sr_sync_q(0) and not teif_shadow);
+    SPIxSR_mem <= (
+        SPIBUSY_LSB => sr_sync_q(1) or busy_pend or busy_pend_d,
+        SPITCIF_LSB => spi_tcif or (rx_done and spi_en and not spi_fen),
+        SPITEIF_LSB => sr_sync_q(0) and not teif_shadow
+    );
 
     rx_tgl_d <= s_rx_tgl & m_rx_tgl;
     u_sync_rx_tgl : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => rx_tgl_d, q => rx_tgl_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => rx_tgl_d,
+            q      => rx_tgl_q
+        );
 
     rx_done <= (rx_tgl_q(0) xor m_rx_prev) or (rx_tgl_q(1) xor s_rx_prev);
 
@@ -588,9 +688,11 @@ begin
     end process;
 
     sr_rd   <= (31 downto SPIxSR_mem'high + 1 => '0') & SPIxSR_mem;
-    hw_rd_s <= (RegSlotSPIxSR => sr_rd,
-                RegSlotSPIxRX => SPIxRX_mem,
-                others        => (others => '0'));
+    hw_rd_s <= (
+        RegSlotSPIxSR => sr_rd,
+        RegSlotSPIxRX => SPIxRX_mem,
+        others        => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -604,7 +706,8 @@ begin
             RCLR        => RCLR,
             HWOWN       => HWOWN,
             RDTHRU      => SPI_RDTHRU,
-            STROBE_HOLD => true)
+            STROBE_HOLD => true
+        )
         port map (
             ClkMem      => clk_mem,
             resetn      => resetn,
@@ -619,11 +722,15 @@ begin
             wr_hit      => wrh_s,
             rd_strobe   => rd_str,
             wr_strobe   => wr_str,
-            w1c_hit     => w1c_s);
+            w1c_hit     => w1c_s
+        );
 
     clr_spi_teif <= w1c_s(RegSlotSPIxSR)(SPITEIF_LSB) or clr_teif_now or teif_shadow;
 
-    start_tx_proc: process(resetn, clk_mem, clr_start_tx)
+    start_tx_proc: process(
+        resetn,
+        clk_mem,
+        clr_start_tx)
     begin
         if resetn = '0' or clr_start_tx = '1' then
             start_tx <= '0';

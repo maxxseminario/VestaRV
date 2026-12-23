@@ -88,7 +88,7 @@ def main():
              'use ieee.numeric_std.all;\nuse std.textio.all;\n', 'textio')
     t = sub1(t, ':= "../rcf/xxxrv32ui-p-simple.rcf"',
              ':= "xxxxxxxxxxxxxxxxxxxximage.rcf"', 'image name')
-    t = sub1(t, 'RamSizeBytes => 16#8100#,', 'RamSizeBytes => 16#120000#,', 'flash size')
+    t = sub1(t, '=> 16#8100#,', '=> 16#120000#,', 'flash size')
     t = sub1(t, 'constant SIMULATION_TIMEOUT : time := 100000 us;',
              'constant SIMULATION_TIMEOUT : time := 2000000 us;', 'timeout')
     m = re.search(r'    -- Monitoring for pass/fail detection\n.*(?=^end )', t, re.S | re.M)

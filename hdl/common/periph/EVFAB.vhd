@@ -61,13 +61,18 @@ architecture behavioral of EVFAB is
     signal wrh_s, wr_inh                       : std_logic_vector(0 to NWORDS-1);
     signal set_word, clr_word                  : word;
 
-    constant HWALIAS_EVF : reg_arr_t := (SLOT_CHEN => IMPL(SLOT_CHEN),
-                                         others    => (others => '0'));
+    constant HWALIAS_EVF : reg_arr_t := (
+        SLOT_CHEN => IMPL(SLOT_CHEN),
+        others    => (others => '0')
+    );
 
     constant WIDEWR_EVF : std_logic_vector(0 to NWORDS-1) := (others => '1');
 
-    constant RDTHRU_EVF : std_logic_vector(0 to NWORDS-1) :=
-        (SLOT_CHTRIG => '1', SLOT_EVTRIG => '1', others => '0');
+    constant RDTHRU_EVF : std_logic_vector(0 to NWORDS-1) := (
+        SLOT_CHTRIG => '1',
+        SLOT_EVTRIG => '1',
+        others      => '0'
+    );
 
     signal bus_wr_lvl, wr_s2, wr_prev, wr_pulse : std_logic;
     signal bus_wdata_q                          : word;
@@ -107,7 +112,8 @@ begin
             HWALIAS     => HWALIAS_EVF,
             RDTHRU      => RDTHRU_EVF,
             WIDEWR      => WIDEWR_EVF,
-            STROBE_HOLD => false)
+            STROBE_HOLD => false
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -121,7 +127,8 @@ begin
             hw_rd       => hw_rd_s,
             hw_set      => hw_set_s,
             hw_clr      => hw_clr_s,
-            wr_hit      => wrh_s);
+            wr_hit      => wrh_s
+        );
 
     wr_inh <= (others => WEn(0));
 
@@ -142,11 +149,15 @@ begin
         SLOT_FIRED   => pad(fired),
         SLOT_OVR     => pad(ovr),
         SLOT_EVSTAT  => pad(evstat),
-        others       => (others => '0'));
+        others       => (others => '0')
+    );
 
     gen_cfg_rd : for n in 0 to CHCFG_SLOTS-1 generate
         live : if n < N_CH generate
-            hw_rd_s(SLOT_CH0CFG + n) <= (31 => chen(n), others => '0');
+            hw_rd_s(SLOT_CH0CFG + n) <= (
+                31     => chen(n),
+                others => '0'
+            );
         end generate live;
         dead : if n >= N_CH generate
             hw_rd_s(SLOT_CH0CFG + n) <= (others => '0');
@@ -158,8 +169,14 @@ begin
     clr_word <= wdata and IMPL(SLOT_CHEN)
                 when wrh_s(SLOT_CHENCLR) = '1' else (others => '0');
 
-    hw_set_s <= (SLOT_CHEN => set_word, others => (others => '0'));
-    hw_clr_s <= (SLOT_CHEN => clr_word, others => (others => '0'));
+    hw_set_s <= (
+        SLOT_CHEN => set_word,
+        others    => (others => '0')
+    );
+    hw_clr_s <= (
+        SLOT_CHEN => clr_word,
+        others    => (others => '0')
+    );
 
     bus_wr_lvl <= '1' when EnMemPeriph = '0' and WEn(0) = '0' else '0';
 
@@ -179,8 +196,16 @@ begin
     end process action_path;
 
     u_sync_bus_wr_lvl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => bus_wr_lvl, q(0) => wr_s2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => bus_wr_lvl,
+            q(0)   => wr_s2
+        );
 
     wr_pulse <= wr_s2 and not wr_prev;
 
@@ -202,12 +227,28 @@ begin
     end generate gen_act_ev;
 
     u_sync_ev_in : entity work.sync
-        generic map (WIDTH => N_EV, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => ev_in, q => ev_s2);
+        generic map (
+            WIDTH => N_EV,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => ev_in,
+            q      => ev_s2
+        );
 
     u_sync_gpio0_evin : entity work.sync
-        generic map (WIDTH => 8, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => gpio0_evin, q => gp_s2);
+        generic map (
+            WIDTH => 8,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => gpio0_evin,
+            q      => gp_s2
+        );
 
     front_end : process(resetn, clk)
     begin
@@ -237,8 +278,14 @@ begin
 
     ev_eff <= ev_front or ev_inject;
 
-    crossbar : process(cr_en, chen, cfg_evsel, cfg_tasksel, ev_eff,
-                       chtrig_pulse, task_busy)
+    crossbar : process(
+        cr_en,
+        chen,
+        cfg_evsel,
+        cfg_tasksel,
+        ev_eff,
+        chtrig_pulse,
+        task_busy)
         variable ev_hit_v  : std_logic;
         variable fire_v    : std_logic_vector(N_CH-1 downto 0);
         variable hit_v     : std_logic_vector(N_TASK-1 downto 0);

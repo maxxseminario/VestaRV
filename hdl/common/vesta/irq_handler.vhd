@@ -36,8 +36,16 @@ end irq_handler;
 
 architecture behavioral of irq_handler is
     type irq_state_type is (
-        IDLE, ISR_TRIGGERED, WAIT_SAVE_ACK, JUMP_TO_IVT, WAIT_EOI,
-        CHECK_NESTED, IRQ_REST, WAIT_RESTORE_ACK, DECIDE_NEXT, DIRECT_JUMP
+        IDLE,
+        ISR_TRIGGERED,
+        WAIT_SAVE_ACK,
+        JUMP_TO_IVT,
+        WAIT_EOI,
+        CHECK_NESTED,
+        IRQ_REST,
+        WAIT_RESTORE_ACK,
+        DECIDE_NEXT,
+        DIRECT_JUMP
     );
     signal current_state, next_state : irq_state_type;
 
@@ -51,7 +59,10 @@ architecture behavioral of irq_handler is
     signal higher_priority_pending          : std_logic;
     signal any_in_service                   : std_logic;
 
-    function has_higher_priority(irq_a, irq_b : integer; pri_vec : std_logic_vector) return boolean is
+    function has_higher_priority(
+        irq_a,
+        irq_b   : integer;
+        pri_vec : std_logic_vector) return boolean is
     begin
         if irq_a >= NUM_IRQS or irq_b >= NUM_IRQS then
             return false;
@@ -68,7 +79,12 @@ begin
 
     any_in_service <= '0' when irqs_in_service = (irqs_in_service'range => '0') else '1';
 
-    priority_encoder: process(pending_irqs_comb, irq_pri, latched_irq, current_state, irq_recursion_en)
+    priority_encoder: process(
+        pending_irqs_comb,
+        irq_pri,
+        latched_irq,
+        current_state,
+        irq_recursion_en)
         variable temp_irq : integer range 0 to NUM_IRQS;
         variable found    : boolean;
     begin
@@ -193,8 +209,16 @@ begin
         end if;
     end process;
 
-    next_state_logic: process(current_state, irq_found_reg, isr_ret, irq_save_ack, context_saved,
-                              irqs_in_service, higher_priority_pending, irq_restore_ack, irq_recursion_en)
+    next_state_logic: process(
+        current_state,
+        irq_found_reg,
+        isr_ret,
+        irq_save_ack,
+        context_saved,
+        irqs_in_service,
+        higher_priority_pending,
+        irq_restore_ack,
+        irq_recursion_en)
         variable preempt : boolean;
     begin
         preempt := irq_recursion_en = '1' and higher_priority_pending = '1' and irq_found_reg = '1';

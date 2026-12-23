@@ -1,11 +1,11 @@
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -200,7 +200,7 @@
+@@ -206,7 +206,7 @@ architecture behave of csr_unit is
      end function;
  begin
      -- Set/clear forms with a zero rs1/uimm field must not write.
 -    csr_write_en <= csr_valid when csr_op(1 downto 0) = "01" or csr_rs1_zero = '0' else '0';
 +    csr_write_en <= csr_valid when csr_op(1) = '1' or csr_op(0) = '1' or unsigned(csr_write_data) /= 0 else '0';
  
-     mstatus_read <= (21 => mst_tw, 17 => mst_mprv, 12 => mst_mpp(1), 11 => mst_mpp(0),
-                      7 => mst_mpie, 3 => mst_mie, others => '0');
+     mstatus_read <= (
+         21     => mst_tw,

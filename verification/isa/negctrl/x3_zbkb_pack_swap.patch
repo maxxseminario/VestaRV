@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/alu_units.vhd b/hdl/common/vesta/alu_units.vhd
-index 1889ab1..604e4e0 100644
+index ec3ffc6..07e7f09 100644
 --- a/hdl/common/vesta/alu_units.vhd
 +++ b/hdl/common/vesta/alu_units.vhd
-@@ -240,7 +240,9 @@ begin
+@@ -269,7 +269,9 @@ begin
      begin
          result <= (others => '0');
          case op is

@@ -124,7 +124,7 @@ package i2ctarget_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         I2CTxSR_WORD => x"000007DC",
-        others => (others => '0')
+        others       => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
@@ -133,7 +133,7 @@ package i2ctarget_regs_pkg is
     constant HWOWN    : reg_arr_t := (
         I2CTxSR_WORD => x"000007FF",
         I2CTxRX_WORD => x"000000FF",
-        others => (others => '0')
+        others       => (others => '0')
     );
 
 end package i2ctarget_regs_pkg;

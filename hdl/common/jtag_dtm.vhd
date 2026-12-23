@@ -53,10 +53,23 @@ architecture rtl of jtag_dtm is
 
     type tap_next_t is array (0 to 15, 0 to 1) of integer range 0 to 15;
     constant TAP_NEXT : tap_next_t := (
-        (1, 0),   (1, 2),   (3, 9),    (4, 5),
-        (4, 5),   (6, 8),   (6, 7),    (4, 8),
-        (1, 2),   (10, 0),  (11, 12),  (11, 12),
-        (13, 15), (13, 14), (11, 15),  (1, 2));
+        (1, 0),
+        (1, 2),
+        (3, 9),
+        (4, 5),
+        (4, 5),
+        (6, 8),
+        (6, 7),
+        (4, 8),
+        (1, 2),
+        (10, 0),
+        (11, 12),
+        (11, 12),
+        (13, 15),
+        (13, 14),
+        (11, 15),
+        (1, 2)
+    );
 
     constant IR_IDCODE : std_logic_vector(4 downto 0) := "00001";
     constant IR_DTMCS  : std_logic_vector(4 downto 0) := "10000";
@@ -185,7 +198,11 @@ begin
                         elsif sel = SEL_BYPASS then
                             dr <= (others => '0');
                         elsif busy = '1' or sticky = ST_BUSY then
-                            dr     <= (1 => '1', 0 => '1', others => '0');
+                            dr     <= (
+                                1      => '1',
+                                0      => '1',
+                                others => '0'
+                            );
                             sticky <= ST_BUSY;
                         else
                             dr <= shadow;
@@ -231,20 +248,44 @@ begin
 
         rsp_sync_d(0) <= rsp_tgl;
         u_sync_rsp_tgl : entity work.sync
-            generic map (WIDTH => 1, DEPTH => 2)
-            port map (clk => tck, areset => trstn, d => rsp_sync_d, q => rsp_sync_q);
+            generic map (
+                WIDTH => 1,
+                DEPTH => 2
+            )
+            port map (
+                clk    => tck,
+                areset => trstn,
+                d      => rsp_sync_d,
+                q      => rsp_sync_q
+            );
         rsp_s2 <= rsp_sync_q(0);
 
         req_sync_d(0) <= req_tgl;
         u_sync_req_tgl : entity work.sync
-            generic map (WIDTH => 1, DEPTH => 2)
-            port map (clk => clk, areset => resetn, d => req_sync_d, q => req_sync_q);
+            generic map (
+                WIDTH => 1,
+                DEPTH => 2
+            )
+            port map (
+                clk    => clk,
+                areset => resetn,
+                d      => req_sync_d,
+                q      => req_sync_q
+            );
         req_s2 <= req_sync_q(0);
 
         trstn_sync_d(0) <= trstn;
         u_sync_trstn : entity work.sync
-            generic map (WIDTH => 1, DEPTH => 2)
-            port map (clk => clk, areset => resetn, d => trstn_sync_d, q => trstn_sync_q);
+            generic map (
+                WIDTH => 1,
+                DEPTH => 2
+            )
+            port map (
+                clk    => clk,
+                areset => resetn,
+                d      => trstn_sync_d,
+                q      => trstn_sync_q
+            );
         trstn_s2 <= trstn_sync_q(0);
 
         mst_proc: process (clk, resetn)

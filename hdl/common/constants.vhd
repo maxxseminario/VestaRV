@@ -345,8 +345,12 @@ package constants is
     constant PAD_REN_DISABLE_LEVEL : std_logic := '1';
 
     function ceil_log2(value : positive) return natural;
-    function int2slv(x : integer; num_bits : integer) return std_logic_vector;
-    function uint2slv(x : integer; num_bits : integer) return std_logic_vector;
+    function int2slv(
+        x        : integer;
+        num_bits : integer) return std_logic_vector;
+    function uint2slv(
+        x        : integer;
+        num_bits : integer) return std_logic_vector;
     function slv2int(x : slv) return integer;
     function slv2uint(x : slv) return integer;
     function bool2sl(x : boolean) return sl;
@@ -356,7 +360,9 @@ package constants is
     function pad(v : slv) return word;
     function odd_parity(v : slv) return sl;
     function count_ones(v : slv) return integer;
-    function bit_run(hi, lo : integer) return word;
+    function bit_run(
+        hi,
+        lo : integer) return word;
     function zero_table(rows : natural) return word_array;
 end constants;
 
@@ -370,12 +376,16 @@ package body constants is
         return result;
     end function ceil_log2;
 
-    function int2slv(x : integer; num_bits : integer) return std_logic_vector is
+    function int2slv(
+        x        : integer;
+        num_bits : integer) return std_logic_vector is
     begin
         return std_logic_vector(to_signed(x, num_bits));
     end int2slv;
 
-    function uint2slv(x : integer; num_bits : integer) return std_logic_vector is
+    function uint2slv(
+        x        : integer;
+        num_bits : integer) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(x, num_bits));
     end uint2slv;
@@ -451,7 +461,9 @@ package body constants is
     end count_ones;
 
     -- Bits hi downto lo; zero when the range is empty.
-    function bit_run(hi, lo : integer) return word is
+    function bit_run(
+        hi,
+        lo : integer) return word is
         variable r : word := (others => '0');
     begin
         for b in 0 to 31 loop

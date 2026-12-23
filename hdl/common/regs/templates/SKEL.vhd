@@ -44,8 +44,10 @@ begin
     go_s <= pulse_s(SLOT_CR)(GO_LSB);
 
     -- Neither SKELxSR bit is stored in periph_regs, so both are read through hw_rd.
-    hw_rd_s <= (SLOT_SR => (DONE_LSB => done_q, BUSY_LSB => busy_q, others => '0'),
-                others  => (others => '0'));
+    hw_rd_s <= (
+        SLOT_SR => (DONE_LSB => done_q, BUSY_LSB => busy_q, others => '0'),
+        others  => (others => '0')
+    );
 
     -- One pass per GO. The software clear is applied before the hardware set, so a
     -- completion coincident with a write-1-to-clear still leaves DONE set.
@@ -77,8 +79,16 @@ begin
 
     u_regs: entity work.periph_regs
         generic map (
-            NWORDS => NWORDS, RSTVAL => RSTVAL, IMPL => IMPL, W1C => W1C,
-            WOSET => WOSET, WOT => WOT, PULSE => PULSE, RCLR => RCLR, HWOWN => HWOWN)
+            NWORDS => NWORDS,
+            RSTVAL => RSTVAL,
+            IMPL   => IMPL,
+            W1C    => W1C,
+            WOSET  => WOSET,
+            WOT    => WOT,
+            PULSE  => PULSE,
+            RCLR   => RCLR,
+            HWOWN  => HWOWN
+        )
         port map (
             ClkMem      => clk_mem,
             resetn      => resetn,
@@ -93,6 +103,7 @@ begin
             -- woset_hit, wot_hit, rd_clr) is an unassociated output: this block
             -- needs none of them. REGFILE.md's "Which hook" table says which to take.
             wr_pulse    => pulse_s,
-            w1c_hit     => w1c_s);
+            w1c_hit     => w1c_s
+        );
 
 end rtl;

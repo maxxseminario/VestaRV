@@ -135,7 +135,7 @@ package qspi_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         QSPIxSR_WORD => x"0000000E",
-        others => (others => '0')
+        others       => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
@@ -144,7 +144,7 @@ package qspi_regs_pkg is
     constant HWOWN    : reg_arr_t := (
         QSPIxRX_WORD => x"FFFFFFFF",
         QSPIxSR_WORD => x"0000000F",
-        others => (others => '0')
+        others       => (others => '0')
     );
 
 end package qspi_regs_pkg;

@@ -212,17 +212,17 @@ begin
 
     spi_slave_flash: serial_flash
         generic map (
-            ProgramAddress => 16#0000#,
-            RamSizeBytes => 16#8100#,
+            ProgramAddress       => 16#0000#,
+            RamSizeBytes         => 16#8100#,
             SwapBytesIn32BitWord => false
         )
         port map (
-            CSb => cs_flash,
-            SPCLK => spi_clk,
-            MOSI => spi_mosi,
-            MISO => spi_miso,
-            mem_reset => not resetn,
-            awake => flash_awake,
+            CSb           => cs_flash,
+            SPCLK         => spi_clk,
+            MOSI          => spi_mosi,
+            MISO          => spi_miso,
+            mem_reset     => not resetn,
+            awake         => flash_awake,
             RAM_FILE_PATH => ram_file_name
     );
 
@@ -326,7 +326,17 @@ begin
     spifem_test <= '1' when contains_spifem(ram_file_name) else '0';
 
     prt1(pnum_gpio0_miso) <= spi_miso when flash_awake = '1' else 'Z';
-    spi_short_proc: process(prt1, prt1_dir, prt2, prt2_dir, prt3, prt3_dir, flash_awake, spi_test, uart_test, timer_test)
+    spi_short_proc: process(
+        prt1,
+        prt1_dir,
+        prt2,
+        prt2_dir,
+        prt3,
+        prt3_dir,
+        flash_awake,
+        spi_test,
+        uart_test,
+        timer_test)
     begin
         for i in 0 to 7 loop
             if flash_awake = '0' then
@@ -547,8 +557,14 @@ begin
     monitor_harts: process(resetn, clk)
     begin
         if resetn = '0' then
-            h1_pass <= false; h2_pass <= false; h3_pass <= false; h4_pass <= false;
-            h1_fail <= false; h2_fail <= false; h3_fail <= false; h4_fail <= false;
+            h1_pass <= false;
+            h2_pass <= false;
+            h3_pass <= false;
+            h4_pass <= false;
+            h1_fail <= false;
+            h2_fail <= false;
+            h3_fail <= false;
+            h4_fail <= false;
         elsif rising_edge(clk) then
             if a0_1 = PASS_LABEL then h1_pass <= true; end if;
             if a0_2 = PASS_LABEL then h2_pass <= true; end if;

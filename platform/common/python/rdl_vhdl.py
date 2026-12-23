@@ -744,7 +744,8 @@ def _regfileLines(block, pkgSpec=None):
             L.append('    constant %-8s : reg_arr_t := (%s => %s);' % ((name,) + cells[0]))
             continue
         L.append('    constant %-8s : reg_arr_t := (' % name)
-        L.extend('        %s => %s%s' % (i, v, ',' if k < len(cells) - 1 else '')
+        width = max(len(i) for i, _ in cells)
+        L.extend('        %s => %s%s' % (i.ljust(width), v, ',' if k < len(cells) - 1 else '')
                  for k, (i, v) in enumerate(cells))
         L.append('    );')
     L.append('')
@@ -934,8 +935,12 @@ _REGFILE_FN = {
 }
 
 
-def _fnArgs(spec):
-    return '(' + ', '.join(spec['args']) + ' : natural)'
+def _fnHead(name, spec):
+    """'    function <name> (<args> : natural)', with several arguments one per line."""
+    args = spec['args']
+    if len(args) == 1:
+        return '    function %-6s (%s : natural)' % (name, args[0])
+    return '    function %s (\n        %s : natural)' % (name, ',\n        '.join(args))
 
 
 def _rowValue(cell, block, params, k):
@@ -1028,24 +1033,22 @@ def _tableRows(block):
 
 def _regfileFnDecls(name, spec):
     """The function declarations the package exports."""
-    args = _fnArgs(spec)
     L = []
     L.append('    -- periph_regs tables, as functions of this block\'s own generics')
-    L.append('    function NWORDS ' + args + ' return natural;')
+    L.append(_fnHead('NWORDS', spec) + ' return natural;')
     for table, _ in _REGFILE_TABLES:
-        L.append('    function %-6s %s return word_array;' % (table, args))
+        L.append(_fnHead(table, spec) + ' return word_array;')
     L.append('')
     return L
 
 
 def _regfileFnBody(pkg, name, spec):
     """The package body: one function per table, a one-liner where no row sets a bit."""
-    args = _fnArgs(spec)
     call = '(' + ', '.join(spec['args']) + ')'
     L = []
     L.append('package body ' + pkg + ' is')
     L.append('')
-    L.append('    function NWORDS ' + args + ' return natural is')
+    L.append(_fnHead('NWORDS', spec) + ' return natural is')
     L.append('    begin')
     L.append('        return ' + spec['nwords'][0] + ';')
     L.append('    end function NWORDS;')
@@ -1072,16 +1075,16 @@ def _regfileFnBody(pkg, name, spec):
                     lines.append('            r(%s) := %s;' % (idx, _cellVhdl(row[table])))
                 lines.append('        end loop;')
         if not lines:
-            head = '    function %-6s %s return word_array is' % (table, args)
+            head = _fnHead(table, spec) + ' return word_array is'
             body = 'begin return zero_table(NWORDS%s); end function;' % call
-            if len(head) + 1 + len(body) <= 120:
+            if '\n' not in head and len(head) + 1 + len(body) <= 120:
                 L.append(head + ' ' + body)
             else:
                 L.extend([head, '    ' + body])
             continue
         if L[-1]:
             L.append('')
-        L.append('    function %-6s %s return word_array is' % (table, args))
+        L.append(_fnHead(table, spec) + ' return word_array is')
         L.append('        variable r : word_array(0 to NWORDS%s - 1) := '
                  '(others => (others => \'0\'));' % call)
         L.append('    begin')

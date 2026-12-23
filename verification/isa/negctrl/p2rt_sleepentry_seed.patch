@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1293,7 +1293,9 @@
+@@ -1384,7 +1384,9 @@ begin
          if resetn = '0' then
              sleep_cpu <= '0';
          elsif rising_edge(clk) then

@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1080,6 +1080,9 @@
+@@ -1144,6 +1144,9 @@ begin
                  exec_next <= TRAP_STATE;
              end if;
          elsif d_fault = '1' then

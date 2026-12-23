@@ -6,7 +6,8 @@
 # port map must list them by name, which is why the testbench is generated at large N.
 import re
 
-from mcu_vhd import dropLastSeparator
+from mcu_vhd import dropLastSeparator, isArgusFamily
+from vhdl_lists import onePerLine
 
 REGION_NAMES = [
     'tb-a0-component-ports',
@@ -184,8 +185,10 @@ def generateRiscvTbVhd(nHarts, templatePath, outPath, withHeader=True, geo=None)
     if seen != expected:
         raise Exception('tb_vhd: marker set mismatch. missing=' + str(expected - seen)
                         + ' extra=' + str(seen - expected))
+    text = re.sub(r'\n{3,}', '\n\n', '\n'.join(out))
+    argus = isArgusFamily(nHarts, (geo or {}).get('chipNameConfigured'))
     with open(outPath, 'w', newline='\n') as f:
-        f.write(re.sub(r'\n{3,}', '\n\n', '\n'.join(out)))
+        f.write(text if argus else onePerLine(text))
 
 
 if __name__ == '__main__':

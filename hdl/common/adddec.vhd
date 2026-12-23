@@ -69,7 +69,10 @@ begin
         tcm_upper_zero <= '1';
     end generate;
 
-    process (data_addr, is_flash_access, tcm_upper_zero)
+    process (
+        data_addr,
+        is_flash_access,
+        tcm_upper_zero)
     begin
         mem_en_sig <= (others => '1');
         if is_flash_access = '0' and tcm_upper_zero = '1' and data_addr(16 downto 14) = "010" then

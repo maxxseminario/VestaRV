@@ -113,7 +113,7 @@ package rtc_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         RTCxSR_WORD => x"00000006",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
@@ -122,8 +122,8 @@ package rtc_regs_pkg is
     constant HWOWN    : reg_arr_t := (
         RTCxSEC_WORD => x"FFFFFFFF",
         RTCxSUB_WORD => x"00007FFF",
-        RTCxSR_WORD => x"00000007",
-        others => (others => '0')
+        RTCxSR_WORD  => x"00000007",
+        others       => (others => '0')
     );
 
 end package rtc_regs_pkg;

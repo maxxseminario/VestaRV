@@ -77,7 +77,8 @@ architecture behave of csr_unit is
         2      => bool2sl(isa.compressed),
         1      => bool2sl(isa.bitmanip),
         0      => bool2sl(isa.atomics),
-        others => '0');
+        others => '0'
+    );
 
     constant MPP_M              : std_logic_vector(1 downto 0)      := "11";
     constant MPP_U              : std_logic_vector(1 downto 0)      := "00";
@@ -151,7 +152,9 @@ architecture behave of csr_unit is
     end function;
 
     -- A locked TOR entry also locks the address below it.
-    function pmp_addr_writable(own_cfg, next_cfg : std_logic_vector(7 downto 0)) return boolean is
+    function pmp_addr_writable(
+        own_cfg,
+        next_cfg : std_logic_vector(7 downto 0)) return boolean is
     begin
         return own_cfg(7) = '0' and
                not (next_cfg(7) = '1' and next_cfg(4 downto 3) = PMP_A_TOR);
@@ -189,8 +192,9 @@ architecture behave of csr_unit is
     end function;
 
     -- ev(1) stalled cycle, ev(2) bus grant, ev(3) sleep cycle, ev(4) trap entry.
-    function hpm_fires(sel : std_logic_vector(XLEN-1 downto 0);
-                       ev  : std_logic_vector(4 downto 1)) return boolean is
+    function hpm_fires(
+        sel : std_logic_vector(XLEN-1 downto 0);
+        ev  : std_logic_vector(4 downto 1)) return boolean is
     begin
         case sel is
             when x"00000001" => return ev(1) = '1';
@@ -204,17 +208,53 @@ begin
     -- Set/clear forms with a zero rs1/uimm field must not write.
     csr_write_en <= csr_valid when csr_op(1 downto 0) = "01" or csr_rs1_zero = '0' else '0';
 
-    mstatus_read <= (21 => mst_tw, 17 => mst_mprv, 12 => mst_mpp(1), 11 => mst_mpp(0),
-                     7 => mst_mpie, 3 => mst_mie, others => '0');
+    mstatus_read <= (
+        21     => mst_tw,
+        17     => mst_mprv,
+        12     => mst_mpp(1),
+        11     => mst_mpp(0),
+        7      => mst_mpie,
+        3      => mst_mie,
+        others => '0'
+    );
 
-    process(csr_addr, mcycle, minstret, hart_id,
-            hpm3, hpm4, mhpmevent3, mhpmevent4, mcountinhibit, jvt, fp_csr,
-            mstatus_read, mtvec_base, mie_msie, mie_mtie, mie_meie,
-            mscratch, mepc_r, mcause_int, mcause_code, mtval_r, mtrapctl_legacy,
-            irq_msip, irq_mtip, irq_meip, mcounteren_r,
-            dcsr_ebreakm_r, dcsr_ebreaku_r, dcsr_step_r, dcsr_cause_r,
-            dcsr_prv_r, dpc_r, dscratch0_r, dscratch1_r,
-            pmp_cfg, pmp_addr)
+    process(
+        csr_addr,
+        mcycle,
+        minstret,
+        hart_id,
+        hpm3,
+        hpm4,
+        mhpmevent3,
+        mhpmevent4,
+        mcountinhibit,
+        jvt,
+        fp_csr,
+        mstatus_read,
+        mtvec_base,
+        mie_msie,
+        mie_mtie,
+        mie_meie,
+        mscratch,
+        mepc_r,
+        mcause_int,
+        mcause_code,
+        mtval_r,
+        mtrapctl_legacy,
+        irq_msip,
+        irq_mtip,
+        irq_meip,
+        mcounteren_r,
+        dcsr_ebreakm_r,
+        dcsr_ebreaku_r,
+        dcsr_step_r,
+        dcsr_cause_r,
+        dcsr_prv_r,
+        dpc_r,
+        dscratch0_r,
+        dscratch1_r,
+        pmp_cfg,
+        pmp_addr)
     begin
         case csr_addr is
             when CSR_MHARTID                           => csr_read_val <= hart_id;
@@ -238,10 +278,20 @@ begin
             when CSR_MSTATUS                           => csr_read_val <= mstatus_read;
             when CSR_MTVEC                             => csr_read_val <= mtvec_base & "00";
             when CSR_MIE =>
-                csr_read_val <= (11 => mie_meie, 7 => mie_mtie, 3 => mie_msie, others => '0');
+                csr_read_val <= (
+                    11     => mie_meie,
+                    7      => mie_mtie,
+                    3      => mie_msie,
+                    others => '0'
+                );
             when CSR_MIP =>
                 if isa.trapcsr then
-                    csr_read_val <= (11 => irq_meip, 7 => irq_mtip, 3 => irq_msip, others => '0');
+                    csr_read_val <= (
+                        11     => irq_meip,
+                        7      => irq_mtip,
+                        3      => irq_msip,
+                        others => '0'
+                    );
                 else
                     csr_read_val <= CSR_ZERO_X;
                 end if;
@@ -249,7 +299,10 @@ begin
             when CSR_MEPC                              => csr_read_val <= mepc_r & '0';
             when CSR_MCAUSE                            => csr_read_val <= mcause_int & "000" & x"000000" & mcause_code;
             when CSR_MTVAL                             => csr_read_val <= mtval_r;
-            when CSR_MTRAPCTL                          => csr_read_val <= (0 => mtrapctl_legacy, others => '0');
+            when CSR_MTRAPCTL                          => csr_read_val <= (
+                0      => mtrapctl_legacy,
+                others => '0'
+            );
             when CSR_DCSR =>
                 csr_read_val <= x"4000" & dcsr_ebreakm_r & "00" & dcsr_ebreaku_r & "000" &
                                 dcsr_cause_r & "000" & dcsr_step_r & dcsr_prv_r;

@@ -33,10 +33,10 @@
 #   its flags (mutation semantics unchanged). Detecting rv32uzf-p-drdx0 hits the
 #   FPU_DONE arm (fadd.s/fsub.s x0). Applies cleanly to the merged tree.
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 2868406..3cb1802 100644
+index 445af88..dd6c4f2 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -595,8 +595,9 @@ begin
+@@ -650,8 +650,9 @@ begin
                              fetch_bubble = '0' else '0';
      fp_fetch3   <= '1' when current_state = FPU_FETCH3 else '0';
      fpu_start   <= '1' when current_state = FPU_WAIT else '0';

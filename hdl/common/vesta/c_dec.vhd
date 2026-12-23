@@ -25,45 +25,53 @@ architecture rtl of c_dec is
     constant SP       : std_logic_vector(4 downto 0) := "00010";
     constant ILLEGAL  : std_logic_vector(ILEN-1 downto 0) := (others => '0');
 
-    function r_type(fn7        : std_logic_vector(6 downto 0);
-                    src2, src1 : std_logic_vector(4 downto 0);
-                    fn3        : std_logic_vector(2 downto 0);
-                    dest       : std_logic_vector(4 downto 0)) return std_logic_vector is
+    function r_type(
+        fn7  : std_logic_vector(6 downto 0);
+        src2,
+        src1 : std_logic_vector(4 downto 0);
+        fn3  : std_logic_vector(2 downto 0);
+        dest : std_logic_vector(4 downto 0)) return std_logic_vector is
     begin
         return fn7 & src2 & src1 & fn3 & dest & R_OPCODE;
     end function;
 
-    function i_type(imm12  : std_logic_vector(11 downto 0);
-                    src1   : std_logic_vector(4 downto 0);
-                    fn3    : std_logic_vector(2 downto 0);
-                    dest   : std_logic_vector(4 downto 0);
-                    opcode : std_logic_vector(6 downto 0)) return std_logic_vector is
+    function i_type(
+        imm12  : std_logic_vector(11 downto 0);
+        src1   : std_logic_vector(4 downto 0);
+        fn3    : std_logic_vector(2 downto 0);
+        dest   : std_logic_vector(4 downto 0);
+        opcode : std_logic_vector(6 downto 0)) return std_logic_vector is
     begin
         return imm12 & src1 & fn3 & dest & opcode;
     end function;
 
-    function s_type(imm12      : std_logic_vector(11 downto 0);
-                    src2, src1 : std_logic_vector(4 downto 0);
-                    fn3        : std_logic_vector(2 downto 0)) return std_logic_vector is
+    function s_type(
+        imm12 : std_logic_vector(11 downto 0);
+        src2,
+        src1  : std_logic_vector(4 downto 0);
+        fn3   : std_logic_vector(2 downto 0)) return std_logic_vector is
     begin
         return imm12(11 downto 5) & src2 & src1 & fn3 & imm12(4 downto 0) & S_OPCODE;
     end function;
 
-    function b_type(imm13 : std_logic_vector(12 downto 0);
-                    src1  : std_logic_vector(4 downto 0);
-                    fn3   : std_logic_vector(2 downto 0)) return std_logic_vector is
+    function b_type(
+        imm13 : std_logic_vector(12 downto 0);
+        src1  : std_logic_vector(4 downto 0);
+        fn3   : std_logic_vector(2 downto 0)) return std_logic_vector is
     begin
         return imm13(12) & imm13(10 downto 5) & X0 & src1 & fn3 & imm13(4 downto 1) & imm13(11) & B_OPCODE;
     end function;
 
-    function j_type(imm21 : std_logic_vector(20 downto 0);
-                    dest  : std_logic_vector(4 downto 0)) return std_logic_vector is
+    function j_type(
+        imm21 : std_logic_vector(20 downto 0);
+        dest  : std_logic_vector(4 downto 0)) return std_logic_vector is
     begin
         return imm21(20) & imm21(10 downto 1) & imm21(11) & imm21(19 downto 12) & dest & J_OPCODE;
     end function;
 
-    function zcm(sub : std_logic_vector(2 downto 0);
-                 c   : std_logic_vector(15 downto 0)) return std_logic_vector is
+    function zcm(
+        sub : std_logic_vector(2 downto 0);
+        c   : std_logic_vector(15 downto 0)) return std_logic_vector is
     begin
         return c & '0' & sub & X0 & ZCM_SENTINEL_OP;
     end function;

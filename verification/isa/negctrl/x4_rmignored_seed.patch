@@ -35,10 +35,10 @@
 #   "eff_rm -> RNE in the round path" (mutation semantics unchanged). Applies
 #   cleanly to the merged tree; detecting test rv32uzf-p-dround unchanged.
 diff --git a/hdl/common/vesta/fpu.vhd b/hdl/common/vesta/fpu.vhd
-index e31bc87..a1abf2c 100644
+index 080f235..7439bc0 100644
 --- a/hdl/common/vesta/fpu.vhd
 +++ b/hdl/common/vesta/fpu.vhd
-@@ -314,7 +314,7 @@ begin
+@@ -739,7 +739,7 @@ begin
                          b_lat  <= fp_b;
                          c_lat  <= fp_c;
                          op_lat <= fp_op;

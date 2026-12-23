@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/alu_zkn.vhd b/hdl/common/vesta/alu_zkn.vhd
-index 1c2f569..4b7c10e 100644
+index 1d0bddb..8524f86 100644
 --- a/hdl/common/vesta/alu_zkn.vhd
 +++ b/hdl/common/vesta/alu_zkn.vhd
-@@ -132,7 +132,7 @@ begin
+@@ -147,7 +147,7 @@ begin
              when "1000011" => result <= rotr(a, 6) xor rotr(a, 11) xor rotr(a, 25);
  
              when "1000100" =>

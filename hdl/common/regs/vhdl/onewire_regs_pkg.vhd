@@ -122,7 +122,7 @@ package onewire_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         OWxSR_WORD => x"0000001A",
-        others => (others => '0')
+        others     => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
@@ -131,7 +131,7 @@ package onewire_regs_pkg is
     constant HWOWN    : reg_arr_t := (
         OWxRX_WORD => x"000000FF",
         OWxSR_WORD => x"0000001F",
-        others => (others => '0')
+        others     => (others => '0')
     );
 
 end package onewire_regs_pkg;

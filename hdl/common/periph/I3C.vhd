@@ -39,20 +39,50 @@ end I3C;
 
 architecture behavioral of I3C is
 
-    type ph_t is (P_IDLE, P_START, P_SR, P_ADDR, P_ACK, P_WLOAD, P_WDATA,
-                  P_WT, P_RDATA, P_RT, P_RWAIT, P_STOP, P_DONE,
-                  P_CCCOP, P_CCCOP_T,
-                  P_DAA_SR, P_DAA_HDR, P_DAA_HACK, P_DAA_ARB, P_DAA_CAPTURE,
-                  P_DAA_ASSIGN, P_DAA_AACK,
-                  P_DASA_SR, P_DASA_HDR, P_DASA_HACK, P_DASA_DATA, P_DASA_DT,
-                  P_IBI_HDR, P_IBI_ACK, P_IBI_MDB, P_IBI_MDBT, P_IBI_CAP);
+    type ph_t is (
+        P_IDLE,
+        P_START,
+        P_SR,
+        P_ADDR,
+        P_ACK,
+        P_WLOAD,
+        P_WDATA,
+        P_WT,
+        P_RDATA,
+        P_RT,
+        P_RWAIT,
+        P_STOP,
+        P_DONE,
+        P_CCCOP,
+        P_CCCOP_T,
+        P_DAA_SR,
+        P_DAA_HDR,
+        P_DAA_HACK,
+        P_DAA_ARB,
+        P_DAA_CAPTURE,
+        P_DAA_ASSIGN,
+        P_DAA_AACK,
+        P_DASA_SR,
+        P_DASA_HDR,
+        P_DASA_HACK,
+        P_DASA_DATA,
+        P_DASA_DT,
+        P_IBI_HDR,
+        P_IBI_ACK,
+        P_IBI_MDB,
+        P_IBI_MDBT,
+        P_IBI_CAP
+    );
     signal ph : ph_t;
 
     type dat_addr_arr is array (0 to 3) of std_logic_vector(6 downto 0);
     type dat_pid_arr  is array (0 to 3) of std_logic_vector(47 downto 0);
     type dat_byte_arr is array (0 to 3) of std_logic_vector(7 downto 0);
 
-    function dat_hit(valid : std_logic_vector(0 to 3); addr : dat_addr_arr; key : std_logic_vector(6 downto 0))
+    function dat_hit(
+        valid : std_logic_vector(0 to 3);
+        addr  : dat_addr_arr;
+        key   : std_logic_vector(6 downto 0))
         return std_logic_vector is
         variable h : std_logic_vector(0 to 3);
     begin
@@ -165,8 +195,16 @@ begin
     ibi_bcr2    <= or_reduct(ibi_hit) and dat_bcr(ibi_dat_idx)(2);
 
     u_sync_sr_level : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => sr_level, q => sr_level_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => sr_level,
+            q      => sr_level_q
+        );
 
     evt_proc: process(clk, resetn)
     begin
@@ -182,9 +220,19 @@ begin
               (W1C(SLOT_SR)(7 downto 0)  and wdata(7 downto 0)  and (7 downto 0 => wrh_s(SLOT_SR) and not WEn(0)));
 
     u_flags: entity work.w1c_flags
-        generic map (WIDTH => sr_evt'length, COUNT => 2)
-        port map (clk => clk, ClkMem => ClkMem, resetn => resetn,
-                  evt => sr_evt, clr => sr_clr(sr_evt'range), new_q => sr_new, flags => sr_flags);
+        generic map (
+            WIDTH => sr_evt'length,
+            COUNT => 2
+        )
+        port map (
+            clk    => clk,
+            ClkMem => ClkMem,
+            resetn => resetn,
+            evt    => sr_evt,
+            clr    => sr_clr(sr_evt'range),
+            new_q  => sr_new,
+            flags  => sr_flags
+        );
 
     rx_cap_proc: process(ClkMem, resetn)
     begin
@@ -213,13 +261,15 @@ begin
     ibi_rd <= (31 downto 18 => '0') &
               ibi_acked & ibi_hasdata & ibi_mdb & ibi_valid & ibi_addr;
 
-    hw_rd_s <= (SLOT_RX      => rx_rd,
-                SLOT_SR      => pad(sr_level_q(1) & ibip_flag & sr_flags & (sr_level_q(0) or launch_pend)),
-                SLOT_DAT     => dat_rd,
-                SLOT_DATPID  => pid_rd,
-                SLOT_DATINFO => info_rd,
-                SLOT_IBI     => ibi_rd,
-                others       => (others => '0'));
+    hw_rd_s <= (
+        SLOT_RX      => rx_rd,
+        SLOT_SR      => pad(sr_level_q(1) & ibip_flag & sr_flags & (sr_level_q(0) or launch_pend)),
+        SLOT_DAT     => dat_rd,
+        SLOT_DATPID  => pid_rd,
+        SLOT_DATINFO => info_rd,
+        SLOT_IBI     => ibi_rd,
+        others       => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -233,7 +283,8 @@ begin
             RCLR        => RCLR,
             HWOWN       => HWOWN,
             RDTHRU      => "000001110",
-            STROBE_HOLD => true)
+            STROBE_HOLD => true
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -245,7 +296,8 @@ begin
             regs        => regs_q,
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s,
-            wr_hit      => wrh_s);
+            wr_hit      => wrh_s
+        );
 
     -- A launch or a TX byte is pending while its toggle differs from the framer's done bit. Only a launched transaction
     -- refuses a launch: software that read I3CBUSY = 0 cannot know that an in-band interrupt has started since.
@@ -269,33 +321,73 @@ begin
 
     req_d <= tx_tgl & launch_tgl;
     u_sync_req : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => req_d, q => req_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => req_d,
+            q      => req_q
+        );
 
     i3c_launch <= req_q(0) xor launch_done;
     tx_arm     <= req_q(1) xor tx_done;
 
     ack_d <= tx_done & launch_run;
     u_sync_ack : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => ack_d, q => ack_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => ack_d,
+            q      => ack_q
+        );
 
     -- One stage more than busy and launch_run take, so there is no gap between the pending launch and the running one.
     launch_done_d(0) <= launch_done;
     u_sync_launch_done : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 3)
-        port map (clk => ClkMem, areset => resetn, d => launch_done_d, q => launch_done_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 3
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => launch_done_d,
+            q      => launch_done_q
+        );
 
     -- Four-phase handshake with ClkMem. It holds the framer in P_RWAIT until I3CRXFULL is clear, and in P_IBI_CAP and
     -- P_DAA_CAPTURE until ibi_result_proc and dat_proc have the result.
     u_sync_hs_req : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => hs_req, q => hs_req_q);
+        generic map (
+            WIDTH => 3,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => hs_req,
+            q      => hs_req_q
+        );
 
     hs_ack_d(0) <= hs_ack;
     u_sync_hs_ack : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => hs_ack_d, q => hs_ack_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => hs_ack_d,
+            q      => hs_ack_q
+        );
 
     hs_ack_proc: process(ClkMem, resetn)
     begin
@@ -357,11 +449,19 @@ begin
     en_clk_baud_src <= q_en and (busy or i3c_launch or ibi_req_s2);
 
     cg_clk_baud_src: entity work.ClkGate
-        port map (ClkIn => not clk, En => en_clk_baud_src, ClkOut => clk_baud_src);
+        port map (
+            ClkIn  => not clk,
+            En     => en_clk_baud_src,
+            ClkOut => clk_baud_src
+        );
 
     baud_reload <= t_ppbr when pp_rate = '1' else t_odbr;
 
-    baud_cntr_proc: process(clk_baud_src, resetn, q_en, busy)
+    baud_cntr_proc: process(
+        clk_baud_src,
+        resetn,
+        q_en,
+        busy)
     begin
         if resetn = '0' or q_en = '0' or busy = '0' then
             baud_counter <= (others => '0');
@@ -377,7 +477,11 @@ begin
     en_clk_baud <= '1' when baud_counter = "00000000" and en_clk_baud_src = '1' else '0';
 
     cg_clk_baud: entity work.ClkGate
-        port map (ClkIn => not clk, En => en_clk_baud, ClkOut => clk_baud);
+        port map (
+            ClkIn  => not clk,
+            En     => en_clk_baud,
+            ClkOut => clk_baud
+        );
 
     cmd_7e    <= cmd_q(I3CCCC_LSB) or cmd_q(I3CDAARUN_LSB) or cmd_q(I3CDASA_LSB);
     hdr_byte  <= x"FC" when cmd_7e = '1' else cmd_q(I3CADDR_MSB downto I3CADDR_LSB) & cmd_q(I3CRNW_LSB);
@@ -430,10 +534,21 @@ begin
     -- An unread IBI is kept: the next one is NACKed until I3CIBIP is clear, and its device tries again.
     ibip_d(0) <= ibip_flag;
     u_sync_ibip_flag : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => ibip_d, q => ibip_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => ibip_d,
+            q      => ibip_q
+        );
 
-    ibi_rx_proc: process(resetn, clk_baud, q_en)
+    ibi_rx_proc: process(
+        resetn,
+        clk_baud,
+        q_en)
     begin
         if resetn = '0' or q_en = '0' then
             t_ibien      <= '0';
@@ -483,7 +598,10 @@ begin
         end if;
     end process;
 
-    fsm_proc: process(resetn, clk_baud, q_en)
+    fsm_proc: process(
+        resetn,
+        clk_baud,
+        q_en)
 
         procedure raise(flag : in natural) is
         begin
@@ -496,7 +614,9 @@ begin
             sda_pp      <= '0';
         end procedure;
 
-        procedure drive_sda(d, pp : std_logic) is
+        procedure drive_sda(
+            d,
+            pp : std_logic) is
         begin
             sda_release <= '0';
             sda_pp      <= pp;
@@ -511,14 +631,18 @@ begin
             end if;
         end procedure;
 
-        procedure send(b : std_logic_vector(7 downto 0); nxt : ph_t) is
+        procedure send(
+            b   : std_logic_vector(7 downto 0);
+            nxt : ph_t) is
         begin
             shift <= b;
             bitno <= 0;
             ph    <= nxt;
         end procedure;
 
-        procedure shift_out(pp : std_logic; nxt : ph_t) is
+        procedure shift_out(
+            pp  : std_logic;
+            nxt : ph_t) is
         begin
             if sub = 0 then
                 drive_sda(shift(7), pp);
@@ -580,7 +704,9 @@ begin
             end if;
         end procedure;
 
-        procedure handshake(i : in natural; next_ph : in ph_t) is
+        procedure handshake(
+            i       : in natural;
+            next_ph : in ph_t) is
         begin
             if hs_ack_q(0) = hs_req(i) then
                 hs_req(i) <= not hs_req(i);
@@ -942,8 +1068,17 @@ begin
     pin_sync_d <= SDA_IN & SCL_IN;
 
     u_sync_i3c_pins : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2, RST_VAL => "11")
-        port map (clk => clk, areset => resetn, d => pin_sync_d, q => pin_sync_q);
+        generic map (
+            WIDTH   => 2,
+            DEPTH   => 2,
+            RST_VAL => "11"
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => pin_sync_d,
+            q      => pin_sync_q
+        );
 
     sda_s <= pin_sync_q(1);
     scl_s <= pin_sync_q(0);
@@ -962,7 +1097,10 @@ begin
     -- START needs SCL high in both samples
     start_det <= not sda_s and sda_sd and scl_s and scl_sd;
 
-    ibi_sensor: process(resetn, clr_ibi_req, clk)
+    ibi_sensor: process(
+        resetn,
+        clr_ibi_req,
+        clk)
     begin
         if resetn = '0' or clr_ibi_req = '1' then
             ibi_req_s2 <= '0';

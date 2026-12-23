@@ -30,7 +30,9 @@ architecture behave of pmp_unit is
     subtype pmp_word_t is unsigned(29 downto 0);
     constant PMP_WORD_ZERO : pmp_word_t := (others => '0');
 
-    function addr_of(flat : std_logic_vector(479 downto 0); i : integer) return pmp_word_t is
+    function addr_of(
+        flat : std_logic_vector(479 downto 0);
+        i    : integer) return pmp_word_t is
     begin
         return unsigned(flat(30*i+29 downto 30*i));
     end function;
@@ -40,8 +42,11 @@ architecture behave of pmp_unit is
         return p xor (p + 1);
     end function;
 
-    function pmp_match(cfgv      : std_logic_vector(7 downto 0);
-                       hi, lo, a : pmp_word_t) return boolean is
+    function pmp_match(
+        cfgv : std_logic_vector(7 downto 0);
+        hi,
+        lo,
+        a    : pmp_word_t) return boolean is
     begin
         case cfgv(4 downto 3) is
             when PMP_A_TOR =>
@@ -56,12 +61,15 @@ architecture behave of pmp_unit is
     end function;
 
     -- The lowest-numbered match decides alone; an unlocked entry never constrains M.
-    function pmp_check(cfg_flat               : std_logic_vector(127 downto 0);
-                       addr_flat              : std_logic_vector(479 downto 0);
-                       byte_addr              : std_logic_vector(31 downto 0);
-                       priv_m                 : std_logic;
-                       need_r, need_w, need_x : std_logic;
-                       entries                : integer) return std_logic is
+    function pmp_check(
+        cfg_flat  : std_logic_vector(127 downto 0);
+        addr_flat : std_logic_vector(479 downto 0);
+        byte_addr : std_logic_vector(31 downto 0);
+        priv_m    : std_logic;
+        need_r,
+        need_w,
+        need_x    : std_logic;
+        entries   : integer) return std_logic is
         variable lo, hi        : pmp_word_t;
         variable cfgv, hit_cfg : std_logic_vector(7 downto 0) := (others => '0');
         variable hit           : boolean := false;
@@ -97,10 +105,24 @@ architecture behave of pmp_unit is
     end function;
 begin
     f_grant <= '1' when not ENABLE_PMP else
-               pmp_check(pmp_cfg_flat, pmp_addr_flat, f_addr, f_priv_m,
-                         '0', '0', '1', PMP_ENTRIES);
+               pmp_check(
+                   pmp_cfg_flat,
+                   pmp_addr_flat,
+                   f_addr,
+                   f_priv_m,
+                   '0',
+                   '0',
+                   '1',
+                   PMP_ENTRIES);
 
     d_grant <= '1' when not ENABLE_PMP else
-               pmp_check(pmp_cfg_flat, pmp_addr_flat, d_addr, d_priv_m,
-                         d_read, d_write, '0', PMP_ENTRIES);
+               pmp_check(
+                   pmp_cfg_flat,
+                   pmp_addr_flat,
+                   d_addr,
+                   d_priv_m,
+                   d_read,
+                   d_write,
+                   '0',
+                   PMP_ENTRIES);
 end behave;

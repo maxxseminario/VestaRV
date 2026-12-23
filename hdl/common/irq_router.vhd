@@ -45,9 +45,10 @@ architecture behav of irq_router is
     constant CLAIM_NONE  : std_logic_vector(31 downto 0) := (others => '1');
     constant CPL_HI_ZERO : std_logic_vector(31 downto 7) := (others => '0');
 
-    function lane_merge(cur   : std_logic_vector(31 downto 0);
-                        wd    : std_logic_vector(31 downto 0);
-                        lanes : std_logic_vector(3 downto 0))
+    function lane_merge(
+        cur   : std_logic_vector(31 downto 0);
+        wd    : std_logic_vector(31 downto 0);
+        lanes : std_logic_vector(3 downto 0))
         return std_logic_vector is
         variable r : std_logic_vector(31 downto 0);
     begin
@@ -60,7 +61,9 @@ architecture behav of irq_router is
         return r;
     end function;
 
-    function status_word(vec : std_logic_vector; word : natural)
+    function status_word(
+        vec  : std_logic_vector;
+        word : natural)
         return std_logic_vector is
         variable r : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -75,9 +78,10 @@ architecture behav of irq_router is
     -- A log2 tree on purpose: a serial priority loop here misses timing at the cold slow corner.
     constant PRIO_LV : natural := 7;
     type prio_idx_t is array(0 to 2**PRIO_LV - 1) of std_logic_vector(PRIO_LV-1 downto 0);
-    procedure lowest_set(vec   : in  std_logic_vector;
-                         found : out std_logic;
-                         idx   : out std_logic_vector(PRIO_LV-1 downto 0)) is
+    procedure lowest_set(
+        vec   : in  std_logic_vector;
+        found : out std_logic;
+        idx   : out std_logic_vector(PRIO_LV-1 downto 0)) is
         variable v  : std_logic_vector(2**PRIO_LV - 1 downto 0);
         variable ix : prio_idx_t;
         variable t  : std_logic_vector(PRIO_LV-1 downto 0);

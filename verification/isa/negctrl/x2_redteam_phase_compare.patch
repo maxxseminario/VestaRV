@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
-index ec2ede1..9297cc6 100644
+index 897e92f..6905d8e 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -166,7 +166,7 @@ begin
+@@ -167,7 +167,7 @@ begin
      end generate;
  
      amo_addr_low <= amo_addr_reg(1 downto 0);

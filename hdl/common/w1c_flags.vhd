@@ -51,13 +51,23 @@ begin
 
         u_sync_sent: entity work.sync
             generic map (WIDTH => COUNT)
-            port map (clk => ClkMem, areset => resetn, d => sent, q => got);
+            port map (
+                clk    => ClkMem,
+                areset => resetn,
+                d      => sent,
+                q      => got
+            );
 
         -- got may skip counts. A mix of its old and new bits lasts one edge and lets at most one event through, for which a
         -- skip has made room.
         u_sync_got: entity work.sync
             generic map (WIDTH => COUNT)
-            port map (clk => clk, areset => resetn, d => got, q => back);
+            port map (
+                clk    => clk,
+                areset => resetn,
+                d      => got,
+                q      => back
+            );
 
         flag_proc: process(ClkMem, resetn)
         begin

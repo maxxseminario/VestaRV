@@ -66,7 +66,9 @@ architecture behavioral of PINMUX is
     signal sel                     : std_logic_vector(4 * NPADS - 1 downto 0);
     signal pad_out, pad_oe, pad_re : std_logic_vector(NPADS - 1 downto 0);
 
-    function normSlots(v : std_logic_vector; fill : std_logic) return std_logic_vector is
+    function normSlots(
+        v    : std_logic_vector;
+        fill : std_logic) return std_logic_vector is
         variable r : std_logic_vector(NPADS * MAXMENU - 1 downto 0) := (others => fill);
     begin
         if v'length = NPADS * MAXMENU then
@@ -124,7 +126,12 @@ begin
         sel(4 * p + 3 downto 4 * p) <= regs_q(W_PMXCFG0 + (p / 8))(4 * (p mod 8) + 3 downto 4 * (p mod 8));
     end generate;
 
-    pad_mux: process(sel, slot_out_in, slot_oen_in, slot_ren_in, pmx_in)
+    pad_mux: process(
+        sel,
+        slot_out_in,
+        slot_oen_in,
+        slot_ren_in,
+        pmx_in)
         variable code : natural range 0 to 15;
         variable len  : natural range 0 to 15;
         variable b    : natural;
@@ -157,8 +164,16 @@ begin
     pmx_ren_out <= pad_re  when PadRENPosLogic else not pad_re;
 
     u_sync_pmx_in : entity work.sync
-        generic map (WIDTH => NPADS, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => pmx_in, q => pmx_in_s2);
+        generic map (
+            WIDTH => NPADS,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => pmx_in,
+            q      => pmx_in_s2
+        );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -171,7 +186,8 @@ begin
             PULSE       => PULSE(NPADS),
             RCLR        => RCLR(NPADS),
             HWOWN       => HWOWN(NPADS),
-            STROBE_HOLD => false)
+            STROBE_HOLD => false
+        )
         port map (
             ClkMem      => clk_mem,
             resetn      => resetn,
@@ -181,7 +197,8 @@ begin
             wdata       => write_data,
             rdata_out   => read_data,
             regs        => regs_q,
-            hw_rd       => hw_rd_s);
+            hw_rd       => hw_rd_s
+        );
 
     read_src: process(pmx_in_s2)
         variable lo : natural;

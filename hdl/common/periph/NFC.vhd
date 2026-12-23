@@ -37,8 +37,9 @@ end NFC;
 
 architecture behavioral of NFC is
 
-    function crc_a_byte(crc_in : std_logic_vector(15 downto 0);
-                        b      : std_logic_vector(7 downto 0)) return std_logic_vector is
+    function crc_a_byte(
+        crc_in : std_logic_vector(15 downto 0);
+        b      : std_logic_vector(7 downto 0)) return std_logic_vector is
         variable c : std_logic_vector(15 downto 0);
     begin
         c := crc_in;
@@ -58,7 +59,9 @@ architecture behavioral of NFC is
         return odd_parity(b) & b;
     end function;
 
-    function shr8(b : std_logic_vector(7 downto 0); n : natural) return std_logic_vector is
+    function shr8(
+        b : std_logic_vector(7 downto 0);
+        n : natural) return std_logic_vector is
         variable r : std_logic_vector(7 downto 0) := (others => '0');
     begin
         for j in 0 to 7 loop
@@ -69,18 +72,53 @@ architecture behavioral of NFC is
         return r;
     end function;
 
-    type iso_t is (POWER_OFF, ISO_IDLE, ISO_READY, ISO_ACTIVE, ISO_HALT);
+    type iso_t is (
+        POWER_OFF,
+        ISO_IDLE,
+        ISO_READY,
+        ISO_ACTIVE,
+        ISO_HALT
+    );
     signal iso_state : iso_t;
-    type act_t is (ACT_LISTEN, ACT_PARSE, ACT_DECIDE, ACT_FDT, ACT_COMPOSE, ACT_TX, ACT_TXWAIT);
+    type act_t is (
+        ACT_LISTEN,
+        ACT_PARSE,
+        ACT_DECIDE,
+        ACT_FDT,
+        ACT_COMPOSE,
+        ACT_TX,
+        ACT_TXWAIT
+    );
     signal act : act_t;
 
     type mem64_t is array (0 to 63) of std_logic_vector(7 downto 0);
     type rxwin_t is array (0 to 8) of std_logic_vector(7 downto 0);
-    type rsrc_t is (RS_ATQA, RS_UID, RS_SAK, RS_PAY);
+    type rsrc_t is (
+        RS_ATQA,
+        RS_UID,
+        RS_SAK,
+        RS_PAY
+    );
     type pay16_t is array (0 to 15) of std_logic_vector(7 downto 0);
-    type cmp_t is (CMP_BYTES, CMP_CRCLO, CMP_CRCHI, CMP_FIN);
-    type txph_t is (TXP_IDLE, TXP_SOF, TXP_DATA, TXP_EOF, TXP_DONE);
-    type tfeed_t is (TF_BYTES, TF_CRCLO, TF_CRCHI, TF_DONE);
+    type cmp_t is (
+        CMP_BYTES,
+        CMP_CRCLO,
+        CMP_CRCHI,
+        CMP_FIN
+    );
+    type txph_t is (
+        TXP_IDLE,
+        TXP_SOF,
+        TXP_DATA,
+        TXP_EOF,
+        TXP_DONE
+    );
+    type tfeed_t is (
+        TF_BYTES,
+        TF_CRCLO,
+        TF_CRCHI,
+        TF_DONE
+    );
 
     type decision_t is record
         reply  : std_logic;
@@ -93,9 +131,17 @@ architecture behavioral of NFC is
         crcerr : std_logic;
         state  : iso_t;
     end record;
-    constant DEC_NONE : decision_t :=
-        (reply => '0', src => RS_ATQA, len => 0, start => 0, split => '0', splitb => 0,
-         appcrc => '0', crcerr => '0', state => POWER_OFF);
+    constant DEC_NONE : decision_t := (
+        reply  => '0',
+        src    => RS_ATQA,
+        len    => 0,
+        start  => 0,
+        split  => '0',
+        splitb => 0,
+        appcrc => '0',
+        crcerr => '0',
+        state  => POWER_OFF
+    );
 
     signal regs_q, hw_rd_s, hw_we_s, hw_wdata_s : reg_arr_t;
     signal acc_s                                : std_logic_vector(0 to NWORDS-1);
@@ -238,7 +284,14 @@ begin
 
     byte_ptr <= cmp_k when act = ACT_COMPOSE else tx_bptr;
 
-    src_byte_mux: process(resp_src, byte_ptr, t_atqa, t_sak, t_uid, bcc_s, paybuf)
+    src_byte_mux: process(
+        resp_src,
+        byte_ptr,
+        t_atqa,
+        t_sak,
+        t_uid,
+        bcc_s,
+        paybuf)
     begin
         case resp_src is
             when RS_ATQA =>
@@ -267,14 +320,30 @@ begin
     end process;
 
     u_sync_sr_level : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => sr_level_d, q => sr_level_q);
+        generic map (
+            WIDTH => 3,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => sr_level_d,
+            q      => sr_level_q
+        );
 
     pub_tgl_d <= dbg_tgl & rx_pub_tgl;
 
     u_sync_rf_pub : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => pub_tgl_d, q => pub_tgl_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => pub_tgl_d,
+            q      => pub_tgl_q
+        );
 
     rf_cap_proc: process(ClkMem, resetn)
     begin
@@ -298,12 +367,28 @@ begin
     end process;
 
     u_sync_state_mreq : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d(0) => state_mreq, q => state_mreq_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d(0)   => state_mreq,
+            q      => state_mreq_q
+        );
 
     u_sync_state_mack : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => state_mack, q => state_mack_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => state_mack,
+            q      => state_mack_q
+        );
 
     state_bus_src: process(clk, resetn)
     begin
@@ -339,11 +424,25 @@ begin
     sr_clr <= W1C(SLOT_SR)(sr_clr'range) and wdata(sr_clr'range) and (sr_clr'range => acc_s(SLOT_SR) and not WEn(0));
 
     u_flags: entity work.w1c_flags
-        generic map (WIDTH => sr_evt'length, COUNT => 2)
-        port map (clk => clk, ClkMem => ClkMem, resetn => resetn,
-                  evt => sr_evt, clr => sr_clr, new_q => open, flags => sr_flags);
+        generic map (
+            WIDTH => sr_evt'length,
+            COUNT => 2
+        )
+        port map (
+            clk    => clk,
+            ClkMem => ClkMem,
+            resetn => resetn,
+            evt    => sr_evt,
+            clr    => sr_clr,
+            new_q  => open,
+            flags  => sr_flags
+        );
 
-    data_rd_mux: process(idx_sel, idx, rxbuf_sh, payload_mem)
+    data_rd_mux: process(
+        idx_sel,
+        idx,
+        rxbuf_sh,
+        payload_mem)
     begin
         if idx_sel = '0' then
             data_rd <= payload_mem(idx);
@@ -354,19 +453,25 @@ begin
         end if;
     end process;
 
-    hw_rd_s <= (SLOT_SR   => (31 downto NFCxSR_rd'high + 1 => '0') & NFCxSR_rd,
-                SLOT_RXST => (31 downto rxst_mem'high + 1  => '0') & rxst_mem,
-                SLOT_DATA => (31 downto data_rd'high + 1   => '0') & data_rd,
-                SLOT_DBG  => dbg_mem,
-                others    => (others => '0'));
+    hw_rd_s <= (
+        SLOT_SR   => (31 downto NFCxSR_rd'high + 1 => '0') & NFCxSR_rd,
+        SLOT_RXST => (31 downto rxst_mem'high + 1  => '0') & rxst_mem,
+        SLOT_DATA => (31 downto data_rd'high + 1   => '0') & data_rd,
+        SLOT_DBG  => dbg_mem,
+        others    => (others => '0')
+    );
 
     idx_inc  <= acc_s(SLOT_DATA) and idx_ainc;
     idx_next <= uint2slv((idx + 1) mod 64, 6);
 
-    hw_we_s    <= (SLOT_IDX => (NFCIDX_MSB downto NFCIDX_LSB => idx_inc, others => '0'),
-                   others   => (others => '0'));
-    hw_wdata_s <= (SLOT_IDX => (31 downto NFCIDX_MSB + 1 => '0') & idx_next,
-                   others   => (others => '0'));
+    hw_we_s    <= (
+        SLOT_IDX => (NFCIDX_MSB downto NFCIDX_LSB => idx_inc, others => '0'),
+        others   => (others => '0')
+    );
+    hw_wdata_s <= (
+        SLOT_IDX => (31 downto NFCIDX_MSB + 1 => '0') & idx_next,
+        others   => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -380,7 +485,8 @@ begin
             RCLR        => RCLR,
             HWOWN       => HWOWN,
             RDTHRU      => "0000000100",
-            STROBE_HOLD => true)
+            STROBE_HOLD => true
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -393,7 +499,8 @@ begin
             hw_rd       => hw_rd_s,
             hw_we       => hw_we_s,
             hw_wdata    => hw_wdata_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
     reg_write: process(resetn, ClkMem)
     begin
@@ -413,20 +520,44 @@ begin
     end process;
 
     u_sync_field_detect : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => field_detect, q => field_s2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => field_detect,
+            q      => field_s2
+        );
 
     evt_lvl_d <= rf_parerr_lvl & rf_crcerr_lvl & rf_txdone_lvl & rf_rxframe_lvl;
 
     u_sync_rf_evt_lvl : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => evt_lvl_d, q => evt_lvl_q);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => evt_lvl_d,
+            q      => evt_lvl_q
+        );
 
     stat_lvl_d <= rf_halted & rf_busy;
 
     u_sync_rf_status : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => stat_lvl_d, q => stat_lvl_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => stat_lvl_d,
+            q      => stat_lvl_q
+        );
 
     busy_s2   <= stat_lvl_q(0);
     halted_s2 <= stat_lvl_q(1);
@@ -447,12 +578,28 @@ begin
     end process;
 
     u_sync_state_req : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => state_req, q => state_req_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => state_req,
+            q      => state_req_q
+        );
 
     u_sync_state_ack : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => rf_clk, areset => resetn, d(0) => state_ack, q => state_ack_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => rf_clk,
+            areset => resetn,
+            d(0)   => state_ack,
+            q      => state_ack_q
+        );
 
     state_mcp_src: process(rf_clk, resetn)
     begin
@@ -509,8 +656,16 @@ begin
     halt_pulse <= halt_r2 xor halt_rprev;
 
     u_sync_pay_wr_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => rf_clk, areset => resetn, d(0) => pay_wr_tgl, q => pay_wr_s2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => rf_clk,
+            areset => resetn,
+            d(0)   => pay_wr_tgl,
+            q      => pay_wr_s2
+        );
 
     rf_pub_proc: process(rf_clk, resetn)
     begin
@@ -532,8 +687,17 @@ begin
     rx_rstn <= resetn and nfcen_r2;
 
     u_sync_rf_rx : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2, RST_VAL => "1")
-        port map (clk => rf_clk, areset => rx_rstn, d(0) => rf_rx, q => rx_s2);
+        generic map (
+            WIDTH   => 1,
+            DEPTH   => 2,
+            RST_VAL => "1"
+        )
+        port map (
+            clk    => rf_clk,
+            areset => rx_rstn,
+            d(0)   => rf_rx,
+            q      => rx_s2
+        );
 
     -- Miller decoder: a pause in the second half of a bit period is a 1, in the first half a 0. A period without a
     -- pause is a 0 deferred by one period, and two of them in a row end the frame.
@@ -545,7 +709,10 @@ begin
     rx_close <= (rx_defer and not pause_seen) or
                 (field_r2 and rx_active and bool2sl(unsigned(since_pause) >= unsigned(t_eoc_thresh)));
 
-    rx_timing: process(rf_clk, resetn, nfcen_r2)
+    rx_timing: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
         variable etu16, half : std_logic_vector(15 downto 0);
     begin
         if resetn = '0' or nfcen_r2 = '0' then
@@ -608,7 +775,10 @@ begin
     end process;
 
     -- Collects the bits into bytes, checks parity and CRC as they arrive, and gives the verdict on the closing edge.
-    rx_decode: process(rf_clk, resetn, nfcen_r2)
+    rx_decode: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
         variable w            : std_logic_vector(8 downto 0);
         variable wn, wk       : natural range 0 to 8;
         variable nbits        : natural range 0 to 256;
@@ -744,7 +914,10 @@ begin
         end if;
     end process;
 
-    tx_encode: process(rf_clk, resetn, nfcen_r2)
+    tx_encode: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
     begin
         if resetn = '0' or nfcen_r2 = '0' then
             txph      <= TXP_IDLE;
@@ -855,7 +1028,10 @@ begin
     rf_txmod <= subc_lvl when tx_modnow = '1' else '0';
     rf_tx_en <= '1' when txph = TXP_SOF or txph = TXP_DATA or txph = TXP_EOF else '0';
 
-    cfg_latch: process(rf_clk, resetn, nfcen_r2)
+    cfg_latch: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
     begin
         if resetn = '0' or nfcen_r2 = '0' then
             t_uid      <= (others => '0');
@@ -875,7 +1051,11 @@ begin
     end process;
 
     -- The UID bits a reader already knows, as claimed by the frame's NVB byte.
-    anticoll: process(rxbuf_mem, rx_nbytes, rx_win, t_uid)
+    anticoll: process(
+        rxbuf_mem,
+        rx_nbytes,
+        rx_win,
+        t_uid)
         variable nvb, tailref    : std_logic_vector(7 downto 0);
         variable bytecnt, nvbits : natural;
         variable nfull           : natural range 0 to 4;
@@ -919,8 +1099,21 @@ begin
                          and rxbuf_mem(6) = bcc_s);
 
     -- What the received frame asks for; registered in ACT_DECIDE.
-    decide: process(iso_state, halt_pulse, is_short, shortval, rx_parok, rx_crcok, rx_cmd, rx_nbytes, rxbuf_mem,
-                    sel_match, ac_match, ac_nfull, ac_rbits, t_autoread)
+    decide: process(
+        iso_state,
+        halt_pulse,
+        is_short,
+        shortval,
+        rx_parok,
+        rx_crcok,
+        rx_cmd,
+        rx_nbytes,
+        rxbuf_mem,
+        sel_match,
+        ac_match,
+        ac_nfull,
+        ac_rbits,
+        t_autoread)
     begin
         dec <= DEC_NONE;
         dec.state <= iso_state;
@@ -977,7 +1170,10 @@ begin
                           and pay_busy = '0');
     reply_drop <= pay_copy and pay_dirty;
 
-    bfsm: process(rf_clk, resetn, nfcen_r2)
+    bfsm: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
     begin
         if resetn = '0' or nfcen_r2 = '0' then
             iso_state  <= POWER_OFF;
@@ -1051,7 +1247,10 @@ begin
         end if;
     end process;
 
-    resp_regs: process(rf_clk, resetn, nfcen_r2)
+    resp_regs: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
     begin
         if resetn = '0' or nfcen_r2 = '0' then
             resp_src    <= RS_ATQA;
@@ -1075,7 +1274,10 @@ begin
     end process;
 
     -- The event levels hold until the next frame starts, so clk sees each one as a single edge.
-    rf_events: process(rf_clk, resetn, nfcen_r2)
+    rf_events: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
     begin
         if resetn = '0' or nfcen_r2 = '0' then
             rf_rxframe_lvl <= '0';
@@ -1119,7 +1321,10 @@ begin
 
     -- Copies the addressed payload block under the frame delay. A firmware write to the window from the start of the
     -- copy until pay_wait has run out marks it dirty, and the reply is dropped.
-    pay_stage: process(rf_clk, resetn, nfcen_r2)
+    pay_stage: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
     begin
         if resetn = '0' or nfcen_r2 = '0' then
             pay_copy  <= '0';
@@ -1180,7 +1385,10 @@ begin
 
     -- Counts the reply's bits and folds its CRC, one byte per cycle on purpose: composing in parallel costs an order of
     -- magnitude more area.
-    compose: process(rf_clk, resetn, nfcen_r2)
+    compose: process(
+        rf_clk,
+        resetn,
+        nfcen_r2)
     begin
         if resetn = '0' or nfcen_r2 = '0' then
             cmp_ph   <= CMP_BYTES;

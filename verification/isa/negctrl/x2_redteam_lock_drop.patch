@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 2868406..b97f2e1 100644
+index 445af88..45e8cde 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -788,7 +788,8 @@ begin
+@@ -846,7 +846,8 @@ begin
  
      amo_lock <= '1' when (current_state = EXECUTE and amo_op = '1' and mem_access_instr = '1') or
                           current_state = AMO_READ or current_state = AMO_WRITEBACK or

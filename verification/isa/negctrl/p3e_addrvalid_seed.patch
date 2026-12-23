@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/maindec.vhd
 +++ b/hdl/common/vesta/maindec.vhd
-@@ -149,7 +149,7 @@
+@@ -152,7 +152,7 @@ begin
      dbg_csr_denied <= imm12(11 downto 4) = x"7B" and debug_mode = '0';
  
      -- csr_valid is csr_unit's write enable: every denial must drop it, or a trapping CSR write still commits.
@@ -9,7 +9,7 @@
                           not (u_csr_denied or csr_ro_denied or dbg_csr_denied));
      csr_op    <= funct3 when is_csr_instr else "000";
  
-@@ -248,7 +248,8 @@
+@@ -248,7 +248,8 @@ begin
              (isr_ret or sleep_rq or wake_rq) = '1'                              when CUSTOM_OPCODE,
              funct3 = FENCE_FN3 or funct3 = FENCE_I_FN3 or cboz_op = '1'         when FENCE_OPCODE,
              is_zimop or is_wrs_instr or

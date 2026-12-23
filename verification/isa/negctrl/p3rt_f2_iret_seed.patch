@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -966,8 +966,7 @@
+@@ -1006,8 +1006,7 @@ begin
                               (opcode = AMO_OPCODE and (sc_op = '1' or amo_op = '1')) else '0';
  
      pmp_d_rd <= '1' when current_state = EXECUTE and (lr_op = '1' or sc_op = '1' or amo_op = '1' or

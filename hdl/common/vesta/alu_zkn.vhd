@@ -7,7 +7,8 @@ use work.constants.all;
 
 entity alu_zkn is
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         bs     : in  std_logic_vector(1 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
@@ -56,17 +57,23 @@ architecture rtl of alu_zkn is
         x"17", x"2b", x"04", x"7e", x"ba", x"77", x"d6", x"26", x"e1", x"69", x"14", x"63", x"55", x"21", x"0c", x"7d"
     );
 
-    function rotr(x : xword; n : natural) return std_logic_vector is
+    function rotr(
+        x : xword;
+        n : natural) return std_logic_vector is
     begin
         return std_logic_vector(rotate_right(unsigned(x), n));
     end function;
 
-    function shr(x : xword; n : natural) return std_logic_vector is
+    function shr(
+        x : xword;
+        n : natural) return std_logic_vector is
     begin
         return std_logic_vector(shift_right(unsigned(x), n));
     end function;
 
-    function shl(x : xword; n : natural) return std_logic_vector is
+    function shl(
+        x : xword;
+        n : natural) return std_logic_vector is
     begin
         return std_logic_vector(shift_left(unsigned(x), n));
     end function;
@@ -80,8 +87,9 @@ architecture rtl of alu_zkn is
         return r;
     end function;
 
-    function aes_gfmul(x : std_logic_vector(7 downto 0);
-                       y : std_logic_vector(3 downto 0)) return std_logic_vector is
+    function aes_gfmul(
+        x : std_logic_vector(7 downto 0);
+        y : std_logic_vector(3 downto 0)) return std_logic_vector is
         variable acc : std_logic_vector(7 downto 0) := (others => '0');
         variable tmp : std_logic_vector(7 downto 0) := x;
     begin
@@ -95,9 +103,12 @@ architecture rtl of alu_zkn is
     end function;
 
     -- Constant-time by design: combinational, no data-dependent latency.
-    function aes32_datapath(a_in, b_in   : std_logic_vector(31 downto 0);
-                            bsel         : std_logic_vector(1 downto 0);
-                            decrypt, mix : boolean) return std_logic_vector is
+    function aes32_datapath(
+        a_in,
+        b_in : std_logic_vector(31 downto 0);
+        bsel : std_logic_vector(1 downto 0);
+        decrypt,
+        mix  : boolean) return std_logic_vector is
         variable shamt  : integer := 8 * to_integer(unsigned(bsel));
         variable bshift : std_logic_vector(31 downto 0) := shr(b_in, shamt);
         variable index  : integer := to_integer(unsigned(bshift(7 downto 0)));
@@ -119,7 +130,11 @@ architecture rtl of alu_zkn is
         return a_in xor std_logic_vector(rotate_left(unsigned(x32), shamt));
     end function;
 begin
-    process(a, b, bs, op)
+    process(
+        a,
+        b,
+        bs,
+        op)
     begin
         result <= (others => '0');
         case op is

@@ -141,7 +141,11 @@ begin
     irq_cmp2 <= sr_flags(CMP2IF_LSB) and cr(CMP2IE_LSB);
 
     clk_mux: entity work.ClockMuxGlitchFree
-        generic map (CLK_COUNT => 4, SEL_WIDTH => 2, CLK_DEFAULT => 0)
+        generic map (
+            CLK_COUNT   => 4,
+            SEL_WIDTH   => 2,
+            CLK_DEFAULT => 0
+        )
         port map (
             resetn   => resetn,
             Sel      => cr(SSEL_MSB downto SSEL_LSB),
@@ -150,7 +154,8 @@ begin
             ClkIn(2) => clk_lfxt,
             ClkIn(3) => clk_hfxt,
             ClkEn    => mux_en,
-            ClkOut   => clock_mux_output);
+            ClkOut   => clock_mux_output
+        );
 
     -- The mux cannot leave a stopped clock. SMCLKOFF still stops a timer that stays on SMCLK.
     clk_req(2) <= mux_en(3);
@@ -158,14 +163,26 @@ begin
     clk_req(0) <= mux_en(0) when cr(SSEL_MSB downto SSEL_LSB) /= "00" else '0';
 
     clock_gate_timer: entity work.ClkGate
-        port map (ClkIn => clock_mux_output, En => timer_enable, ClkOut => clock_source);
+        port map (
+            ClkIn  => clock_mux_output,
+            En     => timer_enable,
+            ClkOut => clock_source
+        );
 
     divider_enable <= '1' when timer_enable = '1' and clock_divider /= "0000" else '0';
 
     clock_gate_divider: entity work.ClkGate
-        port map (ClkIn => clock_mux_output, En => divider_enable, ClkOut => divider_input);
+        port map (
+            ClkIn  => clock_mux_output,
+            En     => divider_enable,
+            ClkOut => divider_input
+        );
 
-    divider_process: process(resetn, divider_input, timer_enable, clock_divider)
+    divider_process: process(
+        resetn,
+        divider_input,
+        timer_enable,
+        clock_divider)
     begin
         if resetn = '0' or timer_enable = '0' or clock_divider = "0000" then
             divider_counter <= (others => '0');
@@ -196,7 +213,11 @@ begin
     clear_timer_value <= '1' when cr(CMP2RST_LSB) = '1' and timer_value = compare2_reg else '0';
     timer_overflowing <= '1' when timer_value = X"FFFFFFFF" else '0';
 
-    timer_counter: process(resetn, timer_clock, latch_timer_value, timer_value_write)
+    timer_counter: process(
+        resetn,
+        timer_clock,
+        latch_timer_value,
+        timer_value_write)
     begin
         if resetn = '0' then
             timer_value <= (others => '0');
@@ -212,7 +233,11 @@ begin
     end process;
 
     -- Always bin2gray(timer_value), registered: one bit changes per count, so all 32 bits may share one synchronizer.
-    timer_gray_mirror: process(resetn, timer_clock, latch_timer_value, timer_value_write)
+    timer_gray_mirror: process(
+        resetn,
+        timer_clock,
+        latch_timer_value,
+        timer_value_write)
     begin
         if resetn = '0' then
             timer_gray <= (others => '0');
@@ -228,8 +253,16 @@ begin
     end process;
 
     u_sync_timer_gray : entity work.sync
-        generic map (WIDTH => 32, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => timer_gray, q => timer_gray_s2);
+        generic map (
+            WIDTH => 32,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => timer_gray,
+            q      => timer_gray_s2
+        );
 
     timer_value_cdc: process(resetn, clk_mem)
     begin
@@ -243,8 +276,16 @@ begin
     capture0_lvl <= '0' when cr(CAP0EN_LSB) = '0' else cap0_in xor cr(CAP0FE_LSB);
 
     u_sync_capture0_lvl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => timer_clock, areset => resetn, d(0) => capture0_lvl, q => capture0_s2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => timer_clock,
+            areset => resetn,
+            d(0)   => capture0_lvl,
+            q      => capture0_s2
+        );
 
     capture0_edge_proc: process(resetn, timer_clock)
     begin
@@ -271,8 +312,16 @@ begin
     capture1_lvl <= '0' when cr(CAP1EN_LSB) = '0' else cap1_in xor cr(CAP1FE_LSB);
 
     u_sync_capture1_lvl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => timer_clock, areset => resetn, d(0) => capture1_lvl, q => capture1_s2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => timer_clock,
+            areset => resetn,
+            d(0)   => capture1_lvl,
+            q      => capture1_s2
+        );
 
     capture1_edge_proc: process(resetn, timer_clock)
     begin
@@ -309,7 +358,12 @@ begin
     evt_compare0 <= evt_cmp0_tgl;
     evt_overflow <= evt_ovf_tgl;
 
-    compare_process: process(resetn, timer_clock, timer_enable, compare0_init_level, compare1_init_level)
+    compare_process: process(
+        resetn,
+        timer_clock,
+        timer_enable,
+        compare0_init_level,
+        compare1_init_level)
     begin
         if resetn = '0' or timer_enable = '0' then
             compare0_output <= compare0_init_level;
@@ -328,26 +382,46 @@ begin
         end if;
     end process;
 
-    sr_evt <= (CAP1IF_LSB => capture1_edge,
-               CAP0IF_LSB => capture0_edge,
-               OVIF_LSB   => timer_overflowing,
-               CMP2IF_LSB => clear_timer_value,
-               CMP1IF_LSB => bool2sl(timer_value = compare1_reg),
-               CMP0IF_LSB => bool2sl(timer_value = compare0_reg));
+    sr_evt <= (
+        CAP1IF_LSB => capture1_edge,
+        CAP0IF_LSB => capture0_edge,
+        OVIF_LSB   => timer_overflowing,
+        CMP2IF_LSB => clear_timer_value,
+        CMP1IF_LSB => bool2sl(timer_value = compare1_reg),
+        CMP0IF_LSB => bool2sl(timer_value = compare0_reg)
+    );
 
-    sr_off <= (CMP2IF_LSB => not timer_enable, others => '0');
+    sr_off <= (
+        CMP2IF_LSB => not timer_enable,
+        others     => '0'
+    );
     sr_clr <= (W1C(RegSlotTIMxSR)(sr_clr'range) and write_data(sr_clr'range) and
                (sr_clr'range => wrh_s(RegSlotTIMxSR) and not wen(0))) or sr_off;
 
     u_flags: entity work.w1c_flags
         generic map (WIDTH => sr_evt'length)
-        port map (clk => timer_clock, ClkMem => clk_mem, resetn => resetn,
-                  evt => sr_evt, clr => sr_clr, new_q => sr_new, flags => sr_flags);
+        port map (
+            clk    => timer_clock,
+            ClkMem => clk_mem,
+            resetn => resetn,
+            evt    => sr_evt,
+            clr    => sr_clr,
+            new_q  => sr_new,
+            flags  => sr_flags
+        );
 
     outputs <= compare1_output & compare0_output;
     u_sync_outputs : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => outputs, q => outputs_mem);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => outputs,
+            q      => outputs_mem
+        );
 
     capture_mem_proc: process(clk_mem, resetn)
     begin
@@ -365,14 +439,22 @@ begin
     end process;
 
     sr_rd   <= (31 downto CMP1OUT_LSB + 1 => '0') & outputs_mem & sr_flags;
-    hw_rd_s <= (RegSlotTIMxSR   => sr_rd,
-                RegSlotTIMxVAL  => timer_value_mem,
-                RegSlotTIMxCAP0 => capture0_mem,
-                RegSlotTIMxCAP1 => capture1_mem,
-                others          => (others => '0'));
+    hw_rd_s <= (
+        RegSlotTIMxSR   => sr_rd,
+        RegSlotTIMxVAL  => timer_value_mem,
+        RegSlotTIMxCAP0 => capture0_mem,
+        RegSlotTIMxCAP1 => capture1_mem,
+        others          => (others => '0')
+    );
 
-    hw_set_s <= (RegSlotTIMxCR => (TEN_LSB => task_start, others => '0'), others => (others => '0'));
-    hw_clr_s <= (RegSlotTIMxCR => (TEN_LSB => task_stop,  others => '0'), others => (others => '0'));
+    hw_set_s <= (
+        RegSlotTIMxCR => (TEN_LSB => task_start, others => '0'),
+        others        => (others => '0')
+    );
+    hw_clr_s <= (
+        RegSlotTIMxCR => (TEN_LSB => task_stop,  others => '0'),
+        others        => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -387,7 +469,8 @@ begin
             HWOWN       => HWOWN,
             RDTHRU      => "00100000",
             WIDEWR      => "00100000",
-            STROBE_HOLD => true)
+            STROBE_HOLD => true
+        )
         port map (
             ClkMem      => clk_mem,
             resetn      => resetn,
@@ -401,7 +484,8 @@ begin
             hw_set      => hw_set_s,
             hw_clr      => hw_clr_s,
             wr_hit      => wrh_s,
-            wr_strobe   => wr_str);
+            wr_strobe   => wr_str
+        );
 
     -- The load is asynchronous in timer_clock, where the strobe alone could be a runt; two stages widen it.
     val_wr_now        <= wrh_s(RegSlotTIMxVAL);

@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/pmp_unit.vhd
 +++ b/hdl/common/vesta/pmp_unit.vhd
-@@ -67,7 +67,10 @@
+@@ -75,7 +75,10 @@ architecture behave of pmp_unit is
          variable hit           : boolean := false;
      begin
          for i in 0 to PMP_MAX_ENTRIES-1 loop

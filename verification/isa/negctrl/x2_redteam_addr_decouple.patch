@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
-index 37bfbb5..0af2cbe 100644
+index 897e92f..9ff03ad 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -207,7 +207,7 @@ begin
+@@ -218,7 +218,7 @@ begin
          );
  
      ALU_A <= rd_amo       when amo_phase = "010" else

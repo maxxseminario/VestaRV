@@ -126,7 +126,10 @@ begin
     wdt_cdiv   <= SYS_WDT_CR(SYSWDTCDIV_MSB downto SYSWDTCDIV_LSB);
     wdt_ie     <= SYS_WDT_CR(SYSWDTIE_LSB);
     wdt_hwrst  <= SYS_WDT_CR(SYSWDTHWRST_LSB);
-    SYS_WDT_SR <= (SYSWDTRF_LSB => wdt_rf, SYSWDTIF_LSB => wdt_if);
+    SYS_WDT_SR <= (
+        SYSWDTRF_LSB => wdt_rf,
+        SYSWDTIF_LSB => wdt_if
+    );
 
     clk_lfxt_out <= clk_lfxt;
     clk_hfxt_out <= clk_hfxt;
@@ -134,7 +137,11 @@ begin
     PGEN_mem     <= SYS_BLOCK_PWR;
     irq_sys_wdt  <= wdt_if and wdt_ie;
 
-    sync_proc: process(resetn_por, resetn_wdt, mclk, wdt_hwrst)
+    sync_proc: process(
+        resetn_por,
+        resetn_wdt,
+        mclk,
+        wdt_hwrst)
     begin
         if resetn_por = '0' or resetn_wdt = '0' or wdt_hwrst = '1' then
             resetn_sync <= '0';
@@ -148,9 +155,16 @@ begin
     en_clk_wdt <= '1' when wdt_en = '1' or wdt_ie = '1' else '0';
 
     cg_wdt_clk: entity work.ClkGate
-        port map (ClkIn => mclk, En => en_clk_wdt, ClkOut => clk_wdt);
+        port map (
+            ClkIn  => mclk,
+            En     => en_clk_wdt,
+            ClkOut => clk_wdt
+        );
 
-    wdt_counter_proc: process(clk_wdt, resetn_sys, clr_wdt)
+    wdt_counter_proc: process(
+        clk_wdt,
+        resetn_sys,
+        clr_wdt)
     begin
         if resetn_sys = '0' or clr_wdt = '1' then
             SYS_WDT_VAL <= (others => '0');
@@ -215,7 +229,10 @@ begin
 
     resetn_wdt <= not wdt_rst_req;
 
-    wdt_rf_proc: process(resetn_por, clr_wdt_rf, mclk)
+    wdt_rf_proc: process(
+        resetn_por,
+        clr_wdt_rf,
+        mclk)
     begin
         if resetn_por = '0' or clr_wdt_rf = '1' then
             wdt_rf <= '0';
@@ -229,9 +246,16 @@ begin
     unlocked <= '1' when unlock_timer /= "000000" else '0';
 
     cg_unlock: entity work.ClkGate
-        port map (ClkIn => mclk, En => unlocked, ClkOut => clk_unlock);
+        port map (
+            ClkIn  => mclk,
+            En     => unlocked,
+            ClkOut => clk_unlock
+        );
 
-    process(resetn_sys, clk_unlock, unlock)
+    process(
+        resetn_sys,
+        clk_unlock,
+        unlock)
     begin
         if resetn_sys = '0' then
             unlock_timer <= (others => '0');
@@ -249,16 +273,43 @@ begin
 
     -- Each enable crosses onto the clock it gates. A DCO cannot do this: it is stopped while its enable is low.
     u_sync_en_clk_hfxt : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2, RST_VAL => "1")
-        port map (clk => clk_hfxt_in, areset => resetn_sys, d => en_clk_hfxt, q => en_clk_hfxt_s);
+        generic map (
+            WIDTH   => 1,
+            DEPTH   => 2,
+            RST_VAL => "1"
+        )
+        port map (
+            clk    => clk_hfxt_in,
+            areset => resetn_sys,
+            d      => en_clk_hfxt,
+            q      => en_clk_hfxt_s
+        );
 
     u_sync_en_clk_lfxt : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2, RST_VAL => "1")
-        port map (clk => clk_lfxt_in, areset => resetn_sys, d => en_clk_lfxt, q => en_clk_lfxt_s);
+        generic map (
+            WIDTH   => 1,
+            DEPTH   => 2,
+            RST_VAL => "1"
+        )
+        port map (
+            clk    => clk_lfxt_in,
+            areset => resetn_sys,
+            d      => en_clk_lfxt,
+            q      => en_clk_lfxt_s
+        );
 
     u_sync_en_smclk : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2, RST_VAL => "1")
-        port map (clk => smclk, areset => resetn_sys, d => en_smclk, q => en_smclk_s);
+        generic map (
+            WIDTH   => 1,
+            DEPTH   => 2,
+            RST_VAL => "1"
+        )
+        port map (
+            clk    => smclk,
+            areset => resetn_sys,
+            d      => en_smclk,
+            q      => en_smclk_s
+        );
 
     en_clk_dco0 <= dco0_on or sel_dco0_as_mclk or sel_dco0_as_smclk;
     en_clk_dco1 <= dco1_on or sel_dco1_as_mclk or sel_dco1_as_smclk;
@@ -266,19 +317,39 @@ begin
     en_dco1_out <= en_clk_dco1;
 
     cg_clk_hfxt: entity work.ClkGate
-        port map (ClkIn => clk_hfxt_in, En => en_clk_hfxt_s(0), ClkOut => clk_hfxt);
+        port map (
+            ClkIn  => clk_hfxt_in,
+            En     => en_clk_hfxt_s(0),
+            ClkOut => clk_hfxt
+        );
 
     cg_clk_lfxt: entity work.ClkGate
-        port map (ClkIn => clk_lfxt_in, En => en_clk_lfxt_s(0), ClkOut => clk_lfxt);
+        port map (
+            ClkIn  => clk_lfxt_in,
+            En     => en_clk_lfxt_s(0),
+            ClkOut => clk_lfxt
+        );
 
     cg_clk_dco0: entity work.ClkGate
-        port map (ClkIn => clk_dco0_in, En => en_clk_dco0, ClkOut => clk_dco0);
+        port map (
+            ClkIn  => clk_dco0_in,
+            En     => en_clk_dco0,
+            ClkOut => clk_dco0
+        );
 
     cg_clk_dco1: entity work.ClkGate
-        port map (ClkIn => clk_dco1_in, En => en_clk_dco1, ClkOut => clk_dco1);
+        port map (
+            ClkIn  => clk_dco1_in,
+            En     => en_clk_dco1,
+            ClkOut => clk_dco1
+        );
 
     smclk_mux: entity work.ClockMuxGlitchFree
-        generic map (CLK_COUNT => 4, SEL_WIDTH => 2, CLK_DEFAULT => 0)
+        generic map (
+            CLK_COUNT   => 4,
+            SEL_WIDTH   => 2,
+            CLK_DEFAULT => 0
+        )
         port map (
             resetn   => resetn_sys,
             Sel      => smclk_sel,
@@ -290,7 +361,8 @@ begin
             ClkEn(1) => sel_lfxt_as_smclk,
             ClkEn(2) => sel_dco0_as_smclk,
             ClkEn(3) => sel_dco1_as_smclk,
-            ClkOut   => smclk_undiv);
+            ClkOut   => smclk_undiv
+        );
 
     -- Counts on the falling edge so its outputs never toggle as smclk_div changes the mux select.
     -- It never stops: the divider mux needs the old output for three more edges to leave it.
@@ -304,7 +376,11 @@ begin
     end process;
 
     smclk_divider_mux: entity work.ClockMuxGlitchFree
-        generic map (CLK_COUNT => 8, SEL_WIDTH => 3, CLK_DEFAULT => 0)
+        generic map (
+            CLK_COUNT   => 8,
+            SEL_WIDTH   => 3,
+            CLK_DEFAULT => 0
+        )
         port map (
             resetn   => resetn_sys,
             Sel      => smclk_div,
@@ -317,13 +393,22 @@ begin
             ClkIn(6) => smclk_divider(5),
             ClkIn(7) => smclk_divider(6),
             ClkEn    => open,
-            ClkOut   => smclk);
+            ClkOut   => smclk
+        );
 
     cg_smclk: entity work.ClkGate
-        port map (ClkIn => smclk, En => en_smclk_s(0), ClkOut => smclk_out);
+        port map (
+            ClkIn  => smclk,
+            En     => en_smclk_s(0),
+            ClkOut => smclk_out
+        );
 
     mclk_mux: entity work.ClockMuxGlitchFree
-        generic map (CLK_COUNT => 4, SEL_WIDTH => 2, CLK_DEFAULT => 0)
+        generic map (
+            CLK_COUNT   => 4,
+            SEL_WIDTH   => 2,
+            CLK_DEFAULT => 0
+        )
         port map (
             resetn   => resetn_sys,
             Sel      => mclk_sel,
@@ -335,7 +420,8 @@ begin
             ClkEn(1) => open,
             ClkEn(2) => sel_dco0_as_mclk,
             ClkEn(3) => sel_dco1_as_mclk,
-            ClkOut   => mclk_undiv);
+            ClkOut   => mclk_undiv
+        );
 
     mclk_div_proc: process(resetn_sys, mclk_undiv)
     begin
@@ -347,7 +433,11 @@ begin
     end process;
 
     mclk_div_mux: entity work.ClockMuxGlitchFree
-        generic map (CLK_COUNT => 8, SEL_WIDTH => 3, CLK_DEFAULT => 0)
+        generic map (
+            CLK_COUNT   => 8,
+            SEL_WIDTH   => 3,
+            CLK_DEFAULT => 0
+        )
         port map (
             resetn   => resetn_sys,
             Sel      => mclk_div,
@@ -360,11 +450,16 @@ begin
             ClkIn(6) => mclk_divider(5),
             ClkIn(7) => mclk_divider(6),
             ClkEn    => open,
-            ClkOut   => mclk);
+            ClkOut   => mclk
+        );
 
     CRC0: entity work.CRC16
         generic map (POLYNOMIAL => X"C857")
-        port map (DataIn => SYS_CRC_DATA, CrcOld => crc_prev, CrcOut => SYS_CRC_STATE);
+        port map (
+            DataIn => SYS_CRC_DATA,
+            CrcOld => crc_prev,
+            CrcOut => SYS_CRC_STATE
+        );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -379,7 +474,8 @@ begin
             HWOWN       => HWOWN,
             RDTHRU      => "000010000000100000",
             FULLWR      => "000000000000100000",
-            STROBE_HOLD => true)
+            STROBE_HOLD => true
+        )
         port map (
             ClkMem      => clk_mem,
             resetn      => resetn_sys,
@@ -393,14 +489,20 @@ begin
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s,
             wr_strobe   => wr_str,
-            w1c_hit     => w1c_s);
+            w1c_hit     => w1c_s
+        );
 
-    hw_rd_s <= (RegSlotSYS_CRC_STATE => pad(SYS_CRC_STATE),
-                RegSlotSYS_WDT_SR    => pad(SYS_WDT_SR),
-                RegSlotSYS_WDT_VAL   => pad(slv(SYS_WDT_VAL)),
-                others               => (others => '0'));
+    hw_rd_s <= (
+        RegSlotSYS_CRC_STATE => pad(SYS_CRC_STATE),
+        RegSlotSYS_WDT_SR    => pad(SYS_WDT_SR),
+        RegSlotSYS_WDT_VAL   => pad(slv(SYS_WDT_VAL)),
+        others               => (others => '0')
+    );
 
-    wr_inh <= (RegSlotSYS_WDT_CR => not unlocked, others => '0');
+    wr_inh <= (
+        RegSlotSYS_WDT_CR => not unlocked,
+        others            => '0'
+    );
 
     lvl_now(LVL_UNLOCK) <= '1' when acc_s(RegSlotSYS_WDT_PASS) = '1' and wen = "0000"
                                 and write_data = WDT_UNLCK_PASSWD else '0';

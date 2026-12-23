@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
-index b05aad0..d624796 100644
+index af6c447..1dcee33 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -592,7 +592,8 @@ begin
+@@ -644,7 +644,8 @@ begin
              elsif rising_edge(clk) then
                  if csr_write_en = '1' then
                      for i in 0 to PMP_ENTRIES-1 loop

@@ -10,7 +10,8 @@ use work.constants.all;
 
 entity alu_mul is
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
     );
@@ -18,7 +19,10 @@ end entity alu_mul;
 
 architecture rtl of alu_mul is
 begin
-    process(a, b, op)
+    process(
+        a,
+        b,
+        op)
         variable product : std_logic_vector(2*XLEN-1 downto 0);
     begin
         result <= (others => '0');
@@ -49,10 +53,12 @@ use work.constants.all;
 
 entity alu_minmax is
     generic (
-        AMO, ZBB : boolean
+        AMO,
+        ZBB : boolean
     );
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
     );
@@ -61,7 +67,10 @@ end entity alu_minmax;
 architecture rtl of alu_minmax is
     signal enabled : boolean;
 
-    function pick(cond : boolean; x, y : std_logic_vector(XLEN-1 downto 0)) return std_logic_vector is
+    function pick(
+        cond : boolean;
+        x,
+        y    : std_logic_vector(XLEN-1 downto 0)) return std_logic_vector is
     begin
         if cond then
             return x;
@@ -71,7 +80,11 @@ architecture rtl of alu_minmax is
 begin
     enabled <= AMO when op(6 downto 2) = "00101" else ZBB;
 
-    process(a, b, op, enabled)
+    process(
+        a,
+        b,
+        op,
+        enabled)
     begin
         result <= (others => '0');
         if enabled then
@@ -94,7 +107,8 @@ use work.constants.all;
 
 entity alu_zicond is
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
     );
@@ -114,14 +128,18 @@ use work.constants.all;
 
 entity alu_bitmanip is
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
     );
 end entity alu_bitmanip;
 
 architecture rtl of alu_bitmanip is
-    function sh_add(x, y : std_logic_vector(XLEN-1 downto 0); n : natural) return std_logic_vector is
+    function sh_add(
+        x,
+        y : std_logic_vector(XLEN-1 downto 0);
+        n : natural) return std_logic_vector is
     begin
         return std_logic_vector(shift_left(unsigned(x), n) + unsigned(y));
     end function;
@@ -153,7 +171,10 @@ architecture rtl of alu_bitmanip is
         return r;
     end function;
 begin
-    process(a, b, op)
+    process(
+        a,
+        b,
+        op)
     begin
         result <= (others => '0');
         case op is
@@ -191,7 +212,8 @@ use work.constants.all;
 
 entity alu_zbb_zbkb is
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
     );
@@ -199,7 +221,10 @@ end entity alu_zbb_zbkb;
 
 architecture rtl of alu_zbb_zbkb is
 begin
-    process(a, b, op)
+    process(
+        a,
+        b,
+        op)
     begin
         result <= (others => '0');
         case op is
@@ -228,7 +253,8 @@ use work.constants.all;
 
 entity alu_zbkb is
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
     );
@@ -236,7 +262,10 @@ end entity alu_zbkb;
 
 architecture rtl of alu_zbkb is
 begin
-    process(a, b, op)
+    process(
+        a,
+        b,
+        op)
     begin
         result <= (others => '0');
         case op is
@@ -273,14 +302,17 @@ entity alu_clmul is
         CLMULR : boolean
     );
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
     );
 end entity alu_clmul;
 
 architecture rtl of alu_clmul is
-    function clmul_64(op1, op2 : std_logic_vector(XLEN-1 downto 0)) return std_logic_vector is
+    function clmul_64(
+        op1,
+        op2 : std_logic_vector(XLEN-1 downto 0)) return std_logic_vector is
         variable product, temp : std_logic_vector(2*XLEN-1 downto 0);
     begin
         product := (others => '0');
@@ -294,7 +326,10 @@ architecture rtl of alu_clmul is
         return product;
     end function;
 begin
-    process(a, b, op)
+    process(
+        a,
+        b,
+        op)
         variable product : std_logic_vector(2*XLEN-1 downto 0);
     begin
         result <= (others => '0');
@@ -324,7 +359,8 @@ use work.constants.all;
 
 entity alu_zbkx is
     port (
-        a, b   : in  std_logic_vector(XLEN-1 downto 0);
+        a,
+        b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         result : out std_logic_vector(XLEN-1 downto 0)
     );
@@ -332,7 +368,10 @@ end entity alu_zbkx;
 
 architecture rtl of alu_zbkx is
 begin
-    process(a, b, op)
+    process(
+        a,
+        b,
+        op)
     begin
         result <= (others => '0');
         case op is

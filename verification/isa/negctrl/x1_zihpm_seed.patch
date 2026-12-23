@@ -30,8 +30,8 @@ REPRO
 
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -196,8 +196,8 @@ architecture behave of csr_unit is
-                        ev  : std_logic_vector(4 downto 1)) return boolean is
+@@ -197,8 +197,8 @@ architecture behave of csr_unit is
+         ev  : std_logic_vector(4 downto 1)) return boolean is
      begin
          case sel is
 -            when x"00000001" => return ev(1) = '1';

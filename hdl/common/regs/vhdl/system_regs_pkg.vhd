@@ -207,7 +207,7 @@ package system_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         WDTSR_WORD => x"00000003",
-        others => (others => '0')
+        others     => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
@@ -215,9 +215,9 @@ package system_regs_pkg is
     constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
         CRCSTATE_WORD => x"0000FFFF",
-        WDTSR_WORD => x"00000003",
-        WDTVAL_WORD => x"00FFFFFF",
-        others => (others => '0')
+        WDTSR_WORD    => x"00000003",
+        WDTVAL_WORD   => x"00FFFFFF",
+        others        => (others => '0')
     );
 
 end package system_regs_pkg;

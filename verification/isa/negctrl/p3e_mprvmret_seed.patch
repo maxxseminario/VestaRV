@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
-index b05aad0..b3dd352 100644
+index af6c447..c3b4adc 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -500,9 +500,6 @@ begin
+@@ -549,9 +549,6 @@ begin
                  elsif mret_we = '1' then
                      mst_mpp <= MPP_U;
                      priv_m  <= bool2sl(mst_mpp = MPP_M);

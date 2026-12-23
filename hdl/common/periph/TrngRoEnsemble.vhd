@@ -51,7 +51,16 @@ end architecture rtl;
 architecture rtl of TrngRoEnsemble is
 
     type stage_arr_t is array (0 to 7) of natural;
-    constant RING_STAGES : stage_arr_t := (13, 17, 19, 23, 29, 31, 37, 41);
+    constant RING_STAGES : stage_arr_t := (
+        13,
+        17,
+        19,
+        23,
+        29,
+        31,
+        37,
+        41
+    );
 
     signal ro_out, ring_mask, masked : std_logic_vector(NRO - 1 downto 0);
     signal all_zero_sel              : std_logic;

@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
-index b05aad0..9c5ad54 100644
+index af6c447..98fcdb7 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -366,7 +366,7 @@ begin
+@@ -421,7 +421,7 @@ begin
                  jvt <= (others => '0');
              elsif rising_edge(clk) then
                  if csr_write_en = '1' and csr_addr = CSR_JVT then

@@ -57,19 +57,41 @@ architecture behavioral of I2C is
 
     constant MIN_PCLK_PER_SCL : natural := 32;
 
-    constant RSTVAL_OR_I2C : reg_arr_t := (RegSlotI2CxAR => pad(default_SAD),
-                                           others        => (others => '0'));
+    constant RSTVAL_OR_I2C : reg_arr_t := (
+        RegSlotI2CxAR => pad(default_SAD),
+        others        => (others => '0')
+    );
 
     type MasterState_t is (
-        MasterStateStart1, MasterStateStart2,
-        MasterStateDataTransmitter1, MasterStateDataTransmitter2,
-        MasterStateDataTransmitter3, MasterStateDataTransmitter4,
-        MasterStateAckTransmitter1, MasterStateAckTransmitter2, MasterStateAckTransmitter3, MasterStateAckTransmitter4,
-        MasterStateDataReceiver1, MasterStateDataReceiver2, MasterStateDataReceiver3, MasterStateDataReceiver4,
-        MasterStateAckReceiver1, MasterStateAckReceiver2, MasterStateAckReceiver3, MasterStateAckReceiver4,
-        MasterStateStop1, MasterStateStop2, MasterStateStop3);
-    type SlaveState_t is (SlaveStateAddr, SlaveStateAck, SlaveStateReceiver,
-                          SlaveStateTransmitter, SlaveStateNotAddressed);
+        MasterStateStart1,
+        MasterStateStart2,
+        MasterStateDataTransmitter1,
+        MasterStateDataTransmitter2,
+        MasterStateDataTransmitter3,
+        MasterStateDataTransmitter4,
+        MasterStateAckTransmitter1,
+        MasterStateAckTransmitter2,
+        MasterStateAckTransmitter3,
+        MasterStateAckTransmitter4,
+        MasterStateDataReceiver1,
+        MasterStateDataReceiver2,
+        MasterStateDataReceiver3,
+        MasterStateDataReceiver4,
+        MasterStateAckReceiver1,
+        MasterStateAckReceiver2,
+        MasterStateAckReceiver3,
+        MasterStateAckReceiver4,
+        MasterStateStop1,
+        MasterStateStop2,
+        MasterStateStop3
+    );
+    type SlaveState_t is (
+        SlaveStateAddr,
+        SlaveStateAck,
+        SlaveStateReceiver,
+        SlaveStateTransmitter,
+        SlaveStateNotAddressed
+    );
 
     signal regs_q, hw_rd_s        : reg_arr_t;
     signal acc_s, wrh_s, wr_inh   : std_logic_vector(0 to NWORDS-1);
@@ -172,8 +194,17 @@ begin
     pin_sync_d <= SDA_IN & SCL_IN;
 
     u_sync_pins : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2, RST_VAL => "11")
-        port map (clk => smclk, areset => resetn, d => pin_sync_d, q => pin_sync_q);
+        generic map (
+            WIDTH   => 2,
+            DEPTH   => 2,
+            RST_VAL => "11"
+        )
+        port map (
+            clk    => smclk,
+            areset => resetn,
+            d      => pin_sync_d,
+            q      => pin_sync_q
+        );
 
     sda_s <= pin_sync_q(1);
     scl_s <= pin_sync_q(0);
@@ -210,7 +241,12 @@ begin
     start_det <= not sda_f and sda_fd and scl_f and scl_fd;
     stop_det  <= sda_f and not sda_fd and scl_f and scl_fd;
 
-    process(resetn, I2CMEN, I2CSEN, ClearStartSlaveRX, smclk)
+    process(
+        resetn,
+        I2CMEN,
+        I2CSEN,
+        ClearStartSlaveRX,
+        smclk)
     begin
         if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') or ClearStartSlaveRX = '1' then
             StartSlaveRX <= '0';
@@ -221,7 +257,11 @@ begin
         end if;
     end process;
 
-    process(resetn, I2CMEN, I2CSEN, smclk)
+    process(
+        resetn,
+        I2CMEN,
+        I2CSEN,
+        smclk)
     begin
         if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') then
             ClearStartSlaveRX <= '0';
@@ -232,7 +272,12 @@ begin
         end if;
     end process;
 
-    process(resetn, I2CMEN, I2CSEN, StartSlaveRX, smclk)
+    process(
+        resetn,
+        I2CMEN,
+        I2CSEN,
+        StartSlaveRX,
+        smclk)
     begin
         if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') then
             I2CBS <= '0';
@@ -249,9 +294,18 @@ begin
 
     CGMaster: entity work.ClkDivPower2
         generic map (nbits => 4)
-        port map (resetn => resetn, En => EnClkMaster, ClkIn => smclk, DivSel => I2CMDIV, ClkOut => ClkMaster);
+        port map (
+            resetn => resetn,
+            En     => EnClkMaster,
+            ClkIn  => smclk,
+            DivSel => I2CMDIV,
+            ClkOut => ClkMaster
+        );
 
-    process(resetn, I2CMEN, ClkMaster)
+    process(
+        resetn,
+        I2CMEN,
+        ClkMaster)
 
         procedure raise(flag : in natural) is
         begin
@@ -425,7 +479,12 @@ begin
         end if;
     end process;
 
-    process(resetn, I2CSEN, I2CBS, I2CMCB, smclk)
+    process(
+        resetn,
+        I2CSEN,
+        I2CBS,
+        I2CMCB,
+        smclk)
     begin
         if resetn = '0' or I2CSEN = '0' or I2CBS = '0' or I2CMCB = '1' then
             SDA_LAT <= '0';
@@ -439,7 +498,13 @@ begin
     SlaveSDA <= I2CSN when (SlaveJustAddressed = '1' or I2CSTM = '0') and SlaveState = SlaveStateAck else SlaveFsmSDA;
     SlaveSCL <= '0' when I2CSCS = '1' and I2CSC = '0' and SlaveState = SlaveStateAck else '1';
 
-    process(resetn, I2CSEN, I2CBS, StartSlaveRX, I2CMCB, smclk)
+    process(
+        resetn,
+        I2CSEN,
+        I2CBS,
+        StartSlaveRX,
+        I2CMCB,
+        smclk)
     begin
         if resetn = '0' or I2CSEN = '0' or I2CBS = '0' or StartSlaveRX = '1' or I2CMCB = '1' then
             SlaveState         <= SlaveStateAddr;
@@ -515,7 +580,10 @@ begin
     end process;
 
     -- mcb_d falls together with the I2CMSPS event, so that a read of I2CMCB = 0 finds I2CMSPS set.
-    evt_proc: process(smclk, resetn, I2CMEN)
+    evt_proc: process(
+        smclk,
+        resetn,
+        I2CMEN)
     begin
         if resetn = '0' then
             evt_tgl_d <= (others => '0');
@@ -545,24 +613,60 @@ begin
                (sr_clr(I2CSTR_LSB downto I2CSPR_LSB) or (1 downto 0 => I2CMEN nor I2CSEN));
 
     u_bus_flags: entity work.w1c_flags
-        generic map (WIDTH => bus_evt'length, COUNT => 2)
-        port map (clk => smclk, ClkMem => ClkMem, resetn => resetn,
-                  evt => bus_evt, clr => bus_clr, new_q => bus_new, flags => bus_flags);
+        generic map (
+            WIDTH => bus_evt'length,
+            COUNT => 2
+        )
+        port map (
+            clk    => smclk,
+            ClkMem => ClkMem,
+            resetn => resetn,
+            evt    => bus_evt,
+            clr    => bus_clr,
+            new_q  => bus_new,
+            flags  => bus_flags
+        );
 
     u_slave_flags: entity work.w1c_flags
-        generic map (WIDTH => slv_evt'length, COUNT => 2)
-        port map (clk => smclk, ClkMem => ClkMem, resetn => resetn,
-                  evt => slv_evt, clr => sr_clr(slv_evt'range), new_q => slv_new, flags => slv_flags);
+        generic map (
+            WIDTH => slv_evt'length,
+            COUNT => 2
+        )
+        port map (
+            clk    => smclk,
+            ClkMem => ClkMem,
+            resetn => resetn,
+            evt    => slv_evt,
+            clr    => sr_clr(slv_evt'range),
+            new_q  => slv_new,
+            flags  => slv_flags
+        );
 
     level_d <= I2CBS & mcb_d & I2CSTM;
     u_sync_level : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => level_d, q => level_q);
+        generic map (
+            WIDTH => 3,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => level_d,
+            q      => level_q
+        );
 
     rx_tgl_d <= sxc_tgl & srx_tgl;
     u_sync_rx_tgl : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => rx_tgl_d, q => rx_tgl_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => rx_tgl_d,
+            q      => rx_tgl_q
+        );
 
     -- I2CSNR holds the acknowledge bit of the last I2CSTXE event.
     rx_cap_proc: process(ClkMem, resetn)
@@ -635,7 +739,8 @@ begin
             HWOWN           => HWOWN,
             RSTVAL_OR       => RSTVAL_OR_I2C,
             STROBE_HOLD     => true,
-            REGISTERED_READ => false)
+            REGISTERED_READ => false
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -648,20 +753,35 @@ begin
             wr_inhibit  => wr_inh,
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s,
-            wr_hit      => wrh_s);
+            wr_hit      => wrh_s
+        );
 
-    hw_rd_s <= (RegSlotI2CxSR  => pad(I2CxSR),
-                RegSlotI2CxMRX => pad(I2CxMRX_mem),
-                RegSlotI2CxSRX => pad(I2CxSRX_mem),
-                others         => (others => '0'));
+    hw_rd_s <= (
+        RegSlotI2CxSR  => pad(I2CxSR),
+        RegSlotI2CxMRX => pad(I2CxMRX_mem),
+        RegSlotI2CxSRX => pad(I2CxSRX_mem),
+        others         => (others => '0')
+    );
 
-    wr_inh <= (RegSlotI2CxMTX => not I2CMEN, others => '0');
+    wr_inh <= (
+        RegSlotI2CxMTX => not I2CMEN,
+        others         => '0'
+    );
 
     fcr_wr <= acc_s(RegSlotI2CxFCR) and not WEn(0);
     mtx_wr <= acc_s(RegSlotI2CxMTX) and not WEn(0);
 
-    cmd_proc: process(resetn, ClkMem, I2CMEN, I2CMCB, ClearI2CMST, ClearI2CMSP, ClearI2CMRB,
-                      ClearMasterWrite, ClearI2CSC, I2CSCS)
+    cmd_proc: process(
+        resetn,
+        ClkMem,
+        I2CMEN,
+        I2CMCB,
+        ClearI2CMST,
+        ClearI2CMSP,
+        ClearI2CMRB,
+        ClearMasterWrite,
+        ClearI2CSC,
+        I2CSCS)
     begin
         if rising_edge(ClkMem) then
             if fcr_wr = '1' then

@@ -157,7 +157,7 @@
             "req_sync_d"
           ],
           "depth": "2",
-          "line": 240,
+          "line": 264,
           "name": "u_sync_req_tgl",
           "q": [
             "req_sync_q"
@@ -172,7 +172,7 @@
             "rsp_sync_d"
           ],
           "depth": "2",
-          "line": 234,
+          "line": 250,
           "name": "u_sync_rsp_tgl",
           "q": [
             "rsp_sync_q"
@@ -187,7 +187,7 @@
             "trstn_sync_d"
           ],
           "depth": "2",
-          "line": 246,
+          "line": 278,
           "name": "u_sync_trstn",
           "q": [
             "trstn_sync_q"
@@ -233,7 +233,7 @@
             "ab_slv"
           ],
           "depth": "2",
-          "line": 282,
+          "line": 337,
           "name": "u_sync_abort_tgl",
           "q": [
             "ab_sync_slv"
@@ -248,7 +248,7 @@
             "busy_slv"
           ],
           "depth": "2",
-          "line": 272,
+          "line": 311,
           "name": "u_sync_busy",
           "q": [
             "busy_sync_slv"
@@ -263,7 +263,7 @@
             "cd_slv"
           ],
           "depth": "2",
-          "line": 287,
+          "line": 350,
           "name": "u_sync_clr_done_tgl",
           "q": [
             "cd_sync_slv"
@@ -278,7 +278,7 @@
             "ce_slv"
           ],
           "depth": "2",
-          "line": 292,
+          "line": 363,
           "name": "u_sync_clr_err_tgl",
           "q": [
             "ce_sync_slv"
@@ -293,7 +293,7 @@
             "crc_wr_tgl"
           ],
           "depth": "2",
-          "line": 296,
+          "line": 375,
           "name": "u_sync_crc_wr_tgl",
           "q": [
             "crcw_c2"
@@ -308,7 +308,7 @@
             "go_slv"
           ],
           "depth": "2",
-          "line": 277,
+          "line": 324,
           "name": "u_sync_go_tgl",
           "q": [
             "go_sync_slv"
@@ -325,7 +325,7 @@
             "trig_nfc0_rxf"
           ],
           "depth": "2",
-          "line": 300,
+          "line": 387,
           "name": "u_sync_trig",
           "q": [
             "tu2",
@@ -355,7 +355,7 @@
             "bus_wr_lvl"
           ],
           "depth": "2",
-          "line": 181,
+          "line": 198,
           "name": "u_sync_bus_wr_lvl",
           "q": [
             "wr_s2"
@@ -370,7 +370,7 @@
             "ev_in"
           ],
           "depth": "2",
-          "line": 204,
+          "line": 229,
           "name": "u_sync_ev_in",
           "q": [
             "ev_s2"
@@ -385,7 +385,7 @@
             "gpio0_evin"
           ],
           "depth": "2",
-          "line": 208,
+          "line": 241,
           "name": "u_sync_gpio0_evin",
           "q": [
             "gp_s2"
@@ -413,7 +413,7 @@
             "prt_in"
           ],
           "depth": "2",
-          "line": 150,
+          "line": 154,
           "name": "u_sync_prt_in",
           "q": [
             "prt_in_s2"
@@ -453,7 +453,7 @@
             "level_d"
           ],
           "depth": "2",
-          "line": 558,
+          "line": 646,
           "name": "u_sync_level",
           "q": [
             "level_q"
@@ -468,7 +468,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 174,
+          "line": 196,
           "name": "u_sync_pins",
           "q": [
             "pin_sync_q"
@@ -483,7 +483,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 563,
+          "line": 659,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
@@ -517,7 +517,7 @@
             "clr_tgl_d"
           ],
           "depth": "2",
-          "line": 168,
+          "line": 197,
           "name": "u_sync_clr_tgl",
           "q": [
             "clr_tgl_q"
@@ -532,7 +532,7 @@
             "pad_d"
           ],
           "depth": "2",
-          "line": 156,
+          "line": 168,
           "name": "u_sync_sda_scl",
           "q": [
             "pad_q"
@@ -547,7 +547,7 @@
             "tx_load_tgl"
           ],
           "depth": "2",
-          "line": 162,
+          "line": 183,
           "name": "u_sync_tx_load_tgl",
           "q": [
             "txl_c2"
@@ -593,7 +593,7 @@
             "ack_d"
           ],
           "depth": "2",
-          "line": 279,
+          "line": 339,
           "name": "u_sync_ack",
           "q": [
             "ack_q"
@@ -608,7 +608,7 @@
             "hs_ack_d"
           ],
           "depth": "2",
-          "line": 296,
+          "line": 380,
           "name": "u_sync_hs_ack",
           "q": [
             "hs_ack_q"
@@ -623,7 +623,7 @@
             "hs_req"
           ],
           "depth": "2",
-          "line": 291,
+          "line": 367,
           "name": "u_sync_hs_req",
           "q": [
             "hs_req_q"
@@ -638,7 +638,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 944,
+          "line": 1070,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -653,7 +653,7 @@
             "ibip_d"
           ],
           "depth": "2",
-          "line": 432,
+          "line": 536,
           "name": "u_sync_ibip_flag",
           "q": [
             "ibip_q"
@@ -668,7 +668,7 @@
             "launch_done_d"
           ],
           "depth": "3",
-          "line": 285,
+          "line": 353,
           "name": "u_sync_launch_done",
           "q": [
             "launch_done_q"
@@ -683,7 +683,7 @@
             "req_d"
           ],
           "depth": "2",
-          "line": 271,
+          "line": 323,
           "name": "u_sync_req",
           "q": [
             "req_q"
@@ -698,7 +698,7 @@
             "sr_level"
           ],
           "depth": "2",
-          "line": 167,
+          "line": 197,
           "name": "u_sync_sr_level",
           "q": [
             "sr_level_q"
@@ -738,7 +738,7 @@
             "field_detect"
           ],
           "depth": "2",
-          "line": 415,
+          "line": 522,
           "name": "u_sync_field_detect",
           "q": [
             "field_s2"
@@ -753,7 +753,7 @@
             "pay_wr_tgl"
           ],
           "depth": "2",
-          "line": 511,
+          "line": 658,
           "name": "u_sync_pay_wr_tgl",
           "q": [
             "pay_wr_s2"
@@ -768,7 +768,7 @@
             "evt_lvl_d"
           ],
           "depth": "2",
-          "line": 421,
+          "line": 536,
           "name": "u_sync_rf_evt_lvl",
           "q": [
             "evt_lvl_q"
@@ -783,7 +783,7 @@
             "pub_tgl_d"
           ],
           "depth": "2",
-          "line": 275,
+          "line": 336,
           "name": "u_sync_rf_pub",
           "q": [
             "pub_tgl_q"
@@ -798,7 +798,7 @@
             "rf_rx"
           ],
           "depth": "2",
-          "line": 534,
+          "line": 689,
           "name": "u_sync_rf_rx",
           "q": [
             "rx_s2"
@@ -813,7 +813,7 @@
             "stat_lvl_d"
           ],
           "depth": "2",
-          "line": 427,
+          "line": 550,
           "name": "u_sync_rf_status",
           "q": [
             "stat_lvl_q"
@@ -828,7 +828,7 @@
             "sr_level_d"
           ],
           "depth": "2",
-          "line": 269,
+          "line": 322,
           "name": "u_sync_sr_level",
           "q": [
             "sr_level_q"
@@ -843,7 +843,7 @@
             "state_ack"
           ],
           "depth": "2",
-          "line": 453,
+          "line": 592,
           "name": "u_sync_state_ack",
           "q": [
             "state_ack_q"
@@ -858,7 +858,7 @@
             "state_mack"
           ],
           "depth": "2",
-          "line": 304,
+          "line": 381,
           "name": "u_sync_state_mack",
           "q": [
             "state_mack_q"
@@ -873,7 +873,7 @@
             "state_mreq"
           ],
           "depth": "2",
-          "line": 300,
+          "line": 369,
           "name": "u_sync_state_mreq",
           "q": [
             "state_mreq_q"
@@ -888,7 +888,7 @@
             "state_req"
           ],
           "depth": "2",
-          "line": 449,
+          "line": 580,
           "name": "u_sync_state_req",
           "q": [
             "state_req_q"
@@ -940,7 +940,7 @@
             "busy"
           ],
           "depth": "2",
-          "line": 168,
+          "line": 218,
           "name": "u_sync_busy",
           "q": [
             "busy_c2"
@@ -955,7 +955,7 @@
             "OW_DQ_IN"
           ],
           "depth": "2",
-          "line": 178,
+          "line": 244,
           "name": "u_sync_ow_dq_in",
           "q": [
             "dq_s2"
@@ -970,7 +970,7 @@
             "req_tgl_d"
           ],
           "depth": "2",
-          "line": 174,
+          "line": 232,
           "name": "u_sync_req_tgl",
           "q": [
             "req_tgl_q"
@@ -991,7 +991,7 @@
             "pmx_in"
           ],
           "depth": "2",
-          "line": 159,
+          "line": 166,
           "name": "u_sync_pmx_in",
           "q": [
             "pmx_in_s2"
@@ -1055,7 +1055,7 @@
             "busy"
           ],
           "depth": "2",
-          "line": 196,
+          "line": 236,
           "name": "u_sync_busy",
           "q": [
             "busy_q"
@@ -1070,7 +1070,7 @@
             "launch_tgl"
           ],
           "depth": "2",
-          "line": 192,
+          "line": 224,
           "name": "u_sync_launch",
           "q": [
             "launch_q"
@@ -1085,7 +1085,7 @@
             "launch_done"
           ],
           "depth": "3",
-          "line": 200,
+          "line": 248,
           "name": "u_sync_launch_done",
           "q": [
             "launch_done_q"
@@ -1125,7 +1125,7 @@
             "cap_sync_d"
           ],
           "depth": "2",
-          "line": 137,
+          "line": 141,
           "name": "u_sync_cap_tgl",
           "q": [
             "cap_sync_q"
@@ -1140,7 +1140,7 @@
             "en_sync_d"
           ],
           "depth": "2",
-          "line": 203,
+          "line": 239,
           "name": "u_sync_en_cr",
           "q": [
             "en_sync_q"
@@ -1155,7 +1155,7 @@
             "evt_sync_d"
           ],
           "depth": "2",
-          "line": 148,
+          "line": 168,
           "name": "u_sync_evt_tgl",
           "q": [
             "evt_sync_q"
@@ -1170,7 +1170,7 @@
             "rst_sync_d"
           ],
           "depth": "2",
-          "line": 197,
+          "line": 225,
           "name": "u_sync_rtc_lfxt_rstn",
           "q": [
             "rst_sync_q"
@@ -1185,7 +1185,7 @@
             "wrack_sync_d"
           ],
           "depth": "2",
-          "line": 142,
+          "line": 154,
           "name": "u_sync_wr_ack_tgl",
           "q": [
             "wrack_sync_q"
@@ -1200,7 +1200,7 @@
             "wrreq_sync_d"
           ],
           "depth": "2",
-          "line": 211,
+          "line": 255,
           "name": "u_sync_wr_req_tgl",
           "q": [
             "wrreq_sync_q"
@@ -1264,7 +1264,7 @@
             "cfa_sync_d"
           ],
           "depth": "2",
-          "line": 400,
+          "line": 461,
           "name": "u_sync_ClearFlashActive_smclk",
           "q": [
             "cfa_sync_q"
@@ -1279,7 +1279,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 513,
+          "line": 595,
           "name": "u_sync_SPIxSR",
           "q": [
             "sr_sync_q"
@@ -1294,7 +1294,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 557,
+          "line": 649,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
@@ -1309,7 +1309,7 @@
             "slv_sync_d"
           ],
           "depth": "2",
-          "line": 318,
+          "line": 356,
           "name": "u_sync_slave_pins",
           "q": [
             "slv_sync_q"
@@ -1324,7 +1324,7 @@
             "start_tx"
           ],
           "depth": "2",
-          "line": 243,
+          "line": 265,
           "name": "u_sync_start_tx",
           "q": [
             "start_q"
@@ -1382,7 +1382,7 @@
             "en_clk_hfxt"
           ],
           "depth": "2",
-          "line": 252,
+          "line": 275,
           "name": "u_sync_en_clk_hfxt",
           "q": [
             "en_clk_hfxt_s"
@@ -1397,7 +1397,7 @@
             "en_clk_lfxt"
           ],
           "depth": "2",
-          "line": 256,
+          "line": 288,
           "name": "u_sync_en_clk_lfxt",
           "q": [
             "en_clk_lfxt_s"
@@ -1412,7 +1412,7 @@
             "en_smclk"
           ],
           "depth": "2",
-          "line": 260,
+          "line": 301,
           "name": "u_sync_en_smclk",
           "q": [
             "en_smclk_s"
@@ -1452,7 +1452,7 @@
             "capture0_lvl"
           ],
           "depth": "2",
-          "line": 245,
+          "line": 278,
           "name": "u_sync_capture0_lvl",
           "q": [
             "capture0_s2"
@@ -1467,7 +1467,7 @@
             "capture1_lvl"
           ],
           "depth": "2",
-          "line": 273,
+          "line": 314,
           "name": "u_sync_capture1_lvl",
           "q": [
             "capture1_s2"
@@ -1482,7 +1482,7 @@
             "outputs"
           ],
           "depth": "2",
-          "line": 348,
+          "line": 414,
           "name": "u_sync_outputs",
           "q": [
             "outputs_mem"
@@ -1497,7 +1497,7 @@
             "timer_gray"
           ],
           "depth": "2",
-          "line": 230,
+          "line": 255,
           "name": "u_sync_timer_gray",
           "q": [
             "timer_gray_s2"
@@ -1531,7 +1531,7 @@
             "req_tgl_d"
           ],
           "depth": "2",
-          "line": 158,
+          "line": 169,
           "name": "u_sync_req_tgl",
           "q": [
             "req_tgl_q"
@@ -1546,7 +1546,7 @@
             "ro_raw"
           ],
           "depth": "2",
-          "line": 152,
+          "line": 155,
           "name": "u_sync_ro_raw",
           "q": [
             "ro_s2"
@@ -1610,7 +1610,7 @@
             "busy_sync_d"
           ],
           "depth": "2",
-          "line": 270,
+          "line": 309,
           "name": "u_sync_busy",
           "q": [
             "busy_sync_q"
@@ -1625,7 +1625,7 @@
             "evt_sync_d"
           ],
           "depth": "2",
-          "line": 262,
+          "line": 293,
           "name": "u_sync_evt_tgl",
           "q": [
             "evt_sync_q"
@@ -1640,7 +1640,7 @@
             "starttx_sync_d"
           ],
           "depth": "2",
-          "line": 281,
+          "line": 336,
           "name": "u_sync_start_tx",
           "q": [
             "starttx_sync_q"
@@ -1655,7 +1655,7 @@
             "ack_sync_d"
           ],
           "depth": "2",
-          "line": 275,
+          "line": 322,
           "name": "u_sync_tx_start_ack_tgl",
           "q": [
             "ack_sync_q"
@@ -1695,7 +1695,7 @@
             "pad_sync_d"
           ],
           "depth": "2",
-          "line": 171,
+          "line": 176,
           "name": "u_sync_pads",
           "q": [
             "pad_sync_q"
@@ -1897,7 +1897,7 @@
             "got"
           ],
           "depth": "2",
-          "line": 58,
+          "line": 63,
           "name": "u_sync_got",
           "q": [
             "back"

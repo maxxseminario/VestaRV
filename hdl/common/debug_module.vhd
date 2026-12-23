@@ -119,7 +119,12 @@ architecture rtl of debug_module is
     signal halted_d, unavail_d, resume_pend        : std_logic_vector(NHARTS-1 downto 0);
     signal want_halt, rst_edge, halt_edge, resumed : std_logic_vector(NHARTS-1 downto 0);
 
-    type m_state_t is (MS_IDLE, MS_REQ, MS_CAP, MS_GAP);
+    type m_state_t is (
+        MS_IDLE,
+        MS_REQ,
+        MS_CAP,
+        MS_GAP
+    );
     signal m_state  : m_state_t;
     signal m_req_r  : std_logic;
     signal m_we_r   : std_logic_vector(3 downto 0);
@@ -131,8 +136,21 @@ architecture rtl of debug_module is
     signal m_go_a   : integer range 0 to 2**20-1;
     signal m_go_d   : std_logic_vector(31 downto 0);
 
-    type s_state_t is (S_IDLE, S_PROXY, S_PROXY_RSP, S_TRAMP, S_EPI, S_BODY, S_IMPL,
-                       S_GO, S_POLL, S_FIN, S_WAITH, S_RESUME, S_RESWAIT);
+    type s_state_t is (
+        S_IDLE,
+        S_PROXY,
+        S_PROXY_RSP,
+        S_TRAMP,
+        S_EPI,
+        S_BODY,
+        S_IMPL,
+        S_GO,
+        S_POLL,
+        S_FIN,
+        S_WAITH,
+        S_RESUME,
+        S_RESWAIT
+    );
     signal s_state    : s_state_t;
     signal step       : integer range 0 to 63;
     signal epi_done, tramp_arm, tramp_halt : std_logic;
@@ -185,41 +203,64 @@ architecture rtl of debug_module is
         return u32(n)(19 downto 0);
     end function;
 
-    function i_lui(rd : integer; imm20 : integer) return std_logic_vector is
+    function i_lui(
+        rd    : integer;
+        imm20 : integer) return std_logic_vector is
     begin
         return u20(imm20) & u5(rd) & "0110111";
     end function;
-    function i_addi(rd, rs1, imm : integer) return std_logic_vector is
+    function i_addi(
+        rd,
+        rs1,
+        imm : integer) return std_logic_vector is
     begin
         return u12(imm) & u5(rs1) & "000" & u5(rd) & "0010011";
     end function;
-    function i_slli(rd, rs1, sh : integer) return std_logic_vector is
+    function i_slli(
+        rd,
+        rs1,
+        sh : integer) return std_logic_vector is
     begin
         return "0000000" & u5(sh) & u5(rs1) & "001" & u5(rd) & "0010011";
     end function;
-    function i_add(rd, rs1, rs2 : integer) return std_logic_vector is
+    function i_add(
+        rd,
+        rs1,
+        rs2 : integer) return std_logic_vector is
     begin
         return "0000000" & u5(rs2) & u5(rs1) & "000" & u5(rd) & "0110011";
     end function;
-    function i_lw(rd, rs1, off : integer) return std_logic_vector is
+    function i_lw(
+        rd,
+        rs1,
+        off : integer) return std_logic_vector is
     begin
         return u12(off) & u5(rs1) & "010" & u5(rd) & "0000011";
     end function;
-    function i_sw(rs2, rs1, off : integer) return std_logic_vector is
+    function i_sw(
+        rs2,
+        rs1,
+        off : integer) return std_logic_vector is
         variable o : std_logic_vector(11 downto 0) := u12(off);
     begin
         return o(11 downto 5) & u5(rs2) & u5(rs1) & "010" & o(4 downto 0) & "0100011";
     end function;
-    function i_jal(rd, off : integer) return std_logic_vector is
+    function i_jal(
+        rd,
+        off : integer) return std_logic_vector is
         variable o : std_logic_vector(20 downto 0) := u32(off)(20 downto 0);
     begin
         return o(20) & o(10 downto 1) & o(11) & o(19 downto 12) & u5(rd) & "1101111";
     end function;
-    function i_csrr(rd, csr : integer) return std_logic_vector is
+    function i_csrr(
+        rd,
+        csr : integer) return std_logic_vector is
     begin
         return u12(csr) & u5(0) & "010" & u5(rd) & "1110011";
     end function;
-    function i_csrw(csr, rs1 : integer) return std_logic_vector is
+    function i_csrw(
+        csr,
+        rs1 : integer) return std_logic_vector is
     begin
         return u12(csr) & u5(rs1) & "001" & u5(0) & "1110011";
     end function;
@@ -243,7 +284,8 @@ architecture rtl of debug_module is
         5 => i_sw  (R_S1, R_S0, O_FLAGS),
         6 => i_csrr(R_S1, CSR_DSCRATCH1),
         7 => i_csrr(R_S0, CSR_DSCRATCH0),
-        8 => I_EBREAK);
+        8 => I_EBREAK
+    );
 
     constant I_IMPLICIT : std_logic_vector(31 downto 0) :=
         i_jal(0, (W_PB_LEAVE - W_IMPLICIT) * 4);
@@ -251,21 +293,23 @@ architecture rtl of debug_module is
     constant PB_ENTER : word_arr(0 to 2) := (
         0 => i_csrr(R_S0, CSR_DSCRATCH0),
         1 => i_csrr(R_S1, CSR_DSCRATCH1),
-        2 => i_jal (0, (W_PROGBUF0 - (W_PBSTUB + 2)) * 4));
+        2 => i_jal (0, (W_PROGBUF0 - (W_PBSTUB + 2)) * 4)
+    );
 
     -- Saves s0/s1 to dscratch before it clobbers them to publish PBDONE.
     constant PB_LEAVE : word_arr(0 to 10) := (
-        0 => i_csrw(CSR_DSCRATCH0, R_S0),
-        1 => i_csrw(CSR_DSCRATCH1, R_S1),
-        2 => i_csrr(R_S1, CSR_MHARTID),
-        3 => i_slli(R_S1, R_S1, 2),
-        4 => i_lui (R_S0, HI20),
-        5 => i_add (R_S0, R_S0, R_S1),
-        6 => i_addi(R_S1, 0, TOK_PBDONE),
-        7 => i_sw  (R_S1, R_S0, O_FLAGS),
-        8 => i_csrr(R_S1, CSR_DSCRATCH1),
-        9 => i_csrr(R_S0, CSR_DSCRATCH0),
-       10 => I_EBREAK);
+        0  => i_csrw(CSR_DSCRATCH0, R_S0),
+        1  => i_csrw(CSR_DSCRATCH1, R_S1),
+        2  => i_csrr(R_S1, CSR_MHARTID),
+        3  => i_slli(R_S1, R_S1, 2),
+        4  => i_lui (R_S0, HI20),
+        5  => i_add (R_S0, R_S0, R_S1),
+        6  => i_addi(R_S1, 0, TOK_PBDONE),
+        7  => i_sw  (R_S1, R_S0, O_FLAGS),
+        8  => i_csrr(R_S1, CSR_DSCRATCH1),
+        9  => i_csrr(R_S0, CSR_DSCRATCH0),
+        10 => I_EBREAK
+    );
 
     constant I_PB0_JAL : std_logic_vector(31 downto 0) :=
         i_jal(0, (W_PB_LEAVE - W_PROGBUF0) * 4);
@@ -274,16 +318,16 @@ architecture rtl of debug_module is
 
     -- A copy of software/dbg_trampoline/dbg_trampoline.S, checked against it: never edit by hand.
     constant TRAMP : word_arr(0 to TRAMP_WORDS-1) := (
-         0 => x"7B241073",
-         1 => x"7B349073",
-         2 => x"F14024F3",
-         3 => x"00249493",
-         4 => x"00010437",
-         5 => x"00940433",
-         6 => x"70042483",
-         7 => x"0044F493",
-         8 => x"00048E63",
-         9 => x"000104B7",
+        0  => x"7B241073",
+        1  => x"7B349073",
+        2  => x"F14024F3",
+        3  => x"00249493",
+        4  => x"00010437",
+        5  => x"00940433",
+        6  => x"70042483",
+        7  => x"0044F493",
+        8  => x"00048E63",
+        9  => x"000104B7",
         10 => x"6F04A483",
         11 => x"7B249073",
         12 => x"000104B7",
@@ -313,7 +357,8 @@ architecture rtl of debug_module is
         36 => x"00000013",
         37 => x"00000013",
         38 => x"00000013",
-        39 => x"00000013");
+        39 => x"00000013"
+    );
 
     signal body_w : word_arr(0 to 7);
 begin
@@ -693,7 +738,9 @@ begin
             variable adr   : integer range 0 to 2**20-1;
             variable leave : std_logic_vector(31 downto 0);
 
-            procedure master_write(adr : integer; data : std_logic_vector(31 downto 0)) is
+            procedure master_write(
+                adr  : integer;
+                data : std_logic_vector(31 downto 0)) is
             begin
                 m_go_we <= "1111";
                 m_go_a  <= adr;

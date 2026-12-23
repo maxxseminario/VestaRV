@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 2868406..d54722b 100644
+index 445af88..b69ab40 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1241,7 +1241,7 @@ begin
+@@ -1333,7 +1333,7 @@ begin
          reg_write_ctrl and exec_commit when EXECUTE,
          reg_write_ctrl when INITIALIZE | MEMORY_WAIT | DIV_DONE | FPU_DONE,
          '1'            when AMO_WRITEBACK | LR_READ | SC_CHECK | ZCM_POP_WB | ZCM_A0Z | ZCM_MV1 | ZCM_MV2,

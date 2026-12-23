@@ -2714,6 +2714,12 @@ class ChipGenerator():
 				raise Exception('As a safety feature, writing to a file called MCU.vhd is prohibited if editFile is False')
 				return
 			
+			from mcu_vhd import isArgusFamily
+			from vhdl_lists import onePerLine
+			geo = getattr(self, 'McuMpGeometry', None) or {}
+			if not isArgusFamily(self.NumHarts, geo.get('chipNameConfigured')):
+				gpioStr = onePerLine(gpioStr)
+
 			# Save the file
 			with open(outPath, 'w', newline='\n') as f:
 				f.write('\t' + gpioStr + '\n\n\n\t' + irqDeclareStr + '\n\n\n\t' + irqRouteStr)

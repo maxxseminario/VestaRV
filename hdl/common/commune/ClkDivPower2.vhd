@@ -37,7 +37,11 @@ begin
             ClkOut => Clk
         );
 
-    process (resetn, EnClk, Clk, DivSelInteger)
+    process (
+        resetn,
+        EnClk,
+        Clk,
+        DivSelInteger)
     begin
         if EnClk = '0' then
             ClkStagesFF <= (others => '1');

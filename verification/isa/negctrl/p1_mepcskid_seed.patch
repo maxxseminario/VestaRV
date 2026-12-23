@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index ef534f7..f3f176a 100644
+index 445af88..cbe0fa8 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -862,7 +862,7 @@ begin
+@@ -911,7 +911,7 @@ begin
      end generate;
      gen_mtval_off: if not ENABLE_TRAPCSR generate mtrap_val_r <= (others => '0'); end generate;
  

@@ -112,7 +112,7 @@ package uart_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         UARTxSR_WORD => x"00000007",
-        others => (others => '0')
+        others       => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
@@ -121,7 +121,7 @@ package uart_regs_pkg is
     constant HWOWN    : reg_arr_t := (
         UARTxSR_WORD => x"000000FF",
         UARTxRX_WORD => x"000000FF",
-        others => (others => '0')
+        others       => (others => '0')
     );
 
 end package uart_regs_pkg;

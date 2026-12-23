@@ -96,7 +96,11 @@ begin
         report "GPIO: the register description (hdl/common/regs/rdl/gpio.rdl) is the 8-pin port; num_pins must be 8"
         severity failure;
 
-    af_plane_mux: process(PxAFS, alt_func_out_in, alt_func_dir_in, alt_func_ren_in)
+    af_plane_mux: process(
+        PxAFS,
+        alt_func_out_in,
+        alt_func_dir_in,
+        alt_func_ren_in)
         variable k : natural range 0 to NUM_AFS - 1;
     begin
         for i in 0 to num_pins - 1 loop
@@ -148,8 +152,16 @@ begin
     irq <= PxIF;
 
     u_sync_prt_in : entity work.sync
-        generic map (WIDTH => num_pins, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => prt_in, q => prt_in_s2);
+        generic map (
+            WIDTH => num_pins,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => prt_in,
+            q      => prt_in_s2
+        );
 
     gen_pin_edge: for i in 0 to num_pins - 1 generate
         pin_edge(i) <= (prt_in_s2(i) and not prt_in_prev(i)) when PxIES(i) = '0'
@@ -186,7 +198,8 @@ begin
             PULSE       => PULSE,
             RCLR        => RCLR,
             HWOWN       => HWOWN,
-            STROBE_HOLD => false)
+            STROBE_HOLD => false
+        )
         port map (
             ClkMem      => clk_mem,
             resetn      => resetn,
@@ -203,24 +216,37 @@ begin
             hw_clr      => hw_clr_s,
             w1c_hit     => w1c_s,
             woset_hit   => woset_s,
-            wot_hit     => wot_s);
+            wot_hit     => wot_s
+        );
 
-    hw_rd_s <= (RegSlotPxIN   => pad(prt_in_s2),
-                RegSlotPxOUTS => pad(PxOUT),
-                RegSlotPxOUTC => pad(not PxOUT),
-                RegSlotPxOUTT => pad(PxOUT),
-                RegSlotPxIF   => pad(PxIF),
-                others        => (others => '0'));
+    hw_rd_s <= (
+        RegSlotPxIN   => pad(prt_in_s2),
+        RegSlotPxOUTS => pad(PxOUT),
+        RegSlotPxOUTC => pad(not PxOUT),
+        RegSlotPxOUTT => pad(PxOUT),
+        RegSlotPxIF   => pad(PxIF),
+        others        => (others => '0')
+    );
 
     task_set <= pad(PxTASK) when task_outset = '1' else (others => '0');
     task_clr <= pad(PxTASK) when task_outclr = '1' else (others => '0');
 
-    hw_we_s    <= (RegSlotPxOUT => wot_s(RegSlotPxOUTT), others => (others => '0'));
-    hw_wdata_s <= (RegSlotPxOUT => pad(not PxOUT),       others => (others => '0'));
-    hw_set_s   <= (RegSlotPxOUT => woset_s(RegSlotPxOUTS) or task_set,
-                   others       => (others => '0'));
-    hw_clr_s   <= (RegSlotPxOUT => w1c_s(RegSlotPxOUTC) or task_clr,
-                   others       => (others => '0'));
+    hw_we_s    <= (
+        RegSlotPxOUT => wot_s(RegSlotPxOUTT),
+        others       => (others => '0')
+    );
+    hw_wdata_s <= (
+        RegSlotPxOUT => pad(not PxOUT),
+        others       => (others => '0')
+    );
+    hw_set_s   <= (
+        RegSlotPxOUT => woset_s(RegSlotPxOUTS) or task_set,
+        others       => (others => '0')
+    );
+    hw_clr_s   <= (
+        RegSlotPxOUT => w1c_s(RegSlotPxOUTC) or task_clr,
+        others       => (others => '0')
+    );
 
     clr_if <= w1c_s(RegSlotPxIF)(num_pins - 1 downto 0);
 

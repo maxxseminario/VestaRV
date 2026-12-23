@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/maindec.vhd
 +++ b/hdl/common/vesta/maindec.vhd
-@@ -144,7 +144,7 @@
+@@ -147,7 +147,7 @@ begin
          ((imm12 = CSR_HPMCOUNTER4 or imm12 = CSR_HPMCOUNTER4H) and mcounteren_bits(4) = '0') or
          in_range(imm12, x"C05", x"C1F") or in_range(imm12, x"C85", x"C9F");
  

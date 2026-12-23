@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/maindec.vhd
 +++ b/hdl/common/vesta/maindec.vhd
-@@ -174,8 +174,7 @@
+@@ -177,8 +177,7 @@ begin
      ecall_op  <= bool2sl(isa.trapcsr and is_system and funct3 = PRIV_FN3 and imm12 = ECALL_IMM12);
      ebreak_op <= bool2sl(isa.trapcsr and is_system and funct3 = PRIV_FN3 and imm12 = EBREAK_IMM12);
      mret_op   <= bool2sl(isa.trapcsr and is_system and funct3 = PRIV_FN3 and imm12 = MRET_IMM12 and not u_gate);

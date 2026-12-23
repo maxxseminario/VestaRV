@@ -243,17 +243,17 @@ package i3c_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         I3CxSR_WORD => x"000003FE",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        I3CxRX_WORD => x"000000FF",
-        I3CxSR_WORD => x"000007FF",
+        I3CxRX_WORD  => x"000000FF",
+        I3CxSR_WORD  => x"000007FF",
         I3CxIBI_WORD => x"0003FFFF",
-        others => (others => '0')
+        others       => (others => '0')
     );
 
 end package i3c_regs_pkg;

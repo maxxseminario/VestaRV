@@ -31,8 +31,17 @@ end I2CTarget;
 
 architecture behavioral of I2CTarget is
 
-    type t_i2ct_state is (T_IDLE, T_ADDR, T_ACK_ADDR, T_RX_DATA, T_ACK_RX,
-                          T_TX_LOAD, T_TX_DATA, T_TX_ACK, T_IGNORE);
+    type t_i2ct_state is (
+        T_IDLE,
+        T_ADDR,
+        T_ACK_ADDR,
+        T_RX_DATA,
+        T_ACK_RX,
+        T_TX_LOAD,
+        T_TX_DATA,
+        T_TX_ACK,
+        T_IGNORE
+    );
     signal state : t_i2ct_state;
 
     signal regs_q, hw_rd_s : reg_arr_t;
@@ -92,9 +101,11 @@ begin
 
     sr_rd   <= (31 downto I2CTERRF_MSB + 1 => '0') & errf & rstartf & stopf & nackf & ovf &
                (tx_e_level and not tx_load_pending) & rxf & gcf & amf & tm & busy;
-    hw_rd_s <= (SLOT_SR => sr_rd,
-                SLOT_RX => (31 downto I2CTRX_MSB + 1 => '0') & rx_data,
-                others  => (others => '0'));
+    hw_rd_s <= (
+        SLOT_SR => sr_rd,
+        SLOT_RX => (31 downto I2CTRX_MSB + 1 => '0') & rx_data,
+        others  => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -108,7 +119,8 @@ begin
             RCLR        => RCLR,
             HWOWN       => HWOWN,
             WIDEWR      => "10001",
-            STROBE_HOLD => false)
+            STROBE_HOLD => false
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -119,7 +131,8 @@ begin
             rdata_out   => rdata_out,
             regs        => regs_q,
             hw_rd       => hw_rd_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
     -- ClkMem gives one edge per access, so requests use the combinational acc_hit, never a registered strobe.
     reg_req: process(resetn, ClkMem)
@@ -153,20 +166,45 @@ begin
 
     pad_d <= SCL_IN & SDA_IN;
     u_sync_sda_scl : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2, RST_VAL => "11")
-        port map (clk => clk, areset => resetn, d => pad_d, q => pad_q);
+        generic map (
+            WIDTH   => 2,
+            DEPTH   => 2,
+            RST_VAL => "11"
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => pad_d,
+            q      => pad_q
+        );
     sda_s2 <= pad_q(0);
     scl_s2 <= pad_q(1);
 
     u_sync_tx_load_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => tx_load_tgl, q => txl_c2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => tx_load_tgl,
+            q      => txl_c2
+        );
 
     clr_tgl_d <= clr_errf_tgl & clr_rstartf_tgl & clr_stopf_tgl & clr_nackf_tgl &
                  clr_ovf_tgl & clr_rxf_tgl & clr_gcf_tgl & clr_amf_tgl;
     u_sync_clr_tgl : entity work.sync
-        generic map (WIDTH => 8, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => clr_tgl_d, q => clr_tgl_q);
+        generic map (
+            WIDTH => 8,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => clr_tgl_d,
+            q      => clr_tgl_q
+        );
 
     bus_sync: process(resetn, clk)
     begin

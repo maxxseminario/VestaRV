@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -668,7 +668,7 @@
+@@ -724,7 +724,7 @@ begin
      instr_is_32    <= '1' when (pc(1) = '1' and split_ready = '1') or (pc(1) = '0' and quadrant_lower = "11") else '0';
  
      repeat_if_req <= fetch_ok and fetch_bubble;

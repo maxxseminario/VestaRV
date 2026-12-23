@@ -76,7 +76,10 @@ architecture behave of maindec is
     signal ucnt_denied, u_csr_denied, csr_ro_denied, dbg_csr_denied : boolean;
     signal r_legal, i_legal, valid_opcode, valid_funct              : boolean;
 
-    function in_range(x, lo, hi : std_logic_vector(11 downto 0)) return boolean is
+    function in_range(
+        x,
+        lo,
+        hi : std_logic_vector(11 downto 0)) return boolean is
     begin
         return unsigned(x) >= unsigned(lo) and unsigned(x) <= unsigned(hi);
     end function;

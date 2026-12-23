@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/alu_units.vhd b/hdl/common/vesta/alu_units.vhd
-index 1889ab1..ff016fc 100644
+index ec3ffc6..659eeb4 100644
 --- a/hdl/common/vesta/alu_units.vhd
 +++ b/hdl/common/vesta/alu_units.vhd
-@@ -103,7 +103,7 @@ end entity alu_zicond;
+@@ -117,7 +117,7 @@ end entity alu_zicond;
  architecture rtl of alu_zicond is
      constant ZERO : std_logic_vector(XLEN-1 downto 0) := (others => '0');
  begin

@@ -86,10 +86,12 @@ begin
     ro_sel    <= rosel_cr;
     ro_sclk   <= clk;
 
-    hw_rd_s <= (SLOT_SR => sr_rd,
-                SLOT_DR => dr_rd,
-                SLOT_HT => ht_rd,
-                others  => (others => '0'));
+    hw_rd_s <= (
+        SLOT_SR => sr_rd,
+        SLOT_DR => dr_rd,
+        SLOT_HT => ht_rd,
+        others  => (others => '0')
+    );
 
     sr_rd <= (31 downto TRNGRUN_MSB + 1 => '0') & run_level & almf_flag & drdy_level;
 
@@ -111,7 +113,8 @@ begin
             RCLR        => RCLR,
             HWOWN       => HWOWN,
             WIDEWR      => "1000",
-            STROBE_HOLD => false)
+            STROBE_HOLD => false
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -123,7 +126,8 @@ begin
             regs        => regs_q,
             hw_rd       => hw_rd_s,
             rd_hit      => rdh_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
     dr_read_acc <= rdh_s(SLOT_DR);
 
@@ -149,14 +153,30 @@ begin
     end process reg_side;
 
     u_sync_ro_raw : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => ro_raw, q => ro_s2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => ro_raw,
+            q      => ro_s2
+        );
 
     req_tgl_d <= clr_almf_tgl & dr_consume_tgl;
 
     u_sync_req_tgl : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => req_tgl_d, q => req_tgl_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => req_tgl_d,
+            q      => req_tgl_q
+        );
 
     clk_cdc: process(resetn, clk)
     begin

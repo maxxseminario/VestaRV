@@ -212,21 +212,21 @@ package nfc_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         NFCxSR_WORD => x"0000003E",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (
         NFCxCR_WORD => x"00000004",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        NFCxSR_WORD => x"00000FFF",
+        NFCxSR_WORD   => x"00000FFF",
         NFCxRXST_WORD => x"0003FFFF",
-        NFCxIDX_WORD => x"0000003F",
-        NFCxDBG_WORD => x"FFFFFFFF",
-        others => (others => '0')
+        NFCxIDX_WORD  => x"0000003F",
+        NFCxDBG_WORD  => x"FFFFFFFF",
+        others        => (others => '0')
     );
 
 end package nfc_regs_pkg;

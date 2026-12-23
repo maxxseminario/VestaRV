@@ -78,9 +78,14 @@ architecture behavioral of NPU is
     signal NpuClk, NpuClkEn, MacClk, MacClkEn, SramClkEn : std_logic;
     signal NpuMuxSel                                     : std_logic;
 
-    type npu_state_type is (NPU_BEGIN, NPU_GET_INPUT,
-                            NPU_GET_WEIGHT, NPU_MAC,
-                            NPU_SET_OUTPUT, NPU_FINISH);
+    type npu_state_type is (
+        NPU_BEGIN,
+        NPU_GET_INPUT,
+        NPU_GET_WEIGHT,
+        NPU_MAC,
+        NPU_SET_OUTPUT,
+        NPU_FINISH
+    );
     signal NpuState : npu_state_type;
 
     signal CurrX, x_unpacked                                  : std_logic_vector(X_M_BITS + N_BITS downto 0);
@@ -176,35 +181,51 @@ begin
     NpuActive <= NPUTHINK or NpuMuxSel;
 
     NPU_CLK_CG: entity work.ClkGate
-        port map (ClkIn => Clk, En => NpuClkEn, ClkOut => NpuClk);
+        port map (
+            ClkIn  => Clk,
+            En     => NpuClkEn,
+            ClkOut => NpuClk
+        );
 
     MAC_CLK_CG: entity work.ClkGate
-        port map (ClkIn => Clk, En => MacClkEn, ClkOut => MacClk);
+        port map (
+            ClkIn  => Clk,
+            En     => MacClkEn,
+            ClkOut => MacClk
+        );
 
     SRAM_CLK_CG: entity work.ClkGate
-        port map (ClkIn => Clk, En => SramClkEn, ClkOut => NpuSramCLK);
+        port map (
+            ClkIn  => Clk,
+            En     => SramClkEn,
+            ClkOut => NpuSramCLK
+        );
 
     NPU_FPMAC: entity work.FPMac
         generic map (
             A_M_BITS   => X_M_BITS,
             B_M_BITS   => W_M_BITS,
             ACC_M_BITS => Y_M_BITS,
-            N_BITS     => N_BITS)
+            N_BITS     => N_BITS
+        )
         port map (
             Clk    => MacClk,
             ResetN => AccResetN,
             A      => CurrX,
             B      => CurrW,
-            Y      => MacOut);
+            Y      => MacOut
+        );
 
     NPU_FPSIGMOID: entity work.FPSigmoid
         generic map (
             X_M_BITS  => Y_M_BITS,
             XY_N_BITS => N_BITS,
-            RHO       => RHO)
+            RHO       => RHO
+        )
         port map (
             X => sig_in,
-            Y => Decision);
+            Y => Decision
+        );
 
     THINKDONE_SEQ: process(Clk, ResetN)
     begin
@@ -510,13 +531,19 @@ begin
     NPUWVSAR <= unsigned(regs_q(MmrAddrNPUWVSAR)(NPUWVSAR_MSB downto NPUWVSAR_LSB));
     NPUOVSAR <= unsigned(regs_q(MmrAddrNPUOVSAR)(NPUOVSAR_MSB downto NPUOVSAR_LSB));
 
-    hw_rd_s <= (MmrAddrNPUSR => (NPUTHINKDONE_LSB => THINKDONE, others => '0'),
-                others       => (others => '0'));
+    hw_rd_s <= (
+        MmrAddrNPUSR => (NPUTHINKDONE_LSB => THINKDONE, others => '0'),
+        others       => (others => '0')
+    );
 
-    hw_set_s <= (MmrAddrNPUCR => (NPUTHINK_LSB => task_think, others => '0'),
-                 others       => (others => '0'));
-    hw_clr_s <= (MmrAddrNPUCR => (NPUTHINK_LSB => NpuDone,    others => '0'),
-                 others       => (others => '0'));
+    hw_set_s <= (
+        MmrAddrNPUCR => (NPUTHINK_LSB => task_think, others => '0'),
+        others       => (others => '0')
+    );
+    hw_clr_s <= (
+        MmrAddrNPUCR => (NPUTHINK_LSB => NpuDone,    others => '0'),
+        others       => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -529,8 +556,9 @@ begin
             PULSE           => PULSE,
             RCLR            => RCLR,
             HWOWN           => HWOWN,
-            STROBE_HOLD		=> false,
-            REGISTERED_READ	=> false)
+            STROBE_HOLD     => false,
+            REGISTERED_READ => false
+        )
         port map (
             ClkMem      => MabMmrCLK,
             resetn      => ResetN,
@@ -543,6 +571,7 @@ begin
             hw_rd       => hw_rd_s,
             hw_set      => hw_set_s,
             hw_clr      => hw_clr_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
 end behavioral;

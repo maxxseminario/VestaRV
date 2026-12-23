@@ -175,19 +175,19 @@ package timer_regs_pkg is
     );
     constant W1C      : reg_arr_t := (
         TIMxSR_WORD => x"0000003F",
-        others => (others => '0')
+        others      => (others => '0')
     );
     constant WOSET    : reg_arr_t := (others => (others => '0'));
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
     constant HWOWN    : reg_arr_t := (
-        TIMxCR_WORD => x"00000040",
-        TIMxSR_WORD => x"000000FF",
-        TIMxVAL_WORD => x"FFFFFFFF",
+        TIMxCR_WORD   => x"00000040",
+        TIMxSR_WORD   => x"000000FF",
+        TIMxVAL_WORD  => x"FFFFFFFF",
         TIMxCAP0_WORD => x"FFFFFFFF",
         TIMxCAP1_WORD => x"FFFFFFFF",
-        others => (others => '0')
+        others        => (others => '0')
     );
 
 end package timer_regs_pkg;

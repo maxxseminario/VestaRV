@@ -75,7 +75,10 @@ begin
     evt_fault  <= flt_set;
 
     sr_rd   <= (31 downto UPDF_MSB + 1 => '0') & upd_pending & pevf_flag & fltf_flag;
-    hw_rd_s <= (SLOT_SR => sr_rd, others => (others => '0'));
+    hw_rd_s <= (
+        SLOT_SR => sr_rd,
+        others  => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -88,7 +91,8 @@ begin
             PULSE       => PULSE,
             RCLR        => RCLR,
             HWOWN       => HWOWN,
-            STROBE_HOLD => false)
+            STROBE_HOLD => false
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -99,7 +103,8 @@ begin
             rdata_out   => rdata_out,
             regs        => regs_q,
             hw_rd       => hw_rd_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
     -- ClkMem gives one edge per access, so requests use the combinational acc_hit, never a registered strobe.
     wr_stage <= '1' when (acc_s(SLOT_PER) = '1' or acc_s(SLOT_DTY0) = '1' or acc_s(SLOT_DTY1) = '1')
@@ -181,8 +186,16 @@ begin
                     d0       := dty0_active;
                     d1       := dty1_active;
                 end if;
-                if next_cnt < d0 then raw0 <= '1'; else raw0 <= '0'; end if;
-                if next_cnt < d1 then raw1 <= '1'; else raw1 <= '0'; end if;
+                if next_cnt < d0 then
+                    raw0 <= '1';
+                else
+                    raw0 <= '0';
+                end if;
+                if next_cnt < d1 then
+                    raw1 <= '1';
+                else
+                    raw1 <= '0';
+                end if;
             end if;
         end if;
     end process;

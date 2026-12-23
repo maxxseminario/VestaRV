@@ -67,13 +67,48 @@ end entity vesta_tracer;
 architecture behav of vesta_tracer is
     -- Same order as cpu_state in vesta.vhd.
     type trace_state_t is (
-        ST_INITIALIZE, ST_SLEEPING, ST_EXECUTE, ST_MEMORY_WAIT, ST_DIV_WAIT, ST_DIV_DONE,
-        ST_FPU_FETCH3, ST_FPU_WAIT, ST_FPU_DONE, ST_IRQ_SV, ST_IRQ_REST, ST_IRQ_JUMP,
-        ST_TRAP_STATE, ST_MTRAP_SV, ST_MTRAP_JUMP, ST_MTRAP_RET, ST_AMO_READ, ST_AMO_WRITEBACK,
-        ST_AMO_COMPUTE, ST_AMO_WRITE, ST_AMO_COMPLETE, ST_LR_READ, ST_SC_CHECK, ST_FENCE_WAIT,
-        ST_PAUSE_WAIT, ST_WRS_WAIT, ST_CBOZ_WRITE, ST_CBOZ_GAP, ST_ZCM_PUSH_ST, ST_ZCM_PUSH_GAP,
-        ST_ZCM_POP_LD, ST_ZCM_POP_WB, ST_ZCM_A0Z, ST_ZCM_SP_COMMIT, ST_ZCM_RET, ST_ZCM_MV1,
-        ST_ZCM_MV2, ST_ZCM_JT_LD, ST_ZCM_JT_WB, ST_DBG_SV, ST_DBG_JUMP, ST_DBG_RET
+        ST_INITIALIZE,
+        ST_SLEEPING,
+        ST_EXECUTE,
+        ST_MEMORY_WAIT,
+        ST_DIV_WAIT,
+        ST_DIV_DONE,
+        ST_FPU_FETCH3,
+        ST_FPU_WAIT,
+        ST_FPU_DONE,
+        ST_IRQ_SV,
+        ST_IRQ_REST,
+        ST_IRQ_JUMP,
+        ST_TRAP_STATE,
+        ST_MTRAP_SV,
+        ST_MTRAP_JUMP,
+        ST_MTRAP_RET,
+        ST_AMO_READ,
+        ST_AMO_WRITEBACK,
+        ST_AMO_COMPUTE,
+        ST_AMO_WRITE,
+        ST_AMO_COMPLETE,
+        ST_LR_READ,
+        ST_SC_CHECK,
+        ST_FENCE_WAIT,
+        ST_PAUSE_WAIT,
+        ST_WRS_WAIT,
+        ST_CBOZ_WRITE,
+        ST_CBOZ_GAP,
+        ST_ZCM_PUSH_ST,
+        ST_ZCM_PUSH_GAP,
+        ST_ZCM_POP_LD,
+        ST_ZCM_POP_WB,
+        ST_ZCM_A0Z,
+        ST_ZCM_SP_COMMIT,
+        ST_ZCM_RET,
+        ST_ZCM_MV1,
+        ST_ZCM_MV2,
+        ST_ZCM_JT_LD,
+        ST_ZCM_JT_WB,
+        ST_DBG_SV,
+        ST_DBG_JUMP,
+        ST_DBG_RET
     );
     constant ST_COUNT : natural := trace_state_t'pos(trace_state_t'high) + 1;
 
@@ -88,7 +123,12 @@ architecture behav of vesta_tracer is
     type nat_arr   is array (natural range <>) of natural;
     type bool_arr  is array (natural range <>) of boolean;
 
-    constant LANE_ADDR : addr2_arr(0 to 3) := ("00", "01", "10", "11");
+    constant LANE_ADDR : addr2_arr(0 to 3) := (
+        "00",
+        "01",
+        "10",
+        "11"
+    );
 
     -- A nibble holding any metavalue prints as 'x'.
     function hexstr(v : std_logic_vector) return string is
@@ -116,7 +156,9 @@ architecture behav of vesta_tracer is
         return s;
     end function;
 
-    function hexnat(n : natural; nd : natural) return string is
+    function hexnat(
+        n  : natural;
+        nd : natural) return string is
         variable s : string(1 to nd);
         variable t : natural := n;
     begin
@@ -169,12 +211,16 @@ begin
         end procedure;
 
         -- Every record is "<tag> <hart> <cycle> <fields>".
-        procedure rec(tag, fields : string) is
+        procedure rec(
+            tag,
+            fields : string) is
         begin
             emit(tag & " " & hexstr(hart_id(7 downto 0)) & " " & hexnat(cyc, 8) & " " & fields);
         end procedure;
 
-        procedure emit_xbits(fld : string; v : std_logic_vector) is
+        procedure emit_xbits(
+            fld : string;
+            v   : std_logic_vector) is
             variable a               : std_logic_vector(v'length-1 downto 0) := v;
             variable x_mask, defined : std_logic_vector(v'length-1 downto 0) := (others => '0');
             variable found           : boolean := false;
@@ -192,7 +238,9 @@ begin
             end if;
         end procedure;
 
-        procedure emit_r(a : std_logic_vector(4 downto 0); v : word) is
+        procedure emit_r(
+            a : std_logic_vector(4 downto 0);
+            v : word) is
         begin
             rec("R", hexstr(iv_pc) & " " & hexstr(iv_insn(iv_len-1 downto 0)) & " " & hexstr(a) & " " & hexstr(v));
             emit_xbits("insn", iv_insn(iv_len-1 downto 0));
@@ -201,14 +249,20 @@ begin
             emit_xbits("rdval", v);
         end procedure;
 
-        procedure emit_c(csr : std_logic_vector(11 downto 0); v : word) is
+        procedure emit_c(
+            csr : std_logic_vector(11 downto 0);
+            v   : word) is
         begin
             rec("C", hexstr(csr) & " " & hexstr(v));
             emit_xbits("csr", csr);
             emit_xbits("val", v);
         end procedure;
 
-        procedure emit_m(is_st : boolean; ad : word; n : natural; dt : word) is
+        procedure emit_m(
+            is_st : boolean;
+            ad    : word;
+            n     : natural;
+            dt    : word) is
             variable c : string(1 to 1) := "L";
         begin
             if is_st then
@@ -219,14 +273,20 @@ begin
             emit_xbits("data", dt);
         end procedure;
 
-        procedure push_rd(a : std_logic_vector(4 downto 0); v : word) is
+        procedure push_rd(
+            a : std_logic_vector(4 downto 0);
+            v : word) is
         begin
             rd_a(rd_n) := a;
             rd_v(rd_n) := v;
             rd_n := rd_n + 1;
         end procedure;
 
-        procedure push_mem(is_st : boolean; ad : word; n : natural; dt : word) is
+        procedure push_mem(
+            is_st : boolean;
+            ad    : word;
+            n     : natural;
+            dt    : word) is
         begin
             if mm_n < MAX_MEM then
                 if not is_st then
@@ -412,15 +472,19 @@ begin
                         if sp_write_en = '1' and data_addr = sp_write_data then
                             rec("# IRQPUSH", hexstr(data_addr) & " " & hexnat(sz, 1) & " " & hexstr(dat));
                         else
-                            rec("# IRQPUSHBAD", hexstr(data_addr) & " " & hexstr(sp_write_data) & " " & hexnat(sz, 1)
-                                & " " & hexstr(dat) & " spwe " & std_logic'image(sp_write_en));
+                            rec(
+                                "# IRQPUSHBAD",
+                                hexstr(data_addr) & " " & hexstr(sp_write_data) & " " & hexnat(sz, 1)
+                                    & " " & hexstr(dat) & " spwe " & std_logic'image(sp_write_en));
                         end if;
                     elsif st = ST_SC_CHECK and sc_fail_ext = '1' then
                         rec("# SCGHOST", hexstr(data_addr) & " " & hexnat(sz, 1) & " " & hexstr(dat));
                     else
                         if st = ST_SC_CHECK and sc_fail_ext /= '0' then
-                            rec("# SCGHOSTX", hexstr(data_addr) & " " & hexnat(sz, 1) & " " & hexstr(dat)
-                                & " scfe " & std_logic'image(sc_fail_ext));
+                            rec(
+                                "# SCGHOSTX",
+                                hexstr(data_addr) & " " & hexnat(sz, 1) & " " & hexstr(dat)
+                                    & " scfe " & std_logic'image(sc_fail_ext));
                         end if;
                         if iv_valid and own then
                             push_mem(true, data_addr, sz, dat);
@@ -483,8 +547,10 @@ begin
                     rec("T", hexstr(trap_cause_val) & " " & hexstr(trap_pc_val) & " " & hexstr(trap_value_val) & " 3");
                 end if;
                 if nst = ST_TRAP_STATE and st /= ST_TRAP_STATE then
-                    rec("T", hexstr(mtrap_disp_int & "000" & x"000000" & mtrap_disp_code)
-                        & " " & hexstr(pc) & " " & hexstr(instr_curr) & " 3");
+                    rec(
+                        "T",
+                        hexstr(mtrap_disp_int & "000" & x"000000" & mtrap_disp_code)
+                            & " " & hexstr(pc) & " " & hexstr(instr_curr) & " 3");
                 end if;
 
                 if st = ST_MTRAP_RET then

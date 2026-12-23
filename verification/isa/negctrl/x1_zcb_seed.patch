@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/c_dec.vhd b/hdl/common/vesta/c_dec.vhd
-index 5f5f47e..70d3f83 100644
+index 98bc544..9e5eefa 100644
 --- a/hdl/common/vesta/c_dec.vhd
 +++ b/hdl/common/vesta/c_dec.vhd
-@@ -77,7 +77,7 @@ architecture rtl of c_dec is
+@@ -85,7 +85,7 @@ architecture rtl of c_dec is
                  return i_type("0000000000" & c(5) & c(6), rs1_p, "100", rd_p, I_LOAD_OPCODE);
              when "001" =>
                  if c(6) = '0' then

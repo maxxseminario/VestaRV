@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 8075e77..146f3a2 100644
+index 445af88..67aaab7 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1321,7 +1321,7 @@ begin
+@@ -1396,7 +1396,7 @@ begin
  
      wrs_int_pending <= '1' when irq_vector /= (irq_vector'range => '0') else '0';
      wrs_timeout     <= '1' when wrs_is_sto = '1' and wrs_cnt = WRS_TIMEOUT_CYCLES else '0';

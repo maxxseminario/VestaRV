@@ -43,8 +43,14 @@ architecture rtl of fpu is
     constant RM_RMM : std_logic_vector(2 downto 0) := "100";
 
     constant ZERO_MAG : std_logic_vector(30 downto 0) := (others => '0');
-    constant INF_MAG  : std_logic_vector(30 downto 0) := (30 downto 23 => '1', others => '0');
-    constant MAX_MAG  : std_logic_vector(30 downto 0) := (23 => '0', others => '1');
+    constant INF_MAG  : std_logic_vector(30 downto 0) := (
+        30 downto 23 => '1',
+        others       => '0'
+    );
+    constant MAX_MAG  : std_logic_vector(30 downto 0) := (
+        23     => '0',
+        others => '1'
+    );
     constant ONE      : std_logic_vector(31 downto 0) := x"3F800000";
     constant QNAN     : std_logic_vector(31 downto 0) := x"7FC00000";
     constant FL_NONE  : std_logic_vector(4 downto 0)  := "00000";
@@ -79,7 +85,11 @@ architecture rtl of fpu is
         flags : std_logic_vector(4 downto 0);
     end record;
 
-    constant NOT_SPECIAL : special_t := (false, (others => '0'), FL_NONE);
+    constant NOT_SPECIAL : special_t := (
+        false,
+        (others => '0'),
+        FL_NONE
+    );
 
     type sum_t is record
         acc      : unsigned(127 downto 0);
@@ -103,7 +113,9 @@ architecture rtl of fpu is
         return '0';
     end function;
 
-    function bit_at(v : unsigned; n : integer) return std_logic is
+    function bit_at(
+        v : unsigned;
+        n : integer) return std_logic is
     begin
         for i in 0 to v'high loop
             if i = n then
@@ -113,7 +125,9 @@ architecture rtl of fpu is
         return '0';
     end function;
 
-    function any_below(v : unsigned; n : integer) return std_logic is
+    function any_below(
+        v : unsigned;
+        n : integer) return std_logic is
         variable r : std_logic := '0';
     begin
         for i in 0 to v'high loop
@@ -135,7 +149,12 @@ architecture rtl of fpu is
         return r;
     end function;
 
-    function rounds_up(mode : std_logic_vector(2 downto 0); sign, g, s, lsb : std_logic) return boolean is
+    function rounds_up(
+        mode : std_logic_vector(2 downto 0);
+        sign,
+        g,
+        s,
+        lsb  : std_logic) return boolean is
     begin
         case mode is
             when RM_RNE => return g = '1' and (s = '1' or lsb = '1');
@@ -177,7 +196,10 @@ architecture rtl of fpu is
         return u;
     end function;
 
-    function normalize(acc : unsigned; e_common : exp_t; sticky_pre : std_logic) return norm_t is
+    function normalize(
+        acc        : unsigned;
+        e_common   : exp_t;
+        sticky_pre : std_logic) return norm_t is
         constant MSB : integer := msb_index(acc);
         variable n   : norm_t;
     begin
@@ -198,8 +220,12 @@ architecture rtl of fpu is
     end function;
 
     -- Underflow is tininess after rounding, and only when inexact.
-    function round_pack(sign : std_logic; exp_unb : exp_t; sig : unsigned(47 downto 0);
-                        sticky_in : std_logic; mode : std_logic_vector(2 downto 0)) return round_out_t is
+    function round_pack(
+        sign      : std_logic;
+        exp_unb   : exp_t;
+        sig       : unsigned(47 downto 0);
+        sticky_in : std_logic;
+        mode      : std_logic_vector(2 downto 0)) return round_out_t is
         variable be        : integer := exp_unb + 127;
         variable shift_amt : integer := 24;
         variable mant      : integer;
@@ -241,8 +267,11 @@ architecture rtl of fpu is
                 flags  => "000" & (to_sl(tiny) and nx) & nx);
     end function;
 
-    procedure place48(v      : in  unsigned(47 downto 0); pos : in integer;
-                      placed : out unsigned(127 downto 0); lost : out std_logic) is
+    procedure place48(
+        v      : in  unsigned(47 downto 0);
+        pos    : in  integer;
+        placed : out unsigned(127 downto 0);
+        lost   : out std_logic) is
     begin
         if pos >= 0 then
             placed := shift_left(resize(v, 128), pos);
@@ -253,9 +282,15 @@ architecture rtl of fpu is
         end if;
     end procedure;
 
-    function fma_special(op : std_logic_vector(3 downto 0); mode : std_logic_vector(2 downto 0);
-                         m1, m2, ad : unpacked_t; prod_sign, add_sign : std_logic;
-                         add_mag : std_logic_vector(30 downto 0)) return special_t is
+    function fma_special(
+        op       : std_logic_vector(3 downto 0);
+        mode     : std_logic_vector(2 downto 0);
+        m1,
+        m2,
+        ad       : unpacked_t;
+        prod_sign,
+        add_sign : std_logic;
+        add_mag  : std_logic_vector(30 downto 0)) return special_t is
         constant INV : boolean := (m1.is_zero and m2.is_inf) or (m1.is_inf and m2.is_zero);
     begin
         if m1.is_nan or m2.is_nan or ad.is_nan or INV then
@@ -280,7 +315,10 @@ architecture rtl of fpu is
         return NOT_SPECIAL;
     end function;
 
-    function div_special(n, d : unpacked_t; sign : std_logic) return special_t is
+    function div_special(
+        n,
+        d    : unpacked_t;
+        sign : std_logic) return special_t is
     begin
         if n.is_nan or d.is_nan then
             return (true, QNAN, to_sl(n.is_snan or d.is_snan) & "0000");
@@ -311,8 +349,12 @@ architecture rtl of fpu is
     end function;
 
     -- Place product and addend on one 128-bit scale and add their signed magnitudes.
-    function align_add(prod : unsigned(47 downto 0); prod_exp : exp_t; prod_sign : std_logic;
-                       ad : unpacked_t; add_sign : std_logic) return sum_t is
+    function align_add(
+        prod      : unsigned(47 downto 0);
+        prod_exp  : exp_t;
+        prod_sign : std_logic;
+        ad        : unpacked_t;
+        add_sign  : std_logic) return sum_t is
         variable r                    : sum_t;
         variable add_exp              : exp_t := ad.exp - 23;
         variable pplaced, cplaced     : unsigned(127 downto 0);
@@ -360,8 +402,10 @@ architecture rtl of fpu is
         return r;
     end function;
 
-    function int_to_float(x : std_logic_vector(31 downto 0); is_signed : boolean;
-                          mode : std_logic_vector(2 downto 0)) return round_out_t is
+    function int_to_float(
+        x         : std_logic_vector(31 downto 0);
+        is_signed : boolean;
+        mode      : std_logic_vector(2 downto 0)) return round_out_t is
         constant NEG : boolean := is_signed and x(31) = '1';
         variable mag : unsigned(31 downto 0) := unsigned(x);
         variable n   : norm_t;
@@ -373,8 +417,10 @@ architecture rtl of fpu is
         return round_pack(to_sl(NEG), n.exp, n.sig, '0', mode);
     end function;
 
-    function float_to_int(x : std_logic_vector(31 downto 0); is_signed : boolean;
-                          mode : std_logic_vector(2 downto 0)) return round_out_t is
+    function float_to_int(
+        x         : std_logic_vector(31 downto 0);
+        is_signed : boolean;
+        mode      : std_logic_vector(2 downto 0)) return round_out_t is
         constant U     : unpacked_t := unpack(x);
         constant NEG   : boolean    := U.sign = '1' and not U.is_nan;
         variable mag   : unsigned(63 downto 0);
@@ -409,7 +455,18 @@ architecture rtl of fpu is
         return (packed => std_logic_vector(mag(31 downto 0)), flags => "0000" & (g or s));
     end function;
 
-    type st_t is (S_IDLE, S_UNPACK, S_MUL, S_ALIGN, S_DIVI, S_SQRTI, S_CVT, S_NORM, S_ROUND, S_DONE);
+    type st_t is (
+        S_IDLE,
+        S_UNPACK,
+        S_MUL,
+        S_ALIGN,
+        S_DIVI,
+        S_SQRTI,
+        S_CVT,
+        S_NORM,
+        S_ROUND,
+        S_DONE
+    );
     signal state                   : st_t;
     signal start_reg               : std_logic;
     signal a_lat, b_lat, c_lat     : std_logic_vector(31 downto 0);
@@ -447,7 +504,9 @@ begin
 
     process(clk, resetn)
         -- Read signals in the bodies, not in variable initializers, which Xcelium 20.09 gets wrong here.
-        procedure finish(value : in std_logic_vector(31 downto 0); flags : in std_logic_vector(4 downto 0)) is
+        procedure finish(
+            value : in std_logic_vector(31 downto 0);
+            flags : in std_logic_vector(4 downto 0)) is
         begin
             result_r <= value;
             flags_r  <= flags;
@@ -455,7 +514,11 @@ begin
             state    <= S_DONE;
         end procedure;
 
-        procedure multiply_add_start(m1, m2, ad : in unpacked_t; add_mag : in std_logic_vector(30 downto 0)) is
+        procedure multiply_add_start(
+            m1,
+            m2,
+            ad      : in unpacked_t;
+            add_mag : in std_logic_vector(30 downto 0)) is
             variable ps, as  : std_logic;
             variable special : special_t;
         begin
@@ -475,7 +538,9 @@ begin
             end if;
         end procedure;
 
-        procedure divide_start(n, d : in unpacked_t) is
+        procedure divide_start(
+            n,
+            d : in unpacked_t) is
             variable rs      : std_logic;
             variable special : special_t;
         begin

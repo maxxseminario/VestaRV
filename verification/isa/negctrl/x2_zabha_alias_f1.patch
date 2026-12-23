@@ -1,8 +1,8 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 2868406..ee99f54 100644
+index 445af88..f9857d7 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -759,12 +759,12 @@ begin
+@@ -817,12 +817,12 @@ begin
                                amo_write_data;
  
      amo_wen <= "1111" when cas_op = '1' and cas_match_reg = '0' else

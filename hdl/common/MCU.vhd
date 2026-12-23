@@ -623,80 +623,248 @@ begin
     trap_ren_in <= p1_ren(pnum_gpio0_trap);
 
     afunc1_out <= (
-        7 => p1_out(7),
-        pnum_gpio0_trap => trap_out,
-        pnum_gpio0_hfxt => hfxt_out,
-        pnum_gpio0_lfxt => lfxt_out,
-        pnum_gpio0_spi_clk => sck_flash_out,
-        pnum_gpio0_mosi => mosi_flash_out,
-        pnum_gpio0_miso => miso_flash_out,
+        7                   => p1_out(7),
+        pnum_gpio0_trap     => trap_out,
+        pnum_gpio0_hfxt     => hfxt_out,
+        pnum_gpio0_lfxt     => lfxt_out,
+        pnum_gpio0_spi_clk  => sck_flash_out,
+        pnum_gpio0_mosi     => mosi_flash_out,
+        pnum_gpio0_miso     => miso_flash_out,
         pnum_gpio0_cs_flash => cs_flash_out
     );
 
     afunc1_dir <= (
-        7 => p1_dir(7),
-        pnum_gpio0_trap => not trap_dir,
-        pnum_gpio0_hfxt => not hfxt_dir,
-        pnum_gpio0_lfxt => not lfxt_dir,
-        pnum_gpio0_spi_clk => sck_flash_dir,
-        pnum_gpio0_mosi => mosi_flash_dir,
-        pnum_gpio0_miso => miso_flash_dir,
+        7                   => p1_dir(7),
+        pnum_gpio0_trap     => not trap_dir,
+        pnum_gpio0_hfxt     => not hfxt_dir,
+        pnum_gpio0_lfxt     => not lfxt_dir,
+        pnum_gpio0_spi_clk  => sck_flash_dir,
+        pnum_gpio0_mosi     => mosi_flash_dir,
+        pnum_gpio0_miso     => miso_flash_dir,
         pnum_gpio0_cs_flash => cs_flash_dir
     );
 
     afunc1_ren <= (
-        7 => p1_ren(7),
-        pnum_gpio0_trap => trap_ren_in,
-        pnum_gpio0_hfxt => hfxt_ren,
-        pnum_gpio0_lfxt => lfxt_ren,
-        pnum_gpio0_spi_clk => sck_flash_ren,
-        pnum_gpio0_mosi => mosi_flash_ren,
-        pnum_gpio0_miso => miso_flash_ren,
+        7                   => p1_ren(7),
+        pnum_gpio0_trap     => trap_ren_in,
+        pnum_gpio0_hfxt     => hfxt_ren,
+        pnum_gpio0_lfxt     => lfxt_ren,
+        pnum_gpio0_spi_clk  => sck_flash_ren,
+        pnum_gpio0_mosi     => mosi_flash_ren,
+        pnum_gpio0_miso     => miso_flash_ren,
         pnum_gpio0_cs_flash => cs_flash_ren
     );
 
-    afunc1_af1_out <= (mosi1_out, sck1_out, t1_cmp1_out, t1_cmp0_out,
-                      t0_cmp1_out, t0_cmp0_out, tx1_out, tx0_out);
-    afunc1_af1_dir <= (mosi1_dir, sck1_dir, t1_cmp1_dir, t1_cmp0_dir,
-                      t0_cmp1_dir, t0_cmp0_dir, tx1_dir, tx0_dir);
-    afunc1_af1_ren <= (mosi1_ren, sck1_ren, t1_cmp1_ren, t1_cmp0_ren,
-                      t0_cmp1_ren, t0_cmp0_ren, tx1_ren, tx0_ren);
-    afunc1_af2_out <= (tx0_out, mosi1_out, sck1_out, t1_cmp1_out,
-                      t1_cmp0_out, t0_cmp1_out, t0_cmp0_out, tx1_out);
-    afunc1_af2_dir <= (tx0_dir, mosi1_dir, sck1_dir, t1_cmp1_dir,
-                      t1_cmp0_dir, t0_cmp1_dir, t0_cmp0_dir, tx1_dir);
-    afunc1_af2_ren <= (tx0_ren, mosi1_ren, sck1_ren, t1_cmp1_ren,
-                      t1_cmp0_ren, t0_cmp1_ren, t0_cmp0_ren, tx1_ren);
-    afunc1_af3_out <= (tx1_out, tx0_out, mosi1_out, sck1_out,
-                      t1_cmp1_out, t1_cmp0_out, t0_cmp1_out, t0_cmp0_out);
-    afunc1_af3_dir <= (tx1_dir, tx0_dir, mosi1_dir, sck1_dir,
-                      t1_cmp1_dir, t1_cmp0_dir, t0_cmp1_dir, t0_cmp0_dir);
-    afunc1_af3_ren <= (tx1_ren, tx0_ren, mosi1_ren, sck1_ren,
-                      t1_cmp1_ren, t1_cmp0_ren, t0_cmp1_ren, t0_cmp0_ren);
-    afunc1_af4_out <= (t0_cmp0_out, tx1_out, tx0_out, mosi1_out,
-                      sck1_out, t1_cmp1_out, t1_cmp0_out, t0_cmp1_out);
-    afunc1_af4_dir <= (t0_cmp0_dir, tx1_dir, tx0_dir, mosi1_dir,
-                      sck1_dir, t1_cmp1_dir, t1_cmp0_dir, t0_cmp1_dir);
-    afunc1_af4_ren <= (t0_cmp0_ren, tx1_ren, tx0_ren, mosi1_ren,
-                      sck1_ren, t1_cmp1_ren, t1_cmp0_ren, t0_cmp1_ren);
-    afunc1_af5_out <= (t0_cmp1_out, t0_cmp0_out, tx1_out, tx0_out,
-                      mosi1_out, sck1_out, t1_cmp1_out, t1_cmp0_out);
-    afunc1_af5_dir <= (t0_cmp1_dir, t0_cmp0_dir, tx1_dir, tx0_dir,
-                      mosi1_dir, sck1_dir, t1_cmp1_dir, t1_cmp0_dir);
-    afunc1_af5_ren <= (t0_cmp1_ren, t0_cmp0_ren, tx1_ren, tx0_ren,
-                      mosi1_ren, sck1_ren, t1_cmp1_ren, t1_cmp0_ren);
-    afunc1_af6_out <= (t1_cmp0_out, t0_cmp1_out, t0_cmp0_out, tx1_out,
-                      tx0_out, mosi1_out, sck1_out, t1_cmp1_out);
-    afunc1_af6_dir <= (t1_cmp0_dir, t0_cmp1_dir, t0_cmp0_dir, tx1_dir,
-                      tx0_dir, mosi1_dir, sck1_dir, t1_cmp1_dir);
-    afunc1_af6_ren <= (t1_cmp0_ren, t0_cmp1_ren, t0_cmp0_ren, tx1_ren,
-                      tx0_ren, mosi1_ren, sck1_ren, t1_cmp1_ren);
-    afunc1_af7_out <= (t1_cmp1_out, t1_cmp0_out, t0_cmp1_out, t0_cmp0_out,
-                      tx1_out, tx0_out, mosi1_out, sck1_out);
-    afunc1_af7_dir <= (t1_cmp1_dir, t1_cmp0_dir, t0_cmp1_dir, t0_cmp0_dir,
-                      tx1_dir, tx0_dir, mosi1_dir, sck1_dir);
-    afunc1_af7_ren <= (t1_cmp1_ren, t1_cmp0_ren, t0_cmp1_ren, t0_cmp0_ren,
-                      tx1_ren, tx0_ren, mosi1_ren, sck1_ren);
+    afunc1_af1_out <= (
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t0_cmp0_out,
+        tx1_out,
+        tx0_out
+    );
+    afunc1_af1_dir <= (
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir,
+        tx0_dir
+    );
+    afunc1_af1_ren <= (
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren,
+        tx0_ren
+    );
+    afunc1_af2_out <= (
+        tx0_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t0_cmp0_out,
+        tx1_out
+    );
+    afunc1_af2_dir <= (
+        tx0_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir
+    );
+    afunc1_af2_ren <= (
+        tx0_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren
+    );
+    afunc1_af3_out <= (
+        tx1_out,
+        tx0_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t0_cmp0_out
+    );
+    afunc1_af3_dir <= (
+        tx1_dir,
+        tx0_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir
+    );
+    afunc1_af3_ren <= (
+        tx1_ren,
+        tx0_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren
+    );
+    afunc1_af4_out <= (
+        t0_cmp0_out,
+        tx1_out,
+        tx0_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out
+    );
+    afunc1_af4_dir <= (
+        t0_cmp0_dir,
+        tx1_dir,
+        tx0_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir
+    );
+    afunc1_af4_ren <= (
+        t0_cmp0_ren,
+        tx1_ren,
+        tx0_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren
+    );
+    afunc1_af5_out <= (
+        t0_cmp1_out,
+        t0_cmp0_out,
+        tx1_out,
+        tx0_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out
+    );
+    afunc1_af5_dir <= (
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir,
+        tx0_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir
+    );
+    afunc1_af5_ren <= (
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren,
+        tx0_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren
+    );
+    afunc1_af6_out <= (
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t0_cmp0_out,
+        tx1_out,
+        tx0_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out
+    );
+    afunc1_af6_dir <= (
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir,
+        tx0_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir
+    );
+    afunc1_af6_ren <= (
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren,
+        tx0_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren
+    );
+    afunc1_af7_out <= (
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t0_cmp0_out,
+        tx1_out,
+        tx0_out,
+        mosi1_out,
+        sck1_out
+    );
+    afunc1_af7_dir <= (
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir,
+        tx0_dir,
+        mosi1_dir,
+        sck1_dir
+    );
+    afunc1_af7_ren <= (
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren,
+        tx0_ren,
+        mosi1_ren,
+        sck1_ren
+    );
     afunc1_all_out <= afunc1_af7_out & afunc1_af6_out & afunc1_af5_out & afunc1_af4_out & afunc1_af3_out &
                       afunc1_af2_out & afunc1_af1_out & afunc1_out;
     afunc1_all_dir <= afunc1_af7_dir & afunc1_af6_dir & afunc1_af5_dir & afunc1_af4_dir & afunc1_af3_dir &
@@ -741,103 +909,247 @@ begin
               else prt2_in(pnum_gpio1_rx1);
 
     afunc2_out <= (
-        pnum_gpio1_rx1 => rx1_out,
-        pnum_gpio1_tx1 => tx1_out,
-        pnum_gpio1_rx0 => rx0_out,
-        pnum_gpio1_tx0 => tx0_out,
-        pnum_gpio1_sck1 => sck1_out,
+        pnum_gpio1_rx1   => rx1_out,
+        pnum_gpio1_tx1   => tx1_out,
+        pnum_gpio1_rx0   => rx0_out,
+        pnum_gpio1_tx0   => tx0_out,
+        pnum_gpio1_sck1  => sck1_out,
         pnum_gpio1_mosi1 => mosi1_out,
         pnum_gpio1_miso1 => miso1_out,
-        0 => p2_out(0)
+        0                => p2_out(0)
     );
     afunc2_dir <= (
-        pnum_gpio1_rx1 => rx1_dir,
-        pnum_gpio1_tx1 => tx1_dir,
-        pnum_gpio1_rx0 => rx0_dir,
-        pnum_gpio1_tx0 => tx0_dir,
-        pnum_gpio1_sck1 => sck1_dir,
+        pnum_gpio1_rx1   => rx1_dir,
+        pnum_gpio1_tx1   => tx1_dir,
+        pnum_gpio1_rx0   => rx0_dir,
+        pnum_gpio1_tx0   => tx0_dir,
+        pnum_gpio1_sck1  => sck1_dir,
         pnum_gpio1_mosi1 => mosi1_dir,
         pnum_gpio1_miso1 => miso1_dir,
-        0 => p2_dir(0)
+        0                => p2_dir(0)
     );
     afunc2_ren <= (
-        pnum_gpio1_rx1 => rx1_ren,
-        pnum_gpio1_tx1 => tx1_ren,
-        pnum_gpio1_rx0 => rx0_ren,
-        pnum_gpio1_tx0 => tx0_ren,
-        pnum_gpio1_sck1 => sck1_ren,
+        pnum_gpio1_rx1   => rx1_ren,
+        pnum_gpio1_tx1   => tx1_ren,
+        pnum_gpio1_rx0   => rx0_ren,
+        pnum_gpio1_tx0   => tx0_ren,
+        pnum_gpio1_sck1  => sck1_ren,
         pnum_gpio1_mosi1 => mosi1_ren,
         pnum_gpio1_miso1 => miso1_ren,
-        0 => p2_ren(0)
+        0                => p2_ren(0)
     );
 
     afunc2_af1_out <= (
-        pnum_gpio1_af1_scl0 => scl0_out,
-        pnum_gpio1_af1_sda0 => sda0_out,
-        pnum_gpio1_af1_scl1 => scl1_out,
-        pnum_gpio1_af1_sda1 => sda1_out,
+        pnum_gpio1_af1_scl0    => scl0_out,
+        pnum_gpio1_af1_sda0    => sda0_out,
+        pnum_gpio1_af1_scl1    => scl1_out,
+        pnum_gpio1_af1_sda1    => sda1_out,
         pnum_gpio1_af1_t1_cmp1 => t1_cmp1_out,
         pnum_gpio1_af1_t1_cmp0 => t1_cmp0_out,
         pnum_gpio1_af1_t0_cmp1 => t0_cmp1_out,
         pnum_gpio1_af1_t0_cmp0 => t0_cmp0_out
     );
     afunc2_af1_dir <= (
-        pnum_gpio1_af1_scl0 => scl0_dir_mrg,
-        pnum_gpio1_af1_sda0 => sda0_dir_mrg,
-        pnum_gpio1_af1_scl1 => scl1_dir,
-        pnum_gpio1_af1_sda1 => sda1_dir,
+        pnum_gpio1_af1_scl0    => scl0_dir_mrg,
+        pnum_gpio1_af1_sda0    => sda0_dir_mrg,
+        pnum_gpio1_af1_scl1    => scl1_dir,
+        pnum_gpio1_af1_sda1    => sda1_dir,
         pnum_gpio1_af1_t1_cmp1 => t1_cmp1_dir,
         pnum_gpio1_af1_t1_cmp0 => t1_cmp0_dir,
         pnum_gpio1_af1_t0_cmp1 => t0_cmp1_dir,
         pnum_gpio1_af1_t0_cmp0 => t0_cmp0_dir
     );
     afunc2_af1_ren <= (
-        pnum_gpio1_af1_scl0 => scl0_ren,
-        pnum_gpio1_af1_sda0 => sda0_ren,
-        pnum_gpio1_af1_scl1 => scl1_ren,
-        pnum_gpio1_af1_sda1 => sda1_ren,
+        pnum_gpio1_af1_scl0    => scl0_ren,
+        pnum_gpio1_af1_sda0    => sda0_ren,
+        pnum_gpio1_af1_scl1    => scl1_ren,
+        pnum_gpio1_af1_sda1    => sda1_ren,
         pnum_gpio1_af1_t1_cmp1 => t1_cmp1_ren,
         pnum_gpio1_af1_t1_cmp0 => t1_cmp0_ren,
         pnum_gpio1_af1_t0_cmp1 => t0_cmp1_ren,
         pnum_gpio1_af1_t0_cmp0 => t0_cmp0_ren
     );
 
-    afunc2_af2_out <= (mosi1_out, tx0_out, t1_cmp1_out, sck1_out,
-                      mosi1_out, t1_cmp1_out, t0_cmp0_out, tx1_out);
-    afunc2_af2_dir <= (mosi1_dir, tx0_dir, t1_cmp1_dir, sck1_dir,
-                      mosi1_dir, t1_cmp1_dir, t0_cmp0_dir, tx1_dir);
-    afunc2_af2_ren <= (mosi1_ren, tx0_ren, t1_cmp1_ren, sck1_ren,
-                      mosi1_ren, t1_cmp1_ren, t0_cmp0_ren, tx1_ren);
-    afunc2_af3_out <= (tx0_out, t0_cmp0_out, sck1_out, mosi1_out,
-                      tx0_out, sck1_out, t1_cmp0_out, t0_cmp1_out);
-    afunc2_af3_dir <= (tx0_dir, t0_cmp0_dir, sck1_dir, mosi1_dir,
-                      tx0_dir, sck1_dir, t1_cmp0_dir, t0_cmp1_dir);
-    afunc2_af3_ren <= (tx0_ren, t0_cmp0_ren, sck1_ren, mosi1_ren,
-                      tx0_ren, sck1_ren, t1_cmp0_ren, t0_cmp1_ren);
-    afunc2_af4_out <= (tx1_out, t0_cmp1_out, mosi1_out, tx1_out,
-                      tx1_out, tx0_out, t1_cmp1_out, t1_cmp0_out);
-    afunc2_af4_dir <= (tx1_dir, t0_cmp1_dir, mosi1_dir, tx1_dir,
-                      tx1_dir, tx0_dir, t1_cmp1_dir, t1_cmp0_dir);
-    afunc2_af4_ren <= (tx1_ren, t0_cmp1_ren, mosi1_ren, tx1_ren,
-                      tx1_ren, tx0_ren, t1_cmp1_ren, t1_cmp0_ren);
-    afunc2_af5_out <= (t0_cmp0_out, t1_cmp0_out, tx0_out, t0_cmp0_out,
-                      t0_cmp0_out, tx1_out, sck1_out, t1_cmp1_out);
-    afunc2_af5_dir <= (t0_cmp0_dir, t1_cmp0_dir, tx0_dir, t0_cmp0_dir,
-                      t0_cmp0_dir, tx1_dir, sck1_dir, t1_cmp1_dir);
-    afunc2_af5_ren <= (t0_cmp0_ren, t1_cmp0_ren, tx0_ren, t0_cmp0_ren,
-                      t0_cmp0_ren, tx1_ren, sck1_ren, t1_cmp1_ren);
-    afunc2_af6_out <= (t0_cmp1_out, t1_cmp1_out, tx1_out, t0_cmp1_out,
-                      t0_cmp1_out, t0_cmp0_out, mosi1_out, sck1_out);
-    afunc2_af6_dir <= (t0_cmp1_dir, t1_cmp1_dir, tx1_dir, t0_cmp1_dir,
-                      t0_cmp1_dir, t0_cmp0_dir, mosi1_dir, sck1_dir);
-    afunc2_af6_ren <= (t0_cmp1_ren, t1_cmp1_ren, tx1_ren, t0_cmp1_ren,
-                      t0_cmp1_ren, t0_cmp0_ren, mosi1_ren, sck1_ren);
-    afunc2_af7_out <= (t1_cmp0_out, sck1_out, t0_cmp0_out, t1_cmp0_out,
-                      t1_cmp0_out, t0_cmp1_out, tx0_out, mosi1_out);
-    afunc2_af7_dir <= (t1_cmp0_dir, sck1_dir, t0_cmp0_dir, t1_cmp0_dir,
-                      t1_cmp0_dir, t0_cmp1_dir, tx0_dir, mosi1_dir);
-    afunc2_af7_ren <= (t1_cmp0_ren, sck1_ren, t0_cmp0_ren, t1_cmp0_ren,
-                      t1_cmp0_ren, t0_cmp1_ren, tx0_ren, mosi1_ren);
+    afunc2_af2_out <= (
+        mosi1_out,
+        tx0_out,
+        t1_cmp1_out,
+        sck1_out,
+        mosi1_out,
+        t1_cmp1_out,
+        t0_cmp0_out,
+        tx1_out
+    );
+    afunc2_af2_dir <= (
+        mosi1_dir,
+        tx0_dir,
+        t1_cmp1_dir,
+        sck1_dir,
+        mosi1_dir,
+        t1_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir
+    );
+    afunc2_af2_ren <= (
+        mosi1_ren,
+        tx0_ren,
+        t1_cmp1_ren,
+        sck1_ren,
+        mosi1_ren,
+        t1_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren
+    );
+    afunc2_af3_out <= (
+        tx0_out,
+        t0_cmp0_out,
+        sck1_out,
+        mosi1_out,
+        tx0_out,
+        sck1_out,
+        t1_cmp0_out,
+        t0_cmp1_out
+    );
+    afunc2_af3_dir <= (
+        tx0_dir,
+        t0_cmp0_dir,
+        sck1_dir,
+        mosi1_dir,
+        tx0_dir,
+        sck1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir
+    );
+    afunc2_af3_ren <= (
+        tx0_ren,
+        t0_cmp0_ren,
+        sck1_ren,
+        mosi1_ren,
+        tx0_ren,
+        sck1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren
+    );
+    afunc2_af4_out <= (
+        tx1_out,
+        t0_cmp1_out,
+        mosi1_out,
+        tx1_out,
+        tx1_out,
+        tx0_out,
+        t1_cmp1_out,
+        t1_cmp0_out
+    );
+    afunc2_af4_dir <= (
+        tx1_dir,
+        t0_cmp1_dir,
+        mosi1_dir,
+        tx1_dir,
+        tx1_dir,
+        tx0_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir
+    );
+    afunc2_af4_ren <= (
+        tx1_ren,
+        t0_cmp1_ren,
+        mosi1_ren,
+        tx1_ren,
+        tx1_ren,
+        tx0_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren
+    );
+    afunc2_af5_out <= (
+        t0_cmp0_out,
+        t1_cmp0_out,
+        tx0_out,
+        t0_cmp0_out,
+        t0_cmp0_out,
+        tx1_out,
+        sck1_out,
+        t1_cmp1_out
+    );
+    afunc2_af5_dir <= (
+        t0_cmp0_dir,
+        t1_cmp0_dir,
+        tx0_dir,
+        t0_cmp0_dir,
+        t0_cmp0_dir,
+        tx1_dir,
+        sck1_dir,
+        t1_cmp1_dir
+    );
+    afunc2_af5_ren <= (
+        t0_cmp0_ren,
+        t1_cmp0_ren,
+        tx0_ren,
+        t0_cmp0_ren,
+        t0_cmp0_ren,
+        tx1_ren,
+        sck1_ren,
+        t1_cmp1_ren
+    );
+    afunc2_af6_out <= (
+        t0_cmp1_out,
+        t1_cmp1_out,
+        tx1_out,
+        t0_cmp1_out,
+        t0_cmp1_out,
+        t0_cmp0_out,
+        mosi1_out,
+        sck1_out
+    );
+    afunc2_af6_dir <= (
+        t0_cmp1_dir,
+        t1_cmp1_dir,
+        tx1_dir,
+        t0_cmp1_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        mosi1_dir,
+        sck1_dir
+    );
+    afunc2_af6_ren <= (
+        t0_cmp1_ren,
+        t1_cmp1_ren,
+        tx1_ren,
+        t0_cmp1_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        mosi1_ren,
+        sck1_ren
+    );
+    afunc2_af7_out <= (
+        t1_cmp0_out,
+        sck1_out,
+        t0_cmp0_out,
+        t1_cmp0_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        tx0_out,
+        mosi1_out
+    );
+    afunc2_af7_dir <= (
+        t1_cmp0_dir,
+        sck1_dir,
+        t0_cmp0_dir,
+        t1_cmp0_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        tx0_dir,
+        mosi1_dir
+    );
+    afunc2_af7_ren <= (
+        t1_cmp0_ren,
+        sck1_ren,
+        t0_cmp0_ren,
+        t1_cmp0_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        tx0_ren,
+        mosi1_ren
+    );
     afunc2_all_out <= afunc2_af7_out & afunc2_af6_out & afunc2_af5_out & afunc2_af4_out & afunc2_af3_out &
                       afunc2_af2_out & afunc2_af1_out & afunc2_out;
     afunc2_all_dir <= afunc2_af7_dir & afunc2_af6_dir & afunc2_af5_dir & afunc2_af4_dir & afunc2_af3_dir &
@@ -953,42 +1265,186 @@ begin
         pnum_gpio2_af1_tx1  => tx1_ren
     );
 
-    afunc3_af2_out <= (mosi1_out, sck1_out, tx0_out, t0_cmp1_out,
-                      pwm1_out, pwm0_out, t1_cmp0_out, sck1_out);
-    afunc3_af2_dir <= (mosi1_dir, sck1_dir, tx0_dir, t0_cmp1_dir,
-                      pwm1_dir, pwm0_dir, t1_cmp0_dir, sck1_dir);
-    afunc3_af2_ren <= (mosi1_ren, sck1_ren, tx0_ren, t0_cmp1_ren,
-                      pwm1_ren, pwm0_ren, t1_cmp0_ren, sck1_ren);
-    afunc3_af3_out <= (tx0_out, mosi1_out, tx1_out, t1_cmp1_out,
-                      t1_cmp0_out, t0_cmp1_out, t1_cmp1_out, mosi1_out);
-    afunc3_af3_dir <= (tx0_dir, mosi1_dir, tx1_dir, t1_cmp1_dir,
-                      t1_cmp0_dir, t0_cmp1_dir, t1_cmp1_dir, mosi1_dir);
-    afunc3_af3_ren <= (tx0_ren, mosi1_ren, tx1_ren, t1_cmp1_ren,
-                      t1_cmp0_ren, t0_cmp1_ren, t1_cmp1_ren, mosi1_ren);
-    afunc3_af4_out <= (tx1_out, tx0_out, t0_cmp0_out, sck1_out,
-                      t1_cmp1_out, t1_cmp0_out, sck1_out, tx0_out);
-    afunc3_af4_dir <= (tx1_dir, tx0_dir, t0_cmp0_dir, sck1_dir,
-                      t1_cmp1_dir, t1_cmp0_dir, sck1_dir, tx0_dir);
-    afunc3_af4_ren <= (tx1_ren, tx0_ren, t0_cmp0_ren, sck1_ren,
-                      t1_cmp1_ren, t1_cmp0_ren, sck1_ren, tx0_ren);
-    afunc3_af5_out <= (t0_cmp0_out, tx1_out, t0_cmp1_out, mosi1_out,
-                      sck1_out, t1_cmp1_out, mosi1_out, t0_cmp1_out);
-    afunc3_af5_dir <= (t0_cmp0_dir, tx1_dir, t0_cmp1_dir, mosi1_dir,
-                      sck1_dir, t1_cmp1_dir, mosi1_dir, t0_cmp1_dir);
-    afunc3_af5_ren <= (t0_cmp0_ren, tx1_ren, t0_cmp1_ren, mosi1_ren,
-                      sck1_ren, t1_cmp1_ren, mosi1_ren, t0_cmp1_ren);
-    afunc3_af6_out <= (t0_cmp1_out, t0_cmp0_out, t1_cmp0_out, tx1_out,
-                      mosi1_out, sck1_out, tx0_out, t1_cmp0_out);
-    afunc3_af6_dir <= (t0_cmp1_dir, t0_cmp0_dir, t1_cmp0_dir, tx1_dir,
-                      mosi1_dir, sck1_dir, tx0_dir, t1_cmp0_dir);
-    afunc3_af6_ren <= (t0_cmp1_ren, t0_cmp0_ren, t1_cmp0_ren, tx1_ren,
-                      mosi1_ren, sck1_ren, tx0_ren, t1_cmp0_ren);
-    afunc3_af7_out <= (t1_cmp0_out, t0_cmp1_out, sck1_out, t0_cmp0_out,
-                      tx0_out, mosi1_out, tx1_out, t1_cmp1_out);
-    afunc3_af7_dir <= (t1_cmp0_dir, t0_cmp1_dir, sck1_dir, t0_cmp0_dir,
-                      tx0_dir, mosi1_dir, tx1_dir, t1_cmp1_dir);
-    afunc3_af7_ren <= (t1_cmp0_ren, t0_cmp1_ren, sck1_ren, t0_cmp0_ren,
-                      tx0_ren, mosi1_ren, tx1_ren, t1_cmp1_ren);
+    afunc3_af2_out <= (
+        mosi1_out,
+        sck1_out,
+        tx0_out,
+        t0_cmp1_out,
+        pwm1_out,
+        pwm0_out,
+        t1_cmp0_out,
+        sck1_out
+    );
+    afunc3_af2_dir <= (
+        mosi1_dir,
+        sck1_dir,
+        tx0_dir,
+        t0_cmp1_dir,
+        pwm1_dir,
+        pwm0_dir,
+        t1_cmp0_dir,
+        sck1_dir
+    );
+    afunc3_af2_ren <= (
+        mosi1_ren,
+        sck1_ren,
+        tx0_ren,
+        t0_cmp1_ren,
+        pwm1_ren,
+        pwm0_ren,
+        t1_cmp0_ren,
+        sck1_ren
+    );
+    afunc3_af3_out <= (
+        tx0_out,
+        mosi1_out,
+        tx1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t1_cmp1_out,
+        mosi1_out
+    );
+    afunc3_af3_dir <= (
+        tx0_dir,
+        mosi1_dir,
+        tx1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t1_cmp1_dir,
+        mosi1_dir
+    );
+    afunc3_af3_ren <= (
+        tx0_ren,
+        mosi1_ren,
+        tx1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t1_cmp1_ren,
+        mosi1_ren
+    );
+    afunc3_af4_out <= (
+        tx1_out,
+        tx0_out,
+        t0_cmp0_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        sck1_out,
+        tx0_out
+    );
+    afunc3_af4_dir <= (
+        tx1_dir,
+        tx0_dir,
+        t0_cmp0_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        sck1_dir,
+        tx0_dir
+    );
+    afunc3_af4_ren <= (
+        tx1_ren,
+        tx0_ren,
+        t0_cmp0_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        sck1_ren,
+        tx0_ren
+    );
+    afunc3_af5_out <= (
+        t0_cmp0_out,
+        tx1_out,
+        t0_cmp1_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        mosi1_out,
+        t0_cmp1_out
+    );
+    afunc3_af5_dir <= (
+        t0_cmp0_dir,
+        tx1_dir,
+        t0_cmp1_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        mosi1_dir,
+        t0_cmp1_dir
+    );
+    afunc3_af5_ren <= (
+        t0_cmp0_ren,
+        tx1_ren,
+        t0_cmp1_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        mosi1_ren,
+        t0_cmp1_ren
+    );
+    afunc3_af6_out <= (
+        t0_cmp1_out,
+        t0_cmp0_out,
+        t1_cmp0_out,
+        tx1_out,
+        mosi1_out,
+        sck1_out,
+        tx0_out,
+        t1_cmp0_out
+    );
+    afunc3_af6_dir <= (
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        t1_cmp0_dir,
+        tx1_dir,
+        mosi1_dir,
+        sck1_dir,
+        tx0_dir,
+        t1_cmp0_dir
+    );
+    afunc3_af6_ren <= (
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        t1_cmp0_ren,
+        tx1_ren,
+        mosi1_ren,
+        sck1_ren,
+        tx0_ren,
+        t1_cmp0_ren
+    );
+    afunc3_af7_out <= (
+        t1_cmp0_out,
+        t0_cmp1_out,
+        sck1_out,
+        t0_cmp0_out,
+        tx0_out,
+        mosi1_out,
+        tx1_out,
+        t1_cmp1_out
+    );
+    afunc3_af7_dir <= (
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        sck1_dir,
+        t0_cmp0_dir,
+        tx0_dir,
+        mosi1_dir,
+        tx1_dir,
+        t1_cmp1_dir
+    );
+    afunc3_af7_ren <= (
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        sck1_ren,
+        t0_cmp0_ren,
+        tx0_ren,
+        mosi1_ren,
+        tx1_ren,
+        t1_cmp1_ren
+    );
     afunc3_all_out <= afunc3_af7_out & afunc3_af6_out & afunc3_af5_out & afunc3_af4_out & afunc3_af3_out &
                       afunc3_af2_out & afunc3_af1_out & afunc3_out;
     afunc3_all_dir <= afunc3_af7_dir & afunc3_af6_dir & afunc3_af5_dir & afunc3_af4_dir & afunc3_af3_dir &
@@ -1100,42 +1556,186 @@ begin
         pnum_gpio3_af1_t0_cap0 => t0_cap0_ren
     );
 
-    afunc4_af2_out <= (ow0_dq_out, t0_cmp0_out, rx0_out, tx0_out,
-                      t0_cmp1_out, t0_cmp0_out, tx1_out, tx0_out);
-    afunc4_af2_dir <= (ow0_dq_dir, t0_cmp0_dir, rx0_dir, tx0_dir,
-                      t0_cmp1_dir, t0_cmp0_dir, tx1_dir, tx0_dir);
-    afunc4_af2_ren <= (ow0_dq_ren, t0_cmp0_ren, rx0_ren, tx0_ren,
-                      t0_cmp1_ren, t0_cmp0_ren, tx1_ren, tx0_ren);
-    afunc4_af3_out <= (t1_cmp0_out, t0_cmp1_out, t0_cmp0_out, tx1_out,
-                      t1_cmp0_out, t0_cmp1_out, t0_cmp0_out, tx1_out);
-    afunc4_af3_dir <= (t1_cmp0_dir, t0_cmp1_dir, t0_cmp0_dir, tx1_dir,
-                      t1_cmp0_dir, t0_cmp1_dir, t0_cmp0_dir, tx1_dir);
-    afunc4_af3_ren <= (t1_cmp0_ren, t0_cmp1_ren, t0_cmp0_ren, tx1_ren,
-                      t1_cmp0_ren, t0_cmp1_ren, t0_cmp0_ren, tx1_ren);
-    afunc4_af4_out <= (sck1_out, t1_cmp1_out, t1_cmp0_out, t0_cmp1_out,
-                      t1_cmp1_out, t1_cmp0_out, t0_cmp1_out, t0_cmp0_out);
-    afunc4_af4_dir <= (sck1_dir, t1_cmp1_dir, t1_cmp0_dir, t0_cmp1_dir,
-                      t1_cmp1_dir, t1_cmp0_dir, t0_cmp1_dir, t0_cmp0_dir);
-    afunc4_af4_ren <= (sck1_ren, t1_cmp1_ren, t1_cmp0_ren, t0_cmp1_ren,
-                      t1_cmp1_ren, t1_cmp0_ren, t0_cmp1_ren, t0_cmp0_ren);
-    afunc4_af5_out <= (mosi1_out, sck1_out, t1_cmp1_out, t1_cmp0_out,
-                      sck1_out, t1_cmp1_out, t1_cmp0_out, t0_cmp1_out);
-    afunc4_af5_dir <= (mosi1_dir, sck1_dir, t1_cmp1_dir, t1_cmp0_dir,
-                      sck1_dir, t1_cmp1_dir, t1_cmp0_dir, t0_cmp1_dir);
-    afunc4_af5_ren <= (mosi1_ren, sck1_ren, t1_cmp1_ren, t1_cmp0_ren,
-                      sck1_ren, t1_cmp1_ren, t1_cmp0_ren, t0_cmp1_ren);
-    afunc4_af6_out <= (tx0_out, mosi1_out, sck1_out, t1_cmp1_out,
-                      mosi1_out, sck1_out, t1_cmp1_out, t1_cmp0_out);
-    afunc4_af6_dir <= (tx0_dir, mosi1_dir, sck1_dir, t1_cmp1_dir,
-                      mosi1_dir, sck1_dir, t1_cmp1_dir, t1_cmp0_dir);
-    afunc4_af6_ren <= (tx0_ren, mosi1_ren, sck1_ren, t1_cmp1_ren,
-                      mosi1_ren, sck1_ren, t1_cmp1_ren, t1_cmp0_ren);
-    afunc4_af7_out <= (tx1_out, miso1_out, mosi1_out, sck1_out,
-                      tx0_out, mosi1_out, sck1_out, t1_cmp1_out);
-    afunc4_af7_dir <= (tx1_dir, miso1_dir, mosi1_dir, sck1_dir,
-                      tx0_dir, mosi1_dir, sck1_dir, t1_cmp1_dir);
-    afunc4_af7_ren <= (tx1_ren, miso1_ren, mosi1_ren, sck1_ren,
-                      tx0_ren, mosi1_ren, sck1_ren, t1_cmp1_ren);
+    afunc4_af2_out <= (
+        ow0_dq_out,
+        t0_cmp0_out,
+        rx0_out,
+        tx0_out,
+        t0_cmp1_out,
+        t0_cmp0_out,
+        tx1_out,
+        tx0_out
+    );
+    afunc4_af2_dir <= (
+        ow0_dq_dir,
+        t0_cmp0_dir,
+        rx0_dir,
+        tx0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir,
+        tx0_dir
+    );
+    afunc4_af2_ren <= (
+        ow0_dq_ren,
+        t0_cmp0_ren,
+        rx0_ren,
+        tx0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren,
+        tx0_ren
+    );
+    afunc4_af3_out <= (
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t0_cmp0_out,
+        tx1_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t0_cmp0_out,
+        tx1_out
+    );
+    afunc4_af3_dir <= (
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir,
+        tx1_dir
+    );
+    afunc4_af3_ren <= (
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren,
+        tx1_ren
+    );
+    afunc4_af4_out <= (
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out,
+        t0_cmp0_out
+    );
+    afunc4_af4_dir <= (
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir,
+        t0_cmp0_dir
+    );
+    afunc4_af4_ren <= (
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren,
+        t0_cmp0_ren
+    );
+    afunc4_af5_out <= (
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out,
+        t0_cmp1_out
+    );
+    afunc4_af5_dir <= (
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir,
+        t0_cmp1_dir
+    );
+    afunc4_af5_ren <= (
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren,
+        t0_cmp1_ren
+    );
+    afunc4_af6_out <= (
+        tx0_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out,
+        t1_cmp0_out
+    );
+    afunc4_af6_dir <= (
+        tx0_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir,
+        t1_cmp0_dir
+    );
+    afunc4_af6_ren <= (
+        tx0_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren,
+        t1_cmp0_ren
+    );
+    afunc4_af7_out <= (
+        tx1_out,
+        miso1_out,
+        mosi1_out,
+        sck1_out,
+        tx0_out,
+        mosi1_out,
+        sck1_out,
+        t1_cmp1_out
+    );
+    afunc4_af7_dir <= (
+        tx1_dir,
+        miso1_dir,
+        mosi1_dir,
+        sck1_dir,
+        tx0_dir,
+        mosi1_dir,
+        sck1_dir,
+        t1_cmp1_dir
+    );
+    afunc4_af7_ren <= (
+        tx1_ren,
+        miso1_ren,
+        mosi1_ren,
+        sck1_ren,
+        tx0_ren,
+        mosi1_ren,
+        sck1_ren,
+        t1_cmp1_ren
+    );
     afunc4_all_out <= afunc4_af7_out & afunc4_af6_out & afunc4_af5_out & afunc4_af4_out & afunc4_af3_out &
                       afunc4_af2_out & afunc4_af1_out & afunc4_out;
     afunc4_all_dir <= afunc4_af7_dir & afunc4_af6_dir & afunc4_af5_dir & afunc4_af4_dir & afunc4_af3_dir &
@@ -1273,8 +1873,8 @@ begin
 
     hart0: entity work.orch_tile
         generic map (
-            PC_RST_VAL     => x"00000000",
-            SH_AW          => SH_AW,
+            PC_RST_VAL        => x"00000000",
+            SH_AW             => SH_AW,
             ENABLE_MUL        => CORE_ENABLE_MUL,
             ENABLE_DIV        => CORE_ENABLE_DIV,
             ENABLE_ATOMICS    => CORE_ENABLE_ATOMICS,
@@ -1305,77 +1905,85 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk       => mclk,
-            resetn    => hart0_rstn,
-            sleep     => sleep_cpu,
-            hart_id   => x"00000000",
-            msip_in   => clint_msip(0),
-            mtip_in   => clint_mtip(0),
-            meip_in   => meip(0),
+            clk              => mclk,
+            resetn           => hart0_rstn,
+            sleep            => sleep_cpu,
+            hart_id          => x"00000000",
+            msip_in          => clint_msip(0),
+            mtip_in          => clint_mtip(0),
+            meip_in          => meip(0),
             dbg_haltreq      => dbg_haltreq(0),
             dbg_resethaltreq => dbg_resethaltreq(0),
             dbg_halted       => dbg_halted(0),
-            flash_mem_en  => mem_en_flash,
-            flash_clk_mem => clk_mem_flash,
-            flash_mab     => mab_flash,
-            flash_dout    => flash_dout,
-            sh_req    => arb_req(0),
-            sh_we     => arb_we(3 downto 0),
-            sh_addr   => arb_addr(SH_AW-1 downto 0),
-            sh_wdata  => arb_wdata(31 downto 0),
-            sh_gnt    => arb_gnt(0),
-            sh_done   => arb_done(0),
-            sh_rdata  => arb_rdata,
-            sh_lrsc   => arb_lrsc(1 downto 0),
-            sh_scfail => arb_scfail(0),
-            sh_resv_valid => arb_resvvld(0),
-            sh_lock   => arb_lock(0),
-            tcm_pgen  => pgen_mem(1),
-            tcm_retn  => '1',
-            tcm_ext_req   => tcm_ext_req(0),
-            tcm_ext_addr  => tcm_ext_addr,
-            tcm_ext_rdata => tcm_ext_rdata(31 downto 0),
-            tcm_ext_done  => tcm_ext_done(0),
-            pd_sleep  => '0',
-            pd_iso_en => '0',
-            trap_flag => trap_out,
-            a0        => a0
+            flash_mem_en     => mem_en_flash,
+            flash_clk_mem    => clk_mem_flash,
+            flash_mab        => mab_flash,
+            flash_dout       => flash_dout,
+            sh_req           => arb_req(0),
+            sh_we            => arb_we(3 downto 0),
+            sh_addr          => arb_addr(SH_AW-1 downto 0),
+            sh_wdata         => arb_wdata(31 downto 0),
+            sh_gnt           => arb_gnt(0),
+            sh_done          => arb_done(0),
+            sh_rdata         => arb_rdata,
+            sh_lrsc          => arb_lrsc(1 downto 0),
+            sh_scfail        => arb_scfail(0),
+            sh_resv_valid    => arb_resvvld(0),
+            sh_lock          => arb_lock(0),
+            tcm_pgen         => pgen_mem(1),
+            tcm_retn         => '1',
+            tcm_ext_req      => tcm_ext_req(0),
+            tcm_ext_addr     => tcm_ext_addr,
+            tcm_ext_rdata    => tcm_ext_rdata(31 downto 0),
+            tcm_ext_done     => tcm_ext_done(0),
+            pd_sleep         => '0',
+            pd_iso_en        => '0',
+            trap_flag        => trap_out,
+            a0               => a0
         );
 
     mp_arb0: entity work.mp_arbiter
-        generic map (N => 7, ADDR_WIDTH => SH_AW, DATA_WIDTH => 32, MW => 3)
+        generic map (
+            N          => 7,
+            ADDR_WIDTH => SH_AW,
+            DATA_WIDTH => 32,
+            MW         => 3
+        )
         port map (
-            clk    => mclk,
-            resetn => resetn,
-            req    => arb_req,
-            we     => arb_we,
-            addr   => arb_addr,
-            wdata  => arb_wdata,
-            lock   => arb_lock,
-            gnt    => arb_gnt,
-            done   => arb_done,
-            rdata  => arb_rdata,
-            s_en    => sh_en,
+            clk      => mclk,
+            resetn   => resetn,
+            req      => arb_req,
+            we       => arb_we,
+            addr     => arb_addr,
+            wdata    => arb_wdata,
+            lock     => arb_lock,
+            gnt      => arb_gnt,
+            done     => arb_done,
+            rdata    => arb_rdata,
+            s_en     => sh_en,
             s_master => sh_master,
-            s_we    => sh_we_raw,
-            s_addr  => sh_addr,
-            s_wdata => sh_wdata,
-            s_stall => tcmw_stall,
-            s_rdata => sh_rdata_mux
+            s_we     => sh_we_raw,
+            s_addr   => sh_addr,
+            s_wdata  => sh_wdata,
+            s_stall  => tcmw_stall,
+            s_rdata  => sh_rdata_mux
         );
 
     resv0: entity work.resv_unit
-        generic map (N => 7, ADDR_WIDTH => SH_AW)
+        generic map (
+            N          => 7,
+            ADDR_WIDTH => SH_AW
+        )
         port map (
-            clk        => mclk,
-            resetn     => resetn,
-            lr_sc      => arb_lrsc,
-            gnt        => arb_gnt,
-            s_en       => sh_en,
-            s_we       => sh_we_raw,
-            s_addr     => sh_addr,
-            s_we_gated => sh_we,
-            sc_fail    => arb_scfail,
+            clk          => mclk,
+            resetn       => resetn,
+            lr_sc        => arb_lrsc,
+            gnt          => arb_gnt,
+            s_en         => sh_en,
+            s_we         => sh_we_raw,
+            s_addr       => sh_addr,
+            s_we_gated   => sh_we,
+            sc_fail      => arb_scfail,
             resv_valid_o => arb_resvvld
         );
 
@@ -1646,7 +2254,10 @@ begin
     qspi0_sh_en_n <= not shslv_qspi0_en_q;
 
     clint0: entity work.clint
-        generic map (NHARTS => 5, ADDR_W => 5)
+        generic map (
+            NHARTS => 5,
+            ADDR_W => 5
+        )
         port map (
             clk    => mclk,
             resetn => resetn,
@@ -1660,8 +2271,13 @@ begin
         );
 
     irtr0: entity work.irq_router
-        generic map (NHARTS => 5, NUM_SRCS => NUM_IRQ_SRCS, MW => 3,
-                     CLINT_SIP => IRQB_CLINT_MSIP, CLINT_TIP => IRQB_CLINT_MTIP)
+        generic map (
+            NHARTS    => 5,
+            NUM_SRCS  => NUM_IRQ_SRCS,
+            MW        => 3,
+            CLINT_SIP => IRQB_CLINT_MSIP,
+            CLINT_TIP => IRQB_CLINT_MTIP
+        )
         port map (
             clk          => mclk,
             resetn       => resetn,
@@ -1678,7 +2294,10 @@ begin
         );
 
     mtx0: entity work.mutex_bank
-        generic map (NMUTEX => 16, MW => 3)
+        generic map (
+            NMUTEX => 16,
+            MW     => 3
+        )
         port map (
             clk    => mclk,
             resetn => resetn,
@@ -1720,7 +2339,8 @@ begin
             SDA_DIR     => i3c0_sda_dir,
             SCL_IN      => i3c0_scl_in,
             SCL_OUT     => i3c0_scl_out,
-            SCL_DIR     => i3c0_scl_dir);
+            SCL_DIR     => i3c0_scl_dir
+        );
 
     nfc0_enq_reg: process(mclk)
     begin
@@ -1750,7 +2370,8 @@ begin
             rf_rx        => nfc0_rf_rx,
             rf_txmod     => nfc0_rf_txmod,
             rf_tx_en     => nfc0_rf_tx_en,
-            afe_en       => nfc0_afe_en);
+            afe_en       => nfc0_afe_en
+        );
 
     rtc0_sh_en_n <= not shslv_rtc0_en;
     rtc0: entity work.RTC
@@ -1766,25 +2387,27 @@ begin
             WEn         => sh_wen_n,
             MABPart     => sh_addr(5 downto 0),
             wdata       => sh_wdata,
-            rdata_out   => rtc0_sh_rdata);
+            rdata_out   => rtc0_sh_rdata
+        );
 
     pwm0_sh_en_n <= not shslv_pwm0_en;
     pwm0: entity work.PWM
         port map (
-            clk         => mclk,
-            resetn      => resetn,
-            irq_fault   => irq_pwm0_fault,
-            irq_evt     => irq_pwm0_evt,
-            evt_period  => evfab0_pwm0_period,
-            evt_fault   => evfab0_pwm0_fault,
+            clk          => mclk,
+            resetn       => resetn,
+            irq_fault    => irq_pwm0_fault,
+            irq_evt      => irq_pwm0_evt,
+            evt_period   => evfab0_pwm0_period,
+            evt_fault    => evfab0_pwm0_fault,
             task_flttrig => evfab0_task_pulse(4),
-            pwm_out     => pwm0_pwm_out,
-            ClkMem      => mclk,
-            EnMemPeriph => pwm0_sh_en_n,
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => pwm0_sh_rdata);
+            pwm_out      => pwm0_pwm_out,
+            ClkMem       => mclk,
+            EnMemPeriph  => pwm0_sh_en_n,
+            WEn          => sh_wen_n,
+            MABPart      => sh_addr(5 downto 0),
+            wdata        => sh_wdata,
+            rdata_out    => pwm0_sh_rdata
+        );
     pwm0_out <= pwm0_pwm_out(0);
     pwm0_dir <= '1';
     pwm0_ren <= '0';
@@ -1810,36 +2433,41 @@ begin
             rdata_out   => ow0_sh_rdata,
             OW_DQ_IN    => ow0_dq_in,
             OW_DQ_OUT   => ow0_dq_out,
-            OW_DQ_DIR   => ow0_dq_dir);
+            OW_DQ_DIR   => ow0_dq_dir
+        );
 
     dma0_sh_en_n <= not shslv_dma0_en;
     dma0: entity work.DMA
-        generic map (NCH => 4, AW => SH_AW)
+        generic map (
+            NCH => 4,
+            AW  => SH_AW
+        )
         port map (
-            clk         => mclk,
-            resetn      => resetn,
-            ClkMem      => mclk,
-            EnMemPeriph => dma0_sh_en_n,
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => dma0_sh_rdata,
-            m_req       => arb_req(5),
-            m_we        => arb_we(23 downto 20),
-            m_addr      => arb_addr(6*SH_AW-1 downto 5*SH_AW),
-            m_wdata     => arb_wdata(6*32-1 downto 5*32),
-            m_gnt       => arb_gnt(5),
-            m_done      => arb_done(5),
-            m_rdata     => arb_rdata,
-            task_go     => evfab0_dma0_task_go,
-            evt_done    => evfab0_dma0_evt_done,
-            evt_err     => evfab0_dma0_evt_err,
-            ch_busy     => evfab0_dma0_ch_busy,
+            clk            => mclk,
+            resetn         => resetn,
+            ClkMem         => mclk,
+            EnMemPeriph    => dma0_sh_en_n,
+            WEn            => sh_wen_n,
+            MABPart        => sh_addr(5 downto 0),
+            wdata          => sh_wdata,
+            rdata_out      => dma0_sh_rdata,
+            m_req          => arb_req(5),
+            m_we           => arb_we(23 downto 20),
+            m_addr         => arb_addr(6*SH_AW-1 downto 5*SH_AW),
+            m_wdata        => arb_wdata(6*32-1 downto 5*32),
+            m_gnt          => arb_gnt(5),
+            m_done         => arb_done(5),
+            m_rdata        => arb_rdata,
+            task_go        => evfab0_dma0_task_go,
+            evt_done       => evfab0_dma0_evt_done,
+            evt_err        => evfab0_dma0_evt_err,
+            ch_busy        => evfab0_dma0_ch_busy,
             trig_uart0_rc  => irq_uart0_rc,
             trig_qspi0_rxf => irq_qspi0_rxf,
             trig_nfc0_rxf  => irq_nfc0_rxf,
-            irq_done    => irq_dma0_done,
-            irq_err     => irq_dma0_err);
+            irq_done       => irq_dma0_done,
+            irq_err        => irq_dma0_err
+        );
     arb_lrsc(11 downto 10) <= "00";
     arb_lock(5) <= '0';
 
@@ -1860,14 +2488,16 @@ begin
             ro_enable   => trng0_ro_enable,
             ro_sel      => trng0_ro_sel,
             ro_sclk     => trng0_ro_sclk,
-            ro_raw      => trng0_ro_raw);
+            ro_raw      => trng0_ro_raw
+        );
     u_ro: entity work.TrngRoEnsemble
         generic map (NRO => 8)
         port map (
-            enable      => trng0_ro_enable,
-            sel         => trng0_ro_sel,
-            sclk        => trng0_ro_sclk,
-            ro_raw      => trng0_ro_raw);
+            enable => trng0_ro_enable,
+            sel    => trng0_ro_sel,
+            sclk   => trng0_ro_sclk,
+            ro_raw => trng0_ro_raw
+        );
 
     i2ct0_sh_en_n <= not shslv_i2ct0_en;
     i2ct0: entity work.I2CTarget
@@ -1886,7 +2516,8 @@ begin
             SDA_IN      => sda0_in,
             SDA_DIR     => i2ct0_sda_dir,
             SCL_IN      => scl0_in,
-            SCL_DIR     => i2ct0_scl_dir);
+            SCL_DIR     => i2ct0_scl_dir
+        );
 
     sda0_dir_mrg <= sda0_dir or i2ct0_sda_dir;
     scl0_dir_mrg <= scl0_dir or i2ct0_scl_dir;
@@ -1928,21 +2559,26 @@ begin
             ev_in       => evfab0_ev_in,
             gpio0_evin  => evfab0_gpio0_evin,
             task_busy   => evfab0_task_busy,
-            task_pulse  => evfab0_task_pulse);
+            task_pulse  => evfab0_task_pulse
+        );
 
     pwr0: entity work.pwr_ctrl
-        generic map (NHARTS => 5, T_SEQ => 4, T_RAIL => 256)
+        generic map (
+            NHARTS => 5,
+            T_SEQ  => 4,
+            T_RAIL => 256
+        )
         port map (
-            clk       => mclk,
-            resetn    => resetn,
-            en        => shslv_pwr_en,
-            we        => sh_we,
-            addr      => sh_addr(3 downto 0),
-            wdata     => sh_wdata,
-            rdata     => pwr_rdata,
-            pd_iso_en => pd_iso_en,
-            pd_sleep  => pd_sleep,
-            pd_rstn   => pd_rstn,
+            clk          => mclk,
+            resetn       => resetn,
+            en           => shslv_pwr_en,
+            we           => sh_we,
+            addr         => sh_addr(3 downto 0),
+            wdata        => sh_wdata,
+            rdata        => pwr_rdata,
+            pd_iso_en    => pd_iso_en,
+            pd_sleep     => pd_sleep,
+            pd_rstn      => pd_rstn,
             task_wake    => evfab0_task_pulse(5),
             pgood_pad    => prt6_in(7),
             strap_pad    => prt6_in(6),
@@ -1957,47 +2593,54 @@ begin
     dbg_unavail(4) <= pd_iso_en(4) or not tile_rstn(4);
 
     dm0: entity work.debug_module
-        generic map (ENABLE_DEBUG => CORE_ENABLE_DEBUG, NHARTS => 5,
-                     SH_AW => SH_AW,
-                     DATA0_ADDR => x"00010680", FLAGS_ADDR => x"00010700",
-                     ENTRY_ADDR => x"00010780")
+        generic map (
+            ENABLE_DEBUG => CORE_ENABLE_DEBUG,
+            NHARTS       => 5,
+            SH_AW        => SH_AW,
+            DATA0_ADDR   => x"00010680",
+            FLAGS_ADDR   => x"00010700",
+            ENTRY_ADDR   => x"00010780"
+        )
         port map (
-            clk    => mclk,
-            resetn => resetn,
-            dmi_req_valid => dm_req_valid,
-            dmi_req_op    => dm_req_op,
-            dmi_req_addr  => dm_req_addr,
-            dmi_req_data  => dm_req_data,
-            dmi_req_ready => dm_req_ready,
-            dmi_rsp_valid => dm_rsp_valid,
-            dmi_rsp_data  => dm_rsp_data,
-            dmi_rsp_op    => dm_rsp_op,
+            clk              => mclk,
+            resetn           => resetn,
+            dmi_req_valid    => dm_req_valid,
+            dmi_req_op       => dm_req_op,
+            dmi_req_addr     => dm_req_addr,
+            dmi_req_data     => dm_req_data,
+            dmi_req_ready    => dm_req_ready,
+            dmi_rsp_valid    => dm_rsp_valid,
+            dmi_rsp_data     => dm_rsp_data,
+            dmi_rsp_op       => dm_rsp_op,
             dbg_haltreq      => dbg_haltreq,
             dbg_resethaltreq => dbg_resethaltreq,
             dbg_halted       => dbg_halted,
             hart_unavail     => dbg_unavail,
-            m_req   => arb_req(6),
-            m_we    => arb_we(27 downto 24),
-            m_addr  => arb_addr(7*SH_AW-1 downto 6*SH_AW),
-            m_wdata => arb_wdata(7*32-1 downto 6*32),
-            m_gnt   => arb_gnt(6),
-            m_done  => arb_done(6),
-            m_rdata => arb_rdata);
+            m_req            => arb_req(6),
+            m_we             => arb_we(27 downto 24),
+            m_addr           => arb_addr(7*SH_AW-1 downto 6*SH_AW),
+            m_wdata          => arb_wdata(7*32-1 downto 6*32),
+            m_gnt            => arb_gnt(6),
+            m_done           => arb_done(6),
+            m_rdata          => arb_rdata
+        );
     arb_lrsc(13 downto 12) <= "00";
     arb_lock(6) <= '0';
 
     dtm0: entity work.jtag_dtm
-        generic map (ENABLE_DEBUG => CORE_ENABLE_DEBUG,
-                     IDCODE      => x"1CA57EEF",
-                     IDLE_CYCLES => 7)
+        generic map (
+            ENABLE_DEBUG => CORE_ENABLE_DEBUG,
+            IDCODE       => x"1CA57EEF",
+            IDLE_CYCLES  => 7
+        )
         port map (
-            tck    => tck,
-            tms    => tms,
-            tdi    => tdi,
-            tdo    => tdo,
-            trstn  => trstn,
-            clk    => mclk,
-            resetn => resetn,
+            tck           => tck,
+            tms           => tms,
+            tdi           => tdi,
+            tdo           => tdo,
+            trstn         => trstn,
+            clk           => mclk,
+            resetn        => resetn,
             dmi_req_valid => dm_req_valid,
             dmi_req_op    => dm_req_op,
             dmi_req_addr  => dm_req_addr,
@@ -2005,7 +2648,8 @@ begin
             dmi_req_ready => dm_req_ready,
             dmi_rsp_valid => dm_rsp_valid,
             dmi_rsp_data  => dm_rsp_data,
-            dmi_rsp_op    => dm_rsp_op);
+            dmi_rsp_op    => dm_rsp_op
+        );
 
     qspi0: entity work.QSPI
         port map (
@@ -2025,7 +2669,8 @@ begin
             cs_dir      => qspi_cs_dir,
             io_in       => qspi_io_in,
             io_out      => qspi_io_out,
-            io_dir      => qspi_io_dir);
+            io_dir      => qspi_io_dir
+        );
 
     tile_rstn(1) <= resetn and pd_rstn(1) and pgood_rstn;
     tile_rstn(2) <= resetn and pd_rstn(2) and pgood_rstn;
@@ -2128,8 +2773,8 @@ begin
 
     hart1: entity work.hart_tile
         generic map (
-            PC_RST_VAL     => x"00000000",
-            SH_AW          => SH_AW,
+            PC_RST_VAL        => x"00000000",
+            SH_AW             => SH_AW,
             ENABLE_MUL        => TILE_ENABLE_MUL,
             ENABLE_DIV        => TILE_ENABLE_DIV,
             ENABLE_ATOMICS    => TILE_ENABLE_ATOMICS,
@@ -2160,43 +2805,43 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk       => mclk,
-            resetn    => tile_rstn(1),
-            sleep     => '0',
-            hart_id   => x"00000001",
-            msip_in   => clint_msip(1),
-            mtip_in   => clint_mtip(1),
-            meip_in   => meip(1),
+            clk              => mclk,
+            resetn           => tile_rstn(1),
+            sleep            => '0',
+            hart_id          => x"00000001",
+            msip_in          => clint_msip(1),
+            mtip_in          => clint_mtip(1),
+            meip_in          => meip(1),
             dbg_haltreq      => dbg_haltreq(1),
             dbg_resethaltreq => dbg_resethaltreq(1),
             dbg_halted       => dbg_halted_raw(1),
-            sh_req    => tile1_req_raw,
-            sh_we     => tile1_we_raw,
-            sh_addr   => tile1_addr_raw,
-            sh_wdata  => tile1_wdata_raw,
-            sh_gnt    => arb_gnt(1),
-            sh_done   => arb_done(1),
-            sh_rdata  => arb_rdata,
-            sh_lrsc   => tile1_lrsc_raw,
-            sh_scfail => arb_scfail(1),
-            sh_resv_valid => arb_resvvld(1),
-            sh_lock   => tile1_lock_raw,
-            tcm_pgen  => pd_sleep(1),
-            tcm_retn  => '1',
-            tcm_ext_req   => tcm_ext_req(1),
-            tcm_ext_addr  => tcm_ext_addr,
-            tcm_ext_rdata => tile1_tcmrd_raw,
-            tcm_ext_done  => tile1_tcmdone_raw,
-            pd_sleep  => pd_sleep(1),
-            pd_iso_en => pd_iso_en(1),
-            trap_flag => open,
-            a0        => a0_1_raw
+            sh_req           => tile1_req_raw,
+            sh_we            => tile1_we_raw,
+            sh_addr          => tile1_addr_raw,
+            sh_wdata         => tile1_wdata_raw,
+            sh_gnt           => arb_gnt(1),
+            sh_done          => arb_done(1),
+            sh_rdata         => arb_rdata,
+            sh_lrsc          => tile1_lrsc_raw,
+            sh_scfail        => arb_scfail(1),
+            sh_resv_valid    => arb_resvvld(1),
+            sh_lock          => tile1_lock_raw,
+            tcm_pgen         => pd_sleep(1),
+            tcm_retn         => '1',
+            tcm_ext_req      => tcm_ext_req(1),
+            tcm_ext_addr     => tcm_ext_addr,
+            tcm_ext_rdata    => tile1_tcmrd_raw,
+            tcm_ext_done     => tile1_tcmdone_raw,
+            pd_sleep         => pd_sleep(1),
+            pd_iso_en        => pd_iso_en(1),
+            trap_flag        => open,
+            a0               => a0_1_raw
         );
 
     hart2: entity work.hart_tile
         generic map (
-            PC_RST_VAL     => x"00000000",
-            SH_AW          => SH_AW,
+            PC_RST_VAL        => x"00000000",
+            SH_AW             => SH_AW,
             ENABLE_MUL        => TILE_ENABLE_MUL,
             ENABLE_DIV        => TILE_ENABLE_DIV,
             ENABLE_ATOMICS    => TILE_ENABLE_ATOMICS,
@@ -2227,43 +2872,43 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk       => mclk,
-            resetn    => tile_rstn(2),
-            sleep     => '0',
-            hart_id   => x"00000002",
-            msip_in   => clint_msip(2),
-            mtip_in   => clint_mtip(2),
-            meip_in   => meip(2),
+            clk              => mclk,
+            resetn           => tile_rstn(2),
+            sleep            => '0',
+            hart_id          => x"00000002",
+            msip_in          => clint_msip(2),
+            mtip_in          => clint_mtip(2),
+            meip_in          => meip(2),
             dbg_haltreq      => dbg_haltreq(2),
             dbg_resethaltreq => dbg_resethaltreq(2),
             dbg_halted       => dbg_halted_raw(2),
-            sh_req    => tile2_req_raw,
-            sh_we     => tile2_we_raw,
-            sh_addr   => tile2_addr_raw,
-            sh_wdata  => tile2_wdata_raw,
-            sh_gnt    => arb_gnt(2),
-            sh_done   => arb_done(2),
-            sh_rdata  => arb_rdata,
-            sh_lrsc   => tile2_lrsc_raw,
-            sh_scfail => arb_scfail(2),
-            sh_resv_valid => arb_resvvld(2),
-            sh_lock   => tile2_lock_raw,
-            tcm_pgen  => pd_sleep(2),
-            tcm_retn  => '1',
-            tcm_ext_req   => tcm_ext_req(2),
-            tcm_ext_addr  => tcm_ext_addr,
-            tcm_ext_rdata => tile2_tcmrd_raw,
-            tcm_ext_done  => tile2_tcmdone_raw,
-            pd_sleep  => pd_sleep(2),
-            pd_iso_en => pd_iso_en(2),
-            trap_flag => open,
-            a0        => a0_2_raw
+            sh_req           => tile2_req_raw,
+            sh_we            => tile2_we_raw,
+            sh_addr          => tile2_addr_raw,
+            sh_wdata         => tile2_wdata_raw,
+            sh_gnt           => arb_gnt(2),
+            sh_done          => arb_done(2),
+            sh_rdata         => arb_rdata,
+            sh_lrsc          => tile2_lrsc_raw,
+            sh_scfail        => arb_scfail(2),
+            sh_resv_valid    => arb_resvvld(2),
+            sh_lock          => tile2_lock_raw,
+            tcm_pgen         => pd_sleep(2),
+            tcm_retn         => '1',
+            tcm_ext_req      => tcm_ext_req(2),
+            tcm_ext_addr     => tcm_ext_addr,
+            tcm_ext_rdata    => tile2_tcmrd_raw,
+            tcm_ext_done     => tile2_tcmdone_raw,
+            pd_sleep         => pd_sleep(2),
+            pd_iso_en        => pd_iso_en(2),
+            trap_flag        => open,
+            a0               => a0_2_raw
         );
 
     hart3: entity work.hart_tile
         generic map (
-            PC_RST_VAL     => x"00000000",
-            SH_AW          => SH_AW,
+            PC_RST_VAL        => x"00000000",
+            SH_AW             => SH_AW,
             ENABLE_MUL        => TILE_ENABLE_MUL,
             ENABLE_DIV        => TILE_ENABLE_DIV,
             ENABLE_ATOMICS    => TILE_ENABLE_ATOMICS,
@@ -2294,43 +2939,43 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk       => mclk,
-            resetn    => tile_rstn(3),
-            sleep     => '0',
-            hart_id   => x"00000003",
-            msip_in   => clint_msip(3),
-            mtip_in   => clint_mtip(3),
-            meip_in   => meip(3),
+            clk              => mclk,
+            resetn           => tile_rstn(3),
+            sleep            => '0',
+            hart_id          => x"00000003",
+            msip_in          => clint_msip(3),
+            mtip_in          => clint_mtip(3),
+            meip_in          => meip(3),
             dbg_haltreq      => dbg_haltreq(3),
             dbg_resethaltreq => dbg_resethaltreq(3),
             dbg_halted       => dbg_halted_raw(3),
-            sh_req    => tile3_req_raw,
-            sh_we     => tile3_we_raw,
-            sh_addr   => tile3_addr_raw,
-            sh_wdata  => tile3_wdata_raw,
-            sh_gnt    => arb_gnt(3),
-            sh_done   => arb_done(3),
-            sh_rdata  => arb_rdata,
-            sh_lrsc   => tile3_lrsc_raw,
-            sh_scfail => arb_scfail(3),
-            sh_resv_valid => arb_resvvld(3),
-            sh_lock   => tile3_lock_raw,
-            tcm_pgen  => pd_sleep(3),
-            tcm_retn  => '1',
-            tcm_ext_req   => tcm_ext_req(3),
-            tcm_ext_addr  => tcm_ext_addr,
-            tcm_ext_rdata => tile3_tcmrd_raw,
-            tcm_ext_done  => tile3_tcmdone_raw,
-            pd_sleep  => pd_sleep(3),
-            pd_iso_en => pd_iso_en(3),
-            trap_flag => open,
-            a0        => a0_3_raw
+            sh_req           => tile3_req_raw,
+            sh_we            => tile3_we_raw,
+            sh_addr          => tile3_addr_raw,
+            sh_wdata         => tile3_wdata_raw,
+            sh_gnt           => arb_gnt(3),
+            sh_done          => arb_done(3),
+            sh_rdata         => arb_rdata,
+            sh_lrsc          => tile3_lrsc_raw,
+            sh_scfail        => arb_scfail(3),
+            sh_resv_valid    => arb_resvvld(3),
+            sh_lock          => tile3_lock_raw,
+            tcm_pgen         => pd_sleep(3),
+            tcm_retn         => '1',
+            tcm_ext_req      => tcm_ext_req(3),
+            tcm_ext_addr     => tcm_ext_addr,
+            tcm_ext_rdata    => tile3_tcmrd_raw,
+            tcm_ext_done     => tile3_tcmdone_raw,
+            pd_sleep         => pd_sleep(3),
+            pd_iso_en        => pd_iso_en(3),
+            trap_flag        => open,
+            a0               => a0_3_raw
         );
 
     hart4: entity work.hart_tile
         generic map (
-            PC_RST_VAL     => x"00000000",
-            SH_AW          => SH_AW,
+            PC_RST_VAL        => x"00000000",
+            SH_AW             => SH_AW,
             ENABLE_MUL        => TILE_ENABLE_MUL,
             ENABLE_DIV        => TILE_ENABLE_DIV,
             ENABLE_ATOMICS    => TILE_ENABLE_ATOMICS,
@@ -2361,37 +3006,37 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk       => mclk,
-            resetn    => tile_rstn(4),
-            sleep     => '0',
-            hart_id   => x"00000004",
-            msip_in   => clint_msip(4),
-            mtip_in   => clint_mtip(4),
-            meip_in   => meip(4),
+            clk              => mclk,
+            resetn           => tile_rstn(4),
+            sleep            => '0',
+            hart_id          => x"00000004",
+            msip_in          => clint_msip(4),
+            mtip_in          => clint_mtip(4),
+            meip_in          => meip(4),
             dbg_haltreq      => dbg_haltreq(4),
             dbg_resethaltreq => dbg_resethaltreq(4),
             dbg_halted       => dbg_halted_raw(4),
-            sh_req    => tile4_req_raw,
-            sh_we     => tile4_we_raw,
-            sh_addr   => tile4_addr_raw,
-            sh_wdata  => tile4_wdata_raw,
-            sh_gnt    => arb_gnt(4),
-            sh_done   => arb_done(4),
-            sh_rdata  => arb_rdata,
-            sh_lrsc   => tile4_lrsc_raw,
-            sh_scfail => arb_scfail(4),
-            sh_resv_valid => arb_resvvld(4),
-            sh_lock   => tile4_lock_raw,
-            tcm_pgen  => pd_sleep(4),
-            tcm_retn  => '1',
-            tcm_ext_req   => tcm_ext_req(4),
-            tcm_ext_addr  => tcm_ext_addr,
-            tcm_ext_rdata => tile4_tcmrd_raw,
-            tcm_ext_done  => tile4_tcmdone_raw,
-            pd_sleep  => pd_sleep(4),
-            pd_iso_en => pd_iso_en(4),
-            trap_flag => open,
-            a0        => a0_4_raw
+            sh_req           => tile4_req_raw,
+            sh_we            => tile4_we_raw,
+            sh_addr          => tile4_addr_raw,
+            sh_wdata         => tile4_wdata_raw,
+            sh_gnt           => arb_gnt(4),
+            sh_done          => arb_done(4),
+            sh_rdata         => arb_rdata,
+            sh_lrsc          => tile4_lrsc_raw,
+            sh_scfail        => arb_scfail(4),
+            sh_resv_valid    => arb_resvvld(4),
+            sh_lock          => tile4_lock_raw,
+            tcm_pgen         => pd_sleep(4),
+            tcm_retn         => '1',
+            tcm_ext_req      => tcm_ext_req(4),
+            tcm_ext_addr     => tcm_ext_addr,
+            tcm_ext_rdata    => tile4_tcmrd_raw,
+            tcm_ext_done     => tile4_tcmdone_raw,
+            pd_sleep         => pd_sleep(4),
+            pd_iso_en        => pd_iso_en(4),
+            trap_flag        => open,
+            a0               => a0_4_raw
         );
 
     tcmw_target(0)   <= shslv_tcmw0_en;
@@ -2461,7 +3106,7 @@ begin
             resetn_por     => resetn_por,
             resetn_sys     => resetn,
 
-            irq_sys_wdt   => irq_sys_wdt,
+            irq_sys_wdt      => irq_sys_wdt,
             wdt_irq_routed   => wdt_irq_routed,
             wdt_irq_complete => wdt_irq_complete,
 
@@ -2502,11 +3147,11 @@ begin
             RstValPxAFS     => RstValP1AFS
         )
         port map (
-            resetn           => resetn,
-            irq              => irq_gpio0,
-            evt_edge_raw    => evfab0_gpio0_evin,
-            task_outset     => evfab0_task_pulse(7),
-            task_outclr     => evfab0_task_pulse(8),
+            resetn       => resetn,
+            irq          => irq_gpio0,
+            evt_edge_raw => evfab0_gpio0_evin,
+            task_outset  => evfab0_task_pulse(7),
+            task_outclr  => evfab0_task_pulse(8),
 
             clk_mem         => mclk,
             en              => gpio0_sh_en_n,
@@ -2835,7 +3480,7 @@ begin
             en_mem_flash    => mem_en_flash,
             clk_mem_flash   => clk_mem_flash,
             mab             => mab_flash,
-            rdata_flash      => flash_dout,
+            rdata_flash     => flash_dout,
             disable_clk_cpu => flash_ext_meming,
 
             cs_flash_out   => cs_flash_out,
@@ -2894,8 +3539,8 @@ begin
 
     uart0: entity work.UART
         port map (
-            clk         => smclk,
-            resetn       => resetn,
+            clk    => smclk,
+            resetn => resetn,
 
             irq_rc       => irq_uart0_rc,
             irq_te       => irq_uart0_te,
@@ -2921,8 +3566,8 @@ begin
 
     uart1: entity work.UART
         port map (
-            clk         => smclk,
-            resetn       => resetn,
+            clk    => smclk,
+            resetn => resetn,
 
             irq_rc       => irq_uart1_rc,
             irq_te       => irq_uart1_te,
@@ -3165,10 +3810,18 @@ begin
 
     t0_cap1_out <= '0';
     t1_cap1_out <= '0';
-    dtp0_out <= '0';  dtp0_dir <= '0';  dtp0_ren <= '0';
-    dtp1_out <= '0';  dtp1_dir <= '0';  dtp1_ren <= '0';
-    dtp2_out <= '0';  dtp2_dir <= '0';  dtp2_ren <= '0';
-    dtp3_out <= '0';  dtp3_dir <= '0';  dtp3_ren <= '0';
+    dtp0_out <= '0';
+    dtp0_dir <= '0';
+    dtp0_ren <= '0';
+    dtp1_out <= '0';
+    dtp1_dir <= '0';
+    dtp1_ren <= '0';
+    dtp2_out <= '0';
+    dtp2_dir <= '0';
+    dtp2_ren <= '0';
+    dtp3_out <= '0';
+    dtp3_dir <= '0';
+    dtp3_ren <= '0';
 
     rom0: entity work.rom2k_hvt_pg
         port map (

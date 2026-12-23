@@ -35,7 +35,8 @@ architecture behavioral of RTC is
 
     signal stage_sub   : unsigned(14 downto 0);
     signal stage_per   : unsigned(15 downto 0);
-    signal commit_mask : std_logic_vector(2 downto 0);    signal wr_req_tgl, clr_alm_tgl, clr_tick_tgl : std_logic;
+    signal commit_mask : std_logic_vector(2 downto 0);
+    signal wr_req_tgl, clr_alm_tgl, clr_tick_tgl : std_logic;
 
     signal cap_sync_d, cap_sync_q                         : std_logic_vector(0 downto 0);
     signal wrack_sync_d, wrack_sync_q                     : std_logic_vector(0 downto 0);
@@ -73,26 +74,29 @@ begin
     sub_rd <= (31 downto RTCSUB_MSB + 1 => '0') & snap_sync(RTCSUB_MSB downto 0);
     sr_rd  <= (31 downto RTCTICKF_MSB + 1 => '0') & tickf_flag & almf_flag & sync_busy;
 
-    hw_rd_s <= (SLOT_SEC => sec_rd,
-                SLOT_SUB => sub_rd,
-                SLOT_SR  => sr_rd,
-                others   => (others => '0'));
+    hw_rd_s <= (
+        SLOT_SEC => sec_rd,
+        SLOT_SUB => sub_rd,
+        SLOT_SR  => sr_rd,
+        others   => (others => '0')
+    );
 
     wen_eff <= WEn when WEn(0) = '0' else "1111";
 
     u_regs: entity work.periph_regs
         generic map (
-            NWORDS      => NWORDS,
-            RSTVAL      => RSTVAL,
-            IMPL        => IMPL,
-            W1C         => W1C,
-            WOSET       => WOSET,
-            WOT         => WOT,
-            PULSE       => PULSE,
-            RCLR        => RCLR,
-            HWOWN       => HWOWN,
-            RDTHRU      => "0110000",
-            WIDEWR      => "0111100")
+            NWORDS => NWORDS,
+            RSTVAL => RSTVAL,
+            IMPL   => IMPL,
+            W1C    => W1C,
+            WOSET  => WOSET,
+            WOT    => WOT,
+            PULSE  => PULSE,
+            RCLR   => RCLR,
+            HWOWN  => HWOWN,
+            RDTHRU => "0110000",
+            WIDEWR => "0111100"
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -103,7 +107,8 @@ begin
             rdata_out   => rdata_out,
             regs        => regs_q,
             hw_rd       => hw_rd_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
     -- A SUB write only stages; the following SEC write commits the pair.
     req_proc: process(resetn, ClkMem)
@@ -134,19 +139,43 @@ begin
 
     cap_sync_d(0) <= cap_tgl;
     u_sync_cap_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => cap_sync_d, q => cap_sync_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => cap_sync_d,
+            q      => cap_sync_q
+        );
 
     wrack_sync_d(0) <= wr_ack_tgl;
     u_sync_wr_ack_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => wrack_sync_d, q => wrack_sync_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => wrack_sync_d,
+            q      => wrack_sync_q
+        );
     wrack_c2 <= wrack_sync_q(0);
 
     evt_sync_d <= alm_tgl & tick_tgl & clr_alm_tgl & clr_tick_tgl;
     u_sync_evt_tgl : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => evt_sync_d, q => evt_sync_q);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => evt_sync_d,
+            q      => evt_sync_q
+        );
     almt_c2  <= evt_sync_q(3);
     tickt_c2 <= evt_sync_q(2);
     clra_c2  <= evt_sync_q(1);
@@ -194,22 +223,46 @@ begin
 
     rst_sync_d(0) <= '1';
     u_sync_rtc_lfxt_rstn : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => lfxt_in, areset => resetn, d => rst_sync_d, q => rst_sync_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => lfxt_in,
+            areset => resetn,
+            d      => rst_sync_d,
+            q      => rst_sync_q
+        );
     rtc_lfxt_rstn <= rst_sync_q(0);
 
     en_sync_d <= cr(RTCEN_LSB) & cr(RTCALMEN_LSB) & cr(RTCTICKEN_LSB);
     u_sync_en_cr : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2)
-        port map (clk => lfxt_in, areset => rtc_lfxt_rstn, d => en_sync_d, q => en_sync_q);
+        generic map (
+            WIDTH => 3,
+            DEPTH => 2
+        )
+        port map (
+            clk    => lfxt_in,
+            areset => rtc_lfxt_rstn,
+            d      => en_sync_d,
+            q      => en_sync_q
+        );
     rtcen_sync  <= en_sync_q(2);
     almen_sync  <= en_sync_q(1);
     ticken_sync <= en_sync_q(0);
 
     wrreq_sync_d(0) <= wr_req_tgl;
     u_sync_wr_req_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => lfxt_in, areset => rtc_lfxt_rstn, d => wrreq_sync_d, q => wrreq_sync_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => lfxt_in,
+            areset => rtc_lfxt_rstn,
+            d      => wrreq_sync_d,
+            q      => wrreq_sync_q
+        );
     wr_apply <= '1' when wrreq_sync_q(0) /= wrreq_prev else '0';
 
     wrsync: process(rtc_lfxt_rstn, lfxt_in)
@@ -265,7 +318,11 @@ begin
             if wr_apply = '1' and commit_mask(1) = '1' then
                 alm_live <= unsigned(regs_q(SLOT_ALM));
             end if;
-            if sec_cnt = alm_live then match_v := '1'; else match_v := '0'; end if;
+            if sec_cnt = alm_live then
+                match_v := '1';
+            else
+                match_v := '0';
+            end if;
             if match_v = '1' and alm_match_prev = '0' and almen_sync = '1' then
                 alm_tgl <= not alm_tgl;
             end if;

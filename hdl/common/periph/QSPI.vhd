@@ -33,7 +33,14 @@ end QSPI;
 
 architecture behavioral of QSPI is
 
-    type QState_t is (ST_IDLE, ST_CMD, ST_ADDR, ST_DUMMY, ST_DATA, ST_DONE);
+    type QState_t is (
+        ST_IDLE,
+        ST_CMD,
+        ST_ADDR,
+        ST_DUMMY,
+        ST_DATA,
+        ST_DONE
+    );
     signal state : QState_t;
 
     function width_bits(w : std_logic_vector(1 downto 0)) return natural is
@@ -55,7 +62,10 @@ architecture behavioral of QSPI is
         end case;
     end function;
 
-    function shift_in(r : word; width : std_logic_vector(1 downto 0); d : std_logic_vector(3 downto 0)) return word is
+    function shift_in(
+        r     : word;
+        width : std_logic_vector(1 downto 0);
+        d     : std_logic_vector(3 downto 0)) return word is
     begin
         case width is
             when "01"   => return r(29 downto 0) & d(1 downto 0);
@@ -64,10 +74,11 @@ architecture behavioral of QSPI is
         end case;
     end function;
 
-    function next_phase(awid      : std_logic_vector(1 downto 0);
-                        dummy_val : natural;
-                        dlen      : std_logic_vector(1 downto 0);
-                        from_st   : QState_t) return QState_t is
+    function next_phase(
+        awid      : std_logic_vector(1 downto 0);
+        dummy_val : natural;
+        dlen      : std_logic_vector(1 downto 0);
+        from_st   : QState_t) return QState_t is
     begin
         if from_st = ST_CMD and (awid = "01" or awid = "10") then
             return ST_ADDR;
@@ -137,9 +148,16 @@ begin
     en_clk_baud_src <= q_en and (busy or qspi_launch);
 
     cg_clk_baud_src: entity work.ClkGate
-        port map (ClkIn => not clk, En => en_clk_baud_src, ClkOut => clk_baud_src);
+        port map (
+            ClkIn  => not clk,
+            En     => en_clk_baud_src,
+            ClkOut => clk_baud_src
+        );
 
-    baud_cntr_proc: process(clk_baud_src, resetn, q_en)
+    baud_cntr_proc: process(
+        clk_baud_src,
+        resetn,
+        q_en)
     begin
         if resetn = '0' or q_en = '0' then
             baud_counter <= (others => '0');
@@ -154,7 +172,11 @@ begin
 
     en_clk_baud <= '1' when baud_counter = "00000000" and en_clk_baud_src = '1' else '0';
     cg_clk_baud: entity work.ClkGate
-        port map (ClkIn => not clk, En => en_clk_baud, ClkOut => clk_baud);
+        port map (
+            ClkIn  => not clk,
+            En     => en_clk_baud,
+            ClkOut => clk_baud
+        );
 
     evt_proc: process(clk, resetn)
     begin
@@ -169,9 +191,19 @@ begin
     sr_clr <= W1C(SLOT_SR)(sr_clr'range) and wdata(sr_clr'range) and (sr_clr'range => acc_s(SLOT_SR) and not WEn(0));
 
     u_flags: entity work.w1c_flags
-        generic map (WIDTH => sr_evt'length, COUNT => 2)
-        port map (clk => clk, ClkMem => ClkMem, resetn => resetn,
-                  evt => sr_evt, clr => sr_clr, new_q => sr_new, flags => sr_flags);
+        generic map (
+            WIDTH => sr_evt'length,
+            COUNT => 2
+        )
+        port map (
+            clk    => clk,
+            ClkMem => ClkMem,
+            resetn => resetn,
+            evt    => sr_evt,
+            clr    => sr_clr,
+            new_q  => sr_new,
+            flags  => sr_flags
+        );
 
     rx_cap_proc: process(ClkMem, resetn)
     begin
@@ -190,20 +222,46 @@ begin
     sr_busy     <= busy_q(0) or (launch_tgl xor launch_done_q(0));
 
     u_sync_launch : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => launch_tgl, q => launch_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => launch_tgl,
+            q      => launch_q
+        );
 
     u_sync_busy : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d(0) => busy, q => busy_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d(0)   => busy,
+            q      => busy_q
+        );
 
     u_sync_launch_done : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 3)
-        port map (clk => ClkMem, areset => resetn, d(0) => launch_done, q => launch_done_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 3
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d(0)   => launch_done,
+            q      => launch_done_q
+        );
 
-    hw_rd_s <= (SLOT_RX => QSPIxRX_mem,
-                SLOT_SR => pad(sr_flags & sr_busy),
-                others  => (others => '0'));
+    hw_rd_s <= (
+        SLOT_RX => QSPIxRX_mem,
+        SLOT_SR => pad(sr_flags & sr_busy),
+        others  => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -216,7 +274,8 @@ begin
             PULSE       => PULSE,
             RCLR        => RCLR,
             HWOWN       => HWOWN,
-            STROBE_HOLD => true)
+            STROBE_HOLD => true
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -227,7 +286,8 @@ begin
             rdata_out   => rdata_out,
             regs        => regs_q,
             hw_rd       => hw_rd_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
     launch_proc: process(resetn, ClkMem)
     begin
@@ -240,7 +300,10 @@ begin
         end if;
     end process;
 
-    fsm_proc: process(resetn, clk_baud, q_en)
+    fsm_proc: process(
+        resetn,
+        clk_baud,
+        q_en)
         procedure raise(flag : in natural) is
         begin
             evt_tgl(flag) <= not evt_tgl(flag);
@@ -356,7 +419,13 @@ begin
         end if;
     end process;
 
-    io_mux: process(state, t_cmdw, t_adrw, t_datw, t_dir, t_sreg)
+    io_mux: process(
+        state,
+        t_cmdw,
+        t_adrw,
+        t_datw,
+        t_dir,
+        t_sreg)
         variable w : std_logic_vector(1 downto 0);
     begin
         case state is

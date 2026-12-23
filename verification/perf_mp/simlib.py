@@ -51,10 +51,10 @@ def setup(stalls=(0, 3)):
         open(os.path.join(RUN, "hdl", f), "w").write(s)
     tb = open(os.path.join(ROOT, "hdl/common/tb/riscv_tb.vhd")).read()
     n = tb.count("constant SIMULATION_TIMEOUT : time := 100000 us;")
-    m = tb.count("RamSizeBytes => 16#8100#")
+    m = tb.count("=> 16#8100#")
     assert n == 1 and m == 1, "riscv_tb.vhd moved; re-check the two test-side patches"
     tb = tb.replace("constant SIMULATION_TIMEOUT : time := 100000 us;", "constant SIMULATION_TIMEOUT : time := 3600 sec;")
-    tb = tb.replace("RamSizeBytes => 16#8100#", "RamSizeBytes => 16#20000#")
+    tb = tb.replace("=> 16#8100#", "=> 16#20000#")
     open(os.path.join(RUN, "hdl", "riscv_tb_perf.vhd"), "w").write(tb)
     shutil.copy(os.path.join(HERE, "cell_list.txt"), RUN)
     shutil.copy(os.path.join(ROOT, "tools/cosim/gate/disable_x_warnings.tcl"), os.path.join(ROOT, "xcelium"))

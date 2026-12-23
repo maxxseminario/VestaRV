@@ -66,7 +66,11 @@ architecture behavioral of DMA is
     constant TRG_QSPI : std_logic_vector(3 downto 0) := "0010";
     constant TRG_NFC  : std_logic_vector(3 downto 0) := "0011";
 
-    function trig_sel(trg : std_logic_vector(3 downto 0); uart, qspi, nfc : std_logic) return std_logic is
+    function trig_sel(
+        trg : std_logic_vector(3 downto 0);
+        uart,
+        qspi,
+        nfc : std_logic) return std_logic is
     begin
         case trg is
             when TRG_UART => return uart;
@@ -76,8 +80,16 @@ architecture behavioral of DMA is
         end case;
     end function;
 
-    type t_dma_state is (M_IDLE, M_RD_REQ, M_RD_CAP, M_RD_GAP,
-                         M_WR_REQ, M_WR_CAP, M_WR_GAP, M_CLR);
+    type t_dma_state is (
+        M_IDLE,
+        M_RD_REQ,
+        M_RD_CAP,
+        M_RD_GAP,
+        M_WR_REQ,
+        M_WR_CAP,
+        M_WR_GAP,
+        M_CLR
+    );
     signal dstate : t_dma_state;
 
     signal regs_q, hw_rd_s         : reg_arr_t;
@@ -118,10 +130,12 @@ architecture behavioral of DMA is
 
     constant DMA_WIDEWR : std_logic_vector(0 to NWORDS-1) := (others => '1');
 
-    constant CR_RD_MASK : word := (DMAERRIE_LSB  => '1',
-                                   DMADONEIE_LSB => '1',
-                                   DMAEN_LSB     => '1',
-                                   others        => '0');
+    constant CR_RD_MASK : word := (
+        DMAERRIE_LSB  => '1',
+        DMADONEIE_LSB => '1',
+        DMAEN_LSB     => '1',
+        others        => '0'
+    );
 
     signal busy_slv, busy_sync_slv                  : sl_arr;
     signal go_slv, go_sync_slv, go_prev             : sl_arr;
@@ -187,16 +201,40 @@ begin
     irq_done <= or_reduct(done_flag) and doneie;
     irq_err  <= or_reduct(err_flag) and errie;
 
-    u_crc0: entity work.CRC16 port map (DataIn => m_rdata(7  downto 0),  CrcOld => crc_acc, CrcOut => crc1);
-    u_crc1: entity work.CRC16 port map (DataIn => m_rdata(15 downto 8),  CrcOld => crc1,    CrcOut => crc2);
-    u_crc2: entity work.CRC16 port map (DataIn => m_rdata(23 downto 16), CrcOld => crc2,    CrcOut => crc3);
-    u_crc3: entity work.CRC16 port map (DataIn => m_rdata(31 downto 24), CrcOld => crc3,    CrcOut => crc4);
+    u_crc0: entity work.CRC16
+        port map (
+            DataIn => m_rdata(7  downto 0),
+            CrcOld => crc_acc,
+            CrcOut => crc1
+        );
+    u_crc1: entity work.CRC16
+        port map (
+            DataIn => m_rdata(15 downto 8),
+            CrcOld => crc1,
+            CrcOut => crc2
+        );
+    u_crc2: entity work.CRC16
+        port map (
+            DataIn => m_rdata(23 downto 16),
+            CrcOld => crc2,
+            CrcOut => crc3
+        );
+    u_crc3: entity work.CRC16
+        port map (
+            DataIn => m_rdata(31 downto 24),
+            CrcOld => crc3,
+            CrcOut => crc4
+        );
 
     cr_rd  <= regs_q(DMAxCR_WORD) and CR_RD_MASK;
     sr_rd  <= (31 downto DMAACTIVECH_MSB + 1 => '0') & activech & err_flag & done_flag & busy_any;
     crc_rd <= (31 downto DMACRC_MSB + 1 => '0') & crc_acc;
 
-    hw_rd_map: process(cr_rd, sr_rd, crc_rd, len_work)
+    hw_rd_map: process(
+        cr_rd,
+        sr_rd,
+        crc_rd,
+        len_work)
     begin
         hw_rd_s <= (others => (others => '0'));
         hw_rd_s(DMAxCR_WORD)  <= cr_rd;
@@ -220,7 +258,8 @@ begin
             HWOWN       => HWOWN,
             RDTHRU      => DMA_RDTHRU,
             WIDEWR      => DMA_WIDEWR,
-            STROBE_HOLD => true)
+            STROBE_HOLD => true
+        )
         port map (
             ClkMem      => ClkMem,
             resetn      => resetn,
@@ -231,7 +270,8 @@ begin
             rdata_out   => rdata_out,
             regs        => regs_q,
             hw_rd       => hw_rd_s,
-            acc_hit     => acc_s);
+            acc_hit     => acc_s
+        );
 
     cr_hit  <= acc_s(DMAxCR_WORD)  and not WEn(0);
     sr_hit  <= acc_s(DMAxSR_WORD)  and not WEn(0);
@@ -269,38 +309,96 @@ begin
 
     busy_slv <= busy;
     u_sync_busy : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => ClkMem, areset => resetn, d => busy_slv, q => busy_sync_slv);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMem,
+            areset => resetn,
+            d      => busy_slv,
+            q      => busy_sync_slv
+        );
 
     go_slv <= go_tgl;
     u_sync_go_tgl : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => go_slv, q => go_sync_slv);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => go_slv,
+            q      => go_sync_slv
+        );
 
     ab_slv <= abort_tgl;
     u_sync_abort_tgl : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => ab_slv, q => ab_sync_slv);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => ab_slv,
+            q      => ab_sync_slv
+        );
 
     cd_slv <= clr_done_tgl;
     u_sync_clr_done_tgl : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => cd_slv, q => cd_sync_slv);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => cd_slv,
+            q      => cd_sync_slv
+        );
 
     ce_slv <= clr_err_tgl;
     u_sync_clr_err_tgl : entity work.sync
-        generic map (WIDTH => 4, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d => ce_slv, q => ce_sync_slv);
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d      => ce_slv,
+            q      => ce_sync_slv
+        );
 
     u_sync_crc_wr_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk, areset => resetn, d(0) => crc_wr_tgl, q(0) => crcw_c2);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => crc_wr_tgl,
+            q(0)   => crcw_c2
+        );
 
     u_sync_trig : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2)
-        port map (clk  => clk,           areset => resetn,
-                  d(0) => trig_uart0_rc, d(1) => trig_qspi0_rxf, d(2) => trig_nfc0_rxf,
-                  q(0) => tu2,           q(1) => tq2,            q(2) => tn2);
+        generic map (
+            WIDTH => 3,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => trig_uart0_rc,
+            d(1)   => trig_qspi0_rxf,
+            d(2)   => trig_nfc0_rxf,
+            q(0)   => tu2,
+            q(1)   => tq2,
+            q(2)   => tn2
+        );
 
     clk_cdc: process(resetn, clk)
     begin
@@ -352,7 +450,12 @@ begin
     end generate;
 
     -- High-priority channels first, round robin within a priority.
-    pick: process(busy, abort_req, pace_go, cfg_work, rr_ptr)
+    pick: process(
+        busy,
+        abort_req,
+        pace_go,
+        cfg_work,
+        rr_ptr)
         variable idx   : natural range 0 to 3;
         variable found : boolean;
     begin
@@ -510,7 +613,10 @@ begin
     end process;
 
     engine: process(resetn, clk)
-        procedure request(we : std_logic_vector(3 downto 0); addr : std_logic_vector(14 downto 0); nxt : t_dma_state) is
+        procedure request(
+            we   : std_logic_vector(3 downto 0);
+            addr : std_logic_vector(14 downto 0);
+            nxt  : t_dma_state) is
         begin
             m_req_r  <= '1';
             m_we_r   <= we;

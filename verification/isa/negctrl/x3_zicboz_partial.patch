@@ -1,11 +1,16 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1193,7 +1193,7 @@
+@@ -1273,11 +1273,11 @@ begin
  
              when CBOZ_WRITE => step_to(CBOZ_GAP);
              when CBOZ_GAP =>
--                if cboz_idx = CBOZ_WORDS - 1 then step_to(MEMORY_WAIT); else step_to(CBOZ_WRITE); end if;
-+                if cboz_idx = CBOZ_WORDS - 2 then step_to(MEMORY_WAIT); else step_to(CBOZ_WRITE); end if;  -- NEGCTRL x3_zicboz_partial: stop one word early
+-                if cboz_idx = CBOZ_WORDS - 1 then
++                if cboz_idx = CBOZ_WORDS - 2 then
+                     step_to(MEMORY_WAIT);
+                 else
+                     step_to(CBOZ_WRITE);
+-                end if;
++                end if;  -- NEGCTRL x3_zicboz_partial: stop one word early
  
              when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
              when ZCM_PUSH_GAP =>

@@ -105,9 +105,16 @@ begin
     en_baud_clk_src <= UCR_EN and (tx_in_progress or rx_in_progress or start_tx or clr_rx_in_progress);
 
     cgu_baud_clk_src : entity work.ClkGate
-        port map (ClkIn => clk, En => en_baud_clk_src, ClkOut => baud_clk_src);
+        port map (
+            ClkIn  => clk,
+            En     => en_baud_clk_src,
+            ClkOut => baud_clk_src
+        );
 
-    baud_counter_proc: process(resetn, baud_clk_src, UCR_EN)
+    baud_counter_proc: process(
+        resetn,
+        baud_clk_src,
+        UCR_EN)
     begin
         if resetn = '0' or UCR_EN = '0' then
             baud_cntr <= (others => '0');
@@ -123,9 +130,16 @@ begin
     en_clk_baud <= '1' when en_baud_clk_src = '1' and baud_cntr = x"000" else '0';
 
     cg_clk_baud : entity work.ClkGate
-        port map (ClkIn => baud_clk_src, En => en_clk_baud, ClkOut => clk_baud);
+        port map (
+            ClkIn  => baud_clk_src,
+            En     => en_clk_baud,
+            ClkOut => clk_baud
+        );
 
-    tx_clock_gen_proc: process(resetn, clk_baud, UCR_EN)
+    tx_clock_gen_proc: process(
+        resetn,
+        clk_baud,
+        UCR_EN)
     begin
         if resetn = '0' or UCR_EN = '0' then
             tx_clk_cntr <= (others => '0');
@@ -140,9 +154,16 @@ begin
                           and tx_clk_cntr = "0000" else '0';
 
     cg_clk_tx : entity work.ClkGate
-        port map (ClkIn => clk_baud, En => en_clk_tx, ClkOut => clk_tx);
+        port map (
+            ClkIn  => clk_baud,
+            En     => en_clk_tx,
+            ClkOut => clk_tx
+        );
 
-    TX_FSM : process(resetn, clk_tx, UCR_EN)
+    TX_FSM : process(
+        resetn,
+        clk_tx,
+        UCR_EN)
         variable last_bit : boolean;
     begin
         if resetn = '0' or UCR_EN = '0' then
@@ -175,7 +196,14 @@ begin
         end if;
     end process;
 
-    tx_output_proc : process(resetn, UCR_EN, UCR_PEN, tx_in_progress, tx_sr, tx_bit_cntr, tx_parity)
+    tx_output_proc : process(
+        resetn,
+        UCR_EN,
+        UCR_PEN,
+        tx_in_progress,
+        tx_sr,
+        tx_bit_cntr,
+        tx_parity)
     begin
         if resetn = '0' or UCR_EN = '0' or tx_in_progress = '0' then
             TX_OUT <= '1';
@@ -208,7 +236,10 @@ begin
     ud_cntr_next <= std_logic_vector(unsigned(ud_cntr) + 1) when RX_IN = '1' else
                     std_logic_vector(unsigned(ud_cntr) - 1);
 
-    RX_FSM : process(resetn, clk_baud, rx_in_progress)
+    RX_FSM : process(
+        resetn,
+        clk_baud,
+        rx_in_progress)
     begin
         if resetn = '0' or rx_in_progress = '0' then
             rx_bit_cntr        <= BIT_COUNTER_START;
@@ -260,27 +291,59 @@ begin
 
     evt_sync_d <= tx_done_tgl & tx_empty_tgl & rx_done_tgl;
     u_sync_evt_tgl : entity work.sync
-        generic map (WIDTH => 3, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => evt_sync_d, q => evt_sync_q);
+        generic map (
+            WIDTH => 3,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => evt_sync_d,
+            q      => evt_sync_q
+        );
     tx_done_s2  <= evt_sync_q(2);
     tx_empty_s2 <= evt_sync_q(1);
     rx_done_s2  <= evt_sync_q(0);
 
     busy_sync_d <= USR_TX_busy & USR_RX_busy;
     u_sync_busy : entity work.sync
-        generic map (WIDTH => 2, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => busy_sync_d, q => busy_sync_q);
+        generic map (
+            WIDTH => 2,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => busy_sync_d,
+            q      => busy_sync_q
+        );
 
     ack_sync_d(0) <= tx_start_ack_tgl;
     u_sync_tx_start_ack_tgl : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk_mem, areset => resetn, d => ack_sync_d, q => ack_sync_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d      => ack_sync_d,
+            q      => ack_sync_q
+        );
 
     tx_sync_rstn      <= resetn and UCR_EN;
     starttx_sync_d(0) <= start_tx;
     u_sync_start_tx : entity work.sync
-        generic map (WIDTH => 1, DEPTH => 2)
-        port map (clk => clk_tx, areset => tx_sync_rstn, d => starttx_sync_d, q => starttx_sync_q);
+        generic map (
+            WIDTH => 1,
+            DEPTH => 2
+        )
+        port map (
+            clk    => clk_tx,
+            areset => tx_sync_rstn,
+            d      => starttx_sync_d,
+            q      => starttx_sync_q
+        );
 
     -- The clears come first so a coincident set wins and no event is lost. clr_SR_RX comes one edge after the RX access,
     -- so it must also spare a byte that arrived at the access itself (rx_new), which the access did not return.
@@ -344,9 +407,11 @@ begin
 
     sr_rd   <= (31 downto RXBF_MSB + 1 => '0') & busy_sync_q(0) & busy_sync_q(1) & USR_FEF & USR_PEF &
                USR_OVF & USR_RCIF & USR_UTEIF & USR_UTCIF;
-    hw_rd_s <= (RegSlotUARTxSR => sr_rd,
-                RegSlotUARTxRX => (31 downto RX_MSB + 1 => '0') & UART_RX_mem,
-                others         => (others => '0'));
+    hw_rd_s <= (
+        RegSlotUARTxSR => sr_rd,
+        RegSlotUARTxRX => (31 downto RX_MSB + 1 => '0') & UART_RX_mem,
+        others         => (others => '0')
+    );
 
     u_regs: entity work.periph_regs
         generic map (
@@ -359,7 +424,8 @@ begin
             PULSE       => PULSE,
             RCLR        => RCLR,
             HWOWN       => HWOWN,
-            STROBE_HOLD => false)
+            STROBE_HOLD => false
+        )
         port map (
             ClkMem      => clk_mem,
             resetn      => resetn,
@@ -373,7 +439,8 @@ begin
             acc_hit     => acc_s,
             rd_strobe   => rd_str,
             wr_strobe   => wr_str,
-            w1c_hit     => w1c_s);
+            w1c_hit     => w1c_s
+        );
 
     clr_UTCIF <= w1c_s(RegSlotUARTxSR)(TCIF_LSB);
     clr_UTEIF <= w1c_s(RegSlotUARTxSR)(TEIF_LSB);

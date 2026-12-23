@@ -1,12 +1,16 @@
 diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 2868406..2e9df74 100644
+index 445af88..2403901 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1197,10 +1197,14 @@ begin
+@@ -1281,14 +1281,14 @@ begin
  
              when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
              when ZCM_PUSH_GAP =>
--                if zcm_last = '1' then step_to(ZCM_SP_COMMIT); else step_to(ZCM_PUSH_ST); end if;
+-                if zcm_last = '1' then
+-                    step_to(ZCM_SP_COMMIT);
+-                else
+-                    step_to(ZCM_PUSH_ST);
+-                end if;
 +                if zcm_last = '1' then step_to(ZCM_SP_COMMIT);
 +                elsif irq_save = '1' then step_to(IRQ_SV);
 +                else step_to(ZCM_PUSH_ST); end if;
