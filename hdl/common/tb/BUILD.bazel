@@ -898,6 +898,21 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# The I2C master against a slave model that stretches the clock.
+ghdl_test(
+    name = "I2C_stretch_tb",
+    size = "small",
+    srcs = [
+        ":i2c_rtl",
+        "periph_tb_pkg.vhd",
+        "I2C_stretch_tb.vhd",
+    ],
+    entity = "I2C_stretch_tb",
+    pass_pattern = "I2C STRETCH TB:  ALL CHECKS PASSED",
+    sim_timeout_s = 120,
+    tags = ["ghdl"],
+)
+
 # TIMER_tb and GPIO_tb carry a DELIBERATE negative control as their last check
 # (in TIMER_tb.vhd and GPIO_tb.vhd), so a passing run ends with the
 # scoreboard reporting exactly one failure. Both benches grade that themselves

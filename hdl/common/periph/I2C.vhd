@@ -493,10 +493,12 @@ begin
                     MasterSCL   <= '1';
                     MasterState <= MasterStateAckReceiver3;
                 when MasterStateAckReceiver3 =>
-                    if SDA_IN = '1' then
-                        raise(I2CMNR_LSB);
+                    if SCL_IN = '1' then
+                        if SDA_IN = '1' then
+                            raise(I2CMNR_LSB);
+                        end if;
+                        MasterState <= MasterStateAckReceiver4;
                     end if;
-                    MasterState <= MasterStateAckReceiver4;
                 when MasterStateAckReceiver4 =>
                     MasterSCL <= '0';
                     if I2CMSP = '1' then
