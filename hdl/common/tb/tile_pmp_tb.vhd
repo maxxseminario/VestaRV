@@ -18,7 +18,8 @@ entity tile_pmp_tb is
         SEED     : positive := 1;
         IF_AHEAD : boolean  := true;
         RUNS     : natural  := 24;       -- resets, each with a new program
-        VISITS   : positive := 20        -- of the trap handler per run
+        VISITS   : positive := 20;       -- of the trap handler per run
+        NO_DRETM : boolean  := false     -- withholds DRET_M: the run must then fail
     );
 end entity;
 
@@ -523,6 +524,9 @@ begin
                     1 | 0   => one_in(2),
                     others  => '0'
                 );
+                if NO_DRETM then
+                    s_rdata(1 downto 0) <= "00";
+                end if;
             elsif a = IO + R_DPC then
                 s_rdata <= halt_pc when rnd(0, 1) = 0 else u(rnd_pc, 32);
             else
@@ -653,7 +657,7 @@ begin
                    " of others";
             if exempted = 0 or barred = 0 or freed = 0 or held = 0 or kept_out = 0 then
                 report "CHECK FAILED: never happened" severity warning;
-                model_fails <= fails + 1;
+                fails := fails + 1;
             end if;
 
             -- Every kind of change must have happened
@@ -661,8 +665,10 @@ begin
                 report event_t'image(e) & " " & integer'image(seen(e));
                 if seen(e) = 0 then
                     report "CHECK FAILED: never happened" severity warning;
+                    fails := fails + 1;
                 end if;
             end loop;
+            model_fails <= fails;
             wait;
         end if;
 
