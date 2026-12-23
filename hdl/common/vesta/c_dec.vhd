@@ -122,7 +122,10 @@ architecture rtl of c_dec is
             case c(4 downto 2) is
                 when "000"  => return i_type(x"0FF", rs1_p, AND_FN3, rs1_p, I_ARITH_OPCODE);
                 when "001"  => return i_type(SEXT_B_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
-                when "010"  => return r_type(ZEXT_FN7, X0, rs1_p, "100", rs1_p);
+                when "010"  =>
+                    if isa.bitmanip then
+                        return r_type(ZEXT_FN7, X0, rs1_p, "100", rs1_p);
+                    end if;
                 when "011"  => return i_type(SEXT_H_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
                 when "101"  => return i_type(x"FFF", rs1_p, XOR_FN3, rs1_p, I_ARITH_OPCODE);
                 when others => null;
