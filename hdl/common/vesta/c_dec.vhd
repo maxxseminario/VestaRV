@@ -1,5 +1,5 @@
 -- VestaRV: compressed-instruction decoder
--- Expands a 16-bit RVC, Zcb, Zimop, Zcmp or Zcmt encoding into its 32-bit equivalent; reserved ones become all zeros.
+-- Expands a 16-bit RVC, Zcb, Zimop, Zcmp or Zcmt encoding into its 32-bit equivalent; reserved ones become an illegal instruction.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -215,11 +215,12 @@ begin
                     dec := x"00000013";
                 end if;
             when "01100" =>
+                -- Shifts keep shamt[5], which the main decoder traps
                 case c(11 downto 10) is
                     when "00" =>
-                        dec := i_type(BASE_FN7 & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
+                        dec := i_type(BASE_FN7(6 downto 1) & c(12) & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
                     when "01" =>
-                        dec := i_type(ALT_FN7 & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
+                        dec := i_type(ALT_FN7(6 downto 1) & c(12) & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
                     when "10" =>
                         dec := i_type(imm_ci, rs1_p, AND_FN3, rs1_p, I_ARITH_OPCODE);
                     when others =>
@@ -247,7 +248,7 @@ begin
 
             -- Quadrant 2: shift, stack loads and stores, moves and register jumps
             when "10000" =>
-                dec := i_type(BASE_FN7 & rs2, rd, SLL_FN3, rd, I_ARITH_OPCODE);
+                dec := i_type(BASE_FN7(6 downto 1) & c(12) & rs2, rd, SLL_FN3, rd, I_ARITH_OPCODE);
             when "10010" =>
                 if rd /= X0 then
                     dec := i_type("0000" & c(3 downto 2) & c(12) & c(6 downto 4) & "00", SP, "010", rd, I_LOAD_OPCODE);

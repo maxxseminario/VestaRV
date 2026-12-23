@@ -1,6 +1,6 @@
 # GHDL privileged-polarity regression: the RTL half of the bare-core PMP gate.
 #
-# //verification/isa's _PMP_DEFINES block builds fifteen rv32ua sources with
+# //verification/isa's _PMP_DEFINES block builds sixteen rv32ua sources with
 # -DCORE_ENABLE_TRAPCSR -DCORE_ENABLE_UMODE -DCORE_ENABLE_PMP appended to the
 # open-source-sim define set. Those images are the ON arm of tests that at
 # every other polarity in that file compile a trivially-passing arm. This
@@ -64,7 +64,7 @@
 # ---------------------------------------------------------------------------
 # RUNTIME
 # ---------------------------------------------------------------------------
-# The live matrix is 22 simulations, each a few seconds of GHDL mcode. The
+# The live matrix is 24 simulations, each a few seconds of GHDL mcode. The
 # whole package measures under a minute wall clock, so there is no fast subset
 # and no manual tier: everything this package can run, it runs by default.
 
@@ -136,6 +136,7 @@ _PMP_TESTS = [
     "privrt2",
     "privucsr",
     "privumode",
+    "rvcrsv",
 ]
 
 _LIVE = [t for t in _PMP_TESTS if t not in _SKIP]

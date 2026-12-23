@@ -435,11 +435,11 @@ OS_CORE_ENABLE_DEFINES = [
 
 # PRIVILEGED (trapCsr + U-mode + PMP) POLARITY
 #
-# The fifteen rv32ua tests below dispatch their real checking arm on
+# The sixteen rv32ua tests below dispatch their real checking arm on
 # -DCORE_ENABLE_PMP / -DCORE_ENABLE_UMODE / -DCORE_ENABLE_TRAPCSR. At every
 # other polarity in this file those defines are absent, so the sources compile
 # their trivial arm and the tests pass without touching a PMP check point.
-# This third instantiation is the ON arm of the same fifteen sources; it is
+# This third instantiation is the ON arm of the same sixteen sources; it is
 # the image half of a bare-core PMP regression, whose RTL half is a core
 # elaborated with the three matching generics true.
 #
@@ -460,7 +460,7 @@ _PMP_DEFINES = OS_CORE_ENABLE_DEFINES + [
     "-DCORE_ENABLE_PMP",
 ]
 
-# The rv32ua tests whose sources read CORE_ENABLE_PMP.
+# The rv32ua tests whose sources read CORE_ENABLE_PMP or CORE_ENABLE_TRAPCSR for their real arm.
 _PMP_TESTS = [
     "pmpfq",
     "pmprt1",
@@ -477,6 +477,7 @@ _PMP_TESTS = [
     "privrt2",
     "privucsr",
     "privumode",
+    "rvcrsv",
 ]
 
 riscv_isa_suite(
