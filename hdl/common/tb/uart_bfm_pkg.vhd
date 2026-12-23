@@ -36,6 +36,7 @@ end package uart_bfm_pkg;
 
 package body uart_bfm_pkg is
 
+    -- Samples each data bit in the middle of its bit time
     procedure uart_capture_tx(
         constant bit_period : in  time;
         signal tx           : in  std_logic;
@@ -63,6 +64,7 @@ package body uart_bfm_pkg is
         wait for 2 * bit_period;
     end procedure;
 
+    -- Sends one frame, with an optional parity or stop error
     procedure uart_drive_rx(
         constant bit_period : in  time;
         signal clk          : in  std_logic;

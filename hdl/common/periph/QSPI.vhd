@@ -11,20 +11,27 @@ use work.qspi_regs_pkg.all;
 
 entity QSPI is
     port (
+        -- Clock, reset and interrupts
         clk         : in  std_logic;
         resetn      : in  std_logic;
         irq_tc      : out std_logic;
         irq_rxf     : out std_logic;
+
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
         MABPart     : in  std_logic_vector(7 downto 2);
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
+
+        -- Clock and chip-select pins
         sck_out     : out std_logic;
         sck_dir     : out std_logic;
         cs_out      : out std_logic;
         cs_dir      : out std_logic;
+
+        -- Data pins
         io_in       : in  std_logic_vector(3 downto 0);
         io_out      : out std_logic_vector(3 downto 0);
         io_dir      : out std_logic_vector(3 downto 0)
@@ -33,6 +40,8 @@ end QSPI;
 
 architecture behavioral of QSPI is
 
+    -- === Types ===
+    -- Transaction phases
     type QState_t is (
         ST_IDLE,
         ST_CMD,
@@ -43,6 +52,8 @@ architecture behavioral of QSPI is
     );
     signal state : QState_t;
 
+    -- === Functions ===
+    -- Number of data lines for a width code
     function width_bits(w : std_logic_vector(1 downto 0)) return natural is
     begin
         case w is
@@ -52,6 +63,7 @@ architecture behavioral of QSPI is
         end case;
     end function;
 
+    -- Number of data bits for a length code
     function dlen_bits_f(d : std_logic_vector(1 downto 0)) return natural is
     begin
         case d is
@@ -62,6 +74,7 @@ architecture behavioral of QSPI is
         end case;
     end function;
 
+    -- Shifts in one group of bits
     function shift_in(
         r     : word;
         width : std_logic_vector(1 downto 0);
@@ -74,6 +87,7 @@ architecture behavioral of QSPI is
         end case;
     end function;
 
+    -- Next phase, skipping the unused ones
     function next_phase(
         awid      : std_logic_vector(1 downto 0);
         dummy_val : natural;
@@ -90,30 +104,40 @@ architecture behavioral of QSPI is
         return ST_DONE;
     end function;
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s : reg_arr_t;
     signal acc_s           : std_logic_vector(0 to NWORDS-1);
 
+    -- Receive data and status flags
     signal QSPIxRX, QSPIxRX_mem             : word;
     signal evt_tgl, evt_tgl_d, sr_evt       : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
     signal sr_clr, sr_new, sr_flags         : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+
+    -- Launch and busy handshake
     signal busy_q, launch_q, launch_done_q  : std_logic_vector(0 downto 0);
     signal sr_busy, launch_tgl, launch_done : std_logic;
 
+    -- Control register fields
     signal q_en, q_cpol, q_cpha, q_tcie, q_rxfie : std_logic;
     signal q_cmdw, q_adrw, q_datw, q_awid        : std_logic_vector(1 downto 0);
     signal q_dummy                               : std_logic_vector(4 downto 0);
     signal q_br                                  : std_logic_vector(7 downto 0);
 
+    -- Transaction status
     signal busy, qspi_launch : std_logic;
 
+    -- Baud clock
     signal en_clk_baud_src, clk_baud_src : std_logic;
     signal en_clk_baud, clk_baud         : std_logic;
     signal baud_counter                  : std_logic_vector(7 downto 0);
 
+    -- Serial engine
     signal sck             : std_logic;
     signal edge_cnt        : natural range 0 to 64;
     signal t_sreg, rx_sreg : word;
 
+    -- Settings latched for the current transaction
     signal t_cmdw, t_adrw, t_datw, t_awid, t_dlen : std_logic_vector(1 downto 0);
     signal t_dummy_val                            : natural range 0 to 31;
     signal t_dir                                  : std_logic;
@@ -122,6 +146,8 @@ architecture behavioral of QSPI is
 
 begin
 
+    -- === Registers and outputs ===
+    -- Control register fields
     q_en    <= regs_q(SLOT_CR)(QSPIEN_LSB);
     q_cmdw  <= regs_q(SLOT_CR)(QSPICMDW_MSB  downto QSPICMDW_LSB);
     q_adrw  <= regs_q(SLOT_CR)(QSPIADRW_MSB  downto QSPIADRW_LSB);
@@ -136,17 +162,21 @@ begin
 
     busy <= '0' when state = ST_IDLE else '1';
 
+    -- Clock and chip-select pins
     sck_out <= q_cpol when resetn = '0' or q_en = '0' else sck;
     sck_dir <= '1';
     cs_dir  <= '1';
     cs_out  <= not busy;
 
+    -- Interrupts
     irq_tc  <= sr_flags(QSPITCIF_LSB) and q_tcie;
     irq_rxf <= sr_flags(QSPIRXFULL_LSB) and q_rxfie;
 
+    -- === Baud clock ===
     -- both gates take the inverted clk so clk_baud rises half a cycle away from the ClkMem-side levels it samples
     en_clk_baud_src <= q_en and (busy or qspi_launch);
 
+    -- Source clock for the baud counter
     cg_clk_baud_src: entity work.ClkGate
         port map (
             ClkIn  => not clk,
@@ -154,6 +184,7 @@ begin
             ClkOut => clk_baud_src
         );
 
+    -- Divides the clock by the baud setting
     baud_cntr_proc: process(
         clk_baud_src,
         resetn,
@@ -170,6 +201,7 @@ begin
         end if;
     end process;
 
+    -- Serial engine clock
     en_clk_baud <= '1' when baud_counter = "00000000" and en_clk_baud_src = '1' else '0';
     cg_clk_baud: entity work.ClkGate
         port map (
@@ -178,6 +210,8 @@ begin
             ClkOut => clk_baud
         );
 
+    -- === Status flags ===
+    -- Finds event toggles from the serial engine
     evt_proc: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -187,9 +221,11 @@ begin
         end if;
     end process;
 
+    -- Flag events and software clears
     sr_evt <= evt_tgl xor evt_tgl_d;
     sr_clr <= W1C(SLOT_SR)(sr_clr'range) and wdata(sr_clr'range) and (sr_clr'range => acc_s(SLOT_SR) and not WEn(0));
 
+    -- Sticky status flags
     u_flags: entity work.w1c_flags
         generic map (
             WIDTH => sr_evt'length,
@@ -205,6 +241,7 @@ begin
             flags  => sr_flags
         );
 
+    -- Captures received data for register reads
     rx_cap_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
@@ -216,11 +253,13 @@ begin
         end if;
     end process;
 
+    -- === Launch handshake ===
     -- A launch is pending while launch_tgl differs from launch_done, which comes back one stage later than busy so that
     -- BUSY has no gap between the two.
     qspi_launch <= launch_q(0) xor launch_done;
     sr_busy     <= busy_q(0) or (launch_tgl xor launch_done_q(0));
 
+    -- Launch request into the clk domain
     u_sync_launch : entity work.sync
         generic map (
             WIDTH => 1,
@@ -233,6 +272,7 @@ begin
             q      => launch_q
         );
 
+    -- Busy level into the bus domain
     u_sync_busy : entity work.sync
         generic map (
             WIDTH => 1,
@@ -245,6 +285,7 @@ begin
             q      => busy_q
         );
 
+    -- Launch acknowledge into the bus domain
     u_sync_launch_done : entity work.sync
         generic map (
             WIDTH => 1,
@@ -257,12 +298,15 @@ begin
             q      => launch_done_q
         );
 
+    -- === Register file ===
+    -- Hardware status for register reads
     hw_rd_s <= (
         SLOT_RX => QSPIxRX_mem,
         SLOT_SR => pad(sr_flags & sr_busy),
         others  => (others => '0')
     );
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -289,6 +333,7 @@ begin
             acc_hit     => acc_s
         );
 
+    -- Starts a transaction on a command write when idle
     launch_proc: process(resetn, ClkMem)
     begin
         if resetn = '0' then
@@ -300,15 +345,20 @@ begin
         end if;
     end process;
 
+    -- === Serial engine ===
+    -- Runs the phases of a transaction
     fsm_proc: process(
         resetn,
         clk_baud,
         q_en)
+
+        -- Signals an event to the status flags
         procedure raise(flag : in natural) is
         begin
             evt_tgl(flag) <= not evt_tgl(flag);
         end procedure;
 
+        -- Loads the next phase that is in use
         procedure fold_from(from_st : in QState_t) is
         begin
             case next_phase(t_awid, t_dummy_val, t_dlen, from_st) is
@@ -350,6 +400,7 @@ begin
             sck      <= '0';
         elsif rising_edge(clk_baud) then
             case state is
+                -- Latch the settings and start with the command
                 when ST_IDLE =>
                     sck <= q_cpol;
                     if qspi_launch = '1' then
@@ -387,6 +438,7 @@ begin
                         end if;
                     end if;
 
+                -- Shift data in or out
                 when ST_DATA =>
                     sck <= not sck;
                     if edge_cnt = 1 then
@@ -405,6 +457,7 @@ begin
                         end if;
                     end if;
 
+                -- Return to idle
                 when ST_DONE =>
                     state <= ST_IDLE;
                     sck   <= q_cpol;
@@ -419,6 +472,8 @@ begin
         end if;
     end process;
 
+    -- === Data pins ===
+    -- Drives the data lines for the current phase and width
     io_mux: process(
         state,
         t_cmdw,
@@ -428,6 +483,7 @@ begin
         t_sreg)
         variable w : std_logic_vector(1 downto 0);
     begin
+        -- Width of the current phase
         case state is
             when ST_CMD  => w := t_cmdw;
             when ST_ADDR => w := t_adrw;

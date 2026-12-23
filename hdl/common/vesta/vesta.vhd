@@ -9,9 +9,11 @@ use IEEE.NUMERIC_STD.all;
 
 entity vesta is
     generic (
+        -- Reset address and interrupt count
         PC_RST_VAL : std_logic_vector(XLEN-1 downto 0) := (others => '0');
         NUM_IRQS   : natural := 16;
 
+        -- Instruction set extensions and fetch-ahead
         ENABLE_MUL        : boolean := true;
         ENABLE_DIV        : boolean := true;
         ENABLE_ATOMICS    : boolean := true;
@@ -34,23 +36,30 @@ entity vesta is
         ENABLE_ZBKX       : boolean := false;
         ENABLE_ZKN        : boolean := false;
         ENABLE_ZFINX      : boolean := false;
+
+        -- Privilege, memory protection and debug
         ENABLE_TRAPCSR    : boolean := false;
         ENABLE_UMODE      : boolean := false;
         ENABLE_PMP        : boolean := false;
         PMP_ENTRIES       : integer := 16;
         ENABLE_DEBUG      : boolean := false;
         DEBUG_ENTRY_ADDR  : std_logic_vector(XLEN-1 downto 0) := x"00010780";
+
+        -- Instruction trace
         TRACE_ENABLE      : boolean := false;
         TRACE_FILE        : string  := "vesta_trace"
     );
     port (
+        -- Clock, reset and sleep
         clk        : in  std_logic;
         resetn     : in  std_logic;
         sleep      : in  std_logic;
         clk_cpu    : out std_logic;
 
+        -- Hart number
         hart_id    : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
 
+        -- Memory bus
         data_addr  : out std_logic_vector(XLEN-1 downto 0);
         wen        : out std_logic_vector(XLEN_BYTES-1 downto 0);
         write_data : out std_logic_vector(XLEN-1 downto 0);
@@ -58,30 +67,39 @@ entity vesta is
         mask       : in  std_logic_vector(1 downto 0);
         mem_ready  : in  std_logic := '1';
 
+        -- Load-reserved and store-conditional
         lr_sc_bus   : out std_logic_vector(1 downto 0);
         sc_fail_ext : in  std_logic := '0';
 
+        -- Reservation still held on the shared bus
         resv_valid_ext : in  std_logic := '1';
 
+        -- Keeps the bus for a whole AMO
         amo_lock    : out std_logic;
 
+        -- Vectored interrupts
         irq_vector   : in  std_logic_vector(NUM_IRQS-1 downto 0);
         irq_priority : in  std_logic_vector(NUM_IRQS-1 downto 0);
         irq_en       : in  std_logic_vector(NUM_IRQS-1 downto 0);
         irq_recursion_en : in std_logic;
         isr_ret      : out std_logic;
 
+        -- Debug halt
         dbg_haltreq      : in  std_logic := '0';
         dbg_resethaltreq : in  std_logic := '0';
         dbg_halted       : out std_logic;
 
+        -- Core stopped on an unhandled trap
         trap_flag      : out std_logic;
 
+        -- Register a0, brought out
         a0           : out std_logic_vector(XLEN-1 downto 0)
     );
 end entity;
 
 architecture struct of vesta is
+    -- === Configuration ===
+    -- Selected extensions as one record
     constant isa : isa_t := (
         mul        => ENABLE_MUL,
         div        => ENABLE_DIV,
@@ -110,6 +128,7 @@ architecture struct of vesta is
         debug      => ENABLE_DEBUG
     );
 
+    -- === Component declarations ===
     -- Component, not entity, instantiation: some file lists omit these units, which would stop analysis.
     component pmp_unit
         generic (
@@ -130,6 +149,7 @@ architecture struct of vesta is
         );
     end component;
 
+    -- Retire-event tracer
     component vesta_tracer
         generic (
             TRACE_FILE        : string  := "vesta_trace";
@@ -186,6 +206,7 @@ architecture struct of vesta is
         );
     end component;
 
+    -- === State machine ===
     -- vesta_tracer mirrors this order positionally: append new states at the tail, never insert or reorder.
     type cpu_state is (
         INITIALIZE,
@@ -231,6 +252,8 @@ architecture struct of vesta is
         DBG_JUMP,
         DBG_RET
     );
+
+    -- State, and what EXECUTE decides
     signal current_state, next_state : cpu_state;
     signal fault_state, divert_state, exec_next : cpu_state;
     signal divert, exec_advance, exec_divert, exec_commit, exec_store, exec_mem : std_logic;
@@ -242,6 +265,7 @@ architecture struct of vesta is
     type commit_perm_t is array (cpu_state) of std_logic;
     type lanes_perm_t  is array (cpu_state) of std_logic_vector(3 downto 0);
 
+    -- States that may write rd
     constant rd_commit_allowed : commit_perm_t := (
         EXECUTE       => '1',
         INITIALIZE    => '1',
@@ -259,6 +283,7 @@ architecture struct of vesta is
         others        => '0'
     );
 
+    -- States that may write the stack pointer
     constant sp_commit_allowed : commit_perm_t := (
         IRQ_SV        => '1',
         IRQ_REST      => '1',
@@ -266,6 +291,7 @@ architecture struct of vesta is
         others        => '0'
     );
 
+    -- States that may store
     constant st_commit_allowed : lanes_perm_t := (
         EXECUTE     => "1111",
         INITIALIZE  => "1111",
@@ -277,15 +303,19 @@ architecture struct of vesta is
         others      => "0000"
     );
 
+    -- === Signal declarations ===
+    -- Program counter
     signal pc, pc_next, pc_next_trad, pc_next_reg, pc_next_trad_reg : std_logic_vector(XLEN-1 downto 0);
     signal pc_plus_2, pc_plus_4, pc_link, pc_target                 : std_logic_vector(XLEN-1 downto 0);
     signal pc_en, pc_src : std_logic;
 
+    -- Instruction words
     signal instr, instr_curr, instr_curr_prev, instr_decomp, instr_to_decomp : std_logic_vector(ILEN-1 downto 0);
     signal instr_lower_half : std_logic_vector(15 downto 0);
     signal opcode           : std_logic_vector(6 downto 0);
     signal funct3           : std_logic_vector(2 downto 0);
 
+    -- Fetch of split and compressed instructions
     signal quadrant_upper, quadrant_lower : std_logic_vector(1 downto 0);
     signal repeat_if, repeat_if_req, clr_repeat_if, fetch_ok : std_logic;
     signal if_ahead, if_ahead_req         : std_logic;
@@ -293,6 +323,7 @@ architecture struct of vesta is
     signal split_ready, fetch_bubble, instr_is_32 : std_logic;
     signal is_compressed : std_logic;
 
+    -- Decoded controls and ALU
     signal ALU_src, jalr, Zero, trap            : std_logic;
     signal result_src, dp_result_src, imm_src   : std_logic_vector(2 downto 0);
     signal alu_control, alu_control_dp          : std_logic_vector(6 downto 0);
@@ -303,6 +334,7 @@ architecture struct of vesta is
     signal ALU_result, ALU_result_base, rs1_value, write_data_dp : std_logic_vector(XLEN-1 downto 0);
     signal alu_done, is_div_op, div_start, div_dispatch : std_logic;
 
+    -- Floating point
     signal is_fp_singlecycle, is_fp_multicycle, is_fp_fma    : std_logic;
     signal fpu_start, fpu_done_sig, fp_op_latch, fp_fetch3   : std_logic;
     signal frm_value    : std_logic_vector(2 downto 0);
@@ -310,25 +342,31 @@ architecture struct of vesta is
     signal fp_flags     : std_logic_vector(4 downto 0);
     signal fp_flags_we  : std_logic;
 
+    -- Stack pointer
     signal sp_write_data, stack_pointer : std_logic_vector(XLEN-1 downto 0);
     signal sp_write_en  : std_logic;
 
+    -- Vectored interrupts
     signal irq_save, irq_save_ack : std_logic;
     signal irq_restore, irq_restore_ack, irq_active           : std_logic;
     signal ivt_entry    : std_logic_vector(XLEN-1 downto 0);
     signal irq_en_eff   : std_logic_vector(NUM_IRQS-1 downto 0);
 
+    -- Sleep and clock gate
     signal en_clk_cpu, sleep_rq, wake_rq, sleep_cpu : std_logic;
     signal wfi_op, wfi_slept, std_wfi_pend, std_wfi_wake : std_logic;
 
+    -- Wait on a reservation
     constant WRS_TIMEOUT_CYCLES : integer := 1024;
     signal wrs_op, wrs_sto, wrs_is_sto             : std_logic;
     signal wrs_int_pending, wrs_timeout, wrs_wake  : std_logic;
     signal wrs_cnt      : integer range 0 to WRS_TIMEOUT_CYCLES;
 
+    -- Fence and pause
     signal fence_op, pause_hint : std_logic;
     signal pause_cnt    : natural range 0 to 1023 := 0;
 
+    -- Atomics
     signal amo_op, lr_op, sc_op : std_logic;
     signal amo_phase    : std_logic_vector(2 downto 0);
     signal amo_write_data, amo_write_data_steered : std_logic_vector(XLEN-1 downto 0);
@@ -339,10 +377,12 @@ architecture struct of vesta is
     signal reservation_addr      : std_logic_vector(XLEN-1 downto 0);
     signal sc_local_ok           : std_logic;
 
+    -- Cache-block zero
     signal cboz_op      : std_logic;
     signal cboz_base, cboz_zero_addr : std_logic_vector(31 downto 0);
     signal cboz_idx     : integer range 0 to CBOZ_WORDS-1;
 
+    -- Zcmp and Zcmt sequencer
     constant ENABLE_ZCM : boolean := ENABLE_ZCMP or ENABLE_ZCMT;
     signal zcm_op       : std_logic;
     signal zcm_subop_r  : std_logic_vector(2 downto 0);
@@ -357,14 +397,17 @@ architecture struct of vesta is
     signal zcm_reg_idx, zcm_rs_addr, zcm_rd_addr : std_logic_vector(4 downto 0);
     signal zcm_last, zcm_jt_link, zcm_rs_sel, zcm_rd_sel, zcm_move_sel, zcm_loadwb_sel : std_logic;
 
+    -- CSR access
     signal csr_addr     : std_logic_vector(11 downto 0);
     signal csr_rdata, csr_wdata : std_logic_vector(XLEN-1 downto 0);
     signal csr_op       : std_logic_vector(2 downto 0);
     signal csr_valid, csr_valid_eff, csr_rs1_zero, rs2_zero : std_logic;
 
+    -- Retirement and counter events
     signal retire_now, retire_wfi_armed, inst_retired : std_logic;
     signal hpm_ev_stall, hpm_ev_sleep, hpm_ev_trap    : std_logic;
 
+    -- Traps and privilege
     signal ecall_op, ebreak_op, mret_op                 : std_logic;
     signal trap_irq_msip, trap_irq_mtip, trap_irq_meip  : std_logic;
     signal trap_mtvec_value, trap_mepc_value            : std_logic_vector(XLEN-1 downto 0);
@@ -382,6 +425,7 @@ architecture struct of vesta is
     signal trap_entry_seq, dec_squash, dec_dispatch, isr_ret_eff : std_logic;
     constant MTRAP_RSVD27   : std_logic_vector(26 downto 0) := (others => '0');
 
+    -- Debug Mode
     signal debug_mode, dcsr_ebreakm, dcsr_ebreaku, dcsr_step, dret_op : std_logic;
     signal dbg_halt_take, dbg_ebreak_take, dbg_exc_take : std_logic;
     signal dbg_ebreak, dbg_dispatch     : std_logic;
@@ -390,12 +434,15 @@ architecture struct of vesta is
     signal dbg_sv_lvl, dbg_ret_lvl      : std_logic;
     signal dbg_entry_we_sig, dbg_ret_we_sig             : std_logic;
 
+    -- Memory pages of the Debug Module
     constant DBG_PAGE_HI : std_logic_vector(24 downto 0) :=
         std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) + 1);
     constant DBG_PROGBUF : std_logic_vector(24 downto 0) :=
         std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) - 2);
     constant DBG_FLAGS   : std_logic_vector(24 downto 0) :=
         std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) - 1);
+
+    -- Memory protection and data faults
     signal pmp_cfg_flat_sig     : std_logic_vector(127 downto 0);
     signal pmp_addr_flat_sig    : std_logic_vector(479 downto 0);
     signal eff_data_priv_m, mret_priv_m, dret_priv_m, pmp_f_priv : std_logic;
@@ -406,10 +453,13 @@ architecture struct of vesta is
     signal pmp_d_grant, pmp_d_rd, pmp_d_wr, pmp_d_active, pmp_d_st_class : std_logic;
     signal pmp_d_deny, mis_d_fault, d_fault             : std_logic;
 
+    -- Trace
     signal trc_rd_addr      : std_logic_vector(4 downto 0);
     signal csr_commit_we    : std_logic;
     signal trc_rd_data, csr_commit_val, mstatus_value, fflags_value : std_logic_vector(XLEN-1 downto 0);
 
+    -- === Functions ===
+    -- States that keep the current instruction
     function holds_instr(s : cpu_state) return boolean is
     begin
         case s is
@@ -425,6 +475,7 @@ architecture struct of vesta is
         end case;
     end function;
 
+    -- Register at a position in the push and pop list
     function zcm_reg_at(p : integer) return std_logic_vector is
     begin
         case p is
@@ -435,6 +486,7 @@ architecture struct of vesta is
         end case;
     end function;
 
+    -- Register number of a compressed s-register field
     function zcm_sreg_x(s : std_logic_vector(2 downto 0)) return std_logic_vector is
         variable si : integer;
     begin
@@ -446,6 +498,7 @@ architecture struct of vesta is
         end if;
     end function;
 
+    -- Number of registers in the list
     function zcm_nregs(rlist : std_logic_vector(3 downto 0)) return integer is
         variable r : integer;
     begin
@@ -459,6 +512,7 @@ architecture struct of vesta is
         end if;
     end function;
 
+    -- Stack space for the list plus the extra amount
     function zcm_stackadj(
         rlist : std_logic_vector(3 downto 0);
         spimm : std_logic_vector(1 downto 0)) return integer is
@@ -477,6 +531,8 @@ architecture struct of vesta is
         return base + to_integer(unsigned(spimm)) * 16;
     end function;
 begin
+    -- === Clock gate and retirement ===
+    -- Fetched word and main fields
     instr  <= read_data;
     opcode <= instr_curr(6 downto 0);
     funct3 <= instr_curr(14 downto 12);
@@ -487,6 +543,7 @@ begin
                   '0' when sleep = '1' or current_state = SLEEPING else
                   '1';
 
+    -- Core clock gate
     cg_clk_cpu: entity work.ClkGate
         port map (
             ClkIn  => clk,
@@ -494,6 +551,7 @@ begin
             ClkOut => clk_cpu
         );
 
+    -- An instruction retires in this cycle
     retire_now <= '1' when dec_dispatch = '1'
                            and trap = '0' and ecall_op = '0' and ebreak_op = '0' and mret_op = '0' and d_fault = '0'
                            and (next_state = EXECUTE or next_state = IRQ_SV or next_state = MTRAP_SV or
@@ -508,6 +566,7 @@ begin
                   '0';
     inst_retired <= retire_now and en_clk_cpu;
 
+    -- Marks a sleep whose instruction retires at the wake-up
     retire_wfi_arm_proc: process(clk_cpu, resetn)
     begin
         if resetn = '0' then
@@ -521,6 +580,8 @@ begin
         end if;
     end process;
 
+    -- === Atomics, cache-block zero and Zcm sequencing ===
+    -- Reservation and AMO write data
     gen_amo: if ENABLE_ATOMICS generate
         reservation_proc: process(clk_cpu, resetn)
         begin
@@ -542,14 +603,18 @@ begin
             end if;
         end process;
     end generate;
+
+    -- Tie-off without atomics
     gen_amo_off: if not ENABLE_ATOMICS generate
         reservation_valid <= '0';
         reservation_addr  <= (others => '0');
         amo_write_data    <= (others => '0');
     end generate;
 
+    -- The local reservation covers this address
     sc_local_ok <= '1' when reservation_valid = '1' and reservation_addr = rs1_value else '0';
 
+    -- Cache-block zero: base address and word index
     gen_cboz: if ENABLE_ZICBOZ generate
         cboz_seq_proc: process(clk_cpu, resetn)
         begin
@@ -571,6 +636,7 @@ begin
         cboz_idx  <= 0;
     end generate;
 
+    -- Zcm: latches the instruction and steps through the list
     gen_zcm_seq: if ENABLE_ZCM generate
         zcm_seq_proc: process(clk_cpu, resetn)
         begin
@@ -599,6 +665,7 @@ begin
         zcm_idx     <= 0;
     end generate;
 
+    -- Fields and kind of the Zcm instruction
     zcm_rlist <= zcm_i16_r(7 downto 4);
     zcm_index <= zcm_i16_r(9 downto 2);
     zcm_nregs_val    <= zcm_nregs(zcm_rlist);
@@ -612,6 +679,7 @@ begin
     zcm_is_mva     <= '1' when zcm_subop_r = ZCM_SUB_MVA01S else '0';
     zcm_reg_idx    <= zcm_reg_at(zcm_idx);
 
+    -- Memory, final stack and jump-table addresses
     zcm_high_addr <= std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32)) when zcm_is_popfam = '1' else
                      zcm_sp0;
     zcm_mem_addr  <= std_logic_vector(unsigned(zcm_high_addr) - to_unsigned(4 * (zcm_nregs_val - zcm_idx), 32));
@@ -620,6 +688,7 @@ begin
     zcm_jt_link   <= '1' when unsigned(zcm_index) >= 32 else '0';
     zcm_jt_addr   <= std_logic_vector(unsigned(jvt_value) + to_unsigned(to_integer(unsigned(zcm_index)) * 4, 32));
 
+    -- Register file overrides for Zcm
     zcm_rs_sel <= '1' when ENABLE_ZCM and (current_state = ZCM_PUSH_ST or current_state = ZCM_RET or
                                            current_state = ZCM_A0Z or current_state = ZCM_MV1 or
                                            current_state = ZCM_MV2) else '0';
@@ -641,11 +710,14 @@ begin
                    zcm_sreg_x(zcm_i16_r(4 downto 2)) when current_state = ZCM_MV2 and zcm_is_mvsa = '1' else
                    "01011"                           when current_state = ZCM_MV2 and zcm_is_mva = '1' else
                    "00000";
+
+    -- Writeback overrides for Zcm
     zcm_move_sel   <= '1' when ENABLE_ZCM and (current_state = ZCM_A0Z or current_state = ZCM_MV1 or
                                                current_state = ZCM_MV2) else '0';
     zcm_loadwb_sel <= '1' when ENABLE_ZCM and current_state = ZCM_POP_WB else '0';
     dp_result_src  <= "010" when ENABLE_ZCMT and current_state = ZCM_JT_WB else result_src;
 
+    -- Operand, start and flag strobes of the floating-point units
     fp_op_latch <= '1' when current_state = EXECUTE and (is_fp_multicycle = '1' or is_fp_fma = '1') and
                             fetch_bubble = '0' else '0';
     fp_fetch3   <= '1' when current_state = FPU_FETCH3 else '0';
@@ -653,6 +725,8 @@ begin
     fp_flags_we <= '1' when current_state = FPU_DONE or
                             (dec_dispatch = '1' and is_fp_singlecycle = '1' and trap = '0') else '0';
 
+    -- === State and fetch ===
+    -- State, PC and fetch registers
     state_reg: process(clk_cpu, resetn)
     begin
         if resetn = '0' then
@@ -674,6 +748,7 @@ begin
                 pc <= pc_next;
             end if;
 
+            -- Track an instruction split across two words
             if repeat_if_req = '1' then
                 repeat_if <= '1';
             elsif clr_repeat_if = '1' then
@@ -690,6 +765,7 @@ begin
         end if;
     end process;
 
+    -- Length of a pause
     gen_pause: if ENABLE_ZIHINT generate
         pause_cnt_proc: process(clk_cpu, resetn)
         begin
@@ -706,6 +782,7 @@ begin
     end generate;
     gen_pause_off: if not ENABLE_ZIHINT generate pause_cnt <= 0; end generate;
 
+    -- Previous instruction, for the states that hold it
     state_reg_fe: process(clk_cpu, resetn)
     begin
         if resetn = '0' then
@@ -715,6 +792,7 @@ begin
         end if;
     end process;
 
+    -- Shape of the fetched word
     quadrant_upper <= instr(17 downto 16);
     quadrant_lower <= instr(1 downto 0);
     split_ready    <= repeat_if or if_ahead;
@@ -723,6 +801,7 @@ begin
                                (ENABLE_COMPRESSED or pc(1) = '0') else '0';
     instr_is_32    <= '1' when (pc(1) = '1' and split_ready = '1') or (pc(1) = '0' and quadrant_lower = "11") else '0';
 
+    -- Fetch the second half of a split instruction
     repeat_if_req <= fetch_ok and fetch_bubble;
     clr_repeat_if <= pmp_if_squash or (dec_dispatch and pc(1) and split_ready);
 
@@ -738,12 +817,14 @@ begin
         end if;
     end process;
 
+    -- Sequential PCs and the link address
     pc_plus_2 <= std_logic_vector(unsigned(pc) + 2);
     pc_plus_4 <= std_logic_vector(unsigned(pc) + 4);
     pc_link   <= pc_plus_2 when (current_state = EXECUTE and fetch_bubble = '0' and instr_is_32 = '0')
                                 or current_state = ZCM_JT_WB else
                  pc_plus_4;
 
+    -- Fetches the rest of a following split instruction early
     if_ahead_req <= '1' when ENABLE_IF_AHEAD and ENABLE_COMPRESSED
                              and resetn = '1' and dec_dispatch = '1' and d_fault = '0' and pc_src = '0'
                              and (exec_next = MEMORY_WAIT or (exec_next = EXECUTE and exec_advance = '1'))
@@ -755,6 +836,7 @@ begin
     fetch_addr    <= if_ahead_addr when if_ahead_req = '1' or (current_state = MEMORY_WAIT and if_ahead = '1') else
                      pc_next;
 
+    -- Word given to the compressed decoder
     instr_to_decomp <= instr(15 downto 0) & instr_lower_half when current_state = EXECUTE and pc(1) = '1' and
                                                                   split_ready = '1' else
                        x"0000" & instr(31 downto 16) when current_state = EXECUTE and pc(1) = '1' and
@@ -770,6 +852,7 @@ begin
                   instr_curr_prev when holds_instr(current_state) else
                   instr_decomp;
 
+    -- Next PC in normal flow
     pc_next_trad <= PC_RST_VAL when resetn = '0' or current_state = INITIALIZE else
                     pc_plus_2 when current_state = EXECUTE and fetch_bubble = '1' else
                     pc_target when pc_src = '1' and (current_state = EXECUTE or
@@ -778,6 +861,7 @@ begin
                     pc_plus_2 when pc_src = '0' and current_state = EXECUTE else
                     pc_next_trad_reg;
 
+    -- Next PC, with traps, returns and debug entry
     with current_state select pc_next <=
         ivt_entry        when IRQ_JUMP,
         DEBUG_ENTRY_ADDR when DBG_SV | DBG_JUMP,
@@ -790,6 +874,8 @@ begin
                               LR_READ | SC_CHECK,
         pc_next_trad     when others;
 
+    -- === Memory interface ===
+    -- Current word of a cache-block zero
     cboz_zero_addr <= std_logic_vector(unsigned(cboz_base) + to_unsigned(cboz_idx * 4, 32));
 
     -- The tile requests on the address alone, so a denied or locally failed access must drop out of this mux.
@@ -809,13 +895,16 @@ begin
                  PC_RST_VAL when pmp_if_park = '1' else
                  fetch_addr;
 
+    -- Compare-and-swap decode
     cas_op <= '1' when ENABLE_ZACAS and opcode = AMO_OPCODE and instr_curr(31 downto 27) = CAS_FN5 else '0';
 
+    -- AMO write data, copied to every lane
     amo_write_data_steered <= amo_write_data(7 downto 0) & amo_write_data(7 downto 0) &
                               amo_write_data(7 downto 0) & amo_write_data(7 downto 0) when funct3 = "000" else
                               amo_write_data(15 downto 0) & amo_write_data(15 downto 0) when funct3 = "001" else
                               amo_write_data;
 
+    -- AMO byte enables; a failed compare writes nothing
     amo_wen <= "1111" when cas_op = '1' and cas_match_reg = '0' else
                "1110" when funct3 = "000" and amo_addr_low = "00" else
                "1101" when funct3 = "000" and amo_addr_low = "01" else
@@ -825,6 +914,7 @@ begin
                "0011" when funct3 = "001" and amo_addr_low(1) = '1' else
                "0000";
 
+    -- Store data
     with current_state select write_data <=
         pc_next                when IRQ_SV,
         amo_write_data_steered when AMO_WRITE,
@@ -832,6 +922,7 @@ begin
         rs1_value              when ZCM_PUSH_ST,
         write_data_dp          when others;
 
+    -- AMO step for the datapath
     amo_phase <= "001" when current_state = AMO_READ or current_state = LR_READ else
                  "110" when current_state = AMO_WRITEBACK else
                  "010" when current_state = AMO_COMPUTE else
@@ -840,15 +931,19 @@ begin
                  "100" when current_state = SC_CHECK else
                  "000";
 
+    -- Marks load-reserved and store-conditional on the bus
     lr_sc_bus <= "01" when current_state = EXECUTE and lr_op = '1' and d_fault = '0' else
                  "10" when current_state = SC_CHECK and sc_local_ok = '1' else
                  "00";
 
+    -- Keeps the bus for the whole AMO
     amo_lock <= '1' when (current_state = EXECUTE and amo_op = '1' and mem_access_instr = '1') or
                          current_state = AMO_READ or current_state = AMO_WRITEBACK or
                          current_state = AMO_COMPUTE or current_state = AMO_WRITE else
                 '0';
 
+    -- === Interrupts and traps ===
+    -- Standard trap mode, pending interrupts and wfi wake-up
     std_mode     <= '1' when ENABLE_TRAPCSR and trap_legacy_mode = '0' else '0';
     std_wfi_pend <= '1' when (trap_irq_meip = '1' and trap_mie_bits(2) = '1') or
                              (trap_irq_msip = '1' and trap_mie_bits(0) = '1') or
@@ -861,6 +956,8 @@ begin
     -- mstatus and mie: an extra state decides about interrupts, with the new values.
     irq_csr_op   <= '1' when std_mode = '1' and csr_valid = '1' and
                              (csr_addr = x"300" or csr_addr = x"304") else '0';
+
+    -- Vectored interrupts are off in standard mode and Debug Mode
     irq_en_eff   <= irq_en when std_mode = '0' and dbg_exc_take = '0' else (others => '0');
 
     -- The priority here must mirror the FSM's arm order, or a trap reports the wrong cause.
@@ -882,6 +979,7 @@ begin
                        x"3" when trap_irq_msip = '1' and trap_mie_bits(0) = '1' else
                        x"7";
 
+    -- Holds the cause for trap entry
     mtrap_cause_proc: process(clk_cpu, resetn)
     begin
         if resetn = '0' then
@@ -895,6 +993,7 @@ begin
         end if;
     end process;
 
+    -- Faulting address, held for mtval
     mtrap_disp_val <= pmp_f_addr_r when current_state = EXECUTE and pmp_f_deny_r = '1' else pmp_d_addr;
 
     gen_mtval: if ENABLE_TRAPCSR generate
@@ -911,6 +1010,7 @@ begin
     end generate;
     gen_mtval_off: if not ENABLE_TRAPCSR generate mtrap_val_r <= (others => '0'); end generate;
 
+    -- PC, cause and value reported for the trap
     trap_pc_val    <= pc_next_reg when mtrap_cause_int = '1' else pc;
     trap_cause_val <= mtrap_cause_int & MTRAP_RSVD27 & mtrap_cause_code;
     trap_value_val <= (others => '0') when mtrap_cause_int = '1' else
@@ -936,6 +1036,8 @@ begin
         mret_we_sig       <= '0';
     end generate;
 
+    -- === Debug Mode ===
+    -- Refuses unsupported configurations
     assert not (ENABLE_DEBUG and not ENABLE_TRAPCSR)
         report "vesta: ENABLE_DEBUG requires ENABLE_TRAPCSR (ebreak and the "
              & "SYSTEM PRIV arm do not decode without it)"
@@ -945,6 +1047,7 @@ begin
         report "vesta: with ENABLE_PMP, DEBUG_ENTRY_ADDR must be a multiple of 128"
         severity failure;
 
+    -- Debug status, resume PC and FSM strobes
     dbg_halted   <= debug_mode;
     dbg_pc_val   <= pc when dbg_cause_r = "001" else pc_next_reg;
     dbg_ebreak   <= '1' when current_state = EXECUTE and ebreak_op = '1' else '0';
@@ -952,6 +1055,7 @@ begin
     dbg_sv_lvl   <= '1' when current_state = DBG_SV else '0';
     dbg_ret_lvl  <= '1' when current_state = DBG_RET else '0';
 
+    -- Halt decision and cause
     gen_debug: if ENABLE_DEBUG generate
         dbg_exc_take <= debug_mode;
         debug_unit_inst: entity work.debug_unit
@@ -988,6 +1092,8 @@ begin
         dbg_ret_we_sig   <= '0';
     end generate;
 
+    -- === Dispatch, memory protection and data faults ===
+    -- Dispatch, and what suppresses it
     trap_entry_seq <= '1' when ENABLE_TRAPCSR and (current_state = MTRAP_SV or current_state = MTRAP_JUMP) else '0';
     pmp_if_squash  <= '1' when ENABLE_PMP and current_state = EXECUTE and pmp_f_deny_r = '1' else '0';
     dec_squash     <= trap_entry_seq or pmp_if_squash;
@@ -1005,6 +1111,7 @@ begin
     st_lanes_dec <= '1' when (opcode = S_OPCODE and (funct3 = "000" or funct3 = "001" or funct3 = "010")) or
                              (opcode = AMO_OPCODE and (sc_op = '1' or amo_op = '1')) else '0';
 
+    -- Kind of data access to check
     pmp_d_rd <= '1' when current_state = EXECUTE and (lr_op = '1' or sc_op = '1' or amo_op = '1' or
                                                       (mem_access_controller = '1' and st_lanes_dec = '0' and
                                                        isr_ret = '0')) else
@@ -1045,6 +1152,8 @@ begin
                                 (fetch_addr(31 downto 7) = DBG_PROGBUF and
                                  unsigned(fetch_addr(6 downto 2)) >= 1 and unsigned(fetch_addr(6 downto 2)) <= 17))
                       else '0';
+
+    -- Refused fetch, and parking of the bus while it is handled
     pmp_f_deny  <= '1' when ENABLE_PMP and pmp_f_grant = '0' and dbg_code_fetch = '0' else '0';
     pmp_if_park <= '1' when ENABLE_PMP and (pmp_f_deny = '1' or pmp_if_squash = '1' or
                                             (current_state = MTRAP_SV and mtrap_cause_int = '0' and
@@ -1052,6 +1161,7 @@ begin
     -- pmpcfg and pmpaddr: the next instruction was fetched under the old settings, so fetch it again.
     pmp_csr_op  <= '1' when ENABLE_PMP and csr_valid = '1' and instr_curr(31 downto 25) = "0011101" else '0';
 
+    -- Memory protection checker
     gen_pmp: if ENABLE_PMP generate
         pmp_inst: pmp_unit
             generic map (
@@ -1071,6 +1181,7 @@ begin
                 d_grant       => pmp_d_grant
             );
 
+        -- Remembers a refused fetch and its address
         pmp_ifetch_proc: process(clk_cpu, resetn)
         begin
             if resetn = '0' then
@@ -1083,6 +1194,7 @@ begin
         end process;
     end generate;
 
+    -- Without PMP everything is granted
     gen_pmp_off: if not ENABLE_PMP generate
         pmp_f_grant  <= '1';
         pmp_d_grant  <= '1';
@@ -1090,6 +1202,7 @@ begin
         pmp_f_addr_r <= (others => '0');
     end generate;
 
+    -- Marks a sleep that came from wfi
     wfi_slept_proc: process(clk_cpu, resetn)
     begin
         if resetn = '0' then
@@ -1103,6 +1216,8 @@ begin
         end if;
     end process;
 
+    -- === State transitions ===
+    -- Where a fault goes
     fault_state  <= DBG_JUMP when dbg_exc_take = '1' else
                     MTRAP_SV when std_mode = '1' else
                     TRAP_STATE;
@@ -1122,6 +1237,7 @@ begin
         exec_store   <= '0';
         exec_mem     <= '0';
 
+        -- Fetch faults, traps and returns
         if fetch_ok = '0' then
             exec_next <= fault_state;
         elsif fetch_bubble = '1' then
@@ -1145,6 +1261,8 @@ begin
             end if;
         elsif d_fault = '1' then
             exec_next <= fault_state;
+
+        -- Sequenced, sleeping, atomic and fence instructions
         elsif zcm_op = '1' then
             case funct3 is
                 when ZCM_SUB_TABJUMP                 => exec_next <= ZCM_JT_LD;
@@ -1180,6 +1298,8 @@ begin
                 exec_next    <= FENCE_WAIT;
                 exec_advance <= '1';
             end if;
+
+        -- Loads, stores, divides and floating point
         elsif mem_access_controller = '1' then
             exec_next  <= MEMORY_WAIT;
             exec_mem   <= not isr_ret;
@@ -1190,6 +1310,8 @@ begin
             exec_next <= FPU_FETCH3;
         elsif is_fp_multicycle = '1' then
             exec_next <= FPU_WAIT;
+
+        -- Everything else finishes in this cycle
         else
             exec_commit  <= '1';
             exec_advance <= '1';
@@ -1197,6 +1319,7 @@ begin
         end if;
     end process;
 
+    -- Next state, PC advance and diversion to an interrupt or halt
     next_state_logic: process(all)
         variable may_divert : boolean;
 
@@ -1217,6 +1340,7 @@ begin
                 ci_pc_advance <= exec_advance;
                 may_divert    := exec_divert = '1';
 
+            -- Sleep, loads and stores
             when SLEEPING =>
                 if std_wfi_wake = '0' then step_to(SLEEPING); end if;
                 may_divert := true;
@@ -1225,6 +1349,7 @@ begin
                 if isr_ret = '1' then step_to(IRQ_REST); end if;
                 may_divert := isr_ret = '0';
 
+            -- Divide and floating point
             when DIV_WAIT =>
                 if alu_done = '1' then
                     step_to(DIV_DONE);
@@ -1242,6 +1367,7 @@ begin
             when DIV_DONE | FPU_DONE | AMO_COMPLETE =>
                 may_divert := true;
 
+            -- Interrupts and traps
             when IRQ_SV =>
                 step_to(IRQ_JUMP);
             when IRQ_REST =>
@@ -1259,6 +1385,7 @@ begin
             when MTRAP_JUMP | MTRAP_RET | ZCM_JT_WB | FENCE_WAIT =>
                 may_divert := true;
 
+            -- Atomics
             when AMO_READ      => step_to(AMO_WRITEBACK);
             when AMO_WRITEBACK => step_to(AMO_COMPUTE);
             when AMO_COMPUTE   => step_to(AMO_WRITE);
@@ -1266,11 +1393,13 @@ begin
                 next_state <= AMO_COMPLETE;
                 may_divert := true;
 
+            -- Pause and reservation waits
             when PAUSE_WAIT =>
                 if pause_cnt /= 0 then step_to(PAUSE_WAIT); end if;
             when WRS_WAIT =>
                 if wrs_wake = '0' then step_to(WRS_WAIT); end if;
 
+            -- Cache-block zero
             when CBOZ_WRITE => step_to(CBOZ_GAP);
             when CBOZ_GAP =>
                 if cboz_idx = CBOZ_WORDS - 1 then
@@ -1279,6 +1408,7 @@ begin
                     step_to(CBOZ_WRITE);
                 end if;
 
+            -- Zcm sequences
             when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
             when ZCM_PUSH_GAP =>
                 if zcm_last = '1' then
@@ -1314,6 +1444,8 @@ begin
         if d_fault = '1' and current_state /= EXECUTE then
             step_to(fault_state);
         end if;
+
+        -- A pending interrupt or halt takes over
         if may_divert and divert = '1' then
             step_to(divert_state);
         end if;
@@ -1322,6 +1454,8 @@ begin
         end if;
     end process;
 
+    -- === State outputs ===
+    -- Memory access
     with current_state select mem_access_instr <=
         exec_mem    when EXECUTE,
         '1'         when AMO_READ | AMO_WRITE | LR_READ,
@@ -1329,6 +1463,7 @@ begin
         not d_fault when CBOZ_WRITE | ZCM_PUSH_ST | ZCM_POP_LD | ZCM_JT_LD,
         '0'         when others;
 
+    -- Write of rd
     with current_state select ci_rd_commit <=
         reg_write_ctrl and exec_commit when EXECUTE,
         reg_write_ctrl when INITIALIZE | MEMORY_WAIT | DIV_DONE | FPU_DONE,
@@ -1336,6 +1471,7 @@ begin
         zcm_jt_link    when ZCM_JT_WB,
         '0'            when others;
 
+    -- Byte lanes to store
     with current_state select ci_st_lanes <=
         not wen_controller and (3 downto 0 => exec_store) when EXECUTE,
         not wen_controller          when INITIALIZE,
@@ -1345,25 +1481,30 @@ begin
         "1111"                      when IRQ_SV,
         "0000"                      when others;
 
+    -- Write of the stack pointer
     with current_state select ci_sp_commit <=
         '1' when IRQ_SV | IRQ_REST | ZCM_SP_COMMIT,
         '0' when others;
 
+    -- New stack pointer
     with current_state select sp_write_data <=
         std_logic_vector(unsigned(stack_pointer) - 4) when IRQ_SV,
         std_logic_vector(unsigned(stack_pointer) + 4) when IRQ_REST,
         zcm_final_sp                                  when ZCM_SP_COMMIT,
         stack_pointer                                 when others;
 
+    -- Commits, limited to what the state may do
     reg_write_dp <= ci_rd_commit and rd_commit_allowed(current_state);
     sp_write_en  <= ci_sp_commit and sp_commit_allowed(current_state);
     wen          <= not (ci_st_lanes and st_commit_allowed(current_state));
     pc_en        <= ci_pc_advance;
 
+    -- Divider, interrupt handshake and trap flag
     div_start    <= '1' when current_state = DIV_WAIT and alu_done = '0' else '0';
     irq_save_ack <= '1' when current_state = IRQ_JUMP else '0';
     trap_flag    <= '1' when current_state = TRAP_STATE else '0';
 
+    -- Checks that no state commits what it may not
     s3_perm_assert_proc: process(clk_cpu)
     begin
         if rising_edge(clk_cpu) then
@@ -1379,6 +1520,8 @@ begin
         end if;
     end process;
 
+    -- === Sleep and wait ===
+    -- Sleep request, set and cleared by the custom instructions
     process(clk, resetn)
     begin
         if resetn = '0' then
@@ -1394,10 +1537,12 @@ begin
         end if;
     end process;
 
+    -- Reasons to end a wait on a reservation
     wrs_int_pending <= '1' when irq_vector /= (irq_vector'range => '0') else '0';
     wrs_timeout     <= '1' when wrs_is_sto = '1' and wrs_cnt = WRS_TIMEOUT_CYCLES else '0';
     wrs_wake        <= '1' when resv_valid_ext = '0' or wrs_int_pending = '1' or wrs_timeout = '1' else '0';
 
+    -- Timeout of the short wait
     gen_wrs: if ENABLE_ZAWRS generate
         wrs_timeout_proc: process(clk_cpu, resetn)
         begin
@@ -1419,6 +1564,8 @@ begin
         wrs_is_sto <= '0';
     end generate;
 
+    -- === Submodules ===
+    -- Instruction decoder and branch decision
     controller_inst: entity work.controller
         generic map (isa => isa)
         port map (
@@ -1472,11 +1619,13 @@ begin
             frm_valid         => frm_valid
         );
 
+    -- Divide dispatch, and ALU overrides for atomics
     div_dispatch   <= '1' when current_state = EXECUTE and next_state = DIV_WAIT else '0';
     alu_control_dp <= "0001011" when current_state = AMO_READ or current_state = AMO_WRITE else
                       "0001010" when current_state = SC_CHECK else
                       alu_control;
 
+    -- Registers, ALU and load/store formatting
     datapath_inst: entity work.datapath
         generic map (
             isa          => isa,
@@ -1534,6 +1683,7 @@ begin
             a0              => a0
         );
 
+    -- Vectored interrupt handler
     irq_handler_inst: entity work.irq_handler
         generic map (
             NUM_IRQS   => NUM_IRQS,
@@ -1556,6 +1706,7 @@ begin
             ivt_entry        => ivt_entry
         );
 
+    -- Compressed decoder
     gen_cdec: if ENABLE_COMPRESSED generate
         c_dec_inst: entity work.c_dec
             generic map (isa => isa)
@@ -1568,14 +1719,17 @@ begin
     end generate;
     gen_no_cdec: if not ENABLE_COMPRESSED generate instr_decomp <= (others => '0'); end generate;
 
+    -- CSR address and register-field checks
     csr_addr     <= instr_curr(31 downto 20);
     csr_rs1_zero <= '1' when instr_curr(19 downto 15) = "00000" else '0';
     rs2_zero     <= '1' when instr_curr(24 downto 20) = "00000" else '0';
 
+    -- Events for the performance counters
     hpm_ev_stall <= not mem_ready;
     hpm_ev_sleep <= '1' when current_state = SLEEPING or sleep = '1' else '0';
     hpm_ev_trap  <= '1' when current_state = IRQ_SV or current_state = TRAP_STATE or current_state = MTRAP_SV else '0';
 
+    -- Standard interrupt requests, taken from the vector
     gen_mip_taps: if NUM_IRQS > IRQB_EXT_MEIP generate
         trap_irq_msip <= irq_vector(IRQB_CLINT_MSIP);
         trap_irq_mtip <= irq_vector(IRQB_CLINT_MTIP);
@@ -1587,6 +1741,7 @@ begin
         trap_irq_meip <= '0';
     end generate;
 
+    -- Control and status registers
     csr_unit_inst : entity work.csr_unit
         generic map (
             isa          => isa,
@@ -1655,6 +1810,8 @@ begin
             fflags_value   => fflags_value
         );
 
+    -- === Trace and checks ===
+    -- Retire-event tracer
     gen_trace: if TRACE_ENABLE generate
         signal trc_state      : natural range 0 to 63;
         signal trc_next_state : natural range 0 to 63;
@@ -1717,6 +1874,7 @@ begin
             );
     end generate;
 
+    -- Checks of design rules in every cycle
     f4_assert_proc: process(clk_cpu)
     begin
         if rising_edge(clk_cpu) then

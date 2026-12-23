@@ -31,6 +31,8 @@ architecture testbench of NPU_pack_tb is
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
 
 	----- Constants
+
+	-- Memory port levels
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
 	-- Memory address bus constants, defined locally rather than pulling in work.MemoryMap.
@@ -61,6 +63,7 @@ architecture testbench of NPU_pack_tb is
 	constant OY_REF		: natural := 2048;		-- reference (unpacked) outputs
 	constant OY_DUT		: natural := 2304;		-- packed-run outputs
 
+	-- Limit on waiting for a run to finish
 	constant THINK_POLL_MAX				: natural := 200000;
 
 	----- NPU Port Signals
@@ -79,6 +82,7 @@ architecture testbench of NPU_pack_tb is
 	signal NpuActive	: std_logic;
 	signal ThinkDoneIrq	: std_logic;
 
+	-- Memory port from the NPU to the staging RAM
 	signal NpuSramA_out	: std_logic_vector(11 downto 0);
 	signal NpuSramD_out	: std_logic_vector(31 downto 0);
 	signal NpuSramCLK_out	: std_logic;
@@ -99,10 +103,13 @@ architecture testbench of NPU_pack_tb is
 	signal MabSramQ		: std_logic_vector(31 downto 0);
 	signal SramClkEn	: std_logic;
 
+	-- Pass and fail counts
 	shared variable sb : scoreboard;
 
 begin
 	----- Component Instantiations
+
+	-- NPU under test
 	NPU_INST: entity work.NPU
 	generic map(
 		X_M_BITS	=> X_M_BITS,
@@ -164,6 +171,7 @@ begin
 		RETN	=> '1'
 	);
 
+	-- SRAM clock runs only while the bench selects the RAM
 	SramClkEn <= '1' when (MabSramCEN = MEM_ASSERT) else '0';
 	MabSramQ  <= NpuSramQ;
 
@@ -239,6 +247,8 @@ begin
 		end procedure;
 
 		----- MMR primitives (falling-edge idiom, identical to the other NPU benches) -----
+
+		-- Writes a memory-mapped register
 		procedure mmr_write(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -254,6 +264,7 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
+		-- Reads a memory-mapped register
 		procedure mmr_read(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -276,12 +287,14 @@ begin
 			wait until falling_edge(MabSramCLK);
 		end procedure;
 
+		-- Releases the write enables and closes the SRAM clock gate
 		procedure sram_burst_stop is
 		begin
 			MabSramWEN <= (others => MEM_DEASSERT);
 			MabSramCEN <= MEM_DEASSERT;
 		end procedure;
 
+		-- One word into an open burst
 		procedure sram_write_word(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -294,6 +307,7 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
+		-- One word out of an open burst
 		procedure sram_read_word(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -506,6 +520,7 @@ begin
                 wv,
                 OY_DUT);
 
+			-- Compare the two runs word by word
 			sram_burst_start;
 			for i in 0 to nout - 1 loop
 				sram_read_word(OY_REF + i, ref_w);

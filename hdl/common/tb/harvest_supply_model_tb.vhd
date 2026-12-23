@@ -21,8 +21,11 @@ end entity harvest_supply_model_tb;
 
 architecture tb of harvest_supply_model_tb is
 
+    -- === Signal declarations ===
+    -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
+    -- Integer to text without a leading space
     function n2s(n : integer) return string is
     begin
         return integer'image(n);
@@ -58,6 +61,7 @@ architecture tb of harvest_supply_model_tb is
     signal br_arm   : std_logic := '0';
     signal n_a, n_b, n_c, n_br : natural := 0;
 
+    -- === Constants ===
     -- G-RAMP supervisor settings, shared so the three differ in ONE knob only
     constant RAMP_VTH   : natural := 2550;
     constant RAMP_NOISE : natural := 20;
@@ -65,6 +69,7 @@ architecture tb of harvest_supply_model_tb is
 
 begin
 
+    -- === Supply models and supervisors ===
     -- DUT instances
     u_cold : entity work.harvest_supply_model
         generic map (
@@ -110,6 +115,7 @@ begin
             pgood     => cd_pgood
         );
 
+    -- Sizing experiment, larger storage
     u_size1 : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD     => 10 us,
@@ -141,6 +147,7 @@ begin
             e_stor_uj   => s1_estor
         );
 
+    -- Sizing experiment, smallest storage that should work
     u_size2 : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD     => 10 us,
@@ -172,6 +179,7 @@ begin
             e_stor_uj   => open
         );
 
+    -- Brownout board
     u_brown : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD     => 10 us,
@@ -214,6 +222,7 @@ begin
             pgood     => br_pgood
         );
 
+    -- Slow ramp with ripple
     u_ramp : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD     => 10 us,
@@ -285,6 +294,7 @@ begin
             pgood     => pg_c
         );
 
+    -- === Edge counters ===
     -- edge counters (armed by the bench so earlier groups cannot pollute)
     cnt_a : process (pg_a, ramp_arm)
     begin
@@ -323,6 +333,7 @@ begin
         end if;
     end process cnt_br;
 
+    -- === Tests ===
     -- stimulus / checks
     stim : process
         variable t0, t1  : time;

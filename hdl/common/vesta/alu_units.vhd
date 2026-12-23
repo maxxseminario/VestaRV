@@ -2,6 +2,7 @@
 -- One combinational unit per extension, or per pair of extensions that share its operations.
 -- Each drives zero unless op is one of its own, so alu can OR the results.
 
+-- === Multiply, minimum and maximum, conditional zero ===
 -- M: multiplier
 library ieee;
 use ieee.std_logic_1164.all;
@@ -19,6 +20,7 @@ end entity alu_mul;
 
 architecture rtl of alu_mul is
 begin
+    -- Low or high half of the product, for each signedness
     process(
         a,
         b,
@@ -67,6 +69,7 @@ end entity alu_minmax;
 architecture rtl of alu_minmax is
     signal enabled : boolean;
 
+    -- Chooses between two values
     function pick(
         cond : boolean;
         x,
@@ -78,8 +81,10 @@ architecture rtl of alu_minmax is
         return y;
     end function;
 begin
+    -- The AMO codes need the A extension, the rest need Zbb
     enabled <= AMO when op(6 downto 2) = "00101" else ZBB;
 
+    -- Signed and unsigned minimum and maximum
     process(
         a,
         b,
@@ -117,9 +122,11 @@ end entity alu_zicond;
 architecture rtl of alu_zicond is
     constant ZERO : std_logic_vector(XLEN-1 downto 0) := (others => '0');
 begin
+    -- Passes a through, or gives zero when the condition on b says so
     result <= a when (op = "0110011" and b /= ZERO) or (op = "0110100" and b = ZERO) else ZERO;
 end architecture rtl;
 
+-- === Bit manipulation ===
 -- Zba, Zbs and the part of Zbb that Zbkb lacks
 library ieee;
 use ieee.std_logic_1164.all;
@@ -136,6 +143,7 @@ entity alu_bitmanip is
 end entity alu_bitmanip;
 
 architecture rtl of alu_bitmanip is
+    -- Shift, then add, for address arithmetic
     function sh_add(
         x,
         y : std_logic_vector(XLEN-1 downto 0);
@@ -144,6 +152,7 @@ architecture rtl of alu_bitmanip is
         return std_logic_vector(shift_left(unsigned(x), n) + unsigned(y));
     end function;
 
+    -- Number of zeros above the highest set bit
     function count_leading_zeros(input : std_logic_vector(XLEN-1 downto 0)) return integer is
     begin
         for i in 0 to XLEN-1 loop
@@ -154,6 +163,7 @@ architecture rtl of alu_bitmanip is
         return XLEN;
     end function;
 
+    -- Number of zeros below the lowest set bit
     function count_trailing_zeros(input : std_logic_vector(XLEN-1 downto 0)) return integer is
     begin
         for i in 0 to XLEN-1 loop
@@ -164,6 +174,7 @@ architecture rtl of alu_bitmanip is
         return XLEN;
     end function;
 
+    -- A word with only the indexed bit set
     function onehot(index : std_logic_vector(SHAMT_W-1 downto 0)) return std_logic_vector is
         variable r : std_logic_vector(XLEN-1 downto 0) := (others => '0');
     begin
@@ -171,6 +182,7 @@ architecture rtl of alu_bitmanip is
         return r;
     end function;
 begin
+    -- Selects the bit-manipulation operation
     process(
         a,
         b,
@@ -178,10 +190,12 @@ begin
     begin
         result <= (others => '0');
         case op is
+            -- Zba: shift and add
             when "0011000" => result <= sh_add(a, b, 1);
             when "0011001" => result <= sh_add(a, b, 2);
             when "0011010" => result <= sh_add(a, b, 3);
 
+            -- Zbb: bit counts, extensions and orc.b
             when "0100100" => result <= std_logic_vector(to_unsigned(count_leading_zeros(a), XLEN));
             when "0100101" => result <= std_logic_vector(to_unsigned(count_trailing_zeros(a), XLEN));
             when "0100110" => result <= std_logic_vector(to_unsigned(count_ones(a), XLEN));
@@ -195,6 +209,7 @@ begin
                     end if;
                 end loop;
 
+            -- Zbs: single-bit clear, extract, invert and set
             when "0101100" => result    <= a and not onehot(b(SHAMT_W-1 downto 0));
             when "0101101" => result(0) <= a(to_integer(unsigned(b(SHAMT_W-1 downto 0))));
             when "0101110" => result    <= a xor onehot(b(SHAMT_W-1 downto 0));
@@ -221,6 +236,7 @@ end entity alu_zbb_zbkb;
 
 architecture rtl of alu_zbb_zbkb is
 begin
+    -- Selects the logic, rotate or byte-reverse operation
     process(
         a,
         b,
@@ -262,6 +278,7 @@ end entity alu_zbkb;
 
 architecture rtl of alu_zbkb is
 begin
+    -- Selects the pack, bit-reverse or zip operation
     process(
         a,
         b,
@@ -275,11 +292,15 @@ begin
                 for i in 0 to 31 loop
                     result(i) <= a(8*(i/8) + 7 - i mod 8);
                 end loop;
+
+            -- Interleaves the two halves
             when "0111000" =>
                 for i in 0 to 15 loop
                     result(2*i)   <= a(i);
                     result(2*i+1) <= a(i+16);
                 end loop;
+
+            -- Undoes the interleave
             when "0111001" =>
                 for i in 0 to 15 loop
                     result(i)    <= a(2*i);
@@ -291,6 +312,7 @@ begin
     end process;
 end architecture rtl;
 
+-- === Carry-less multiply and crossbar ===
 -- Zbc and Zbkc: carry-less multiply; only Zbc has clmulr
 library ieee;
 use ieee.std_logic_1164.all;
@@ -310,6 +332,7 @@ entity alu_clmul is
 end entity alu_clmul;
 
 architecture rtl of alu_clmul is
+    -- Full carry-less product
     function clmul_64(
         op1,
         op2 : std_logic_vector(XLEN-1 downto 0)) return std_logic_vector is
@@ -326,6 +349,7 @@ architecture rtl of alu_clmul is
         return product;
     end function;
 begin
+    -- Low, high or reversed part of the product
     process(
         a,
         b,
@@ -368,6 +392,7 @@ end entity alu_zbkx;
 
 architecture rtl of alu_zbkx is
 begin
+    -- Each byte or nibble of b picks the lane of a to copy
     process(
         a,
         b,

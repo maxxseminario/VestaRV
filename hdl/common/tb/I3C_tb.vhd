@@ -24,8 +24,10 @@ end entity I3C_tb;
 
 architecture sim of I3C_tb is
 
+    -- === Constants ===
     constant PERIOD : time := 40 ns;   -- ~25 MHz smclk-domain serial-clock reference
 
+    -- === Component declaration ===
     -- DUT declared as a component so this bench compiles standalone before I3C.vhd exists.
     component I3C is
         port (
@@ -54,6 +56,7 @@ architecture sim of I3C_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
@@ -181,15 +184,19 @@ architecture sim of I3C_tb is
     signal ibip_fell   : time    := 0 ns;
     signal tc_rose     : time    := 0 ns;
 
+    -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Bus monitors and fault injection ===
+    -- Cycle count and normalized bus lines
     cyc <= cyc + 1 when rising_edge(clk);
 
     sda_x <= to_X01(sda_bus);
     scl_x <= to_X01(scl_bus);
 
+    -- Pulls SDA low or silences the targets after a chosen SCL fall
     fault_proc : process (scl_x, fault_arm)
         variable n : natural := 0;
     begin
@@ -209,6 +216,7 @@ begin
         end if;
     end process fault_proc;
 
+    -- Tracks whether a frame is running
     frame_proc : process (
         sda_x,
         scl_x,
@@ -224,6 +232,7 @@ begin
     ibi_trig <= a_ibi_trigger or ibi_trig2 or dev_trig(0);
     a_mdb    <= dev_mdb(0) when dev_on else a_ibi_mdb;
 
+    -- Counts SCL rises and SDA edges in each frame
     frame_mon : process (sda_x, scl_x)
         variable rises, edges : natural := 0;
     begin
@@ -242,6 +251,7 @@ begin
         end if;
     end process frame_mon;
 
+    -- Times when the IBI flag falls and the done interrupt rises
     dut_ibip  <= << signal dut.ibip_flag : std_logic >>;
     ibip_fell <= now when falling_edge(dut_ibip);
     tc_rose   <= now when rising_edge(irq_tc);
@@ -249,6 +259,7 @@ begin
     dev_count(0) <= a_obs_ibi_count;
     dev_acked(0) <= a_obs_ibi_acked;
 
+    -- Two devices that raise IBIs on their own and check each frame
     dev_gen : for i in 0 to 1 generate
         dev_agent : process
             variable n, want : natural;
@@ -297,6 +308,7 @@ begin
         end process dev_agent;
     end generate dev_gen;
 
+    -- Raises one IBI after a chosen delay once the bus is free
     ibi_agent : process
         variable t0 : time;
     begin
@@ -334,6 +346,7 @@ begin
         end if;
     end process cb_mon;
 
+    -- === Clocks and event times ===
     -- clock / free-running register-bus clock
     clk    <= not clk after PERIOD / 2 when clk = '1' or clk_on;
     -- Register-bus clock free-runs, as mclk does at the MCU: SR and RX are carried into that domain by work.sync chains a gated clock would starve.
@@ -348,6 +361,7 @@ begin
         clk_mem_alt <= '0';
     end process alt_clk;
 
+    -- Time and data byte of the last captured IBI
     dut_mdb <= << signal dut.ibi_mdb : std_logic_vector(7 downto 0) >>;
     ibi_mon : process
     begin
@@ -358,6 +372,7 @@ begin
         end if;
     end process ibi_mon;
 
+    -- Times when the controller goes busy and idle
     busy_mon : process
     begin
         wait until << signal dut.busy : std_logic >> = '1';
@@ -366,6 +381,7 @@ begin
         busy_fall <= now;
     end process busy_mon;
 
+    -- === Open-drain bus ===
     -- sda_bus / scl_bus resolution: the DUT drives when its *_DIR='1', each target model when its *_oe='1', and a released driver contributes 'Z' so the constant 'H' sets the idle level.
     -- std_logic resolution gives wired-AND for the open-drain phases (any '0' wins), and DUT and models all see the SAME resolved nets on their *_IN ports.
     -- An injected low wins over every driver.
@@ -382,6 +398,7 @@ begin
     scl_bus <= b_scl_out     when b_scl_oe     = '1' else 'Z';
     scl_bus <= 'H';
 
+    -- === Device under test ===
     -- DUT
     dut : component I3C
         port map (
@@ -409,6 +426,7 @@ begin
             SCL_DIR     => dut_scl_dir
         );
 
+    -- === Target models ===
     -- Target-responder model
     target : entity work.I3C_target_model
         port map (
@@ -496,6 +514,7 @@ begin
             obs_daa_parity_ok => b_daa_parity_ok
         );
 
+    -- === Tests ===
     -- stimulus
     stim_proc : process
         variable rdw          : std_logic_vector(31 downto 0);
@@ -636,6 +655,8 @@ begin
         variable s1, s2     : positive;
         variable rchecks    : natural := 0;
         variable rcase      : natural := 0;
+
+        -- One randomizable transaction
         type txn_t is record
             addr   : std_logic_vector(6 downto 0);
             rnw    : std_logic;
@@ -651,6 +672,8 @@ begin
             noise  : boolean;                     -- unrelated accesses while it runs
             stop_at: integer;                     -- clear I3CEN this many cycles after the launch
         end record;
+
+        -- A plain write that tests start from
         constant TXN0 : txn_t := (
             addr    => "1010000",
             rnw     => '0',
@@ -670,6 +693,8 @@ begin
             noise   => false,
             stop_at => -1
         );
+
+        -- Bit-rate dividers to sweep
         type nat_arr is array (natural range <>) of natural;
         constant DIVS_A  : nat_arr := (0, 1, 3, 10, 30, 100, 255);
         constant DIVS_C  : nat_arr := (0, 1, 5, 2, 13, 30);
@@ -691,6 +716,7 @@ begin
         variable t_len   : time;                             -- from a launch to its I3CTCIF
         variable worst   : time := 0 ns;                     -- the longest a launch of GROUP 28 took
 
+        -- Random integer from lo to hi
         impure function rnd(
             lo,
             hi : integer) return integer is
@@ -700,6 +726,7 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
+        -- A 1 with the given percent chance
         impure function rbit(percent : natural) return std_logic is
         begin
             if rnd(0, 99) < percent then
@@ -709,11 +736,13 @@ begin
             end if;
         end function;
 
+        -- Random byte
         impure function rbyte return std_logic_vector is
         begin
             return std_logic_vector(to_unsigned(rnd(0, 255), 8));
         end function;
 
+        -- Count a check and report it only when it fails
         procedure rchk(
             cond : boolean;
             msg  : string) is
@@ -726,6 +755,7 @@ begin
             end if;
         end procedure;
 
+        -- Wait n clock cycles
         procedure ticks(n : natural) is
         begin
             for i in 1 to n loop
@@ -733,6 +763,7 @@ begin
             end loop;
         end procedure;
 
+        -- Control and command words for a transaction
         function cr_of(
             t  : txn_t;
             en : std_logic := '1') return std_logic_vector is
@@ -769,6 +800,7 @@ begin
                 t.op);
         end function;
 
+        -- Cycle scale set by the slower of the two dividers
         function slow(t : txn_t) return natural is
         begin
             if t.od > t.pp then
@@ -845,6 +877,7 @@ begin
             rchk(ended, "the transaction ends");
         end procedure;
 
+        -- Set up and launch one transaction
         procedure launch(
             t  : txn_t;
             sr : std_logic := '0') is
@@ -886,6 +919,7 @@ begin
             rchk(d(b) = '1', name & " comes");
         end procedure;
 
+        -- Make every target drop its frame and clear the injected faults
         procedure release_targets is
         begin
             model_abort <= '1';

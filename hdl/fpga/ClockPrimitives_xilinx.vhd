@@ -5,6 +5,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 
 architecture xilinx of ClkBufEn is
+    -- Vendor clock buffer with enable
     component BUFGCE
         port (
             O  : out std_ulogic;
@@ -13,6 +14,7 @@ architecture xilinx of ClkBufEn is
         );
     end component;
 begin
+    -- Buffers the clock while enabled
     buf : BUFGCE
         port map (
             O  => ClkOut,
@@ -25,6 +27,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 
 architecture xilinx of ClkBuf is
+    -- Vendor clock buffer
     component BUFG
         port (
             O : out std_ulogic;
@@ -32,6 +35,7 @@ architecture xilinx of ClkBuf is
         );
     end component;
 begin
+    -- Buffers the clock
     buf : BUFG
         port map (
             O => ClkOut,

@@ -29,6 +29,8 @@ end FpgaClkSource24;
 
 architecture xilinx of FpgaClkSource24 is
 
+	-- === Vendor primitives ===
+	-- Clock manager
 	component MMCME2_BASE
 		generic
 		(
@@ -49,6 +51,7 @@ architecture xilinx of FpgaClkSource24 is
 		);
 	end component;
 
+	-- Clock buffer
 	component BUFG
 		port
 		(
@@ -57,12 +60,16 @@ architecture xilinx of FpgaClkSource24 is
 		);
 	end component;
 
+	-- === Signal declarations ===
+	-- Feedback clock and unbuffered output clock
 	signal fb_out	: std_logic;
 	signal fb_in	: std_logic;
 	signal clk_raw	: std_logic;
 
 begin
 
+	-- === Clock generation ===
+	-- Makes the output clock from the board oscillator
 	mmcm : MMCME2_BASE
 		generic map
 		(
@@ -90,6 +97,7 @@ begin
 			I => fb_out
 		);
 
+	-- Buffers the output clock
 	out_buf : BUFG
 		port map
 		(

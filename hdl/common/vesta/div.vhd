@@ -21,6 +21,8 @@ entity div is
 end entity div;
 
 architecture rtl of div is
+    -- === Types and signals ===
+    -- Divider states
     type state_t is (
         IDLE,
         WORK,
@@ -28,17 +30,24 @@ architecture rtl of div is
     );
     signal state : state_t;
 
+    -- Operands of an unsigned divide
     signal N_u, D_u   : unsigned(XLEN-1 downto 0);
     -- Magnitudes stay unsigned: abs(INT_MIN) is 2**31, which a signed compare reads as negative.
     signal N_Abs, D_Abs           : unsigned(XLEN-1 downto 0);
+
+    -- Partial quotients and remainders
     signal Q, R                   : unsigned(XLEN-1 downto 0);
     signal Q_unsigned, R_unsigned : unsigned(XLEN-1 downto 0);
+
+    -- Progress, result signs and latched operands
     signal cnt                    : integer range 0 to XLEN;
     signal neg_result, neg_rem    : std_logic;
     signal start_reg              : std_logic;
     signal a_lat, b_lat           : std_logic_vector(XLEN-1 downto 0);
     signal overflow               : boolean;
 
+    -- === Constants ===
+    -- Patterns of the special cases
     constant ZERO    : std_logic_vector(XLEN-1 downto 0) := (others => '0');
     constant ALLONES : std_logic_vector(XLEN-1 downto 0) := (others => '1');
     constant MININT  : std_logic_vector(XLEN-1 downto 0) := (
@@ -46,11 +55,15 @@ architecture rtl of div is
         others => '0'
     );
 begin
+    -- === Divide loop ===
+    -- Ready for a new divide
     rdy <= '1' when resetn = '0' or state = IDLE or state = COMPLETED else '0';
 
+    -- Latches the operands, then resolves the quotient bit by bit
     process(clk, resetn)
         variable rem_v, quo_v : unsigned(XLEN-1 downto 0);
 
+        -- One restoring step: shift in a bit and subtract if it fits
         procedure step(
             num,
             den : in unsigned(XLEN-1 downto 0)) is
@@ -81,6 +94,7 @@ begin
             complete <= '0';
             case state is
                 when IDLE =>
+                    -- Start on the rising edge of the request
                     if start = '1' and start_reg = '0' then
                         a_lat <= a;
                         b_lat <= b;
@@ -128,9 +142,11 @@ begin
         end if;
     end process;
 
+    -- === Result selection ===
     -- Special cases read the latched operands, never the live ports.
     overflow <= sel_signed = '1' and a_lat = MININT and b_lat = ALLONES;
 
+    -- Special cases first, then the sign corrections
     result <= ZERO                          when resetn = '0' else
               a_lat                         when b_lat = ZERO and sel_rem = '1' else
               ALLONES                       when b_lat = ZERO else

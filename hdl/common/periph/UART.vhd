@@ -11,13 +11,16 @@ use work.uart_regs_pkg.all;
 
 entity UART is
     port (
+        -- Clock and reset
         clk         : in  std_logic;
         resetn      : in  std_logic;
 
+        -- Interrupts
         irq_rc      : out std_logic;
         irq_te      : out std_logic;
         irq_tc      : out std_logic;
 
+        -- Register bus
         clk_mem     : in  std_logic;
         en_mem      : in  std_logic;
         wen         : in  std_logic_vector(3 downto 0);
@@ -25,56 +28,73 @@ entity UART is
         write_data  : in  word;
         read_data   : out word;
 
+        -- Transmit pin
         TX_OUT      : out std_logic;
         TX_DIR      : out std_logic;
         TX_REN      : out std_logic;
 
+        -- Receive pin
         RX_IN       : in  std_logic;
         RX_OUT      : out std_logic;
         RX_DIR      : out std_logic;
         RX_REN      : out std_logic;
 
+        -- Event fabric
         evt_rx      : out std_logic
     );
 end entity UART;
 
 architecture Behavioral of UART is
 
+    -- === Constants ===
+    -- Bit counter positions within a frame
     constant BIT_COUNTER_START : std_logic_vector(3 downto 0) := "1010";
     constant BIT_COUNT_PARITY  : std_logic_vector(3 downto 0) := "0001";
     constant BIT_COUNT_STOP    : std_logic_vector(3 downto 0) := "0000";
+
+    -- Receive timing and majority vote start value
     constant RX_SAMPLE_POINT   : std_logic_vector(3 downto 0) := "0111";
     constant UD_COUNTER_INIT   : std_logic_vector(5 downto 0) := "100000";
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s, w1c_s : reg_arr_t;
     signal acc_s, rd_str, wr_str  : std_logic_vector(0 to NWORDS-1);
     signal cr, sr_rd              : std_logic_vector(31 downto 0);
 
+    -- Register fields and data
     signal UCR_EN, UCR_PEN, UCR_PSEL     : std_logic;
     signal UART_BR                       : std_logic_vector(11 downto 0);
     signal UART_TX, UART_RX, UART_RX_mem : std_logic_vector(7 downto 0);
 
+    -- Status flags and their clears
     signal USR_RX_busy, USR_TX_busy                 : std_logic;
     signal USR_FEF, USR_PEF, USR_OVF                : std_logic;
     signal USR_RCIF, USR_UTEIF, USR_UTCIF           : std_logic;
     signal clr_SR_RX, clr_UTEIF, clr_UTCIF, clr_URCIF : std_logic;
 
+    -- Baud clocks
     signal en_baud_clk_src, baud_clk_src : std_logic;
     signal en_clk_baud, clk_baud         : std_logic;
     signal en_clk_tx, clk_tx             : std_logic;
     signal baud_cntr                     : std_logic_vector(11 downto 0);
 
+    -- Transmitter
     signal tx_sr                               : std_logic_vector(8 downto 0);
     signal tx_clk_cntr, tx_bit_cntr            : std_logic_vector(3 downto 0);
     signal tx_in_progress, tx_parity, start_tx : std_logic;
 
+    -- Receiver
     signal rx_sr                                         : std_logic_vector(8 downto 0);
     signal rx_clk_cntr, rx_bit_cntr                      : std_logic_vector(3 downto 0);
     signal rx_in_progress, clr_rx_in_progress, rx_parity : std_logic;
     signal ud_cntr, ud_cntr_next                         : std_logic_vector(5 downto 0);
 
+    -- Event toggles and values from the serial side
     signal tx_done_tgl, tx_empty_tgl, tx_start_ack_tgl : std_logic;
     signal rx_done_tgl, fef_val, pef_val               : std_logic;
+
+    -- Synchronizers and edge detection
     signal evt_sync_d, evt_sync_q                      : std_logic_vector(2 downto 0);
     signal busy_sync_d, busy_sync_q                    : std_logic_vector(1 downto 0);
     signal ack_sync_d, ack_sync_q                      : std_logic_vector(0 downto 0);
@@ -85,6 +105,8 @@ architecture Behavioral of UART is
 
 begin
 
+    -- === Registers and outputs ===
+    -- Register fields
     cr       <= regs_q(RegSlotUARTxCR);
     UCR_EN   <= regs_q(RegSlotUARTxCR)(UEN_LSB);
     UCR_PEN  <= regs_q(RegSlotUARTxCR)(UPEN_LSB);
@@ -92,16 +114,20 @@ begin
     UART_BR  <= regs_q(RegSlotUARTxBR)(BR_MSB downto BR_LSB);
     UART_TX  <= regs_q(RegSlotUARTxTX)(TX_MSB downto TX_LSB);
 
+    -- Interrupts
     irq_rc <= cr(CIE_LSB)  and USR_RCIF;
     irq_te <= cr(TEIE_LSB) and USR_UTEIF;
     irq_tc <= cr(TCIE_LSB) and USR_UTCIF;
 
+    -- Fixed pin directions
     TX_DIR <= '1';
     TX_REN <= '0';
     RX_OUT <= '0';
     RX_DIR <= '0';
     RX_REN <= '0';
 
+    -- === Baud clocks ===
+    -- Source clock, on only while a frame is active
     en_baud_clk_src <= UCR_EN and (tx_in_progress or rx_in_progress or start_tx or clr_rx_in_progress);
 
     cgu_baud_clk_src : entity work.ClkGate
@@ -111,6 +137,7 @@ begin
             ClkOut => baud_clk_src
         );
 
+    -- Divides the clock by the baud setting
     baud_counter_proc: process(
         resetn,
         baud_clk_src,
@@ -127,6 +154,7 @@ begin
         end if;
     end process;
 
+    -- Oversampling clock
     en_clk_baud <= '1' when en_baud_clk_src = '1' and baud_cntr = x"000" else '0';
 
     cg_clk_baud : entity work.ClkGate
@@ -136,6 +164,7 @@ begin
             ClkOut => clk_baud
         );
 
+    -- Counts oversampling clocks within a transmitted bit
     tx_clock_gen_proc: process(
         resetn,
         clk_baud,
@@ -150,6 +179,7 @@ begin
         end if;
     end process;
 
+    -- Transmit bit clock
     en_clk_tx <= '1' when en_clk_baud = '1' and (tx_in_progress = '1' or start_tx = '1')
                           and tx_clk_cntr = "0000" else '0';
 
@@ -160,6 +190,8 @@ begin
             ClkOut => clk_tx
         );
 
+    -- === Transmitter ===
+    -- Shifts out a frame and starts the next one
     TX_FSM : process(
         resetn,
         clk_tx,
@@ -196,6 +228,7 @@ begin
         end if;
     end process;
 
+    -- Selects start, data, parity, stop or idle level
     tx_output_proc : process(
         resetn,
         UCR_EN,
@@ -216,6 +249,7 @@ begin
         end if;
     end process;
 
+    -- === Receiver ===
     -- Start-bit detection runs on the falling edge of clk; do not re-time it.
     rx_start_detect_proc: process(clk, resetn)
         variable rx_in_prev : std_logic := '1';
@@ -233,9 +267,11 @@ begin
         end if;
     end process;
 
+    -- Majority vote over the samples of a bit
     ud_cntr_next <= std_logic_vector(unsigned(ud_cntr) + 1) when RX_IN = '1' else
                     std_logic_vector(unsigned(ud_cntr) - 1);
 
+    -- Samples the bits of a frame and checks it
     RX_FSM : process(
         resetn,
         clk_baud,
@@ -251,6 +287,7 @@ begin
             ud_cntr            <= ud_cntr_next;
             rx_clk_cntr        <= std_logic_vector(unsigned(rx_clk_cntr) - 1);
 
+            -- End of a bit
             if rx_clk_cntr = "0000" then
                 rx_sr       <= ud_cntr_next(5) & rx_sr(8 downto 1);
                 rx_parity   <= rx_parity xor ud_cntr_next(5);
@@ -263,6 +300,7 @@ begin
                 rx_parity <= UCR_PSEL;
             end if;
 
+            -- End of the frame
             if rx_clk_cntr = RX_SAMPLE_POINT and
                (rx_bit_cntr = BIT_COUNT_STOP or (rx_bit_cntr = BIT_COUNT_PARITY and UCR_PEN = '0')) then
                 if UCR_PEN = '1' then
@@ -286,9 +324,12 @@ begin
         end if;
     end process;
 
+    -- === Status flags ===
+    -- Busy levels
     USR_RX_busy <= rx_in_progress;
     USR_TX_busy <= tx_in_progress or start_tx;
 
+    -- Event toggles into the bus domain
     evt_sync_d <= tx_done_tgl & tx_empty_tgl & rx_done_tgl;
     u_sync_evt_tgl : entity work.sync
         generic map (
@@ -305,6 +346,7 @@ begin
     tx_empty_s2 <= evt_sync_q(1);
     rx_done_s2  <= evt_sync_q(0);
 
+    -- Busy levels into the bus domain
     busy_sync_d <= USR_TX_busy & USR_RX_busy;
     u_sync_busy : entity work.sync
         generic map (
@@ -318,6 +360,7 @@ begin
             q      => busy_sync_q
         );
 
+    -- Transmit-start acknowledge into the bus domain
     ack_sync_d(0) <= tx_start_ack_tgl;
     u_sync_tx_start_ack_tgl : entity work.sync
         generic map (
@@ -331,6 +374,7 @@ begin
             q      => ack_sync_q
         );
 
+    -- Transmit-start request into the transmit clock
     tx_sync_rstn      <= resetn and UCR_EN;
     starttx_sync_d(0) <= start_tx;
     u_sync_start_tx : entity work.sync
@@ -345,6 +389,7 @@ begin
             q      => starttx_sync_q
         );
 
+    -- === Flags in the bus domain ===
     -- The clears come first so a coincident set wins and no event is lost. clr_SR_RX comes one edge after the RX access,
     -- so it must also spare a byte that arrived at the access itself (rx_new), which the access did not return.
     flags_cdc_proc: process(resetn, clk_mem)
@@ -367,6 +412,7 @@ begin
             rx_done_s3  <= rx_done_s2;
             rx_new      <= rx_done_s2 xor rx_done_s3;
 
+            -- Flag clears
             if clr_UTCIF = '1' then USR_UTCIF <= '0'; end if;
             if clr_UTEIF = '1' then USR_UTEIF <= '0'; end if;
             if clr_URCIF = '1' then USR_RCIF  <= '0'; end if;
@@ -379,6 +425,7 @@ begin
                 end if;
             end if;
 
+            -- Transmit flags
             if UCR_EN = '0' then
                 USR_UTCIF <= '0';
                 USR_UTEIF <= '0';
@@ -403,8 +450,11 @@ begin
         end if;
     end process;
 
+    -- Receive event output
     evt_rx <= '1' when rx_done_s2 /= rx_done_s3 else '0';
 
+    -- === Registers ===
+    -- Hardware status for register reads
     sr_rd   <= (31 downto RXBF_MSB + 1 => '0') & busy_sync_q(0) & busy_sync_q(1) & USR_FEF & USR_PEF &
                USR_OVF & USR_RCIF & USR_UTEIF & USR_UTCIF;
     hw_rd_s <= (
@@ -413,6 +463,7 @@ begin
         others         => (others => '0')
     );
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -442,11 +493,13 @@ begin
             w1c_hit     => w1c_s
         );
 
+    -- Flag clears from register accesses
     clr_UTCIF <= w1c_s(RegSlotUARTxSR)(TCIF_LSB);
     clr_UTEIF <= w1c_s(RegSlotUARTxSR)(TEIF_LSB);
     clr_URCIF <= w1c_s(RegSlotUARTxSR)(RCIF_LSB);
     clr_SR_RX <= rd_str(RegSlotUARTxRX) or wr_str(RegSlotUARTxRX);
 
+    -- Holds a transmit request until the transmitter takes it
     start_tx_proc: process(resetn, clk_mem)
     begin
         if resetn = '0' then

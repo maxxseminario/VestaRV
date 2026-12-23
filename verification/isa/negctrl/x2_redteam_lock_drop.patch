@@ -2,8 +2,8 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..45e8cde 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -846,7 +846,8 @@ begin
- 
+@@ -939,7 +939,8 @@ begin
+     -- Keeps the bus for the whole AMO
      amo_lock <= '1' when (current_state = EXECUTE and amo_op = '1' and mem_access_instr = '1') or
                           current_state = AMO_READ or current_state = AMO_WRITEBACK or
 -                         current_state = AMO_COMPUTE or current_state = AMO_WRITE else
@@ -11,4 +11,4 @@ index 445af88..45e8cde 100644
 +                         (current_state = AMO_WRITE and cas_op = '0') else  -- REDTEAM SEED (ghost-txn): CAS write exits LOCKED one state early
                  '0';
  
-     std_mode     <= '1' when ENABLE_TRAPCSR and trap_legacy_mode = '0' else '0';
+     -- === Interrupts and traps ===

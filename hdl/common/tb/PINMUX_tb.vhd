@@ -15,6 +15,8 @@ end entity PINMUX_tb;
 
 architecture sim of PINMUX_tb is
 
+    -- === Constants and policy tables ===
+    -- Clock period and size of the multiplexer
     constant PERIOD  : time    := 20 ns;
     constant NPADS   : natural := 12;
     constant MAXMENU : natural := 4;
@@ -69,6 +71,7 @@ architecture sim of PINMUX_tb is
     -- directions of the idle rule are graded.
     constant IDLE_C     : std_logic_vector(NPADS * MAXMENU - 1 downto 0) := slotMask(1) or slotMask(2);
 
+    -- === Component declaration ===
     component PINMUX
         generic
         (
@@ -104,13 +107,17 @@ architecture sim of PINMUX_tb is
         );
     end component;
 
+    -- === Signal declarations ===
+    -- Clocks and reset
     signal clk     : std_logic := '0';
     signal clk_mem : std_logic;
     signal resetn  : std_logic := '0';
 
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal read_data : std_logic_vector(31 downto 0);
 
+    -- Pads and function slots
     signal pmx_in      : std_logic_vector(NPADS - 1 downto 0) := (others => '0');
     signal pmx_out     : std_logic_vector(NPADS - 1 downto 0);
     signal pmx_oen     : std_logic_vector(NPADS - 1 downto 0);
@@ -121,15 +128,19 @@ architecture sim of PINMUX_tb is
     signal slot_in     : std_logic_vector(NPADS * MAXMENU - 1 downto 0);
     signal PMXSEL      : std_logic_vector(4 * NPADS - 1 downto 0);
 
+    -- Tells the watchdog that the tests are done
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks ===
     clk     <= not clk after PERIOD / 2;
     clk_mem <= clk;
 
+    -- === Device under test ===
     dut : PINMUX
         generic map (
             NPADS          => NPADS,
@@ -162,6 +173,7 @@ begin
             PMXSEL_out  => PMXSEL
         );
 
+    -- === Test sequence ===
     -- Watchdog. severity warning, never failure: a failure makes GHDL exit
     -- non-zero and the runner cannot tell a timeout from a graded failure.
     watchdog : process
@@ -175,10 +187,12 @@ begin
         wait;
     end process watchdog;
 
+    -- Runs every test group in order
     stim_proc : process
 
         variable rdw : std_logic_vector(31 downto 0);
 
+        -- Applies reset
         procedure reset_pulse is
         begin
             resetn   <= '0';

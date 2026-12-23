@@ -20,6 +20,7 @@ entity riscv_tb is
 end riscv_tb;
 
 architecture behavioral of riscv_tb is
+    -- === Chip component ===
     component MCU
         port (
             resetn_in   : in    std_logic;
@@ -59,6 +60,8 @@ architecture behavioral of riscv_tb is
         );
 end component;
 
+    -- === Constants ===
+    -- Clock periods and the longest run
     constant CLK_PERIOD : time := 40 ns;
     constant clk_hfxt_delay : time := (0.5 sec) / 24000000;
     constant clk_lfxt_delay : time := (0.5 sec) / 32768;
@@ -66,15 +69,19 @@ end component;
     constant clk_lfxt_period : time := clk_lfxt_delay * 2;
     constant SIMULATION_TIMEOUT : time := 100000 us;
 
+    -- Values of register a0 that end a test
     constant FAIL_LABEL : std_logic_vector(31 downto 0) := x"DEADBEEF";
     constant PASS_LABEL : std_logic_vector(31 downto 0) := x"CAFEBABE";
 
+    -- === Signal declarations ===
+    -- Pads
     signal resetn_pad : std_logic;
     signal prt1 : std_logic_vector(7 downto 0);
     signal prt2 : std_logic_vector(7 downto 0);
     signal prt3 : std_logic_vector(7 downto 0);
     signal prt4 : std_logic_vector(7 downto 0);
 
+    -- Serial flash that holds the test program
     component serial_flash is
         generic (
             ProgramAddress         : natural;
@@ -92,13 +99,16 @@ end component;
         );
     end component;
 
+    -- Clock, reset and register a0 of each hart
     signal clk, resetn : std_logic := '1';
     signal a0 : std_logic_vector(31 downto 0);
     signal a0_1, a0_2, a0_3, a0_4 : std_logic_vector(31 downto 0);
 
+    -- Crystal clocks
     signal clk_hfxt : std_logic;
     signal clk_lfxt : std_logic;
 
+    -- Test result
     signal simulation_timeout_flag : boolean := false;
 
     signal a0_reached_fail : boolean := false;
@@ -107,13 +117,16 @@ end component;
     signal h1_fail, h2_fail, h3_fail, h4_fail : boolean := false;
     signal flash_awake : std_logic := '0';
 
+    -- Test program in the flash
     signal ram_file_name : string(1 to 29) := TEST_FILE;
 
+    -- Flash bus
     signal spi_cs       : std_logic := '1';
     signal spi_clk      : std_logic := '0';
     signal spi_mosi     : std_logic;
     signal spi_miso     : std_logic;
 
+    -- Port signals between the chip and the pads
     signal prt1_in, prt1_out, prt1_dir, prt1_ren : std_logic_vector(7 downto 0);
     signal prt2_in, prt2_out, prt2_dir, prt2_ren : std_logic_vector(7 downto 0);
     signal prt3_in, prt3_out, prt3_dir, prt3_ren : std_logic_vector(7 downto 0);
@@ -121,8 +134,10 @@ end component;
     signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
     signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
 
+    -- Reset signals between the chip and the pad
     signal resetn_out, resetn_dir, resetn_ren, resetn_in : std_logic;
 
+    -- Kind of test
     signal gpio2_test : std_logic := '0';
     signal gpio1_test : std_logic := '0';
     signal wgpio_test : std_logic := '0';
@@ -131,6 +146,7 @@ end component;
     signal timer_test : std_logic := '0';
     signal spifem_test : std_logic := '0';
 
+    -- Drivers that connect the ports to each other
     signal gpio0_drv_sig: std_logic_vector(7 downto 0);
     signal gpio0_oe_sig: std_logic_vector(7 downto 0);
     signal gpio1_drv_sig: std_logic_vector(7 downto 0);
@@ -140,18 +156,22 @@ end component;
     signal gpio3_drv_sig: std_logic_vector(7 downto 0);
     signal gpio3_oe_sig: std_logic_vector(7 downto 0);
 
+    -- Boot control
     signal boot_done_flag : std_logic;
     signal boot_mode : std_logic;
     signal cs_flash : std_logic;
 
 begin
 
+    -- === Chip and serial flash ===
     boot_mode <= '1';
 
+    -- Flash bus on port 1
     spi_clk     <= prt1(pnum_gpio0_spi_clk);
     spi_cs      <= prt1(pnum_gpio0_cs_flash);
     spi_mosi    <= prt1(pnum_gpio0_mosi);
 
+    -- The chip
     dut: MCU
     port map (
         resetn_in   => resetn_in,
@@ -189,18 +209,23 @@ begin
         prt6_dir    => prt6_dir,
         prt6_ren    => prt6_ren
     );
+
+    -- Register a0 of each hart, read inside the chip
     a0 <= << signal dut.a0 : std_logic_vector(31 downto 0) >>;
     a0_1 <= << signal dut.a0_1 : std_logic_vector(31 downto 0) >>;
     a0_2 <= << signal dut.a0_2 : std_logic_vector(31 downto 0) >>;
     a0_3 <= << signal dut.a0_3 : std_logic_vector(31 downto 0) >>;
     a0_4 <= << signal dut.a0_4 : std_logic_vector(31 downto 0) >>;
 
+    -- Ports 5 and 6 read back their own outputs in the wgpio test
     prt5_in <= (prt5_out and not prt5_dir) when wgpio_test = '1' else (others => '0');
     prt6_in <= (prt6_out and not prt6_dir) when wgpio_test = '1' else (others => '0');
 
+    -- Selects the flash during boot and in the flash test
     cs_flash <= spi_cs when boot_done_flag = '0' or spifem_test = '1'
                 else '1';
 
+    -- Boot ends when the flash goes to sleep
     process(resetn, flash_awake)
     begin
         if resetn = '0' then
@@ -210,6 +235,7 @@ begin
         end if;
     end process;
 
+    -- Serial flash with the test program
     spi_slave_flash: serial_flash
         generic map (
             ProgramAddress       => 16#0000#,
@@ -226,6 +252,8 @@ begin
             RAM_FILE_PATH => ram_file_name
     );
 
+    -- === Pads ===
+    -- Reset pad
     reset_pad: entity work.PDUW16SDGZ_G
         port map
         (
@@ -238,6 +266,7 @@ begin
 
     resetn_pad <= resetn;
 
+    -- Port 1 pads
     pad_prt1_gen: for i in 7 downto 0 generate
         pad_p1: entity work.PDUW16SDGZ_G
         port map
@@ -250,6 +279,7 @@ begin
         );
     end generate;
 
+    -- Port 2 pads
     pad_prt2_gen: for i in 7 downto 0 generate
         pad_p2: entity work.PDUW16SDGZ_G
         port map
@@ -262,6 +292,7 @@ begin
         );
     end generate;
 
+    -- Port 3 pads
     pad_prt3_gen: for i in 7 downto 0 generate
         pad_p2: entity work.PDUW16SDGZ_G
         port map
@@ -274,6 +305,7 @@ begin
         );
     end generate;
 
+    -- Port 4 pads
     pad_prt4_gen: for i in 7 downto 0 generate
         pad_p2: entity work.PDUW16SDGZ_G
         port map
@@ -286,6 +318,8 @@ begin
         );
     end generate;
 
+    -- === Clocks and timeout ===
+    -- High-frequency crystal
     ProcClkHFXT: process
     begin
         clk_hfxt <= '0';
@@ -294,6 +328,7 @@ begin
         wait for clk_hfxt_period / 2;
     end process;
 
+    -- Low-frequency crystal
     ProcClkLFXT: process
     begin
         clk_lfxt <= '0';
@@ -302,6 +337,7 @@ begin
         wait for clk_lfxt_period / 2;
     end process;
 
+    -- Stops a test that runs too long
     timeout_watchdog: process
         begin
         wait for SIMULATION_TIMEOUT;
@@ -314,9 +350,12 @@ begin
 
     clk <= clk_hfxt;
 
+    -- Crystal clocks on port 1
     Prt1(pnum_gpio0_hfxt) <= clk_hfxt;
     Prt1(pnum_gpio0_lfxt) <= clk_lfxt;
 
+    -- === Connections between the ports ===
+    -- Kind of test, from the file name
     spi_test <= '1' when contains_spi(ram_file_name) else '0';
     uart_test <= '1' when contains_uart(ram_file_name) else '0';
     timer_test <= '1' when contains_timer(ram_file_name) else '0';
@@ -325,7 +364,10 @@ begin
     wgpio_test <= '1' when contains_wgpio(ram_file_name) else '0';
     spifem_test <= '1' when contains_spifem(ram_file_name) else '0';
 
+    -- Flash data to the chip
     prt1(pnum_gpio0_miso) <= spi_miso when flash_awake = '1' else 'Z';
+
+    -- Connects each output pin to the input pin it tests
     spi_short_proc: process(
         prt1,
         prt1_dir,
@@ -338,6 +380,7 @@ begin
         uart_test,
         timer_test)
     begin
+        -- SPI test: port 1 with port 2
         for i in 0 to 7 loop
             if flash_awake = '0' then
                 if spi_test = '1' and i < 4 then
@@ -366,6 +409,7 @@ begin
             end if;
         end loop;
 
+        -- UART test: UART0 with UART1, both on port 2
         if uart_test = '1' then
             if prt2_dir(4) = '0' and prt2_dir(7) = '1' then
                 gpio1_drv_sig(7) <= prt2(4);
@@ -402,6 +446,7 @@ begin
             end if;
         end if;
 
+        -- Timer test: port 2 with port 3
         if timer_test = '1' and flash_awake = '0' then
             for i in 0 to 7 loop
                 if prt2_dir(i) = '1' and prt3_dir(i) = '0' then
@@ -423,6 +468,7 @@ begin
             end loop;
         end if;
 
+        -- GPIO2 test: port 3 with port 4
         if gpio2_test = '1' and flash_awake = '0' then
             for i in 0 to 7 loop
                 if prt3_dir(i) = '1' and prt4_dir(i) = '0' then
@@ -444,6 +490,7 @@ begin
             end loop;
         end if;
 
+        -- GPIO1 test: port 2 with port 3
         if gpio1_test = '1' and flash_awake = '0' then
             for i in 0 to 7 loop
                 if prt2_dir(i) = '1' and prt3_dir(i) = '0' then
@@ -467,8 +514,10 @@ begin
 
     end process;
 
+    -- Boot mode pin, driven only during boot
     prt1(7) <= boot_mode when boot_done_flag = '0' else 'Z';
 
+    -- Drives the connected pins
     prt2_conns: for i in 0 to 7 generate
         prt1(i) <= gpio0_drv_sig(i) when gpio0_oe_sig(i) = '1' and spi_test = '1' else 'Z';
         prt2(i) <= gpio1_drv_sig(i) when gpio1_oe_sig(i) = '1' and (spi_test = '1' or uart_test = '1' or timer_test = '1' or gpio1_test = '1') else 'Z';
@@ -476,14 +525,19 @@ begin
         prt4(i) <= gpio3_drv_sig(i) when gpio3_oe_sig(i) = '1' and (gpio2_test = '1') else 'Z';
     end generate;
 
+    -- Pull-ups of the I2C0 pins
     prt4(0) <= 'H';
     prt4(1) <= 'H';
 
+    -- Idle level of the UART receive pins
     prt2(pnum_gpio1_rx0) <= 'H';
     prt2(pnum_gpio1_rx1) <= 'H';
 
+    -- Pull-down of the last pin of port 4
     prt4(7) <= 'L';
 
+    -- === Test sequence and result ===
+    -- Loads a test, waits for its end and reports the result
     test_sequence: process
         variable file_exists : boolean;
     begin
@@ -491,6 +545,7 @@ begin
         wait for 1 * CLK_PERIOD;
         resetn <= '1';
 
+        -- The test file must exist
         check_file_exists(TEST_FILE, file_exists);
         if not file_exists then
             report "FATAL ERROR: Test file not found: " & TEST_FILE
@@ -498,6 +553,8 @@ begin
         end if;
 
         wait for 5*CLK_PERIOD;
+
+        -- Load the program and reset the chip
         ram_file_name <= TEST_FILE;
         wait for CLK_PERIOD;
         resetn <= '0';
@@ -508,8 +565,10 @@ begin
 
         report "Starting test: " & TEST_FILE severity note;
 
+        -- Wait for the result
         wait until (a0_reached_fail or a0_reached_pass or simulation_timeout_flag);
 
+        -- Result of the other harts
         report "HART1 (tile) pass=" & boolean'image(h1_pass) &
                " fail=" & boolean'image(h1_fail) severity note;
         report "HART2 (tile) pass=" & boolean'image(h2_pass) &
@@ -527,6 +586,7 @@ begin
             report "M12: all 4 tile harts PASSED (concurrent w/ hart 0)" severity note;
         end if;
 
+        -- Result of hart 0
         if a0_reached_pass then
             report "TEST PASSED - " & TEST_FILE severity note;
             report get_pass_logo severity failure;
@@ -539,6 +599,7 @@ begin
         wait;
     end process;
 
+    -- Monitoring for pass/fail detection
     monitor_a0: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -554,6 +615,7 @@ begin
         end if;
     end process;
 
+    -- Pass and fail of the other harts
     monitor_harts: process(resetn, clk)
     begin
         if resetn = '0' then

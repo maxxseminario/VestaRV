@@ -12,6 +12,7 @@ use work.periph_tb_pkg.all;
 
 package i2ct_bfm_pkg is
 
+    -- === Register map ===
     -- ---- register word-slot map -------------------------------------------
     constant I2CT_SLOT_CR  : natural := 0;   -- rw: EN/GCEN/CSEN/IE, SAD, SADM
     constant I2CT_SLOT_SR  : natural := 1;   -- mixed: read-only levels plus W1C events
@@ -42,6 +43,7 @@ package i2ct_bfm_pkg is
     constant I2CT_SR_RSTARTF : natural := 9;   -- w1c
     constant I2CT_SR_ERRF    : natural := 10;  -- w1c (watchdog or protocol error)
 
+    -- === Bench constants and types ===
     -- ---- host-model transaction op codes ----------------------------------
     constant I2CT_OP_XFER : natural := 0;   -- normal framed segment (S or Sr, data, STOP)
     constant I2CT_OP_WDOG : natural := 1;   -- START plus address, hold SCL low, STOP (watchdog stimulus)
@@ -59,6 +61,7 @@ package i2ct_bfm_pkg is
     -- Guard bound for the SR polls; one iteration is a bus_read of about 1 clk, so this trips well inside the tb watchdog.
     constant I2CT_POLL_GUARD : natural := 20000;
 
+    -- === Function and procedure declarations ===
     -- Build a full 32-bit I2CTCR word.
     function i2ct_mk_cr(
         en,
@@ -92,6 +95,7 @@ end package i2ct_bfm_pkg;
 
 package body i2ct_bfm_pkg is
 
+    -- === Package body ===
     function i2ct_mk_cr(
         en,
         gcen,

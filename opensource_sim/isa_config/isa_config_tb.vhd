@@ -37,6 +37,8 @@ entity isa_config_tb is
 end entity;
 
 architecture sim of isa_config_tb is
+    -- === Constants and types ===
+    -- Feature switches of the decoder
     constant isa : isa_t := (
         mul        => ENABLE_MUL,
         div        => ENABLE_DIV,
@@ -65,12 +67,14 @@ architecture sim of isa_config_tb is
         debug      => ENABLE_DEBUG
     );
 
+    -- One instruction to try, with its name
     type probe_t is record
         name  : string(1 to 10);
         instr : std_logic_vector(31 downto 0);
     end record;
     type probe_array_t is array (natural range <>) of probe_t;
 
+    -- One instruction for each feature
     constant PROBES : probe_array_t := (
         ("add       ", x"003100B3"),
         ("mul       ", x"023100B3"),
@@ -103,9 +107,12 @@ architecture sim of isa_config_tb is
         ("dcsr      ", x"7B0020F3")
     );
 
+    -- === Signal declarations ===
     signal instr, decoded   : std_logic_vector(31 downto 0) := (others => '0');
     signal trap, pause_hint : std_logic;
 begin
+    -- === Decoders under test ===
+    -- Compressed decoder, only when the feature is on
     gen_cdec: if isa.compressed generate
         c_dec_inst: entity work.c_dec
             generic map (isa => isa)
@@ -116,10 +123,13 @@ begin
                 is_compressed => open
             );
     end generate;
+
+    -- Pass the instruction on when there is no compressed decoder
     gen_no_cdec: if not isa.compressed generate
         decoded <= instr;
     end generate;
 
+    -- Main decoder
     dut: entity work.maindec
         generic map (isa => isa)
         port map (
@@ -134,6 +144,8 @@ begin
             trap       => trap
         );
 
+    -- === Test sequence ===
+    -- Prints whether each instruction is accepted
     process
         variable l        : line;
         variable accepted : boolean;

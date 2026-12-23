@@ -14,8 +14,12 @@ entity myshkin_core_tb is
 end entity;
 
 architecture tb of myshkin_core_tb is
+    -- === Types and signals ===
+    -- Memory of the core
     type ram_t is array (0 to 2047) of std_logic_vector(31 downto 0);
     signal ram : ram_t := (others => (others => '0'));
+
+    -- Clocks, control and memory bus
     signal clk, clk_cpu : std_logic := '0';
     signal resetn, sleep, trap, ret : std_logic := '0';
     signal addr, wd, rd, a0 : std_logic_vector(31 downto 0) := (others => '0');
@@ -24,11 +28,14 @@ architecture tb of myshkin_core_tb is
     signal z16 : std_logic_vector(15 downto 0) := (others => '0');
     signal stop : boolean := false;
 
+    -- === Helper functions ===
+    -- Word index of a byte address
     function idx(a : std_logic_vector) return integer is
     begin
         return (to_integer(unsigned(a(15 downto 0))) - 16#8000#) / 4;
     end function;
 
+    -- Word as hex text
     function hex(v : std_logic_vector(31 downto 0)) return string is
         constant h : string(1 to 16) := "0123456789abcdef";
         variable s : string(1 to 8);
@@ -43,9 +50,12 @@ architecture tb of myshkin_core_tb is
         return s;
     end function;
 begin
+    -- === Clock ===
     clk <= not clk after 5 ns when not stop;
     mask <= addr(1 downto 0);
 
+    -- === Device under test ===
+    -- Core without its peripherals
     dut : entity work.vesta
         generic map (
             PC_RST_VAL => x"00008200",
@@ -70,6 +80,8 @@ begin
             a0               => a0
         );
 
+    -- === Memory ===
+    -- Loads the image once, then serves the core
     mem : process(clk_cpu, resetn)
         file f : text;
         variable l : line;
@@ -102,6 +114,7 @@ begin
         end if;
     end process;
 
+    -- === Tests ===
     -- The next fetch goes out during the CSR instruction's EXECUTE, so freeze there.
     frz : process
         variable fired : boolean := false;
@@ -118,6 +131,7 @@ begin
         end if;
     end process;
 
+    -- Runs the program and prints the results
     ctl : process
         variable o : line;
         variable c : integer := 0;

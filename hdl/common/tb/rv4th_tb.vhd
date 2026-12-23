@@ -25,6 +25,7 @@ end rv4th_tb;
 
 architecture behavior of rv4th_tb is
     
+    -- === Constants ===
     -- Clock parameters
     constant clk_hfxt_delay : time := (0.5 sec) / 24000000;	-- 24 MHz
     constant clk_lfxt_delay : time := (0.5 sec) / 32768;	-- 32.768 kHz
@@ -35,6 +36,7 @@ architecture behavior of rv4th_tb is
     constant baudratePeriodROM : time := (1 sec) / 115200;
     constant StringTotalLength	: natural := 500;
 
+    -- === Signal declarations ===
     -- Clocks
     signal clk_hfxt : std_logic := '0';
     signal clk_lfxt : std_logic := '0';
@@ -87,6 +89,7 @@ architecture behavior of rv4th_tb is
     signal ReceivedSync	: std_logic := '0';	-- Notifies other processes that the testbench received some string from the MCU
     signal SentSync		: std_logic := '0';	-- Notifies other processes that the testbench finished sending some string to the MCU
 
+    -- Set once every test has passed
     signal AllTestsPassed	: boolean := true;
 
     -- Pad aliases
@@ -97,9 +100,11 @@ architecture behavior of rv4th_tb is
     signal TRAP			: std_logic;	        -- P1.6
     signal BOOT			: std_logic := '0';	    -- P1.7 (0 for Forth mode)
 
+    -- UART lines of the monitor
     signal TX0			: std_logic;	        -- P2.4
     signal RX0			: std_logic := '1';	    -- P2.5 (idle high)
 
+    -- === Component declaration ===
     component MCU
         port (
             
@@ -145,6 +150,7 @@ architecture behavior of rv4th_tb is
         );
 end component;
     
+    -- === UART helper ===
     /* Sends one command to the ROM monitor one character at a time, leaving the line idle for sixteen bit times between frames.
        The monitor's receive path is a polled loop that echoes each character as it takes it, and it has no flow control, so a line delivered back to back at 115200 baud loses characters.
        Measured on this testbench, "123 0x04C00 !" arrives as "123 0x0C00": two characters of thirteen are lost, identically before and after the 2026-08-23 .noinit repair, so it is a standing property of the ROM and not a regression.
@@ -171,6 +177,7 @@ end component;
 
 begin
 
+    -- === Clocks and pad routing ===
     -- 24 MHz crystal oscillator driven onto the HFXT pad.
     ProcClkHFXT: process
     begin
@@ -207,6 +214,7 @@ begin
     TX0 <= prt2(pnum_gpio1_tx0);
     prt2(pnum_gpio1_rx0) <= RX0;
 
+    -- === Reply checker ===
     -- Receives UART data from the MCU and grades every expected response in order.
     -- It runs in lockstep with ProcMainTest through ReceivedSync and SentSync.
     ProcReceiveFromTX: process
@@ -365,6 +373,7 @@ begin
         wait;
     end process;
 
+    -- === Test sequence ===
     -- Main test control: selects ROM Forth boot, runs the reset sequence, then sends each Forth command and waits for the receiver to grade the reply.
     ProcMainTest: process
     begin
@@ -474,6 +483,7 @@ begin
         wait;
     end process;
 
+    -- === Device under test ===
     -- MCU instantiation
     dut: MCU
     port map (
@@ -518,6 +528,7 @@ begin
     prt5_in <= (others => '0');
     prt6_in <= (others => '0');
 
+    -- === Pads ===
     -- Pad Instantiations
     reset_pad: entity work.PDUW16SDGZ_G
     port map (
@@ -528,6 +539,7 @@ begin
         C	=> resetn_in
     );
 
+    -- Port 1 pads
     pad_prt1_gen: for i in 7 downto 0 generate
         pad_p1: entity work.PDUW16SDGZ_G
         port map (
@@ -539,6 +551,7 @@ begin
         );
     end generate;
 
+    -- Port 2 pads
     pad_prt2_gen: for i in 7 downto 0 generate
         pad_p2: entity work.PDUW16SDGZ_G
         port map (
@@ -550,6 +563,7 @@ begin
         );
     end generate;
 
+    -- Port 3 pads
     pad_prt3_gen: for i in 7 downto 0 generate
         pad_p3: entity work.PDUW16SDGZ_G
         port map (
@@ -561,6 +575,7 @@ begin
         );
     end generate;
 
+    -- Port 4 pads
     pad_prt4_gen: for i in 7 downto 0 generate
         pad_p4: entity work.PDUW16SDGZ_G
         port map (

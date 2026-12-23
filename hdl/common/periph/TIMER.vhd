@@ -11,12 +11,14 @@ use work.timer_regs_pkg.all;
 
 entity TIMER is
     port (
+        -- Clocks and reset
         mclk         : in  std_logic;
         smclk        : in  std_logic;
         clk_lfxt     : in  std_logic;
         clk_hfxt     : in  std_logic;
         resetn       : in  std_logic;
 
+        -- Interrupts
         irq_cap0     : out std_logic;
         irq_cap1     : out std_logic;
         irq_ovf      : out std_logic;
@@ -24,6 +26,7 @@ entity TIMER is
         irq_cmp1     : out std_logic;
         irq_cmp2     : out std_logic;
 
+        -- Register bus
         clk_mem      : in  std_logic;
         en_mem       : in  std_logic;
         wen          : in  std_logic_vector(3 downto 0);
@@ -31,6 +34,7 @@ entity TIMER is
         write_data   : in  std_logic_vector(31 downto 0);
         read_data    : out std_logic_vector(31 downto 0);
 
+        -- Compare output pins
         cmp0_ren_in  : in  std_logic;
         cmp0_out     : out std_logic;
         cmp0_dir     : out std_logic;
@@ -41,6 +45,7 @@ entity TIMER is
         cmp1_dir     : out std_logic;
         cmp1_ren     : out std_logic;
 
+        -- Capture input pins
         cap0_ren_in  : in  std_logic;
         cap0_in      : in  std_logic;
         cap0_dir     : out std_logic;
@@ -51,23 +56,28 @@ entity TIMER is
         cap1_dir     : out std_logic;
         cap1_ren     : out std_logic;
 
+        -- Event fabric
         evt_compare0 : out std_logic;
         evt_overflow : out std_logic;
 
         task_start   : in  std_logic := '0';
         task_stop    : in  std_logic := '0';
 
+        -- Clocks the timer still needs
         clk_req      : out std_logic_vector(2 downto 0)
     );
 end TIMER;
 
 architecture rtl of TIMER is
 
+    -- === Functions ===
+    -- Binary to Gray code
     function bin2gray(b : std_logic_vector) return std_logic_vector is
     begin
         return b xor ('0' & b(b'high downto 1));
     end function;
 
+    -- Gray code to binary
     function gray2bin(g : std_logic_vector) return std_logic_vector is
         variable b : std_logic_vector(g'range);
     begin
@@ -78,32 +88,45 @@ architecture rtl of TIMER is
         return b;
     end function;
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s, hw_set_s, hw_clr_s : reg_arr_t;
     signal wr_str, wrh_s                       : std_logic_vector(0 to NWORDS-1);
     signal cr, sr_rd                           : std_logic_vector(31 downto 0);
 
+    -- Register fields
     signal clock_divider                                      : std_logic_vector(3 downto 0);
     signal timer_enable                                       : std_logic;
     signal compare0_init_level, compare1_init_level           : std_logic;
     signal compare0_reg, compare1_reg, compare2_reg           : std_logic_vector(31 downto 0);
     signal timer_value_write                                  : std_logic_vector(31 downto 0);
+
+    -- Compare outputs and status flags
     signal outputs, outputs_mem                               : std_logic_vector(CMP1OUT_LSB downto CMP0OUT_LSB);
     signal sr_evt, sr_off, sr_clr, sr_new, sr_flags           : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
 
+    -- Timer clock and divider
     signal clock_mux_output, clock_source, timer_clock        : std_logic;
     signal mux_en                                             : std_logic_vector(3 downto 0);
     signal divider_enable, divider_input                      : std_logic;
     signal divider_counter                                    : std_logic_vector(14 downto 0);
 
+    -- Counter and its copy for register reads
     signal timer_value, timer_value_next                      : std_logic_vector(31 downto 0);
     signal timer_gray, timer_gray_s2, timer_value_mem         : std_logic_vector(31 downto 0);
+
+    -- Counter load and rollover
     signal val_wr_now, latch_timer_value                      : std_logic;
     signal val_wr_pipe                                        : std_logic_vector(1 downto 0);
     signal timer_overflowing, clear_timer_value               : std_logic;
+
+    -- Event toggles
     signal evt_cmp0_tgl, evt_ovf_tgl                          : std_logic;
 
+    -- Compare outputs
     signal compare0_output, compare1_output                   : std_logic;
 
+    -- Capture channels
     signal capture0_lvl, capture0_s3, capture0_edge           : std_logic;
     signal capture1_lvl, capture1_s3, capture1_edge           : std_logic;
     signal capture0_s2, capture1_s2                           : std_logic_vector(0 downto 0);
@@ -112,6 +135,8 @@ architecture rtl of TIMER is
 
 begin
 
+    -- === Registers and outputs ===
+    -- Register fields
     cr                  <= regs_q(RegSlotTIMxCR);
     clock_divider       <= regs_q(RegSlotTIMxCR)(DIV_MSB downto DIV_LSB);
     timer_enable        <= regs_q(RegSlotTIMxCR)(TEN_LSB);
@@ -122,6 +147,7 @@ begin
     compare2_reg        <= regs_q(RegSlotTIMxCMP2);
     timer_value_write   <= regs_q(RegSlotTIMxVAL);
 
+    -- Pin outputs and directions
     cap0_dir <= '0';
     cap0_ren <= cap0_ren_in;
     cap1_dir <= '0';
@@ -133,6 +159,7 @@ begin
     cmp0_out <= compare0_output;
     cmp1_out <= compare1_output;
 
+    -- Interrupts
     irq_cap0 <= sr_flags(CAP0IF_LSB) and cr(CAP0IE_LSB);
     irq_cap1 <= sr_flags(CAP1IF_LSB) and cr(CAP1IE_LSB);
     irq_ovf  <= sr_flags(OVIF_LSB) and cr(OVIE_LSB);
@@ -140,6 +167,8 @@ begin
     irq_cmp1 <= sr_flags(CMP1IF_LSB) and cr(CMP1IE_LSB);
     irq_cmp2 <= sr_flags(CMP2IF_LSB) and cr(CMP2IE_LSB);
 
+    -- === Timer clock ===
+    -- Clock source select
     clk_mux: entity work.ClockMuxGlitchFree
         generic map (
             CLK_COUNT   => 4,
@@ -162,6 +191,7 @@ begin
     clk_req(1) <= mux_en(2);
     clk_req(0) <= mux_en(0) when cr(SSEL_MSB downto SSEL_LSB) /= "00" else '0';
 
+    -- Stops the clock while the timer is off
     clock_gate_timer: entity work.ClkGate
         port map (
             ClkIn  => clock_mux_output,
@@ -169,6 +199,7 @@ begin
             ClkOut => clock_source
         );
 
+    -- Divider clock, off when no division is needed
     divider_enable <= '1' when timer_enable = '1' and clock_divider /= "0000" else '0';
 
     clock_gate_divider: entity work.ClkGate
@@ -178,6 +209,7 @@ begin
             ClkOut => divider_input
         );
 
+    -- Clock divider
     divider_process: process(
         resetn,
         divider_input,
@@ -191,6 +223,7 @@ begin
         end if;
     end process;
 
+    -- Divider output select
     with clock_divider select timer_clock <=
         clock_source         when "0000",
         divider_counter(0)   when "0001",
@@ -209,10 +242,13 @@ begin
         divider_counter(13)  when "1110",
         divider_counter(14)  when others;
 
+    -- === Counter ===
+    -- Next value, reset on compare 2 and overflow
     timer_value_next  <= std_logic_vector(unsigned(timer_value) + 1);
     clear_timer_value <= '1' when cr(CMP2RST_LSB) = '1' and timer_value = compare2_reg else '0';
     timer_overflowing <= '1' when timer_value = X"FFFFFFFF" else '0';
 
+    -- Counts up, or loads a value written by software
     timer_counter: process(
         resetn,
         timer_clock,
@@ -252,6 +288,7 @@ begin
         end if;
     end process;
 
+    -- Counter value into the bus domain
     u_sync_timer_gray : entity work.sync
         generic map (
             WIDTH => 32,
@@ -264,6 +301,7 @@ begin
             q      => timer_gray_s2
         );
 
+    -- Converts the counter value back to binary
     timer_value_cdc: process(resetn, clk_mem)
     begin
         if resetn = '0' then
@@ -273,6 +311,8 @@ begin
         end if;
     end process;
 
+    -- === Capture channels ===
+    -- Capture 0 input, with the active edge made rising
     capture0_lvl <= '0' when cr(CAP0EN_LSB) = '0' else cap0_in xor cr(CAP0FE_LSB);
 
     u_sync_capture0_lvl : entity work.sync
@@ -287,6 +327,7 @@ begin
             q      => capture0_s2
         );
 
+    -- Finds the capture 0 edge
     capture0_edge_proc: process(resetn, timer_clock)
     begin
         if resetn = '0' then
@@ -298,6 +339,7 @@ begin
 
     capture0_edge <= capture0_s2(0) and not capture0_s3;
 
+    -- Stores the counter on a capture 0 edge
     capture0_process: process(resetn, timer_clock)
     begin
         if resetn = '0' then
@@ -309,6 +351,7 @@ begin
         end if;
     end process;
 
+    -- Capture 1 input, with the active edge made rising
     capture1_lvl <= '0' when cr(CAP1EN_LSB) = '0' else cap1_in xor cr(CAP1FE_LSB);
 
     u_sync_capture1_lvl : entity work.sync
@@ -323,6 +366,7 @@ begin
             q      => capture1_s2
         );
 
+    -- Finds the capture 1 edge
     capture1_edge_proc: process(resetn, timer_clock)
     begin
         if resetn = '0' then
@@ -334,6 +378,7 @@ begin
 
     capture1_edge <= capture1_s2(0) and not capture1_s3;
 
+    -- Stores the counter on a capture 1 edge
     capture1_process: process(resetn, timer_clock)
     begin
         if resetn = '0' then
@@ -345,6 +390,8 @@ begin
         end if;
     end process;
 
+    -- === Events and compare outputs ===
+    -- Toggles for the event fabric
     evfab_tgl_process: process(resetn, timer_clock)
     begin
         if resetn = '0' then
@@ -358,6 +405,7 @@ begin
     evt_compare0 <= evt_cmp0_tgl;
     evt_overflow <= evt_ovf_tgl;
 
+    -- Sets each output on a match and restores it at rollover
     compare_process: process(
         resetn,
         timer_clock,
@@ -382,6 +430,8 @@ begin
         end if;
     end process;
 
+    -- === Status flags ===
+    -- Flag events
     sr_evt <= (
         CAP1IF_LSB => capture1_edge,
         CAP0IF_LSB => capture0_edge,
@@ -391,6 +441,7 @@ begin
         CMP0IF_LSB => bool2sl(timer_value = compare0_reg)
     );
 
+    -- Flag clears from software and from a stopped timer
     sr_off <= (
         CMP2IF_LSB => not timer_enable,
         others     => '0'
@@ -398,6 +449,7 @@ begin
     sr_clr <= (W1C(RegSlotTIMxSR)(sr_clr'range) and write_data(sr_clr'range) and
                (sr_clr'range => wrh_s(RegSlotTIMxSR) and not wen(0))) or sr_off;
 
+    -- Sticky status flags
     u_flags: entity work.w1c_flags
         generic map (WIDTH => sr_evt'length)
         port map (
@@ -410,6 +462,7 @@ begin
             flags  => sr_flags
         );
 
+    -- Compare output levels into the bus domain
     outputs <= compare1_output & compare0_output;
     u_sync_outputs : entity work.sync
         generic map (
@@ -423,6 +476,7 @@ begin
             q      => outputs_mem
         );
 
+    -- Captured values for register reads
     capture_mem_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then
@@ -438,6 +492,8 @@ begin
         end if;
     end process;
 
+    -- === Registers ===
+    -- Hardware status for register reads
     sr_rd   <= (31 downto CMP1OUT_LSB + 1 => '0') & outputs_mem & sr_flags;
     hw_rd_s <= (
         RegSlotTIMxSR   => sr_rd,
@@ -447,6 +503,7 @@ begin
         others          => (others => '0')
     );
 
+    -- Start and stop from the event fabric
     hw_set_s <= (
         RegSlotTIMxCR => (TEN_LSB => task_start, others => '0'),
         others        => (others => '0')
@@ -456,6 +513,7 @@ begin
         others        => (others => '0')
     );
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -487,10 +545,12 @@ begin
             wr_strobe   => wr_str
         );
 
+    -- === Counter load ===
     -- The load is asynchronous in timer_clock, where the strobe alone could be a runt; two stages widen it.
     val_wr_now        <= wrh_s(RegSlotTIMxVAL);
     latch_timer_value <= wr_str(RegSlotTIMxVAL) or val_wr_now or val_wr_pipe(0) or val_wr_pipe(1);
 
+    -- Widens the load request
     val_wr_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then

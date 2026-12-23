@@ -11,14 +11,17 @@ use work.constants.all;
 use work.dma_regs_pkg.all;
 
 entity DMA is
+    -- Number of channels and bus address width
     generic (
         NCH : natural := 4;
         AW  : natural := 15
     );
     port (
+        -- Clock and reset
         clk         : in  std_logic;
         resetn      : in  std_logic;
 
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
@@ -26,6 +29,7 @@ entity DMA is
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
 
+        -- Bus master
         m_req       : out std_logic;
         m_we        : out std_logic_vector(3 downto 0);
         m_addr      : out std_logic_vector(AW-1 downto 0);
@@ -34,13 +38,16 @@ entity DMA is
         m_done      : in  std_logic;
         m_rdata     : in  std_logic_vector(31 downto 0);
 
+        -- Peripheral triggers
         trig_uart0_rc  : in std_logic := '0';
         trig_qspi0_rxf : in std_logic := '0';
         trig_nfc0_rxf  : in std_logic := '0';
 
+        -- Interrupts
         irq_done    : out std_logic;
         irq_err     : out std_logic;
 
+        -- Event fabric tasks, events and status
         task_go     : in  std_logic_vector(3 downto 0) := (others => '0');
         evt_done    : out std_logic_vector(3 downto 0);
         evt_err     : out std_logic;
@@ -50,6 +57,8 @@ end DMA;
 
 architecture behavioral of DMA is
 
+    -- === Types, constants and functions ===
+    -- One entry per channel
     type slv32_arr is array(0 to 3) of std_logic_vector(31 downto 0);
     type slv17_arr is array(0 to 3) of std_logic_vector(16 downto 0);
     type slv8_arr  is array(0 to 3) of std_logic_vector(7 downto 0);
@@ -61,11 +70,13 @@ architecture behavioral of DMA is
         return a(1 downto 0) /= "00" or a(31 downto 17) /= "000000000000000" or a(16 downto 14) = "010";
     end function;
 
+    -- Trigger choices of a channel
     constant TRG_NONE : std_logic_vector(3 downto 0) := "0000";
     constant TRG_UART : std_logic_vector(3 downto 0) := "0001";
     constant TRG_QSPI : std_logic_vector(3 downto 0) := "0010";
     constant TRG_NFC  : std_logic_vector(3 downto 0) := "0011";
 
+    -- Picks the trigger that a channel waits for
     function trig_sel(
         trg : std_logic_vector(3 downto 0);
         uart,
@@ -80,6 +91,7 @@ architecture behavioral of DMA is
         end case;
     end function;
 
+    -- Bus master states
     type t_dma_state is (
         M_IDLE,
         M_RD_REQ,
@@ -92,11 +104,14 @@ architecture behavioral of DMA is
     );
     signal dstate : t_dma_state;
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s         : reg_arr_t;
     signal acc_s                   : std_logic_vector(0 to NWORDS-1);
     signal cr_hit, sr_hit, crc_hit : std_logic;
     signal cr_rd, sr_rd, crc_rd    : std_logic_vector(31 downto 0);
 
+    -- Register fields and command toggles
     signal dmaen, doneie, errie      : std_logic;
     signal src_reg, dst_reg, len_reg : slv32_arr;
     signal cfg_reg                   : slv8_arr;
@@ -105,11 +120,13 @@ architecture behavioral of DMA is
     signal clr_done_tgl, clr_err_tgl : sl_arr;
     signal crc_wr_tgl                : std_logic;
 
+    -- Register word of each channel setting
     function wSrc(ch : natural) return natural is begin return DMAxC0SRC_WORD + 4 * ch; end function;
     function wDst(ch : natural) return natural is begin return DMAxC0DST_WORD + 4 * ch; end function;
     function wLen(ch : natural) return natural is begin return DMAxC0LEN_WORD + 4 * ch; end function;
     function wCfg(ch : natural) return natural is begin return DMAxC0CFG_WORD + 4 * ch; end function;
 
+    -- Words read from the engine, or as zero, instead of from their register
     function dmaRdThru return std_logic_vector is
         variable r : std_logic_vector(0 to NWORDS-1) := (others => '0');
     begin
@@ -128,8 +145,10 @@ architecture behavioral of DMA is
 
     constant DMA_RDTHRU : std_logic_vector(0 to NWORDS-1) := dmaRdThru;
 
+    -- Words written whole, whatever the byte enables
     constant DMA_WIDEWR : std_logic_vector(0 to NWORDS-1) := (others => '1');
 
+    -- Control bits that can be read back
     constant CR_RD_MASK : word := (
         DMAERRIE_LSB  => '1',
         DMADONEIE_LSB => '1',
@@ -137,6 +156,7 @@ architecture behavioral of DMA is
         others        => '0'
     );
 
+    -- Commands and triggers across the clock domains
     signal busy_slv, busy_sync_slv                  : sl_arr;
     signal go_slv, go_sync_slv, go_prev             : sl_arr;
     signal ab_slv, ab_sync_slv, ab_prev             : sl_arr;
@@ -145,18 +165,22 @@ architecture behavioral of DMA is
     signal crcw_c2, crcw_prev                       : std_logic;
     signal tu2, tu_prev, tq2, tq_prev, tn2, tn_prev : std_logic;
 
+    -- One-cycle pulses made from the toggles and triggers
     signal go_pulse, abort_pulse, clr_done_pulse, clr_err_pulse : sl_arr;
     signal crc_wr_pulse, evt_uart, evt_qspi, evt_nfc            : std_logic;
 
+    -- Working copy of each descriptor
     signal src_work, dst_work : slv17_arr;
     signal len_work           : slv32_arr;
     signal cfg_work           : slv8_arr;
 
+    -- Channel state and flags
     signal go_pending, task_go_eff                       : sl_arr;
     signal busy, pace_go, abort_req, done_flag, err_flag : sl_arr;
     signal evt_done_p                                    : sl_arr;
     signal evt_err_p, busy_any, in_clr                   : std_logic;
 
+    -- Launch, channel choice and end of a word
     signal go_req, refuse, start, stop       : sl_arr;
     signal sel                               : natural range 0 to 3;
     signal sel_addr                          : std_logic_vector(14 downto 0);
@@ -166,12 +190,15 @@ architecture behavioral of DMA is
     signal word_end, ack_end, need_ack       : std_logic;
     signal last_word, all_moved, finish      : std_logic;
 
+    -- Channel and data of the current transfer
     signal cur_ch, rr_ptr : natural range 0 to 3;
     signal activech       : std_logic_vector(2 downto 0);
     signal data_hold      : std_logic_vector(31 downto 0);
 
+    -- Checksum
     signal crc_acc, crc1, crc2, crc3, crc4 : std_logic_vector(15 downto 0);
 
+    -- Registered bus master outputs
     signal m_req_r   : std_logic;
     signal m_we_r    : std_logic_vector(3 downto 0);
     signal m_addr_r  : std_logic_vector(14 downto 0);
@@ -180,11 +207,14 @@ architecture behavioral of DMA is
 
 begin
 
+    -- === Registers ===
+    -- Register fields
     dmaen        <= regs_q(DMAxCR_WORD)(DMAEN_LSB);
     doneie       <= regs_q(DMAxCR_WORD)(DMADONEIE_LSB);
     errie        <= regs_q(DMAxCR_WORD)(DMAERRIE_LSB);
     crc_seed_reg <= regs_q(DMAxCRC_WORD)(DMACRC_MSB downto DMACRC_LSB);
 
+    -- Descriptor of each channel
     chan_taps: for ch in 0 to 3 generate
         src_reg(ch) <= regs_q(wSrc(ch));
         dst_reg(ch) <= regs_q(wDst(ch));
@@ -192,15 +222,18 @@ begin
         cfg_reg(ch) <= regs_q(wCfg(ch))(DMAC0CRCEN_MSB downto DMAC0SINC_LSB);
     end generate;
 
+    -- Bus master outputs
     m_req   <= m_req_r;
     m_we    <= m_we_r;
     m_addr  <= M_ADDR_PAD & m_addr_r;
     m_wdata <= m_wdata_r;
 
+    -- Busy status and interrupts
     busy_any <= or_reduct(busy or go_pending or task_go_eff);
     irq_done <= or_reduct(done_flag) and doneie;
     irq_err  <= or_reduct(err_flag) and errie;
 
+    -- Checksum of a word, one byte per stage
     u_crc0: entity work.CRC16
         port map (
             DataIn => m_rdata(7  downto 0),
@@ -226,10 +259,12 @@ begin
             CrcOut => crc4
         );
 
+    -- Read values
     cr_rd  <= regs_q(DMAxCR_WORD) and CR_RD_MASK;
     sr_rd  <= (31 downto DMAACTIVECH_MSB + 1 => '0') & activech & err_flag & done_flag & busy_any;
     crc_rd <= (31 downto DMACRC_MSB + 1 => '0') & crc_acc;
 
+    -- Read values that come from the engine
     hw_rd_map: process(
         cr_rd,
         sr_rd,
@@ -245,6 +280,7 @@ begin
         end loop;
     end process;
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -273,10 +309,12 @@ begin
             acc_hit     => acc_s
         );
 
+    -- Writes to the command and status registers
     cr_hit  <= acc_s(DMAxCR_WORD)  and not WEn(0);
     sr_hit  <= acc_s(DMAxSR_WORD)  and not WEn(0);
     crc_hit <= acc_s(DMAxCRC_WORD) and not WEn(0);
 
+    -- Turns each command write into a toggle for the engine clock
     commands: process(resetn, ClkMem)
     begin
         if resetn = '0' then
@@ -307,6 +345,8 @@ begin
         end if;
     end process;
 
+    -- === Clock domain crossing ===
+    -- Busy to the register clock
     busy_slv <= busy;
     u_sync_busy : entity work.sync
         generic map (
@@ -320,6 +360,7 @@ begin
             q      => busy_sync_slv
         );
 
+    -- Start commands to the engine clock
     go_slv <= go_tgl;
     u_sync_go_tgl : entity work.sync
         generic map (
@@ -333,6 +374,7 @@ begin
             q      => go_sync_slv
         );
 
+    -- Abort commands to the engine clock
     ab_slv <= abort_tgl;
     u_sync_abort_tgl : entity work.sync
         generic map (
@@ -346,6 +388,7 @@ begin
             q      => ab_sync_slv
         );
 
+    -- Clears of the done flags to the engine clock
     cd_slv <= clr_done_tgl;
     u_sync_clr_done_tgl : entity work.sync
         generic map (
@@ -359,6 +402,7 @@ begin
             q      => cd_sync_slv
         );
 
+    -- Clears of the error flags to the engine clock
     ce_slv <= clr_err_tgl;
     u_sync_clr_err_tgl : entity work.sync
         generic map (
@@ -372,6 +416,7 @@ begin
             q      => ce_sync_slv
         );
 
+    -- Checksum seed write to the engine clock
     u_sync_crc_wr_tgl : entity work.sync
         generic map (
             WIDTH => 1,
@@ -384,6 +429,7 @@ begin
             q(0)   => crcw_c2
         );
 
+    -- Peripheral triggers to the engine clock
     u_sync_trig : entity work.sync
         generic map (
             WIDTH => 3,
@@ -400,6 +446,7 @@ begin
             q(2)   => tn2
         );
 
+    -- Previous values for the edge detectors
     clk_cdc: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -423,6 +470,7 @@ begin
         end if;
     end process;
 
+    -- Fabric tasks and channel busy
     task_gates: for i in 0 to 3 generate
         task_go_eff(i) <= task_go(i) and dmaen;
         ch_busy(i)     <= busy(i) or go_pending(i) or task_go_eff(i);
@@ -430,6 +478,7 @@ begin
     evt_done <= evt_done_p;
     evt_err  <= evt_err_p;
 
+    -- Command pulses, one per toggle change
     go_edges: for i in 0 to 3 generate
         go_pulse(i)       <= '1' when go_sync_slv(i) /= go_prev(i) else '0';
         abort_pulse(i)    <= '1' when ab_sync_slv(i) /= ab_prev(i) else '0';
@@ -438,10 +487,13 @@ begin
         go_pending(i)     <= '1' when go_tgl(i) /= go_prev(i) else '0';
     end generate;
     crc_wr_pulse <= '1' when crcw_c2 /= crcw_prev else '0';
+
+    -- Rising edges of the triggers
     evt_uart <= '1' when tu2 = '1' and tu_prev = '0' else '0';
     evt_qspi <= '1' when tq2 = '1' and tq_prev = '0' else '0';
     evt_nfc  <= '1' when tn2 = '1' and tn_prev = '0' else '0';
 
+    -- === Channels ===
     -- Launch: a bad descriptor is rejected, and a GO to a busy channel is ignored.
     go_req <= go_pulse or task_go_eff;
     launch: for ch in 0 to 3 generate
@@ -498,6 +550,7 @@ begin
                     else '0';
     end generate;
 
+    -- Tracks which channels run, wait for a trigger or must abort
     channel_state: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -537,6 +590,7 @@ begin
         end if;
     end process;
 
+    -- Loads the descriptor at launch and steps it after each word
     counters: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -599,6 +653,7 @@ begin
         end if;
     end process;
 
+    -- Updates the checksum with each word read, or loads the seed
     checksum: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -612,7 +667,11 @@ begin
         end if;
     end process;
 
+    -- === Bus master ===
+    -- Copies one word at a time: read, write, then acknowledge if needed
     engine: process(resetn, clk)
+
+        -- Starts a bus transfer
         procedure request(
             we   : std_logic_vector(3 downto 0);
             addr : std_logic_vector(14 downto 0);
@@ -637,6 +696,7 @@ begin
             m_wdata_r <= (others => '0');
         elsif rising_edge(clk) then
             case dstate is
+                -- Pick a channel and start the read
                 when M_IDLE =>
                     m_req_r  <= '0';
                     activech <= "000";
@@ -650,6 +710,7 @@ begin
                         request("0000", sel_addr, M_RD_REQ);
                     end if;
 
+                -- Read, then drop the request
                 when M_RD_REQ =>
                     if m_done = '1' then
                         data_hold <= m_rdata;
@@ -660,6 +721,7 @@ begin
                     m_req_r <= '0';
                     dstate  <= M_RD_GAP;
 
+                -- Write the word unless the channel was aborted
                 when M_RD_GAP =>
                     if abort_req(cur_ch) = '1' then
                         dstate <= M_IDLE;
@@ -668,6 +730,7 @@ begin
                         request("1111", dst_work(cur_ch)(16 downto 2), M_WR_REQ);
                     end if;
 
+                -- Write, then drop the request
                 when M_WR_REQ | M_CLR =>
                     if m_done = '1' then
                         dstate <= M_WR_CAP;
@@ -677,6 +740,7 @@ begin
                     m_req_r <= '0';
                     dstate  <= M_WR_GAP;
 
+                -- End of the word, or acknowledge the source peripheral
                 when M_WR_GAP =>
                     in_clr <= '0';
                     dstate <= M_IDLE;

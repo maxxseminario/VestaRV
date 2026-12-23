@@ -7,6 +7,7 @@ use ieee.std_logic_1164.all;
 architecture inferred of ClkBufEn is
     signal EnReg : std_logic := '0';
 begin
+    -- Latches the enable while the clock is low
     process (ClkIn, En)
     begin
         if ClkIn = '0' then
@@ -14,6 +15,7 @@ begin
         end if;
     end process;
 
+    -- Gated clock
     ClkOut <= EnReg and ClkIn;
 end inferred;
 

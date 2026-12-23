@@ -27,7 +27,10 @@ entity alu is
 end entity alu;
 
 architecture behav of alu is
+    -- === Types and constants ===
     subtype xword is std_logic_vector(XLEN-1 downto 0);
+
+    -- States of the divide handshake
     type alu_state_t is (
         ALU_IDLE,
         ALU_DIV_WAIT,
@@ -36,6 +39,8 @@ architecture behav of alu is
 
     constant ALU_ZERO_X : xword := (others => '0');
 
+    -- === Signal declarations ===
+    -- Combined results and divide control
     signal alu_state      : alu_state_t;
     signal ResultSignal   : xword;
     signal MulSignal      : xword;
@@ -45,9 +50,12 @@ architecture behav of alu is
     signal div_complete   : std_logic;
     signal div_rdy        : std_logic;
 
+    -- One result per unit
     signal base_res, mul_res, div_res, minmax_res, zicond_res, bitmanip_res : xword;
     signal zbb_zbkb_res, zbkb_res, clmul_res, zbkx_res, zkn_res             : xword;
 begin
+    -- === Base integer unit ===
+    -- Add, subtract, logic, compare and shift
     base: process(
         a,
         b,
@@ -78,6 +86,8 @@ begin
         end case;
     end process;
 
+    -- === Optional units ===
+    -- M: multiplier
     gen_mul: if isa.mul generate
         multiplier: entity work.alu_mul
             port map (
@@ -89,6 +99,7 @@ begin
     end generate;
     gen_no_mul: if not isa.mul generate mul_res <= (others => '0'); end generate;
 
+    -- Minimum and maximum for AMO and Zbb
     gen_minmax: if isa.atomics or isa.bitmanip generate
         minmax: entity work.alu_minmax
             generic map (
@@ -104,6 +115,7 @@ begin
     end generate;
     gen_no_minmax: if not (isa.atomics or isa.bitmanip) generate minmax_res <= (others => '0'); end generate;
 
+    -- Zicond: conditional zero
     gen_zicond: if isa.zicond generate
         zicond: entity work.alu_zicond
             port map (
@@ -115,6 +127,7 @@ begin
     end generate;
     gen_no_zicond: if not isa.zicond generate zicond_res <= (others => '0'); end generate;
 
+    -- Zba, Zbs and the Zbb operations that Zbkb lacks
     gen_bitmanip: if isa.bitmanip generate
         bitmanip: entity work.alu_bitmanip
             port map (
@@ -126,6 +139,7 @@ begin
     end generate;
     gen_no_bitmanip: if not isa.bitmanip generate bitmanip_res <= (others => '0'); end generate;
 
+    -- Operations shared by Zbb and Zbkb
     gen_zbb_zbkb: if isa.bitmanip or isa.zbkb generate
         zbb_zbkb: entity work.alu_zbb_zbkb
             port map (
@@ -137,6 +151,7 @@ begin
     end generate;
     gen_no_zbb_zbkb: if not (isa.bitmanip or isa.zbkb) generate zbb_zbkb_res <= (others => '0'); end generate;
 
+    -- Zbkb: pack, bit reversal and zip
     gen_zbkb: if isa.zbkb generate
         zbkb: entity work.alu_zbkb
             port map (
@@ -148,6 +163,7 @@ begin
     end generate;
     gen_no_zbkb: if not isa.zbkb generate zbkb_res <= (others => '0'); end generate;
 
+    -- Zbc and Zbkc: carry-less multiply
     gen_clmul: if isa.bitmanip or isa.zbkc generate
         clmul: entity work.alu_clmul
             generic map (CLMULR => isa.bitmanip)
@@ -160,6 +176,7 @@ begin
     end generate;
     gen_no_clmul: if not (isa.bitmanip or isa.zbkc) generate clmul_res <= (others => '0'); end generate;
 
+    -- Zbkx: crossbar permutation
     gen_zbkx: if isa.zbkx generate
         zbkx: entity work.alu_zbkx
             port map (
@@ -171,6 +188,7 @@ begin
     end generate;
     gen_no_zbkx: if not isa.zbkx generate zbkx_res <= (others => '0'); end generate;
 
+    -- Zkn: AES and SHA functions
     gen_zkn: if isa.zkn generate
         zkn: entity work.alu_zkn
             port map (
@@ -183,7 +201,9 @@ begin
     end generate;
     gen_no_zkn: if not isa.zkn generate zkn_res <= (others => '0'); end generate;
 
+    -- === Divider ===
     gen_div: if isa.div generate
+        -- Tracks a divide from dispatch to result
         fsm: process(clk, resetn)
         begin
             if resetn = '0' then
@@ -211,6 +231,7 @@ begin
             end if;
         end process;
 
+        -- Iterative divider
         divider: entity work.div
             port map (
                 resetn     => resetn,
@@ -225,24 +246,29 @@ begin
                 rdy        => div_rdy
             );
 
+        -- Completion, and the result only when a divide finishes
         alu_done <= '1' when alu_state = ALU_IDLE or div_complete = '1' else '0';
         div_res  <= div_result when alu_control(6 downto 2) = "00100" and alu_state /= ALU_IDLE and
                                     div_complete = '1' else (others => '0');
     end generate;
 
+    -- Without a divider, always report done
     gen_no_div: if not isa.div generate
         alu_done <= '1';
         div_res  <= (others => '0');
     end generate;
 
+    -- === Result selection ===
     -- The product joins only at ALU_result: its carry chain does not fit the half-cycle address and Zero paths.
     ResultSignal <= base_res or div_res or minmax_res or zicond_res or bitmanip_res or
                     zbb_zbkb_res or zbkb_res or clmul_res or zbkx_res or zkn_res when resetn /= '0' else
                     (others => '0');
     MulSignal    <= mul_res when resetn = '1' else (others => '0');
 
+    -- Full result, and a copy without the product
     ALU_result      <= ResultSignal or MulSignal;
     ALU_result_base <= ResultSignal;
 
+    -- Zero flag for branches
     checkZero: Zero <= '1' when ResultSignal = ALU_ZERO_X else '0';
 end architecture behav;

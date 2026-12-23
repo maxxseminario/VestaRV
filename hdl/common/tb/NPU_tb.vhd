@@ -631,6 +631,7 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
+		-- Weight vector start address
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUWVSAR, MabMmrA'length));
 		MabMmrD		<= (31 downto 12 => '0') & std_logic_vector(to_unsigned(2048, 12));
@@ -639,6 +640,7 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
+		-- Output vector start address
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUOVSAR, MabMmrA'length));
 		MabMmrD		<= (31 downto 12 => '0') & std_logic_vector(to_unsigned(3000, 12));
@@ -741,6 +743,7 @@ begin
 		MabMmrWEN	<= (others => MEM_DEASSERT);
 		MabMmrCEN	<= MEM_DEASSERT;
 
+		-- Bounded poll for completion
 		think_poll_i := 0;
 		MabMmrCEN	<= MEM_ASSERT;
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
@@ -839,6 +842,7 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
+		-- Weight vector start address
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUWVSAR, MabMmrA'length));
 		MabMmrD		<= (31 downto 12 => '0') & std_logic_vector(to_unsigned(2048, 12));
@@ -847,6 +851,7 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
+		-- Output vector start address
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUOVSAR, MabMmrA'length));
 		MabMmrD		<= (31 downto 12 => '0') & std_logic_vector(to_unsigned(3100, 12));
@@ -872,6 +877,7 @@ begin
 		MabMmrWEN	<= (others => MEM_DEASSERT);
 		MabMmrCEN	<= MEM_DEASSERT;
 
+		-- Bounded poll for completion
 		evfab_poll_i := 0;
 		MabMmrCEN	<= MEM_ASSERT;
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
@@ -949,6 +955,7 @@ begin
 					integer'image(THINK_POLL_MAX) & " bounded poll cycles" severity warning;
 		end if;
 
+		-- Give the active flag time to fall
 		for k in 1 to 4 loop
 			wait until rising_edge(Clk);
 		end loop;
@@ -1041,6 +1048,7 @@ begin
 		MabMmrCEN	<= MEM_DEASSERT;
 		task_think	<= '0';
 
+		-- The run must have started
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrCEN	<= MEM_ASSERT;

@@ -26,8 +26,10 @@ end SKEL;
 
 architecture rtl of SKEL is
 
+    -- === Constants ===
     constant PASS_CYCLES : natural := 4;   -- clk_mem edges one pass takes
 
+    -- === Signal declarations ===
     signal regs_q  : reg_arr_t;   -- the stored words: SKELxCR.EN and SKELxDR
     signal hw_rd_s : reg_arr_t;   -- read source for the bits this block owns
     signal pulse_s : reg_arr_t;   -- PULSE bits written 1
@@ -40,6 +42,8 @@ architecture rtl of SKEL is
 
 begin
 
+    -- === Datapath ===
+    -- Control fields
     en_s <= regs_q(SLOT_CR)(EN_LSB);
     go_s <= pulse_s(SLOT_CR)(GO_LSB);
 
@@ -75,8 +79,11 @@ begin
         end if;
     end process;
 
+    -- Interrupt level
     irq <= done_q;
 
+    -- === Register file ===
+    -- Stores the registers and decodes the bus
     u_regs: entity work.periph_regs
         generic map (
             NWORDS => NWORDS,

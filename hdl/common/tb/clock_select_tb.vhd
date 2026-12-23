@@ -23,6 +23,8 @@ end entity clock_select_tb;
 
 architecture sim of clock_select_tb is
 
+    -- === Constants ===
+    -- Register slots and control bits
     constant SLOT_CLK_CR  : natural := 0;
     constant SLOT_DIV_CR  : natural := 1;
     constant SLOT_WDT_PASS : natural := 12;
@@ -35,6 +37,7 @@ architecture sim of clock_select_tb is
     constant SMCLK_LF     : natural := 4;
     constant SMCLKOFF     : natural := 16;
 
+    -- === Signal declarations ===
     type time_arr is array (natural range <>) of time;
     -- Half periods in the order HFXT, LFXT, DCO0, DCO1.
     signal half   : time_arr(0 to 3) := (20 ns, 503 ns, 13 ns, 31 ns);
@@ -42,17 +45,23 @@ architecture sim of clock_select_tb is
     signal dead   : std_logic_vector(0 to 3) := "0000";
     signal dco_en : std_logic_vector(2 to 3);
 
+    -- Resets and the clocks under test
     signal resetn_por, resetn : std_logic := '0';
     signal mclk, smclk, clk_lfxt, clk_hfxt : std_logic;
+
+    -- Clock requests from the timers
     type req_arr is array (0 to 1) of std_logic_vector(2 downto 0);
     signal req : req_arr;
 
+    -- Register buses for SYSTEM and the timers
     type bus_arr is array (0 to 2) of periph_bus_t;
     signal pbus  : bus_arr := (others => PERIPH_BUS_IDLE);
 
     -- 0 MCLK, 1 SMCLK, 2 LFXT, 3 HFXT, 4 and 5 the timer clocks
     signal mon    : std_logic_vector(0 to 5);
     signal armed  : boolean := false;
+
+    -- Edge and short-phase counts per clock
     type cnt_arr is array (0 to 5) of natural;
     signal edges, shorts : cnt_arr := (others => 0);
     signal tmin   : time := 0 ns;
@@ -64,6 +73,7 @@ architecture sim of clock_select_tb is
 
 begin
 
+    -- === Clock sources ===
     -- HFXT and LFXT always run. A DCO starts after its enable and stops at the end of a low phase.
     xtal: for i in 0 to 1 generate
         process begin
@@ -85,6 +95,8 @@ begin
         end process;
     end generate;
 
+    -- === Devices under test ===
+    -- The clock and reset block
     sys: entity work.SYSTEM
         port map (
             clk_lfxt_in  => osc(1),
@@ -114,6 +126,7 @@ begin
             tim1_clk_req => req(1)
         );
 
+    -- The two timers
     tim: for i in 0 to 1 generate
         t: entity work.TIMER
             port map (
@@ -156,10 +169,13 @@ begin
             );
     end generate;
 
+    -- === Checkers ===
+    -- Clocks being watched
     mon(0 to 3) <= mclk & smclk & clk_lfxt & clk_hfxt;
     mon(4) <= <<signal .clock_select_tb.tim(0).t.timer_clock : std_logic>>;
     mon(5) <= <<signal .clock_select_tb.tim(1).t.timer_clock : std_logic>>;
 
+    -- Counts edges and short phases on each clock
     watch: for i in 0 to 5 generate
         process (mon(i))
             variable last : time := 0 ns;
@@ -178,6 +194,7 @@ begin
         end process;
     end generate;
 
+    -- Source-gate enables and the clocks they gate
     gate_en <= <<signal .clock_select_tb.sys.cg_clk_hfxt.En : std_logic>>
              & <<signal .clock_select_tb.sys.cg_clk_lfxt.En : std_logic>>
              & <<signal .clock_select_tb.sys.cg_smclk.En : std_logic>>;
@@ -192,6 +209,8 @@ begin
         end process;
     end generate;
 
+    -- === Tests ===
+    -- Runs the episodes of the chosen group
     stim: process
         variable s1, s2 : positive;
         variable bad    : natural := 0;
@@ -202,6 +221,7 @@ begin
         variable t0     : time;
         variable src    : natural;
 
+        -- Random integer below n
         impure function rnd(n : natural) return natural is
             variable r : real;
         begin
@@ -230,6 +250,7 @@ begin
             end loop;
         end procedure;
 
+        -- Resets the chip with new random clock periods and phases
         procedure start is
             variable f : time;
         begin
@@ -256,6 +277,7 @@ begin
             eps := eps + 1;
         end procedure;
 
+        -- Counts an error if clock i does not run
         procedure alive(
             tag : string;
             i   : natural) is
@@ -284,6 +306,7 @@ begin
             end loop;
         end procedure;
     begin
+        -- Seeds the random numbers
         s1 := SEED;
         s2 := SEED + 77;
         for ep in 1 to EPISODES loop
@@ -418,6 +441,7 @@ begin
             armed <= false;
         end loop;
 
+        -- Final result
         report "clock_select_tb group " & integer'image(GROUP_SEL) & ": episodes " & integer'image(eps)
             & " stopped " & integer'image(bad) & " short mclk " & integer'image(shorts(0))
             & " smclk " & integer'image(shorts(1)) & " lfxt " & integer'image(shorts(2))

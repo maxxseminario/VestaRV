@@ -26,6 +26,7 @@ architecture test of FPSigmoid_tb is
 	signal 		Y    		: std_logic_vector(XY_N_BITS downto 0);
 	signal		Y_int 		: integer;
 begin
+    -- === Device under test ===
     -- DUT instantiation; the generics are left at the defaults declared in FPSigmoid.vhd.
     DUT: entity work.FPSigmoid 
         port map    (
@@ -33,6 +34,7 @@ begin
 			Y		=> Y
         );
 
+	-- === Test ===
 	-- Exhaustive sweep of the input range, one reference value per line of the golden file.
     SIM_PROCESS: process
 		----- Process variables and constants

@@ -14,35 +14,49 @@ entity csr_unit is
     port (
         clk             : in  std_logic;
         resetn          : in  std_logic;
+
+        -- Jump table base and floating-point state
         jvt_value       : out std_logic_vector(31 downto 0);
         fp_flags_we     : in  std_logic := '0';
         fp_flags_val    : in  std_logic_vector(4 downto 0) := (others => '0');
         frm_value       : out std_logic_vector(2 downto 0);
         frm_valid       : out std_logic;
         hart_id         : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
+
+        -- CSR instruction access
         csr_addr        : in  std_logic_vector(11 downto 0);
         csr_write_data  : in  std_logic_vector(XLEN-1 downto 0);
         csr_op          : in  std_logic_vector(2 downto 0);
         csr_valid       : in  std_logic;
         csr_read_data   : out std_logic_vector(XLEN-1 downto 0);
+
+        -- Counter events
         inst_retired    : in  std_logic;
         ev_bus_stall    : in  std_logic := '0';
         ev_sleep        : in  std_logic := '0';
         ev_trap_entry   : in  std_logic := '0';
+
+        -- Pending interrupts
         irq_msip        : in  std_logic := '0';
         irq_mtip        : in  std_logic := '0';
         irq_meip        : in  std_logic := '0';
+
+        -- Trap entry and return
         trap_entry_we   : in  std_logic := '0';
         trap_pc         : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
         trap_cause      : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
         trap_value      : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
         mret_we         : in  std_logic := '0';
+
+        -- Trap state for the core
         mtvec_value     : out std_logic_vector(XLEN-1 downto 0);
         mepc_value      : out std_logic_vector(XLEN-1 downto 0);
         mstatus_mie     : out std_logic;
         mstatus_mpie    : out std_logic;
         mie_bits        : out std_logic_vector(2 downto 0);
         legacy_mode     : out std_logic;
+
+        -- Privilege state
         priv_mode       : out std_logic;
         status_tw       : out std_logic;
         mcounteren_bits : out std_logic_vector(4 downto 0);
@@ -50,6 +64,8 @@ entity csr_unit is
         data_priv_m     : out std_logic;
         mret_priv_m     : out std_logic;
         dret_priv_m     : out std_logic;
+
+        -- Debug mode
         dbg_entry_we    : in  std_logic := '0';
         dbg_pc          : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
         dbg_cause       : in  std_logic_vector(2 downto 0) := (others => '0');
@@ -59,8 +75,12 @@ entity csr_unit is
         dcsr_ebreaku    : out std_logic;
         dcsr_step       : out std_logic;
         dpc_value       : out std_logic_vector(XLEN-1 downto 0);
+
+        -- PMP configuration
         pmp_cfg_flat    : out std_logic_vector(127 downto 0);
         pmp_addr_flat   : out std_logic_vector(479 downto 0);
+
+        -- Commit reports for the tracer
         csr_commit_we   : out std_logic;
         csr_commit_val  : out std_logic_vector(XLEN-1 downto 0);
         mstatus_value   : out std_logic_vector(XLEN-1 downto 0);
@@ -69,6 +89,8 @@ entity csr_unit is
 end entity csr_unit;
 
 architecture behave of csr_unit is
+    -- === Constants ===
+    -- Supported extensions, as misa reports them
     constant MISA_VALUE : std_logic_vector(XLEN-1 downto 0) := (
         30     => '1',
         20     => bool2sl(isa.umode),
@@ -80,15 +102,20 @@ architecture behave of csr_unit is
         others => '0'
     );
 
+    -- Privilege levels and register masks
     constant MPP_M              : std_logic_vector(1 downto 0)      := "11";
     constant MPP_U              : std_logic_vector(1 downto 0)      := "00";
     constant CSR_ZERO_X         : std_logic_vector(XLEN-1 downto 0) := (others => '0');
     constant MCOUNTINHIBIT_MASK : std_logic_vector(XLEN-1 downto 0) := x"0000001D";
     constant PMP_MAX_ENTRIES    : integer                           := 16;
 
+    -- === Types ===
+    -- PMP storage
     type pmp_cfg_array_t  is array (0 to PMP_MAX_ENTRIES-1) of std_logic_vector(7 downto 0);
     type pmp_addr_array_t is array (0 to PMP_MAX_ENTRIES-1) of std_logic_vector(29 downto 0);
 
+    -- === Signal declarations ===
+    -- Counters and their events
     signal mcycle          : std_logic_vector(63 downto 0);
     signal minstret        : std_logic_vector(63 downto 0);
     signal hpm3            : std_logic_vector(63 downto 0);
@@ -98,9 +125,12 @@ architecture behave of csr_unit is
     signal mcountinhibit   : std_logic_vector(XLEN-1 downto 0);
     signal prev_stall      : std_logic;
     signal prev_trap       : std_logic;
+
+    -- Table-jump and floating-point registers
     signal jvt             : std_logic_vector(XLEN-1 downto 0);
     signal fp_csr          : std_logic_vector(7 downto 0);
 
+    -- Trap and privilege registers
     signal mst_mie         : std_logic;
     signal mst_mpie        : std_logic;
     signal mst_mpp         : std_logic_vector(1 downto 0);
@@ -119,6 +149,7 @@ architecture behave of csr_unit is
     signal priv_m          : std_logic;
     signal mcounteren_r    : std_logic_vector(4 downto 0);
 
+    -- Debug registers
     signal dcsr_ebreakm_r  : std_logic;
     signal dcsr_ebreaku_r  : std_logic;
     signal dcsr_step_r     : std_logic;
@@ -129,14 +160,17 @@ architecture behave of csr_unit is
     signal dscratch1_r     : std_logic_vector(XLEN-1 downto 0);
     signal debug_mode_r    : std_logic;
 
+    -- PMP registers
     signal pmp_cfg         : pmp_cfg_array_t;
     signal pmp_addr        : pmp_addr_array_t;
 
+    -- CSR access path
     signal csr_write_en    : std_logic;
     signal csr_read_val    : std_logic_vector(XLEN-1 downto 0);
     signal csr_new_val     : std_logic_vector(XLEN-1 downto 0);
     signal mstatus_read    : std_logic_vector(XLEN-1 downto 0);
 
+    -- === Functions ===
     -- An unsupported mode maps to M, so a bad write never silently drops privilege.
     function mpp_warl(v : std_logic_vector(1 downto 0)) return std_logic_vector is
     begin
@@ -146,6 +180,7 @@ architecture behave of csr_unit is
         return MPP_M;
     end function;
 
+    -- Clears reserved bits and refuses write-only regions
     function pmp_cfg_warl(v : std_logic_vector(7 downto 0)) return std_logic_vector is
     begin
         return v(7) & "00" & v(4 downto 2) & (v(1) and v(0)) & v(0);
@@ -205,9 +240,11 @@ architecture behave of csr_unit is
         end case;
     end function;
 begin
+    -- === CSR read and write values ===
     -- Set/clear forms with a zero rs1/uimm field must not write.
     csr_write_en <= csr_valid when csr_op(1 downto 0) = "01" or csr_rs1_zero = '0' else '0';
 
+    -- mstatus as software reads it
     mstatus_read <= (
         21     => mst_tw,
         17     => mst_mprv,
@@ -218,6 +255,7 @@ begin
         others => '0'
     );
 
+    -- Read value of the addressed CSR
     process(
         csr_addr,
         mcycle,
@@ -263,6 +301,8 @@ begin
             when CSR_FFLAGS                            => csr_read_val <= pad(fp_csr(4 downto 0));
             when CSR_FRM                               => csr_read_val <= pad(fp_csr(7 downto 5));
             when CSR_FCSR                              => csr_read_val <= pad(fp_csr);
+
+            -- Counters and their controls
             when CSR_MCYCLE | CSR_CYCLE                => csr_read_val <= mcycle(31 downto 0);
             when CSR_MCYCLEH | CSR_CYCLEH              => csr_read_val <= mcycle(63 downto 32);
             when CSR_MINSTRET | CSR_INSTRET            => csr_read_val <= minstret(31 downto 0);
@@ -275,6 +315,8 @@ begin
             when CSR_MHPMCOUNTER4H | CSR_HPMCOUNTER4H  => csr_read_val <= hpm4(63 downto 32);
             when CSR_MCOUNTINHIBIT                     => csr_read_val <= mcountinhibit;
             when CSR_MCOUNTEREN                        => csr_read_val <= pad(mcounteren_r);
+
+            -- Trap handling
             when CSR_MSTATUS                           => csr_read_val <= mstatus_read;
             when CSR_MTVEC                             => csr_read_val <= mtvec_base & "00";
             when CSR_MIE =>
@@ -303,12 +345,16 @@ begin
                 0      => mtrapctl_legacy,
                 others => '0'
             );
+
+            -- Debug
             when CSR_DCSR =>
                 csr_read_val <= x"4000" & dcsr_ebreakm_r & "00" & dcsr_ebreaku_r & "000" &
                                 dcsr_cause_r & "000" & dcsr_step_r & dcsr_prv_r;
             when CSR_DPC                               => csr_read_val <= dpc_r & '0';
             when CSR_DSCRATCH0                         => csr_read_val <= dscratch0_r;
             when CSR_DSCRATCH1                         => csr_read_val <= dscratch1_r;
+
+            -- PMP
             when CSR_PMPCFG0                           => csr_read_val <= pmp_cfg(3) & pmp_cfg(2) &
                                                                           pmp_cfg(1) & pmp_cfg(0);
             when CSR_PMPCFG1                           => csr_read_val <= pmp_cfg(7) & pmp_cfg(6) &
@@ -337,12 +383,14 @@ begin
         end case;
     end process;
 
+    -- Value after a write, set or clear
     with csr_op select
         csr_new_val <= csr_write_data                       when CSRRW_FN3 | CSRRWI_FN3,
                        csr_read_val or csr_write_data       when CSRRS_FN3 | CSRRSI_FN3,
                        csr_read_val and not csr_write_data  when CSRRC_FN3 | CSRRCI_FN3,
                        csr_read_val                         when others;
 
+    -- === CSR registers ===
     -- In each process below later assignments win: hardware updates, CSR writes, then trap and debug strobes.
     counters: process(clk, resetn)
     begin
@@ -368,6 +416,7 @@ begin
         end if;
     end process;
 
+    -- Programmable event counters
     gen_hpm: if isa.zihpm generate
         process(clk, resetn)
             variable ev : std_logic_vector(4 downto 1);
@@ -381,6 +430,7 @@ begin
                 prev_stall    <= '0';
                 prev_trap     <= '0';
             elsif rising_edge(clk) then
+                -- Traps and bus grants count once, on their edge
                 ev := (ev_trap_entry and not prev_trap) & ev_sleep & (prev_stall and not ev_bus_stall) & ev_bus_stall;
                 prev_stall <= ev_bus_stall;
                 prev_trap  <= ev_trap_entry;
@@ -406,6 +456,7 @@ begin
         end process;
     end generate;
 
+    -- Tie-off without event counters
     gen_no_hpm: if not isa.zihpm generate
         hpm3          <= (others => '0');
         hpm4          <= (others => '0');
@@ -414,6 +465,7 @@ begin
         mcountinhibit <= (others => '0');
     end generate;
 
+    -- Table-jump base
     gen_jvt: if isa.zcmt generate
         process(clk, resetn)
         begin
@@ -428,6 +480,7 @@ begin
     end generate;
     gen_no_jvt: if not isa.zcmt generate jvt <= (others => '0'); end generate;
 
+    -- Floating-point flags and rounding mode
     gen_fcsr: if isa.zfinx generate
         process(clk, resetn)
         begin
@@ -450,6 +503,7 @@ begin
     end generate;
     gen_no_fcsr: if not isa.zfinx generate fp_csr <= (others => '0'); end generate;
 
+    -- Trap setup and handling registers
     gen_trap: if isa.trapcsr generate
         process(clk, resetn)
         begin
@@ -467,6 +521,7 @@ begin
                 mtval_r         <= (others => '0');
                 mtrapctl_legacy <= '1';
             elsif rising_edge(clk) then
+                -- Software writes
                 if csr_write_en = '1' then
                     case csr_addr is
                         when CSR_MSTATUS =>
@@ -488,6 +543,7 @@ begin
                     end case;
                 end if;
 
+                -- Trap entry and return
                 if trap_entry_we = '1' then
                     mepc_r      <= trap_pc(31 downto 1);
                     mcause_int  <= trap_cause(31);
@@ -500,6 +556,7 @@ begin
                     mst_mpie <= '1';
                 end if;
 
+                -- Without compressed instructions the PC is word aligned
                 if not isa.compressed then
                     mepc_r(1) <= '0';
                 end if;
@@ -507,6 +564,7 @@ begin
         end process;
     end generate;
 
+    -- Tie-off without trap CSRs
     gen_no_trap: if not isa.trapcsr generate
         mst_mie         <= '0';
         mst_mpie        <= '0';
@@ -522,6 +580,7 @@ begin
         mtrapctl_legacy <= '1';
     end generate;
 
+    -- Privilege mode and its mstatus fields
     gen_umode: if isa.umode generate
         process(clk, resetn)
         begin
@@ -543,6 +602,7 @@ begin
                     end case;
                 end if;
 
+                -- Trap entry and return change the privilege
                 if trap_entry_we = '1' then
                     mst_mpp <= priv_m & priv_m;
                     priv_m  <= '1';
@@ -554,6 +614,7 @@ begin
                     end if;
                 end if;
 
+                -- Debug entry and exit change it too
                 if isa.debug and dbg_entry_we = '1' then
                     priv_m <= '1';
                 elsif isa.debug and dbg_ret_we = '1' then
@@ -566,6 +627,7 @@ begin
         end process;
     end generate;
 
+    -- Without user mode the core stays in machine mode
     gen_no_umode: if not isa.umode generate
         mst_mpp      <= MPP_M;
         mst_tw       <= '0';
@@ -574,6 +636,7 @@ begin
         mcounteren_r <= (others => '0');
     end generate;
 
+    -- Debug CSRs
     gen_dcsr: if isa.debug generate
         process(clk, resetn)
         begin
@@ -602,6 +665,7 @@ begin
                     end case;
                 end if;
 
+                -- Debug entry and exit
                 if dbg_entry_we = '1' then
                     dpc_r        <= dbg_pc(31 downto 1);
                     dcsr_cause_r <= dbg_cause;
@@ -611,6 +675,7 @@ begin
                     debug_mode_r <= '0';
                 end if;
 
+                -- Fields fixed when an extension is absent
                 if not isa.compressed then
                     dpc_r(1) <= '0';
                 end if;
@@ -622,6 +687,7 @@ begin
         end process;
     end generate;
 
+    -- Tie-off without debug
     gen_no_dcsr: if not isa.debug generate
         dcsr_ebreakm_r <= '0';
         dcsr_ebreaku_r <= '0';
@@ -634,6 +700,7 @@ begin
         debug_mode_r   <= '0';
     end generate;
 
+    -- PMP configuration and addresses
     gen_pmp_csr: if isa.pmp generate
         process(clk, resetn)
             variable next_cfg : std_logic_vector(7 downto 0);
@@ -644,6 +711,7 @@ begin
             elsif rising_edge(clk) then
                 if csr_write_en = '1' then
                     for i in 0 to PMP_ENTRIES-1 loop
+                        -- Locked entries ignore writes
                         if unsigned(csr_addr) = unsigned(CSR_PMPCFG0) + i/4 and pmp_cfg(i)(7) = '0' then
                             pmp_cfg(i) <= pmp_cfg_warl(csr_new_val(8*(i mod 4)+7 downto 8*(i mod 4)));
                         end if;
@@ -661,44 +729,54 @@ begin
         end process;
     end generate;
 
+    -- Tie-off without PMP
     gen_no_pmp_csr: if not isa.pmp generate
         pmp_cfg  <= (others => (others => '0'));
         pmp_addr <= (others => (others => '0'));
     end generate;
 
+    -- === Outputs ===
+    -- CSR read data and floating-point state
     csr_read_data <= csr_read_val;
     jvt_value     <= jvt;
     frm_value     <= fp_csr(7 downto 5);
     frm_valid     <= '0' when fp_csr(7 downto 5) = "101" or fp_csr(7 downto 5) = "110" or
                               fp_csr(7 downto 5) = "111" else '1';
 
+    -- Trap state
     mtvec_value <= mtvec_base & "00";
     mepc_value  <= mepc_r & '0';
     mstatus_mie <= mst_mie;
     mie_bits    <= mie_meie & mie_mtie & mie_msie;
     legacy_mode <= mtrapctl_legacy;
 
+    -- Privilege state
     priv_mode       <= priv_m;
     status_tw       <= mst_tw;
     mcounteren_bits <= mcounteren_r;
     mstatus_mpie    <= mst_mpie;
     mret_priv_m     <= '1' when mst_mpp = MPP_M else '0';
     dret_priv_m     <= '1' when dcsr_prv_r = MPP_M else '0';
+
+    -- Privilege of data accesses, which MPRV can lower
     data_priv_m     <= priv_m when mst_mprv = '0' or debug_mode_r = '1' else
                        '1' when mst_mpp = MPP_M else
                        '0';
 
+    -- Debug state
     debug_mode   <= debug_mode_r;
     dcsr_ebreakm <= dcsr_ebreakm_r;
     dcsr_ebreaku <= dcsr_ebreaku_r;
     dcsr_step    <= dcsr_step_r;
     dpc_value    <= dpc_r & '0';
 
+    -- PMP registers as flat vectors
     gen_pmp_flat: for i in 0 to PMP_MAX_ENTRIES-1 generate
         pmp_cfg_flat(8*i+7 downto 8*i)     <= pmp_cfg(i);
         pmp_addr_flat(30*i+29 downto 30*i) <= pmp_addr(i);
     end generate;
 
+    -- Commit reports for the tracer
     gen_trc: if TRACE_ENABLE generate
         csr_commit_we  <= csr_write_en when csr_addr_stores(csr_addr) else '0';
         csr_commit_val <= csr_new_val;

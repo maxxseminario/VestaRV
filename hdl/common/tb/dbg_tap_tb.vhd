@@ -25,6 +25,7 @@ end entity;
 
 architecture sim of dbg_tap_tb is
 
+    -- === Constants ===
     constant clk_hfxt_delay  : time := (0.5 sec) / 24000000;   -- 24 MHz
     constant clk_lfxt_delay  : time := (0.5 sec) / 32768;      -- 32.768 kHz
     constant clk_hfxt_period : time := clk_hfxt_delay * 2;
@@ -63,6 +64,8 @@ architecture sim of dbg_tap_tb is
     constant N_IDLE   : integer := 16;    -- TCK cycles parked in Run-Test/Idle
     constant N_RETRY  : integer := 8;     -- TAP DMI attempts before giving up
 
+    -- === Signal declarations ===
+    -- Clocks, reset and check counts
     signal mclk    : std_logic;
     signal clk_lfxt: std_logic;
     signal resetn  : std_logic := '0';
@@ -99,12 +102,14 @@ architecture sim of dbg_tap_tb is
     signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
     signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
 
+    -- SPI flash pins and boot status
     signal spi_miso, flash_awake : std_logic;
     signal boot_seen : boolean := false;
     signal boot_done_flag : std_logic := '0';
     signal cs_flash : std_logic;
     signal ram_file_name : string(1 to 29) := TEST_FILE;
 
+    -- Boot flash model
     component serial_flash is
         generic (
             ProgramAddress       : natural;
@@ -124,6 +129,7 @@ architecture sim of dbg_tap_tb is
 
 begin
 
+    -- === Clocks, pads and flash ===
     -- Free-running 24 MHz system clock; it stops once the check sequence is done.
     ProcClkHFXT: process
     begin
@@ -145,6 +151,8 @@ begin
     end process;
 
     resetn_pad <= resetn;
+
+    -- Pads for the reset pin and GPIO port 1
     reset_pad: entity work.PDUW16SDGZ_G
         port map (
             I   => resetn_out,
@@ -165,6 +173,7 @@ begin
             );
     end generate;
 
+    -- Board wiring of the port 1 pins
     prt1(pnum_gpio0_hfxt) <= mclk;
     prt1(pnum_gpio0_lfxt) <= clk_lfxt;
     prt1(pnum_gpio0_miso) <= spi_miso when flash_awake = '1' else 'Z';
@@ -186,6 +195,7 @@ begin
         end if;
     end process;
 
+    -- The flash is selected only while booting
     cs_flash <= prt1(pnum_gpio0_cs_flash) when boot_done_flag = '0' else '1';
 
     -- Sticky evidence that the flash was ever driven, i.e. that hart 0 really booted.
@@ -208,6 +218,7 @@ begin
         wait;
     end process;
 
+    -- Boot flash
     spi_slave_flash: serial_flash
         generic map (
             ProgramAddress       => 16#0000#,
@@ -224,6 +235,7 @@ begin
             RAM_FILE_PATH => ram_file_name
         );
 
+    -- === Device under test ===
     -- The DUT is bound as an entity, not a component, so the JTAG and DMI formals are named and a missing one is an elaboration error.
     dut: entity work.MCU
         port map (
@@ -270,6 +282,7 @@ begin
             trstn         => trstn
         );
 
+    -- === Tests ===
     -- The check sequence.
     stim: process
 
@@ -508,6 +521,8 @@ begin
         wait for 10 * clk_hfxt_period;
         trstn <= '1';                      -- plug the debugger in
         wait for 10 * clk_hfxt_period;
+
+        -- IDCODE is selected after reset
         tap_tlr;
 
         scan_dr32(x"00000000", dr32);      -- IR reset value is IDCODE
@@ -525,6 +540,7 @@ begin
             chk(dr32(27 downto 12) = x"CA57", "J3c: IDCODE partnum = 0xCA57 (Castalia)");
         end if;
 
+        -- The DTM control register
         scan_ir(IR_DTMCS);
         scan_dr32(x"00000000", dr32);
         chk(dr32(3 downto 0) = "0001", "J4a: dtmcs.version = 1, still in system reset");
@@ -551,6 +567,7 @@ begin
             "J5a: the chip BOOTED (the SPI flash was driven) -- "
                 & "so a later failure is about the DM, not the plumbing");
 
+        -- IDCODE after boot
         tap_tlr;
         scan_dr32(x"00000000", dr32);
         chk(dr32 = idcode_exp,
@@ -559,6 +576,7 @@ begin
 
         wait for 2 ms;                     -- let the tiles park
 
+        -- DMI reads through the TAP
         tap_dmi(OP_READ, A_DMSTATUS, x"00000000", rop, rdat);
         chk(rop = RSP_SUCCESS,
             "J6a: a DMI read of dmstatus over the TAP returned SUCCESS");
@@ -585,6 +603,7 @@ begin
             "J9: the RAW dmi_* port ALSO reaches the DM with the DTM present "
           & "and idle -- d3_cdc_spec 7's OR-merge, proven at run time");
 
+        -- A write on one port is read back on the other
         raw_dmi(OP_WRITE, A_DATA0, x"5EED0D3A", rop, rdat);
         tap_dmi(OP_READ, A_DATA0, x"00000000", rop, rdat);
         chk(rop = RSP_SUCCESS and rdat = x"5EED0D3A",
@@ -601,6 +620,7 @@ begin
                  & "about the OR-merge, not about the TAP" severity note;
         end if;
 
+        -- Final result
         if fails = 0 then
             report "ALL CHECKS PASSED" severity note;
         else

@@ -1,5 +1,6 @@
 -- FPGA stand-ins for the boot ROM macro, initialized from an .rcf file so Vivado infers block RAM.
 
+-- === ROM array ===
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.std_logic_arith.all;
@@ -22,8 +23,10 @@ entity rom_hvt_pg is
 end rom_hvt_pg;
 
 architecture fpga of rom_hvt_pg is
+    -- Memory array type
     type memoryt is array (0 to 2**AddressBits - 1) of std_logic_vector(31 downto 0);
 
+    -- Loads the array from a file
     impure function init_rom(fname : string) return memoryt is
         variable m      : memoryt := (others => (others => '0'));
         file f          : text;
@@ -48,11 +51,14 @@ architecture fpga of rom_hvt_pg is
         return m;
     end function;
 
+    -- Array and registered address
     constant mem : memoryt := init_rom(InitFile);
     signal AdrLat : std_logic_vector(AddressBits - 1 downto 0) := (others => '0');
 begin
+    -- Read data
     Q <= mem(conv_integer(AdrLat));
 
+    -- Address register
     process (CLK)
     begin
         if rising_edge(CLK) then
@@ -63,6 +69,7 @@ begin
     end process;
 end fpga;
 
+-- === Boot ROM macro ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -82,6 +89,7 @@ end rom2k_hvt_pg;
 
 architecture fpga of rom2k_hvt_pg is
 begin
+    -- ROM array of the macro size
     rom: entity work.rom_hvt_pg
         generic map (
             AddressBits => 11,

@@ -9,6 +9,8 @@ use work.constants.all;
 
 package spi_regs_pkg is
 
+    -- === Registers ===
+    -- SPI control register
     constant SPIxCR_WORD              : natural := 0;
     constant SPIxCR_ADDR              : natural := 0;
     constant SPIxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -50,6 +52,7 @@ package spi_regs_pkg is
     constant SPICPHA_LSB              : natural := 0;
     constant SPICPHA_RESET            : std_logic_vector(0 downto 0) := "0";
 
+    -- SPI status register
     constant SPIxSR_WORD              : natural := 1;
     constant SPIxSR_ADDR              : natural := 4;
     constant SPIxSR_RESET             : std_logic_vector(7 downto 0) := "00000000";
@@ -64,6 +67,7 @@ package spi_regs_pkg is
     constant SPITEIF_LSB              : natural := 0;
     constant SPITEIF_RESET            : std_logic_vector(0 downto 0) := "0";
 
+    -- SPI transmit buffer register
     constant SPIxTX_WORD              : natural := 2;
     constant SPIxTX_ADDR              : natural := 8;
     constant SPIxTX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -72,6 +76,7 @@ package spi_regs_pkg is
     constant SPITX_LSB                : natural := 0;
     constant SPITX_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- SPI receive buffer register
     constant SPIxRX_WORD              : natural := 3;
     constant SPIxRX_ADDR              : natural := 12;
     constant SPIxRX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -80,6 +85,7 @@ package spi_regs_pkg is
     constant SPIRX_LSB                : natural := 0;
     constant SPIRX_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- SPI Flash memory address offset
     constant SPIxFOS_WORD             : natural := 4;
     constant SPIxFOS_ADDR             : natural := 16;
     constant SPIxFOS_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -88,6 +94,7 @@ package spi_regs_pkg is
     constant SPIFOS_LSB               : natural := 0;
     constant SPIFOS_RESET             : std_logic_vector(23 downto 0) := "000000000000000000000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names SPI.vhd decodes
     constant RegSlotSPIxCR            : natural := 0;
     constant RegSlotSPIxSR            : natural := 1;
@@ -95,10 +102,12 @@ package spi_regs_pkg is
     constant RegSlotSPIxRX            : natural := 3;
     constant RegSlotSPIxFOS           : natural := 4;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 5;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- SPIxCR
         x"00000000",  -- SPIxSR
@@ -106,6 +115,8 @@ package spi_regs_pkg is
         x"00000000",  -- SPIxRX
         x"00000000"   -- SPIxFOS
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"000FFFFF",  -- SPIxCR
         x"00000000",  -- SPIxSR
@@ -113,6 +124,8 @@ package spi_regs_pkg is
         x"00000000",  -- SPIxRX
         x"00FFFFFF"   -- SPIxFOS
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         SPIxSR_WORD => x"00000003",
         others      => (others => '0')
@@ -121,6 +134,8 @@ package spi_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         SPIxSR_WORD => x"00000007",
         SPIxTX_WORD => x"FFFFFFFF",

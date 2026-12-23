@@ -20,6 +20,7 @@ end entity;
 
 architecture sim of dbg_module_tb is
 
+    -- === Constants ===
     -- Two harts separate "the selected hart" from "some other hart"; the third is a bystander the stress sections also drive.
     constant NH      : integer := 3;
     constant SH_AW_G : integer := 15;
@@ -50,6 +51,7 @@ architecture sim of dbg_module_tb is
     constant A_PROGBUF0  : integer := 16#20#;
     constant A_PROGBUF1  : integer := 16#21#;
 
+    -- DMI request opcodes and response codes
     constant OP_READ  : std_logic_vector(1 downto 0) := "01";
     constant OP_WRITE : std_logic_vector(1 downto 0) := "10";
     constant RSP_OK   : std_logic_vector(1 downto 0) := "00";
@@ -70,6 +72,8 @@ architecture sim of dbg_module_tb is
     constant W_XACT : integer := 2000;   -- clk cycles per DMI phase
     constant N_BUSY : integer := 400;    -- abstractcs polls while busy
 
+    -- === Signal declarations ===
+    -- Clock, reset and check counts
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
     signal done   : boolean := false;
@@ -119,6 +123,7 @@ architecture sim of dbg_module_tb is
 
 begin
 
+    -- === Clock and error monitor ===
     dm_busy <= << signal dut.busy_r : std_logic >>;
 
     -- The debug spec writes "busy" only over a clear cmderr.
@@ -133,6 +138,7 @@ begin
         end if;
     end process;
 
+    -- System clock
     clk_gen: process
     begin
         if done then wait; end if;
@@ -142,6 +148,8 @@ begin
         wait for clk_period / 2;
     end process;
 
+    -- === Device under test ===
+    -- The Debug Module
     dut: entity work.debug_module
         generic map (
             ENABLE_DEBUG => true,
@@ -175,6 +183,7 @@ begin
             m_rdata          => m_rdata
         );
 
+    -- === Chip model ===
     -- THE REST OF THE CHIP, in one process because the RAM and the hart share the same storage.
     -- The bus half answers one master transaction per request with grant and done together, which is the fastest legal shape of the arbiter contract and the one that stresses the DM's own gap cycle.
     -- The hart half plays the trampoline's side of the FLAGS handshake: it publishes HALTED after entering debug mode, turns a GO into a DONE, re-enters after the DM has read that DONE, and clears itself on RESUME.
@@ -203,10 +212,13 @@ begin
         constant T_ENTER : integer := 20;
         constant T_EXEC  : integer := 20;
         constant T_REENT : integer := 20;
+
+        -- Bus wait count and random seeds
         variable wait_g  : integer := 0;
         variable s1      : positive := SEED;
         variable s2      : positive := 4711;
 
+        -- Random integer from zero to hi
         impure function rnd(hi : integer) return integer is
             variable r : real;
         begin
@@ -214,6 +226,7 @@ begin
             return integer(floor(r * real(hi + 1)));
         end function;
 
+        -- Hart latency, fixed or random
         impure function lat(fixed : integer) return integer is
         begin
             if rnd_lat then
@@ -342,6 +355,7 @@ begin
         end if;
     end process;
 
+    -- === Tests ===
     -- A bench that can hang promises evidence that never arrives, so this is the belt for anything the per-loop bounds cannot see.
     watchdog: process
     begin
@@ -354,6 +368,7 @@ begin
         wait;
     end process;
 
+    -- Runs the directed checks, then the stress sections
     stim: process
 
         -- Grade one check, counting it either way.
@@ -423,6 +438,7 @@ begin
             end if;
         end procedure;
 
+        -- Read one DMI register
         procedure dmi_rd(
             addr : in  integer;
             d    : out std_logic_vector(31 downto 0);
@@ -435,6 +451,7 @@ begin
             rop := rr;
         end procedure;
 
+        -- Write one DMI register
         procedure dmi_wr(
             addr : in integer;
             d    : in std_logic_vector(31 downto 0)) is
@@ -502,6 +519,7 @@ begin
         variable r0     : int_arr;
         variable e0     : integer;
 
+        -- Random integer from lo to hi
         impure function rnd(
             lo,
             hi : integer) return integer is
@@ -511,6 +529,7 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
+        -- Report a stress check only when it fails
         procedure ok(
             cond : boolean;
             msg  : string) is
@@ -520,6 +539,7 @@ begin
             end if;
         end procedure;
 
+        -- Wait n clock cycles
         procedure ticks(n : integer) is
         begin
             for i in 1 to n loop
@@ -527,6 +547,7 @@ begin
             end loop;
         end procedure;
 
+        -- Select a hart, with extra dmcontrol bits
         procedure sel(
             h    : integer;
             bits : std_logic_vector(31 downto 0) := x"00000000") is
@@ -534,6 +555,7 @@ begin
             dmi_wr(A_DMCONTROL, dmcontrol_w(h, bits));
         end procedure;
 
+        -- Reset the module through dmactive
         procedure toggle_dm is
         begin
             dmi_wr(A_DMCONTROL, x"00000000");
@@ -552,6 +574,7 @@ begin
             ok(dbg_halted(h) = '1', "hart " & integer'image(h) & " halts");
         end procedure;
 
+        -- Wait for a hart to reach n resumes
         procedure wait_resumes(
             h,
             n : integer) is
@@ -567,6 +590,7 @@ begin
                     & integer'image(res_count(h) - r0(h)));
         end procedure;
 
+        -- Wait until the module is idle and return its cmderr
         procedure idle_dm(e : out integer) is
             variable d : std_logic_vector(31 downto 0);
         begin
@@ -578,6 +602,7 @@ begin
             e := fld(d, 10, 8);
         end procedure;
 
+        -- Remember the counters before a stress case
         procedure mark is
         begin
             r0 := res_count;
@@ -623,6 +648,7 @@ begin
         end procedure;
 
     begin
+        -- Reset
         hart_unavail <= (others => '0');
         resetn <= '0';
         wait for clk_period * 10;
@@ -1237,6 +1263,8 @@ begin
         report "dbg_module_tb: stress seed " & integer'image(SEED) severity note;
 
         wait for clk_period * 20;
+
+        -- Final result
         report "dbg_module_tb: " & integer'image(checks) & " checks, "
              & integer'image(fails) & " failed" severity note;
         if fails = 0 and checks > 0 and not dmi_dead then

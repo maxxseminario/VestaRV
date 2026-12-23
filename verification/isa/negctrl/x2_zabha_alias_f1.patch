@@ -2,9 +2,9 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..f9857d7 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -817,12 +817,12 @@ begin
-                               amo_write_data;
+@@ -906,12 +906,12 @@ begin
  
+     -- AMO byte enables; a failed compare writes nothing
      amo_wen <= "1111" when cas_op = '1' and cas_match_reg = '0' else
 -               "1110" when funct3 = "000" and amo_addr_low = "00" else
 -               "1101" when funct3 = "000" and amo_addr_low = "01" else
@@ -20,4 +20,4 @@ index 445af88..f9857d7 100644
 +               "0011" when funct3 = "001" and rs1_value(1) = '1' else
                 "0000";
  
-     with current_state select write_data <=
+     -- Store data

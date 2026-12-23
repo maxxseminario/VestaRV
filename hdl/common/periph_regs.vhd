@@ -11,6 +11,8 @@ entity periph_regs is
     generic (
         NWORDS          : natural;
         WORD_BASE       : natural := 0;
+
+        -- Bit tables of the block
         RSTVAL          : word_array;
         IMPL            : word_array;
         W1C             : word_array;
@@ -21,32 +23,46 @@ entity periph_regs is
         HWOWN           : word_array;
         HWALIAS         : word_array := (0 to 0 => (others => '0'));
         RSTVAL_OR       : word_array := (0 to 0 => (others => '0'));
+
+        -- Options of each word
         RDTHRU          : std_logic_vector := "";
         WIDEWR          : std_logic_vector := "";
         FULLWR          : std_logic_vector := "";
+
+        -- Strobe and read timing
         STROBE_HOLD     : boolean := false;
         REGISTERED_READ : boolean := true
     );
     port (
         ClkMem      : in  std_logic;
         resetn      : in  std_logic;
+
+        -- Peripheral bus
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
         MABPart     : in  std_logic_vector(7 downto 2);
         wdata       : in  word;
         rdata_out   : out word;
+
+        -- Stored words
         regs        : out word_array(0 to NWORDS-1);
+
+        -- Hardware access to the words
         wr_inhibit  : in  std_logic_vector(0 to NWORDS-1) := (others => '0');
         hw_rd       : in  word_array(0 to NWORDS-1) := (others => (others => '0'));
         hw_we       : in  word_array(0 to NWORDS-1) := (others => (others => '0'));
         hw_wdata    : in  word_array(0 to NWORDS-1) := (others => (others => '0'));
         hw_set      : in  word_array(0 to NWORDS-1) := (others => (others => '0'));
         hw_clr      : in  word_array(0 to NWORDS-1) := (others => (others => '0'));
+
+        -- Access hits and strobes
         acc_hit     : out std_logic_vector(0 to NWORDS-1);
         rd_hit      : out std_logic_vector(0 to NWORDS-1);
         wr_hit      : out std_logic_vector(0 to NWORDS-1);
         rd_strobe   : out std_logic_vector(0 to NWORDS-1);
         wr_strobe   : out std_logic_vector(0 to NWORDS-1);
+
+        -- Write-one and read-to-clear actions
         wr_pulse    : out word_array(0 to NWORDS-1);
         w1c_hit     : out word_array(0 to NWORDS-1);
         woset_hit   : out word_array(0 to NWORDS-1);
@@ -56,9 +72,12 @@ entity periph_regs is
 end entity periph_regs;
 
 architecture rtl of periph_regs is
+    -- === Constants and tables ===
+    -- Whole-word masks
     constant ZERO32 : word := (others => '0');
     constant ONES32 : word := (others => '1');
 
+    -- Aligns an option to the word index
     function norm(v : std_logic_vector) return std_logic_vector is
         variable r : std_logic_vector(0 to NWORDS-1) := (others => '0');
     begin
@@ -70,6 +89,7 @@ architecture rtl of periph_regs is
         return r;
     end function;
 
+    -- Aligns a table to the word index
     function norm(t : word_array) return word_array is
         variable r : word_array(0 to NWORDS-1) := (others => (others => '0'));
     begin
@@ -81,10 +101,12 @@ architecture rtl of periph_regs is
         return r;
     end function;
 
+    -- Aligned options
     constant RDTHRU_N : std_logic_vector(0 to NWORDS-1) := norm(RDTHRU);
     constant WIDEWR_N : std_logic_vector(0 to NWORDS-1) := norm(WIDEWR);
     constant FULLWR_N : std_logic_vector(0 to NWORDS-1) := norm(FULLWR);
 
+    -- Aligned tables
     constant RSTOR_N : word_array(0 to NWORDS-1) := norm(RSTVAL_OR);
     constant ALIAS_N : word_array(0 to NWORDS-1) := norm(HWALIAS);
     constant RST_N   : word_array(0 to NWORDS-1) := norm(RSTVAL);
@@ -96,6 +118,7 @@ architecture rtl of periph_regs is
     constant RCLR_N  : word_array(0 to NWORDS-1) := norm(RCLR);
     constant HWOWN_N : word_array(0 to NWORDS-1) := norm(HWOWN);
 
+    -- Reset values, with those added by the instance
     function rstEff return word_array is
         variable r : word_array(0 to NWORDS-1);
     begin
@@ -107,6 +130,7 @@ architecture rtl of periph_regs is
 
     constant RST_EFF : word_array(0 to NWORDS-1) := rstEff;
 
+    -- Bits that hardware may change
     function hookMask return word_array is
         variable r : word_array(0 to NWORDS-1);
     begin
@@ -118,6 +142,7 @@ architecture rtl of periph_regs is
 
     constant HOOK_N : word_array(0 to NWORDS-1) := hookMask;
 
+    -- Bits with a write-one action in any word
     function actAny return word is
         variable r : word := (others => '0');
     begin
@@ -129,6 +154,8 @@ architecture rtl of periph_regs is
 
     constant ACT_ANY : word := actAny;
 
+    -- === Signal declarations ===
+    -- Address decode and read data
     signal slot     : natural range 0 to 63;
     signal sel_hit  : std_logic_vector(0 to NWORDS-1);
     signal wr_hit_i : std_logic_vector(0 to NWORDS-1);
@@ -138,6 +165,7 @@ architecture rtl of periph_regs is
     signal all_lane : std_logic;
     signal rd_comb  : word;
 
+    -- Storage and next values
     signal stored : word_array(0 to NWORDS-1);
     signal wmask  : word_array(0 to NWORDS-1);
     signal sw_nxt : word_array(0 to NWORDS-1);
@@ -147,12 +175,15 @@ architecture rtl of periph_regs is
     signal nxt_w  : word_array(0 to NWORDS-1);
     signal rdsrc  : word_array(0 to NWORDS-1);
 
+    -- Strobes
     signal strobe_clr : std_logic;
     signal rd_q       : std_logic_vector(0 to NWORDS-1);
     signal wr_q       : std_logic_vector(0 to NWORDS-1);
     signal sw1_q      : word;
     signal wr_any     : std_logic;
 begin
+    -- === Checks ===
+    -- Checks the table sizes and the slot
     assert RSTVAL'length = NWORDS and IMPL'length = NWORDS and W1C'length = NWORDS
        and WOSET'length = NWORDS and WOT'length = NWORDS and PULSE'length = NWORDS
        and RCLR'length = NWORDS and HWOWN'length = NWORDS
@@ -183,16 +214,21 @@ begin
             severity failure;
     end generate;
 
+    -- === Address decode ===
+    -- Addressed word
     slot <= slv2uint(MABPart) when EnMemPeriph = '0' else WORD_BASE;
 
+    -- Whether any or all byte lanes are written
     any_lane <= not (WEn(0) and WEn(1) and WEn(2) and WEn(3));
     all_lane <= not (WEn(0) or  WEn(1) or  WEn(2) or  WEn(3));
 
+    -- Written byte lanes as a bit mask
     lane_en(7 downto 0)   <= (others => not WEn(0));
     lane_en(15 downto 8)  <= (others => not WEn(1));
     lane_en(23 downto 16) <= (others => not WEn(2));
     lane_en(31 downto 24) <= (others => not WEn(3));
 
+    -- Read and write hits of each word
     dec: for i in 0 to NWORDS-1 generate
         sel_hit(i) <= '1' when EnMemPeriph = '0' and slot = WORD_BASE + i else '0';
         wide: if FULLWR_N(i) = '0' generate
@@ -204,6 +240,8 @@ begin
         rd_hit_i(i) <= sel_hit(i) and not any_lane;
     end generate;
 
+    -- === Read path ===
+    -- Value each word returns: stored bits, hardware bits or both
     rdmux: for i in 0 to NWORDS-1 generate
         thru: if RDTHRU_N(i) = '1' or IMPL_N(i) = ZERO32 generate
             rdsrc(i) <= hw_rd(i);
@@ -216,6 +254,7 @@ begin
         end generate part;
     end generate;
 
+    -- Selects the addressed word
     read_mux: process (slot, rdsrc)
     begin
         rd_comb <= (others => '0');
@@ -226,6 +265,7 @@ begin
         end loop;
     end process;
 
+    -- Registered read data
     rdreg: if REGISTERED_READ generate
         read_proc: process (ClkMem)
         begin
@@ -235,11 +275,15 @@ begin
         end process;
     end generate rdreg;
 
+    -- Unregistered read data
     rdcomb: if not REGISTERED_READ generate
         rdata_out <= rd_comb;
     end generate rdcomb;
 
+    -- === Storage ===
+    -- Next value of each word
     nxt: for i in 0 to NWORDS-1 generate
+        -- Bits written by the CPU
         gen_lane: if WIDEWR_N(i) = '0' generate
             wmask(i) <= lane_en when wr_hit_i(i) = '1' else ZERO32;
         end generate gen_lane;
@@ -249,6 +293,7 @@ begin
 
         sw_nxt(i) <= (stored(i) and not wmask(i)) or (wdata and wmask(i));
 
+        -- Adds the hardware writes, sets and clears
         hooked: if HOOK_N(i) /= ZERO32 generate
             we_m(i)  <= hw_we(i)  and HOOK_N(i);
             set_m(i) <= hw_set(i) and HOOK_N(i);
@@ -281,12 +326,16 @@ begin
         end generate bits;
     end generate store;
 
+    -- Stored words to the peripheral
     regs <= stored;
 
+    -- === Strobes and actions ===
+    -- Clears the strobes on reset, or after the access if they are held
     strobe_clr <= '1' when resetn = '0' or (STROBE_HOLD and EnMemPeriph = '1') else '0';
 
     wr_any <= '0' when wr_hit_i = (wr_hit_i'range => '0') else '1';
 
+    -- Read and write strobe of each word
     strobe_proc: process (ClkMem, strobe_clr)
     begin
         if strobe_clr = '1' then
@@ -304,6 +353,7 @@ begin
         end if;
     end process;
 
+    -- Remembers which bits were written as one
     act: for b in 0 to 31 generate
         live: if ACT_ANY(b) = '1' generate
             process (ClkMem, strobe_clr)
@@ -326,12 +376,14 @@ begin
         end generate dead;
     end generate act;
 
+    -- Hit and strobe outputs
     acc_hit   <= sel_hit;
     rd_hit    <= rd_hit_i;
     wr_hit    <= wr_hit_i;
     rd_strobe <= rd_q;
     wr_strobe <= wr_q;
 
+    -- Write-one and read-to-clear outputs
     arms: for i in 0 to NWORDS-1 generate
         p1: if PULSE_N(i) /= ZERO32 generate
             wr_pulse(i) <= (PULSE_N(i) and sw1_q) when wr_q(i) = '1' else ZERO32;

@@ -7,6 +7,7 @@
 import re
 
 from mcu_vhd import dropLastSeparator, isArgusFamily
+from vhdl_comments import TB_COMMENTS, TB_SECTIONS, addComments
 from vhdl_lists import onePerLine
 
 REGION_NAMES = [
@@ -188,7 +189,7 @@ def generateRiscvTbVhd(nHarts, templatePath, outPath, withHeader=True, geo=None)
     text = re.sub(r'\n{3,}', '\n\n', '\n'.join(out))
     argus = isArgusFamily(nHarts, (geo or {}).get('chipNameConfigured'))
     with open(outPath, 'w', newline='\n') as f:
-        f.write(text if argus else onePerLine(text))
+        f.write(text if argus else addComments(onePerLine(text), TB_SECTIONS, TB_COMMENTS))
 
 
 if __name__ == '__main__':

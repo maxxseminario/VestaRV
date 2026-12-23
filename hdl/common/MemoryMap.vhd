@@ -8,6 +8,7 @@ use work.Constants.all;
 
 package MemoryMap is
 
+    -- === Pads and memories ===
     -- Pad IP Logic Levels
     constant PadOUTLogicLevel       : boolean := true;
     constant PadDIRLogicLevel       : boolean := false;
@@ -39,6 +40,7 @@ package MemoryMap is
     -- SRAM Slot Enables
     constant UseSRAM02              : boolean := true;
 
+    -- === Register offsets ===
     -- Peripheral Register Address Offsets
     -- GPIOx
     constant RegSlotPxIN            : natural := 00;
@@ -55,6 +57,7 @@ package MemoryMap is
     constant RegSlotPxAFS           : natural := 11;
     constant RegSlotPxTASK          : natural := 12;
 
+    -- Functions each pin can select
     constant GPIO_NUM_AFS           : natural := 8;
 
     -- SPIx
@@ -315,6 +318,7 @@ package MemoryMap is
     constant RegSlotINSVCU          : natural := 522;
     constant RegSlotINSVCX          : natural := 523;
 
+    -- === GPIO pins and reset values ===
     -- GPIO Pin Numbers
     -- GPIO0
     constant PinNumGPIO0CS_FLASH    : natural := 00;
@@ -360,42 +364,50 @@ package MemoryMap is
     -- GPIO5
 
     -- GPIO Register Reset Values
+
+    -- Port 1
     constant RstValP1OUT    : std_logic_vector(31 downto 0) := X"00000001";
     constant RstValP1DIR    : std_logic_vector(31 downto 0) := X"00000041";
     constant RstValP1SEL    : std_logic_vector(31 downto 0) := X"0000004E";
     constant RstValP1REN    : std_logic_vector(31 downto 0) := X"00000080";
     constant RstValP1AFS    : std_logic_vector(31 downto 0) := X"00000000";
 
+    -- Port 2
     constant RstValP2OUT    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP2DIR    : std_logic_vector(31 downto 0) := X"00000010";
     constant RstValP2SEL    : std_logic_vector(31 downto 0) := X"00000030";
     constant RstValP2REN    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP2AFS    : std_logic_vector(31 downto 0) := X"00000000";
 
+    -- Port 3
     constant RstValP3OUT    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP3DIR    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP3SEL    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP3REN    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP3AFS    : std_logic_vector(31 downto 0) := X"00000000";
 
+    -- Port 4
     constant RstValP4OUT    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP4DIR    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP4SEL    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP4REN    : std_logic_vector(31 downto 0) := X"00000080";
     constant RstValP4AFS    : std_logic_vector(31 downto 0) := X"00000000";
 
+    -- Port 5
     constant RstValP5OUT    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP5DIR    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP5SEL    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP5REN    : std_logic_vector(31 downto 0) := X"000000C0";
     constant RstValP5AFS    : std_logic_vector(31 downto 0) := X"00000000";
 
+    -- Port 6
     constant RstValP6OUT    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP6DIR    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP6SEL    : std_logic_vector(31 downto 0) := X"00000000";
     constant RstValP6REN    : std_logic_vector(31 downto 0) := X"000000C0";
     constant RstValP6AFS    : std_logic_vector(31 downto 0) := X"00000001";
 
+    -- === Interrupt priorities and CPU settings ===
     -- Interrupt Vector Bit Numbers (Priorities)
     constant IrqBitSYSTEM   : natural := 00;
     constant IrqBitGPIO0    : natural := 01;
@@ -436,6 +448,7 @@ package MemoryMap is
     constant picorv32_PROGADDR_IVT                      : slv(31 downto 0)  := X"00008000";
     constant picorv32_STACKADDR                         : slv(31 downto 0)  := X"FFFFFFFF";
 
+    -- === Register fields ===
     -- Bit Field Defines
     -- GPIOx
     constant PxIN_MSB               : natural := 07;
@@ -1245,6 +1258,7 @@ package MemoryMap is
     constant IRQRINSVCX_MSB         : natural := 27;
     constant IRQRINSVCX_LSB         : natural := 00;
 
+    -- === Slot numbers ===
     -- Memory Block Slot Assignments
     constant MemSlotROM                         : natural := 00;
     constant MemSlotRAM0                        : natural := 01;
@@ -1317,9 +1331,12 @@ package MemoryMap is
     constant MmrAddrNPUCFG1                     : natural := 05;
     constant MmrAddrNPUCFG2                     : natural := 06;
 
+    -- === Interrupt vectors ===
     -- Interrupt vector numbers
     constant IVT_BASE_ADDR                      : integer := 16#8000#;
     constant IRQB_SYS_WDT                       : natural := 00;
+
+    -- GPIO0 pins
     constant IRQB_GPIO0_B0                      : natural := 01;
     constant IRQB_GPIO0_B1                      : natural := 02;
     constant IRQB_GPIO0_B2                      : natural := 03;
@@ -1328,25 +1345,35 @@ package MemoryMap is
     constant IRQB_GPIO0_B5                      : natural := 06;
     constant IRQB_GPIO0_B6                      : natural := 07;
     constant IRQB_GPIO0_B7                      : natural := 08;
+
+    -- SPI
     constant IRQB_SPI0_TC                       : natural := 09;
     constant IRQB_SPI0_TE                       : natural := 10;
     constant IRQB_SPI1_TC                       : natural := 11;
     constant IRQB_SPI1_TE                       : natural := 12;
+
+    -- UART0
     constant IRQB_UART0_RC                      : natural := 13;
     constant IRQB_UART0_TE                      : natural := 14;
     constant IRQB_UART0_TC                      : natural := 15;
+
+    -- TIMER0
     constant IRQB_TIM0_CAP0                     : natural := 16;
     constant IRQB_TIM0_CAP1                     : natural := 17;
     constant IRQB_TIM0_OVF                      : natural := 18;
     constant IRQB_TIM0_CMP0                     : natural := 19;
     constant IRQB_TIM0_CMP1                     : natural := 20;
     constant IRQB_TIM0_CMP2                     : natural := 21;
+
+    -- TIMER1
     constant IRQB_TIM1_CAP0                     : natural := 22;
     constant IRQB_TIM1_CAP1                     : natural := 23;
     constant IRQB_TIM1_OVF                      : natural := 24;
     constant IRQB_TIM1_CMP0                     : natural := 25;
     constant IRQB_TIM1_CMP1                     : natural := 26;
     constant IRQB_TIM1_CMP2                     : natural := 27;
+
+    -- GPIO1 pins
     constant IRQB_GPIO1_B0                      : natural := 28;
     constant IRQB_GPIO1_B1                      : natural := 29;
     constant IRQB_GPIO1_B2                      : natural := 30;
@@ -1355,6 +1382,8 @@ package MemoryMap is
     constant IRQB_GPIO1_B5                      : natural := 33;
     constant IRQB_GPIO1_B6                      : natural := 34;
     constant IRQB_GPIO1_B7                      : natural := 35;
+
+    -- GPIO2 pins
     constant IRQB_GPIO2_B0                      : natural := 36;
     constant IRQB_GPIO2_B1                      : natural := 37;
     constant IRQB_GPIO2_B2                      : natural := 38;
@@ -1363,6 +1392,8 @@ package MemoryMap is
     constant IRQB_GPIO2_B5                      : natural := 41;
     constant IRQB_GPIO2_B6                      : natural := 42;
     constant IRQB_GPIO2_B7                      : natural := 43;
+
+    -- GPIO3 pins
     constant IRQB_GPIO3_B0                      : natural := 44;
     constant IRQB_GPIO3_B1                      : natural := 45;
     constant IRQB_GPIO3_B2                      : natural := 46;
@@ -1371,11 +1402,17 @@ package MemoryMap is
     constant IRQB_GPIO3_B5                      : natural := 49;
     constant IRQB_GPIO3_B6                      : natural := 50;
     constant IRQB_GPIO3_B7                      : natural := 51;
+
+    -- UART1
     constant IRQB_UART1_RC                      : natural := 52;
     constant IRQB_UART1_TE                      : natural := 53;
     constant IRQB_UART1_TC                      : natural := 54;
+
+    -- QSPI
     constant IRQB_QSPI0_TC                      : natural := 55;
     constant IRQB_QSPI0_RXF                     : natural := 56;
+
+    -- I2C0
     constant IRQB_I2C0_STR                      : natural := 57;
     constant IRQB_I2C0_spr                      : natural := 58;
     constant IRQB_I2C0_msts                     : natural := 59;
@@ -1389,6 +1426,8 @@ package MemoryMap is
     constant IRQB_I2C0_sovf                     : natural := 67;
     constant IRQB_I2C0_snr                      : natural := 68;
     constant IRQB_I2C0_sxc                      : natural := 69;
+
+    -- I2C1
     constant IRQB_I2C1_STR                      : natural := 70;
     constant IRQB_I2C1_spr                      : natural := 71;
     constant IRQB_I2C1_msts                     : natural := 72;
@@ -1402,9 +1441,13 @@ package MemoryMap is
     constant IRQB_I2C1_sovf                     : natural := 80;
     constant IRQB_I2C1_snr                      : natural := 81;
     constant IRQB_I2C1_sxc                      : natural := 82;
+
+    -- Software and timer interrupts of the harts
     constant IRQB_CLINT_MSIP                    : natural := 83;
     constant IRQB_CLINT_MTIP                    : natural := 84;
     constant IRQB_RSVD85                        : natural := 85;
+
+    -- I3C
     constant IRQB_I3C0_TC                       : natural := 86;
     constant IRQB_I3C0_RXF                      : natural := 87;
     constant IRQB_I3C0_TXE                      : natural := 88;
@@ -1413,10 +1456,14 @@ package MemoryMap is
     constant IRQB_I3C0_ARB                      : natural := 91;
     constant IRQB_I3C0_DAA                      : natural := 92;
     constant IRQB_I3C0_IBI                      : natural := 93;
+
+    -- NFC
     constant IRQB_NFC0_FIELD                    : natural := 94;
     constant IRQB_NFC0_RXF                      : natural := 95;
     constant IRQB_NFC0_TXDONE                   : natural := 96;
     constant IRQB_NFC0_CRCERR                   : natural := 97;
+
+    -- GPIO4 pins
     constant IRQB_GPIO4_B0                      : natural := 98;
     constant IRQB_GPIO4_B1                      : natural := 99;
     constant IRQB_GPIO4_B2                      : natural := 100;
@@ -1425,6 +1472,8 @@ package MemoryMap is
     constant IRQB_GPIO4_B5                      : natural := 103;
     constant IRQB_GPIO4_B6                      : natural := 104;
     constant IRQB_GPIO4_B7                      : natural := 105;
+
+    -- GPIO5 pins
     constant IRQB_GPIO5_B0                      : natural := 106;
     constant IRQB_GPIO5_B1                      : natural := 107;
     constant IRQB_GPIO5_B2                      : natural := 108;
@@ -1433,6 +1482,8 @@ package MemoryMap is
     constant IRQB_GPIO5_B5                      : natural := 111;
     constant IRQB_GPIO5_B6                      : natural := 112;
     constant IRQB_GPIO5_B7                      : natural := 113;
+
+    -- Other peripherals
     constant IRQB_RTC0                          : natural := 114;
     constant IRQB_PWM0_FAULT                    : natural := 115;
     constant IRQB_PWM0_EVT                      : natural := 116;
@@ -1443,11 +1494,14 @@ package MemoryMap is
     constant IRQB_TRNG0                         : natural := 121;
     constant IRQB_I2CT0_AE                      : natural := 122;
     constant IRQB_I2CT0_DATA                    : natural := 123;
+
+    -- External interrupt vector and the number of vectors
     constant IRQB_EXT_MEIP                      : natural := 85;
     constant NUM_IRQ_SRCS                       : natural := 124;
     constant NUM_IRQS                           : natural := 124;
     constant NUM_GF_INSTANCES                   : natural := (NUM_IRQ_SRCS + 31) / 32;
 
+    -- === Instruction set ===
     -- Core ISA features, hart 0 and the orchestrator
     constant CORE_ENABLE_MUL                    : boolean := true;
     constant CORE_ENABLE_DIV                    : boolean := true;
@@ -1503,6 +1557,7 @@ package MemoryMap is
     constant TILE_ENABLE_PMP                    : boolean := false;
     constant TILE_PMP_ENTRIES                   : natural := 16;
 
+    -- === Pin assignments ===
     -- GPIO0 Pin Assignments (Serial Flash)
     constant pnum_gpio0_cs_flash                : natural := 00;
     constant pnum_gpio0_miso                    : natural := 01;

@@ -2,8 +2,8 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..c391c9a 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1281,7 +1281,8 @@ begin
- 
+@@ -1411,7 +1411,8 @@ begin
+             -- Zcm sequences
              when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
              when ZCM_PUSH_GAP =>
 -                if zcm_last = '1' then

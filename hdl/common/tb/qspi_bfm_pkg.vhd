@@ -72,6 +72,7 @@ end package qspi_bfm_pkg;
 
 package body qspi_bfm_pkg is
 
+    -- === Field decoders ===
     function qspi_width_lanes(w : std_logic_vector(1 downto 0)) return natural is
     begin
         case w is
@@ -82,6 +83,7 @@ package body qspi_bfm_pkg is
         end case;
     end function;
 
+    -- Address length in bits
     function qspi_awid_bits(w : std_logic_vector(1 downto 0)) return natural is
     begin
         case w is
@@ -92,6 +94,7 @@ package body qspi_bfm_pkg is
         end case;
     end function;
 
+    -- Data length in bits
     function qspi_dlen_bits(w : std_logic_vector(1 downto 0)) return natural is
     begin
         case w is
@@ -102,6 +105,7 @@ package body qspi_bfm_pkg is
         end case;
     end function;
 
+    -- === Register word builders ===
     function qspi_mk_cr(
         en,
         cpol,
@@ -132,6 +136,7 @@ package body qspi_bfm_pkg is
         return v;
     end function;
 
+    -- Command word
     function qspi_mk_cmd(
         opcode : std_logic_vector(7 downto 0);
         dlen   : std_logic_vector(1 downto 0);
@@ -145,6 +150,7 @@ package body qspi_bfm_pkg is
         return v;
     end function;
 
+    -- === Read data and polling ===
     function qspi_read_pattern(
         addr : std_logic_vector(31 downto 0);
         seed : std_logic_vector(7 downto 0))
@@ -159,6 +165,7 @@ package body qspi_bfm_pkg is
         return w;
     end function;
 
+    -- Waits for the end of a transaction
     procedure qspi_wait_busy_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;

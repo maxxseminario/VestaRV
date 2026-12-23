@@ -17,10 +17,12 @@ entity regfile is
         rd1      : out std_logic_vector(XLEN-1 downto 0);
         rd2      : out std_logic_vector(XLEN-1 downto 0);
 
+        -- Stack pointer side channel
         sp_in    : in  std_logic_vector(XLEN-1 downto 0);
         sp_out   : out std_logic_vector(XLEN-1 downto 0);
         sp_write : in  std_logic;
 
+        -- Register a0, brought out
         a0       : out std_logic_vector(XLEN-1 downto 0)
     );
 end entity regfile;
@@ -29,6 +31,7 @@ architecture behav of regfile is
     type reg_array is array (0 to 31) of std_logic_vector(XLEN-1 downto 0);
     signal registers : reg_array;
 begin
+    -- Writes rd and the stack pointer
     reg_wr: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -44,6 +47,7 @@ begin
         end if;
     end process;
 
+    -- Read ports and fixed register outputs
     rd1    <= registers(slv2uint(a1));
     rd2    <= registers(slv2uint(a2));
     sp_out <= registers(2);

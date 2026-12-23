@@ -2,12 +2,12 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..67aaab7 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1396,7 +1396,7 @@ begin
- 
+@@ -1540,7 +1540,7 @@ begin
+     -- Reasons to end a wait on a reservation
      wrs_int_pending <= '1' when irq_vector /= (irq_vector'range => '0') else '0';
      wrs_timeout     <= '1' when wrs_is_sto = '1' and wrs_cnt = WRS_TIMEOUT_CYCLES else '0';
 -    wrs_wake        <= '1' when resv_valid_ext = '0' or wrs_int_pending = '1' or wrs_timeout = '1' else '0';
 +    wrs_wake        <= '1' when wrs_int_pending = '1' or wrs_timeout = '1' else '0';  -- NEGCTRL SEED: reservation-kill wake removed
  
+     -- Timeout of the short wait
      gen_wrs: if ENABLE_ZAWRS generate
-         wrs_timeout_proc: process(clk_cpu, resetn)

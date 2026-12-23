@@ -11,6 +11,8 @@ entity irq_router is
     generic (
         NHARTS   : natural := 4;
         NUM_SRCS : natural := 85;
+
+        -- Sources that have their own wires
         CLINT_SIP : natural := 83;
         CLINT_TIP : natural := 84;
         ADDR_W   : natural := 10;
@@ -19,32 +21,44 @@ entity irq_router is
     port (
         clk          : in  std_logic;
         resetn       : in  std_logic;
+
+        -- Shared bus access
         en           : in  std_logic;
         we           : in  std_logic_vector(3 downto 0);
         addr         : in  std_logic_vector(ADDR_W-1 downto 0);
         wdata        : in  std_logic_vector(31 downto 0);
         rdata        : out std_logic_vector(31 downto 0);
         master       : in  std_logic_vector(MW-1 downto 0);
+
+        -- Interrupt sources and lines to the harts
         irq_in       : in  std_logic_vector(NUM_SRCS-1 downto 0);
         meip_out     : out std_logic_vector(NHARTS-1 downto 0);
+
+        -- Watchdog routing and completion
         wdt_routed   : out std_logic;
         wdt_complete : out std_logic
     );
 end entity;
 
 architecture behav of irq_router is
+    -- === Signal declarations ===
+    -- Enable words of each hart
     constant NUM_EN_WORDS : natural := (NUM_SRCS + 31) / 32;
     type en_words_t is array(0 to NHARTS*NUM_EN_WORDS-1) of std_logic_vector(31 downto 0);
     signal en_words  : en_words_t;
     signal rdata_reg : std_logic_vector(31 downto 0);
 
+    -- Claimed sources and registered outputs
     signal in_service : std_logic_vector(NUM_SRCS-1 downto 0);
     signal meip_r     : std_logic_vector(NHARTS-1 downto 0);
     signal wdt_cpl_r  : std_logic;
 
+    -- === Constants and functions ===
+    -- Claim and completion values
     constant CLAIM_NONE  : std_logic_vector(31 downto 0) := (others => '1');
     constant CPL_HI_ZERO : std_logic_vector(31 downto 7) := (others => '0');
 
+    -- Merges the written byte lanes into a word
     function lane_merge(
         cur   : std_logic_vector(31 downto 0);
         wd    : std_logic_vector(31 downto 0);
@@ -61,6 +75,7 @@ architecture behav of irq_router is
         return r;
     end function;
 
+    -- One word of a status vector
     function status_word(
         vec  : std_logic_vector;
         word : natural)
@@ -109,10 +124,13 @@ architecture behav of irq_router is
         idx   := ix(0);
     end procedure;
 begin
+    -- === Outputs ===
+    -- Registered outputs
     rdata        <= rdata_reg;
     meip_out     <= meip_r;
     wdt_complete <= wdt_cpl_r;
 
+    -- The watchdog is enabled for some hart
     wdt_routed_proc: process (en_words)
         variable v : std_logic;
     begin
@@ -123,6 +141,8 @@ begin
         wdt_routed <= v;
     end process;
 
+    -- === Checks ===
+    -- Checks the generics against the register layout
     assert 2**ADDR_W > W_INSVCX
         report "irq_router: ADDR_W too small for the M19 CLAIM block"
         severity failure;
@@ -133,10 +153,13 @@ begin
         report "irq_router: COMPLETE bounds check assumes 7-bit source IDs"
         severity failure;
 
+    -- Checks the sources with their own wires
     assert CLINT_SIP < NUM_SRCS and CLINT_TIP < NUM_SRCS and CLINT_SIP /= CLINT_TIP
         report "irq_router: CLINT_SIP/CLINT_TIP must be distinct source IDs below NUM_SRCS, associated from MemoryMap's IRQB_CLINT_MSIP/IRQB_CLINT_MTIP"
         severity failure;
 
+    -- === Interrupt lines ===
+    -- Raises the line of a hart while an enabled source is pending
     meip_proc: process (clk, resetn)
         variable v : std_logic;
     begin
@@ -156,6 +179,8 @@ begin
         end if;
     end process;
 
+    -- === Register access ===
+    -- Enable rows, claim, complete and status
     router_proc: process (clk, resetn)
         variable widx   : integer range 0 to 2**ADDR_W - 1;
         variable hidx   : integer range 0 to 2**ADDR_W / 4;
@@ -176,11 +201,13 @@ begin
         elsif rising_edge(clk) then
             wdt_cpl_r <= '0';
             if en = '1' then
+                -- Splits the address into row and word
                 widx := to_integer(unsigned(addr));
                 hidx := widx / 4;
                 wsub := widx mod 4;
                 rd   := (others => '0');
 
+                -- Enable rows
                 if widx < W_CLAIM then
                     if hidx < NHARTS and wsub < NUM_EN_WORDS then
                         rd := en_words(hidx*NUM_EN_WORDS + wsub);
@@ -194,6 +221,7 @@ begin
                     end if;
                 elsif widx = W_CLAIM then
                     if we = "0000" then
+                        -- Claim: returns the lowest pending source of this hart
                         mst  := to_integer(unsigned(master));
                         pend := (others => '0');
                         if mst < NHARTS then
@@ -213,15 +241,19 @@ begin
                             rd := CLAIM_NONE;
                         end if;
                     elsif wdata(31 downto 7) = CPL_HI_ZERO then
+                        -- Complete: the source may interrupt again
                         cid := to_integer(unsigned(wdata(6 downto 0)));
                         if cid < NUM_SRCS then
                             in_service(cid) <= '0';
                         end if;
+
+                        -- Tells the watchdog that its interrupt is complete
                         if cid = 0 then
                             wdt_cpl_r <= '1';
                         end if;
                     end if;
                 else
+                    -- Pending and in-service status
                     case widx is
                         when W_PENDL  => rd := status_word(irq_in, 0);
                         when W_PENDM  => rd := status_word(irq_in, 1);

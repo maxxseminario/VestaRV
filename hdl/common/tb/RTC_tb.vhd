@@ -17,6 +17,8 @@ end entity RTC_tb;
 
 architecture sim of RTC_tb is
 
+    -- === Constants ===
+    -- Clock periods
     constant PERIOD   : time    := 20 ns;    -- clk / bus reference, free-running
     constant LFXT_HALF: time    := 50 ns;    -- lfxt_in half period, so a 100 ns wall-clock tick
 
@@ -24,6 +26,7 @@ architecture sim of RTC_tb is
     -- Real failures (missed carry, wrong load) miss by thousands of ticks, so 8 stays a sharp discriminator.
     constant CMP_BOUND : natural := 8;
 
+    -- === Component declaration ===
     -- DUT declared as a component so the bench compiles standalone; the EVFAB taps must be listed here so default binding sees the FULL entity port list.
     -- evt_alarm/evt_tick are the synchronized event edges, exported PRE-IE.
     component RTC is
@@ -44,6 +47,7 @@ architecture sim of RTC_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal clk     : std_logic := '0';
     signal ClkMem  : std_logic := '0';
@@ -76,12 +80,15 @@ architecture sim of RTC_tb is
     signal ref_load     : std_logic := '0';
     signal ref_load_val : unsigned(RTC_CNT_BITS - 1 downto 0) := (others => '0');
 
+    -- Stops the clocks and the watchdog at the end
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and monitors ===
     -- clock / gated register-bus clock
     clk     <= not clk after PERIOD / 2;
     lfxt_in <= not lfxt_in after LFXT_HALF;
@@ -132,6 +139,7 @@ begin
         end if;
     end process;
 
+    -- === Device under test ===
     -- DUT
     dut : component RTC
         port map (
@@ -149,6 +157,7 @@ begin
             evt_tick    => evt_tick
         );
 
+    -- === Test sequence ===
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
     -- Expected sim time is under 1 ms, so this fires only on a true hang; std.env.stop from stim kills it on a clean run.
     watchdog : process
@@ -281,6 +290,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- Reset (resetn low for a few hundred ns at t=0)
         resetn <= '0';
         pbus   <= PERIPH_BUS_IDLE;
@@ -348,6 +358,7 @@ begin
         bus_read (clk, pbus, rdata_out, RTC_SLOT_ALM, rdw);
         sb.check_slv("G0b: ALM back to 0", rdw, x"00000000");
 
+        -- Period register
         bus_write(clk, pbus, RTC_SLOT_PER, x"7FFFFFFF");
         rtc_wait_sync_clear(clk, pbus, rdata_out, ok);
         bus_read (clk, pbus, rdata_out, RTC_SLOT_PER, rdw);
@@ -426,6 +437,7 @@ begin
         sb.check_true("G3: loaded {SEC,SUB} within staleness bound of reference",
                       rtc_within(dut47, ref_lo, CMP_BOUND) and (dut47 <= ref_hi));
 
+        -- The clock moves on after the load
         prev47 := dut47;
         wait for 200 * (2 * LFXT_HALF);               -- let it run
         read_wall(dut47, ref_lo, ref_hi);
@@ -718,6 +730,7 @@ begin
         rtc_wait_sync_clear(clk, pbus, rdata_out, ok);
         w1c(x"00000006");                                  -- clear any stale flags
 
+        -- Set both flags with both enables off
         evt_mon_reset;
         bus_write(clk, pbus, RTC_SLOT_CR, rtc_mk_cr('1', '1', '1', '0', '0')); -- RTCEN|ALMEN|TICKEN, both IE=0
         sb.check_bit(
@@ -735,6 +748,7 @@ begin
             '0');
         w1c(x"00000004");                                  -- W1C TICKF (TICKEN stays on)
 
+        -- Both events set their flag
         rtc_wait_flag(clk, pbus, rdata_out, RTC_SR_ALMF, '1', ok);
         sb.check_true("G-EV c4: ALMF still sets with ALMIE=0 (bounded wait)", ok);
         sb.check_true("G-EV c5: evt_alarm still pulsed exactly once with ALMIE=0 (pre-IE tap, one-shot)",

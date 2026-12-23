@@ -12,6 +12,7 @@ use work.periph_tb_pkg.all;
 
 package i3c_bfm_pkg is
 
+    -- === Register map ===
     -- ---- Register word-slot map -------------------------------------------
     constant SlotI3CxCR      : natural := 0;
     constant SlotI3CxCMD     : natural := 1;
@@ -37,11 +38,13 @@ package i3c_bfm_pkg is
     constant SrBitIBIP    : natural := 9;
     constant SrBitIBIWON  : natural := 10;
 
+    -- === Target model types ===
     -- ---- Target-model observation array ------------------------------------
     -- Bounded byte array for one transaction's captured or streamed bytes; this bench never programs DLEN above a handful.
     constant I3C_MODEL_MAX_BYTES : natural := 16;
     type i3c_byte_array is array (natural range <>) of std_logic_vector(7 downto 0);
 
+    -- === Function and procedure declarations ===
     -- The write T bit is the odd parity of the byte, NOT(xor-reduce(data)), so {data,T} carries an odd number of ones.
     -- The target model self-checks received bytes with it and mis-derives it deliberately when cfg_corrupt_wparity injects a fault.
     function i3c_parity(data : std_logic_vector(7 downto 0)) return std_logic;
@@ -113,6 +116,7 @@ end package i3c_bfm_pkg;
 
 package body i3c_bfm_pkg is
 
+    -- === Package body ===
     function i3c_parity(data : std_logic_vector(7 downto 0)) return std_logic is
         variable p : std_logic := '0';
     begin

@@ -9,6 +9,8 @@ use work.constants.all;
 
 package i3c_regs_pkg is
 
+    -- === Registers ===
+    -- I3C control register
     constant I3CxCR_WORD              : natural := 0;
     constant I3CxCR_ADDR              : natural := 0;
     constant I3CxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000100";
@@ -50,6 +52,7 @@ package i3c_regs_pkg is
     constant I3CEN_LSB                : natural := 0;
     constant I3CEN_RESET              : std_logic_vector(0 downto 0) := "0";
 
+    -- I3C command register
     constant I3CxCMD_WORD             : natural := 1;
     constant I3CxCMD_ADDR             : natural := 4;
     constant I3CxCMD_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -85,6 +88,7 @@ package i3c_regs_pkg is
     constant I3CADDR_LSB              : natural := 0;
     constant I3CADDR_RESET            : std_logic_vector(6 downto 0) := "0000000";
 
+    -- I3C transmit data
     constant I3CxTX_WORD              : natural := 2;
     constant I3CxTX_ADDR              : natural := 8;
     constant I3CxTX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -93,6 +97,7 @@ package i3c_regs_pkg is
     constant I3CTX_LSB                : natural := 0;
     constant I3CTX_RESET              : std_logic_vector(7 downto 0) := "00000000";
 
+    -- I3C receive data
     constant I3CxRX_WORD              : natural := 3;
     constant I3CxRX_ADDR              : natural := 12;
     constant I3CxRX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -101,6 +106,7 @@ package i3c_regs_pkg is
     constant I3CRX_LSB                : natural := 0;
     constant I3CRX_RESET              : std_logic_vector(7 downto 0) := "00000000";
 
+    -- I3C status register
     constant I3CxSR_WORD              : natural := 4;
     constant I3CxSR_ADDR              : natural := 16;
     constant I3CxSR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -139,6 +145,7 @@ package i3c_regs_pkg is
     constant I3CBUSY_LSB              : natural := 0;
     constant I3CBUSY_RESET            : std_logic_vector(0 downto 0) := "0";
 
+    -- Device Address Table window
     constant I3CxDAT_WORD             : natural := 5;
     constant I3CxDAT_ADDR             : natural := 20;
     constant I3CxDAT_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -162,6 +169,7 @@ package i3c_regs_pkg is
     constant I3CIDX_LSB               : natural := 0;
     constant I3CIDX_RESET             : std_logic_vector(2 downto 0) := "000";
 
+    -- Provisional ID of the DAT entry selected by I3CIDX
     constant I3CxDATPID_WORD          : natural := 6;
     constant I3CxDATPID_ADDR          : natural := 24;
     constant I3CxDATPID_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -170,6 +178,7 @@ package i3c_regs_pkg is
     constant I3CPIDLO_LSB             : natural := 0;
     constant I3CPIDLO_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- High provisional-ID bits and the bus/device characteristic registers
     constant I3CxDATINFO_WORD         : natural := 7;
     constant I3CxDATINFO_ADDR         : natural := 28;
     constant I3CxDATINFO_RESET        : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -184,6 +193,7 @@ package i3c_regs_pkg is
     constant I3CPIDHI_LSB             : natural := 0;
     constant I3CPIDHI_RESET           : std_logic_vector(15 downto 0) := "0000000000000000";
 
+    -- In-band interrupt capture
     constant I3CxIBI_WORD             : natural := 8;
     constant I3CxIBI_ADDR             : natural := 32;
     constant I3CxIBI_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -204,6 +214,7 @@ package i3c_regs_pkg is
     constant I3CIBIADDR_LSB           : natural := 0;
     constant I3CIBIADDR_RESET         : std_logic_vector(6 downto 0) := "0000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names I3C.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_CMD                 : natural := 1;
@@ -215,10 +226,12 @@ package i3c_regs_pkg is
     constant SLOT_DATINFO             : natural := 7;
     constant SLOT_IBI                 : natural := 8;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 9;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000004",  -- I3CxCR
         x"00000000",  -- I3CxCMD
@@ -230,6 +243,8 @@ package i3c_regs_pkg is
         x"00000000",  -- I3CxDATINFO
         x"00000000"   -- I3CxIBI
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"3FFFFF0F",  -- I3CxCR
         x"FFFF3FFF",  -- I3CxCMD
@@ -241,6 +256,8 @@ package i3c_regs_pkg is
         x"FFFFFFFF",  -- I3CxDATINFO
         x"00000000"   -- I3CxIBI
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         I3CxSR_WORD => x"000003FE",
         others      => (others => '0')
@@ -249,6 +266,8 @@ package i3c_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         I3CxRX_WORD  => x"000000FF",
         I3CxSR_WORD  => x"000007FF",

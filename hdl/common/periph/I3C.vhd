@@ -12,8 +12,11 @@ use work.i3c_regs_pkg.all;
 
 entity I3C is
     port (
+        -- Clock and reset
         clk         : in  std_logic;
         resetn      : in  std_logic;
+
+        -- Interrupts
         irq_tc      : out std_logic;
         irq_rxf     : out std_logic;
         irq_txe     : out std_logic;
@@ -22,12 +25,16 @@ entity I3C is
         irq_arb     : out std_logic;
         irq_daa     : out std_logic;
         irq_ibi     : out std_logic;
+
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
         MABPart     : in  std_logic_vector(7 downto 2);
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
+
+        -- Bus pins
         SDA_IN      : in  std_logic;
         SDA_OUT     : out std_logic;
         SDA_DIR     : out std_logic;
@@ -39,6 +46,8 @@ end I3C;
 
 architecture behavioral of I3C is
 
+    -- === Types and functions ===
+    -- Framer phases
     type ph_t is (
         P_IDLE,
         P_START,
@@ -75,10 +84,12 @@ architecture behavioral of I3C is
     );
     signal ph : ph_t;
 
+    -- Device table fields
     type dat_addr_arr is array (0 to 3) of std_logic_vector(6 downto 0);
     type dat_pid_arr  is array (0 to 3) of std_logic_vector(47 downto 0);
     type dat_byte_arr is array (0 to 3) of std_logic_vector(7 downto 0);
 
+    -- Table entries that hold a given address
     function dat_hit(
         valid : std_logic_vector(0 to 3);
         addr  : dat_addr_arr;
@@ -92,6 +103,7 @@ architecture behavioral of I3C is
         return h;
     end function;
 
+    -- Lowest entry that is set, or the last one
     function first_of(h : std_logic_vector(0 to 3)) return natural is
         variable r : natural range 0 to 3 := 3;
     begin
@@ -103,16 +115,20 @@ architecture behavioral of I3C is
         return r;
     end function;
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s                                            : reg_arr_t;
     signal acc_s, wrh_s                                               : std_logic_vector(0 to NWORDS-1);
     signal cr_q, cmd_q, rx_rd, dat_rd, pid_rd, info_rd, ibi_rd : word;
 
+    -- Received byte, events and flags
     signal I3CxRX, I3CxRX_mem                 : std_logic_vector(7 downto 0);
     signal sr_clr                             : std_logic_vector(10 downto 0);
     signal evt_tgl, evt_tgl_d, sr_evt, sr_new : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
     signal sr_flags                           : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
     signal sr_level, sr_level_q               : std_logic_vector(1 downto 0);
 
+    -- Handshake between the framer and the register clock
     constant HS_RX   : natural := 0;
     constant HS_IBI  : natural := 1;
     constant HS_DAT  : natural := 2;
@@ -120,6 +136,7 @@ architecture behavioral of I3C is
     signal hs_ack             : std_logic;
     signal hs_ack_d, hs_ack_q : std_logic_vector(0 downto 0);
 
+    -- Launch and transmit requests
     signal launch_tgl, launch_done, i3c_launch : std_logic;
     signal launch_pend, launch_run             : std_logic;
     signal tx_tgl, tx_done, tx_arm             : std_logic;
@@ -129,15 +146,18 @@ architecture behavioral of I3C is
     signal ibip_d, ibip_q                      : std_logic_vector(0 downto 0);
     signal q_en, live, busy, ibip_flag         : std_logic;
 
+    -- Baud clock
     signal en_clk_baud_src, clk_baud_src, en_clk_baud, clk_baud, pp_rate : std_logic;
     signal baud_counter, baud_reload                                     : std_logic_vector(7 downto 0);
 
+    -- Bit and byte progress
     signal sub                    : natural range 0 to 3;
     signal bitno                  : natural range 0 to 7;
     signal dbyte                  : natural range 0 to 255;
     signal shift, rx_acc, tx_byte : std_logic_vector(7 downto 0);
     signal ack_r, eod, wt_parity  : std_logic;
 
+    -- Settings of the current transfer
     signal t_addr                               : std_logic_vector(6 downto 0);
     signal t_rnw, t_stopen, t_busmode, t_ppdata : std_logic;
     signal t_ccc, t_cccdir, t_daarun, t_dasa    : std_logic;
@@ -145,14 +165,17 @@ architecture behavioral of I3C is
     signal t_odbr, t_ppbr, t_cccop, hdr_byte    : std_logic_vector(7 downto 0);
     signal in_ccc_hdr, last_byte, cmd_7e        : std_logic;
 
+    -- Pin drivers
     signal sda_drv, sda_release, sda_pp, scl_r : std_logic;
 
+    -- Device table
     signal dat_evalid, dat_dynvalid, dat_statvalid : std_logic_vector(0 to 3);
     signal dat_dynaddr, dat_stataddr               : dat_addr_arr;
     signal dat_pid                                 : dat_pid_arr;
     signal dat_bcr, dat_dcr                        : dat_byte_arr;
     signal dat_idx                                 : natural range 0 to 7;
 
+    -- Dynamic address assignment
     signal daa_bit     : natural range 0 to 63;
     signal daa_acc     : std_logic_vector(63 downto 0);
     signal daa_cap_idx : natural range 0 to 3;
@@ -162,6 +185,7 @@ architecture behavioral of I3C is
     signal daa_has_free, dasa_match, daa_addr_parity : std_logic;
     signal daa_assign_addr                           : std_logic_vector(6 downto 0);
 
+    -- Pin sampling and in-band interrupts
     signal pin_sync_d, pin_sync_q             : std_logic_vector(1 downto 0);
     signal sda_s, scl_s, sda_sd, scl_sd       : std_logic;
     signal start_det, ibi_req_s2, clr_ibi_req : std_logic;
@@ -172,28 +196,36 @@ architecture behavioral of I3C is
 
 begin
 
+    -- === Lookups and status ===
+    -- Register fields
     cr_q  <= regs_q(SLOT_CR);
     cmd_q <= regs_q(SLOT_CMD);
     q_en  <= cr_q(I3CEN_LSB);
     live  <= resetn and q_en;
 
+    -- In-band interrupt and busy levels
     sr_level <= bool2sl(ph = P_IBI_HDR or ph = P_IBI_ACK or ph = P_IBI_MDB or ph = P_IBI_MDBT or ph = P_IBI_CAP) & busy;
 
+    -- Parity bit of the byte being sent
     wt_parity <= odd_parity(tx_byte);
 
+    -- Free table entry for the next assigned device
     daa_free_idx    <= first_of(not dat_evalid);
     daa_has_free    <= or_reduct(not dat_evalid);
     daa_assign_addr <= dat_dynaddr(daa_free_idx);
     daa_addr_parity <= odd_parity(daa_assign_addr);
 
+    -- Table entry with the static address
     dasa_hit   <= dat_hit(dat_statvalid, dat_stataddr, t_addr);
     dasa_idx   <= first_of(dasa_hit);
     dasa_match <= or_reduct(dasa_hit);
 
+    -- Table entry of the interrupting device
     ibi_hit     <= dat_hit(dat_dynvalid, dat_dynaddr, ibi_addr_cap);
     ibi_dat_idx <= first_of(ibi_hit);
     ibi_bcr2    <= or_reduct(ibi_hit) and dat_bcr(ibi_dat_idx)(2);
 
+    -- Brings the status levels to the register clock
     u_sync_sr_level : entity work.sync
         generic map (
             WIDTH => 2,
@@ -206,6 +238,7 @@ begin
             q      => sr_level_q
         );
 
+    -- Previous toggles for the event detector
     evt_proc: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -215,10 +248,12 @@ begin
         end if;
     end process;
 
+    -- Events and flag clears
     sr_evt <= evt_tgl xor evt_tgl_d;
     sr_clr <= (W1C(SLOT_SR)(10 downto 8) and wdata(10 downto 8) and (10 downto 8 => wrh_s(SLOT_SR) and not WEn(1))) &
               (W1C(SLOT_SR)(7 downto 0)  and wdata(7 downto 0)  and (7 downto 0 => wrh_s(SLOT_SR) and not WEn(0)));
 
+    -- Status flags
     u_flags: entity work.w1c_flags
         generic map (
             WIDTH => sr_evt'length,
@@ -234,6 +269,7 @@ begin
             flags  => sr_flags
         );
 
+    -- Copies the received byte to the register clock
     rx_cap_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
@@ -245,8 +281,11 @@ begin
         end if;
     end process;
 
+    -- === Registers ===
+    -- Receive data read value
     rx_rd <= (31 downto I3CxRX_mem'high + 1 => '0') & I3CxRX_mem;
 
+    -- Selected device table entry
     dat_rd <= x"000" & dat_statvalid(dat_idx) & dat_stataddr(dat_idx) &
                        dat_dynvalid(dat_idx)  & dat_dynaddr(dat_idx)  &
                        dat_evalid(dat_idx)    & uint2slv(dat_idx, 3)
@@ -258,9 +297,11 @@ begin
     info_rd <= dat_dcr(dat_idx) & dat_bcr(dat_idx) & dat_pid(dat_idx)(47 downto 32)
                when dat_idx < 4 else (others => '0');
 
+    -- Last in-band interrupt
     ibi_rd <= (31 downto 18 => '0') &
               ibi_acked & ibi_hasdata & ibi_mdb & ibi_valid & ibi_addr;
 
+    -- Read values that do not come from storage
     hw_rd_s <= (
         SLOT_RX      => rx_rd,
         SLOT_SR      => pad(sr_level_q(1) & ibip_flag & sr_flags & (sr_level_q(0) or launch_pend)),
@@ -271,6 +312,7 @@ begin
         others       => (others => '0')
     );
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -299,10 +341,12 @@ begin
             wr_hit      => wrh_s
         );
 
+    -- === Requests and handshakes ===
     -- A launch or a TX byte is pending while its toggle differs from the framer's done bit. Only a launched transaction
     -- refuses a launch: software that read I3CBUSY = 0 cannot know that an in-band interrupt has started since.
     launch_pend <= launch_tgl xor launch_done_q(0);
 
+    -- Turns command and transmit writes into toggles
     req_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
@@ -319,6 +363,7 @@ begin
         end if;
     end process;
 
+    -- Brings the requests to the framer
     req_d <= tx_tgl & launch_tgl;
     u_sync_req : entity work.sync
         generic map (
@@ -332,9 +377,11 @@ begin
             q      => req_q
         );
 
+    -- Requests that the framer has not taken yet
     i3c_launch <= req_q(0) xor launch_done;
     tx_arm     <= req_q(1) xor tx_done;
 
+    -- Brings the framer state back to the register clock
     ack_d <= tx_done & launch_run;
     u_sync_ack : entity work.sync
         generic map (
@@ -376,6 +423,7 @@ begin
             q      => hs_req_q
         );
 
+    -- Brings the answer back to the framer
     hs_ack_d(0) <= hs_ack;
     u_sync_hs_ack : entity work.sync
         generic map (
@@ -389,6 +437,7 @@ begin
             q      => hs_ack_q
         );
 
+    -- Answers when the register side is ready
     hs_ack_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
@@ -404,6 +453,8 @@ begin
         end if;
     end process;
 
+    -- === Device table ===
+    -- Table writes from software and from address assignment
     dat_proc: process(ClkMem, resetn)
         variable idx_sel : natural range 0 to 7;
     begin
@@ -433,6 +484,7 @@ begin
                 end if;
             end if;
 
+            -- Store what the framer learned about the device
             if hs_req_q(HS_DAT) = '1' and hs_ack = '0' then
                 dat_dynvalid(daa_cap_idx) <= '1';
                 if t_daarun = '1' then
@@ -445,9 +497,11 @@ begin
         end if;
     end process;
 
+    -- === Baud clock ===
     -- both gates take the inverted clk so clk_baud rises half a cycle away from the levels it samples
     en_clk_baud_src <= q_en and (busy or i3c_launch or ibi_req_s2);
 
+    -- Clock for the baud counter
     cg_clk_baud_src: entity work.ClkGate
         port map (
             ClkIn  => not clk,
@@ -455,8 +509,10 @@ begin
             ClkOut => clk_baud_src
         );
 
+    -- Push-pull or open-drain rate
     baud_reload <= t_ppbr when pp_rate = '1' else t_odbr;
 
+    -- Baud counter
     baud_cntr_proc: process(
         clk_baud_src,
         resetn,
@@ -474,6 +530,7 @@ begin
         end if;
     end process;
 
+    -- Framer clock, one pulse per quarter bit
     en_clk_baud <= '1' when baud_counter = "00000000" and en_clk_baud_src = '1' else '0';
 
     cg_clk_baud: entity work.ClkGate
@@ -483,6 +540,8 @@ begin
             ClkOut => clk_baud
         );
 
+    -- === Framer ===
+    -- First header byte and end of the data
     cmd_7e    <= cmd_q(I3CCCC_LSB) or cmd_q(I3CDAARUN_LSB) or cmd_q(I3CDASA_LSB);
     hdr_byte  <= x"FC" when cmd_7e = '1' else cmd_q(I3CADDR_MSB downto I3CADDR_LSB) & cmd_q(I3CRNW_LSB);
     last_byte <= bool2sl(dbyte = t_dlen - 1);
@@ -511,6 +570,7 @@ begin
         end if;
     end process;
 
+    -- Shifts in read data and device IDs
     rx_proc: process(resetn, clk_baud)
     begin
         if rising_edge(clk_baud) and live = '1' then
@@ -545,6 +605,7 @@ begin
             q      => ibip_q
         );
 
+    -- Shifts in the address and data byte of an in-band interrupt
     ibi_rx_proc: process(
         resetn,
         clk_baud,
@@ -570,6 +631,7 @@ begin
         end if;
     end process;
 
+    -- In-band interrupt result for software
     ibi_result_proc: process(resetn, ClkMem)
     begin
         if resetn = '0' then
@@ -598,22 +660,26 @@ begin
         end if;
     end process;
 
+    -- Runs the bus one quarter bit at a time
     fsm_proc: process(
         resetn,
         clk_baud,
         q_en)
 
+        -- Signals an event to the flags
         procedure raise(flag : in natural) is
         begin
             evt_tgl(flag) <= not evt_tgl(flag);
         end procedure;
 
+        -- Lets go of SDA
         procedure release_sda is
         begin
             sda_release <= '1';
             sda_pp      <= '0';
         end procedure;
 
+        -- Drives SDA, open-drain or push-pull
         procedure drive_sda(
             d,
             pp : std_logic) is
@@ -623,6 +689,7 @@ begin
             sda_drv     <= d;
         end procedure;
 
+        -- Counts the bits of a byte
         procedure next_bit(nxt : ph_t) is
         begin
             bitno <= (bitno + 1) mod 8;
@@ -631,6 +698,7 @@ begin
             end if;
         end procedure;
 
+        -- Loads a byte to send
         procedure send(
             b   : std_logic_vector(7 downto 0);
             nxt : ph_t) is
@@ -640,6 +708,7 @@ begin
             ph    <= nxt;
         end procedure;
 
+        -- Sends one bit
         procedure shift_out(
             pp  : std_logic;
             nxt : ph_t) is
@@ -652,6 +721,7 @@ begin
             end if;
         end procedure;
 
+        -- Receives one bit
         procedure shift_in(nxt : ph_t) is
         begin
             if sub = 0 then
@@ -661,6 +731,7 @@ begin
             end if;
         end procedure;
 
+        -- Makes a repeated START
         procedure start_cond is
         begin
             if sub = 0 then
@@ -670,6 +741,7 @@ begin
             end if;
         end procedure;
 
+        -- Samples the acknowledge bit
         procedure read_ack is
         begin
             if sub = 0 then
@@ -679,6 +751,7 @@ begin
             end if;
         end procedure;
 
+        -- Ends the transfer, with a STOP if asked
         procedure finish is
         begin
             raise(I3CTCIF_LSB);
@@ -688,6 +761,7 @@ begin
             end if;
         end procedure;
 
+        -- Ends an address assignment
         procedure finish_daa is
         begin
             raise(I3CDAADONE_LSB);
@@ -704,6 +778,7 @@ begin
             end if;
         end procedure;
 
+        -- Waits for the register side, then moves on
         procedure handshake(
             i       : in natural;
             next_ph : in ph_t) is
@@ -716,6 +791,7 @@ begin
             end if;
         end procedure;
 
+        -- Starts the data bytes, if there are any
         procedure start_data is
         begin
             dbyte   <= 0;
@@ -761,6 +837,7 @@ begin
             end case;
 
             case ph is
+                -- Wait for a launch or an in-band interrupt
                 when P_IDLE =>
                     release_sda;
                     scl_r   <= '1';
@@ -784,6 +861,7 @@ begin
                         ph          <= P_IBI_HDR;
                     end if;
 
+                -- START and repeated START
                 when P_START =>
                     if sub = 0 then
                         drive_sda('0', '0');
@@ -801,6 +879,7 @@ begin
                         ph <= P_ADDR;
                     end if;
 
+                -- Header byte, with arbitration check
                 when P_ADDR =>
                     shift_out('0', P_ACK);
                     if sub = 2 and shift(7) = '1' and SDA_IN = '0' then
@@ -809,6 +888,7 @@ begin
                         ph  <= P_DONE;
                     end if;
 
+                -- Acknowledge of the header
                 when P_ACK =>
                     read_ack;
                     if sub = 3 then
@@ -825,6 +905,7 @@ begin
                         end if;
                     end if;
 
+                -- Write: wait for a byte, send it, then parity or acknowledge
                 when P_WLOAD =>
                     release_sda;
                     scl_r <= '0';
@@ -860,6 +941,7 @@ begin
                         end if;
                     end if;
 
+                -- Read: receive a byte, then go on or end
                 when P_RDATA =>
                     shift_in(P_RT);
                     if sub = 3 and bitno = 7 then
@@ -895,6 +977,7 @@ begin
                     sub   <= 0;
                     handshake(HS_RX, P_RDATA);
 
+                -- STOP and return to idle
                 when P_STOP =>
                     if sub = 0 then
                         drive_sda('0', '0');
@@ -913,6 +996,7 @@ begin
                     launch_run <= '0';
                     ph         <= P_IDLE;
 
+                -- Common command code, then what the command needs
                 when P_CCCOP =>
                     shift_out('1', P_CCCOP_T);
 
@@ -937,6 +1021,7 @@ begin
                         end if;
                     end if;
 
+                -- Address assignment: header
                 when P_DAA_SR =>
                     start_cond;
                     if sub = 3 then
@@ -957,6 +1042,7 @@ begin
                         end if;
                     end if;
 
+                -- Address assignment: the device sends its ID
                 when P_DAA_ARB =>
                     if sub = 0 then
                         release_sda;
@@ -976,6 +1062,7 @@ begin
                         handshake(HS_DAT, P_DASA_DATA);
                     end if;
 
+                -- Address assignment: send the new address
                 when P_DAA_ASSIGN =>
                     shift_out('1', P_DAA_AACK);
 
@@ -989,6 +1076,7 @@ begin
                         end if;
                     end if;
 
+                -- Assignment by static address: header, then the new address
                 when P_DASA_SR =>
                     start_cond;
                     if sub = 3 then
@@ -1022,6 +1110,7 @@ begin
                         finish;
                     end if;
 
+                -- In-band interrupt: address, acknowledge and data byte
                 when P_IBI_HDR =>
                     shift_in(P_IBI_ACK);
 
@@ -1065,6 +1154,8 @@ begin
         end if;
     end process;
 
+    -- === Pins and interrupts ===
+    -- Synchronizes the pins
     pin_sync_d <= SDA_IN & SCL_IN;
 
     u_sync_i3c_pins : entity work.sync
@@ -1083,6 +1174,7 @@ begin
     sda_s <= pin_sync_q(1);
     scl_s <= pin_sync_q(0);
 
+    -- Previous pin levels for the START detector
     pin_edge_proc: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -1097,6 +1189,7 @@ begin
     -- START needs SCL high in both samples
     start_det <= not sda_s and sda_sd and scl_s and scl_sd;
 
+    -- Requests the framer when a device pulls a START on an idle bus
     ibi_sensor: process(
         resetn,
         clr_ibi_req,
@@ -1112,6 +1205,7 @@ begin
         end if;
     end process;
 
+    -- Pin drivers
     SDA_OUT <= sda_drv;
     SDA_DIR <= '0' when sda_release = '1' else
                '1' when sda_pp = '1' else
@@ -1119,6 +1213,7 @@ begin
     SCL_OUT <= '0' when t_busmode = '1' else scl_r;
     SCL_DIR <= not scl_r when t_busmode = '1' else '1';
 
+    -- Interrupts
     irq_tc   <= sr_flags(I3CTCIF_LSB)    and cr_q(I3CTCIE_LSB);
     irq_rxf  <= sr_flags(I3CRXFULL_LSB)  and cr_q(I3CRXFIE_LSB);
     irq_txe  <= sr_flags(I3CTXEIF_LSB)   and cr_q(I3CTXEIE_LSB);

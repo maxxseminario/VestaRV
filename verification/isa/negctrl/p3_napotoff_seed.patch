@@ -1,7 +1,7 @@
 --- a/hdl/common/vesta/pmp_unit.vhd
 +++ b/hdl/common/vesta/pmp_unit.vhd
-@@ -39,7 +39,10 @@ architecture behave of pmp_unit is
- 
+@@ -50,7 +50,10 @@ architecture behave of pmp_unit is
+     -- Address bits that a NAPOT entry ignores
      function napot_dontcare(p : pmp_word_t) return pmp_word_t is
      begin
 -        return p xor (p + 1);
@@ -11,4 +11,4 @@
 +        return shift_right(p xor (p + 1), 1);
      end function;
  
-     function pmp_match(
+     -- Whether an address falls in an entry

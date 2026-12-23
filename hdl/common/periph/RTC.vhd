@@ -10,10 +10,13 @@ use work.rtc_regs_pkg.all;
 
 entity RTC is
     port (
+        -- Clocks, reset and interrupt
         clk         : in  std_logic;
         resetn      : in  std_logic;
         lfxt_in     : in  std_logic;
         irq_rtc     : out std_logic;
+
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
@@ -21,6 +24,7 @@ entity RTC is
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
 
+        -- Event fabric
         evt_alarm   : out std_logic;
         evt_tick    : out std_logic
     );
@@ -28,48 +32,67 @@ end RTC;
 
 architecture behavioral of RTC is
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s           : reg_arr_t;
     signal acc_s                     : std_logic_vector(0 to NWORDS-1);
     signal wen_eff                   : std_logic_vector(3 downto 0);
     signal cr, sec_rd, sub_rd, sr_rd : std_logic_vector(31 downto 0);
 
+    -- Staged settings and request toggles
     signal stage_sub   : unsigned(14 downto 0);
     signal stage_per   : unsigned(15 downto 0);
     signal commit_mask : std_logic_vector(2 downto 0);
     signal wr_req_tgl, clr_alm_tgl, clr_tick_tgl : std_logic;
 
+    -- Synchronizers into clk
     signal cap_sync_d, cap_sync_q                         : std_logic_vector(0 downto 0);
     signal wrack_sync_d, wrack_sync_q                     : std_logic_vector(0 downto 0);
     signal evt_sync_d, evt_sync_q                         : std_logic_vector(3 downto 0);
     signal wrack_c2, almt_c2, tickt_c2, clra_c2, clrt_c2  : std_logic;
+
+    -- Edge detection
     signal cap_prev, almt_prev, tickt_prev                : std_logic;
     signal clra_prev, clrt_prev                           : std_logic;
+
+    -- Time snapshot and status flags
     signal snap_sync                                      : std_logic_vector(46 downto 0);
     signal sync_busy, almf_flag, tickf_flag               : std_logic;
 
+    -- Synchronizers into lfxt_in
     signal rst_sync_d, rst_sync_q              : std_logic_vector(0 downto 0);
     signal en_sync_d, en_sync_q                : std_logic_vector(2 downto 0);
     signal wrreq_sync_d, wrreq_sync_q          : std_logic_vector(0 downto 0);
     signal rtc_lfxt_rstn                       : std_logic;
     signal rtcen_sync, almen_sync, ticken_sync : std_logic;
+
+    -- Write handshake
     signal wrreq_prev, wr_apply, wr_ack_tgl    : std_logic;
 
+    -- Wall clock
     signal sec_cnt, alm_live                             : unsigned(31 downto 0);
     signal sub_cnt                                       : unsigned(14 downto 0);
     signal snap_lfxt                                     : std_logic_vector(46 downto 0);
+
+    -- Alarm and tick
     signal per_live, tick_cnt                            : unsigned(15 downto 0);
     signal cap_tgl, alm_match_prev, alm_tgl, tick_tgl    : std_logic;
 
 begin
 
+    -- === Registers and outputs ===
+    -- Register fields
     cr        <= regs_q(SLOT_CR);
     stage_sub <= unsigned(regs_q(SLOT_SUB)(RTCSUB_MSB downto RTCSUB_LSB));
     stage_per <= unsigned(regs_q(SLOT_PER)(RTCPER_MSB downto RTCPER_LSB));
 
+    -- Write still crossing to the low-frequency domain
     sync_busy <= '1' when wr_req_tgl /= wrack_c2 else '0';
 
+    -- Combined interrupt
     irq_rtc <= (almf_flag and cr(RTCALMIE_LSB)) or (tickf_flag and cr(RTCTICKIE_LSB));
 
+    -- Time and status for register reads
     sec_rd <= snap_sync(snap_sync'high downto RTCSUB_MSB + 1);
     sub_rd <= (31 downto RTCSUB_MSB + 1 => '0') & snap_sync(RTCSUB_MSB downto 0);
     sr_rd  <= (31 downto RTCTICKF_MSB + 1 => '0') & tickf_flag & almf_flag & sync_busy;
@@ -81,8 +104,10 @@ begin
         others   => (others => '0')
     );
 
+    -- Ignores writes that leave out the low byte
     wen_eff <= WEn when WEn(0) = '0' else "1111";
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS => NWORDS,
@@ -110,6 +135,7 @@ begin
             acc_hit     => acc_s
         );
 
+    -- === Bus-side requests ===
     -- A SUB write only stages; the following SEC write commits the pair.
     req_proc: process(resetn, ClkMem)
     begin
@@ -137,6 +163,8 @@ begin
         end if;
     end process;
 
+    -- === Synchronizers into clk ===
+    -- New time snapshot
     cap_sync_d(0) <= cap_tgl;
     u_sync_cap_tgl : entity work.sync
         generic map (
@@ -150,6 +178,7 @@ begin
             q      => cap_sync_q
         );
 
+    -- Write acknowledge
     wrack_sync_d(0) <= wr_ack_tgl;
     u_sync_wr_ack_tgl : entity work.sync
         generic map (
@@ -164,6 +193,7 @@ begin
         );
     wrack_c2 <= wrack_sync_q(0);
 
+    -- Alarm, tick and flag-clear toggles
     evt_sync_d <= alm_tgl & tick_tgl & clr_alm_tgl & clr_tick_tgl;
     u_sync_evt_tgl : entity work.sync
         generic map (
@@ -181,6 +211,7 @@ begin
     clra_c2  <= evt_sync_q(1);
     clrt_c2  <= evt_sync_q(0);
 
+    -- === Snapshot and flags ===
     -- Set wins over a coincident clear on both flags.
     clk_cdc: process(resetn, clk)
     begin
@@ -200,16 +231,19 @@ begin
             clra_prev  <= clra_c2;
             clrt_prev  <= clrt_c2;
 
+            -- Takes a new time snapshot
             if cap_sync_q(0) /= cap_prev then
                 snap_sync <= snap_lfxt;
             end if;
 
+            -- Alarm flag
             if almt_c2 /= almt_prev then
                 almf_flag <= '1';
             elsif clra_c2 /= clra_prev then
                 almf_flag <= '0';
             end if;
 
+            -- Tick flag
             if tickt_c2 /= tickt_prev then
                 tickf_flag <= '1';
             elsif clrt_c2 /= clrt_prev then
@@ -218,9 +252,12 @@ begin
         end if;
     end process;
 
+    -- Event outputs
     evt_alarm <= '1' when almt_c2 /= almt_prev else '0';
     evt_tick  <= '1' when tickt_c2 /= tickt_prev else '0';
 
+    -- === Synchronizers into lfxt_in ===
+    -- Reset released on the low-frequency clock
     rst_sync_d(0) <= '1';
     u_sync_rtc_lfxt_rstn : entity work.sync
         generic map (
@@ -235,6 +272,7 @@ begin
         );
     rtc_lfxt_rstn <= rst_sync_q(0);
 
+    -- Enable bits
     en_sync_d <= cr(RTCEN_LSB) & cr(RTCALMEN_LSB) & cr(RTCTICKEN_LSB);
     u_sync_en_cr : entity work.sync
         generic map (
@@ -251,6 +289,7 @@ begin
     almen_sync  <= en_sync_q(1);
     ticken_sync <= en_sync_q(0);
 
+    -- Write request
     wrreq_sync_d(0) <= wr_req_tgl;
     u_sync_wr_req_tgl : entity work.sync
         generic map (
@@ -265,6 +304,8 @@ begin
         );
     wr_apply <= '1' when wrreq_sync_q(0) /= wrreq_prev else '0';
 
+    -- === Low-frequency domain ===
+    -- Acknowledges each write request
     wrsync: process(rtc_lfxt_rstn, lfxt_in)
     begin
         if rtc_lfxt_rstn = '0' then
@@ -278,6 +319,7 @@ begin
         end if;
     end process;
 
+    -- Counts seconds and subseconds, and loads a new time
     wallclock: process(rtc_lfxt_rstn, lfxt_in)
         variable nsec : unsigned(31 downto 0);
         variable nsub : unsigned(14 downto 0);
@@ -307,6 +349,7 @@ begin
         end if;
     end process;
 
+    -- Compares the seconds with the alarm time
     alarm: process(rtc_lfxt_rstn, lfxt_in)
         variable match_v : std_logic;
     begin
@@ -330,6 +373,7 @@ begin
         end if;
     end process;
 
+    -- Periodic tick
     tick: process(rtc_lfxt_rstn, lfxt_in)
     begin
         if rtc_lfxt_rstn = '0' then

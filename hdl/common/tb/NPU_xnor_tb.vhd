@@ -29,6 +29,8 @@ architecture testbench of NPU_xnor_tb is
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
 
 	----- Constants
+
+	-- Memory port levels
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
 	-- MMR address constants, mirrored from MemoryMap.vhd rather than pulling that package in here.
@@ -73,6 +75,7 @@ architecture testbench of NPU_xnor_tb is
     signal NpuActive	: std_logic;
     signal ThinkDoneIrq	: std_logic;
 
+	-- Memory port from the NPU to the staging RAM
 	signal NpuSramA_out	: std_logic_vector(11 downto 0);
     signal NpuSramD_out	: std_logic_vector(31 downto 0);
     signal NpuSramCLK_out	: std_logic;
@@ -93,6 +96,7 @@ architecture testbench of NPU_xnor_tb is
     signal MabSramQ		: std_logic_vector(31 downto 0);
     signal SramClkEn	: std_logic;
 
+	-- Pass and fail counts
 	shared variable sb : scoreboard;
 
 begin
@@ -364,6 +368,7 @@ begin
 		begin
 			report "[NPU_XNOR_TB] === case: " & case_name & " ===" severity note;
 
+			-- Read the case settings
 			file_open(cfg_f, "npu_xnor_" & case_name & "_cfg.txt", read_mode);
             readline(cfg_f, ln);
             read(ln, k_v);
@@ -411,6 +416,7 @@ begin
 			file_close(w_f);
 			sram_burst_stop;
 
+			-- Run the case and wait for it to finish
 			think_start(k_v, n_v, thresh_v, ivsar_v, wvsar_v, ovsar_v);
 			think_poll(THINK_POLL_MAX, poll_ok);
 			sb.check_true(

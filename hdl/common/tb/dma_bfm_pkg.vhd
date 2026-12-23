@@ -11,6 +11,7 @@ use work.periph_tb_pkg.all;
 
 package dma_bfm_pkg is
 
+    -- === Register map ===
     -- ---- register word-slot map (base 0x6800) ------------------------------
     -- Slot n @ 0x6800 + 4n, decoded off MABPart(7:2).
     constant DMA_SLOT_CR   : natural := 0;
@@ -55,6 +56,7 @@ package dma_bfm_pkg is
     constant DMA_TRIG_QSPI : std_logic_vector(3 downto 0) := "0010";  -- QSPI0 RXFULL
     constant DMA_TRIG_NFC  : std_logic_vector(3 downto 0) := "0011";  -- NFC0 payload-ready
 
+    -- === Modeled bus addresses ===
     /* ---- modeled peripheral-window BYTE addresses --------------------------
        The real register byte addresses the DMA's paced SRC and hardcoded SR-clear target land on (UART0 at 0x4400, QSPI0 at 0x4C00, NFC0 at 0x6200).
        The bench models each window at exactly these addresses, so the DUT's per-TRIG clear target must agree with them. */
@@ -72,6 +74,7 @@ package dma_bfm_pkg is
     constant DMA_TCM_HI_BYTE   : natural := 16#BFFF#;  -- TCM hole hi
     constant DMA_OOW_BYTE      : natural := 16#20000#; -- out-of-window (>= 0x20000, reject at GO)
 
+    -- === Bench settings ===
     -- Master-port word-address width (SH_AW).
     constant DMA_AW : natural := 15;
 
@@ -84,6 +87,7 @@ package dma_bfm_pkg is
     -- Modeled QSPI SR sticky bits other than rxfull (bit 2): the W1C of bit 2 must clear only that bit and leave these set.
     constant DMA_QSPI_SR_OTHER : std_logic_vector(7 downto 0) := x"0B"; -- bits 0,1,3
 
+    -- === Function and procedure declarations ===
     -- ---- packers -----------------------------------------------------------
     -- Full 32-bit DMA0CnCFG word.
     function dma_mk_cfg(
@@ -142,6 +146,7 @@ end package dma_bfm_pkg;
 
 package body dma_bfm_pkg is
 
+    -- === Package body ===
     -- Channel blocks start at slot 2 and repeat every 4 slots.
     function dma_ch_slot(
         ch    : natural;

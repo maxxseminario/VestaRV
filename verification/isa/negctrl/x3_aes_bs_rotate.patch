@@ -2,7 +2,7 @@ diff --git a/hdl/common/vesta/alu_zkn.vhd b/hdl/common/vesta/alu_zkn.vhd
 index 1d0bddb..19c670c 100644
 --- a/hdl/common/vesta/alu_zkn.vhd
 +++ b/hdl/common/vesta/alu_zkn.vhd
-@@ -127,7 +127,7 @@ architecture rtl of alu_zkn is
+@@ -136,7 +136,7 @@ architecture rtl of alu_zkn is
          else
              x32 := aes_gfmul(so, x"3") & so & so & aes_gfmul(so, x"2");
          end if;
@@ -10,4 +10,4 @@ index 1d0bddb..19c670c 100644
 +        return a_in xor std_logic_vector(rotate_right(unsigned(x32), shamt));
      end function;
  begin
-     process(
+     -- === Operation select ===

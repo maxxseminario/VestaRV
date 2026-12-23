@@ -9,6 +9,8 @@ entity fabric_formal_tb is
 end entity;
 
 architecture tb of fabric_formal_tb is
+    -- === Constants and helper functions ===
+    -- Number of bits that index a range
     function clog2(v : natural) return natural is
         variable w : natural := 0;
     begin
@@ -26,12 +28,17 @@ architecture tb of fabric_formal_tb is
         v(i) := '1';
         return v;
     end function;
+
+    -- Reservation code of master 0
     function lr0(code : std_logic_vector(1 downto 0)) return std_logic_vector is
         variable v : std_logic_vector(N*2-1 downto 0) := (others => '0');
     begin
         v(1 downto 0) := code;
         return v;
     end function;
+
+    -- === Signal declarations ===
+    -- Clock and reset
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
     signal stopc  : boolean   := false;
@@ -77,6 +84,7 @@ architecture tb of fabric_formal_tb is
 begin
     clk <= not clk after 5 ns when not stopc else '0';
 
+    -- === Devices under test ===
     -- NAMED association throughout, deliberately. These three were positional,
     -- and mp_arbiter's later `s_stall` port (mp_arbiter.vhd:41, defaulted, so
     -- adding it broke no named caller) slid every argument after s_en one place
@@ -99,6 +107,7 @@ begin
             rdata  => mx_rdata
         );
 
+    -- Bus arbiter
     arb : entity work.mp_arbiter
         generic map (
             N          => N,
@@ -126,6 +135,7 @@ begin
             s_rdata  => x"DEADBEEF"
         );
 
+    -- Reservation unit
     rsv : entity work.resv_unit
         generic map (
             N          => N,
@@ -144,6 +154,8 @@ begin
             resv_valid_o => rv_valid
         );
 
+    -- === Test sequence ===
+    -- Drives the three blocks through the directed cases
     stim : process
         procedure tick is begin wait until rising_edge(clk); end procedure;
     begin

@@ -25,13 +25,17 @@ end entity;
 
 architecture rtl of w1c_flags is
 begin
+    -- One circuit per flag
     bits: for i in 0 to WIDTH - 1 generate
+        -- Event counts on both sides, and the flag state
         signal sent, sent_next, got, got_d, back : std_logic_vector(COUNT - 1 downto 0);
         signal pend, news, held                  : std_logic;
     begin
+        -- === Event side ===
         -- Johnson counter: one bit changes per event, and it repeats after 2 * COUNT events.
         sent_next <= sent(COUNT - 2 downto 0) & not sent(COUNT - 1);
 
+        -- Counts the events, and holds one while there is no room
         send_proc: process(clk, resetn)
         begin
             if resetn = '0' then
@@ -49,6 +53,8 @@ begin
             end if;
         end process;
 
+        -- === Clock crossings ===
+        -- Event count into ClkMem
         u_sync_sent: entity work.sync
             generic map (WIDTH => COUNT)
             port map (
@@ -69,6 +75,8 @@ begin
                 q      => back
             );
 
+        -- === Flag side ===
+        -- Holds the flag until it is cleared
         flag_proc: process(ClkMem, resetn)
         begin
             if resetn = '0' then

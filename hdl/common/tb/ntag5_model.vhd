@@ -72,12 +72,14 @@ end entity ntag5_model;
 
 architecture behavioral of ntag5_model is
 
+    -- === Constants and types ===
     -- ---- geometry: a block is 4 bytes and every access opens with a 16-bit block address, MSB first ----
     constant EEP_BYTES  : natural := 2048;              -- blocks 0000h..01FFh
     constant CFG_BLOCKS : natural := 160;               -- blocks 1000h..109Fh
     constant REG_BLOCKS : natural := 16;                -- blocks 10A0h..10AFh
     constant SRAM_BYTES : natural := 256;               -- blocks 2000h..203Fh
 
+    -- Block addresses of each memory
     constant BLK_USER_LAST_RW : natural := 16#01FE#;    -- 01FFh = counter
     constant BLK_COUNTER      : natural := 16#01FF#;
     constant BLK_CFG_BASE     : natural := 16#1000#;
@@ -112,6 +114,7 @@ architecture behavioral of ntag5_model is
     constant RGO_RESET  : natural := 10;
     constant RGO_EDCLR  : natural := 11;
 
+    -- Byte storage for the memories
     type byte_arr_t is array (natural range <>) of std_logic_vector(7 downto 0);
 
     -- Per-byte I2C WRITE masks for the session registers ([L] Tab. 87, 88, 90, 91, 92, 97, 99, 100 access columns).
@@ -169,6 +172,7 @@ architecture behavioral of ntag5_model is
         others => x"00"
     );
 
+    -- === Reset contents and helpers ===
     -- Delivery content of the user EEPROM ([L] Tab. 7 / [B] Tab. 6): the NFC Forum capability container plus the www.nxp.com/nfc NDEF message.
     -- DEVIATION for determinism: the rest of EEPROM and all of SRAM start at 00h, where the real part delivers random EEPROM and uninitialised SRAM.
     function eep_init return byte_arr_t is
@@ -288,11 +292,13 @@ architecture behavioral of ntag5_model is
         return v = "NTP5332" or v = "NTA5332";
     end function;
 
+    -- === Signal declarations ===
     -- EEPROM programming-cycle flag: a signal, so the process can schedule its own clear with an `after`.
     signal eep_busy : std_logic := '0';
 
 begin
 
+    -- === Bus clock drive and settings check ===
     -- No clock stretching: scl_out/scl_oe exist only to keep the house open-drain port shape and stay released.
     scl_out <= '0';
     scl_oe  <= '0';
@@ -307,6 +313,7 @@ begin
                "for both, so the model still runs."
         severity warning;
 
+    -- === Tag behavior ===
     -- One process owns the bus FSM, all four memories, the RF stimulus reactions and every derived output.
     -- Memories live in process variables; the derived outputs (ED pin, EH decode, observation) are recomputed unconditionally at the BOTTOM of every activation.
     slave : process (
@@ -420,6 +427,7 @@ begin
             end if;
         end if;
 
+        -- Reader takes the SRAM contents
         if rf_read_sram'event and to_X01(rf_read_sram) = '1' then
             -- "a reader read the SRAM buffer out"
             if regs(RGO_CONFIG*4 + 1)(0) = '0' then   -- PT dir = I2C to NFC
@@ -428,6 +436,7 @@ begin
             end if;
         end if;
 
+        -- RF field lost
         if rf_field'event and to_X01(rf_field) = '0' then
             -- "NFC off" clears both pass-through ED sources ([L] Tab. 56)
             ed_i2c := '0';
@@ -806,6 +815,7 @@ begin
                 eh_vout_rfu_v <= '1';  -- RFU
         end case;
 
+        -- Harvester output needs the field and enough power
         eh_en_v := ehb(0) or regs(RGO_EH*4 + 0)(0);
         eh_enabled <= eh_en_v;
         if eh_en_v = '1' and to_X01(rf_field) = '1' and
@@ -827,6 +837,7 @@ begin
         end case;
         ed_n_oe <= ed_on;
 
+        -- Pass-through status outputs
         obs_sram_data_ready <= sram_rdy;
         obs_pt_dir          <= cfg1(0);
     end process slave;

@@ -9,6 +9,8 @@ use work.constants.all;
 
 package pinmux_regs_pkg is
 
+    -- === Registers ===
+    -- Pin-mux capability register, read-only
     constant PMXCAP_WORD              : natural := 0;
     constant PMXCAP_ADDR              : natural := 0;
     constant PMXCAP_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -23,6 +25,7 @@ package pinmux_regs_pkg is
     constant PMXNPADS_LSB             : natural := 0;
     constant PMXNPADS_RESET           : std_logic_vector(7 downto 0) := "00000000";
 
+    -- Pin-mux pad input register 0, read-only
     constant PMXIN0_WORD              : natural := 1;
     constant PMXIN0_ADDR              : natural := 4;
     constant PMXIN0_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -31,6 +34,7 @@ package pinmux_regs_pkg is
     constant PMXPIN0_LSB              : natural := 0;
     constant PMXPIN0_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Pin-mux pad select register 0
     constant PMXCFG0_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant PMXCFG0_IMPL             : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
     constant PMXSEL7_MSB              : natural := 31;
@@ -58,9 +62,11 @@ package pinmux_regs_pkg is
     constant PMXSEL0_LSB              : natural := 0;
     constant PMXSEL0_RESET            : std_logic_vector(3 downto 0) := "0000";
 
+    -- === Decoded names ===
     -- Word offsets under the names PINMUX.vhd decodes
     constant W_PMXCAP                 : natural := 0;
 
+    -- === Register tables ===
     -- periph_regs tables, as functions of this block's own generics
     function NWORDS (NPADS : natural) return natural;
     function RSTVAL (NPADS : natural) return word_array;
@@ -76,11 +82,13 @@ end package pinmux_regs_pkg;
 
 package body pinmux_regs_pkg is
 
+    -- Number of words
     function NWORDS (NPADS : natural) return natural is
     begin
         return 1 + (NPADS + 31) / 32 + (NPADS + 7) / 8;
     end function NWORDS;
 
+    -- Reset values
     function RSTVAL (NPADS : natural) return word_array is
         variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
     begin
@@ -94,6 +102,7 @@ package body pinmux_regs_pkg is
         return r;
     end function RSTVAL;
 
+    -- Bits that software writes and a flop holds
     function IMPL   (NPADS : natural) return word_array is
         variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
     begin
@@ -107,12 +116,14 @@ package body pinmux_regs_pkg is
         return r;
     end function IMPL;
 
+    -- Bits with a side effect when written or read
     function W1C    (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
     function WOSET  (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
     function WOT    (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
     function PULSE  (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
     function RCLR   (NPADS : natural) return word_array is begin return zero_table(NWORDS(NPADS)); end function;
 
+    -- Bits that hardware drives
     function HWOWN  (NPADS : natural) return word_array is
         variable r : word_array(0 to NWORDS(NPADS) - 1) := (others => (others => '0'));
     begin

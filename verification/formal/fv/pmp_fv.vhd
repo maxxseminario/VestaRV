@@ -9,8 +9,11 @@ use ieee.numeric_std.all;
 
 entity pmp_fv is
     port (
+        -- Protection entries
         cfg_flat  : in  std_logic_vector(127 downto 0);
         addr_flat : in  std_logic_vector(479 downto 0);
+
+        -- Fetch access and data access
         f_addr    : in  std_logic_vector(31 downto 0);
         f_priv_m  : in  std_logic;
         d_addr    : in  std_logic_vector(31 downto 0);
@@ -25,8 +28,11 @@ entity pmp_fv is
 end entity;
 
 architecture fv of pmp_fv is
+    -- === Signal declarations ===
+    -- Grants of the units under check
     signal f16, d16, f8, d8, foff, doff : std_logic;
 
+    -- === Reference model ===
     -- Is byte address a inside entry i's region?  Everything is 34-bit byte math.
     function in_region(
         cfg : std_logic_vector(127 downto 0);
@@ -44,14 +50,19 @@ architecture fv of pmp_fv is
         x    := "00" & unsigned(a(31 downto 2)) & "00";
         hi   := "000" & p & "00";
         case mode is
+            -- Range up to the address of the entry
             when "01" =>
                 lo := (others => '0');
                 if i > 0 then
                     lo := "000" & unsigned(adr(30*(i-1)+29 downto 30*(i-1))) & "00";
                 end if;
                 return ('0' & x) >= lo and ('0' & x) < hi;
+
+            -- Single-word region
             when "10" =>
                 return ('0' & x) >= hi and ('0' & x) < hi + 4;
+
+            -- Power-of-two region
             when "11" =>
                 -- Trailing ones of pmpaddr give a 2**(t+3)-byte region.
                 t := 0;
@@ -67,6 +78,7 @@ architecture fv of pmp_fv is
         end case;
     end function;
 
+    -- Decision of the first matching entry
     function grant(
         cfg   : std_logic_vector(127 downto 0);
         adr   : std_logic_vector(479 downto 0);
@@ -81,6 +93,8 @@ architecture fv of pmp_fv is
         for i in 0 to 15 loop
             if i < count and in_region(cfg, adr, i, a) then
                 e := cfg(8*i+7 downto 8*i);
+
+                -- An unlocked entry does not limit machine mode
                 if m = '1' and e(7) = '0' then
                     return '1';
                 end if;
@@ -94,6 +108,7 @@ architecture fv of pmp_fv is
         return m;
     end function;
 
+    -- The first entry misses and a later one matches
     function first_hit0(
         cfg : std_logic_vector(127 downto 0);
         adr : std_logic_vector(479 downto 0);
@@ -110,6 +125,8 @@ architecture fv of pmp_fv is
         return false;
     end function;
 begin
+    -- === Units under check ===
+    -- All entries
     dut16 : entity work.pmp_unit
         generic map (
             ENABLE_PMP  => true,
@@ -127,6 +144,8 @@ begin
             d_write,
             d16
         );
+
+    -- Half of the entries
     dut8 : entity work.pmp_unit
         generic map (
             ENABLE_PMP  => true,
@@ -144,6 +163,8 @@ begin
             d_write,
             d8
         );
+
+    -- Protection disabled
     dutoff : entity work.pmp_unit
         generic map (
             ENABLE_PMP  => false,
@@ -162,6 +183,7 @@ begin
             doff
         );
 
+    -- === Checks and coverage ===
     -- Entries 8..15 are not masked here for dut8: `count` is the whole statement of the truncation.
     viol(0) <= '1' when f16 /= grant(cfg_flat, addr_flat, f_addr, f_priv_m, '0', '0', '1', 16) else '0';
     viol(1) <= '1' when d16 /= grant(cfg_flat, addr_flat, d_addr, d_priv_m, d_read, d_write, '0', 16) else '0';
@@ -170,6 +192,7 @@ begin
     viol(4) <= not foff;
     viol(5) <= not doff;
 
+    -- Events that must be reached
     cov(0) <= '1' when d_priv_m = '0' and d16 = '1' else '0';
     cov(1) <= '1' when d_priv_m = '0' and d16 = '0' else '0';
     cov(2) <= '1' when first_hit0(cfg_flat, addr_flat, d_addr) else '0';

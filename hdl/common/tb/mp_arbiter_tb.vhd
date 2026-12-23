@@ -10,6 +10,7 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
 
+-- === Master model ===
 -- Master BFM: drives one master port of the arbiter through a write pass then a read-back pass, flagging any mismatch on `err`.
 entity mp_master is
     generic (
@@ -18,6 +19,7 @@ entity mp_master is
         N_RMW : natural := 8     -- grant-locked RMW pairs on the common counter
     );
     port (
+        -- Clock and reset
         clk      : in  std_logic;
         resetn   : in  std_logic;
         -- arbiter master interface (we = 4 active-high byte-lane strobes)
@@ -58,6 +60,7 @@ begin
         variable expected : std_logic_vector(31 downto 0);
         variable lane     : natural;
     begin
+        -- Idle outputs until reset is released
         req <= '0';
         we <= (others => '0');
         addr <= (others => '0');
@@ -194,11 +197,13 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
 
+-- === Testbench top ===
 entity mp_arbiter_tb is
 end entity;
 
 architecture sim of mp_arbiter_tb is
 
+    -- === Constants ===
     constant N   : natural := 4;
     constant AW  : natural := 12;  -- BFM-internal width; the MCU runs a wider SH_AW.
                                    -- The protocol properties proven here (wait-for-release masking, LOCKED pairs, LR/SC ordering) are ADDRESS-WIDTH-INDEPENDENT, and the arbiter and resv_unit are generic.
@@ -206,6 +211,8 @@ architecture sim of mp_arbiter_tb is
     constant NTX : natural := 4;
     constant CLK_PERIOD : time := 10 ns;
 
+    -- === Signal declarations ===
+    -- Clock, reset and run control
     signal clk        : std_logic := '0';
     signal resetn     : std_logic := '0';
     signal stop_clock : boolean   := false;
@@ -262,6 +269,8 @@ architecture sim of mp_arbiter_tb is
     signal stall_lat2 : integer := 0;   -- observed latency of the S3 stall
     signal stall_cyc2 : integer := 0;   -- and how many cycles that stall lasted
     signal foreign_done_err : std_logic := '0';   -- a done while s_stall was up
+
+    -- === Shared memory and the arbiter component ===
     constant N_RMW   : natural := 8;       -- locked RMW pairs per master
     constant CTR_ADDR_I : natural := 16#F00#;  -- the common counter word
 
@@ -298,10 +307,12 @@ architecture sim of mp_arbiter_tb is
 
 begin
 
+    -- === Clock and reset ===
     -- clock / reset
     clk <= not clk after CLK_PERIOD/2 when not stop_clock else '0';
     resetn <= '0', '1' after 3*CLK_PERIOD;
 
+    -- === Masters ===
     -- flatten per-master arrays into the arbiter's buses
     gen_flat: for i in 0 to N-1 generate
         f_we((i+1)*4-1 downto i*4)      <= m_we(i);
@@ -335,6 +346,7 @@ begin
             );
     end generate;
 
+    -- === Device under test ===
     -- DUT
     dut: mp_arbiter
         generic map (
@@ -361,6 +373,7 @@ begin
             s_rdata => s_rdata
         );
 
+    -- === Slave stall and latency monitor ===
     -- THE STALL GENERATOR, same shape as the real aperture sequencer: s_stall is `launch or busy`, combinational on the enable strobe.
     -- It MUST be combinational: the arbiter samples s_stall at the edge that would otherwise take it from LATCH to DATA, so a purely registered stall arrives one cycle too late and is a silent no-op.
     sp_launch <= s_en and sp_arm;
@@ -441,6 +454,7 @@ begin
         end if;
     end process;
 
+    -- === Shared RAM slave ===
     -- Shared single-port RAM slave: matches the arbiter's 1-cycle-latency model, with per-byte-lane writes.
     slave: process(clk)
         variable merged : std_logic_vector(DW-1 downto 0);
@@ -459,6 +473,7 @@ begin
         end if;
     end process;
 
+    -- === Checkers ===
     -- mutual-exclusion checker: never more than one grant asserted
     mutex_chk: process(clk)
         variable cnt : natural;
@@ -502,6 +517,7 @@ begin
         end if;
     end process;
 
+    -- === Final checks ===
     -- scoreboard / banner
     report_proc: process
         variable txn0 : integer;

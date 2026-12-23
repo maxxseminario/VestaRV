@@ -2,10 +2,10 @@ diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
 index 897e92f..89ffb07 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -221,7 +221,7 @@ begin
-              amo_addr_reg when amo_phase = "011" else
+@@ -268,7 +268,7 @@ begin
               src_a;
  
+     -- Second operand, or the result code of a store-conditional
 -    ALU_B <= amo_sext(amo_rs2_reg, funct3) when amo_phase = "010" else
 +    ALU_B <= amo_sext(write_data_reg_val, funct3) when amo_phase = "010" else  -- ALIAS SEED F2: live rs2
               (0 => '1', others => '0')     when amo_phase = "100" else

@@ -18,7 +18,8 @@ from LatexUserGuide import LatexUserGuide
 # It honors SOURCE_DATE_EPOCH so a sandboxed rebuild is byte-reproducible, and falls
 # back to datetime.now() when that is unset, which is every in-tree `make generate`.
 # mcu_vhd owns the definition and imports nothing from this module, so this is safe.
-from mcu_vhd import generatedOnStamp
+from mcu_vhd import generatedOnStamp, isArgusFamily
+from vhdl_comments import MAP_COMMENTS, MAP_SECTIONS, addComments
 
 class ChipGenerator():
 	ThisFileDirectory = str(pathlib.Path(__file__).parent.absolute())
@@ -2209,6 +2210,9 @@ class ChipGenerator():
 		
 		# Save the file
 		s = re.sub(r'\n{3,}', '\n\n', s.expandtabs(4))
+		geo = getattr(self, 'McuMpGeometry', None) or {}
+		if not isArgusFamily(self.NumHarts, geo.get('chipNameConfigured')):
+			s = addComments(s, MAP_SECTIONS, MAP_COMMENTS)
 		f = open(outPath, 'w', newline='\n')
 		f.write(s)
 		f.close()
@@ -2714,7 +2718,6 @@ class ChipGenerator():
 				raise Exception('As a safety feature, writing to a file called MCU.vhd is prohibited if editFile is False')
 				return
 			
-			from mcu_vhd import isArgusFamily
 			from vhdl_lists import onePerLine
 			geo = getattr(self, 'McuMpGeometry', None) or {}
 			if not isArgusFamily(self.NumHarts, geo.get('chipNameConfigured')):

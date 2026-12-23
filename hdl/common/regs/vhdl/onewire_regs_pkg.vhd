@@ -9,6 +9,8 @@ use work.constants.all;
 
 package onewire_regs_pkg is
 
+    -- === Registers ===
+    -- 1-Wire control register
     constant OWxCR_WORD               : natural := 0;
     constant OWxCR_ADDR               : natural := 0;
     constant OWxCR_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -29,6 +31,7 @@ package onewire_regs_pkg is
     constant OWEN_LSB                 : natural := 0;
     constant OWEN_RESET               : std_logic_vector(0 downto 0) := "0";
 
+    -- 1-Wire command register
     constant OWxCMD_WORD              : natural := 1;
     constant OWxCMD_ADDR              : natural := 4;
     constant OWxCMD_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -40,6 +43,7 @@ package onewire_regs_pkg is
     constant OWOP_LSB                 : natural := 0;
     constant OWOP_RESET               : std_logic_vector(2 downto 0) := "000";
 
+    -- Next write byte, the write-byte source, transmitted LSB-first
     constant OWxTX_WORD               : natural := 2;
     constant OWxTX_ADDR               : natural := 8;
     constant OWxTX_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -48,6 +52,7 @@ package onewire_regs_pkg is
     constant OWTX_LSB                 : natural := 0;
     constant OWTX_RESET               : std_logic_vector(7 downto 0) := "00000000";
 
+    -- Last received data
     constant OWxRX_WORD               : natural := 3;
     constant OWxRX_ADDR               : natural := 12;
     constant OWxRX_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -56,6 +61,7 @@ package onewire_regs_pkg is
     constant OWRX_LSB                 : natural := 0;
     constant OWRX_RESET               : std_logic_vector(7 downto 0) := "00000000";
 
+    -- Time-base divisor
     constant OWxDIV_WORD              : natural := 4;
     constant OWxDIV_ADDR              : natural := 16;
     constant OWxDIV_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -64,6 +70,7 @@ package onewire_regs_pkg is
     constant OWDIV_LSB                : natural := 0;
     constant OWDIV_RESET              : std_logic_vector(15 downto 0) := "0000000000000000";
 
+    -- 1-Wire status register
     constant OWxSR_WORD               : natural := 5;
     constant OWxSR_ADDR               : natural := 20;
     constant OWxSR_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -84,11 +91,13 @@ package onewire_regs_pkg is
     constant OWBUSY_LSB               : natural := 0;
     constant OWBUSY_RESET             : std_logic_vector(0 downto 0) := "0";
 
+    -- Reserved for the strong-pullup / parasite-power stage
     constant OWxSPU_WORD              : natural := 6;
     constant OWxSPU_ADDR              : natural := 24;
     constant OWxSPU_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant OWxSPU_IMPL              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names OneWire.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_CMD                 : natural := 1;
@@ -98,10 +107,12 @@ package onewire_regs_pkg is
     constant SLOT_SR                  : natural := 5;
     constant SLOT_SPU                 : natural := 6;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 7;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- OWxCR
         x"00000000",  -- OWxCMD
@@ -111,6 +122,8 @@ package onewire_regs_pkg is
         x"00000000",  -- OWxSR
         x"00000000"   -- OWxSPU
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"0000001F",  -- OWxCR
         x"00000107",  -- OWxCMD
@@ -120,6 +133,8 @@ package onewire_regs_pkg is
         x"00000000",  -- OWxSR
         x"00000000"   -- OWxSPU
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         OWxSR_WORD => x"0000001A",
         others     => (others => '0')
@@ -128,6 +143,8 @@ package onewire_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         OWxRX_WORD => x"000000FF",
         OWxSR_WORD => x"0000001F",

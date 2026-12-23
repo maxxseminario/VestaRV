@@ -16,9 +16,12 @@ end entity SPI_flash_tb;
 
 architecture sim of SPI_flash_tb is
 
+    -- === Constants ===
+    -- Clock periods
     constant SM_PERIOD : time := 100 ns;    -- smclk period, clocking the SPI core and its baud generator.
     constant MC_PERIOD : time :=  40 ns;    -- mclk period, clocking the flash-clear synchronizer.
 
+    -- === Signal declarations ===
     -- Clocks and reset.
     signal smclk   : std_logic := '0';
     signal mclk    : std_logic := '0';
@@ -75,13 +78,16 @@ architecture sim of SPI_flash_tb is
         9 => x"9ABCDEF0"
     );
 
+    -- Start of the flash window and the matching flash offset
     constant XIP_BASE : unsigned(31 downto 0) := x"00020000";
     constant FOS_VAL  : std_logic_vector(31 downto 0) := x"00FE0000";
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and flash wiring ===
     -- Clock and reset infrastructure.
     smclk   <= not smclk after SM_PERIOD / 2;
     mclk    <= not mclk  after MC_PERIOD / 2;
@@ -107,6 +113,7 @@ begin
             ClkOut => clk_mem_flash
         );
 
+    -- === Device under test and flash model ===
     -- DUT: the SPI peripheral with the extended-memory flash XIP path compiled in.
     dut : entity work.SPI
         generic map ( ENABLE_EXTENDED_MEM => true )
@@ -165,6 +172,7 @@ begin
             RAM_FILE_PATH => "../rcf/spiflash_xiptest_a.rcf"
         );
 
+    -- === Test sequence ===
     -- Stimulus: reset, wake the flash, configure XIP, then read the image back.
     stim_proc : process
         variable rdw : std_logic_vector(31 downto 0);
@@ -218,6 +226,7 @@ begin
 
         variable started : boolean;
     begin
+        -- === Tests ===
         -- Reset: dropping resetn low triggers the flash image load.
         resetn       <= '1';
         pbus         <= PERIPH_BUS_IDLE;

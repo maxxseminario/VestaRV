@@ -14,13 +14,19 @@ entity pmp_fv_tb is
 end entity;
 
 architecture tb of pmp_fv_tb is
+    -- === Signal declarations ===
+    -- PMP settings and accesses
     signal cfg_flat  : std_logic_vector(127 downto 0) := (others => '0');
     signal addr_flat : std_logic_vector(479 downto 0) := (others => '0');
     signal f_addr, d_addr : std_logic_vector(31 downto 0) := (others => '0');
     signal f_priv_m, d_priv_m, d_read, d_write : std_logic := '0';
+
+    -- Results of the property block
     signal viol : std_logic_vector(5 downto 0);
     signal cov  : std_logic_vector(3 downto 0);
 begin
+    -- === Device under test ===
+    -- PMP unit with its properties
     dut : entity work.pmp_fv
         port map (
             cfg_flat,
@@ -34,15 +40,22 @@ begin
             viol,
             cov
         );
+
+    -- === Test sequence ===
+    -- Applies random settings and accesses and counts the results
     stim : process
         variable s1 : positive := SEED + 101;
         variable s2 : positive := SEED + 211;
         variable r  : real;
+
+        -- Random number below a limit
         impure function rnd(n : natural) return natural is
         begin
             uniform(s1, s2, r);
             return integer(floor(r * real(n)));
         end function;
+
+        -- Random bit
         impure function rbit return std_logic is
         begin
             if rnd(2) = 1 then return '1'; end if;
@@ -61,6 +74,8 @@ begin
         for n in 1 to VECTORS loop
             cfg := (others => '0');
             adr := (others => '0');
+
+            -- Random entries
             c := 1 + rnd(16);
             for i in 0 to 15 loop
                 if i < c then
@@ -83,6 +98,8 @@ begin
             end loop;
             cfg_flat <= cfg;
             addr_flat <= adr;
+
+            -- Random accesses near the entries
             a := to_unsigned((16#400# + rnd(96)) * 4, 32);
             if rnd(32) = 0 then a := (others => '1'); end if;
             d_addr <= std_logic_vector(a);
@@ -93,6 +110,8 @@ begin
             d_read  <= '1' when k /= 1 else '0';
             d_write <= '1' when k /= 0 else '0';
             wait for 10 ns;
+
+            -- Count violations and covered cases
             for b in viol'range loop
                 if viol(b) = '1' then
                     fires := fires + 1;

@@ -10,15 +10,20 @@ use work.onewire_regs_pkg.all;
 
 entity OneWire is
     port (
+        -- Clock, reset and interrupt
         clk         : in  std_logic;
         resetn      : in  std_logic;
         irq_ow      : out std_logic;
+
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
         MABPart     : in  std_logic_vector(7 downto 2);
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
+
+        -- Open-drain DQ pin
         OW_DQ_IN    : in  std_logic;
         OW_DQ_OUT   : out std_logic;
         OW_DQ_DIR   : out std_logic
@@ -27,6 +32,8 @@ end OneWire;
 
 architecture behavioral of OneWire is
 
+    -- === Constants ===
+    -- Operation codes
     constant OP_RESET  : std_logic_vector(2 downto 0) := "000";
     constant OP_WRBIT  : std_logic_vector(2 downto 0) := "001";
     constant OP_RDBIT  : std_logic_vector(2 downto 0) := "010";
@@ -80,6 +87,8 @@ architecture behavioral of OneWire is
         4
     );
 
+    -- === Functions ===
+    -- Picks the standard or overdrive length
     function pick(
         t   : ticks_t;
         ods : std_logic) return natural is
@@ -90,6 +99,8 @@ architecture behavioral of OneWire is
         return t(1);
     end function;
 
+    -- === Types ===
+    -- Protocol state machine
     type t_ow_state is (
         OW_IDLE,
         R_LOW,
@@ -108,27 +119,33 @@ architecture behavioral of OneWire is
     );
     signal ow_state : t_ow_state;
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s : reg_arr_t;
     signal acc_s           : std_logic_vector(0 to NWORDS-1);
     signal sr_rd           : std_logic_vector(31 downto 0);
     signal ow_cr           : std_logic_vector(4 downto 0);
     signal ow_div          : unsigned(15 downto 0);
 
+    -- Command launch and flag-clear requests
     signal cmd_wr, launch_tgl                          : std_logic;
     signal desc_op                                     : std_logic_vector(2 downto 0);
     signal desc_ods                                    : std_logic;
     signal desc_tx                                     : std_logic_vector(7 downto 0);
     signal clr_tcif_tgl, clr_nopres_tgl, clr_short_tgl : std_logic;
 
+    -- Synchronizers and edge detection
     signal busy_c2, dq_s2                                     : std_logic_vector(0 downto 0);
     signal req_tgl_d, req_tgl_q                               : std_logic_vector(3 downto 0);
     signal lnch_prev, clrtcif_prev                            : std_logic;
     signal clrnopres_prev, clrshort_prev                      : std_logic;
     signal launch_pulse, launch_pending, dq_sync              : std_logic;
 
+    -- Tick generator
     signal div_cnt : unsigned(15 downto 0);
     signal tick    : std_logic;
 
+    -- Protocol engine state
     signal phase_cnt                                     : natural range 0 to 4095;
     signal bit_idx                                       : natural range 0 to 7;
     signal bit_total                                     : natural range 0 to 8;
@@ -136,19 +153,26 @@ architecture behavioral of OneWire is
     signal latched_bitval, latched_ods                   : std_logic;
     signal latched_tx, rx_shift                          : std_logic_vector(7 downto 0);
     signal wr_bit_val, dq_drive_low, busy                : std_logic;
+
+    -- Status flags
     signal tcif_flag, pres_flag, nopres_flag, short_flag : std_logic;
     signal nopres_pending                                : std_logic;
 
 begin
 
+    -- === Registers and outputs ===
+    -- Register fields
     ow_cr   <= regs_q(SLOT_CR)(OWERRIE_MSB downto OWEN_LSB);
     ow_div  <= unsigned(regs_q(SLOT_DIV)(OWDIV_MSB downto OWDIV_LSB));
     desc_op <= regs_q(SLOT_CMD)(OWOP_MSB downto OWOP_LSB);
 
+    -- Bit value for the current write slot
     wr_bit_val <= latched_bitval when latched_op = OP_WRBIT else latched_tx(bit_idx);
 
+    -- Combined interrupt
     irq_ow <= (tcif_flag and ow_cr(OWTCIE_LSB)) or ((nopres_flag or short_flag) and ow_cr(OWERRIE_LSB));
 
+    -- DQ is only ever driven low
     OW_DQ_OUT <= '0';
     OW_DQ_DIR <= dq_drive_low;
 
@@ -161,6 +185,7 @@ begin
         others  => (others => '0')
     );
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -188,6 +213,8 @@ begin
             acc_hit     => acc_s
         );
 
+    -- === Bus-side requests ===
+    -- Turns command and flag-clear writes into toggles
     cmd_wr <= '1' when (acc_s(SLOT_CMD) = '1' and WEn(0) = '0') else '0';
 
     reg_req: process(resetn, ClkMem)
@@ -215,6 +242,8 @@ begin
         end if;
     end process;
 
+    -- === Clock domain crossing ===
+    -- Busy level into the bus domain
     u_sync_busy : entity work.sync
         generic map (
             WIDTH => 1,
@@ -227,6 +256,7 @@ begin
             q      => busy_c2
         );
 
+    -- Request toggles into the engine domain
     req_tgl_d <= clr_short_tgl & clr_nopres_tgl & clr_tcif_tgl & launch_tgl;
 
     u_sync_req_tgl : entity work.sync
@@ -241,6 +271,7 @@ begin
             q      => req_tgl_q
         );
 
+    -- DQ input
     u_sync_ow_dq_in : entity work.sync
         generic map (
             WIDTH => 1,
@@ -254,6 +285,7 @@ begin
         );
     dq_sync <= dq_s2(0);
 
+    -- Remembers the last toggles to find changes
     clk_cdc: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -269,9 +301,12 @@ begin
         end if;
     end process;
 
+    -- New command seen, and command not yet taken
     launch_pulse   <= '1' when req_tgl_q(0) /= lnch_prev else '0';
     launch_pending <= '1' when launch_tgl /= lnch_prev else '0';
 
+    -- === Tick generator ===
+    -- Divides clk down to the protocol tick
     timebase: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -288,6 +323,8 @@ begin
         end if;
     end process;
 
+    -- === Protocol engine ===
+    -- Runs reset, write and read slots on DQ
     fsm: process(resetn, clk)
         variable target    : natural range 0 to 4095;
         variable phase_end : boolean;
@@ -311,6 +348,7 @@ begin
             nopres_pending <= '0';
         elsif rising_edge(clk) then
 
+            -- Length of the current phase
             case ow_state is
                 when R_LOW          => target := pick(T_RST_LOW, latched_ods);
                 when R_REL          => target := pick(T_PRESENCE, latched_ods);
@@ -334,6 +372,7 @@ begin
                 when others         => target := 1;
             end case;
 
+            -- Phase timer
             phase_end := tick = '1' and phase_cnt = target - 1;
             if phase_end then
                 phase_cnt <= 0;
@@ -348,6 +387,7 @@ begin
 
             case ow_state is
 
+                -- Latch a command and start its first slot
                 when OW_IDLE =>
                     if launch_pulse = '1' then
                         latched_op     <= desc_op;
@@ -378,6 +418,7 @@ begin
                         end case;
                     end if;
 
+                -- Reset pulse and presence detect
                 when R_LOW =>
                     if phase_end then
                         dq_drive_low <= '0';
@@ -399,6 +440,7 @@ begin
                     end if;
                     ow_state <= R_HIGH;
 
+                -- Wait out the reset and check for a stuck-low line
                 when R_HIGH =>
                     if phase_end then
                         if dq_sync = '0' then
@@ -409,6 +451,7 @@ begin
                         ow_state <= OW_DONE;
                     end if;
 
+                -- Write slot
                 when W_LOW =>
                     if phase_end then
                         dq_drive_low <= '0';
@@ -420,6 +463,7 @@ begin
                         ow_state <= W_REC;
                     end if;
 
+                -- Read slot
                 when RD_LOW =>
                     if phase_end then
                         dq_drive_low <= '0';
@@ -440,6 +484,7 @@ begin
                         ow_state <= RD_REC;
                     end if;
 
+                -- Recovery time, then the next bit
                 when W_REC | RD_REC =>
                     if phase_end then
                         if dq_sync = '0' then
@@ -458,6 +503,7 @@ begin
                         end if;
                     end if;
 
+                -- Report completion
                 when OW_DONE =>
                     busy         <= '0';
                     tcif_flag    <= '1';

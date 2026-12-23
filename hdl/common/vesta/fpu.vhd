@@ -22,6 +22,8 @@ entity fpu is
 end entity fpu;
 
 architecture rtl of fpu is
+    -- === Constants ===
+    -- Operation codes
     constant OP_FADD      : std_logic_vector(3 downto 0) := "0000";
     constant OP_FSUB      : std_logic_vector(3 downto 0) := "0001";
     constant OP_FMUL      : std_logic_vector(3 downto 0) := "0010";
@@ -36,12 +38,14 @@ architecture rtl of fpu is
     constant OP_FCVT_S_W  : std_logic_vector(3 downto 0) := "1011";
     constant OP_FCVT_S_WU : std_logic_vector(3 downto 0) := "1100";
 
+    -- Rounding modes
     constant RM_RNE : std_logic_vector(2 downto 0) := "000";
     constant RM_RTZ : std_logic_vector(2 downto 0) := "001";
     constant RM_RDN : std_logic_vector(2 downto 0) := "010";
     constant RM_RUP : std_logic_vector(2 downto 0) := "011";
     constant RM_RMM : std_logic_vector(2 downto 0) := "100";
 
+    -- Special values and flag patterns
     constant ZERO_MAG : std_logic_vector(30 downto 0) := (others => '0');
     constant INF_MAG  : std_logic_vector(30 downto 0) := (
         30 downto 23 => '1',
@@ -57,12 +61,16 @@ architecture rtl of fpu is
     constant FL_NV    : std_logic_vector(4 downto 0)  := "10000";
     constant FL_DZ    : std_logic_vector(4 downto 0)  := "01000";
 
+    -- Iteration counts and square-root scaling
     constant NQ   : integer := 27;
     constant SQS  : integer := 14;
     constant SQIT : integer := 28;
 
+    -- === Types ===
+    -- Unbiased exponent, wide enough for intermediates
     subtype exp_t is integer range -8192 to 8192;
 
+    -- An operand split into its fields and kind
     type unpacked_t is record
         sign    : std_logic;
         exp     : exp_t;
@@ -73,6 +81,7 @@ architecture rtl of fpu is
         is_snan : boolean;
     end record;
 
+    -- A packed result and its flags
     type round_out_t is record
         packed : std_logic_vector(31 downto 0);
         flags  : std_logic_vector(4 downto 0);
@@ -91,6 +100,7 @@ architecture rtl of fpu is
         FL_NONE
     );
 
+    -- An aligned sum before normalization
     type sum_t is record
         acc      : unsigned(127 downto 0);
         e_common : exp_t;
@@ -99,12 +109,15 @@ architecture rtl of fpu is
         is_zero  : boolean;
     end record;
 
+    -- A normalized significand and exponent
     type norm_t is record
         sig    : unsigned(47 downto 0);
         exp    : exp_t;
         sticky : std_logic;
     end record;
 
+    -- === Bit helpers ===
+    -- Boolean to std_logic
     function to_sl(cond : boolean) return std_logic is
     begin
         if cond then
@@ -113,6 +126,7 @@ architecture rtl of fpu is
         return '0';
     end function;
 
+    -- One bit, or zero when the index is out of range
     function bit_at(
         v : unsigned;
         n : integer) return std_logic is
@@ -125,6 +139,7 @@ architecture rtl of fpu is
         return '0';
     end function;
 
+    -- Whether any bit below the index is set
     function any_below(
         v : unsigned;
         n : integer) return std_logic is
@@ -138,6 +153,7 @@ architecture rtl of fpu is
         return r;
     end function;
 
+    -- Index of the highest set bit, negative when there is none
     function msb_index(v : unsigned) return integer is
         variable r : integer := -1;
     begin
@@ -149,6 +165,8 @@ architecture rtl of fpu is
         return r;
     end function;
 
+    -- === Unpack, normalize and round ===
+    -- Whether the rounding mode adds one
     function rounds_up(
         mode : std_logic_vector(2 downto 0);
         sign,
@@ -165,6 +183,7 @@ architecture rtl of fpu is
         end case;
     end function;
 
+    -- Splits a number and normalizes a subnormal
     function unpack(x : std_logic_vector(31 downto 0)) return unpacked_t is
         variable u  : unpacked_t;
         variable e  : integer;
@@ -196,6 +215,7 @@ architecture rtl of fpu is
         return u;
     end function;
 
+    -- Moves the leading one to the top of the significand
     function normalize(
         acc        : unsigned;
         e_common   : exp_t;
@@ -238,10 +258,14 @@ architecture rtl of fpu is
         -- Tiny unless rounding at full precision would already reach the smallest normal number.
         tiny := be < 0 or (be = 0 and not (sig(47 downto 24) = 2**24 - 1 and
                 rounds_up(mode, sign, sig(23), sticky_in or any_below(sig, 23), '1')));
+
+        -- Shift a subnormal result into place
         if be < 1 then
             shift_amt := 25 - be;
             be := 0;
         end if;
+
+        -- Round on the guard and sticky bits
         g    := bit_at(sig, shift_amt - 1);
         s    := sticky_in or any_below(sig, shift_amt - 1);
         nx   := g or s;
@@ -249,6 +273,8 @@ architecture rtl of fpu is
         if rounds_up(mode, sign, g, s, to_sl(mant mod 2 = 1)) then
             mant := mant + 1;
         end if;
+
+        -- Rounding carried into the exponent
         if mant >= 2**24 then
             mant := mant / 2;
             be := be + 1;
@@ -256,6 +282,8 @@ architecture rtl of fpu is
         if be = 0 and mant >= 2**23 then
             be := 1;
         end if;
+
+        -- Overflow gives infinity or the largest number
         if be >= 255 then
             if mode = RM_RTZ or (mode = RM_RDN and sign /= '1') or (mode = RM_RUP and sign /= '0') then
                 return (packed => sign & MAX_MAG, flags => "00101");
@@ -267,6 +295,8 @@ architecture rtl of fpu is
                 flags  => "000" & (to_sl(tiny) and nx) & nx);
     end function;
 
+    -- === Special cases and alignment ===
+    -- Shifts a value into the wide accumulator and reports lost bits
     procedure place48(
         v      : in  unsigned(47 downto 0);
         pos    : in  integer;
@@ -282,6 +312,7 @@ architecture rtl of fpu is
         end if;
     end procedure;
 
+    -- NaN, infinity and zero cases of multiply-add
     function fma_special(
         op       : std_logic_vector(3 downto 0);
         mode     : std_logic_vector(2 downto 0);
@@ -315,6 +346,7 @@ architecture rtl of fpu is
         return NOT_SPECIAL;
     end function;
 
+    -- NaN, infinity and zero cases of divide
     function div_special(
         n,
         d    : unpacked_t;
@@ -334,6 +366,7 @@ architecture rtl of fpu is
         return NOT_SPECIAL;
     end function;
 
+    -- NaN, infinity, zero and negative cases of square root
     function sqrt_special(x : unpacked_t) return special_t is
     begin
         if x.is_nan then
@@ -373,6 +406,7 @@ architecture rtl of fpu is
         place48(prod, prod_exp - r.e_common, pplaced, plost);
         place48(resize(ad.mant, 48), add_exp - r.e_common, cplaced, clost);
 
+        -- Order the two by magnitude
         if pplaced >= cplaced then
             big        := pplaced;
             small      := cplaced;
@@ -402,6 +436,8 @@ architecture rtl of fpu is
         return r;
     end function;
 
+    -- === Integer conversions ===
+    -- Integer to float
     function int_to_float(
         x         : std_logic_vector(31 downto 0);
         is_signed : boolean;
@@ -417,6 +453,7 @@ architecture rtl of fpu is
         return round_pack(to_sl(NEG), n.exp, n.sig, '0', mode);
     end function;
 
+    -- Float to integer
     function float_to_int(
         x         : std_logic_vector(31 downto 0);
         is_signed : boolean;
@@ -427,6 +464,7 @@ architecture rtl of fpu is
         variable limit : unsigned(63 downto 0) := (others => '0');
         variable g, s  : std_logic := '0';
     begin
+        -- Align to the integer point, keeping the bits shifted out
         if U.exp > 63 then
             mag := (others => '1');
         elsif U.exp >= 23 then
@@ -455,6 +493,8 @@ architecture rtl of fpu is
         return (packed => std_logic_vector(mag(31 downto 0)), flags => "0000" & (g or s));
     end function;
 
+    -- === Signal declarations ===
+    -- Unit states
     type st_t is (
         S_IDLE,
         S_UNPACK,
@@ -468,27 +508,39 @@ architecture rtl of fpu is
         S_DONE
     );
     signal state                   : st_t;
+
+    -- Latched request
     signal start_reg               : std_logic;
     signal a_lat, b_lat, c_lat     : std_logic_vector(31 downto 0);
     signal op_lat                  : std_logic_vector(3 downto 0);
     signal rm_lat                  : std_logic_vector(2 downto 0);
+
+    -- Registered outputs
     signal done_r                  : std_logic;
     signal result_r                : std_logic_vector(31 downto 0);
     signal flags_r                 : std_logic_vector(4 downto 0);
+
+    -- Multiply-add stage
     signal m1_r, m2_r, ad_r        : unpacked_t;
     signal prod_sign_r, add_sign_r : std_logic;
     signal prod48_r                : unsigned(47 downto 0);
     signal pexp_r                  : exp_t;
+
+    -- Result before normalization
     signal acc_r                   : unsigned(127 downto 0);
     signal ecommon_r               : exp_t;
     signal rsign_r                 : std_logic;
     signal stky_r                  : std_logic;
     signal zero_r                  : boolean;
     signal zsign_r                 : std_logic;
+
+    -- Normalized result
     signal sig_r                   : unsigned(47 downto 0);
     signal eunb_r                  : exp_t;
     signal nsticky_r               : std_logic;
     signal fsign_r                 : std_logic;
+
+    -- Divide and square-root iteration
     signal ua_r, ub_r              : unpacked_t;
     signal drem_r                  : unsigned(26 downto 0);
     signal dquot_r                 : unsigned(31 downto 0);
@@ -498,10 +550,13 @@ architecture rtl of fpu is
     signal iter_cnt                : integer range 0 to 63;
     signal decommon_r              : exp_t;
 begin
+    -- === Control ===
+    -- Outputs
     fpu_done  <= done_r;
     fp_result <= result_r;
     fp_flags  <= flags_r;
 
+    -- State machine; the procedures are its steps
     process(clk, resetn)
         -- Read signals in the bodies, not in variable initializers, which Xcelium 20.09 gets wrong here.
         procedure finish(
@@ -514,6 +569,7 @@ begin
             state    <= S_DONE;
         end procedure;
 
+        -- Starts a multiply-add, unless a special case ends it
         procedure multiply_add_start(
             m1,
             m2,
@@ -538,6 +594,7 @@ begin
             end if;
         end procedure;
 
+        -- Starts a divide, unless a special case ends it
         procedure divide_start(
             n,
             d : in unpacked_t) is
@@ -552,6 +609,7 @@ begin
             if special.hit then
                 finish(special.value, special.flags);
             else
+                -- First quotient bit
                 if n.mant >= d.mant then
                     drem_r  <= resize(n.mant - d.mant, 27);
                     dquot_r <= to_unsigned(1, 32);
@@ -564,6 +622,7 @@ begin
             end if;
         end procedure;
 
+        -- Starts a square root, unless a special case ends it
         procedure sqrt_start(x : in unpacked_t) is
             variable special : special_t;
             variable e2      : integer;
@@ -573,6 +632,7 @@ begin
             if special.hit then
                 finish(special.value, special.flags);
             else
+                -- Make the exponent even, so that it halves exactly
                 e2 := x.exp - 23;
                 if e2 mod 2 = 0 then
                     sq_rad_r   <= shift_left(resize(x.mant, 56), 2 * SQS);
@@ -620,6 +680,7 @@ begin
             end case;
         end procedure;
 
+        -- Multiplies the significands
         procedure multiply_step is
         begin
             prod48_r <= m1_r.mant * m2_r.mant;
@@ -627,6 +688,7 @@ begin
             state    <= S_ALIGN;
         end procedure;
 
+        -- Aligns the addend and adds it
         procedure align_step is
             variable sum : sum_t;
         begin
@@ -640,6 +702,7 @@ begin
             state     <= S_NORM;
         end procedure;
 
+        -- Resolves one quotient bit
         procedure divide_step is
             variable remv  : unsigned(26 downto 0);
             variable quotv : unsigned(31 downto 0);
@@ -663,6 +726,7 @@ begin
             end if;
         end procedure;
 
+        -- Resolves one root bit
         procedure sqrt_step is
             variable sqrem, testv : unsigned(29 downto 0);
             variable sqroot       : unsigned(27 downto 0);
@@ -689,6 +753,7 @@ begin
             end if;
         end procedure;
 
+        -- Normalizes, or ends at once on an exact zero
         procedure normalize_step is
             variable nrm : norm_t;
         begin
@@ -704,6 +769,7 @@ begin
             end if;
         end procedure;
 
+        -- Rounds and packs the result
         procedure round_step is
             variable ro : round_out_t;
         begin
@@ -711,6 +777,7 @@ begin
             finish(ro.packed, ro.flags);
         end procedure;
 
+        -- Converts between integer and float
         procedure convert_step is
             variable ro : round_out_t;
         begin
@@ -732,6 +799,8 @@ begin
         elsif rising_edge(clk) then
             done_r    <= '0';
             start_reg <= fpu_start;
+
+            -- Accept a start, then run the step of each state
             case state is
                 when S_IDLE =>
                     if fpu_start = '1' and start_reg = '0' then

@@ -27,10 +27,12 @@ architecture fpga of ClkDivPower2 is
     signal Tick   : sl;
     signal GateEn : sl;
 begin
+    -- Marks the input clock cycles that reach the output
     Mask   <= shift_left(to_unsigned(1, CntWidth + 1), to_integer(unsigned(DivSel))) - 1;
     Tick   <= '1' when (Cnt and Mask(CntWidth - 1 downto 0)) = 0 else '0';
     GateEn <= En and Tick;
 
+    -- Counts input clocks while enabled
     process (
         resetn,
         En,
@@ -43,6 +45,7 @@ begin
         end if;
     end process;
 
+    -- Passes the marked clock pulses
     out_gate: entity work.ClkBufEn
         port map (
             ClkIn  => ClkIn,

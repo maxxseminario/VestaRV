@@ -11,14 +11,17 @@ entity controller is
     port(
         resetn           : in  std_logic;
 
+        -- Instruction fields and address offset
         op               : in  std_logic_vector(6 downto 0);
         funct3           : in  std_logic_vector(2 downto 0);
         funct7           : in  std_logic_vector(6 downto 0);
         imm12            : in  std_logic_vector(11 downto 0);
         mask             : in  std_logic_vector(1 downto 0);
 
+        -- ALU zero flag
         Zero             : in  std_logic;
 
+        -- Datapath and memory controls
         result_src       : out std_logic_vector(2 downto 0);
         WEN              : out std_logic_vector(XLEN_BYTES-1 downto 0);
         pc_src           : out std_logic;
@@ -31,12 +34,14 @@ entity controller is
         alu_control      : out std_logic_vector(6 downto 0);
         mem_access_instr : out std_logic;
 
+        -- Sleep, wait and interrupt return
         sleep_rq         : out std_logic;
         wake_rq          : out std_logic;
         wrs_op           : out std_logic;
         wrs_sto          : out std_logic;
         isr_ret          : out std_logic;
 
+        -- Privileged instructions
         ecall_op         : out std_logic;
         ebreak_op        : out std_logic;
         mret_op          : out std_logic;
@@ -45,6 +50,7 @@ entity controller is
 
         debug_mode       : in  std_logic := '0';
 
+        -- Privilege state
         priv_m           : in  std_logic := '1';
         status_tw        : in  std_logic := '0';
         mcounteren_bits  : in  std_logic_vector(4 downto 0) := "00000";
@@ -53,6 +59,7 @@ entity controller is
 
         rs2_zero         : in  std_logic := '0';
 
+        -- Atomic, fence and sequenced operations
         amo_op           : out std_logic;
         lr_op            : out std_logic;
         sc_op            : out std_logic;
@@ -61,23 +68,29 @@ entity controller is
         zcm_op           : out std_logic;
         pause_hint       : out std_logic;
 
+        -- CSR access
         csr_op           : out STD_LOGIC_VECTOR(2 downto 0);
         csr_valid        : out std_logic;
 
+        -- Floating point
         is_fp_singlecycle : out std_logic;
         is_fp_multicycle  : out std_logic;
         is_fp_fma         : out std_logic;
         frm_valid         : in  std_logic := '1';
 
+        -- Illegal instruction
         trap             : out std_logic
     );
 end controller;
 
 architecture struct of controller is
+    -- === Signal declarations ===
     signal branch, brnch_cond_met : std_logic;
 
 begin
 
+    -- === Decoders ===
+    -- Main instruction decoder
     md: entity work.maindec
         generic map (isa => isa)
         port map(
@@ -136,6 +149,7 @@ begin
             trap             => trap
         );
 
+    -- Branch condition
     bval: entity work.branch_valid
         port map(
             Zero           => Zero,
@@ -143,6 +157,7 @@ begin
             brnch_cond_met => brnch_cond_met
         );
 
+    -- Leave the sequential path on a taken branch or any jump
     pc_src <= (branch and brnch_cond_met) or jump;
 
 end struct;

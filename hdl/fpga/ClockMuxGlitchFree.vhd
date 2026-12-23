@@ -22,6 +22,8 @@ entity ClockMuxGlitchFree is
 end ClockMuxGlitchFree;
 
 architecture fpga of ClockMuxGlitchFree is
+    -- === Constants and functions ===
+    -- Vector with only bit n set
     function OneHot(
         n : natural;
         w : natural) return std_logic_vector is
@@ -31,18 +33,25 @@ architecture fpga of ClockMuxGlitchFree is
         return r;
     end function;
 
+    -- Clock selected after reset
     constant SelReset : std_logic_vector(CLK_COUNT-1 downto 0) := OneHot(CLK_DEFAULT, CLK_COUNT);
 
+    -- === Signal declarations ===
+    -- Reference clock and select stages
     signal RefClk : std_logic;
     signal SelReq : std_logic_vector(CLK_COUNT-1 downto 0);
     signal SelQ   : std_logic_vector(CLK_COUNT-1 downto 0) := SelReset;
     signal SelQQ  : std_logic_vector(CLK_COUNT-1 downto 0) := SelReset;
     signal Muxed  : std_logic;
 begin
+    -- === Clock mux ===
+    -- The default clock times the switch
     RefClk <= ClkIn(CLK_DEFAULT);
 
+    -- Requested clock, or the default if the select is invalid
     SelReq <= OneHot(to_integer(unsigned(Sel)), CLK_COUNT) when to_integer(unsigned(Sel)) < CLK_COUNT else SelReset;
 
+    -- Registers the select
     process (resetn, RefClk)
     begin
         if resetn = '0' then
@@ -54,10 +63,13 @@ begin
         end if;
     end process;
 
+    -- Source clocks that must run
     ClkEn <= SelReq or SelQQ;
 
+    -- Selected clock
     Muxed <= or_reduce(SelQQ and ClkIn);
 
+    -- Output clock buffer
     ob: entity work.ClkBuf
         port map (
             ClkIn  => Muxed,

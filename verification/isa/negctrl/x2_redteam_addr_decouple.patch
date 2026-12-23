@@ -2,12 +2,12 @@ diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
 index 897e92f..9ff03ad 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -218,7 +218,7 @@ begin
-         );
- 
+@@ -264,7 +264,7 @@ begin
+     -- === ALU ===
+     -- First operand, from the staging registers during an AMO
      ALU_A <= rd_amo       when amo_phase = "010" else
 -             amo_addr_reg when amo_phase = "011" else
 +             src_a        when amo_phase = "011" else  -- REDTEAM SEED (addr/lane decouple): live rs1 addr vs registered lane-select
               src_a;
  
-     ALU_B <= amo_sext(amo_rs2_reg, funct3) when amo_phase = "010" else
+     -- Second operand, or the result code of a store-conditional

@@ -17,12 +17,14 @@ end entity GPIO_tb;
 
 architecture sim of GPIO_tb is
 
+    -- === Constants ===
     constant PERIOD   : time    := 20 ns;   -- free-running reference clock
     constant NUM_PINS : natural := 8;
 
     -- The task-pin slot is a GPIO-local constant, not exported via MemoryMap.vhd, so the bench hardcodes it too.
     constant RegSlotPxTASK : natural := 12;
 
+    -- === Component declaration ===
     -- The DUT is declared as a component so default binding resolves it once GPIO.vhd is analyzed into gpio_lib.
     -- The RTL is owned elsewhere and is never edited from this bench.
     component GPIO is
@@ -69,6 +71,7 @@ architecture sim of GPIO_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- ---- clocks and reset --------------------------------------------------
     signal clk     : std_logic := '0';
     signal clk_mem : std_logic;   -- free-running, since task_outset/task_outclr act outside en
@@ -85,6 +88,7 @@ architecture sim of GPIO_tb is
     signal prt_dir_out  : std_logic_vector(NUM_PINS - 1 downto 0);
     signal prt_ren_out  : std_logic_vector(NUM_PINS - 1 downto 0);
 
+    -- Port registers seen outside the block
     signal PxOUT_out : std_logic_vector(NUM_PINS - 1 downto 0);
     signal PxDIR_out : std_logic_vector(NUM_PINS - 1 downto 0);
     signal PxREN_out : std_logic_vector(NUM_PINS - 1 downto 0);
@@ -101,6 +105,7 @@ architecture sim of GPIO_tb is
     signal task_outset  : std_logic := '0';   -- tb-driven, default '0'
     signal task_outclr  : std_logic := '0';   -- tb-driven, default '0'
 
+    -- End-of-test flag
     signal tb_done : boolean := false;
 
     -- Scoreboard shared by the stimulus process and the final verdict.
@@ -108,10 +113,12 @@ architecture sim of GPIO_tb is
 
 begin
 
+    -- === Clocks ===
     -- One free-running reference drives clk_mem directly, since task pulses must be observed with the bus idle.
     clk     <= not clk after PERIOD / 2;
     clk_mem <= clk;
 
+    -- === Device under test ===
     -- DUT
     dut : component GPIO
         generic map (
@@ -151,6 +158,7 @@ begin
             task_outclr     => task_outclr
         );
 
+    -- === Tests ===
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
     watchdog : process
     begin

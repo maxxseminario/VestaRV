@@ -93,12 +93,14 @@ end package periph_tb_pkg;
 
 package body periph_tb_pkg is
 
+    -- === Formatting ===
     function img(v : std_logic_vector) return string is
     begin
         if is_x(v) then return "X";
         else return integer'image(to_integer(unsigned(v))); end if;
     end function;
 
+    -- Bits as hex text
     function hex(v : std_logic_vector) return string is
         constant DIGITS : string(1 to 16) := "0123456789ABCDEF";
         variable s : string(1 to (v'length + 3) / 4) := (others => 'X');
@@ -114,6 +116,7 @@ package body periph_tb_pkg is
         return s;
     end function;
 
+    -- Bits as text
     function bin(v : std_logic_vector) return string is
         variable n : std_logic_vector(1 to v'length) := v;
         variable s : string(n'range);
@@ -126,6 +129,7 @@ package body periph_tb_pkg is
         return s;
     end function;
 
+    -- OR of every bit
     function any(v : std_logic_vector) return std_logic is
         variable r : std_logic := '0';
     begin
@@ -135,6 +139,7 @@ package body periph_tb_pkg is
         return r;
     end function;
 
+    -- === CRC model ===
     function crc16_byte(
         d       : std_logic_vector(7 downto 0);
         crc_old : std_logic_vector(15 downto 0);
@@ -150,9 +155,11 @@ package body periph_tb_pkg is
         return lfsr;
     end function;
 
+    -- === Scoreboard ===
     type scoreboard is protected body
         variable err : natural := 0;   -- Running failure tally for this bench.
 
+        -- Compares one bit
         procedure check_bit(
             tag : in string;
             got : in std_logic;
@@ -167,6 +174,7 @@ package body periph_tb_pkg is
             end if;
         end procedure;
 
+        -- Compares two words
         procedure check_slv(
             tag : in string;
             got : in std_logic_vector;
@@ -181,6 +189,7 @@ package body periph_tb_pkg is
             end if;
         end procedure;
 
+        -- Checks a condition
         procedure check_true(
             tag  : in string;
             cond : in boolean) is
@@ -192,6 +201,7 @@ package body periph_tb_pkg is
             end if;
         end procedure;
 
+        -- Number of failed checks
         impure function errors return natural is
         begin
             return err;
@@ -217,6 +227,7 @@ package body periph_tb_pkg is
 
     end protected body scoreboard;
 
+    -- === Register bus ===
     -- These procedures wait on clk VALUES (`wait until clk = '0'/'1'`), never rising_edge/falling_edge.
     -- The forms are equivalent for a two-value TB clock, but the edge form on an `in` signal parameter can miss a process's first edge-wait after it resumes off the clock grid.
 
@@ -237,6 +248,7 @@ package body periph_tb_pkg is
         b.wen    <= (others => '1');
     end procedure;
 
+    -- One read
     procedure bus_read(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -253,6 +265,7 @@ package body periph_tb_pkg is
         b.en_mem <= '1';
     end procedure;
 
+    -- One write held for several clocks
     procedure bus_write_hold(
         signal clk : in    std_logic;
         signal b   : inout periph_bus_t;

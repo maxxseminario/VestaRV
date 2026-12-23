@@ -23,6 +23,8 @@ end entity NFC_rand_tb;
 
 architecture sim of NFC_rand_tb is
 
+    -- === Types ===
+    -- Line symbols of the reader code
     type sym_t is (
         SX,
         SY,
@@ -42,6 +44,8 @@ architecture sim of NFC_rand_tb is
         pay   : boolean;
     end record;
 
+    -- === Signal declarations ===
+    -- Device under test
     signal h_clk, h_mem, h_rf       : time      := 20 ns;
     signal clk, ClkMem, rf_clk      : std_logic := '0';
     signal resetn, field            : std_logic := '0';
@@ -52,19 +56,23 @@ architecture sim of NFC_rand_tb is
     signal rf_txmod, rf_tx_en       : std_logic;
     signal afe_en, evt_field, evt_rx : std_logic;
 
+    -- Line timing of the current episode
     signal etu   : positive := 16;
     signal pause : positive := 3;
     signal subc  : positive := 2;
 
+    -- Frame handed to the sender
     signal syms               : sym_vec(0 to 399) := (others => SY);
     signal sym_n              : natural   := 0;
     signal snd_go, snd_stop   : std_logic := '0';
     signal snd_busy           : std_logic := '0';
 
+    -- What the capture process saw of the replies
     signal cap_n, cap_ticks   : natural := 0;
     signal cap_bad            : natural := 0;
     signal cap_mods           : std_logic_vector(0 to 511) := (others => '0');
 
+    -- Results of the background monitors
     signal poll_on            : std_logic := '0';
     signal busy_gaps          : natural   := 0;
     signal evt_rx_n           : natural   := 0;
@@ -72,10 +80,13 @@ architecture sim of NFC_rand_tb is
 
 begin
 
+    -- === Clocks ===
     clk    <= not clk after h_clk;
     ClkMem <= not ClkMem after h_mem;
     rf_clk <= not rf_clk after h_rf;
 
+    -- === Device under test ===
+    -- NFC peripheral
     dut : entity work.NFC
         port map (
             clk          => clk,
@@ -100,6 +111,7 @@ begin
             evt_rxframe  => evt_rx
         );
 
+    -- === Reader and monitors ===
     -- Plays syms as a modified-Miller pause envelope.
     sender : process
     begin
@@ -158,6 +170,7 @@ begin
         end if;
     end process;
 
+    -- Counts BUSY dropping while a status read is held
     busy_mon : process (ClkMem)
     begin
         if falling_edge(ClkMem) and poll_on = '1' and rdata_out(SrBitBUSY) /= '1' then
@@ -165,6 +178,7 @@ begin
         end if;
     end process;
 
+    -- Counts receive event edges
     evt_mon : process (evt_rx)
     begin
         if evt_rx'event and resetn = '1' then
@@ -196,6 +210,8 @@ begin
         end if;
     end process;
 
+    -- === Test sequence ===
+    -- Runs the random episodes and the model that predicts them
     stim : process
         variable s1, s2   : positive;
         variable ep, stp  : natural := 0;
@@ -219,6 +235,7 @@ begin
         variable fpar        : integer;
         variable ex, ex2     : expect_t;
 
+        -- === Helper procedures ===
         function bool2sl(b : boolean) return std_logic is
         begin
             if b then
@@ -227,6 +244,7 @@ begin
             return '0';
         end function;
 
+        -- Random integer in a range
         impure function rnd(
             lo,
             hi : integer) return integer is
@@ -236,16 +254,19 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
+        -- True with the given percentage
         impure function chance(pct : natural) return boolean is
         begin
             return rnd(1, 100) <= pct;
         end function;
 
+        -- Random byte
         impure function rbyte return std_logic_vector is
         begin
             return std_logic_vector(to_unsigned(rnd(0, 255), 8));
         end function;
 
+        -- Bytes of the frame being sent, for messages
         impure function frame_img return string is
             variable s : string(1 to 2 * 40) := (others => ' ');
         begin
@@ -256,6 +277,7 @@ begin
                    & " bits of the last byte, parity error at " & integer'image(fpar);
         end function;
 
+        -- Counts a failure and prints how to reproduce it
         procedure check(
             ok  : boolean;
             msg : string) is
@@ -267,6 +289,7 @@ begin
             end if;
         end procedure;
 
+        -- Frame and settings text for messages
         impure function dbg(
             tx,
             rx : natural) return std_logic_vector is
@@ -274,6 +297,7 @@ begin
             return std_logic_vector(to_unsigned(tx, 16) & to_unsigned(rx, 16));
         end function;
 
+        -- Waits a number of rf_clk ticks
         procedure ticks(n : natural) is
         begin
             for i in 1 to n loop
@@ -287,6 +311,7 @@ begin
             wait for 32 * (h_clk + h_mem + h_rf);
         end procedure;
 
+        -- Register write
         procedure wr(
             slot : natural;
             d    : std_logic_vector(31 downto 0)) is
@@ -294,11 +319,13 @@ begin
             bus_write(ClkMem, pbus, slot, d);
         end procedure;
 
+        -- Register read into rdw
         procedure rd(slot : natural) is
         begin
             bus_read(ClkMem, pbus, rdata_out, slot, rdw);
         end procedure;
 
+        -- Control register write
         procedure cr(
             en,
             listen,
@@ -309,6 +336,7 @@ begin
             wr(SlotNFCxCR, v);
         end procedure;
 
+        -- Encodes the frame and starts the sender
         procedure launch(eoc_iso : boolean) is
             variable n    : natural := 1;
             variable last : std_logic := '0';
@@ -349,6 +377,7 @@ begin
             wait until snd_busy = '1';
         end procedure;
 
+        -- Appends a CRC, good or damaged
         procedure put_crc(good : boolean) is
             variable c : std_logic_vector(15 downto 0) := nfc_crc_a(fb, fn);
             variable k : natural;
@@ -362,6 +391,7 @@ begin
             fn         := fn + 2;
         end procedure;
 
+        -- Kinds of frame the reader sends
         type cmd_t is (
             REQA,
             WUPA,
@@ -446,6 +476,7 @@ begin
             end if;
         end procedure;
 
+        -- Works out what the tag must do with the current frame
         procedure predict is
             variable crcok, hit : boolean;
             variable claim, k   : natural;
@@ -477,6 +508,7 @@ begin
                 end loop;
             end procedure;
 
+            -- Appends the CRC to a reply
             procedure add_crc(n : natural) is
             begin
                 c         := nfc_crc_a(rb, n);
@@ -510,6 +542,7 @@ begin
                 return;
             end if;
 
+            -- CRC and parity of the received frame
             crcok := false;
             if fn >= 2 then
                 crcok := nfc_crc_a(fb, fn - 2) = fb(fn - 1) & fb(fn - 2);
@@ -522,6 +555,7 @@ begin
                 return;
             end if;
 
+            -- Select, anticollision, then read and halt commands
             if st = StREADY and fb(0) = x"93" and fn >= 2 and fb(1) = x"70" then
                 if not crcok then
                     ex.flags(SrBitCRCERRF) := '1';
@@ -567,6 +601,7 @@ begin
             end if;
         end procedure;
 
+        -- Compares the captured reply with the expected one
         impure function reply_is(e : expect_t) return boolean is
         begin
             if cap_ticks /= (e.n + 2) * etu or cap_mods(0 to 1) /= "10"
@@ -581,6 +616,7 @@ begin
             return true;
         end function;
 
+        -- Clears every event flag
         procedure clear_flags is
         begin
             wr(SlotNFCxSR, x"0000003E");
@@ -728,6 +764,7 @@ begin
             ticks(2 * etu);
         end procedure;
 
+        -- Changes the tag identity
         procedure set_uid(v : std_logic_vector(31 downto 0)) is
         begin
             uid    := v;
@@ -790,6 +827,7 @@ begin
             check_regs(msg);
         end procedure;
 
+        -- Brings the tag to a given state
         procedure goto_state(s : natural) is
         begin
             if s = StHALT and st = StHALT then
@@ -825,6 +863,8 @@ begin
             return sym_n * etu;
         end function;
 
+        -- === Disturbances ===
+        -- Breaks an exchange at a random point and checks the recovery
         procedure disturb is
             variable kind, d, len, n0, k : natural;
             variable halted : boolean;
@@ -1026,12 +1066,15 @@ begin
 
         variable e0, fr0 : natural;
     begin
+        -- === Tests ===
+        -- Seed the random generator
         s1 := SEED;
         s2 := 1 + (SEED * 7919) mod 2147480000;
         for i in 1 to 10 loop
             e0 := rnd(0, 1);
         end loop;
 
+        -- One episode: random clocks, timing and tag identity
         for e in 1 to EPISODES loop
             ep     := e;
             stp    := 0;
@@ -1072,6 +1115,7 @@ begin
             check_regs("field on");
             clear_flags;
 
+            -- Random steps within the episode
             for s in 1 to STEPS loop
                 stp := s;
                 case rnd(0, 9) is
@@ -1117,6 +1161,7 @@ begin
             exit when errs > 0;
         end loop;
 
+        -- Final verdict
         if errs = 0 then
             report "NFC_RAND_TB PASS SEED=" & integer'image(SEED) & ", " & integer'image(frames) & " frames"
                 severity note;

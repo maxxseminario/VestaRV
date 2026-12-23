@@ -26,6 +26,7 @@ package tb_defs is
     function contains_spifem(s : string) return boolean;
     function get_pass_logo return string;
 
+    -- Checks that a file can be opened
     procedure check_file_exists(
         constant filename : in  string;
         variable exists   : out boolean);
@@ -36,6 +37,7 @@ package body tb_defs is
 
     -- Peripheral detection functions: the TB uses them to pick the external MCU routing for the test being run.
 
+    -- === Test name checks ===
     function contains_spifem(s : string) return boolean is
         constant substr : string := "SPIFM";
         variable found : boolean := false;
@@ -52,6 +54,7 @@ package body tb_defs is
             return found;
     end function;      
     
+    -- True for the wake-on-GPIO tests
     function contains_wgpio(s : string) return boolean is
         constant substr : string := "wgpio";
         begin
@@ -65,6 +68,7 @@ package body tb_defs is
             return false;
         end function;
 
+    -- True for the GPIO1 tests
     function contains_gpio1(s : string) return boolean is
         constant substr : string := "GPIO1";
         variable found : boolean := false;
@@ -81,6 +85,7 @@ package body tb_defs is
             return found;
     end function;   
     
+    -- True for the GPIO2 tests
     function contains_gpio2(s : string) return boolean is
         constant substr : string := "GPIO2";
         variable found : boolean := false;
@@ -97,6 +102,7 @@ package body tb_defs is
             return found;
     end function;   
     
+    -- True for the SPI tests
     function contains_spi(s : string) return boolean is
         constant substr : string := "SPI";
         variable found : boolean := false;
@@ -113,6 +119,7 @@ package body tb_defs is
             return found;
     end function;   
 
+    -- True for the UART tests
     function contains_uart(s : string) return boolean is
         constant substr : string := "UART";
         variable found : boolean := false;
@@ -129,6 +136,7 @@ package body tb_defs is
             return found;
     end function; 
 
+    -- True for the timer tests
     function contains_timer(s : string) return boolean is
         constant substr : string := "TIMER";
         variable found : boolean := false;
@@ -146,6 +154,7 @@ package body tb_defs is
     end function; 
 
 
+    -- === File check and pass banner ===
     -- Probe for a file by opening it read-only, then closing it again if the open succeeded.
     procedure check_file_exists(
         constant filename : in  string;

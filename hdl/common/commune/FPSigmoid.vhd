@@ -29,14 +29,21 @@ architecture behavioral of FPSigmoid is
     signal YInt3        : sfixed(0 downto -XY_N_BITS);
     signal YOutTemp     : sfixed(0 downto -XY_N_BITS);
 begin
+    -- Sign and magnitude of the input
     XSFixed      <= to_sfixed(to_stdulogicvector(X), XSFixed'high, XSFixed'low);
     XSignBit     <= XSFixed(XSFixed'high);
     XAbs         <= abs(XSFixed);
+
+    -- Range check and in-range magnitude
     XOutOfRangeF <= or_reduce(XAbs(XAbs'high downto RHO));
     XInRange     <= resize(XAbs, XInRange'high, XInRange'low);
+
+    -- Quadratic piece of the curve
     YInt1        <= resize(scalb(XInRange, -RHO) + to_sfixed(-1, 0, -(XY_N_BITS+RHO)), YInt1'high, YInt1'low);
     YInt2        <= YInt1 * YInt1;
     YInt3        <= resize(scalb(YInt2, -1), YInt3'high, YInt3'low);
+
+    -- Selects the result by sign and range
     XDomain      <= XSignBit & XOutOfRangeF;
     with XDomain select YOutTemp <=
         YInt3                                                when "10",

@@ -23,28 +23,37 @@ end entity vesta_cpi_tb;
 
 architecture sim of vesta_cpi_tb is
 
+    -- === Constants ===
+    -- Address range of the memory
     constant RAM_BASE  : unsigned(31 downto 0) := x"00008000";
     constant RAM_WORDS : natural := 16#14000# / 4;  -- 20480
 
     -- setStats() target. Below RAM_BASE, so it can never alias a real RAM word; the RAM write path is range-guarded for the same reason.
     constant MAGIC_ADDR : unsigned(31 downto 0) := x"00004000";
 
+    -- === Signal declarations ===
+    -- Clock, reset and run control
     signal clk     : std_logic := '0';
     signal resetn  : std_logic := '0';
     signal running : boolean   := true;
 
+    -- Bus between the core and the memory
     signal data_addr  : std_logic_vector(31 downto 0);
     signal wen        : std_logic_vector(3 downto 0);
     signal write_data : std_logic_vector(31 downto 0);
     signal read_data  : std_logic_vector(31 downto 0);
     signal mask       : std_logic_vector(1 downto 0);
 
+    -- Outputs of the core
     signal a0        : std_logic_vector(31 downto 0);
     signal trap_flag : std_logic;
     signal clk_cpu   : std_logic;
 
+    -- === Memory image ===
+    -- Storage of the memory
     type ram_t is array (0 to RAM_WORDS-1) of std_logic_vector(31 downto 0);
 
+    -- Loads the test image, or returns an empty memory if there is none
     impure function load_rcf return ram_t is
         variable r      : ram_t := (others => (others => '0'));
         file     f      : text;
@@ -71,9 +80,11 @@ architecture sim of vesta_cpi_tb is
         return r;
     end function;
 
+    -- Memory and its read register
     signal ram   : ram_t := load_rcf;
     signal rdata : std_logic_vector(31 downto 0) := (others => '0');
 
+    -- Word index of a byte address
     function ram_idx(addr : std_logic_vector(31 downto 0)) return natural is
         variable a : unsigned(31 downto 0);
     begin
@@ -92,6 +103,8 @@ architecture sim of vesta_cpi_tb is
 
 begin
 
+    -- === Clock, reset and file check ===
+    -- Stops the run if the test image is missing
     file_guard : process
         file     f  : text;
         variable st : file_open_status;
@@ -107,6 +120,7 @@ begin
         wait;
     end process;
 
+    -- Free-running clock until the measurement ends
     clk_gen : process
     begin
         while running loop
@@ -118,6 +132,7 @@ begin
         wait;
     end process;
 
+    -- Holds reset for a few cycles
     rst_gen : process
     begin
         resetn <= '0';
@@ -127,6 +142,7 @@ begin
         wait;
     end process;
 
+    -- === Memory ===
     mask <= data_addr(1 downto 0);
 
     -- Same synchronous 1-cycle RAM as the ISA harness, with the range guard added and the magic address decoded alongside.
@@ -145,6 +161,7 @@ begin
             end if;
             rdata <= ram(idx);
 
+            -- Open and close the measured window
             if unsigned(data_addr) = MAGIC_ADDR and wen /= "1111" then
                 if write_data = x"00000001" then
                     stats_en <= '1';
@@ -210,6 +227,7 @@ begin
             a0               => a0
         );
 
+    -- === Measurement ===
     -- The measurement. inst_retired is `retire_now and en_clk_cpu` inside vesta, the exact predicate csr_unit's minstret counts, so instr_total equals what a rdinstret would read.
     -- Cycles are counted on the FREE-RUNNING clk, not the gated clk_cpu, so any cycle the core spends stalled with its clock gated is still charged to CPI.
     meas : process

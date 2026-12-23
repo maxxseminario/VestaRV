@@ -10,6 +10,8 @@ entity orch_tile is
     generic (
         PC_RST_VAL        : std_logic_vector(31 downto 0) := x"00000000";
         SH_AW             : natural := 16;
+
+        -- Instruction set options
         ENABLE_MUL        : boolean := true;
         ENABLE_DIV        : boolean := true;
         ENABLE_ATOMICS    : boolean := true;
@@ -36,6 +38,8 @@ entity orch_tile is
         ENABLE_UMODE      : boolean := false;
         ENABLE_PMP        : boolean := false;
         PMP_ENTRIES       : integer := 16;
+
+        -- Debug options
         ENABLE_DEBUG      : boolean := true;
         DEBUG_ENTRY_ADDR  : std_logic_vector(31 downto 0) := x"00010780"
     );
@@ -44,16 +48,24 @@ entity orch_tile is
         resetn           : in  std_logic;
         sleep            : in  std_logic := '0';
         hart_id          : in  std_logic_vector(31 downto 0);
+
+        -- Interrupt levels
         msip_in          : in  std_logic := '0';
         mtip_in          : in  std_logic := '0';
         meip_in          : in  std_logic := '0';
+
+        -- Debug halt control
         dbg_haltreq      : in  std_logic := '0';
         dbg_resethaltreq : in  std_logic := '0';
         dbg_halted       : out std_logic;
+
+        -- Extended flash
         flash_mem_en     : out std_logic;
         flash_clk_mem    : out std_logic;
         flash_mab        : out std_logic_vector(31 downto 0);
         flash_dout       : in  std_logic_vector(31 downto 0) := (others => '0');
+
+        -- Shared-window master
         sh_req           : out std_logic;
         sh_we            : out std_logic_vector(3 downto 0);
         sh_addr          : out std_logic_vector(SH_AW-1 downto 0);
@@ -65,14 +77,22 @@ entity orch_tile is
         sh_scfail        : in  std_logic := '0';
         sh_resv_valid    : in  std_logic := '1';
         sh_lock          : out std_logic;
+
+        -- TCM power pins
         tcm_pgen         : in  std_logic := '0';
         tcm_retn         : in  std_logic := '1';
+
+        -- Second TCM port, read only
         tcm_ext_req      : in  std_logic := '0';
         tcm_ext_addr     : in  std_logic_vector(10 downto 0) := (others => '0');
         tcm_ext_rdata    : out std_logic_vector(31 downto 0);
         tcm_ext_done     : out std_logic;
+
+        -- Power domain controls
         pd_sleep         : in  std_logic := '0';
         pd_iso_en        : in  std_logic := '0';
+
+        -- Trap flag and register a0
         trap_flag        : out std_logic;
         a0               : out std_logic_vector(31 downto 0)
     );
@@ -80,6 +100,8 @@ end entity;
 
 architecture behav of orch_tile is
 begin
+    -- === Hart tile ===
+    -- Same tile as the other harts
     tile: entity work.hart_tile
         generic map (
             PC_RST_VAL        => PC_RST_VAL,

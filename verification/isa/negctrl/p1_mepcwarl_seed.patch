@@ -2,7 +2,7 @@ diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
 index af6c447..c968b46 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -111,7 +111,7 @@ architecture behave of csr_unit is
+@@ -141,7 +141,7 @@ architecture behave of csr_unit is
      signal mie_mtie        : std_logic;
      signal mie_meie        : std_logic;
      signal mscratch        : std_logic_vector(XLEN-1 downto 0);
@@ -11,7 +11,7 @@ index af6c447..c968b46 100644
      signal mcause_int      : std_logic;
      signal mcause_code     : std_logic_vector(3 downto 0);
      signal mtval_r         : std_logic_vector(XLEN-1 downto 0);
-@@ -296,7 +296,7 @@ begin
+@@ -338,7 +338,7 @@ begin
                      csr_read_val <= CSR_ZERO_X;
                  end if;
              when CSR_MSCRATCH                          => csr_read_val <= mscratch;
@@ -20,7 +20,7 @@ index af6c447..c968b46 100644
              when CSR_MCAUSE                            => csr_read_val <= mcause_int & "000" & x"000000" & mcause_code;
              when CSR_MTVAL                             => csr_read_val <= mtval_r;
              when CSR_MTRAPCTL                          => csr_read_val <= (
-@@ -478,7 +478,7 @@ begin
+@@ -533,7 +533,7 @@ begin
                              mie_mtie <= csr_new_val(7);
                              mie_meie <= csr_new_val(11);
                          when CSR_MSCRATCH => mscratch <= csr_new_val;
@@ -29,18 +29,18 @@ index af6c447..c968b46 100644
                          when CSR_MCAUSE =>
                              mcause_int  <= csr_new_val(31);
                              mcause_code <= csr_new_val(3 downto 0);
-@@ -489,7 +489,7 @@ begin
-                 end if;
+@@ -545,7 +545,7 @@ begin
  
+                 -- Trap entry and return
                  if trap_entry_we = '1' then
 -                    mepc_r      <= trap_pc(31 downto 1);
 +                    mepc_r(31 downto 1) <= trap_pc(31 downto 1);
                      mcause_int  <= trap_cause(31);
                      mcause_code <= trap_cause(3 downto 0);
                      mtval_r     <= trap_value;
-@@ -673,7 +673,7 @@ begin
-                               fp_csr(7 downto 5) = "111" else '1';
+@@ -745,7 +745,7 @@ begin
  
+     -- Trap state
      mtvec_value <= mtvec_base & "00";
 -    mepc_value  <= mepc_r & '0';
 +    mepc_value  <= mepc_r(31 downto 1) & '0';  -- P1_MEPCWARL_NEGCTRL_SEED (export still masked)

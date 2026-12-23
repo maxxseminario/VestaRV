@@ -12,6 +12,8 @@ entity debug_module is
         ENABLE_DEBUG : boolean := false;
         NHARTS       : natural := 4;
         SH_AW        : natural := 15;
+
+        -- Addresses of the debug memory in the shared window
         DATA0_ADDR   : std_logic_vector(31 downto 0) := x"00010680";
         FLAGS_ADDR   : std_logic_vector(31 downto 0) := x"00010700";
         ENTRY_ADDR   : std_logic_vector(31 downto 0) := x"00010780"
@@ -20,6 +22,7 @@ entity debug_module is
         clk    : in  std_logic;
         resetn : in  std_logic;
 
+        -- Debug module interface (DMI)
         dmi_req_valid : in  std_logic := '0';
         dmi_req_op    : in  std_logic_vector(1 downto 0) := "00";
         dmi_req_addr  : in  std_logic_vector(6 downto 0) := (others => '0');
@@ -29,11 +32,13 @@ entity debug_module is
         dmi_rsp_data  : out std_logic_vector(31 downto 0);
         dmi_rsp_op    : out std_logic_vector(1 downto 0);
 
+        -- Halt control and state of the harts
         dbg_haltreq      : out std_logic_vector(NHARTS-1 downto 0);
         dbg_resethaltreq : out std_logic_vector(NHARTS-1 downto 0);
         dbg_halted       : in  std_logic_vector(NHARTS-1 downto 0) := (others => '0');
         hart_unavail     : in  std_logic_vector(NHARTS-1 downto 0) := (others => '0');
 
+        -- Shared bus master
         m_req   : out std_logic;
         m_we    : out std_logic_vector(3 downto 0);
         m_addr  : out std_logic_vector(SH_AW-1 downto 0);
@@ -45,11 +50,14 @@ entity debug_module is
 end entity;
 
 architecture rtl of debug_module is
+    -- === Constants ===
+    -- Byte address to shared-window word address
     function w(a : std_logic_vector(31 downto 0)) return integer is
     begin
         return to_integer(unsigned(a(SH_AW+1 downto 2)));
     end function;
 
+    -- Word addresses of the debug memory
     constant W_DATA0     : integer := w(DATA0_ADDR);
     constant W_PROGBUF0  : integer := w(DATA0_ADDR) + 1;
     constant W_PROGBUF1  : integer := w(DATA0_ADDR) + 2;
@@ -66,12 +74,14 @@ architecture rtl of debug_module is
     constant W_BAND_LO : integer := W_DATA0;
     constant W_BAND_HI : integer := W_ENTRY + 63;
 
+    -- Flag values exchanged with the harts
     constant TOK_HALTED : integer := 1;
     constant TOK_RESUME : integer := 2;
     constant TOK_GO     : integer := 4;
     constant TOK_DONE   : integer := 12;
     constant TOK_PBDONE : integer := 8;
 
+    -- Debug register addresses
     constant A_DATA0      : std_logic_vector(6 downto 0) := "0000100";
     constant A_DMCONTROL  : std_logic_vector(6 downto 0) := "0010000";
     constant A_DMSTATUS   : std_logic_vector(6 downto 0) := "0010001";
@@ -86,9 +96,11 @@ architecture rtl of debug_module is
     constant A_SBCS       : std_logic_vector(6 downto 0) := "0111000";
     constant A_HALTSUM0   : std_logic_vector(6 downto 0) := "1000000";
 
+    -- DMI response codes
     constant OP_OK   : std_logic_vector(1 downto 0) := "00";
     constant OP_FAIL : std_logic_vector(1 downto 0) := "10";
 
+    -- Abstract command errors
     constant ERR_NONE    : std_logic_vector(2 downto 0) := "000";
     constant ERR_BUSY    : std_logic_vector(2 downto 0) := "001";
     constant ERR_NOTSUP  : std_logic_vector(2 downto 0) := "010";
@@ -96,8 +108,11 @@ architecture rtl of debug_module is
     constant ERR_HALTRES : std_logic_vector(2 downto 0) := "100";
     constant ERR_OTHER   : std_logic_vector(2 downto 0) := "111";
 
+    -- Longest wait for a hart
     constant POLL_LIMIT : integer := 65535;
 
+    -- === Signal declarations ===
+    -- Debug register state
     signal dmactive    : std_logic;
     signal haltreq_r   : std_logic;
     signal hartsel_r   : std_logic_vector(9 downto 0);
@@ -109,16 +124,21 @@ architecture rtl of debug_module is
     signal auto_data_r : std_logic;
     signal auto_pb_r   : std_logic_vector(1 downto 0);
     signal auto_pend   : std_logic;
+
+    -- Halt groups
     type grp_t is array (0 to NHARTS-1) of std_logic_vector(2 downto 0);
     signal grp_r    : grp_t;
     signal grp_pend : std_logic_vector(NHARTS-1 downto 0);
 
+    -- Selected hart
     signal sel_idx, sel_safe : integer range 0 to 1023;
     signal sel_exists, sel_unavail, sel_halted, sel_running : std_logic;
 
+    -- State changes and pending requests of each hart
     signal halted_d, unavail_d, resume_pend        : std_logic_vector(NHARTS-1 downto 0);
     signal want_halt, rst_edge, halt_edge, resumed : std_logic_vector(NHARTS-1 downto 0);
 
+    -- Shared bus master
     type m_state_t is (
         MS_IDLE,
         MS_REQ,
@@ -136,6 +156,7 @@ architecture rtl of debug_module is
     signal m_go_a   : integer range 0 to 2**20-1;
     signal m_go_d   : std_logic_vector(31 downto 0);
 
+    -- Command sequencer
     type s_state_t is (
         S_IDLE,
         S_PROXY,
@@ -157,6 +178,7 @@ architecture rtl of debug_module is
     signal cmd_r      : std_logic_vector(31 downto 0);
     signal cmd_hart   : integer range 0 to 1023;
 
+    -- DMI response and sequencer status
     constant RSP_HOLD_CYCLES : integer := 7;
 
     signal rsp_valid_r : std_logic;
@@ -180,12 +202,15 @@ architecture rtl of debug_module is
     signal cmd_word : std_logic_vector(31 downto 0);
     signal cmd_err  : std_logic_vector(2 downto 0);
 
+    -- === Code run by a halted hart ===
+    -- Registers used by the code
     constant R_S0          : integer := 8;
     constant R_S1          : integer := 9;
     constant CSR_DSCRATCH0 : integer := 16#7B2#;
     constant CSR_DSCRATCH1 : integer := 16#7B3#;
     constant CSR_MHARTID   : integer := 16#F14#;
 
+    -- Integer to a fixed-width field
     function u32(n : integer) return std_logic_vector is
     begin
         return std_logic_vector(to_signed(n, 32));
@@ -203,6 +228,7 @@ architecture rtl of debug_module is
         return u32(n)(19 downto 0);
     end function;
 
+    -- Instruction encoders
     function i_lui(
         rd    : integer;
         imm20 : integer) return std_logic_vector is
@@ -264,8 +290,11 @@ architecture rtl of debug_module is
     begin
         return u12(csr) & u5(rs1) & "001" & u5(0) & "1110011";
     end function;
+
+    -- Ends a command
     constant I_EBREAK : std_logic_vector(31 downto 0) := x"00100073";
 
+    -- Data offsets from the base address
     constant HI20     : integer := to_integer(unsigned(DATA0_ADDR(31 downto 12)));
     constant OFF_BASE : integer := HI20 * 4096;
     constant O_DATA0  : integer := to_integer(unsigned(DATA0_ADDR)) - OFF_BASE;
@@ -287,9 +316,11 @@ architecture rtl of debug_module is
         8 => I_EBREAK
     );
 
+    -- Implicit ebreak after the program buffer
     constant I_IMPLICIT : std_logic_vector(31 downto 0) :=
         i_jal(0, (W_PB_LEAVE - W_IMPLICIT) * 4);
 
+    -- Restores s0 and s1, then enters the program buffer
     constant PB_ENTER : word_arr(0 to 2) := (
         0 => i_csrr(R_S0, CSR_DSCRATCH0),
         1 => i_csrr(R_S1, CSR_DSCRATCH1),
@@ -311,6 +342,7 @@ architecture rtl of debug_module is
         10 => I_EBREAK
     );
 
+    -- Jumps that replace an ebreak in the program buffer
     constant I_PB0_JAL : std_logic_vector(31 downto 0) :=
         i_jal(0, (W_PB_LEAVE - W_PROGBUF0) * 4);
     constant I_PB1_JAL : std_logic_vector(31 downto 0) :=
@@ -360,8 +392,11 @@ architecture rtl of debug_module is
         39 => x"00000013"
     );
 
+    -- Code of the current command
     signal body_w : word_arr(0 to 7);
 begin
+    -- === Debug disabled ===
+    -- Ties off every output
     gen_dm_off: if not ENABLE_DEBUG generate
         dmi_req_ready    <= '0';
         dmi_rsp_valid    <= '0';
@@ -376,16 +411,21 @@ begin
     end generate;
 
     gen_dm: if ENABLE_DEBUG generate
+        -- === Hart selection ===
+        -- Selected hart and its state
         sel_idx     <= to_integer(unsigned(hartsel_r));
         sel_exists  <= '1' when sel_idx < NHARTS else '0';
         sel_safe    <= sel_idx when sel_idx < NHARTS else 0;
         sel_unavail <= hart_unavail(sel_safe) and sel_exists;
         sel_halted  <= sel_exists and not sel_unavail and dbg_halted(sel_safe);
         sel_running <= sel_exists and not sel_unavail and not dbg_halted(sel_safe);
+
+        -- State changes of each hart
         rst_edge    <= (not hart_unavail) and unavail_d;
         halt_edge   <= dbg_halted and not halted_d;
         resumed     <= (not dbg_halted) and halted_d and resume_pend;
 
+        -- Halt request from the debugger or a halt group
         gen_hw: for h in 0 to NHARTS-1 generate
             want_halt(h) <= grp_pend(h) or (haltreq_r and dmactive) when h = sel_idx else grp_pend(h);
         end generate;
@@ -394,11 +434,14 @@ begin
         end generate;
         dbg_resethaltreq <= rsthalt_r;
 
+        -- === Shared bus master ===
+        -- Registered bus outputs
         m_req   <= m_req_r;
         m_we    <= m_we_r;
         m_addr  <= m_addr_r;
         m_wdata <= m_wd_r;
 
+        -- Runs one bus access at a time
         master_proc: process (clk, resetn)
         begin
             if resetn = '0' then
@@ -438,6 +481,8 @@ begin
             end if;
         end process;
 
+        -- === Abstract command code ===
+        -- Builds the instructions of the current command
         body_proc: process (cmd_r)
             variable regno : integer;
             variable isgpr : boolean;
@@ -448,6 +493,7 @@ begin
             isgpr  := regno >= 16#1000# and regno <= 16#101F#;
             n      := regno - 16#1000#;
 
+            -- No register transfer
             if cmd_r(17) = '0' then
                 if cmd_r(18) = '1' then
                     body_w(0) <= i_jal(0, (W_PBSTUB - W_ABST) * 4);
@@ -455,6 +501,7 @@ begin
                     body_w(0) <= i_jal(0, (W_EPILOG - W_ABST) * 4);
                 end if;
             else
+                -- Register read: stores the value in data0
                 if cmd_r(16) = '0' then
                     if isgpr and n /= R_S0 and n /= R_S1 then
                         body_w(0) <= i_lui(R_S1, HI20);
@@ -471,6 +518,7 @@ begin
                         body_w(2) <= i_sw(R_S0, R_S1, O_DATA0);
                     end if;
                 else
+                    -- Register write: loads the value from data0
                     body_w(0) <= i_lui(R_S1, HI20);
                     body_w(1) <= i_lw(R_S0, R_S1, O_DATA0);
                     -- A write to s0 or s1 must also update the trampoline's mirror, or the next re-entry reverts it.
@@ -486,6 +534,8 @@ begin
                         body_w(2) <= i_csrw(regno, R_S0);
                     end if;
                 end if;
+
+                -- Continues with the program buffer or the end
                 if cmd_r(18) = '1' then
                     body_w(4) <= i_jal(0, (W_PBSTUB - (W_ABST + 4)) * 4);
                 else
@@ -494,11 +544,14 @@ begin
             end if;
         end process;
 
+        -- === DMI requests ===
+        -- Response outputs
         dmi_req_ready <= ready_r;
         dmi_rsp_valid <= rsp_valid_r;
         dmi_rsp_data  <= rsp_data_r;
         dmi_rsp_op    <= rsp_op_r;
 
+        -- Accepts and decodes a request
         mst_free  <= '1' when s_state = S_IDLE else '0';
         dmi_take  <= '1' when dmi_req_valid = '1' and rsp_hold = 0 and rsp_arm = '0'
                               and s_state /= S_PROXY and s_state /= S_PROXY_RSP and s_state /= S_TRAMP else '0';
@@ -523,12 +576,14 @@ begin
                      ERR_NONE;
         cmd_go    <= cmd_write or cmd_auto when cmd_err = ERR_NONE else '0';
 
+        -- Hart whose flag is polled
         flag_hart   <= cmd_hart when waith_go = '1' else res_hart;
         -- Only between polls: a read still in flight would answer the next master request.
         timed_out   <= '1' when m_ack = '0' and step = 0 and poll_to >= POLL_LIMIT else '0';
         resume_drop <= '1' when (s_state = S_WAITH and waith_go = '0' and timed_out = '1')
                                 or (s_state = S_RESWAIT and poll_to >= POLL_LIMIT) else '0';
 
+        -- === Debug registers ===
         -- DMI handshake and register reads.
         rsp_proc: process (clk, resetn)
             variable rsp  : std_logic_vector(31 downto 0);
@@ -545,6 +600,8 @@ begin
             elsif rising_edge(clk) then
                 ready_r <= dmi_take;
                 rsp_arm <= '0';
+
+                -- Holds the response valid for a while
                 if rsp_arm = '1' then
                     rsp_valid_r <= '1';
                     rsp_hold    <= RSP_HOLD_CYCLES;
@@ -556,6 +613,7 @@ begin
                     end if;
                 end if;
 
+                -- Response to a memory access
                 if s_state = S_PROXY_RSP then
                     rsp_arm    <= '1';
                     rsp_op_r   <= OP_OK;
@@ -563,6 +621,8 @@ begin
                     if pend_wr = '1' then
                         rsp_data_r <= (others => '0');
                     end if;
+
+                -- Response to a register access
                 elsif dmi_take = '1' then
                     pend_wr  <= dmi_write;
                     rsp_arm  <= not proxy_go;
@@ -661,6 +721,8 @@ begin
             elsif rising_edge(clk) then
                 halted_d  <= dbg_halted;
                 unavail_d <= hart_unavail;
+
+                -- Follows halts, resumes and resets of the harts
                 for i in 0 to NHARTS-1 loop
                     if halt_edge(i) = '1' then
                         grp_pend(i) <= '0';
@@ -682,6 +744,7 @@ begin
                     resume_pend(res_hart) <= '0';
                 end if;
 
+                -- Requests from the debugger
                 if dm_reset = '1' then
                     -- havereset stays: it reports the harts, which this does not reset.
                     grp_pend    <= (others => '0');
@@ -720,6 +783,7 @@ begin
                     cmderr_r <= ERR_OTHER;
                 end if;
 
+                -- Debugger clears and new errors
                 if dm_reset = '1' then
                     cmderr_r <= ERR_NONE;
                 elsif dmi_write = '1' and dmi_req_addr = A_ABSTRACTCS and dmi_req_data(10 downto 8) /= "000" then
@@ -733,11 +797,13 @@ begin
             end if;
         end process;
 
+        -- === Command sequencer ===
         -- Command, resume and proxy sequencer, sole user of the bus master.
         main_proc: process (clk, resetn)
             variable adr   : integer range 0 to 2**20-1;
             variable leave : std_logic_vector(31 downto 0);
 
+            -- Starts a bus write
             procedure master_write(
                 adr  : integer;
                 data : std_logic_vector(31 downto 0)) is
@@ -748,12 +814,14 @@ begin
                 m_start <= '1';
             end procedure;
 
+            -- Starts a bus read
             procedure master_read(adr : integer) is
             begin
                 master_write(adr, x"00000000");
                 m_go_we <= "0000";
             end procedure;
 
+            -- Enters a state at its first step
             procedure next_state(s : s_state_t) is
             begin
                 step    <= 0;
@@ -791,6 +859,8 @@ begin
                 m_go_d     <= (others => '0');
             elsif rising_edge(clk) then
                 m_start <= '0';
+
+                -- Notes new halts and finished resumes
                 for i in 0 to NHARTS-1 loop
                     if halt_edge(i) = '1' then
                         tramp_halt <= '1';
@@ -799,11 +869,14 @@ begin
                         res_busy <= '0';
                     end if;
                 end loop;
+
+                -- Counts the wait for a hart
                 if (s_state = S_WAITH or s_state = S_POLL or s_state = S_RESWAIT) and poll_to < POLL_LIMIT then
                     poll_to <= poll_to + 1;
                 end if;
 
                 case s_state is
+                    -- Waits for work, and starts pending resumes
                     when S_IDLE =>
                         if tramp_arm = '1' and dmactive = '1' then
                             next_state(S_TRAMP);
@@ -818,15 +891,18 @@ begin
                             end loop;
                         end if;
 
+                    -- Waits for the access to data0 or the program buffer
                     when S_PROXY =>
                         if m_ack = '1' then
                             s_state <= S_PROXY_RSP;
                         end if;
 
+                    -- Passes on the result of that access
                     when S_PROXY_RSP =>
                         auto_pend <= '0';
                         s_state   <= S_IDLE;
 
+                    -- Writes the trampoline to shared memory
                     when S_TRAMP =>
                         if step = 0 then
                             tramp_arm  <= '0';
@@ -843,6 +919,7 @@ begin
                             end if;
                         end if;
 
+                    -- Writes the fixed entry and exit code
                     when S_EPI =>
                         if m_ack = '1' or step = 0 then
                             step <= step + 1;
@@ -858,6 +935,7 @@ begin
                             end if;
                         end if;
 
+                    -- Writes the implicit ebreak
                     when S_IMPL =>
                         if step = 0 then
                             master_write(W_IMPLICIT, I_IMPLICIT);
@@ -866,6 +944,7 @@ begin
                             next_state(S_BODY);
                         end if;
 
+                    -- Writes the command code
                     when S_BODY =>
                         if m_ack = '1' or step = 0 then
                             if step <= 7 then
@@ -899,6 +978,7 @@ begin
                             step <= 1;
                         end if;
 
+                    -- Tells the hart to run the command
                     when S_GO =>
                         if step = 0 then
                             master_write(W_FLAGS0 + cmd_hart, u32(TOK_GO));
@@ -908,6 +988,7 @@ begin
                             next_state(S_POLL);
                         end if;
 
+                    -- Waits for the hart to finish
                     when S_POLL =>
                         if m_ack = '1' then
                             if m_rd_r = u32(TOK_DONE)
@@ -924,10 +1005,12 @@ begin
                             step <= 1;
                         end if;
 
+                    -- Ends the command
                     when S_FIN =>
                         busy_r <= '0';
                         next_state(S_IDLE);
 
+                    -- Tells the hart to resume
                     when S_RESUME =>
                         if m_ack = '1' then
                             poll_to <= 0;
@@ -937,6 +1020,7 @@ begin
                             step <= 1;
                         end if;
 
+                    -- Waits for the hart to resume
                     when S_RESWAIT =>
                         if resume_pend(res_hart) = '0' or resume_drop = '1' then
                             res_busy <= '0';

@@ -67,6 +67,7 @@ end entity st25r3916_model;
 
 architecture behavioral of st25r3916_model is
 
+    -- === Types and constants ===
     constant NREG : natural := 64;
     type reg_array  is array (0 to NREG - 1) of std_logic_vector(7 downto 0);
     type fifo_array is array (0 to FIFO_DEPTH - 1) of std_logic_vector(7 downto 0);
@@ -107,6 +108,7 @@ architecture behavioral of st25r3916_model is
     -- Level MISO/IRQ are held at when the transparent RX path is gated off: the 14443A "field present, no pause" idle.
     constant RX_IDLE : std_logic := '1';
 
+    -- === Signal declarations ===
     -- Published copy of the space-A register file, so the RF-path concurrent assignments below can see en / rx_en / en_fd_c / out_cl / lf_clk_off.
     signal s_regs_a : reg_array := (others => (others => '0'));
     signal s_tp     : std_logic := '0';   -- published transparent-mode flag
@@ -123,11 +125,13 @@ architecture behavioral of st25r3916_model is
     signal s_outcl  : std_logic_vector(1 downto 0) := "00";      -- out_cl<1:0>
     signal s_lfoff  : std_logic := '0';                          -- lf_clk_off
 
+    -- Signals of the pin paths
     signal rx_gate  : std_logic := '0';     -- transparent RX path open
     signal env_dig  : std_logic := RX_IDLE; -- digitized envelope after the polarity choice
     signal irq_spi  : std_logic := '0';     -- normal-mode IRQ pin level
     signal lf_clk   : std_logic := '0';     -- free-running 32 kHz LF clock
 
+    -- === Helper functions ===
     function to_sl(b : boolean) return std_logic is
     begin
         if b then
@@ -188,6 +192,7 @@ architecture behavioral of st25r3916_model is
 
 begin
 
+    -- === SPI slave and registers ===
     -- SPI slave, register file and transparent-mode state machine.
     -- CPOL = 0, CPHA = 1: while BSS is low MOSI is sampled on the falling SCLK edge and MISO is updated on the rising edge, MSB first, with bitpos shared by both edges so bitpos = 0 on a rising edge starts a new byte.
     spi_proc : process (
@@ -453,6 +458,7 @@ begin
         obs_spi_ignored_edges <= ign;
     end process spi_proc;
 
+    -- === Pin paths ===
     -- Register-file taps used by the analog/pin paths.
     s_en    <= s_regs_a(R_OP_CTRL)(7);            -- oscillator + regulator enable
     s_rx_en <= s_regs_a(R_OP_CTRL)(6);            -- receiver enable

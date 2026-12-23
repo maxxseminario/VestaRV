@@ -21,6 +21,8 @@ end entity SPI_tb;
 
 architecture sim of SPI_tb is
 
+    -- === Types and constants ===
+    -- List of sweep settings
     type int_arr is array (natural range <>) of natural;
 
     constant PERIOD   : time := 100 ns;     -- smclk period
@@ -41,6 +43,7 @@ architecture sim of SPI_tb is
     constant SCK_HALF : time := 450 ns;     -- slave-drive SCK phase, 4.5 smclk periods
     constant SCK_ASY  : time := 417 ns;     -- asynchronous slave-drive SCK phase, 4.17 smclk periods
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal smclk    : std_logic := '0';
     signal clk_mem  : std_logic := '0';
@@ -86,10 +89,13 @@ architecture sim of SPI_tb is
     signal teif_mon_en  : std_logic := '0';
     signal teif_mon_hit : std_logic := '0';
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and monitors ===
+    -- Peripheral clock
     smclk   <= not smclk after PERIOD / 2;
 
     -- Armed only across the middle of a slave word; irq_te there means SPITEIF set while
@@ -108,6 +114,8 @@ begin
 
     -- Register-bus clock free-runs, as mclk does at the MCU.
     clk_mem <= smclk when mem_per = 0 ns else clk_mem_alt;
+
+    -- Bus clock with its own period, used by the clock sweeps
     alt_clk : process
     begin
         wait until mem_per /= 0 ns;
@@ -118,8 +126,10 @@ begin
         clk_mem_alt <= '0';
     end process alt_clk;
 
+    -- Counts the edges of the SCK output
     sck_edges <= sck_edges + 1 when sck_out'event;
 
+    -- Notes when a frame starts and collects the bits sent
     start_mon : process
         variable last : time := 0 ns;
     begin
@@ -137,6 +147,7 @@ begin
     -- MISO loopback for master tests
     miso_in <= mosi_out when mloop = '1' else miso_drv;
 
+    -- === Device under test ===
     -- DUT in base configuration; the flash-side ports are held inactive
     dut : entity work.SPI
         -- PCLK_HZ / SCK_SLAVE_MAX_HZ are this bench's own numbers. clk is 10 MHz
@@ -187,6 +198,7 @@ begin
             cs_flash_ren    => cs_flash_ren
         );
 
+    -- === Test sequence ===
     -- Directed stimulus: nine check groups, then the scoreboard verdict
     stim_proc : process
         variable rdw : std_logic_vector(31 downto 0);
@@ -360,6 +372,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- Reset
         resetn <= '0';
         pbus   <= PERIPH_BUS_IDLE;
@@ -559,6 +572,7 @@ begin
         sb.check_bit("SR lane-0 write clears TC", rdw(1), '0');
         sb.check_bit("SR lane-0 write clears TE", rdw(0), '0');
 
+        -- Leave the peripheral disabled
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
         mloop <= '0';
 
@@ -696,6 +710,7 @@ begin
         cs_in <= '0';
         wait for PERIOD;
 
+        -- Send one word while recording MISO
         sword := SLAVE_WORDS(0);
         for b in 0 to 31 loop
             spi_ext_xfer_bit(spie, sword(b), SCK_ASY, miso_out, misobit);

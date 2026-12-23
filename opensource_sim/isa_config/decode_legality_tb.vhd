@@ -10,6 +10,8 @@ entity decode_legality_tb is
 end entity;
 
 architecture sim of decode_legality_tb is
+    -- === Constants and types ===
+    -- Opcodes under test
     constant OP     : std_logic_vector(6 downto 0) := "0110011";
     constant OP_IMM : std_logic_vector(6 downto 0) := "0010011";
 
@@ -25,6 +27,7 @@ architecture sim of decode_legality_tb is
     constant ZBKX   : set_t := "001000000";
     constant ZKN    : set_t := "010000000";  -- isa.zkn: Zknd, Zkne, Zknh
 
+    -- One legal encoding and the features that allow it
     type row_t is record
         opcode : std_logic_vector(6 downto 0);
         hi     : std_logic_vector(11 downto 0);  -- funct7 & rs2, or imm12
@@ -33,6 +36,7 @@ architecture sim of decode_legality_tb is
     end record;
     type table_t is array (natural range <>) of row_t;
 
+    -- Every legal encoding of the two opcodes
     constant LEGAL : table_t := (
         (OP, "0000000-----", "---", ANY),             -- add sll slt sltu xor srl or and
         (OP, "0100000-----", "000", ANY),             -- sub
@@ -95,10 +99,12 @@ architecture sim of decode_legality_tb is
         (OP_IMM, "0001000000--", "001", ZKN)
     );  -- sha256sum0 sha256sum1 sha256sig0 sha256sig1
 
+    -- === Signals and helper ===
     signal instr : std_logic_vector(31 downto 0) := x"00000013";
     signal trap  : std_logic_vector(0 to 255);
     signal rs2_0 : std_logic;
 
+    -- Feature switches for one bit pattern
     function features(n : natural) return isa_t is
         constant s : set_t := std_logic_vector(to_unsigned(n, set_t'length));
     begin
@@ -114,8 +120,10 @@ architecture sim of decode_legality_tb is
             others   => false);
     end function;
 begin
+    -- === Decoders under test ===
     rs2_0 <= bool2sl(instr(24 downto 20) = "00000");
 
+    -- One decoder for each set of features
     gen_dut: for n in trap'range generate
         dut: entity work.maindec
             generic map (isa => features(n))
@@ -131,6 +139,8 @@ begin
             );
     end generate;
 
+    -- === Test sequence ===
+    -- Tries every encoding on all decoders
     process
         variable any_of : set_t;
         variable legal_here : boolean;
@@ -151,6 +161,7 @@ begin
                     end if;
                     wait for 1 ns;
 
+                    -- Find the features that allow this encoding
                     any_of := (others => '0');
                     for r in LEGAL'range loop
                         if LEGAL(r).opcode = instr(6 downto 0) and
@@ -160,6 +171,7 @@ begin
                         end if;
                     end loop;
 
+                    -- Compare with what each decoder says
                     wrong := 0;
                     for n in trap'range loop
                         legal_here := (any_of and ("1" & std_logic_vector(to_unsigned(n, 8)))) /= "000000000";

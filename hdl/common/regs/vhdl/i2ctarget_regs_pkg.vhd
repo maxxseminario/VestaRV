@@ -9,6 +9,8 @@ use work.constants.all;
 
 package i2ctarget_regs_pkg is
 
+    -- === Registers ===
+    -- I2C target control register
     constant I2CTxCR_WORD             : natural := 0;
     constant I2CTxCR_ADDR             : natural := 0;
     constant I2CTxCR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -35,6 +37,7 @@ package i2ctarget_regs_pkg is
     constant I2CTEN_LSB               : natural := 0;
     constant I2CTEN_RESET             : std_logic_vector(0 downto 0) := "0";
 
+    -- I2C target status register
     constant I2CTxSR_WORD             : natural := 1;
     constant I2CTxSR_ADDR             : natural := 4;
     constant I2CTxSR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -73,6 +76,7 @@ package i2ctarget_regs_pkg is
     constant I2CTBUSY_LSB             : natural := 0;
     constant I2CTBUSY_RESET           : std_logic_vector(0 downto 0) := "0";
 
+    -- Transmit byte buffer
     constant I2CTxTX_WORD             : natural := 2;
     constant I2CTxTX_ADDR             : natural := 8;
     constant I2CTxTX_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -81,6 +85,7 @@ package i2ctarget_regs_pkg is
     constant I2CTTX_LSB               : natural := 0;
     constant I2CTTX_RESET             : std_logic_vector(7 downto 0) := "00000000";
 
+    -- Last received byte
     constant I2CTxRX_WORD             : natural := 3;
     constant I2CTxRX_ADDR             : natural := 12;
     constant I2CTxRX_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -89,6 +94,7 @@ package i2ctarget_regs_pkg is
     constant I2CTRX_LSB               : natural := 0;
     constant I2CTRX_RESET             : std_logic_vector(7 downto 0) := "00000000";
 
+    -- SCL-low watchdog timeout
     constant I2CTxWDG_WORD            : natural := 4;
     constant I2CTxWDG_ADDR            : natural := 16;
     constant I2CTxWDG_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -97,6 +103,7 @@ package i2ctarget_regs_pkg is
     constant I2CTWDTO_LSB             : natural := 0;
     constant I2CTWDTO_RESET           : std_logic_vector(15 downto 0) := "0000000000000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names I2CTarget.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_SR                  : natural := 1;
@@ -104,10 +111,12 @@ package i2ctarget_regs_pkg is
     constant SLOT_RX                  : natural := 3;
     constant SLOT_WDG                 : natural := 4;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 5;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- I2CTxCR
         x"00000000",  -- I2CTxSR
@@ -115,6 +124,8 @@ package i2ctarget_regs_pkg is
         x"00000000",  -- I2CTxRX
         x"00000000"   -- I2CTxWDG
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"007F7F1F",  -- I2CTxCR
         x"00000000",  -- I2CTxSR
@@ -122,6 +133,8 @@ package i2ctarget_regs_pkg is
         x"00000000",  -- I2CTxRX
         x"0000FFFF"   -- I2CTxWDG
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         I2CTxSR_WORD => x"000007DC",
         others       => (others => '0')
@@ -130,6 +143,8 @@ package i2ctarget_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         I2CTxSR_WORD => x"000007FF",
         I2CTxRX_WORD => x"000000FF",

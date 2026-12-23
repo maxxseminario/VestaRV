@@ -49,11 +49,14 @@ end entity vesta_isa_tb;
 
 architecture sim of vesta_isa_tb is
 
+    -- === Constants ===
     -- rcf word 0 lives at RAM_BASE.
     -- RAM spans the full padded image (0x14000 bytes = 20480 words), so no in-range access can index past the array.
     constant RAM_BASE  : unsigned(31 downto 0) := x"00008000";
     constant RAM_WORDS : natural := 16#14000# / 4;  -- 20480
 
+    -- === Signal declarations ===
+    -- Clock, reset and run control
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
     signal running : boolean  := true;
@@ -65,10 +68,12 @@ architecture sim of vesta_isa_tb is
     signal read_data  : std_logic_vector(31 downto 0);
     signal mask       : std_logic_vector(1 downto 0);
 
+    -- Outputs of the core
     signal a0        : std_logic_vector(31 downto 0);
     signal trap_flag : std_logic;
     signal clk_cpu   : std_logic;
 
+    -- === Memory image ===
     type ram_t is array (0 to RAM_WORDS-1) of std_logic_vector(31 downto 0);
 
     -- Loads the rcf (one 32-bit ASCII-binary word per line) into the RAM image at ELABORATION, where a `severity failure` assert does NOT stop the simulator.
@@ -100,6 +105,7 @@ architecture sim of vesta_isa_tb is
         return r;
     end function;
 
+    -- Memory and its read register
     signal ram   : ram_t := load_rcf;
     signal rdata : std_logic_vector(31 downto 0) := (others => '0');
 
@@ -113,6 +119,7 @@ architecture sim of vesta_isa_tb is
 
 begin
 
+    -- === Clock, reset and file check ===
     -- Authoritative TEST_FILE validation at t=0: unlike the elaboration-time loader, a runtime `severity failure` here stops the simulator at once with a nonzero exit.
     -- A missing or empty file therefore fails fast instead of running an empty RAM out to the watchdog.
     file_guard : process
@@ -155,6 +162,7 @@ begin
         wait;
     end process;
 
+    -- === Memory ===
     -- Byte position within the word: the same data_addr(1:0) slice the address decoder drives.
     mask <= data_addr(1 downto 0);
 
@@ -174,6 +182,7 @@ begin
 
     read_data <= rdata;
 
+    -- === Device under test ===
     -- Device under test: bare core at _start (PC_RST_VAL = 0x8200) with every extension that is functionally verifiable on a single bare core enabled; the entity defaults the optional ones FALSE, RV32IMAC and Zb* TRUE.
     -- The ISA ext-probe tests dispatch their result-checking arm on -DCORE_ENABLE_<EXT> at build time, so the image build must use exactly the -D set matching the TRUE generics below or probe polarity disagrees with the RTL.
     dut : entity work.vesta
@@ -228,6 +237,7 @@ begin
             a0               => a0
         );
 
+    -- === Verdict ===
     -- a0 monitor and watchdog: sample a0 once reset is released; the core writes the sentinel then self-loops, so the value latches.
     monitor : process
         variable cycles : natural := 0;

@@ -19,6 +19,7 @@ entity sync is
 end entity sync;
 
 architecture rtl of sync is
+    -- === Reset value ===
     -- Positional, whatever the caller's bounds: a bare literal binds ascending.
     function normRst(v : std_logic_vector) return std_logic_vector is
         variable r : std_logic_vector(WIDTH - 1 downto 0) := (others => '0');
@@ -31,10 +32,13 @@ architecture rtl of sync is
 
     constant RST_EFF : std_logic_vector(WIDTH - 1 downto 0) := normRst(RST_VAL);
 
+    -- === Signal declarations ===
+    -- Synchronizer stages
     type stage_arr is array (natural range <>) of std_logic_vector(WIDTH - 1 downto 0);
 
     signal stage : stage_arr(0 to DEPTH - 1);
 
+    -- Keeps tools from changing the stages
     attribute ASYNC_REG  : string;
     attribute DONT_TOUCH : string;
     attribute KEEP       : string;
@@ -43,6 +47,8 @@ architecture rtl of sync is
     attribute DONT_TOUCH of stage : signal is "true";
     attribute KEEP       of stage : signal is "true";
 begin
+    -- === Synchronizer ===
+    -- Checks the generics
     assert DEPTH >= 2
         report "sync: DEPTH must be at least 2, got " & integer'image(DEPTH)
         severity failure;
@@ -53,6 +59,7 @@ begin
                & integer'image(WIDTH)
         severity failure;
 
+    -- Chain of flops
     chain : process (clk, areset)
     begin
         if areset = '0' then

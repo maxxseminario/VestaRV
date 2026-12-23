@@ -92,6 +92,7 @@ end package rtc_bfm_pkg;
 
 package body rtc_bfm_pkg is
 
+    -- === Register word builders ===
     function rtc_mk_cr(
         rtcen,
         almen,
@@ -109,6 +110,7 @@ package body rtc_bfm_pkg is
         return v;
     end function;
 
+    -- === Counter helpers ===
     function rtc_combined(
         sec,
         sub : std_logic_vector(31 downto 0))
@@ -117,6 +119,7 @@ package body rtc_bfm_pkg is
         return unsigned(sec) & unsigned(sub(RTC_SUB_BITS - 1 downto 0));
     end function;
 
+    -- True when two counter values are close
     function rtc_within(
         a,
         b     : unsigned;
@@ -129,6 +132,7 @@ package body rtc_bfm_pkg is
         end if;
     end function;
 
+    -- === Status polls ===
     procedure rtc_wait_sync_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -149,6 +153,7 @@ package body rtc_bfm_pkg is
         end loop;
     end procedure;
 
+    -- Waits for one status flag
     procedure rtc_wait_flag(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;

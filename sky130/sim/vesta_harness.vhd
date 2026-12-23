@@ -19,6 +19,7 @@ end entity vesta_harness;
 
 architecture sim of vesta_harness is
 
+    -- === Signal declarations ===
     -- core-to-RAM bus
     signal data_addr  : std_logic_vector(31 downto 0);
     signal wen        : std_logic_vector(3 downto 0);
@@ -38,8 +39,11 @@ architecture sim of vesta_harness is
         2      => x"0000006F",
         others => x"00000000"
     );
+
+    -- Registered read data
     signal rdata : std_logic_vector(31 downto 0) := (others => '0');
 
+    -- Word index of an address
     function ram_idx(addr : std_logic_vector(31 downto 0)) return natural is
     begin
         -- word index; wrap into DEPTH so an out-of-range fetch is harmless
@@ -48,6 +52,7 @@ architecture sim of vesta_harness is
 
 begin
 
+    -- === Memory ===
     -- Byte position within the word: the same data_addr(1:0) slice the address decoder drives.
     mask <= data_addr(1 downto 0);
 
@@ -66,8 +71,10 @@ begin
         end if;
     end process;
 
+    -- Read data to the core
     read_data <= rdata;
 
+    -- === Core ===
     -- Device under test: the core, default generics (RV32IMAC+Zb*, NUM_IRQS=16).
     dut : entity work.vesta
         port map (

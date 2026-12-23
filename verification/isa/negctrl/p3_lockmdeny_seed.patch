@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/pmp_unit.vhd
 +++ b/hdl/common/vesta/pmp_unit.vhd
-@@ -93,7 +93,10 @@ architecture behave of pmp_unit is
+@@ -107,7 +107,10 @@ architecture behave of pmp_unit is
          if not hit then
              return priv_m;
          end if;
@@ -11,4 +11,4 @@
 +        if priv_m = '1' then
              return '1';
          end if;
-         if (need_r = '1' and hit_cfg(0) = '0') or
+ 

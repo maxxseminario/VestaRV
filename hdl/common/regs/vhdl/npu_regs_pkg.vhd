@@ -9,6 +9,8 @@ use work.constants.all;
 
 package npu_regs_pkg is
 
+    -- === Registers ===
+    -- NPU control register
     constant NPUCR_WORD               : natural := 0;
     constant NPUCR_ADDR               : natural := 0;
     constant NPUCR_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -44,6 +46,7 @@ package npu_regs_pkg is
     constant NPUNN_LSB                : natural := 0;
     constant NPUNN_RESET              : std_logic_vector(7 downto 0) := "00000000";
 
+    -- Input vector start word index within the shared NPU staging RAM
     constant NPUIVSAR_WORD            : natural := 1;
     constant NPUIVSAR_ADDR            : natural := 4;
     constant NPUIVSAR_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -51,6 +54,7 @@ package npu_regs_pkg is
     constant NPUIVSAR_MSB             : natural := 11;
     constant NPUIVSAR_LSB             : natural := 0;
 
+    -- Synaptic weight matrix start word index within the shared NPU staging RAM
     constant NPUWVSAR_WORD            : natural := 2;
     constant NPUWVSAR_ADDR            : natural := 8;
     constant NPUWVSAR_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -58,6 +62,7 @@ package npu_regs_pkg is
     constant NPUWVSAR_MSB             : natural := 11;
     constant NPUWVSAR_LSB             : natural := 0;
 
+    -- Output vector start word index within the shared NPU staging RAM
     constant NPUOVSAR_WORD            : natural := 3;
     constant NPUOVSAR_ADDR            : natural := 12;
     constant NPUOVSAR_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -65,6 +70,7 @@ package npu_regs_pkg is
     constant NPUOVSAR_MSB             : natural := 11;
     constant NPUOVSAR_LSB             : natural := 0;
 
+    -- NPU status register
     constant NPUSR_WORD               : natural := 4;
     constant NPUSR_ADDR               : natural := 16;
     constant NPUSR_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -73,6 +79,7 @@ package npu_regs_pkg is
     constant NPUTHINKDONE_LSB         : natural := 0;
     constant NPUTHINKDONE_RESET       : std_logic_vector(0 downto 0) := "0";
 
+    -- NPU mode configuration word 1
     constant NPUCFG1_WORD             : natural := 5;
     constant NPUCFG1_ADDR             : natural := 20;
     constant NPUCFG1_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -80,6 +87,7 @@ package npu_regs_pkg is
     constant NPUCFG1_MSB              : natural := 31;
     constant NPUCFG1_LSB              : natural := 0;
 
+    -- NPU mode configuration word 2
     constant NPUCFG2_WORD             : natural := 6;
     constant NPUCFG2_ADDR             : natural := 24;
     constant NPUCFG2_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -87,6 +95,7 @@ package npu_regs_pkg is
     constant NPUCFG2_MSB              : natural := 15;
     constant NPUCFG2_LSB              : natural := 0;
 
+    -- === Decoded names ===
     -- Word offsets under the names NPU.vhd decodes
     constant MmrAddrNPUCR             : natural := 0;
     constant MmrAddrNPUIVSAR          : natural := 1;
@@ -96,10 +105,12 @@ package npu_regs_pkg is
     constant MmrAddrNPUCFG1           : natural := 5;
     constant MmrAddrNPUCFG2           : natural := 6;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 7;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- NPUCR
         x"00000000",  -- NPUIVSAR
@@ -109,6 +120,8 @@ package npu_regs_pkg is
         x"00000000",  -- NPUCFG1
         x"00000000"   -- NPUCFG2
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"0FFFFFFF",  -- NPUCR
         x"00000FFF",  -- NPUIVSAR
@@ -118,6 +131,8 @@ package npu_regs_pkg is
         x"FFFFFFFF",  -- NPUCFG1
         x"0000FFFF"   -- NPUCFG2
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         NPUSR_WORD => x"00000001",
         others     => (others => '0')
@@ -126,6 +141,8 @@ package npu_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         NPUCR_WORD => x"00010000",
         NPUSR_WORD => x"00000001",

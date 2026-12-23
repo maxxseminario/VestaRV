@@ -22,9 +22,12 @@ entity tile_divert_tb is
 end entity;
 
 architecture sim of tile_divert_tb is
+    -- === Constants and types ===
+    -- Shared address width and number of bus masters
     constant AW : natural := 15;
     constant N  : natural := 4;          -- masters: the tile and three sources of contention
 
+    -- Words, program images and results of the two tiles
     subtype word_t is std_logic_vector(31 downto 0);
     subtype half_t is std_logic_vector(15 downto 0);
     type words_t is array (natural range <>) of word_t;
@@ -52,21 +55,26 @@ architecture sim of tile_divert_tb is
     constant DATA_AT : natural := 16#200#;
     constant STACK_AT : natural := 16#300#;   -- up to 0x400
 
+    -- The three interrupt lines and the halt request
     constant MSI : natural := 0;
     constant MTI : natural := 1;
     constant MEI : natural := 2;
     constant HALT : natural := 3;
 
+    -- Vector as a decimal number, for messages
     function num(v : std_logic_vector) return string is
     begin
         return integer'image(to_integer(unsigned(v)));
     end function;
 
+    -- === Signal declarations ===
+    -- Clock, reset and the program under test
     signal clk     : std_logic := '0';
     signal stopped : boolean := false;
     signal resetn  : std_logic_vector(0 to 1) := "00";
     signal image   : image_t := (others => x"0001");
 
+    -- Requests to the tiles and results from them
     signal line      : std_logic_vector(0 to 2) := "000";
     signal ack       : std_logic_vector(0 to 2) := "000";
     signal haltreq   : std_logic := '0';
@@ -80,12 +88,15 @@ architecture sim of tile_divert_tb is
     signal accesses  : nats_t;
     signal bus_fails, dbg_fails : nats_t := (0, 0);
 
+    -- Natural to vector
     function u(
         v,
         w : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(v, w));
     end function;
+
+    -- Integer to vector
     function s(
         v : integer;
         w : natural) return std_logic_vector is
@@ -95,6 +106,8 @@ architecture sim of tile_divert_tb is
 begin
     clk <= not clk after 5 ns when not stopped;
 
+    -- === Tiles, bus and memory ===
+    -- One disturbed tile and one undisturbed tile
     systems: for t in 0 to 1 generate
         signal req, gnt, done, scfail, resv, lock : std_logic_vector(N-1 downto 0) := (others => '0');
         signal we    : std_logic_vector(4*N-1 downto 0)  := (others => '0');
@@ -119,6 +132,7 @@ begin
         lines   <= line when t = 0 else "000";
         halt_in <= haltreq when t = 0 else '0';
 
+        -- Tile under test
         tile: entity work.hart_tile
             generic map (
                 SH_AW            => AW,
@@ -159,6 +173,7 @@ begin
                 a0            => open
             );
 
+        -- Shares the bus between the tile and the other masters
         arbiter: entity work.mp_arbiter
             generic map (
                 N          => N,
@@ -186,6 +201,7 @@ begin
                 s_rdata  => s_rdata
             );
 
+        -- Reservations for load-reserved and store-conditional
         reservations: entity work.resv_unit
             generic map (
                 N          => N,
@@ -206,6 +222,7 @@ begin
 
         s_stall <= '1' when stall_n > 0 else '0';
 
+        -- Program, data and bench registers, and the other masters
         memory: process
             variable ram     : words_t(0 to 127);     -- data and stack
             variable a       : natural;
@@ -218,6 +235,7 @@ begin
             variable source  : natural := 0;          -- the line that the last handler served
             variable cause   : natural;
 
+            -- Random integer in a range
             impure function rnd(
                 lo,
                 hi : integer) return integer is
@@ -253,6 +271,7 @@ begin
                 end if;
             end if;
 
+            -- Accesses from the tile
             if s_en = '1' and s_owner = "00" then
                 a := to_integer(unsigned(s_addr)) * 4;
                 if a < IO then
@@ -360,6 +379,8 @@ begin
         end process;
     end generate;
 
+    -- === Test sequence ===
+    -- Writes the programs, runs them and checks the results
     main: process
         variable s1    : positive := SEED;
         variable s2    : positive := 90001;
@@ -371,6 +392,7 @@ begin
         variable before : natural;
         variable stack : word_t;
 
+        -- Random integer in a range
         impure function rnd(
             lo,
             hi : integer) return integer is
@@ -380,6 +402,7 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
+        -- Counts and reports a failed check
         procedure ok(
             cond : boolean;
             msg  : string) is
@@ -401,6 +424,8 @@ begin
             op16(i(15 downto 0));
             op16(i(31 downto 16));
         end procedure;
+
+        -- Instruction formats
         procedure rtype(
             f7,
             rs2,
@@ -428,6 +453,8 @@ begin
         begin
             op32(u(addr, 12) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(16#73#, 7));
         end procedure;
+
+        -- Common instructions
         procedure addi(
             rd,
             rs1,
@@ -469,6 +496,8 @@ begin
             i := s(target - from, 21);
             return i(20) & i(10 downto 1) & i(11) & i(19 downto 12) & u(16#6F#, 12);
         end function;
+
+        -- Load a full word
         procedure li(
             rd : natural;
             v  : word_t) is
@@ -478,6 +507,8 @@ begin
             op32(std_logic_vector(hi(31 downto 12)) & u(rd, 5) & u(16#37#, 7));
             addi(rd, rd, to_integer(signed(v(11 downto 0))));
         end procedure;
+
+        -- Compressed instructions
         procedure c_addi(
             rd  : natural;
             imm : integer) is
@@ -493,6 +524,7 @@ begin
             op16("110" & i(8) & i(4 downto 3) & "001" & i(7 downto 6) & i(2 downto 1) & i(5) & "01");
         end procedure;
 
+        -- Load an address relative to the program counter
         procedure la(
             rd,
             target : natural) is
@@ -521,6 +553,8 @@ begin
             variable handler, loop_at : natural;
         begin
             stack := u(IO + 16#400#, 32) when FROM_SHARED and rnd(0, 1) = 1 else x"00009F00";
+
+            -- Set up the stack, base registers and counters
             pc := 0;
             li(2, stack);
             li(16, u(IO + DATA_AT, 32));
@@ -530,6 +564,8 @@ begin
                 addi(r, 0, 0);
             end loop;
             addi(19, 0, 0);
+
+            -- Copy the handlers and the body to the TCM
             for part in 0 to 1 loop
                 addi(20, 0, HANDLER_AT + part * (BODY_AT - HANDLER_AT));
                 li(21, u(TCM + HANDLER_AT + part * (BODY_AT - HANDLER_AT), 32));
@@ -542,6 +578,8 @@ begin
                 branch(6, 21, 22, loop_at);
             end loop;
             handler := HANDLER_AT + TCM * boolean'pos(handler_tcm);
+
+            -- Set up the interrupts
             if legacy then
                 li(20, u(IVT_BASE_ADDR, 32));
                 li(21, jump(handler + 16#20#, IVT_BASE_ADDR + 4 * IRQB_CLINT_MSIP));
@@ -571,6 +609,7 @@ begin
             end if;
             assert pc <= DEBUG_AT report "boot code overruns the debug handler" severity failure;
 
+            -- Debug handler
             pc := DEBUG_AT;
             addi(24, 24, 1);
             addi(9, 0, 1);
@@ -617,6 +656,7 @@ begin
             op32(x"30200073");                       -- mret
         end procedure;
 
+        -- Stores the registers and reports the end of the program
         procedure epilogue is
         begin
             for r in 10 to 15 loop
@@ -797,6 +837,7 @@ begin
             epilogue;
         end procedure;
 
+        -- Loads the program and releases one tile or both
         procedure start(both : boolean) is
         begin
             image   <= code;
@@ -813,6 +854,7 @@ begin
             ok(started(0) = '1', "the program starts");
         end procedure;
 
+        -- One loop with one kind of request
         procedure directed(
             kind,
             event       : natural;
@@ -852,6 +894,8 @@ begin
                 wait until finished(0) = '1' for 20 us;
                 exit when finished(0) = '1' or kind /= 7;
             end loop;
+
+            -- Check the response time and the registers
             if finished(0) = '0' then
                 ok(
                     false,
@@ -868,6 +912,7 @@ begin
             end if;
         end procedure;
 
+        -- One random program with random requests
         procedure random_run(run : natural) is
             variable legacy : boolean := rnd(0, 1) = 1;
             variable user   : boolean := UMODE and not legacy and rnd(0, 1) = 1;
@@ -904,6 +949,8 @@ begin
                 idle := idle + 1 when finished = "11" and line = "000" and haltreq = '0' and halted(0) = '0' else 0;
                 exit when idle = 200 or trapped /= "00";
             end loop;
+
+            -- Both tiles must end with the same results
             ok(
                 idle = 200,
                 "run " & integer'image(run) & " ends, legacy " & boolean'image(legacy) & " halts " &
@@ -916,6 +963,8 @@ begin
             end if;
         end procedure;
     begin
+        -- === Tests ===
+        -- Every loop with every kind of request
         for r in 1 to REPEATS loop
             for kind in 0 to 16 loop
                 for event in MSI to HALT loop
@@ -931,6 +980,8 @@ begin
             end loop;
         end loop;
         report "directed: worst recognition " & integer'image(worst) & " accesses, " & integer'image(fails) & " failed";
+
+        -- Random programs
         for run in 1 to RUNS loop
             random_run(run);
             exit when fails > 20;

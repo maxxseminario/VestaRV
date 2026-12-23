@@ -10,27 +10,35 @@ use work.i2ctarget_regs_pkg.all;
 
 entity I2CTarget is
     port (
+        -- Clock, reset and interrupts
         clk         : in  std_logic;
         resetn      : in  std_logic;
         irq_ae      : out std_logic;
         irq_data    : out std_logic;
+
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
         MABPart     : in  std_logic_vector(7 downto 2);
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
+
+        -- Bus pins
         SDA_IN      : in  std_logic;
         SDA_DIR     : out std_logic;
         SCL_IN      : in  std_logic;
         SCL_DIR     : out std_logic;
 
+        -- Address match event
         evt_amf     : out std_logic
     );
 end I2CTarget;
 
 architecture behavioral of I2CTarget is
 
+    -- === Types ===
+    -- Target states
     type t_i2ct_state is (
         T_IDLE,
         T_ADDR,
@@ -44,15 +52,19 @@ architecture behavioral of I2CTarget is
     );
     signal state : t_i2ct_state;
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s : reg_arr_t;
     signal acc_s           : std_logic_vector(0 to NWORDS-1);
     signal cr, sr_rd       : std_logic_vector(31 downto 0);
     signal wdg             : unsigned(15 downto 0);
 
+    -- Requests from the registers, as toggles
     signal tx_load_tgl                                               : std_logic;
     signal clr_amf_tgl, clr_gcf_tgl, clr_rxf_tgl, clr_ovf_tgl        : std_logic;
     signal clr_nackf_tgl, clr_stopf_tgl, clr_rstartf_tgl, clr_errf_tgl : std_logic;
 
+    -- Synchronized pins and requests
     signal pad_d, pad_q                       : std_logic_vector(1 downto 0);
     signal txl_c2                             : std_logic_vector(0 downto 0);
     signal clr_tgl_d, clr_tgl_q               : std_logic_vector(7 downto 0);
@@ -63,11 +75,13 @@ architecture behavioral of I2CTarget is
     signal camf_p, cgcf_p, crxf_p, covf_p     : std_logic;
     signal cnackf_p, cstopf_p, crstf_p, cerrf_p : std_logic;
 
+    -- Byte progress and address match
     signal en, byte_end, rx_end, tx_take   : std_logic;
     signal sad_match, gc_match, addr_hit   : std_logic;
     signal wdg_fire                        : std_logic;
     signal rx_byte                         : std_logic_vector(7 downto 0);
 
+    -- Engine state
     signal bit_cnt                         : natural range 0 to 8;
     signal ack_phase                       : natural range 0 to 3;
     signal shift, rx_data                  : std_logic_vector(7 downto 0);
@@ -75,30 +89,41 @@ architecture behavioral of I2CTarget is
     signal rx_accept, tx_loaded            : std_logic;
     signal tx_host_nack, tx_e_level        : std_logic;
     signal sda_drv, scl_hold, busy, tm     : std_logic;
+
+    -- Status flags
     signal amf, gcf, rxf, ovf, nackf       : std_logic;
     signal stopf, rstartf, errf            : std_logic;
+
+    -- Watchdog counters
     signal wdg_pre                         : unsigned(7 downto 0);
     signal wdg_cnt                         : unsigned(15 downto 0);
 
 begin
 
+    -- === Registers and pins ===
+    -- Register fields
     cr  <= regs_q(SLOT_CR);
     wdg <= unsigned(regs_q(SLOT_WDG)(I2CTWDTO_MSB downto I2CTWDTO_LSB));
 
+    -- Pin drivers
     SDA_DIR <= sda_drv;
     SCL_DIR <= scl_hold;
 
+    -- Clock edges, START and STOP
     scl_rise  <= scl_s2 and not scl_prev;
     scl_fall  <= not scl_s2 and scl_prev;
     start_evt <= '1' when (not sda_s2 and sda_prev) = '1' and scl_s2 = '1' and scl_prev = '1' else '0';
     stop_evt  <= '1' when (sda_s2 and not sda_prev) = '1' and scl_s2 = '1' and scl_prev = '1' else '0';
 
+    -- A transmit byte is on its way, or is needed
     tx_load_pending <= '1' when tx_load_tgl /= txl_prev else '0';
     tx_e_level      <= '1' when state = T_TX_LOAD and tx_loaded = '0' else '0';
 
+    -- Interrupts
     irq_ae   <= (amf or gcf or ovf or nackf or stopf or rstartf or errf) and cr(I2CTAEIE_LSB);
     irq_data <= (rxf or tx_e_level) and cr(I2CTDATAIE_LSB);
 
+    -- Status and data read values
     sr_rd   <= (31 downto I2CTERRF_MSB + 1 => '0') & errf & rstartf & stopf & nackf & ovf &
                (tx_e_level and not tx_load_pending) & rxf & gcf & amf & tm & busy;
     hw_rd_s <= (
@@ -107,6 +132,7 @@ begin
         others  => (others => '0')
     );
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -164,6 +190,8 @@ begin
         end if;
     end process;
 
+    -- === Clock domain crossing ===
+    -- Synchronizes the bus pins
     pad_d <= SCL_IN & SDA_IN;
     u_sync_sda_scl : entity work.sync
         generic map (
@@ -180,6 +208,7 @@ begin
     sda_s2 <= pad_q(0);
     scl_s2 <= pad_q(1);
 
+    -- Brings the transmit request to the engine clock
     u_sync_tx_load_tgl : entity work.sync
         generic map (
             WIDTH => 1,
@@ -192,6 +221,7 @@ begin
             q      => txl_c2
         );
 
+    -- Brings the flag clears to the engine clock
     clr_tgl_d <= clr_errf_tgl & clr_rstartf_tgl & clr_stopf_tgl & clr_nackf_tgl &
                  clr_ovf_tgl & clr_rxf_tgl & clr_gcf_tgl & clr_amf_tgl;
     u_sync_clr_tgl : entity work.sync
@@ -206,6 +236,7 @@ begin
             q      => clr_tgl_q
         );
 
+    -- Previous values for the edge detectors
     bus_sync: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -235,6 +266,8 @@ begin
         end if;
     end process;
 
+    -- === Engine ===
+    -- Received byte, address match and watchdog timeout
     en        <= cr(I2CTEN_LSB);
     rx_byte   <= shift(6 downto 0) & sda_s2;
     byte_end  <= en and scl_rise when bit_cnt = 7 else '0';
@@ -291,6 +324,7 @@ begin
         end if;
     end process;
 
+    -- Shifts in the address and data bytes
     receive: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -347,6 +381,7 @@ begin
         end if;
     end process;
 
+    -- Tracks the busy bus and times how long SCL stays low
     watchdog: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -372,7 +407,10 @@ begin
         end if;
     end process;
 
+    -- Follows the bus and drives SDA and SCL
     fsm: process(resetn, clk)
+
+        -- Releases both lines and changes state
         procedure let_go(nxt : t_i2ct_state) is
         begin
             sda_drv   <= '0';
@@ -396,6 +434,7 @@ begin
                     when T_IDLE | T_IGNORE =>
                         null;
 
+                    -- Collect an address or data byte
                     when T_ADDR | T_RX_DATA =>
                         if byte_end = '1' then
                             bit_cnt <= 0;
@@ -410,6 +449,7 @@ begin
                             bit_cnt <= bit_cnt + 1;
                         end if;
 
+                    -- Acknowledge the address, then receive or transmit
                     when T_ACK_ADDR =>
                         if scl_fall = '1' then
                             if ack_phase = 0 then
@@ -426,6 +466,7 @@ begin
                             end if;
                         end if;
 
+                    -- Acknowledge the byte, then hold SCL until it is read if stretching is on
                     when T_ACK_RX =>
                         if ack_phase = 2 then
                             if rxf = '0' then
@@ -449,6 +490,7 @@ begin
                             end if;
                         end if;
 
+                    -- Take the next byte, or hold SCL for it if stretching is on
                     when T_TX_LOAD =>
                         if tx_loaded = '1' or cr(I2CTCSEN_LSB) = '0' then
                             sda_drv  <= tx_loaded and not tx_hold(7);
@@ -459,6 +501,7 @@ begin
                             scl_hold <= '1';
                         end if;
 
+                    -- Send the byte
                     when T_TX_DATA =>
                         if scl_fall = '1' then
                             if bit_cnt = 8 then
@@ -470,6 +513,7 @@ begin
                             end if;
                         end if;
 
+                    -- Go on or stop, as the host acknowledges
                     when T_TX_ACK =>
                         if ack_phase = 0 then
                             if scl_rise = '1' then

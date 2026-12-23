@@ -26,15 +26,19 @@ architecture behavioral of FPMac is
     signal YInt    : sfixed(ACC_M_BITS downto -N_BITS);
     signal YAccInt : std_logic_vector(ACC_M_BITS + N_BITS downto 0);
 begin
+    -- Adds the product to the stored sum
     YInt <= resize(
         to_sfixed(to_stdulogicvector(YAccInt), ACC_M_BITS, -N_BITS)
             + to_sfixed(to_stdulogicvector(A), A_M_BITS, -N_BITS)
             * to_sfixed(to_stdulogicvector(B), B_M_BITS, -N_BITS),
         YInt'high,
         YInt'low);
+
+    -- New sum and stored sum
     Y    <= to_slv(YInt);
     YAcc <= YAccInt;
 
+    -- Accumulator register
     MAC_ACC: process (Clk, ResetN)
     begin
         if ResetN = '0' then

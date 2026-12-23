@@ -11,22 +11,32 @@ entity clock_mux_tb is
 end entity;
 
 architecture tb of clock_mux_tb is
+    -- === Constants and signals ===
+    -- Number of select changes to try
     constant EPISODES : natural := 2000;
     type time_arr is array (0 to 1) of time;
+
+    -- Clocks, select and output
     signal half    : time_arr := (20 ns, 500 ns);
     signal clk     : std_logic_vector(1 downto 0) := "00";
     signal sel     : std_logic_vector(0 downto 0) := "0";
     signal resetn  : std_logic := '0';
     signal q       : std_logic;
+
+    -- Progress and results
     signal episode : natural := 0;
     signal running : boolean := true;
     signal shorts  : natural := 0;
     signal bad     : natural := 0;
 begin
+    -- === Clocks ===
+    -- The two input clocks
     osc: for i in 0 to 1 generate
         clk(i) <= not clk(i) after half(i) when running;
     end generate;
 
+    -- === Device under test ===
+    -- Glitch-free clock multiplexer
     dut: entity work.ClockMuxGlitchFree
         generic map (
             CLK_COUNT   => 2,
@@ -41,6 +51,8 @@ begin
             ClkOut => q
         );
 
+    -- === Tests ===
+    -- Counts output phases that are too short
     watch: process (q)
         variable last  : time := 0 ns;
         variable in_ep : natural := 0;
@@ -55,6 +67,7 @@ begin
         last := now;
     end process;
 
+    -- Switches between the clocks at random times
     stim: process
         variable s1, s2 : positive := 1;
         variable r      : real;

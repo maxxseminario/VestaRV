@@ -34,6 +34,8 @@ architecture testbench of NPU_conv_tb is
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
 
 	----- Constants
+
+	-- Memory port levels
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
 	-- Memory address bus constants, defined locally rather than pulling in work.MemoryMap.
@@ -78,6 +80,7 @@ architecture testbench of NPU_conv_tb is
     signal NpuActive	: std_logic;
     signal ThinkDoneIrq	: std_logic;
 
+	-- Memory port from the NPU to the staging RAM
 	signal NpuSramA_out	: std_logic_vector(11 downto 0);
     signal NpuSramD_out	: std_logic_vector(31 downto 0);
     signal NpuSramCLK_out	: std_logic;
@@ -98,6 +101,7 @@ architecture testbench of NPU_conv_tb is
     signal MabSramQ		: std_logic_vector(31 downto 0);
     signal SramClkEn	: std_logic;
 
+	-- Pass and fail counts
 	shared variable sb : scoreboard;
 
 begin
@@ -164,6 +168,7 @@ begin
         RETN	=> '1'
     );
 
+    -- SRAM clock runs only while the bench selects the RAM
     SramClkEn <= '1' when (MabSramCEN = MEM_ASSERT) else '0';
     MabSramQ  <= NpuSramQ;
 
@@ -216,6 +221,8 @@ begin
 		end function;
 
 		----- MMR primitives (falling-edge idiom) -----
+
+		-- Writes a memory-mapped register
 		procedure mmr_write(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -231,6 +238,7 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
+		-- Reads a memory-mapped register
 		procedure mmr_read(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -254,6 +262,7 @@ begin
 			wait until falling_edge(MabSramCLK);
 		end procedure;
 
+		-- Releases the write enables and closes the SRAM clock gate
 		procedure sram_burst_stop is
 		begin
 			MabSramWEN <= (others => MEM_DEASSERT);
@@ -273,6 +282,7 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
+		-- One word out of an open burst
 		procedure sram_read_word(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -377,6 +387,7 @@ begin
 		begin
 			report "[NPU_CONV_TB] === case: " & case_name & " ===" severity note;
 
+			-- Read the case settings
 			file_open(cfg_f, "npu_conv_" & case_name & "_cfg.txt", read_mode);
             readline(cfg_f, ln);
             read(ln, k_v);
@@ -464,6 +475,7 @@ begin
 			file_close(w_f);
 			sram_burst_stop;
 
+			-- Run the case and wait for it to finish
 			think_start(
                 k_v,
                 cin_v,

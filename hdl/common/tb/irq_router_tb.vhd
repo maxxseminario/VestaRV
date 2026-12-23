@@ -18,11 +18,14 @@ end entity;
 
 architecture tb of irq_router_tb is
 
+    -- === Constants and signals ===
     constant CLK_PERIOD : time := 40 ns;   -- About 24 MHz, matching mclk.
 
+    -- Clock and reset
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
 
+    -- Router slave port
     signal en     : std_logic := '0';
     signal we     : std_logic_vector(3 downto 0) := (others => '0');
     signal addr   : std_logic_vector(9 downto 0) := (others => '0');
@@ -30,14 +33,18 @@ architecture tb of irq_router_tb is
     signal rdata  : std_logic_vector(31 downto 0);
     signal master : std_logic_vector(MW-1 downto 0) := (others => '0');
 
+    -- Interrupt sources and the per-hart interrupt outputs
     signal irq_in : std_logic_vector(NUM_SRCS-1 downto 0) := (others => '0');
     signal meip   : std_logic_vector(NHARTS-1 downto 0);
 
+    -- Watchdog routing outputs
     signal wdt_routed   : std_logic;
     signal wdt_complete : std_logic;
 
+    -- End-of-test flag
     signal done : boolean := false;
 
+    -- Claim word address and the no-source value
     constant W_CLAIM : natural := 512;
     constant SENTINEL : std_logic_vector(31 downto 0) := (others => '1');
 
@@ -48,12 +55,15 @@ architecture tb of irq_router_tb is
     constant SRC_X : natural := NUM_SRCS - 1;
     constant BX    : natural := SRC_X mod 32;
 
+    -- Failed check count
     signal fails : integer := 0;
 
 begin
 
+    -- === Clock ===
     clk <= not clk after CLK_PERIOD / 2 when not done else '0';
 
+    -- === Device under test ===
     dut: entity work.irq_router
         generic map (
             NHARTS   => NHARTS,
@@ -75,6 +85,7 @@ begin
             wdt_complete => wdt_complete
         );
 
+    -- === Tests ===
     -- Single stimulus thread: walks the numbered checks in order and tallies failures.
     stim: process
         variable rd : std_logic_vector(31 downto 0);

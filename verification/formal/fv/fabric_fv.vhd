@@ -40,6 +40,8 @@ end entity;
 
 architecture fv of fabric_fv is
 
+    -- === Constants ===
+    -- Contract numbers
     constant V_MUTEX    : natural := 0;   -- at most one grant
     constant V_SEN      : natural := 1;   -- a slave enable has a grant under it
     constant V_ATTRIB   : natural := 2;   -- s_master names the granted master
@@ -52,12 +54,16 @@ architecture fv of fabric_fv is
     constant V_SC_FLAG  : natural := 9;   -- sc_fail at done agrees with what was committed
     constant V_MTX_OLD  : natural := 10;  -- a claim-read returns the pre-transaction owner
 
+    -- Longest allowed wait
     constant BOUND : natural := 4*N + 4;  -- one transaction is at most 4 cycles without a stall
 
+    -- === Signal declarations ===
+    -- Arrays for the monitors
     type addr_arr is array (0 to N-1) of std_logic_vector(AW-1 downto 0);
     type cnt_arr  is array (0 to N-1) of natural range 0 to 255;
     type own_arr  is array (0 to 15) of unsigned(MW downto 0);
 
+    -- Fabric signals
     signal gnt, done, sc_fail : std_logic_vector(N-1 downto 0);
     signal s_en      : std_logic;
     signal s_master  : std_logic_vector(MW-1 downto 0);
@@ -76,6 +82,7 @@ architecture fv of fabric_fv is
     signal wdata_d : std_logic_vector(N*32-1 downto 0);
     signal lr_sc_d : std_logic_vector(N*2-1 downto 0);
 
+    -- Requests, locked windows and waiting time
     signal active   : std_logic_vector(N-1 downto 0);   -- a request is outstanding: risen and not yet done, so NOT a stale-high req
     signal pending  : std_logic_vector(N-1 downto 0);   -- served, req not yet observed low
     signal win      : std_logic_vector(N-1 downto 0);   -- inside a locked RMW window
@@ -88,15 +95,19 @@ architecture fv of fabric_fv is
     signal sc_seen  : std_logic_vector(N-1 downto 0);   -- this master's last transaction was an SC
     signal sc_dead  : std_logic_vector(N-1 downto 0);   -- ... and it did not commit
 
+    -- Mutex owners and the expected claim result
     signal own_ref   : own_arr;
     signal exp_valid : std_logic;
     signal exp_owner : unsigned(MW downto 0);
 
+    -- === Functions ===
+    -- Vector to index
     function idx(v : std_logic_vector) return natural is
     begin
         return to_integer(unsigned(v));
     end function;
 
+    -- Number of ones
     function ones(v : std_logic_vector) return natural is
         variable c : natural := 0;
     begin
@@ -116,6 +127,8 @@ architecture fv of fabric_fv is
 
 begin
 
+    -- === Units under check ===
+    -- Arbiter
     arb : entity work.mp_arbiter
         generic map (
             N          => N,
@@ -143,6 +156,7 @@ begin
             s_rdata  => s_rdata
         );
 
+    -- Reservation table
     rsv : entity work.resv_unit
         generic map (
             N          => N,
@@ -161,8 +175,10 @@ begin
             resv_valid_o => open
         );
 
+    -- Address decode of the mutex bank
     mx_en <= s_en and s_addr(AW-1);
 
+    -- Mutex bank
     mtx : entity work.mutex_bank
         generic map (
             NMUTEX => 16,
@@ -180,9 +196,11 @@ begin
             rdata  => mx_rdata
         );
 
+    -- Observed grants
     gnt_o  <= gnt;
     done_o <= done;
 
+    -- === Monitors ===
     -- The master contract, from mp_arbiter's header: req is held until done lands, and
     -- addr, we and wdata are stable for as long as it is held. lr_sc's stability comes from resv_unit's.
     -- Without it the properties are not true: a master dropping req in its own done cycle reads as an observed-low release.
@@ -213,6 +231,7 @@ begin
     begin
         v := (others => '0');
         if resetn = '1' then
+            -- Grant rules
             if ones(gnt) > 1 then v(V_MUTEX) := '1'; end if;
             if s_en = '1' and ones(gnt) = 0 then v(V_SEN) := '1'; end if;
             m := idx(s_master);
@@ -221,6 +240,8 @@ begin
             elsif s_en = '1' and gnt(m) = '0' then
                 v(V_ATTRIB) := '1';
             end if;
+
+            -- Rules for each master
             for i in 0 to N-1 loop
                 if pending(i) = '1' and req(i) = '1' and gnt(i) = '1' then v(V_NOREGRANT) := '1'; end if;
                 for j in 0 to N-1 loop
@@ -231,6 +252,8 @@ begin
                     v(V_SC_FLAG) := '1';
                 end if;
             end loop;
+
+            -- Reservation rules
             if s_we_g /= s_we and s_we_g /= "0000" then v(V_SUPPRESS) := '1'; end if;
             if s_en = '1' and m <= N-1 then
                 k := kind_of(lr_sc, m);
@@ -238,6 +261,8 @@ begin
                 if k = "10" and s_we_g /= "0000" and not clean_resv then v(V_SC_ATOMIC) := '1'; end if;
                 if k = "10" and s_we /= "0000" and s_we_g = "0000" and clean_resv then v(V_SC_LIVE) := '1'; end if;
             end if;
+
+            -- Mutex rule
             if exp_valid = '1' and unsigned(mx_rdata) /= resize(exp_owner, 32) then
                 v(V_MTX_OLD) := '1';
             end if;
@@ -272,6 +297,7 @@ begin
             exp_valid <= '0';
             exp_owner <= (others => '0');
         elsif rising_edge(clk) then
+            -- Previous-cycle copies
             req_d <= req;
             lock_d <= lock;
             we_d <= we;
@@ -279,11 +305,13 @@ begin
             wdata_d <= wdata;
             lr_sc_d <= lr_sc;
 
+            -- Clears the expected claim and saves the write lanes
             exp_valid <= '0';
             if s_en = '1' then
                 last_we <= s_we;
             end if;
 
+            -- Request, lock and waiting state of each master
             for i in 0 to N-1 loop
                 active(i)  <= (active(i) or (req(i) and not req_d(i))) and not done(i);
                 -- A served master stays pending until its req is observed low, starting the cycle after done.
@@ -303,6 +331,7 @@ begin
                 end if;
             end loop;
 
+            -- Reservation reference
             if s_en = '1' and idx(s_master) <= N-1 then
                 m  := idx(s_master);
                 k  := kind_of(lr_sc, m);
@@ -323,6 +352,8 @@ begin
                     ref_dirty(m) <= '0';
                     ref_addr(m)  <= s_addr;
                 end if;
+
+                -- Mutex reference
                 if s_addr(AW-1) = '1' then
                     if not wr then
                         exp_valid <= '1';
@@ -338,6 +369,8 @@ begin
         end if;
     end process;
 
+    -- === Coverage ===
+    -- Events that must be reached
     cov(0) <= '1' when win /= (win'range => '0') else '0';                        -- a locked window opened
     cov(1) <= '1' when win /= (win'range => '0') and req /= (req'range => '0')
                        and (req and not win) /= (req'range => '0') else '0';      -- ... and was contended

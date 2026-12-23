@@ -15,6 +15,7 @@ end entity;
 
 architecture tb of irq_sys_tb is
 
+    -- === Constants ===
     constant NHARTS     : natural := 4;
     constant CLK_PERIOD : time    := 10 ns;
 
@@ -26,6 +27,8 @@ architecture tb of irq_sys_tb is
     constant CA_MTIME_HI : natural := 5;
     constant CA_CMP0_LO  : natural := 8;   -- +2h for hart h
 
+    -- === Signal declarations ===
+    -- Clock, reset and run control
     signal clk        : std_logic := '0';
     signal resetn     : std_logic := '0';
     signal stop_clock : boolean   := false;
@@ -42,6 +45,7 @@ architecture tb of irq_sys_tb is
 
 begin
 
+    -- === Clock and reset ===
     clk_gen: process
     begin
         while not stop_clock loop
@@ -55,6 +59,8 @@ begin
 
     resetn <= '0', '1' after 5*CLK_PERIOD;
 
+    -- === Device under test ===
+    -- The per-hart timer and software interrupt block
     dut_clint: entity work.clint
         generic map (NHARTS => NHARTS)
         port map (
@@ -69,6 +75,7 @@ begin
             mtip   => mtip
         );
 
+    -- === Tests ===
     -- The whole tb is a few thousand cycles, so anything past 1 ms of sim time is a hang
     watchdog: process
     begin
@@ -88,6 +95,7 @@ begin
         variable d1   : word_t;
         variable d2   : word_t;
 
+        -- Report and count a failed check
         procedure check(
             cond : boolean;
             msg  : string) is
@@ -127,6 +135,7 @@ begin
             d := c_rdata;
         end procedure;
 
+        -- Wait n clock cycles
         procedure wait_cycles(n : natural) is
         begin
             for i in 1 to n loop
@@ -150,6 +159,7 @@ begin
         end procedure;
 
     begin
+        -- Wait for reset to end
         wait until resetn = '1';
         wait until rising_edge(clk);
 

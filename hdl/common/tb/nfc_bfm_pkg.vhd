@@ -125,6 +125,7 @@ end package nfc_bfm_pkg;
 
 package body nfc_bfm_pkg is
 
+    -- === Checksums ===
     function nfc_parity(data : std_logic_vector(7 downto 0)) return std_logic is
         variable p : std_logic := '0';
     begin
@@ -134,6 +135,7 @@ package body nfc_bfm_pkg is
         return not p;                 -- Inverting the XOR-reduce gives odd parity over {data, parity}.
     end function;
 
+    -- Check byte over the tag identity
     function nfc_bcc(
         u0,
         u1,
@@ -144,6 +146,7 @@ package body nfc_bfm_pkg is
         return u0 xor u1 xor u2 xor u3;
     end function;
 
+    -- CRC of a frame
     function nfc_crc_a(
         data : nfc_byte_array;
         n    : natural)
@@ -166,6 +169,7 @@ package body nfc_bfm_pkg is
         return crc;
     end function;
 
+    -- === Register word builders ===
     function nfc_mk_cr(
         nfcen,
         listen,
@@ -189,6 +193,7 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
+    -- Configuration word
     function nfc_mk_cfg(
         atqa : std_logic_vector(15 downto 0);
         sak  : std_logic_vector(7 downto 0))
@@ -200,6 +205,7 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
+    -- Timing word
     function nfc_mk_tim(
         fdt     : natural;
         etu     : natural;
@@ -213,6 +219,7 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
+    -- Index word
     function nfc_mk_idx(
         idx  : natural;
         ainc : std_logic;
@@ -226,6 +233,7 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
+    -- === Status polls ===
     procedure nfc_wait_busy_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -246,6 +254,7 @@ package body nfc_bfm_pkg is
         end loop;
     end procedure;
 
+    -- Waits for one status bit to be set
     procedure nfc_wait_sr_bit_set(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;

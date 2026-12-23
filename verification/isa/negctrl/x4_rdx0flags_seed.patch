@@ -36,7 +36,7 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..dd6c4f2 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -650,8 +650,9 @@ begin
+@@ -722,8 +722,9 @@ begin
                              fetch_bubble = '0' else '0';
      fp_fetch3   <= '1' when current_state = FPU_FETCH3 else '0';
      fpu_start   <= '1' when current_state = FPU_WAIT else '0';
@@ -46,5 +46,5 @@ index 445af88..dd6c4f2 100644
 +                            (current_state = FPU_DONE or
 +                             (dec_dispatch = '1' and is_fp_singlecycle = '1' and trap = '0')) else '0';
  
-     state_reg: process(clk_cpu, resetn)
-     begin
+     -- === State and fetch ===
+     -- State, PC and fetch registers

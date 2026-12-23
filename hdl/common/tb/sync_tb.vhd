@@ -15,6 +15,7 @@ end entity sync_tb;
 
 architecture sim of sync_tb is
 
+    -- === Constants ===
     constant PERIOD : time := 20 ns;
     constant SETTLE : time := 1 ns;    -- sample this far past a rising edge
 
@@ -28,12 +29,16 @@ architecture sim of sync_tb is
     -- proof that a sub-period pulse was captured.
     constant GLITCHV : std_logic_vector(3 downto 0) := "0110";
 
+    -- === Signal declarations ===
+    -- Clock and reset
     signal clk    : std_logic := '0';
     signal areset : std_logic := '0';
 
+    -- Inputs of the chains, by width
     signal d1 : std_logic_vector(0 downto 0) := (others => '0');
     signal d4 : std_logic_vector(3 downto 0) := (others => '0');
 
+    -- Outputs of the chains, by width and depth
     signal q1_d2, q1_d3 : std_logic_vector(0 downto 0);
     signal q4_d2, q4_d3 : std_logic_vector(3 downto 0);
     -- A bare literal RST_VAL binds with ascending bounds; "100" must still set bit 2.
@@ -45,14 +50,19 @@ architecture sim of sync_tb is
     -- Every value q4_d3 has ever held, indexed by the value itself.
     signal seen : std_logic_vector(0 to 15) := (others => '0');
 
+    -- Stops the clock at the end
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clock ===
     clk <= not clk after PERIOD / 2 when not tb_done else '0';
 
+    -- === Devices under test ===
+    -- One bit, two stages
     dut_w1_d2 : entity work.sync
         generic map (
             WIDTH => 1,
@@ -65,6 +75,7 @@ begin
             q      => q1_d2
         );
 
+    -- One bit, three stages
     dut_w1_d3 : entity work.sync
         generic map (
             WIDTH   => 1,
@@ -78,6 +89,7 @@ begin
             q      => q1_d3
         );
 
+    -- Four bits, two stages, non-zero reset value
     dut_w4_d2 : entity work.sync
         generic map (
             WIDTH   => 4,
@@ -91,6 +103,7 @@ begin
             q      => q4_d2
         );
 
+    -- Four bits, three stages
     dut_w4_d3 : entity work.sync
         generic map (
             WIDTH => 4,
@@ -103,6 +116,7 @@ begin
             q      => q4_d3
         );
 
+    -- Reset value given as a literal
     dut_w3_lit : entity work.sync
         generic map (
             WIDTH   => 3,
@@ -116,6 +130,7 @@ begin
             q      => q3_lit
         );
 
+    -- === Monitors ===
     -- The negative control. Identical to dut_w1_d2 in clock, reset and data;
     -- it differs in exactly one thing, the missing second stage.
     negctl : process (clk, areset)
@@ -135,6 +150,8 @@ begin
         end if;
     end process watcher;
 
+    -- === Test sequence ===
+    -- Runs every test group in order
     stim : process
 
         -- Rising edge, then far enough past it that q has settled.

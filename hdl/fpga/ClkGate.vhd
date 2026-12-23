@@ -13,6 +13,7 @@ end ClkGate;
 
 architecture fpga of ClkGate is
 begin
+    -- Clock buffer with enable
     gate : entity work.ClkBufEn
         port map (
             ClkIn  => ClkIn,

@@ -133,6 +133,7 @@ end package onewire_bfm_pkg;
 
 package body onewire_bfm_pkg is
 
+    -- === Register word builders ===
     function ow_mk_cmd(
         op     : std_logic_vector(2 downto 0);
         bitval : std_logic)
@@ -144,6 +145,7 @@ package body onewire_bfm_pkg is
         return v;
     end function;
 
+    -- Control word
     function ow_mk_cr(
         owen,
         ods,
@@ -161,6 +163,7 @@ package body onewire_bfm_pkg is
         return v;
     end function;
 
+    -- === Timing helpers ===
     function ow_ticks(
         n           : natural;
         tick_period : time) return time is
@@ -168,6 +171,7 @@ package body onewire_bfm_pkg is
         return n * tick_period;
     end function;
 
+    -- Pulse width check
     function ow_win_violation(
         low_dur     : time;
         min_ticks,
@@ -189,6 +193,7 @@ package body onewire_bfm_pkg is
         end if;
     end function;
 
+    -- === Status polls ===
     procedure ow_wait_busy_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -218,6 +223,7 @@ package body onewire_bfm_pkg is
         end loop;
     end procedure;
 
+    -- Waits for one status flag
     procedure ow_wait_flag(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;

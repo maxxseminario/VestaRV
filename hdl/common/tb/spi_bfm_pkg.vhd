@@ -31,6 +31,7 @@ end package spi_bfm_pkg;
 
 package body spi_bfm_pkg is
 
+    -- Sends one byte to the slave
     procedure spi_ext_send_byte(
         signal e : inout spi_ext_master_t;
         d        : in    std_logic_vector(7 downto 0);

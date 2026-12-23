@@ -22,12 +22,14 @@ end entity st25r3916_model_tb;
 
 architecture sim of st25r3916_model_tb is
 
+    -- === Constants ===
     -- SPI master bit timing
     constant TSU  : time := 5 ns;    -- MOSI setup before the rising edge
     constant THI  : time := 20 ns;   -- SCLK high phase
     constant TLO  : time := 20 ns;   -- SCLK low phase
     constant TCS  : time := 40 ns;   -- BSS lead-in / lead-out
 
+    -- RF clock half periods
     constant RF_HALF   : time    := 25 ns;   -- reader model's compressed rf_clk
     constant LF_HALF_C : time    := 500 ns;  -- compressed 32 kHz LF clock
 
@@ -47,6 +49,7 @@ architecture sim of st25r3916_model_tb is
     signal sclk  : std_logic := '0';
     signal mosi  : std_logic := '0';
 
+    -- Pins the model drives
     signal pin_miso    : std_logic;
     signal pin_miso_oe : std_logic;
     signal miso_net    : std_logic;
@@ -60,15 +63,18 @@ architecture sim of st25r3916_model_tb is
     signal sig_field : std_logic;
     signal sig_clk   : std_logic;
 
+    -- Levels the bench drives directly
     signal tb_env    : std_logic := '1';
     signal tb_field  : std_logic := '0';
     signal tb_txen   : std_logic := '0';
     signal sel_reader: std_logic := '0';
 
+    -- Levels the reader model drives
     signal rdr_env   : std_logic;
     signal rdr_field : std_logic;
     signal rdr_clk   : std_logic;
 
+    -- Load modulation from the front end
     signal loadmod    : std_logic;
     signal loadmod_en : std_logic;
 
@@ -115,10 +121,12 @@ architecture sim of st25r3916_model_tb is
     signal miso_edges : natural := 0;
     signal mclk_edges : natural := 0;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Device under test and reader ===
     -- DUT: the ST25R3916 AFE model
     dut : entity work.st25r3916_model
         generic map (
@@ -200,6 +208,7 @@ begin
             obs_crc_ok       => r_crc_ok
         );
 
+    -- === Shared nets and monitors ===
     -- tristate resolution of the shared MISO wire (house _oe convention)
     miso_net <= pin_miso when pin_miso_oe = '1' else 'Z';
 
@@ -229,6 +238,7 @@ begin
         end if;
     end process mclk_mon;
 
+    -- === Test sequence ===
     -- STIMULUS: one sequential program, the functional groups run in order and score into sb.
     stim_proc : process
 
@@ -425,6 +435,7 @@ begin
     begin
         wait for 200 ns;
 
+        -- === Tests ===
         -- G-RST: power-up defaults over a real SPI read
         report "=== G-RST: reset defaults ===" severity note;
         sb.check_bit("G-RST: transparent_mode is 0 out of reset", transparent_mode, '0');

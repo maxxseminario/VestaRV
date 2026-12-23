@@ -9,6 +9,8 @@ use work.constants.all;
 
 package uart_regs_pkg is
 
+    -- === Registers ===
+    -- UART control register
     constant UARTxCR_WORD             : natural := 0;
     constant UARTxCR_ADDR             : natural := 0;
     constant UARTxCR_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -32,6 +34,7 @@ package uart_regs_pkg is
     constant TCIE_LSB                 : natural := 0;
     constant TCIE_RESET               : std_logic_vector(0 downto 0) := "0";
 
+    -- UART status register
     constant UARTxSR_WORD             : natural := 1;
     constant UARTxSR_ADDR             : natural := 4;
     constant UARTxSR_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -61,6 +64,7 @@ package uart_regs_pkg is
     constant TCIF_LSB                 : natural := 0;
     constant TCIF_RESET               : std_logic_vector(0 downto 0) := "0";
 
+    -- UART baud rate register
     constant UARTxBR_WORD             : natural := 2;
     constant UARTxBR_ADDR             : natural := 8;
     constant UARTxBR_RESET            : std_logic_vector(15 downto 0) := "0000000000000000";
@@ -69,6 +73,7 @@ package uart_regs_pkg is
     constant BR_LSB                   : natural := 0;
     constant BR_RESET                 : std_logic_vector(11 downto 0) := "000000000000";
 
+    -- UART receive buffer register
     constant UARTxRX_WORD             : natural := 3;
     constant UARTxRX_ADDR             : natural := 12;
     constant UARTxRX_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -77,6 +82,7 @@ package uart_regs_pkg is
     constant RX_LSB                   : natural := 0;
     constant RX_RESET                 : std_logic_vector(7 downto 0) := "00000000";
 
+    -- UART transmit buffer register
     constant UARTxTX_WORD             : natural := 4;
     constant UARTxTX_ADDR             : natural := 16;
     constant UARTxTX_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -85,6 +91,7 @@ package uart_regs_pkg is
     constant TX_LSB                   : natural := 0;
     constant TX_RESET                 : std_logic_vector(7 downto 0) := "00000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names UART.vhd decodes
     constant RegSlotUARTxCR           : natural := 0;
     constant RegSlotUARTxSR           : natural := 1;
@@ -92,10 +99,12 @@ package uart_regs_pkg is
     constant RegSlotUARTxRX           : natural := 3;
     constant RegSlotUARTxTX           : natural := 4;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 5;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- UARTxCR
         x"00000000",  -- UARTxSR
@@ -103,6 +112,8 @@ package uart_regs_pkg is
         x"00000000",  -- UARTxRX
         x"00000000"   -- UARTxTX
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"0000003F",  -- UARTxCR
         x"00000000",  -- UARTxSR
@@ -110,6 +121,8 @@ package uart_regs_pkg is
         x"00000000",  -- UARTxRX
         x"000000FF"   -- UARTxTX
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         UARTxSR_WORD => x"00000007",
         others       => (others => '0')
@@ -118,6 +131,8 @@ package uart_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         UARTxSR_WORD => x"000000FF",
         UARTxRX_WORD => x"000000FF",

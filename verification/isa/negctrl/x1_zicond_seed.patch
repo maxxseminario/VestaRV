@@ -2,12 +2,12 @@ diff --git a/hdl/common/vesta/alu_units.vhd b/hdl/common/vesta/alu_units.vhd
 index ec3ffc6..659eeb4 100644
 --- a/hdl/common/vesta/alu_units.vhd
 +++ b/hdl/common/vesta/alu_units.vhd
-@@ -117,7 +117,7 @@ end entity alu_zicond;
- architecture rtl of alu_zicond is
+@@ -123,7 +123,7 @@ architecture rtl of alu_zicond is
      constant ZERO : std_logic_vector(XLEN-1 downto 0) := (others => '0');
  begin
+     -- Passes a through, or gives zero when the condition on b says so
 -    result <= a when (op = "0110011" and b /= ZERO) or (op = "0110100" and b = ZERO) else ZERO;
 +    result <= a when (op = "0110011" and b = ZERO) or (op = "0110100" and b /= ZERO) else ZERO;  -- NEGCTRL SEED: eqz/nez conditions swapped
  end architecture rtl;
  
- -- Zba, Zbs and the part of Zbb that Zbkb lacks
+ -- === Bit manipulation ===

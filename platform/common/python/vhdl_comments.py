@@ -1,4 +1,4 @@
-# VestaRV: comments of the generated MCU.vhd.
+# VestaRV: comments of the generated VHDL: MCU.vhd, MemoryMap.vhd, riscv_tb.vhd and the register packages.
 # addComments() puts a section title or a one-line comment above the first line that matches each
 # rule. Rules for blocks a configuration leaves out do nothing. Python 3.6 compatible.
 
@@ -162,11 +162,119 @@ COMMENTS = [
 	(r'reset_dco +<=', 'Digitally controlled oscillators'),
 ]
 
+# MemoryMap.vhd: titles go above the group comments it already has
+MAP_SECTIONS = [
+	(r'-- Pad IP Logic Levels', 'Pads and memories'),
+	(r'-- Peripheral Register Address Offsets', 'Register offsets'),
+	(r'-- GPIO Pin Numbers', 'GPIO pins and reset values'),
+	(r'-- Interrupt Vector Bit Numbers', 'Interrupt priorities and CPU settings'),
+	(r'-- Bit Field Defines', 'Register fields'),
+	(r'-- Memory Block Slot Assignments', 'Slot numbers'),
+	(r'-- Interrupt vector numbers', 'Interrupt vectors'),
+	(r'-- Core ISA features', 'Instruction set'),
+	(r'-- GPIO0 Pin Assignments', 'Pin assignments'),
+]
 
-def addComments(text):
-	'''text with the comments above; each comment is used once and no other line changes.'''
-	rules = [(re.compile(p + r'.*'), t, '-- === %s ===') for p, t in SECTIONS]
-	rules += [(re.compile(p + r'.*'), t, '-- %s') for p, t in COMMENTS]
+MAP_COMMENTS = [
+	(r'constant GPIO_NUM_AFS ', 'Functions each pin can select'),
+	(r'constant RstValP(\d)OUT ', r'Port \1'),
+	(r'constant IRQB_GPIO(\d)_', r'GPIO\1 pins'),
+	(r'constant IRQB_SPI\d_', 'SPI'),
+	(r'constant IRQB_UART(\d)_', r'UART\1'),
+	(r'constant IRQB_TIM(\d)_', r'TIMER\1'),
+	(r'constant IRQB_QSPI0_', 'QSPI'),
+	(r'constant IRQB_I2C(\d)_', r'I2C\1'),
+	(r'constant IRQB_CLINT_', 'Software and timer interrupts of the harts'),
+	(r'constant IRQB_I3C0_', 'I3C'),
+	(r'constant IRQB_NFC0_', 'NFC'),
+	(r'constant IRQB_RTC0 ', 'Other peripherals'),
+	(r'constant IRQB_EXT_MEIP ', 'External interrupt vector and the number of vectors'),
+]
+
+# riscv_tb.vhd
+TB_SECTIONS = [
+	(r'component MCU', 'Chip component'),
+	(r'constant CLK_PERIOD ', 'Constants'),
+	(r'signal resetn_pad ', 'Signal declarations'),
+	(r'boot_mode <=', 'Chip and serial flash'),
+	(r'reset_pad: ', 'Pads'),
+	(r'ProcClkHFXT: ', 'Clocks and timeout'),
+	(r'spi_test <=', 'Connections between the ports'),
+	(r'test_sequence: ', 'Test sequence and result'),
+]
+
+TB_COMMENTS = [
+	(r'constant CLK_PERIOD ', 'Clock periods and the longest run'),
+	(r'constant FAIL_LABEL ', 'Values of register a0 that end a test'),
+	(r'signal resetn_pad ', 'Pads'),
+	(r'component serial_flash', 'Serial flash that holds the test program'),
+	(r'signal clk, resetn ', 'Clock, reset and register a0 of each hart'),
+	(r'signal clk_hfxt ', 'Crystal clocks'),
+	(r'signal simulation_timeout_flag ', 'Test result'),
+	(r'signal ram_file_name ', 'Test program in the flash'),
+	(r'signal spi_cs ', 'Flash bus'),
+	(r'signal prt1_in,', 'Port signals between the chip and the pads'),
+	(r'signal resetn_out,', 'Reset signals between the chip and the pad'),
+	(r'signal gpio2_test ', 'Kind of test'),
+	(r'signal gpio0_drv_sig', 'Drivers that connect the ports to each other'),
+	(r'signal boot_done_flag ', 'Boot control'),
+	(r'spi_clk +<=', 'Flash bus on port 1'),
+	(r'dut: ', 'The chip'),
+	(r'a0 <=', 'Register a0 of each hart, read inside the chip'),
+	(r'prt5_in <=', 'Ports 5 and 6 read back their own outputs in the wgpio test'),
+	(r'cs_flash <=', 'Selects the flash during boot and in the flash test'),
+	(r'process\(resetn, flash_awake\)', 'Boot ends when the flash goes to sleep'),
+	(r'spi_slave_flash: ', 'Serial flash with the test program'),
+	(r'reset_pad: ', 'Reset pad'),
+	(r'pad_prt(\d)_gen: ', r'Port \1 pads'),
+	(r'ProcClkHFXT: ', 'High-frequency crystal'),
+	(r'ProcClkLFXT: ', 'Low-frequency crystal'),
+	(r'timeout_watchdog: ', 'Stops a test that runs too long'),
+	(r'Prt1\(pnum_gpio0_hfxt\) <=', 'Crystal clocks on port 1'),
+	(r'spi_test <=', 'Kind of test, from the file name'),
+	(r'prt1\(pnum_gpio0_miso\) <=', 'Flash data to the chip'),
+	(r'spi_short_proc: ', 'Connects each output pin to the input pin it tests'),
+	(r'for i in 0 to 7 loop', 'SPI test: port 1 with port 2'),
+	(r"if uart_test = '1' then", 'UART test: UART0 with UART1, both on port 2'),
+	(r"if timer_test = '1' and", 'Timer test: port 2 with port 3'),
+	(r"if gpio2_test = '1' and", 'GPIO2 test: port 3 with port 4'),
+	(r"if gpio1_test = '1' and", 'GPIO1 test: port 2 with port 3'),
+	(r'prt1\(7\) <= boot_mode', 'Boot mode pin, driven only during boot'),
+	(r'prt2_conns: ', 'Drives the connected pins'),
+	(r'prt4\(0\) <=', 'Pull-ups of the I2C0 pins'),
+	(r'prt2\(pnum_gpio1_rx0\) <=', 'Idle level of the UART receive pins'),
+	(r'prt4\(7\) <=', 'Pull-down of the last pin of port 4'),
+	(r'test_sequence: ', 'Loads a test, waits for its end and reports the result'),
+	(r'check_file_exists\(', 'The test file must exist'),
+	(r'ram_file_name <=', 'Load the program and reset the chip'),
+	(r'wait until \(a0_reached_fail', 'Wait for the result'),
+	(r'report "HART1 ', 'Result of the other harts'),
+	(r'if a0_reached_pass then', 'Result of hart 0'),
+	(r'monitor_a0: ', 'Monitoring for pass/fail detection'),  # verification/riscof/sim/gen_tb.py searches for this
+	(r'monitor_harts: ', 'Pass and fail of the other harts'),
+]
+
+# Register packages: the declarations, then the package body
+REGS_SECTIONS = [
+	(r'constant \w+_(WORD|RESET) ', 'Registers'),
+	(r'-- Word offsets under the names ', 'Decoded names'),
+	(r'-- periph_regs tables', 'Register tables'),
+]
+REGS_TABLES = [
+	('RSTVAL', 'Reset values'),
+	('IMPL', 'Bits that software writes and a flop holds'),
+	('W1C', 'Bits with a side effect when written or read'),
+	('HWOWN', 'Bits that hardware drives'),
+]
+
+# A line that opens a block needs no blank line before the comment that follows it
+_OPENS = re.compile(r'(\(|\b(begin|is|then|generate|loop))\s*$')
+
+
+def addComments(text, sections=SECTIONS, comments=COMMENTS):
+	'''text with the comments of the rules; each comment is used once and no other line changes.'''
+	rules = [(re.compile(p + r'.*'), t, '-- === %s ===') for p, t in sections]
+	rules += [(re.compile(p + r'.*'), t, '-- %s') for p, t in comments]
 	out, used = [], set()
 	for line in text.split('\n'):
 		body = line.lstrip()
@@ -180,7 +288,23 @@ def addComments(text):
 			if (n, comment) not in used:
 				used.add((n, comment))
 				new.append(indent + comment)
-		if new and out[-1].strip() and not out[-1].rstrip().endswith('('):
+		if new and out[-1].strip() and not _OPENS.search(out[-1]):
 			out.append('')
 		out += new + [line]
 	return '\n'.join(out)
+
+
+def addRegsComments(text, registers):
+	'''A register package with its comments; registers lists (name, description).'''
+	comments = [(r'constant ' + name + r'_(WORD|RESET) ', _headline(desc)) for name, desc in registers]
+	comments += [(r'constant ' + t + ' ', c) for t, c in REGS_TABLES]
+	head, sep, body = text.partition('\npackage body ')
+	bodyRules = [(r'function ' + t + r'\b', c) for t, c in [('NWORDS', 'Number of words')] + REGS_TABLES]
+	return addComments(head, REGS_SECTIONS, comments) + sep + addComments(body, [], bodyRules)
+
+
+def _headline(desc):
+	'''The start of a description, up to its first detail.'''
+	text = re.sub(r'\s\([^)]*\)', '', desc)
+	text = re.split(r'[:;.]\s|\s--\s|,\s(?=\d|\w+ =|resets)|\sin the (?=0x)', text)[0].rstrip('.')
+	return text if len(text) <= 80 else re.sub(r'(,| of the ).*', '', text)

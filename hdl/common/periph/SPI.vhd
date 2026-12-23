@@ -11,18 +11,22 @@ use work.spi_regs_pkg.all;
 
 entity SPI is
     generic (
+        -- Optional flash port and clock-rate limits
         ENABLE_EXTENDED_MEM : boolean := false;
         PCLK_HZ             : natural := 24000000;
         SCK_SLAVE_MAX_HZ    : natural := 3000000
     );
     port (
+        -- Clocks and reset
         clk             : in  std_logic;
         mclk            : in  std_logic;
         resetn          : in  std_logic;
 
+        -- Interrupts
         irq_tc          : out std_logic;
         irq_te          : out std_logic;
 
+        -- Register bus
         clk_mem         : in  std_logic;
         en_mem          : in  std_logic;
         wen             : in  std_logic_vector(3 downto 0);
@@ -30,32 +34,38 @@ entity SPI is
         read_data       : out std_logic_vector(31 downto 0);
         addr_periph     : in  std_logic_vector(7 downto 2);
 
+        -- Slave chip select
         cs_in           : in  std_logic;
 
+        -- SCK pin
         sck_in          : in  std_logic;
         sck_out         : out std_logic;
         sck_dir         : out std_logic;
         sck_ren         : out std_logic;
         sck_ren_in      : in  std_logic;
 
+        -- MOSI pin
         mosi_in         : in  std_logic;
         mosi_out        : out std_logic;
         mosi_dir        : out std_logic;
         mosi_ren        : out std_logic;
         mosi_ren_in     : in  std_logic;
 
+        -- MISO pin
         miso_in         : in  std_logic;
         miso_out        : out std_logic;
         miso_dir        : out std_logic;
         miso_ren        : out std_logic;
         miso_ren_in     : in  std_logic;
 
+        -- Flash execute-in-place port
         en_mem_flash    : in  std_logic;
         clk_mem_flash   : in  std_logic;
         mab             : in  std_logic_vector(31 downto 0);
         rdata_flash     : out std_logic_vector(31 downto 0);
         disable_clk_cpu : out std_logic;
 
+        -- Flash chip-select pin
         cs_flash_out    : out std_logic;
         cs_flash_dir    : out std_logic;
         cs_flash_ren    : out std_logic
@@ -64,8 +74,12 @@ end entity SPI;
 
 architecture behavioral of SPI is
 
+    -- === Constants ===
+    -- Slowest clk allowed relative to a slave SCK
     constant MIN_PCLK_PER_SCK : natural := 8;
 
+    -- === Functions ===
+    -- Read behavior of the flash offset register
     function fosRdThru return std_logic_vector is
         variable r : std_logic_vector(0 to NWORDS-1) := (others => '0');
     begin
@@ -110,6 +124,8 @@ architecture behavioral of SPI is
         return r;
     end function;
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s, w1c_s       : reg_arr_t;
     signal acc_s, wrh_s, rd_str, wr_str : std_logic_vector(0 to NWORDS-1);
     signal sr_rd                        : std_logic_vector(31 downto 0);
@@ -117,18 +133,23 @@ architecture behavioral of SPI is
     signal SPIxTX, SPIxRX_mem           : std_logic_vector(31 downto 0);
     signal SPIxFOS                      : std_logic_vector(23 downto 0);
 
+    -- Control register fields
     signal spi_fen, spi_mode, spi_en        : std_logic;
     signal spi_tx_sb, spi_rx_sb, spi_msb    : std_logic;
     signal spi_tcie, spi_teie               : std_logic;
     signal spi_cpol, spi_cpha               : std_logic;
     signal spi_br                           : std_logic_vector(7 downto 0);
     signal spi_dl                           : std_logic_vector(1 downto 0);
+
+    -- Status
     signal spi_busy, spi_tcif, spi_txeif    : std_logic;
 
+    -- Baud clock
     signal en_clk_baud_src, clk_baud_src    : std_logic;
     signal en_clk_baud, clk_baud            : std_logic;
     signal baud_counter                     : std_logic_vector(7 downto 0);
 
+    -- Master mode
     signal tx_data_align, m_rx_data_align   : std_logic_vector(31 downto 0);
     signal start_tx, clr_start_tx, start_go : std_logic;
     signal start_q                          : std_logic_vector(0 downto 0);
@@ -138,6 +159,7 @@ architecture behavioral of SPI is
     signal m_spi_teif, m_rx_tgl             : std_logic;
     signal m_tx_sreg, m_rx_sreg, m_SPIxRX   : std_logic_vector(31 downto 0);
 
+    -- Slave mode
     signal slv_sync_d, slv_sync_q           : std_logic_vector(2 downto 0);
     signal cs_s, mosi_s                     : std_logic;
     signal sck_slave, sck_slave_d           : std_logic;
@@ -148,6 +170,7 @@ architecture behavioral of SPI is
     signal s_tx_sreg, s_rx_sreg             : std_logic_vector(31 downto 0);
     signal s_rx_hold, s_SPIxRX              : std_logic_vector(31 downto 0);
 
+    -- Status and data crossing into the bus domain
     signal sr_sync_d, sr_sync_q             : std_logic_vector(1 downto 0);
     signal rx_tgl_d, rx_tgl_q               : std_logic_vector(1 downto 0);
     signal m_rx_prev, s_rx_prev             : std_logic;
@@ -157,6 +180,7 @@ architecture behavioral of SPI is
     signal clr_spi_tcif, clr_spi_teif       : std_logic;
     signal busy_pend, busy_pend_d           : std_logic;
 
+    -- Flash read state machine
     type FlashState_t is (
         FlashStateCSHigh,
         FlashStateSendCmd,
@@ -179,6 +203,7 @@ architecture behavioral of SPI is
 
 begin
 
+    -- === Generic checks ===
     assert PCLK_HZ >= MIN_PCLK_PER_SCK * SCK_SLAVE_MAX_HZ
         report "SPI: peripheral clock " & integer'image(PCLK_HZ)
                & " Hz is below the " & integer'image(MIN_PCLK_PER_SCK)
@@ -186,6 +211,8 @@ begin
                & " Hz; the oversampled slave cannot follow that master."
         severity failure;
 
+    -- === Registers and outputs ===
+    -- Register fields
     spi_fen   <= regs_q(RegSlotSPIxCR)(SPIFEN_LSB) when ENABLE_EXTENDED_MEM else '0';
     spi_mode  <= regs_q(RegSlotSPIxCR)(SPISM_LSB);
     spi_tx_sb <= regs_q(RegSlotSPIxCR)(SPITXSB_LSB);
@@ -201,6 +228,7 @@ begin
     SPIxTX    <= regs_q(RegSlotSPIxTX)(SPITX_MSB downto SPITX_LSB);
     SPIxFOS   <= regs_q(RegSlotSPIxFOS)(SPIFOS_MSB downto SPIFOS_LSB);
 
+    -- Pin outputs and directions
     sck_out  <= sck;
     sck_dir  <= '1' when spi_mode = '0' else '0';
     sck_ren  <= sck_ren_in;
@@ -211,11 +239,14 @@ begin
     miso_dir <= '0' when spi_mode = '0' or cs_in = '1' or spi_en = '0' else '1';
     miso_ren <= miso_ren_in;
 
+    -- Status and interrupts
     spi_busy  <= (tx_in_progress or start_tx or StartTXFlash) when spi_mode = '0' else not cs_in;
     spi_txeif <= m_spi_teif or s_spi_teif;
     irq_tc    <= '1' when spi_tcie = '1' and spi_tcif = '1' else '0';
     irq_te    <= '1' when spi_teie = '1' and spi_txeif = '1' else '0';
 
+    -- === Baud clock ===
+    -- Source clock for the baud counter
     en_clk_baud_src <= spi_en and (tx_in_progress or start_go or StartTXFlash) and not spi_mode;
 
     cg_clk_baud_src: entity work.ClkGate
@@ -225,6 +256,7 @@ begin
             ClkOut => clk_baud_src
         );
 
+    -- Divides the clock by the baud setting
     baud_cntr_proc: process(
         clk_baud_src,
         resetn,
@@ -241,6 +273,7 @@ begin
         end if;
     end process;
 
+    -- Serial clock for the master
     en_clk_baud <= '1' when baud_counter = "00000000" and en_clk_baud_src = '1' else '0';
 
     cg_clk_baud: entity work.ClkGate
@@ -250,6 +283,7 @@ begin
             ClkOut => clk_baud
         );
 
+    -- === Data alignment ===
     -- Frames shift LSB first, so MSB-first frames are bit-reversed, which also moves them to the other end of the word.
     tx_data_align   <= reverse_slv_order(TXDataFlash) when spi_fen = '1' else
                        align(reverse_slv_order(SPIxTX), '1', spi_tx_sb, spi_dl) when spi_msb = '1' else
@@ -259,8 +293,10 @@ begin
     s_SPIxRX        <= align(reverse_slv_order(s_rx_hold), '0', spi_rx_sb, spi_dl) when spi_msb = '1' else
                        align(s_rx_hold, '1', spi_rx_sb, spi_dl);
 
+    -- Frame length, chosen by the flash reader when it is enabled
     m_len <= spi_dl when spi_fen = '0' else FlashDL & '0';
 
+    -- === Master mode ===
     -- clr_start_tx ends start_go at once, before start_q has followed.
     u_sync_start_tx : entity work.sync
         generic map (
@@ -276,6 +312,7 @@ begin
 
     start_go <= start_tx and start_q(0);
 
+    -- Shifts frames out on MOSI and in from MISO
     process(
         resetn,
         clk_baud,
@@ -301,6 +338,7 @@ begin
             end if;
             load := (tx_in_progress = '0' or m_counter = "000000") and (start_go = '1' or StartTXFlash = '1');
 
+            -- First clock of a transfer
             if tx_in_progress = '0' then
                 if load then
                     tx_in_progress <= '1';
@@ -312,11 +350,15 @@ begin
                 if m_counter /= "000000" or load or spi_cpha = '0' then
                     sck <= not sck;
                 end if;
+
+                -- Shift out and sample on alternate edges
                 if m_counter(0) = '0' then
                     m_tx_sreg <= '0' & m_tx_sreg(31 downto 1);
                 else
                     m_rx_sreg <= miso_in & m_rx_sreg(31 downto 1);
                 end if;
+
+                -- End of a frame
                 if m_counter = "000000" then
                     m_SPIxRX <= m_rx_data_align;
                     m_rx_tgl <= not m_rx_tgl;
@@ -328,6 +370,7 @@ begin
                 end if;
             end if;
 
+            -- Load the next frame
             if load then
                 clr_start_tx <= '1';
                 m_tx_sreg    <= tx_data_align;
@@ -351,6 +394,8 @@ begin
         end if;
     end process;
 
+    -- === Slave mode ===
+    -- Synchronizes the slave pins
     slv_sync_d <= cs_in & sck_in & mosi_in;
 
     u_sync_slave_pins : entity work.sync
@@ -370,6 +415,7 @@ begin
     sck_slave <= slv_sync_q(1) xor spi_cpol;
     mosi_s    <= slv_sync_q(0);
 
+    -- Finds SCK edges
     sck_edge_proc: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -382,6 +428,7 @@ begin
     sck_lead  <= sck_slave and not sck_slave_d;
     sck_trail <= not sck_slave and sck_slave_d;
 
+    -- Shifts data out on MISO
     process(
         resetn,
         spi_mode,
@@ -399,6 +446,7 @@ begin
         end if;
     end process;
 
+    -- Transmit-empty flag of the slave
     process(
         clk,
         resetn,
@@ -415,6 +463,7 @@ begin
         end if;
     end process;
 
+    -- Shifts data in from MOSI and counts bits
     process(
         resetn,
         spi_en,
@@ -456,7 +505,9 @@ begin
         end if;
     end process;
 
+    -- === Flash execute-in-place ===
     gen_flash: if ENABLE_EXTENDED_MEM generate
+        -- Read-done level into the CPU clock domain
         cfa_sync_d(0) <= ClearFlashActive_smclk;
         u_sync_ClearFlashActive_smclk : entity work.sync
             generic map (
@@ -471,6 +522,7 @@ begin
             );
         ClearFlashActive_s2 <= cfa_sync_q(0);
 
+        -- Turns the read-done level into a pulse
         process(mclk, resetn)
         begin
             if resetn = '0' then
@@ -485,6 +537,7 @@ begin
         -- Kept as a separate stage: the clear must land after a coincident clk_mem_flash edge.
         ClearFlashActive <= ClearFlashActive_pulse;
 
+        -- Marks a flash read in progress
         process(
             resetn,
             spi_en,
@@ -503,6 +556,7 @@ begin
 
         EnClkFlash <= FlashActive or ClearFlashActive_smclk;
 
+        -- Clock for the flash state machine
         CGFlash: entity work.ClkGate
             port map (
                 ClkIn  => clk,
@@ -510,6 +564,7 @@ begin
                 ClkOut => ClkFlash
             );
 
+        -- Sends the read command and address, then reads words
         process(
             resetn,
             spi_en,
@@ -529,31 +584,42 @@ begin
                 end if;
 
                 case FlashState is
+                    -- Keep chip select high between commands
                     when FlashStateCSHigh =>
                         FlashDelay <= std_logic_vector(unsigned(FlashDelay) + 1);
                         if FlashDelay = "11" then
                             FlashState <= FlashStateSendCmd;
                         end if;
+
+                    -- Send the read command
                     when FlashStateSendCmd =>
                         StartTXFlash <= '1';
                         FlashState   <= FlashStateWaitCmd;
+
+                    -- Send the address
                     when FlashStateWaitCmd =>
                         if tx_in_progress = '0' and StartTXFlash = '0' then
                             StartTXFlash <= '1';
                             FlashState   <= FlashStateAddr;
                             NextMAB      <= mab(23 downto 2);
                         end if;
+
+                    -- Read the first word
                     when FlashStateAddr =>
                         if tx_in_progress = '0' and StartTXFlash = '0' then
                             StartTXFlash <= '1';
                             FlashState   <= FlashStateRead;
                         end if;
+
+                    -- Finish the word and expect the next address
                     when FlashStateRead =>
                         if tx_in_progress = '0' and StartTXFlash = '0' then
                             FlashState             <= FlashStateIdle1;
                             ClearFlashActive_smclk <= '1';
                             NextMAB                <= std_logic_vector(unsigned(NextMAB) + 1);
                         end if;
+
+                    -- Continue a sequential read or start a new command
                     when FlashStateIdle1 =>
                         FlashState <= FlashStateIdle2;
                     when FlashStateIdle2 =>
@@ -567,12 +633,14 @@ begin
             end if;
         end process;
 
+        -- Word sent in each phase and its length
         TXDataFlash <= X"0B000000" when FlashState = FlashStateWaitCmd else
                        std_logic_vector(unsigned(mab(23 downto 0)) + unsigned(SPIxFOS)) & X"00"
                            when FlashState = FlashStateAddr else
                        (others => '0');
         FlashDL     <= '0' when FlashState = FlashStateWaitCmd else '1';
 
+        -- CPU stall, read data and chip select
         disable_clk_cpu <= FlashActive;
         rdata_flash     <= m_SPIxRX;
         cs_flash_out    <= '1' when FlashState = FlashStateCSHigh else '0';
@@ -580,6 +648,7 @@ begin
         cs_flash_ren    <= '0';
     end generate;
 
+    -- Ties off the flash port when it is not built
     gen_no_flash: if not ENABLE_EXTENDED_MEM generate
         StartTXFlash    <= '0';
         FlashDL         <= '0';
@@ -591,6 +660,8 @@ begin
         cs_flash_ren    <= '0';
     end generate;
 
+    -- === Status flags ===
+    -- Busy and transmit-empty levels into the bus domain
     sr_sync_d <= spi_busy & spi_txeif;
     u_sync_SPIxSR : entity work.sync
         generic map (
@@ -604,6 +675,7 @@ begin
             q      => sr_sync_q
         );
 
+    -- Flag clears from register accesses
     clr_spi_tcif <= (wrh_s(RegSlotSPIxSR) and not wen(0) and write_data(SPITCIF_LSB)) or acc_s(RegSlotSPIxRX)
                     or rd_str(RegSlotSPIxRX) or wr_str(RegSlotSPIxRX)
                     or (wrh_s(RegSlotSPIxCR) and not wen(SPISM_LSB / 8) and (write_data(SPISM_LSB) xor spi_mode));
@@ -645,6 +717,7 @@ begin
         SPITEIF_LSB => sr_sync_q(0) and not teif_shadow
     );
 
+    -- Frame-done toggles into the bus domain
     rx_tgl_d <= s_rx_tgl & m_rx_tgl;
     u_sync_rx_tgl : entity work.sync
         generic map (
@@ -687,6 +760,8 @@ begin
         end if;
     end process;
 
+    -- === Register file ===
+    -- Hardware status for register reads
     sr_rd   <= (31 downto SPIxSR_mem'high + 1 => '0') & SPIxSR_mem;
     hw_rd_s <= (
         RegSlotSPIxSR => sr_rd,
@@ -694,6 +769,7 @@ begin
         others        => (others => '0')
     );
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -725,8 +801,10 @@ begin
             w1c_hit     => w1c_s
         );
 
+    -- Clears the transmit-empty flag in the serial domain
     clr_spi_teif <= w1c_s(RegSlotSPIxSR)(SPITEIF_LSB) or clr_teif_now or teif_shadow;
 
+    -- Starts a master transfer on a transmit write
     start_tx_proc: process(
         resetn,
         clk_mem,

@@ -10,25 +10,33 @@ end fpga_top_flash_boot_tb;
 
 architecture behavior of fpga_top_flash_boot_tb is
 
+    -- === Constants ===
+    -- Clock periods and flash image
     constant clk_hfxt_period : time := (1 sec) / 24000000;
     constant clk_lfxt_period : time := (1 sec) / 32768;
     constant FLASH_IMAGE     : string(1 to 29) := "fpga_bringup_flashpayload.rcf";
 
+    -- === Signal declarations ===
+    -- Clocks, reset and pass output
     signal clk_hfxt, clk_lfxt : std_logic := '0';
     signal resetn   : std_logic := '1';
     signal pass_led : std_logic;
 
+    -- Board pins
     signal p0_0, p0_1, p0_2, p0_3, p0_6, p0_7 : std_logic := 'L';
     signal p1_0, p1_1, p1_2, p1_3, p1_4, p1_5, p1_6, p1_7 : std_logic := 'L';
     signal p2_0, p2_1, p2_2, p2_3, p2_4, p2_5, p2_6, p2_7 : std_logic := 'L';
     signal p3_0, p3_1, p3_2, p3_3, p3_4, p3_5, p3_6, p3_7 : std_logic := 'L';
 
+    -- Flash model and progress of the boot
     signal flash_reset, flash_awake : std_logic;
     signal released : boolean := false;
     signal MonitorSeen : boolean := false;
 
 begin
 
+    -- === Clocks and pins ===
+    -- Clocks
     clk_hfxt <= not clk_hfxt after clk_hfxt_period / 2;
     clk_lfxt <= not clk_lfxt after clk_lfxt_period / 2;
 
@@ -64,6 +72,8 @@ begin
     p3_6 <= 'L';
     p3_7 <= 'L';
 
+    -- === Device under test and flash ===
+    -- FPGA board top level
     dut: entity work.fpga_top
         port map (
             clk_hfxt => clk_hfxt,
@@ -102,6 +112,7 @@ begin
             p3_7     => p3_7
         );
 
+    -- Flash the design boots from
     flash_reset <= not resetn;
     flash: entity work.serial_flash
         generic map (
@@ -119,6 +130,7 @@ begin
             RAM_FILE_PATH => FLASH_IMAGE
         );
 
+    -- === Reset and checks ===
     -- Reset is pulsed from '1', as asic_default_boot_tb does: serial_flash.vhd loads its image on
     -- the RISING edge of mem_reset, which a reset held from time zero never produces.
     ProcReset: process
@@ -145,6 +157,7 @@ begin
         wait;
     end process;
 
+    -- Waits for the pass output, a trap or the monitor
     ProcVerdict: process
     begin
         wait until released;

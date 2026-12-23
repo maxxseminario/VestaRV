@@ -79,6 +79,7 @@ end package trng_bfm_pkg;
 
 package body trng_bfm_pkg is
 
+    -- === Register and reference helpers ===
     -- Place each control field at its bit position, leaving the reserved bits at 0.
     function trng_mk_cr(
         en,
@@ -115,6 +116,7 @@ package body trng_bfm_pkg is
         return TRNG_REF_SEED xor (x"0000000" & sel);
     end function;
 
+    -- === Status polls ===
     -- Re-read TRNG0SR until the named bit matches, or until the guard bound expires.
     procedure trng_wait_flag(
         signal clk       : in    std_logic;

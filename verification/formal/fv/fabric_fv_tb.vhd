@@ -17,18 +17,26 @@ entity fabric_fv_tb is
 end entity;
 
 architecture tb of fabric_fv_tb is
+    -- === Constants and signals ===
+    -- Address width
     constant AW : natural := 12;
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
     signal stop   : boolean := false;
+
+    -- Requests of all masters
     signal req, lock, gnt, done : std_logic_vector(N-1 downto 0) := (others => '0');
     signal we     : std_logic_vector(N*4-1 downto 0) := (others => '0');
     signal addr   : std_logic_vector(N*AW-1 downto 0) := (others => '0');
     signal wdata  : std_logic_vector(N*32-1 downto 0) := (others => '0');
     signal lr_sc  : std_logic_vector(N*2-1 downto 0) := (others => '0');
+
+    -- Shared bus side and random stall control
     signal stall  : std_logic := '0';
     signal quiet  : natural := N;
     signal rdata  : std_logic_vector(31 downto 0) := (others => '0');
+
+    -- Results of the property block
     signal asm_ok : std_logic;
     signal viol   : std_logic_vector(10 downto 0);
     signal cov    : std_logic_vector(7 downto 0);
@@ -36,6 +44,8 @@ architecture tb of fabric_fv_tb is
 begin
     clk <= not clk after 5 ns when not stop else '0';
 
+    -- === Device under test ===
+    -- Fabric with its properties
     dut : entity work.fabric_fv
         generic map (
             N  => N,
@@ -60,11 +70,15 @@ begin
             cov     => cov
         );
 
+    -- === Traffic and checks ===
+    -- One random master on each port
     masters : for i in 0 to N-1 generate
         bfm : process
             variable s1 : positive := SEED * 7919 + i * 104729 + 1;
             variable s2 : positive := SEED * 31 + i * 1299709 + 3;
             variable r  : real;
+
+            -- Random number below a limit
             impure function rnd(n : natural) return natural is
             begin
                 uniform(s1, s2, r);
@@ -88,6 +102,8 @@ begin
                 if rnd(4) = 0 then
                     wdata(i*32+7 downto i*32) <= std_logic_vector(to_unsigned(rnd(256), 8));
                 end if;
+
+                -- Pick a kind of access
                 case kd is
                     when 0 | 1 =>
                         lr_sc(i*2+1 downto i*2) <= "01";
@@ -142,6 +158,7 @@ begin
         end process;
     end generate;
 
+    -- Random stalls and read data
     slave : process
         variable s1 : positive := SEED + 11;
         variable s2 : positive := SEED + 13;
@@ -161,6 +178,7 @@ begin
         rdata <= std_logic_vector(to_unsigned(integer(floor(r * 65535.0)), 32));
     end process;
 
+    -- Counts violations, broken assumptions and covered cases
     check : process
         type cnt_t is array (0 to 7) of natural;
         variable c : cnt_t := (others => 0);

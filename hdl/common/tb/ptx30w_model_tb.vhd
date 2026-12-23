@@ -20,11 +20,13 @@ end entity ptx30w_model_tb;
 
 architecture sim of ptx30w_model_tb is
 
+    -- === Constants ===
     -- Bench-owned timing, never derived from the model.
     constant SCL_HALF : time := 500 ns;                       -- 1 MHz, the fCLK_I2C max
     constant PWR_TICK : time := 20 us;                        -- must match the DUT generic
     constant DEV_ADDR : std_logic_vector(6 downto 0) := "1001011";  -- 0x4B
 
+    -- === Signal declarations ===
     -- Resolved open-drain bus.
     signal sda, scl : std_logic;
     signal m_sda_oe : std_logic := '0';
@@ -71,13 +73,16 @@ architecture sim of ptx30w_model_tb is
     signal lis_data  : ptx_buf64_t;
     signal lis_msgs  : natural;
 
+    -- What the model saw of the host
     signal obs_frames    : natural;
     signal obs_last_nak  : std_logic_vector(7 downto 0);
     signal obs_addr_nack : natural;
     signal obs_msg_out   : natural;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
+    -- === Helper functions ===
     -- Independent CRC_B (ISO/IEC 14443-3 Type B), written from the standard and deliberately not shared with the model's ptx_crc_b.
     function crc_b_tb(
         d : ptx_byte_array;
@@ -113,6 +118,7 @@ architecture sim of ptx30w_model_tb is
 
 begin
 
+    -- === Bus and device under test ===
     -- Wired-AND bus with the board's weak I2C pull-ups.
     sda <= '0' when (m_sda_oe = '1' or d_sda_oe = '1') else 'H';
     scl <= '0' when (m_scl_oe = '1' or d_scl_oe = '1') else 'H';
@@ -178,6 +184,7 @@ begin
         );
 
 
+    -- === Test sequence ===
     -- Single stimulus and checking thread: drives the I2C master, the analog environment and the poller side, scoring each group in order.
     stim : process
 
@@ -199,6 +206,7 @@ begin
             wait for SCL_HALF;
         end procedure;
 
+        -- Repeated START
         procedure i2c_rstart is    -- bus left with SCL held low
         begin
             sda_rel;
@@ -451,6 +459,7 @@ begin
         report "=== ptx30w_model_tb start ===" severity note;
         wait for 2 us;
 
+        -- === Tests ===
         -- G-STBY: with no RF field the part runs off the battery in standby, so the FIRST addressed transfer is address-NACKed but arms a 100 ms wake window.
         report "=== G-STBY: standby address NACK + wake window ===" severity note;
         i2c_start;

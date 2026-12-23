@@ -12,22 +12,27 @@ use work.pinmux_regs_pkg.all;
 
 entity PINMUX is
     generic (
+        -- Pad count and menu sizes
         NPADS          : natural;
         MAXMENU        : natural := 8;
         MENU_LEN       : std_logic_vector := "";
 
+        -- Policy bits for each slot
         POL_INONLY     : std_logic_vector := "";
         POL_OD         : std_logic_vector := "";
         POL_REN        : std_logic_vector := "";
         SLOT_IDLE      : std_logic_vector := "";
 
+        -- Pad control polarities
         PadOUTPosLogic : boolean := true;
         PadOENPosLogic : boolean := true;
         PadRENPosLogic : boolean := true
     );
     port (
+        -- Reset
         resetn      : in  std_logic;
 
+        -- Register bus
         clk_mem     : in  std_logic;
         en          : in  std_logic;
         wen         : in  std_logic_vector(3 downto 0);
@@ -35,22 +40,27 @@ entity PINMUX is
         read_data   : out std_logic_vector(31 downto 0);
         addr_periph : in  std_logic_vector(7 downto 2);
 
+        -- Pad side
         pmx_in      : in  std_logic_vector(NPADS - 1 downto 0);
         pmx_out_out : out std_logic_vector(NPADS - 1 downto 0);
         pmx_oen_out : out std_logic_vector(NPADS - 1 downto 0);
         pmx_ren_out : out std_logic_vector(NPADS - 1 downto 0);
 
+        -- Peripheral side, one bit per slot and pad
         slot_out_in : in  std_logic_vector(NPADS * MAXMENU - 1 downto 0);
         slot_oen_in : in  std_logic_vector(NPADS * MAXMENU - 1 downto 0);
         slot_ren_in : in  std_logic_vector(NPADS * MAXMENU - 1 downto 0);
         slot_in_out : out std_logic_vector(NPADS * MAXMENU - 1 downto 0);
 
+        -- Current selection of every pad
         PMXSEL_out  : out std_logic_vector(4 * NPADS - 1 downto 0)
     );
 end PINMUX;
 
 architecture behavioral of PINMUX is
 
+    -- === Constants ===
+    -- Register layout
     constant NINW : natural := (NPADS + 31) / 32;
     constant NSELW : natural := (NPADS + 7) / 8;
     constant W_PMXIN0 : natural := W_PMXCAP + 1;
@@ -59,13 +69,17 @@ architecture behavioral of PINMUX is
     constant NW : natural := NWORDS(NPADS);
     subtype reg_arr_t is word_array(0 to NW - 1);
 
+    -- Block revision
     constant PMX_REV : natural := 1;
 
+    -- === Signal declarations ===
     signal regs_q, hw_rd_s         : reg_arr_t;
     signal pmx_in_s2               : std_logic_vector(NPADS - 1 downto 0);
     signal sel                     : std_logic_vector(4 * NPADS - 1 downto 0);
     signal pad_out, pad_oe, pad_re : std_logic_vector(NPADS - 1 downto 0);
 
+    -- === Functions ===
+    -- Fills in a slot vector that was left empty
     function normSlots(
         v    : std_logic_vector;
         fill : std_logic) return std_logic_vector is
@@ -77,6 +91,7 @@ architecture behavioral of PINMUX is
         return r;
     end function;
 
+    -- Fills in menu lengths that were left empty
     function normMenuLen(v : std_logic_vector) return std_logic_vector is
         variable r : std_logic_vector(4 * NPADS - 1 downto 0) := (others => '0');
     begin
@@ -90,12 +105,14 @@ architecture behavioral of PINMUX is
         return r;
     end function;
 
+    -- Normalized generics
     constant MENU_LEN_N : std_logic_vector(4 * NPADS - 1 downto 0) := normMenuLen(MENU_LEN);
     constant INONLY_N   : std_logic_vector(NPADS * MAXMENU - 1 downto 0) := normSlots(POL_INONLY, '0');
     constant OD_N       : std_logic_vector(NPADS * MAXMENU - 1 downto 0) := normSlots(POL_OD, '0');
     constant PREN_N     : std_logic_vector(NPADS * MAXMENU - 1 downto 0) := normSlots(POL_REN, '0');
     constant IDLE_N     : std_logic_vector(NPADS * MAXMENU - 1 downto 0) := normSlots(SLOT_IDLE, '1');
 
+    -- Builds the capability word
     function capWord return word is
         variable r : word := (others => '0');
     begin
@@ -111,6 +128,7 @@ begin
 
     PMXSEL_out <= sel;
 
+    -- === Generic checks ===
     assert NPADS >= 1 and NPADS <= 255
         report "PINMUX: NPADS must be 1 to 255 (PMXCAP.PMXNPADS is eight bits)"
         severity failure;
@@ -122,10 +140,13 @@ begin
         report "PINMUX: pinmux.rdl no longer packs one four-bit select field per pad"
         severity failure;
 
+    -- === Pad selection ===
+    -- Collects the select field of each pad
     gen_sel: for p in 0 to NPADS - 1 generate
         sel(4 * p + 3 downto 4 * p) <= regs_q(W_PMXCFG0 + (p / 8))(4 * (p mod 8) + 3 downto 4 * (p mod 8));
     end generate;
 
+    -- Connects each pad to its selected slot
     pad_mux: process(
         sel,
         slot_out_in,
@@ -159,10 +180,12 @@ begin
         end loop;
     end process;
 
+    -- Applies the pad control polarities
     pmx_out_out <= pad_out when PadOUTPosLogic else not pad_out;
     pmx_oen_out <= pad_oe  when PadOENPosLogic else not pad_oe;
     pmx_ren_out <= pad_re  when PadRENPosLogic else not pad_re;
 
+    -- Pad inputs for register reads
     u_sync_pmx_in : entity work.sync
         generic map (
             WIDTH => NPADS,
@@ -175,6 +198,8 @@ begin
             q      => pmx_in_s2
         );
 
+    -- === Registers ===
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NW,
@@ -200,6 +225,7 @@ begin
             hw_rd       => hw_rd_s
         );
 
+    -- Capability word and pad levels for register reads
     read_src: process(pmx_in_s2)
         variable lo : natural;
     begin

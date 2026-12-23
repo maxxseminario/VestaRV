@@ -12,6 +12,7 @@ use work.periph_tb_pkg.all;
 
 package evfab_bfm_pkg is
 
+    -- === Register map ===
     -- Register word-slot map, base 0x6B00.
     constant EVFAB_SLOT_CR       : natural := 0;   -- rw:  CR.EN
     constant EVFAB_SLOT_SR       : natural := 1;   -- ro:  FIREDIF/OVRIF
@@ -54,6 +55,7 @@ package evfab_bfm_pkg is
     constant EVFAB_CHCFG_TASKSEL_LO : natural := 8;   -- [11:8]
     constant EVFAB_CHCFG_ENR        : natural := 31;  -- ro mirror of CHEN(n)
 
+    -- === Fabric shape ===
     -- Live line counts (v1 defaults).
     constant EVFAB_N_CH        : natural := 8;
     constant EVFAB_N_EV        : natural := 16;
@@ -68,9 +70,11 @@ package evfab_bfm_pkg is
     constant EVFAB_MODE_TGL : std_logic_vector(31 downto 0) := x"00000370";
     constant EVFAB_MODE_LVL : std_logic_vector(31 downto 0) := x"00002000";
 
+    -- Tell whether an event line is a toggle or a level line
     function evfab_ev_is_tgl(e : natural) return boolean;
     function evfab_ev_is_lvl(e : natural) return boolean;
 
+    -- === Bus helpers ===
     -- Guard bound for register-bit polls: ~20000 bus_read-class iterations trips far inside the 100 ms tb watchdog.
     constant EVFAB_POLL_GUARD : natural := 20000;
     -- Guard bound for direct task_pulse-signal polls, counted in clk edges.
@@ -106,6 +110,7 @@ package evfab_bfm_pkg is
         cyc_taken  : out natural;
         done_ok    : out boolean);
 
+    -- === Shadow model ===
     -- TB SHADOW MODEL: it mirrors the event and GPIO0 front ends, the crossbar plus output register and the stickies, purely from TB-commanded config and TB-driven stimulus.
     -- See the file header for the call-timing contract.
 
@@ -132,6 +137,8 @@ package evfab_bfm_pkg is
         evsel   : natural range 0 to 31;
         tasksel : natural range 0 to 15;
     end record;
+
+    -- A channel config with every field zero
     constant EVFAB_CH_CFG_ZERO : evfab_ch_cfg_t := (
         evsel   => 0,
         tasksel => 0
@@ -155,6 +162,7 @@ package evfab_bfm_pkg is
         pend_task : std_logic_vector(EVFAB_N_TASK - 1 downto 0);  -- Output register
     end record;
 
+    -- Shadow counterparts of reset and the register writes
     procedure evfab_shadow_reset(variable sh : inout evfab_shadow_t);
 
     procedure evfab_shadow_set_cr_en(
@@ -189,6 +197,7 @@ end package evfab_bfm_pkg;
 
 package body evfab_bfm_pkg is
 
+    -- === Package body ===
     function evfab_slot_ch(n : natural) return natural is
     begin
         return EVFAB_SLOT_CH0CFG + n;

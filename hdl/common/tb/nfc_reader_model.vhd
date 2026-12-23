@@ -56,6 +56,7 @@ end entity nfc_reader_model;
 
 architecture behavioral of nfc_reader_model is
 
+    -- === Constants and signals ===
     -- Manchester cell classification codes, kept as naturals to avoid an enum type on a port or variable.
     constant DCELL : natural := 1;   -- (mod, held)  = logic 1 or SOF
     constant ECELL : natural := 0;   -- (held, mod)  = logic 0
@@ -64,8 +65,10 @@ architecture behavioral of nfc_reader_model is
     constant EDGE_THRESH : natural := 2;    -- This many rf_txmod toggles in a half-bit, or more, counts as modulated.
     constant FDT_GUARD   : natural := 4000; -- Bounded FDT wait so the model never hangs.
 
+    -- Internal copy of the generated clock
     signal rf_clk_i : std_logic := '0';
 
+    -- === Helper functions ===
     -- Boolean to std_logic helper for publishing pass/fail results on obs_* ports.
     function to_sl(b : boolean) return std_logic is
     begin
@@ -78,6 +81,7 @@ architecture behavioral of nfc_reader_model is
 
 begin
 
+    -- === Clock and field ===
     -- Free-running compressed rf_clk, the protocol-core clock domain.
     rfgen : process
     begin
@@ -91,6 +95,7 @@ begin
     -- field_detect is a plain held level the tb drives through cfg_field.
     field_detect <= cfg_field;
 
+    -- === Reader engine ===
     -- Reader engine: on each rising edge of cfg_go, Miller-encode the command frame onto rf_rx, then decode the tag's load-modulation response.
     reader : process
         -- Compressed-timing constants latched for this transaction.

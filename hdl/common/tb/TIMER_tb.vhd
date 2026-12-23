@@ -17,8 +17,11 @@ end entity TIMER_tb;
 
 architecture sim of TIMER_tb is
 
+    -- === Constants ===
+    -- Clock period
     constant PERIOD : time := 20 ns;   -- free-running reference clock
 
+    -- === Component declaration ===
     -- DUT declared as a component so this bench compiles standalone; default binding resolves it once TIMER.vhd is analyzed into work.
     component TIMER is
         port (
@@ -69,6 +72,7 @@ architecture sim of TIMER_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- ---- clocks / reset ----------------------------------------------------
     -- ALL clock inputs tied to the SAME free-running reference, so the glitch-free mux's smclk release condition is met quickly whichever source CR(9:8) selects.
     signal clk      : std_logic := '0';
@@ -111,12 +115,15 @@ architecture sim of TIMER_tb is
     signal evt_mon_clear : std_logic := '0';
     signal evt_ovf_time  : time := 0 ns;   -- timer clock edge of the last overflow
 
+    -- Stops the clock and the watchdog at the end
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and monitor ===
     -- One free-running reference drives every DUT clock input, the bus clock included.
     -- clk_mem must free-run: task_start/task_stop act outside the en_mem gate and have to be observed with the bus idle.
     clk      <= not clk after PERIOD / 2;
@@ -154,6 +161,7 @@ begin
         end if;
     end process;
 
+    -- === Device under test ===
     -- DUT
     dut : component TIMER
         port map (
@@ -196,6 +204,7 @@ begin
             task_stop    => task_stop
         );
 
+    -- === Test sequence ===
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
     -- The whole run is a handful of microseconds, so 20 ms is a huge margin.
     watchdog : process
@@ -387,6 +396,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- Reset
         reset_pulse;
 

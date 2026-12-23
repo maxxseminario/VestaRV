@@ -11,11 +11,16 @@ entity pmp_unit is
         PMP_ENTRIES : integer := 16
     );
     port (
+        -- PMP registers as flat vectors
         pmp_cfg_flat  : in  std_logic_vector(127 downto 0);
         pmp_addr_flat : in  std_logic_vector(479 downto 0);
+
+        -- Fetch check
         f_addr        : in  std_logic_vector(31 downto 0);
         f_priv_m      : in  std_logic;
         f_grant       : out std_logic;
+
+        -- Data access check
         d_addr        : in  std_logic_vector(31 downto 0);
         d_priv_m      : in  std_logic;
         d_read        : in  std_logic;
@@ -25,11 +30,16 @@ entity pmp_unit is
 end entity pmp_unit;
 
 architecture behave of pmp_unit is
+    -- === Constants and types ===
+    -- Size of the register vectors
     constant PMP_MAX_ENTRIES : integer := 16;
 
+    -- Word addresses, as the address registers hold them
     subtype pmp_word_t is unsigned(29 downto 0);
     constant PMP_WORD_ZERO : pmp_word_t := (others => '0');
 
+    -- === Functions ===
+    -- Address register of one entry
     function addr_of(
         flat : std_logic_vector(479 downto 0);
         i    : integer) return pmp_word_t is
@@ -37,11 +47,13 @@ architecture behave of pmp_unit is
         return unsigned(flat(30*i+29 downto 30*i));
     end function;
 
+    -- Address bits that a NAPOT entry ignores
     function napot_dontcare(p : pmp_word_t) return pmp_word_t is
     begin
         return p xor (p + 1);
     end function;
 
+    -- Whether an address falls in an entry
     function pmp_match(
         cfgv : std_logic_vector(7 downto 0);
         hi,
@@ -74,6 +86,7 @@ architecture behave of pmp_unit is
         variable cfgv, hit_cfg : std_logic_vector(7 downto 0) := (others => '0');
         variable hit           : boolean := false;
     begin
+        -- Find the first matching entry
         for i in 0 to PMP_MAX_ENTRIES-1 loop
             if i < entries and not hit then
                 cfgv := cfg_flat(8*i+7 downto 8*i);
@@ -90,12 +103,15 @@ architecture behave of pmp_unit is
             end if;
         end loop;
 
+        -- Without a match only machine mode passes
         if not hit then
             return priv_m;
         end if;
         if priv_m = '1' and hit_cfg(7) = '0' then
             return '1';
         end if;
+
+        -- Permissions of the matching entry
         if (need_r = '1' and hit_cfg(0) = '0') or
            (need_w = '1' and hit_cfg(1) = '0') or
            (need_x = '1' and hit_cfg(2) = '0') then
@@ -104,6 +120,8 @@ architecture behave of pmp_unit is
         return '1';
     end function;
 begin
+    -- === Checks ===
+    -- Instruction fetch
     f_grant <= '1' when not ENABLE_PMP else
                pmp_check(
                    pmp_cfg_flat,
@@ -115,6 +133,7 @@ begin
                    '1',
                    PMP_ENTRIES);
 
+    -- Data access
     d_grant <= '1' when not ENABLE_PMP else
                pmp_check(
                    pmp_cfg_flat,

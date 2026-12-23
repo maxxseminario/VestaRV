@@ -9,6 +9,8 @@ use work.constants.all;
 
 package clint_regs_pkg is
 
+    -- === Registers ===
+    -- Hart 0 software interrupt register
     constant MSIP0_WORD               : natural := 0;
     constant MSIP0_ADDR               : natural := 0;
     constant MSIP0_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -17,30 +19,35 @@ package clint_regs_pkg is
     constant CLINTMSIPH0_LSB          : natural := 0;
     constant CLINTMSIPH0_RESET        : std_logic_vector(0 downto 0) := "0";
 
+    -- Machine time counter, lower 32 bits
     constant MTIMEL_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant MTIMEL_IMPL              : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
     constant CLINTMTIMEL_MSB          : natural := 31;
     constant CLINTMTIMEL_LSB          : natural := 0;
     constant CLINTMTIMEL_RESET        : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Machine time counter, upper 32 bits
     constant MTIMEH_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant MTIMEH_IMPL              : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
     constant CLINTMTIMEH_MSB          : natural := 31;
     constant CLINTMTIMEH_LSB          : natural := 0;
     constant CLINTMTIMEH_RESET        : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Hart 0 timer compare register, lower 32 bits
     constant MTIMECMP0L_RESET         : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
     constant MTIMECMP0L_IMPL          : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
     constant CLINTMTIMECMP0L_MSB      : natural := 31;
     constant CLINTMTIMECMP0L_LSB      : natural := 0;
     constant CLINTMTIMECMP0L_RESET    : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
 
+    -- Hart 0 timer compare register, upper 32 bits
     constant MTIMECMP0H_RESET         : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
     constant MTIMECMP0H_IMPL          : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
     constant CLINTMTIMECMP0H_MSB      : natural := 31;
     constant CLINTMTIMECMP0H_LSB      : natural := 0;
     constant CLINTMTIMECMP0H_RESET    : std_logic_vector(31 downto 0) := "11111111111111111111111111111111";
 
+    -- === Register tables ===
     -- periph_regs tables, as functions of this block's own generics
     function NWORDS (
         NHARTS,
@@ -83,6 +90,7 @@ end package clint_regs_pkg;
 
 package body clint_regs_pkg is
 
+    -- Number of words
     function NWORDS (
         NHARTS,
         MTIME_W,
@@ -91,6 +99,7 @@ package body clint_regs_pkg is
         return CMP_W + 2*NHARTS;
     end function NWORDS;
 
+    -- Reset values
     function RSTVAL (
         NHARTS,
         MTIME_W,
@@ -109,6 +118,7 @@ package body clint_regs_pkg is
         return r;
     end function RSTVAL;
 
+    -- Bits that software writes and a flop holds
     function IMPL (
         NHARTS,
         MTIME_W,
@@ -127,6 +137,7 @@ package body clint_regs_pkg is
         return r;
     end function IMPL;
 
+    -- Bits with a side effect when written or read
     function W1C (
         NHARTS,
         MTIME_W,
@@ -153,6 +164,7 @@ package body clint_regs_pkg is
         CMP_W : natural) return word_array is
     begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
 
+    -- Bits that hardware drives
     function HWOWN (
         NHARTS,
         MTIME_W,

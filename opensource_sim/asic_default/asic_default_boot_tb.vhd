@@ -17,6 +17,7 @@ end asic_default_boot_tb;
 
 architecture behavior of asic_default_boot_tb is
 
+    -- === Constants ===
     -- Clock parameters
     constant clk_hfxt_delay : time := (0.5 sec) / 24000000;	-- 24 MHz
     constant clk_lfxt_delay : time := (0.5 sec) / 32768;	-- 32.768 kHz
@@ -27,6 +28,7 @@ architecture behavior of asic_default_boot_tb is
     constant baudratePeriodROM : time := (1 sec) / 115200;
     constant StringTotalLength	: natural := 500;
 
+    -- === Signal declarations ===
     -- Clocks
     signal clk_hfxt : std_logic := '0';
     signal clk_lfxt : std_logic := '0';
@@ -76,6 +78,7 @@ architecture behavior of asic_default_boot_tb is
     signal TXing		: std_logic := '0';	-- '1' when MCU is sending data over UART, '0' otherwise
     signal TXStr		: string(1 to StringTotalLength) := (others => nul);	-- Data sent from the MCU UART
 
+    -- Set when the boot message is right
     signal AllTestsPassed	: boolean := true;
 
     -- Pad aliases
@@ -86,9 +89,11 @@ architecture behavior of asic_default_boot_tb is
     signal TRAP			: std_logic;	        -- P1.6
     signal BOOT			: std_logic := '0';	    -- P1.7 (0 for Forth mode)
 
+    -- UART lines of the monitor
     signal TX0			: std_logic;	        -- P2.4
     signal RX0			: std_logic := '1';	    -- P2.5 (idle high)
 
+    -- === Component declaration ===
     component MCU
         port (
 
@@ -136,6 +141,7 @@ architecture behavior of asic_default_boot_tb is
 
 begin
 
+    -- === Clocks and pad routing ===
     -- 24 MHz crystal oscillator driven onto the HFXT pad.
     ProcClkHFXT: process
     begin
@@ -172,6 +178,7 @@ begin
     TX0 <= prt2(pnum_gpio1_tx0);
     prt2(pnum_gpio1_rx0) <= RX0;
 
+    -- === Verdict ===
     /* The verdict.
        The bench waits for exactly the 21 characters of the ROM's boot banner and prompt, so a chip that never boots hangs here and is stopped by the run's stop time with no banner printed. */
     ProcReceiveFromTX: process
@@ -199,6 +206,7 @@ begin
         wait;
     end process;
 
+    -- === Reset ===
     -- Reset sequence, identical to rv4th_tb's.
     ProcMainTest: process
     begin
@@ -218,6 +226,7 @@ begin
         wait;
     end process;
 
+    -- === Device under test ===
     -- MCU instantiation
     dut: MCU
     port map (
@@ -262,6 +271,7 @@ begin
     prt5_in <= (others => '0');
     prt6_in <= (others => '0');
 
+    -- === Pads ===
     -- Pad Instantiations
     reset_pad: entity work.PDUW16SDGZ_G
     port map (
@@ -272,6 +282,7 @@ begin
         C	=> resetn_in
     );
 
+    -- Port 1 pads
     pad_prt1_gen: for i in 7 downto 0 generate
         pad_p1: entity work.PDUW16SDGZ_G
         port map (
@@ -283,6 +294,7 @@ begin
         );
     end generate;
 
+    -- Port 2 pads
     pad_prt2_gen: for i in 7 downto 0 generate
         pad_p2: entity work.PDUW16SDGZ_G
         port map (
@@ -294,6 +306,7 @@ begin
         );
     end generate;
 
+    -- Port 3 pads
     pad_prt3_gen: for i in 7 downto 0 generate
         pad_p3: entity work.PDUW16SDGZ_G
         port map (
@@ -305,6 +318,7 @@ begin
         );
     end generate;
 
+    -- Port 4 pads
     pad_prt4_gen: for i in 7 downto 0 generate
         pad_p4: entity work.PDUW16SDGZ_G
         port map (

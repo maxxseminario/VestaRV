@@ -9,6 +9,8 @@ use work.constants.all;
 
 package gpio_regs_pkg is
 
+    -- === Registers ===
+    -- GPIO read pin register
     constant PxIN_WORD                : natural := 0;
     constant PxIN_ADDR                : natural := 0;
     constant PxIN_RESET               : std_logic_vector(7 downto 0) := "00000000";
@@ -16,6 +18,7 @@ package gpio_regs_pkg is
     constant PxIN_MSB                 : natural := 7;
     constant PxIN_LSB                 : natural := 0;
 
+    -- GPIO output drive register
     constant PxOUT_WORD               : natural := 1;
     constant PxOUT_ADDR               : natural := 4;
     constant PxOUT_RESET              : std_logic_vector(7 downto 0) := "00000000";
@@ -23,6 +26,7 @@ package gpio_regs_pkg is
     constant PxOUT_MSB                : natural := 7;
     constant PxOUT_LSB                : natural := 0;
 
+    -- GPIO output drive set register
     constant PxOUTS_WORD              : natural := 2;
     constant PxOUTS_ADDR              : natural := 8;
     constant PxOUTS_RESET             : std_logic_vector(7 downto 0) := "00000000";
@@ -30,6 +34,7 @@ package gpio_regs_pkg is
     constant PxOUTS_MSB               : natural := 7;
     constant PxOUTS_LSB               : natural := 0;
 
+    -- GPIO output drive clear register
     constant PxOUTC_WORD              : natural := 3;
     constant PxOUTC_ADDR              : natural := 12;
     constant PxOUTC_RESET             : std_logic_vector(7 downto 0) := "00000000";
@@ -37,6 +42,7 @@ package gpio_regs_pkg is
     constant PxOUTC_MSB               : natural := 7;
     constant PxOUTC_LSB               : natural := 0;
 
+    -- GPIO output drive toggle register
     constant PxOUTT_WORD              : natural := 4;
     constant PxOUTT_ADDR              : natural := 16;
     constant PxOUTT_RESET             : std_logic_vector(7 downto 0) := "00000000";
@@ -44,6 +50,7 @@ package gpio_regs_pkg is
     constant PxOUTT_MSB               : natural := 7;
     constant PxOUTT_LSB               : natural := 0;
 
+    -- GPIO pin direction register
     constant PxDIR_WORD               : natural := 5;
     constant PxDIR_ADDR               : natural := 20;
     constant PxDIR_RESET              : std_logic_vector(7 downto 0) := "00000000";
@@ -51,6 +58,7 @@ package gpio_regs_pkg is
     constant PxDIR_MSB                : natural := 7;
     constant PxDIR_LSB                : natural := 0;
 
+    -- GPIO interrupt flag register
     constant PxIF_WORD                : natural := 6;
     constant PxIF_ADDR                : natural := 24;
     constant PxIF_RESET               : std_logic_vector(7 downto 0) := "00000000";
@@ -58,6 +66,7 @@ package gpio_regs_pkg is
     constant PxIF_MSB                 : natural := 7;
     constant PxIF_LSB                 : natural := 0;
 
+    -- GPIO interrupt edge select register
     constant PxIES_WORD               : natural := 7;
     constant PxIES_ADDR               : natural := 28;
     constant PxIES_RESET              : std_logic_vector(7 downto 0) := "00000000";
@@ -65,6 +74,7 @@ package gpio_regs_pkg is
     constant PxIES_MSB                : natural := 7;
     constant PxIES_LSB                : natural := 0;
 
+    -- GPIO interrupt enable register
     constant PxIE_WORD                : natural := 8;
     constant PxIE_ADDR                : natural := 32;
     constant PxIE_RESET               : std_logic_vector(7 downto 0) := "00000000";
@@ -72,6 +82,7 @@ package gpio_regs_pkg is
     constant PxIE_MSB                 : natural := 7;
     constant PxIE_LSB                 : natural := 0;
 
+    -- GPIO peripheral select register
     constant PxSEL_WORD               : natural := 9;
     constant PxSEL_ADDR               : natural := 36;
     constant PxSEL_RESET              : std_logic_vector(7 downto 0) := "00000000";
@@ -79,6 +90,7 @@ package gpio_regs_pkg is
     constant PxSEL_MSB                : natural := 7;
     constant PxSEL_LSB                : natural := 0;
 
+    -- GPIO resistor enable register
     constant PxREN_WORD               : natural := 10;
     constant PxREN_ADDR               : natural := 40;
     constant PxREN_RESET              : std_logic_vector(7 downto 0) := "00000000";
@@ -86,6 +98,7 @@ package gpio_regs_pkg is
     constant PxREN_MSB                : natural := 7;
     constant PxREN_LSB                : natural := 0;
 
+    -- GPIO alternate function select register
     constant PxAFS_WORD               : natural := 11;
     constant PxAFS_ADDR               : natural := 44;
     constant PxAFS_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -115,6 +128,7 @@ package gpio_regs_pkg is
     constant PxAFS0_LSB               : natural := 0;
     constant PxAFS0_RESET             : std_logic_vector(2 downto 0) := "000";
 
+    -- GPIO event-fabric task pin-select register
     constant PxTASK_WORD              : natural := 12;
     constant PxTASK_ADDR              : natural := 48;
     constant PxTASK_RESET             : std_logic_vector(7 downto 0) := "00000000";
@@ -122,6 +136,7 @@ package gpio_regs_pkg is
     constant PxTASK_MSB               : natural := 7;
     constant PxTASK_LSB               : natural := 0;
 
+    -- === Decoded names ===
     -- Word offsets under the names GPIO.vhd decodes
     constant RegSlotPxIN              : natural := 0;
     constant RegSlotPxOUT             : natural := 1;
@@ -137,10 +152,12 @@ package gpio_regs_pkg is
     constant RegSlotPxAFS             : natural := 11;
     constant RegSlotPxTASK            : natural := 12;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 13;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- PxIN
         x"00000000",  -- PxOUT
@@ -156,6 +173,8 @@ package gpio_regs_pkg is
         x"00000000",  -- PxAFS
         x"00000000"   -- PxTASK
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"00000000",  -- PxIN
         x"000000FF",  -- PxOUT
@@ -171,6 +190,8 @@ package gpio_regs_pkg is
         x"77777777",  -- PxAFS
         x"000000FF"   -- PxTASK
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         PxOUTC_WORD => x"000000FF",
         PxIF_WORD   => x"000000FF",
@@ -186,6 +207,8 @@ package gpio_regs_pkg is
     );
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         PxIN_WORD   => x"000000FF",
         PxOUT_WORD  => x"000000FF",

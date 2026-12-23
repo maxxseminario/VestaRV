@@ -30,27 +30,34 @@ end entity;
 
 architecture tb of jtag_dtm_tb is
 
+    -- === Constants ===
     constant IDCODE_VAL : std_logic_vector(31 downto 0) := x"1CA57EEF";
 
     -- dtmcs with dmistat = 0: idle[14:12] = IDLE_CYC, abits[9:4] = 7, version[3:0] = 1.
     constant DTMCS_BASE : std_logic_vector(31 downto 0) :=
         "00000000000000000" & conv_std_logic_vector(IDLE_CYC, 3) &
         "00" & "000111" & "0001";
+
+    -- Sticky error field values in dtmcs
     constant STICKY_BUSY   : std_logic_vector(31 downto 0) := x"00000C00";
     constant STICKY_FAILED : std_logic_vector(31 downto 0) := x"00000800";
 
+    -- Instruction register opcodes
     constant IR_IDCODE : std_logic_vector(4 downto 0) := "00001";
     constant IR_DTMCS  : std_logic_vector(4 downto 0) := "10000";
     constant IR_DMI    : std_logic_vector(4 downto 0) := "10001";
     constant IR_BYPASS : std_logic_vector(4 downto 0) := "11111";
     constant IR_JUNK   : std_logic_vector(4 downto 0) := "00111";   -- unsupported: must select BYPASS
 
+    -- DMI request opcodes and response codes
     constant OP_NOP   : std_logic_vector(1 downto 0) := "00";
     constant OP_READ  : std_logic_vector(1 downto 0) := "01";
     constant OP_WRITE : std_logic_vector(1 downto 0) := "10";
     constant OP_FAIL  : std_logic_vector(1 downto 0) := "10";
     constant OP_BUSY  : std_logic_vector(1 downto 0) := "11";
 
+    -- === Signal declarations ===
+    -- Clock and reset
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
 
@@ -61,6 +68,7 @@ architecture tb of jtag_dtm_tb is
     signal tdo   : std_logic;
     signal trstn : std_logic := '0';
 
+    -- DMI port of the device under test
     signal dmi_req_valid : std_logic;
     signal dmi_req_op    : std_logic_vector(1 downto 0);
     signal dmi_req_addr  : std_logic_vector(6 downto 0);
@@ -105,11 +113,14 @@ architecture tb of jtag_dtm_tb is
     signal req_rise_at : time := 0 ns;
     signal off_active  : natural := 0;                          -- any life on the folded instance
 
+    -- Check counts and end-of-test flag
     signal checks : integer := 0;
     signal fails  : integer := 0;
     signal done   : boolean := false;
     signal ref_errs : natural := 0;                             -- tdo bits that differ from tap_ref
 
+    -- === Helper function ===
+    -- Folds one request into the running hash
     function mix(
         h : std_logic_vector(31 downto 0);
         w : std_logic_vector(40 downto 0)) return std_logic_vector is
@@ -119,8 +130,10 @@ architecture tb of jtag_dtm_tb is
 
 begin
 
+    -- === Clock ===
     clk <= not clk after MCLK_PERIOD / 2 when not done else '0';
 
+    -- === Independent TAP model ===
     -- An independent TAP: it follows the pins and checks every tdo bit of an IR, IDCODE, BYPASS or dtmcs scan.
     tap_ref: process(tck, trstn)
         type tap_t is (
@@ -205,6 +218,7 @@ begin
         end if;
     end process;
 
+    -- === Devices under test ===
     dut: entity work.jtag_dtm
         generic map (
             ENABLE_DEBUG => true,
@@ -254,6 +268,7 @@ begin
             dmi_rsp_op    => open
         );
 
+    -- === DMI slave model ===
     -- ---- the DMI slave model -------------------------------------------
     -- Registered ready, one pulse per accepted request, then a response
     -- slv_rsp_lat cycles later. Both latencies are programmable so the
@@ -310,6 +325,7 @@ begin
         end if;
     end process;
 
+    -- === Monitors ===
     -- ---- protocol monitors ---------------------------------------------
     -- req_rises counts assertions of dmi_req_valid, which is the only way to
     -- see a PHANTOM request: one the TCK side never armed.
@@ -353,6 +369,7 @@ begin
         end if;
     end process;
 
+    -- === Tests ===
     stim: process
 
         variable tck_half : time := TCK_PERIOD / 2;
@@ -360,6 +377,7 @@ begin
         variable s2       : positive := 2203;
         variable pauses   : boolean := false;             -- DR scans take random trips through Pause-DR
 
+        -- Random integer from lo to hi
         impure function rnd(
             lo,
             hi : integer) return integer is
@@ -369,6 +387,7 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
+        -- Random vector of n bits
         impure function rbits(n : natural) return std_logic_vector is
             variable v : std_logic_vector(n - 1 downto 0);
         begin
@@ -411,6 +430,7 @@ begin
             tck <= '0';
         end procedure;
 
+        -- Hold TMS at one level for n TCK cycles
         procedure tck_n(
             t : std_logic;
             n : natural) is
@@ -536,6 +556,7 @@ begin
         variable sent   : natural;                              -- slv_accepts once everything has settled
         variable failed : boolean;                              -- the last request fails and its flag is not cleared
 
+        -- Report a random-session check only when it fails
         procedure ok(
             cond : boolean;
             msg  : string) is
@@ -648,6 +669,7 @@ begin
             end if;
         end procedure;
 
+        -- Write dtmcs with the chosen reset strobes
         procedure strobe(bits : std_logic_vector(17 downto 16)) is
         begin
             scan_ir(IR_DTMCS, cap5);
@@ -1238,6 +1260,8 @@ begin
         idle(4);
         report "jtag_dtm_tb: " & integer'image(checks) & " checks, " &
                integer'image(fails) & " failed" severity note;
+
+        -- Final result
         if fails = 0 then
             report "ALL CHECKS PASSED" severity note;
         else

@@ -1,5 +1,6 @@
 -- FPGA stand-ins for the analog macros the MCU instantiates; the simulation oscillator is not synthesizable.
 
+-- === Interrupt glitch filter ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -15,6 +16,7 @@ begin
     IrqDeglitched <= IrqGlitchy;
 end fpga;
 
+-- === Power-on reset ===
 library ieee;
 use ieee.std_logic_1164.all;
 use work.constants.all;
@@ -31,6 +33,7 @@ begin
     resetn_out <= resetn_in;
 end fpga;
 
+-- === Current-starved oscillator ===
 library ieee;
 use ieee.std_logic_1164.all;
 use work.constants.all;
@@ -49,6 +52,7 @@ begin
     ClkOut <= '0';
 end fpga;
 
+-- === DCO ===
 library ieee;
 use ieee.std_logic_1164.all;
 use work.constants.all;

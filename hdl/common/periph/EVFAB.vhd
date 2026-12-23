@@ -11,19 +11,26 @@ use work.evfab_regs_pkg.all;
 
 entity EVFAB is
     generic (
+        -- Number of channels, events and tasks
         N_CH        : natural := 8;
         N_EV        : natural := 16;
         N_TASK      : natural := 10;
+
+        -- Kind of each event input
         EV_GPIO_IDX : natural := 15;
         EV_MODE_TGL : std_logic_vector(31 downto 0) := X"00000370";
         EV_MODE_LVL : std_logic_vector(31 downto 0) := X"00002000";
+
+        -- Version shown in the capability register
         VER         : natural := 1
     );
     port (
+        -- Clock, reset and interrupt
         clk         : in  std_logic;
         resetn      : in  std_logic;
         irq_evfab   : out std_logic;
 
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
@@ -31,9 +38,11 @@ entity EVFAB is
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
 
+        -- Event inputs
         ev_in       : in  std_logic_vector(N_EV-1 downto 0)   := (others => '0');
         gpio0_evin  : in  std_logic_vector(7 downto 0)        := (others => '0');
 
+        -- Tasks
         task_busy   : in  std_logic_vector(N_TASK-1 downto 0) := (others => '0');
         task_pulse  : out std_logic_vector(N_TASK-1 downto 0)
     );
@@ -41,56 +50,72 @@ end EVFAB;
 
 architecture behavioral of EVFAB is
 
+    -- === Constants and types ===
+    -- Selector widths and configuration slots
     constant EVSEL_W     : natural := 5;
     constant TASKSEL_W   : natural := 4;
     constant CHCFG_SLOTS : natural := 16;
 
+    -- Capability register
     constant CAP_CONST : std_logic_vector(31 downto 0) :=
         uint2slv(VER, 8) & uint2slv(N_TASK, 8) & uint2slv(N_EV, 8) & uint2slv(N_CH, 8);
 
+    -- Event and task choice of each channel
     type evsel_arr_t   is array (0 to N_CH-1) of std_logic_vector(EVSEL_W-1   downto 0);
     type tasksel_arr_t is array (0 to N_CH-1) of std_logic_vector(TASKSEL_W-1 downto 0);
 
+    -- === Signal declarations ===
+    -- Register fields
     signal cr_en       : std_logic;
     signal chen        : std_logic_vector(N_CH-1 downto 0);
     signal gpiomask    : std_logic_vector(7 downto 0);
     signal cfg_evsel   : evsel_arr_t;
     signal cfg_tasksel : tasksel_arr_t;
 
+    -- Register file
     signal regs_q, hw_rd_s, hw_set_s, hw_clr_s : reg_arr_t;
     signal wrh_s, wr_inh                       : std_logic_vector(0 to NWORDS-1);
     signal set_word, clr_word                  : word;
 
+    -- Enable bits that the set and clear registers change
     constant HWALIAS_EVF : reg_arr_t := (
         SLOT_CHEN => IMPL(SLOT_CHEN),
         others    => (others => '0')
     );
 
+    -- Words written whole, whatever the byte enables
     constant WIDEWR_EVF : std_logic_vector(0 to NWORDS-1) := (others => '1');
 
+    -- Trigger registers read as zero
     constant RDTHRU_EVF : std_logic_vector(0 to NWORDS-1) := (
         SLOT_CHTRIG => '1',
         SLOT_EVTRIG => '1',
         others      => '0'
     );
 
+    -- Bus write seen by the fabric clock
     signal bus_wr_lvl, wr_s2, wr_prev, wr_pulse : std_logic;
     signal bus_wdata_q                          : word;
     signal bus_slot_q                           : std_logic_vector(7 downto 2);
 
+    -- Actions of a bus write
     signal act_chtrig, act_evtrig, act_fired, act_ovr, act_evstat : std_logic;
     signal chtrig_pulse, clr_fired, clr_ovr                       : std_logic_vector(N_CH-1 downto 0);
     signal ev_inject, clr_evstat                                  : std_logic_vector(N_EV-1 downto 0);
 
+    -- Event inputs after synchronizing and edge detection
     signal ev_s2, ev_prev, ev_front, ev_eff : std_logic_vector(N_EV-1 downto 0);
     signal gp_s2, gp_prev, gp_masked        : std_logic_vector(7 downto 0);
 
+    -- Channel results and sticky flags
     signal ch_fire, ovr_set, fired, ovr : std_logic_vector(N_CH-1 downto 0);
     signal task_hit                     : std_logic_vector(N_TASK-1 downto 0);
     signal evstat                       : std_logic_vector(N_EV-1 downto 0);
 
 begin
 
+    -- === Registers ===
+    -- Interrupt is not used
     irq_evfab <= '0';
 
     assert N_CH = 8 and N_EV = 16
@@ -98,6 +123,7 @@ begin
              & "8-channel, 16-event elaboration; N_CH must be 8 and N_EV 16"
         severity failure;
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -130,17 +156,21 @@ begin
             wr_hit      => wrh_s
         );
 
+    -- Writes count only when they include the lowest byte
     wr_inh <= (others => WEn(0));
 
+    -- Register fields
     cr_en    <= regs_q(SLOT_CR)(EVFEN_LSB);
     chen     <= regs_q(SLOT_CHEN)(N_CH-1 downto 0);
     gpiomask <= regs_q(SLOT_GPIOMASK)(EVFNCH_MSB downto EVFNCH_LSB);
 
+    -- Event and task choice of each channel
     gen_cfg : for n in 0 to N_CH-1 generate
         cfg_evsel(n)   <= regs_q(SLOT_CH0CFG + n)(EVSEL_W-1 downto 0);
         cfg_tasksel(n) <= regs_q(SLOT_CH0CFG + n)(8+TASKSEL_W-1 downto 8);
     end generate;
 
+    -- Status read values
     hw_rd_s(0 to SLOT_CH0CFG - 1) <= (
         SLOT_SR      => (EVFFIREDIF_LSB => or_reduct(fired), EVFOVRIF_LSB => or_reduct(ovr), others => '0'),
         SLOT_CAP     => CAP_CONST,
@@ -152,6 +182,7 @@ begin
         others       => (others => '0')
     );
 
+    -- Channel enable, shown in each configuration register
     gen_cfg_rd : for n in 0 to CHCFG_SLOTS-1 generate
         live : if n < N_CH generate
             hw_rd_s(SLOT_CH0CFG + n) <= (
@@ -164,6 +195,7 @@ begin
         end generate dead;
     end generate;
 
+    -- Set and clear registers of the channel enables
     set_word <= wdata and IMPL(SLOT_CHEN)
                 when wrh_s(SLOT_CHENSET) = '1' else (others => '0');
     clr_word <= wdata and IMPL(SLOT_CHEN)
@@ -178,8 +210,11 @@ begin
         others    => (others => '0')
     );
 
+    -- === Bus actions ===
+    -- High during a bus write
     bus_wr_lvl <= '1' when EnMemPeriph = '0' and WEn(0) = '0' else '0';
 
+    -- Holds the write data and address for the fabric clock
     action_path : process(resetn, clk)
     begin
         if resetn = '0' then
@@ -195,6 +230,7 @@ begin
         end if;
     end process action_path;
 
+    -- Brings the write level to the fabric clock
     u_sync_bus_wr_lvl : entity work.sync
         generic map (
             WIDTH => 1,
@@ -207,25 +243,31 @@ begin
             q(0)   => wr_s2
         );
 
+    -- One pulse per bus write
     wr_pulse <= wr_s2 and not wr_prev;
 
+    -- Register that the write goes to
     act_chtrig <= wr_pulse when bus_slot_q = uint2slv(SLOT_CHTRIG, 6) else '0';
     act_fired  <= wr_pulse when bus_slot_q = uint2slv(SLOT_FIRED, 6) else '0';
     act_ovr    <= wr_pulse when bus_slot_q = uint2slv(SLOT_OVR, 6) else '0';
     act_evstat <= wr_pulse when bus_slot_q = uint2slv(SLOT_EVSTAT, 6) else '0';
     act_evtrig <= wr_pulse when bus_slot_q = uint2slv(SLOT_EVTRIG, 6) else '0';
 
+    -- Software triggers and flag clears of each channel
     gen_act_ch : for n in 0 to N_CH-1 generate
         chtrig_pulse(n) <= act_chtrig and bus_wdata_q(n);
         clr_fired(n)    <= act_fired  and bus_wdata_q(n);
         clr_ovr(n)      <= act_ovr    and bus_wdata_q(n);
     end generate gen_act_ch;
 
+    -- Software events and event flag clears
     gen_act_ev : for e in 0 to N_EV-1 generate
         ev_inject(e)  <= act_evtrig and bus_wdata_q(e);
         clr_evstat(e) <= act_evstat and bus_wdata_q(e);
     end generate gen_act_ev;
 
+    -- === Event inputs ===
+    -- Synchronizes the peripheral events
     u_sync_ev_in : entity work.sync
         generic map (
             WIDTH => N_EV,
@@ -238,6 +280,7 @@ begin
             q      => ev_s2
         );
 
+    -- Synchronizes the GPIO0 pin events
     u_sync_gpio0_evin : entity work.sync
         generic map (
             WIDTH => 8,
@@ -250,6 +293,7 @@ begin
             q      => gp_s2
         );
 
+    -- Previous values for the edge detectors
     front_end : process(resetn, clk)
     begin
         if resetn = '0' then
@@ -261,10 +305,12 @@ begin
         end if;
     end process front_end;
 
+    -- Rising edges of the enabled pins
     gen_gpio_edge : for g in 0 to 7 generate
         gp_masked(g) <= gp_s2(g) and not gp_prev(g) and gpiomask(g);
     end generate gen_gpio_edge;
 
+    -- One pulse per event, from a pin, toggle, level or pulse input
     gen_front : for e in 0 to N_EV-1 generate
         gen_gpio_ev : if e = EV_GPIO_IDX generate
             ev_front(e) <= or_reduct(gp_masked);
@@ -276,8 +322,11 @@ begin
         end generate gen_tap_ev;
     end generate gen_front;
 
+    -- Hardware and software events joined
     ev_eff <= ev_front or ev_inject;
 
+    -- === Channels ===
+    -- Links events to tasks through the enabled channels
     crossbar : process(
         cr_en,
         chen,
@@ -293,6 +342,7 @@ begin
         variable busy_v    : std_logic;
         variable merge_v   : std_logic;
     begin
+        -- Channels that fire
         for n in 0 to N_CH-1 loop
             ev_hit_v := '0';
             for e in 0 to N_EV-1 loop
@@ -303,6 +353,7 @@ begin
             fire_v(n) := cr_en and chen(n) and (ev_hit_v or chtrig_pulse(n));
         end loop;
 
+        -- Tasks that are hit
         for t in 0 to N_TASK-1 loop
             hit_v(t) := '0';
             for n in 0 to N_CH-1 loop
@@ -312,6 +363,7 @@ begin
             end loop;
         end loop;
 
+        -- Overrun: the task is busy or another channel hits it too
         for n in 0 to N_CH-1 loop
             inrange_v := '0';
             busy_v    := '0';
@@ -334,6 +386,7 @@ begin
         task_hit <= hit_v;
     end process crossbar;
 
+    -- Registers the task pulses
     out_reg : process(resetn, clk)
     begin
         if resetn = '0' then
@@ -343,6 +396,7 @@ begin
         end if;
     end process out_reg;
 
+    -- Fired, overrun and event flags
     stickies : process(resetn, clk)
     begin
         if resetn = '0' then

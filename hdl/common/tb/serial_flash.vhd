@@ -35,6 +35,7 @@ architecture behavioral of serial_flash is
 	-- Automatically offset the code from the RCF file to match the MCU memory map.
 	-- In the real hardware the linker script does this.
 
+	-- === Types and signal declarations ===
 	constant RamSizeWords : natural := RamSizeBytes / 4;
 
 	type memoryt is array (0 to RamSizeWords - 1) of std_logic_vector(31 downto 0);
@@ -59,6 +60,7 @@ architecture behavioral of serial_flash is
 	signal ReadyBit : std_logic := '0';
 begin
 
+	-- === Image loading ===
 	-- The rcf image is re-read on every flash reset: a simulation convenience, not physical-chip behaviour.
 	-- It expects the flash contents as binary ASCII strings, one 32-bit word per line.
 	read_file: process(mem_reset)
@@ -111,6 +113,7 @@ begin
     end if;
 end process read_file;
 
+	-- === Serial port ===
 	-- SPI slave shift engine: samples MOSI on the rising SPCLK edge, drives MISO on the falling edge, and runs the opcode/address/read state machine.
 	process(CSb, SPCLK)
 		-- The memory map address.

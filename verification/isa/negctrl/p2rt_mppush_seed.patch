@@ -2,9 +2,9 @@ diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
 index af6c447..7ff4314 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -544,7 +544,7 @@ begin
-                 end if;
+@@ -604,7 +604,7 @@ begin
  
+                 -- Trap entry and return change the privilege
                  if trap_entry_we = '1' then
 -                    mst_mpp <= priv_m & priv_m;
 +                    mst_mpp     <= MPP_M;  -- SEEDED BUG (p2rt_mppush): trap entry always records M, so a U-mode trap returns to M

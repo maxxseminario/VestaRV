@@ -9,6 +9,8 @@ use work.constants.all;
 
 package rtc_regs_pkg is
 
+    -- === Registers ===
+    -- RTC control register
     constant RTCxCR_WORD              : natural := 0;
     constant RTCxCR_ADDR              : natural := 0;
     constant RTCxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -29,6 +31,7 @@ package rtc_regs_pkg is
     constant RTCEN_LSB                : natural := 0;
     constant RTCEN_RESET              : std_logic_vector(0 downto 0) := "0";
 
+    -- Wall-clock seconds
     constant RTCxSEC_WORD             : natural := 1;
     constant RTCxSEC_ADDR             : natural := 4;
     constant RTCxSEC_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -37,6 +40,7 @@ package rtc_regs_pkg is
     constant RTCSEC_LSB               : natural := 0;
     constant RTCSEC_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Subsecond prescaler
     constant RTCxSUB_WORD             : natural := 2;
     constant RTCxSUB_ADDR             : natural := 8;
     constant RTCxSUB_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -45,6 +49,7 @@ package rtc_regs_pkg is
     constant RTCSUB_LSB               : natural := 0;
     constant RTCSUB_RESET             : std_logic_vector(14 downto 0) := "000000000000000";
 
+    -- Alarm compare value, in seconds
     constant RTCxALM_WORD             : natural := 3;
     constant RTCxALM_ADDR             : natural := 12;
     constant RTCxALM_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -53,6 +58,7 @@ package rtc_regs_pkg is
     constant RTCALM_LSB               : natural := 0;
     constant RTCALM_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Periodic-tick reload, in subsecond ticks
     constant RTCxPER_WORD             : natural := 4;
     constant RTCxPER_ADDR             : natural := 16;
     constant RTCxPER_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -61,6 +67,7 @@ package rtc_regs_pkg is
     constant RTCPER_LSB               : natural := 0;
     constant RTCPER_RESET             : std_logic_vector(15 downto 0) := "0000000000000000";
 
+    -- RTC status register
     constant RTCxSR_WORD              : natural := 5;
     constant RTCxSR_ADDR              : natural := 20;
     constant RTCxSR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -75,11 +82,13 @@ package rtc_regs_pkg is
     constant RTCSYNC_LSB              : natural := 0;
     constant RTCSYNC_RESET            : std_logic_vector(0 downto 0) := "0";
 
+    -- Reserved for digital fractional-prescaler / ppm calibration
     constant RTCxTRIM_WORD            : natural := 6;
     constant RTCxTRIM_ADDR            : natural := 24;
     constant RTCxTRIM_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant RTCxTRIM_IMPL            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names RTC.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_SEC                 : natural := 1;
@@ -89,10 +98,12 @@ package rtc_regs_pkg is
     constant SLOT_SR                  : natural := 5;
     constant SLOT_TRIM                : natural := 6;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 7;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- RTCxCR
         x"00000000",  -- RTCxSEC
@@ -102,6 +113,8 @@ package rtc_regs_pkg is
         x"00000000",  -- RTCxSR
         x"00000000"   -- RTCxTRIM
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"0000001F",  -- RTCxCR
         x"FFFFFFFF",  -- RTCxSEC
@@ -111,6 +124,8 @@ package rtc_regs_pkg is
         x"00000000",  -- RTCxSR
         x"00000000"   -- RTCxTRIM
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         RTCxSR_WORD => x"00000006",
         others      => (others => '0')
@@ -119,6 +134,8 @@ package rtc_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         RTCxSEC_WORD => x"FFFFFFFF",
         RTCxSUB_WORD => x"00007FFF",

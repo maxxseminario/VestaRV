@@ -21,6 +21,8 @@ end entity NFC_tb;
 
 architecture sim of NFC_tb is
 
+    -- === Constants ===
+    -- Clock periods
     constant PERIOD  : time := 40 ns;   -- ~25 MHz smclk-domain bus reference
     constant RF_HALF : time := 25 ns;   -- rf_clk half period (compressed carrier)
 
@@ -36,6 +38,8 @@ architecture sim of NFC_tb is
        that is 1 + 1 + (5 + 1) + 1 = 9, and the reader starts counting two ETUs after the
        last pause, which is where the decoder's own EOC falls. It does NOT depend on the
        received frame's length; see GROUP 8b. */
+
+    -- Response latency in ticks
     constant C_RESP_LAT : natural := 9;
 
     -- provisioned identity: uid0 goes first on air
@@ -76,6 +80,7 @@ architecture sim of NFC_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal clk    : std_logic := '0';
     signal osc    : std_logic := '0';
@@ -149,12 +154,16 @@ architecture sim of NFC_tb is
     signal evt_lvl : std_logic_vector(3 downto 0);
     signal t_evt   : time_arr := (others => 0 ns);
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Monitors ===
+    -- Event levels inside the peripheral
     evt_lvl <= << signal dut.evt_lvl_q : std_logic_vector(3 downto 0) >>;
 
+    -- Notes the time of each flag event
     evt_time_mon : process(clk, evt_field)
         variable prev : std_logic_vector(3 downto 0) := (others => '1');
     begin
@@ -171,6 +180,7 @@ begin
         end if;
     end process;
 
+    -- Watches the state code for illegal values
     state_mon_proc : process(clk)
         variable v    : std_logic_vector(3 downto 0);
         variable prev : std_logic_vector(3 downto 0) := (others => '0');
@@ -221,6 +231,7 @@ begin
         end if;
     end process;
 
+    -- === Device under test ===
     -- DUT
     dut : component NFC
         port map (
@@ -282,6 +293,7 @@ begin
             obs_crc_ok         => obs_crc_ok
         );
 
+    -- === Test sequence ===
     -- stimulus
     stim_proc : process
         variable rdw, rdw2 : std_logic_vector(31 downto 0);
@@ -290,6 +302,8 @@ begin
         variable sr1                   : std_logic_vector(31 downto 0);   -- GROUP 15
         variable s1, s2                : positive := 7;
 
+        -- === Helper procedures ===
+        -- Random integer in a range
         impure function rnd(
             lo,
             hi : natural) return time is
@@ -442,6 +456,8 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
+        -- Payload bytes used by the read tests
         for i in 0 to 15 loop
             payload(i) := std_logic_vector(to_unsigned(16#A0# + i, 8));
         end loop;
@@ -1103,6 +1119,7 @@ begin
                 end if;
             end loop;
 
+            -- Halt command, polled the same way
             fr := (others => (others => '0'));          -- HLTA: ACTIVE -> HALT
             fr(0) := x"50";
             fr(1) := x"00";
@@ -1123,6 +1140,7 @@ begin
                 end if;
             end loop;
 
+            -- Wake-up command, polled the same way
             fr := (others => (others => '0'));          -- WUPA: HALT -> READY
             fr(0) := x"52";
             cfg_bytes <= fr;
@@ -1202,6 +1220,7 @@ begin
                 end if;
             end loop;
 
+            -- Wake-up answered, polled the same way
             fr := (others => (others => '0'));          -- WUPA, answered with ATQA
             fr(0) := x"52";
             cfg_bytes <= fr;

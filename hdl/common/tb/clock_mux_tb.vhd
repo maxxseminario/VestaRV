@@ -12,8 +12,11 @@ end entity clock_mux_tb;
 
 architecture sim of clock_mux_tb is
 
+    -- === Constants and signals ===
+    -- Largest delta-cycle offset swept
     constant DELTAS : natural := 12;
 
+    -- Mux inputs and output
     signal resetn   : std_logic := '0';
     signal sel      : std_logic_vector(1 downto 0) := "00";
     signal ck       : std_logic_vector(2 downto 0) := "000";
@@ -21,6 +24,8 @@ architecture sim of clock_mux_tb is
 
 begin
 
+    -- === Device under test ===
+    -- The glitch-free clock mux
     dut: entity work.ClockMuxGlitchFree
         generic map (
             CLK_COUNT   => 3,
@@ -35,6 +40,8 @@ begin
             ClkOut => ck_out
         );
 
+    -- === Tests ===
+    -- Sweeps the capture race and grades both properties
     stim: process
         variable both, stopped : natural := 0;
         variable open1, open2  : boolean;
@@ -55,12 +62,15 @@ begin
             for ratio2 in 1 to 3 loop
                 for sel_delta in 0 to DELTAS loop
                     for ck_delta in 0 to DELTAS loop
+                        -- Reset with every clock pulsed once
                         resetn <= '0';
                         sel    <= "00";
                         wait for 5 ns;
                         for i in 0 to 2 loop
                             pulse(i, open1);
                         end loop;
+
+                        -- Run on slice 0, then move the select to slice 1
                         resetn <= '1';
                         sel    <= "01";
                         for i in 1 to 6 loop
@@ -82,6 +92,7 @@ begin
                         ck <= "000";
                         wait for 5 ns;
 
+                        -- Both clocks run at the given ratio
                         for round in 1 to 12 loop
                             for i in 1 to ratio1 loop
                                 pulse(1, open1);
@@ -93,6 +104,8 @@ begin
                                 both := both + 1;
                             end if;
                         end loop;
+
+                        -- The selected slice must be the open one
                         if not open2 or open1 then
                             stopped := stopped + 1;
                         end if;
@@ -101,6 +114,7 @@ begin
             end loop;
         end loop;
 
+        -- Final result
         report "clock_mux_tb: two slices open " & integer'image(both) & " selected slice not open "
             & integer'image(stopped) severity note;
         if both = 0 and stopped = 0 then

@@ -8,6 +8,8 @@ use ieee.numeric_std.all;
 entity pmp_formal_tb is end entity;
 
 architecture tb of pmp_formal_tb is
+    -- === Signal declarations ===
+    -- PMP settings and accesses
     signal cfg_flat  : std_logic_vector(127 downto 0) := (others => '0');
     signal addr_flat : std_logic_vector(479 downto 0) := (others => '0');
     signal f_addr    : std_logic_vector(31 downto 0)  := (others => '0');
@@ -16,6 +18,8 @@ architecture tb of pmp_formal_tb is
     signal d_priv_m  : std_logic := '1';
     signal d_read    : std_logic := '0';
     signal d_write   : std_logic := '0';
+
+    -- Fetch and data grants of the three instances
     signal f16, d16, f8, d8, foff, doff : std_logic;
     signal settled   : std_logic := '0';   -- guard: low until the first pattern has propagated past the time-0 'U' outputs
     -- Sampling strobe: pmp_unit is combinational, so inputs and outputs settle in different deltas and any continuous unclocked invariant is transiently false while they do.
@@ -31,6 +35,8 @@ architecture tb of pmp_formal_tb is
     -- cfg byte: [7]=L [4:3]=A (0 OFF, 1 TOR, 2 NA4, 3 NAPOT) [2]=X [1]=W [0]=R
     constant A_TOR   : std_logic_vector(1 downto 0) := "01";
     constant A_NAPOT : std_logic_vector(1 downto 0) := "11";
+
+    -- Sets the mode and permissions of entry 0
     procedure set_e0(
         signal cfg : out std_logic_vector(127 downto 0);
         a          : std_logic_vector(1 downto 0);
@@ -46,6 +52,8 @@ architecture tb of pmp_formal_tb is
         cfg <= v;
     end procedure;
 begin
+    -- === Devices under test ===
+    -- All entries in use
     dut16 : entity work.pmp_unit
         generic map (
             ENABLE_PMP  => true,
@@ -63,6 +71,8 @@ begin
             d_write,
             d16
         );
+
+    -- Lower half of the entries in use
     dut8  : entity work.pmp_unit
         generic map (
             ENABLE_PMP  => true,
@@ -80,6 +90,8 @@ begin
             d_write,
             d8
         );
+
+    -- PMP switched off
     dutoff: entity work.pmp_unit
         generic map (
             ENABLE_PMP  => false,
@@ -98,6 +110,8 @@ begin
             doff
         );
 
+    -- === Test sequence ===
+    -- Steps through the directed cases
     stim : process
         procedure step is begin
             wait for 700 ps;            -- let the combinational tree settle

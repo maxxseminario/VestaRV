@@ -13,6 +13,8 @@ entity hart_tile is
     generic (
         PC_RST_VAL        : std_logic_vector(31 downto 0) := x"00000000";
         SH_AW             : natural := 16;
+
+        -- Instruction set options
         ENABLE_MUL        : boolean := true;
         ENABLE_DIV        : boolean := true;
         ENABLE_ATOMICS    : boolean := true;
@@ -39,6 +41,8 @@ entity hart_tile is
         ENABLE_UMODE      : boolean := false;
         ENABLE_PMP        : boolean := false;
         PMP_ENTRIES       : integer := 16;
+
+        -- Debug options
         ENABLE_DEBUG      : boolean := true;
         DEBUG_ENTRY_ADDR  : std_logic_vector(31 downto 0) := x"00010780"
     );
@@ -47,16 +51,24 @@ entity hart_tile is
         resetn           : in  std_logic;
         sleep            : in  std_logic := '0';
         hart_id          : in  std_logic_vector(31 downto 0);
+
+        -- Interrupt levels
         msip_in          : in  std_logic := '0';
         mtip_in          : in  std_logic := '0';
         meip_in          : in  std_logic := '0';
+
+        -- Debug halt control
         dbg_haltreq      : in  std_logic := '0';
         dbg_resethaltreq : in  std_logic := '0';
         dbg_halted       : out std_logic;
+
+        -- Extended flash
         flash_mem_en     : out std_logic;
         flash_clk_mem    : out std_logic;
         flash_mab        : out std_logic_vector(31 downto 0);
         flash_dout       : in  std_logic_vector(31 downto 0) := (others => '0');
+
+        -- Shared-window master
         sh_req           : out std_logic;
         sh_we            : out std_logic_vector(3 downto 0);
         sh_addr          : out std_logic_vector(SH_AW-1 downto 0);
@@ -68,20 +80,29 @@ entity hart_tile is
         sh_scfail        : in  std_logic := '0';
         sh_resv_valid    : in  std_logic := '1';
         sh_lock          : out std_logic;
+
+        -- TCM power pins
         tcm_pgen         : in  std_logic := '0';
         tcm_retn         : in  std_logic := '1';
+
+        -- Second TCM port, read only
         tcm_ext_req      : in  std_logic := '0';
         tcm_ext_addr     : in  std_logic_vector(10 downto 0) := (others => '0');
         tcm_ext_rdata    : out std_logic_vector(31 downto 0);
         tcm_ext_done     : out std_logic;
+
+        -- Power domain controls
         pd_sleep         : in  std_logic := '0';
         pd_iso_en        : in  std_logic := '0';
+
+        -- Trap flag and register a0
         trap_flag        : out std_logic;
         a0               : out std_logic_vector(31 downto 0)
     );
 end entity;
 
 architecture behav of hart_tile is
+    -- === Core component ===
     component vesta
         generic (
             PC_RST_VAL        : std_logic_vector(31 downto 0);
@@ -144,22 +165,30 @@ architecture behav of hart_tile is
         );
     end component;
 
+    -- === Constants ===
+    -- Unused peripheral read data
     constant zero_periph : word_array(0 to 15) := (others => (others => '0'));
 
+    -- Zero fields for the address decode
     constant SH_WIN_ZERO : std_logic_vector(31 downto SH_AW+2) := (others => '0');
     constant SH_TCM_ZERO : std_logic_vector(SH_AW+1 downto 16) := (others => '0');
 
+    -- Interrupts enabled in the tile
     constant TILE_IRQ_EN  : std_logic_vector(NUM_IRQS-1 downto 0) := (
         IRQB_EXT_MEIP | IRQB_CLINT_MSIP | IRQB_CLINT_MTIP => '1',
         others                                            => '0'
     );
     constant TILE_IRQ_PRI : std_logic_vector(NUM_IRQS-1 downto 0) := (others => '0');
 
+    -- === Signal declarations ===
+    -- Core interrupt lines
     signal tile_irq_vec : std_logic_vector(NUM_IRQS-1 downto 0);
 
+    -- Core reset
     signal boot_fetched : std_logic := '0';
     signal resetn_core  : std_logic;
 
+    -- Core bus
     signal clk_cpu    : std_logic;
     signal data_addr  : std_logic_vector(31 downto 0);
     signal wen_re     : std_logic_vector(3 downto 0);
@@ -167,6 +196,7 @@ architecture behav of hart_tile is
     signal read_data  : std_logic_vector(31 downto 0);
     signal mask       : std_logic_vector(1 downto 0);
 
+    -- TCM access from the address decoder
     signal write_data  : std_logic_vector(31 downto 0);
     signal mem_addr    : std_logic_vector(11 downto 0);
     signal wen_fe      : std_logic_vector(3 downto 0);
@@ -176,6 +206,7 @@ architecture behav of hart_tile is
     signal mem_dout    : word_array(0 to 2);
     signal clk_periph  : std_logic_vector(15 downto 0);
 
+    -- Shared-window handshake
     signal sh_sel         : std_logic;
     signal sh_dphase      : std_logic := '0';
     signal sh_acked       : std_logic := '0';
@@ -190,6 +221,7 @@ architecture behav of hart_tile is
     signal mem_ready_sh   : std_logic;
     signal lr_sc_bus      : std_logic_vector(1 downto 0);
 
+    -- Registered tile boundary
     signal sh_req_int     : std_logic;
     signal sh_lrsc_int    : std_logic_vector(1 downto 0);
     signal amo_lock_int   : std_logic;
@@ -212,17 +244,20 @@ architecture behav of hart_tile is
     signal dbg_halted_int : std_logic;
     signal bnd_halted_r   : std_logic := '0';
 
+    -- External TCM port registers
     signal tx_req_r   : std_logic := '0';
     signal tx_addr_r  : std_logic_vector(10 downto 0) := (others => '0');
     signal tx_rdata_r : std_logic_vector(31 downto 0) := (others => '0');
     signal tx_done_r  : std_logic := '0';
 
+    -- External TCM port states
     constant TX_IDLE   : std_logic_vector(1 downto 0) := "00";
     constant TX_SETTLE : std_logic_vector(1 downto 0) := "01";
     constant TX_READ   : std_logic_vector(1 downto 0) := "11";
     constant TX_LATCH  : std_logic_vector(1 downto 0) := "10";
     signal tx_state    : std_logic_vector(1 downto 0) := TX_IDLE;
 
+    -- External TCM port control
     signal tx_sel     : std_logic := '0';
     signal tx_served  : std_logic := '0';
     signal tx_busy    : std_logic;
@@ -230,6 +265,7 @@ architecture behav of hart_tile is
     signal tx_clk_en  : std_logic;
     signal tx_cen     : std_logic;
 
+    -- TCM pins
     signal ram_clk  : std_logic;
     signal ram_cen  : std_logic;
     signal ram_wen  : std_logic_vector(3 downto 0);
@@ -238,11 +274,14 @@ architecture behav of hart_tile is
     signal ram_d    : std_logic_vector(31 downto 0);
     signal tcm_q    : std_logic_vector(31 downto 0);
 
+    -- Copy of the TCM output
     signal tcm_q_shadow : std_logic_vector(31 downto 0) := (others => '0');
     signal tcm_q_arm    : std_logic := '0';
     signal tcm_q_ack    : std_logic := '0';
     signal tcm_q_hold   : std_logic;
 begin
+    -- === Registered tile boundary ===
+    -- Shared-window requests going out
     bnd_out: process (clk, resetn)
     begin
         if resetn = '0' then
@@ -262,6 +301,7 @@ begin
         end if;
     end process;
 
+    -- Boundary outputs
     sh_req     <= bnd_req_r;
     sh_we      <= bnd_we_r;
     sh_addr    <= bnd_addr_r;
@@ -270,6 +310,7 @@ begin
     sh_lock    <= bnd_lock_r;
     dbg_halted <= bnd_halted_r;
 
+    -- Shared-window replies and interrupts coming in
     bnd_in: process (clk, resetn)
     begin
         if resetn = '0' then
@@ -293,6 +334,7 @@ begin
         end if;
     end process;
 
+    -- Debug signals
     gen_dbg_bnd: if ENABLE_DEBUG generate
         bnd_dbg: process (clk, resetn)
         begin
@@ -308,12 +350,14 @@ begin
         end process;
     end generate;
 
+    -- Debug signals tied off
     gen_dbg_bnd_off: if not ENABLE_DEBUG generate
         bnd_haltreq_r <= '0';
         bnd_rsthalt_r <= '0';
         bnd_halted_r  <= '0';
     end generate;
 
+    -- External TCM requests coming in
     bnd_tcm_ext: process (clk, resetn)
     begin
         if resetn = '0' then
@@ -325,6 +369,8 @@ begin
         end if;
     end process;
 
+    -- === Interrupts and core reset ===
+    -- Interrupt lines into the core
     tile_irq_proc: tile_irq_vec <= (
         IRQB_EXT_MEIP   => bnd_meip_r,
         IRQB_CLINT_MSIP => bnd_msip_r,
@@ -332,6 +378,7 @@ begin
         others          => '0'
     );
 
+    -- Holds the core in reset until its first shared-window fetch
     core_rst_stretch: process (clk, resetn)
     begin
         if resetn = '0' then
@@ -344,6 +391,8 @@ begin
     end process;
     resetn_core <= boot_fetched;
 
+    -- === Core and address decoder ===
+    -- Processor core
     core: vesta
         generic map (
             PC_RST_VAL        => PC_RST_VAL,
@@ -405,6 +454,7 @@ begin
             a0               => a0
         );
 
+    -- Decodes TCM and flash addresses
     adddec0: entity work.adddec
         generic map (
             ENABLE_FLASH_EXTENDED_MEM => true,
@@ -435,12 +485,14 @@ begin
             flash_dout    => flash_dout
         );
 
+    -- === Shared window ===
     -- Must stay the exact complement of adddec's flash decode.
     sh_sel <= '1' when data_addr(31 downto SH_AW+2) = SH_WIN_ZERO
                    and not (data_addr(SH_AW+1 downto 16) = SH_TCM_ZERO
                             and data_addr(15 downto 14) = "10")
                    else '0';
 
+    -- Captures each completed access
     sh_handshake: process (clk, resetn)
     begin
         if resetn = '0' then
@@ -463,14 +515,18 @@ begin
         end if;
     end process;
 
+    -- Byte lanes written
     sh_we_lanes <= not wen_re when sh_sel = '1' else (others => '0');
 
+    -- The captured reply belongs to the current access
     sh_ack_ok <= '1' when sh_acked = '1' and sh_acked_we = sh_we_lanes
                       and sh_acked_addr = data_addr(SH_AW+1 downto 2) else '0';
 
+    -- Requests to the shared bus
     sh_req_int  <= sh_sel and not sh_ack_ok and resetn;
     sh_lrsc_int <= lr_sc_bus when sh_sel = '1' else "00";
 
+    -- Stalls the core during a shared access or an external TCM read
     mem_ready_sh <= (not sh_sel or sh_ack_ok) and not tx_busy;
 
     -- sh_rdata_cpu serves execution from the shared window: the next completion would overwrite sh_rdata_reg mid-cycle.
@@ -485,12 +541,16 @@ begin
         end if;
     end process;
 
+    -- Read data into the core
     core_read_data <= nop          when resetn_core = '0' else
                       sh_rdata_cpu when sh_dphase = '1'   else read_data;
 
+    -- Unused memory slots
     mem_dout(0) <= (others => '0');
     mem_dout(2) <= (others => '0');
 
+    -- === External TCM port ===
+    -- Reads one TCM word per request
     tx_port_fsm: process (clk, resetn)
     begin
         if resetn = '0' then
@@ -525,11 +585,14 @@ begin
         end if;
     end process;
 
+    -- External port needs the TCM
     tx_busy <= tx_req_r or tx_sel;
 
+    -- Enables for the external read
     tx_clk_en <= '1' when tx_state = TX_READ else '0';
     tx_cen    <= '0' when tx_state = TX_READ else '1';
 
+    -- TCM clock for the external read
     cg_tcm_ext: entity work.ClkGate
         port map (
             ClkIn  => clk,
@@ -537,6 +600,7 @@ begin
             ClkOut => tx_ext_clk
         );
 
+    -- TCM pins, from the external port or the core
     ram_clk  <= tx_ext_clk when tx_sel = '1' else clk_mem(1);
     ram_cen  <= tx_cen     when tx_sel = '1' else mem_en(1);
     ram_wen  <= "1111"     when tx_sel = '1' else wen_fe;
@@ -560,6 +624,7 @@ begin
         end if;
     end process;
 
+    -- Marks the copy as used when the core runs again
     tcm_q_ack_reg: process (clk_cpu, resetn)
     begin
         if resetn = '0' then
@@ -569,13 +634,17 @@ begin
         end if;
     end process;
 
+    -- The core reads the copy while it is held
     tcm_q_hold <= tcm_q_arm xor tcm_q_ack;
 
     mem_dout(1) <= tcm_q_shadow when tcm_q_hold = '1' else tcm_q;
 
+    -- External port outputs
     tcm_ext_rdata <= tx_rdata_r;
     tcm_ext_done  <= tx_done_r;
 
+    -- === TCM ===
+    -- Private memory of the hart
     ram0: entity work.sram1p8k_hvt_pg
         port map (
             Q    => tcm_q,
@@ -590,6 +659,7 @@ begin
             PGEN => tcm_pgen
         );
 
+    -- Checks that the memory map matches the TCM size
     assert RamSize = 8192
         report "hart_tile: MemoryMap RamSize = " & integer'image(RamSize)
              & " but ram0 is the 8 KiB sram1p8k_hvt_pg macro. Swap the entity and "

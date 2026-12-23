@@ -43,6 +43,7 @@ end entity QSPI_flash_model;
 
 architecture behavioral of QSPI_flash_model is
 
+    -- === Pin drive helpers ===
     -- Per-phase OE mask for the read-DATA phase: lanes=1 drives IO1 only (the MISO position), lanes=2 drives IO1 and IO0, lanes=4 drives IO3 down to IO0.
     -- word is MSB-first and nibble_idx counts completed lane-groups from the top of word.
     function drive_oe_mask(lanes : natural) return std_logic_vector is
@@ -54,6 +55,7 @@ architecture behavioral of QSPI_flash_model is
         end case;
     end function;
 
+    -- Places the next bits of a word on the active lanes
     function drive_nibble(
         word       : std_logic_vector(31 downto 0);
         nibble_idx : natural;
@@ -83,6 +85,7 @@ architecture behavioral of QSPI_flash_model is
 
 begin
 
+    -- === Flash responder ===
     -- One process runs the whole responder: CS framing plus the per-SCK-edge phase walk.
     resp : process (cs, sck)
         variable phase_edge : natural := 0;                       -- Sample-role edges completed since CS fell.

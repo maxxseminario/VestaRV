@@ -17,10 +17,13 @@ end entity QSPI_tb;
 
 architecture sim of QSPI_tb is
 
+    -- === Types and constants ===
+    -- List of clock divider settings
     type int_arr is array (natural range <>) of natural;
 
     constant PERIOD : time := 40 ns;   -- ~25 MHz smclk-domain serial-clock reference
 
+    -- === Component declaration ===
     -- DUT declared as a component so this bench compiles standalone; default binding resolves it to the QSPI entity in work.
     component QSPI is
         port (
@@ -44,6 +47,7 @@ architecture sim of QSPI_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
@@ -86,13 +90,17 @@ architecture sim of QSPI_tb is
     signal obs_wdata     : std_logic_vector(31 downto 0);
     signal obs_txn_count : natural;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and pad bus ===
     -- clock / free-running register-bus clock, as mclk is at the MCU
     clk    <= not clk after PERIOD / 2 when clk = '1' or clk_on;
     ClkMem <= clk when mem_per = 0 ns else clk_mem_alt;
+
+    -- Bus clock with its own period, used by the clock sweeps
     alt_clk : process
     begin
         wait until mem_per /= 0 ns;
@@ -111,6 +119,7 @@ begin
                      'H';
     end generate io_res;
 
+    -- === Device under test ===
     -- DUT
     cs_fell <= now when falling_edge(cs_out);
 
@@ -161,6 +170,7 @@ begin
             obs_txn_count   => obs_txn_count
         );
 
+    -- === Test sequence ===
     -- stimulus
     stim_proc : process
         variable rdw     : std_logic_vector(31 downto 0);
@@ -318,6 +328,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- Reset
         resetn <= '0';
         pbus   <= PERIPH_BUS_IDLE;
@@ -360,6 +371,7 @@ begin
         sb.check_slv("GROUP0b: ADR lane 3 alone moves bits 31:24", rdw, x"3BC396A7");
         bus_write(clk, pbus, SlotQSPIxADR, x"00000000");
 
+        -- Transmit word
         bus_write(clk, pbus, SlotQSPIxTX, x"12345678");
         bus_read(clk, pbus, rdata_out, SlotQSPIxTX, rdw);
         sb.check_slv("GROUP0b: TX holds all 32 bits", rdw, x"12345678");

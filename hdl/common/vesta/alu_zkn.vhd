@@ -16,9 +16,11 @@ entity alu_zkn is
 end entity alu_zkn;
 
 architecture rtl of alu_zkn is
+    -- === Types and tables ===
     subtype xword is std_logic_vector(XLEN-1 downto 0);
     type aes_sbox_t is array (0 to 255) of std_logic_vector(7 downto 0);
 
+    -- AES forward S-box
     constant AES_SBOX_FWD : aes_sbox_t := (
         x"63", x"7c", x"77", x"7b", x"f2", x"6b", x"6f", x"c5", x"30", x"01", x"67", x"2b", x"fe", x"d7", x"ab", x"76",
         x"ca", x"82", x"c9", x"7d", x"fa", x"59", x"47", x"f0", x"ad", x"d4", x"a2", x"af", x"9c", x"a4", x"72", x"c0",
@@ -38,6 +40,7 @@ architecture rtl of alu_zkn is
         x"8c", x"a1", x"89", x"0d", x"bf", x"e6", x"42", x"68", x"41", x"99", x"2d", x"0f", x"b0", x"54", x"bb", x"16"
     );
 
+    -- AES inverse S-box
     constant AES_SBOX_INV : aes_sbox_t := (
         x"52", x"09", x"6a", x"d5", x"30", x"36", x"a5", x"38", x"bf", x"40", x"a3", x"9e", x"81", x"f3", x"d7", x"fb",
         x"7c", x"e3", x"39", x"82", x"9b", x"2f", x"ff", x"87", x"34", x"8e", x"43", x"44", x"c4", x"de", x"e9", x"cb",
@@ -57,6 +60,8 @@ architecture rtl of alu_zkn is
         x"17", x"2b", x"04", x"7e", x"ba", x"77", x"d6", x"26", x"e1", x"69", x"14", x"63", x"55", x"21", x"0c", x"7d"
     );
 
+    -- === Functions ===
+    -- Rotate and shift helpers
     function rotr(
         x : xword;
         n : natural) return std_logic_vector is
@@ -78,6 +83,7 @@ architecture rtl of alu_zkn is
         return std_logic_vector(shift_left(unsigned(x), n));
     end function;
 
+    -- Doubles a byte in the AES field
     function aes_xtime(bin : std_logic_vector(7 downto 0)) return std_logic_vector is
         variable r : std_logic_vector(7 downto 0) := bin(6 downto 0) & '0';
     begin
@@ -87,6 +93,7 @@ architecture rtl of alu_zkn is
         return r;
     end function;
 
+    -- Multiplies a byte by a small factor in the AES field
     function aes_gfmul(
         x : std_logic_vector(7 downto 0);
         y : std_logic_vector(3 downto 0)) return std_logic_vector is
@@ -120,6 +127,8 @@ architecture rtl of alu_zkn is
         else
             so := AES_SBOX_FWD(index);
         end if;
+
+        -- Apply the column mix, except in the final round
         if not mix then
             x32 := x"000000" & so;
         elsif decrypt then
@@ -130,6 +139,8 @@ architecture rtl of alu_zkn is
         return a_in xor std_logic_vector(rotate_left(unsigned(x32), shamt));
     end function;
 begin
+    -- === Operation select ===
+    -- AES round step, or one of the SHA functions
     process(
         a,
         b,
@@ -141,11 +152,13 @@ begin
             when "0111100" | "0111101" | "0111110" | "0111111" =>
                 result <= aes32_datapath(a, b, bs, op(1) = '1', op(0) = '1');
 
+            -- SHA-256 functions
             when "1000000" => result <= rotr(a, 7) xor rotr(a, 18) xor shr(a, 3);
             when "1000001" => result <= rotr(a, 17) xor rotr(a, 19) xor shr(a, 10);
             when "1000010" => result <= rotr(a, 2) xor rotr(a, 13) xor rotr(a, 22);
             when "1000011" => result <= rotr(a, 6) xor rotr(a, 11) xor rotr(a, 25);
 
+            -- SHA-512 functions, one half of the wide result at a time
             when "1000100" =>
                 result <= shr(a, 1) xor shr(a, 7) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
             when "1000101" =>

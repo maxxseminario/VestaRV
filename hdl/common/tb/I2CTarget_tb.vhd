@@ -12,13 +12,16 @@ use std.env.all;
 use work.periph_tb_pkg.all;
 use work.i2ct_bfm_pkg.all;
 
+-- === Directed testbench ===
 entity I2CTarget_tb is
 end entity I2CTarget_tb;
 
 architecture sim of I2CTarget_tb is
 
+    -- === Constants ===
     constant PERIOD : time := 40 ns;   -- clk reference (~25 MHz-equivalent)
 
+    -- === Component declarations ===
     -- DUT declared as a component so the bench compiles standalone; the port list here, including the evt_amf event tap, must match the entity for default binding.
     component I2CTarget is
         port (
@@ -72,6 +75,7 @@ architecture sim of I2CTarget_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
@@ -127,12 +131,15 @@ architecture sim of I2CTarget_tb is
     signal obs_timeout   : std_logic;
     signal obs_viol      : std_logic;
 
+    -- End-of-test flag
     signal tb_done : boolean := false;
 
+    -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and open-drain bus ===
     -- clock / gated register-bus clock
     clk    <= not clk after PERIOD / 2;
     ClkMem <= clk when pbus.en_mem = '0' else '0';
@@ -148,6 +155,7 @@ begin
     scl_bus <= 'H';
     scl_bus_x01 <= to_X01(scl_bus);
 
+    -- === Event monitor ===
     -- evt_amf pulse monitor: samples the tap, to_X01-normalized, on every clk rising edge, windowed by evt_amf_mon_clear.
     evt_amf_mon_proc : process(clk)
         variable a_lvl : std_logic;
@@ -170,6 +178,7 @@ begin
         end if;
     end process;
 
+    -- === Device under test and host model ===
     -- DUT
     dut : component I2CTarget
         port map (
@@ -221,6 +230,7 @@ begin
             obs_viol        => obs_viol
         );
 
+    -- === Tests ===
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
     watchdog : process
     begin
@@ -243,6 +253,7 @@ begin
         variable ok  : boolean;
         variable seg : natural := 0;
 
+        -- Write the control register
         procedure set_cr(
             en,
             gcen,
@@ -797,6 +808,7 @@ use std.env.all;
 use work.periph_tb_pkg.all;
 use work.i2ct_bfm_pkg.all;
 
+-- === Random testbench ===
 entity I2CTarget_rand_tb is
     generic (
         SEED : positive := 1;
@@ -806,10 +818,12 @@ end entity I2CTarget_rand_tb;
 
 architecture sim of I2CTarget_rand_tb is
 
+    -- === Types and signals ===
     constant PERIOD : time := 20 ns;
     subtype word is std_logic_vector(31 downto 0);
     subtype byte is std_logic_vector(7 downto 0);
 
+    -- Clock, register bus and I2C lines
     signal clk, resetn        : std_logic := '0';
     signal bus_s              : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata              : word;
@@ -849,17 +863,20 @@ architecture sim of I2CTarget_rand_tb is
     signal f_blind : natural := 0;                    -- RXF clears without a read, each able to lose one byte
     signal t_n     : natural := 0;                    -- bytes the firmware has written
 
+    -- === Helper functions ===
     -- the n-th byte of a stream: never 0xFF, unique within 255
     function nth(n : natural) return byte is
     begin
         return std_logic_vector(to_unsigned((n * 37 + 11) mod 255, 8));
     end function;
 
+    -- Natural to a 32-bit word
     function w32(n : natural) return word is
     begin
         return std_logic_vector(to_unsigned(n, 32));
     end function;
 
+    -- Stop the run with the seed and cycle
     procedure fail(
         cyc : natural;
         msg : string) is
@@ -870,10 +887,12 @@ architecture sim of I2CTarget_rand_tb is
 
 begin
 
+    -- === Clock and device under test ===
     clk <= not clk after PERIOD / 2;
     sda <= host_sda and not sda_dir;
     scl <= host_scl and not scl_dir;
 
+    -- The I2C target
     dut : entity work.I2CTarget
         port map (
             clk         => clk,
@@ -893,8 +912,11 @@ begin
             evt_amf     => evt_amf
         );
 
+    -- === Reference model ===
     -- Reference model. Values sampled at an edge belong to the cycle before it.
     model : process
+
+        -- What the target is doing
         type mode_t is (
             OFF,
             ADDR,
@@ -926,6 +948,7 @@ begin
         variable lost        : natural;
         variable n_hit, n_ovf, n_rst, n_err, n_ff, n_str : natural := 0;
 
+        -- Fail when a condition does not hold
         procedure chk(
             ok  : boolean;
             msg : string) is
@@ -933,6 +956,7 @@ begin
             if not ok then fail(cycle, msg); end if;
         end procedure;
 
+        -- Enter a mode with the bit counters cleared
         procedure restart(m : mode_t) is
         begin
             mode := m;
@@ -959,6 +983,7 @@ begin
                 "slot " & integer'image(slot) & " reads " & hex(rdata) & ", expected " & hex(rd_exp));
             x_evt := '0';
 
+            -- Expected value of a register read
             slot   := to_integer(unsigned(bus_s.addr_periph));
             rd_chk := bus_s.en_mem = '0' and bus_s.wen = "1111";
             case slot is
@@ -980,6 +1005,7 @@ begin
 
             sr := sr and not clr_p(2);
 
+            -- A disabled target drops the transfer
             if cr(I2CT_CR_EN) = '0' then
                 restart(OFF);
                 sr(I2CT_SR_BUSY) := '0';
@@ -1117,6 +1143,8 @@ begin
 
             clr  := (others => '0');
             tx_p := tx_p(1 downto 0) & '0';
+
+            -- Register writes
             if bus_s.en_mem = '0' and bus_s.wen = "0000" then
                 case slot is
                     when I2CT_SLOT_CR  => cr     := bus_s.write_data and x"007F7F1F";
@@ -1135,6 +1163,7 @@ begin
             ack_s <= ack;
             tx_s  <= tx_d;
 
+            -- End of the test: no acknowledged byte may be missing
             if finished then
                 lost := 0;
                 for i in f_n to h_n - 1 loop
@@ -1155,6 +1184,8 @@ begin
         end loop;
     end process;
 
+    -- === Firmware model ===
+    -- Programs the target and serves its flags, with random disturbances
     firmware : process
         variable s1, s2 : positive;
         variable v, cr  : word := (others => '0');
@@ -1163,6 +1194,7 @@ begin
         variable losses : natural := 0;
         variable poked  : boolean := false;
 
+        -- Random integer from lo to hi
         impure function ri(
             lo,
             hi : integer) return integer is
@@ -1172,16 +1204,19 @@ begin
             return lo + integer(trunc(r * real(hi - lo + 1)));
         end function;
 
+        -- True with a chance given in thousandths
         impure function chance(permille : natural) return boolean is
         begin
             return ri(1, 1000) <= permille;
         end function;
 
+        -- Wait one cycle
         procedure tick is
         begin
             wait until falling_edge(clk);
         end procedure;
 
+        -- Write one register
         procedure wr(
             slot : natural;
             data : word) is
@@ -1217,6 +1252,7 @@ begin
             end loop;
         end procedure;
 
+        -- Read one register
         procedure rd(slot : natural) is
         begin
             bus_s <= (
@@ -1258,6 +1294,7 @@ begin
             f_n <= n + 1;
         end procedure;
 
+        -- Serve the receive and transmit flags once
         procedure serve is
         begin
             rd(I2CT_SLOT_SR);
@@ -1279,6 +1316,7 @@ begin
         wait until resetn = '1';
         idle(4);
         loop
+            -- New settings requested by the host
             if cfg_req /= cfg_ack then
                 cr := want_cr;
                 wr(I2CT_SLOT_WDG, want_wdg);
@@ -1287,6 +1325,8 @@ begin
                 cfg_ack <= cfg_req;
             end if;
             if not fw_lazy or chance(100) then serve; end if;
+
+            -- Disturbances: stray clears, toggled enables, spare accesses
             if not fw_polite then
                 case ri(0, 19) is
                     when 0 to 3 => wr(I2CT_SLOT_SR, w32(ri(0, 2047)) and not w32(2**I2CT_SR_RXF));
@@ -1308,6 +1348,8 @@ begin
         end loop;
     end process;
 
+    -- === Host model ===
+    -- Drives the bus with random timing and checks what it reads back
     host : process
         variable s1, s2 : positive;
         variable half   : time;
@@ -1321,6 +1363,7 @@ begin
         variable full   : boolean;
         variable steal  : boolean;
 
+        -- Random integer from lo to hi
         impure function ri(
             lo,
             hi : integer) return integer is
@@ -1330,11 +1373,13 @@ begin
             return lo + integer(trunc(r * real(hi - lo + 1)));
         end function;
 
+        -- True with a chance given in thousandths
         impure function chance(permille : natural) return boolean is
         begin
             return ri(1, 1000) <= permille;
         end function;
 
+        -- A high level with a chance given in thousandths
         impure function coin(permille : natural) return std_logic is
         begin
             if chance(permille) then
@@ -1351,6 +1396,7 @@ begin
             if now mod (PERIOD / 2) = 0 ns then wait for 1 ps; end if;
         end procedure;
 
+        -- Pause for a random time
         procedure clocks(
             lo,
             hi : natural) is       -- in hundredths of a cycle
@@ -1367,6 +1413,7 @@ begin
             end if;
         end procedure;
 
+        -- Release SCL and wait for the target to let it rise
         procedure scl_up is
         begin
             host_scl <= '1';
@@ -1414,6 +1461,7 @@ begin
             host_scl <= '0';
         end procedure;
 
+        -- STOP, clocking on while the target holds SDA low
         procedure finish_stop is
             variable tries : natural := 0;
         begin
@@ -1457,6 +1505,7 @@ begin
             end if;
         end procedure;
 
+        -- Pick random target settings and hand them to the firmware
         procedure configure is
         begin
             cr := i2ct_mk_cr(
@@ -1555,12 +1604,14 @@ begin
 
         variable ok : boolean;
     begin
+        -- First settings
         s1 := SEED;
         s2 := 7919;
         wait for 10 * PERIOD + 3 ns;
         resetn <= '1';
         configure;
 
+        -- Random transfers, with new settings now and then
         for i in 1 to NTX loop
             if i mod 8 = 0 then
                 wait for 40 * PERIOD;

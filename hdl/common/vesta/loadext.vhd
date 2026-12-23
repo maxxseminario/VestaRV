@@ -27,6 +27,7 @@ begin
         end if;
     end process;
 
+    -- Addressed byte and halfword
     with mask_latched select
         byte_data <= read_data(7 downto 0)   when "00",
                      read_data(15 downto 8)  when "01",
@@ -36,6 +37,7 @@ begin
 
     half_data <= read_data(15 downto 0) when mask_latched(1) = '0' else read_data(31 downto 16);
 
+    -- Sign or zero extension
     with funct3 select
         extended_data <= (XLEN-1 downto 8 => byte_data(7)) & byte_data    when "000",
                          (XLEN-1 downto 16 => half_data(15)) & half_data  when "001",

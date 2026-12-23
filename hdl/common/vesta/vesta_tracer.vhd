@@ -22,6 +22,8 @@ entity vesta_tracer is
         -- cpu_state'pos(current_state)
         state            : in  natural;
         next_state       : in  natural;
+
+        -- Program counter and instruction words
         pc               : in  std_logic_vector(XLEN-1 downto 0);
         instr            : in  std_logic_vector(ILEN-1 downto 0);
         instr_curr       : in  std_logic_vector(ILEN-1 downto 0);
@@ -29,18 +31,24 @@ entity vesta_tracer is
         quadrant_upper   : in  std_logic_vector(1 downto 0);
         quadrant_lower   : in  std_logic_vector(1 downto 0);
         repeat_if        : in  std_logic;
+
+        -- Register and stack-pointer writes
         reg_write        : in  std_logic;
         rd_addr          : in  std_logic_vector(4 downto 0);
         rd_data          : in  std_logic_vector(XLEN-1 downto 0);
         sp_write_en      : in  std_logic;
         sp_write_data    : in  std_logic_vector(XLEN-1 downto 0);
         stack_pointer    : in  std_logic_vector(XLEN-1 downto 0);
+
+        -- Memory access
         data_addr        : in  std_logic_vector(XLEN-1 downto 0);
         wen              : in  std_logic_vector(XLEN_BYTES-1 downto 0);
         write_data       : in  std_logic_vector(XLEN-1 downto 0);
         mem_access_instr : in  std_logic;
         funct3           : in  std_logic_vector(2 downto 0);
         sc_fail_ext      : in  std_logic := '0';
+
+        -- CSR and floating-point commits
         csr_addr         : in  std_logic_vector(11 downto 0);
         csr_commit_we    : in  std_logic;
         csr_commit_val   : in  std_logic_vector(XLEN-1 downto 0);
@@ -48,6 +56,8 @@ entity vesta_tracer is
         fflags_value     : in  std_logic_vector(XLEN-1 downto 0);
         fp_flags_we      : in  std_logic := '0';
         fp_flags_val     : in  std_logic_vector(4 downto 0) := (others => '0');
+
+        -- Instruction kind and faults
         trap             : in  std_logic;
         ecall_op         : in  std_logic;
         ebreak_op        : in  std_logic;
@@ -55,6 +65,8 @@ entity vesta_tracer is
         isr_ret          : in  std_logic;
         pmp_f_deny_r     : in  std_logic;
         d_fault          : in  std_logic;
+
+        -- Trap details
         trap_pc_val      : in  std_logic_vector(XLEN-1 downto 0);
         trap_cause_val   : in  std_logic_vector(XLEN-1 downto 0);
         trap_value_val   : in  std_logic_vector(XLEN-1 downto 0);
@@ -65,6 +77,7 @@ entity vesta_tracer is
 end entity vesta_tracer;
 
 architecture behav of vesta_tracer is
+    -- === Types and constants ===
     -- Same order as cpu_state in vesta.vhd.
     type trace_state_t is (
         ST_INITIALIZE,
@@ -112,10 +125,12 @@ architecture behav of vesta_tracer is
     );
     constant ST_COUNT : natural := trace_state_t'pos(trace_state_t'high) + 1;
 
+    -- Buffer sizes and hex digits
     constant MAX_RD   : natural         := 16;
     constant MAX_MEM  : natural         := 24;
     constant HEXCHARS : string(1 to 16) := "0123456789abcdef";
 
+    -- Types of the buffers
     subtype word is std_logic_vector(XLEN-1 downto 0);
     type word_arr  is array (natural range <>) of word;
     type addr5_arr is array (natural range <>) of std_logic_vector(4 downto 0);
@@ -123,6 +138,7 @@ architecture behav of vesta_tracer is
     type nat_arr   is array (natural range <>) of natural;
     type bool_arr  is array (natural range <>) of boolean;
 
+    -- Address offset of each byte lane
     constant LANE_ADDR : addr2_arr(0 to 3) := (
         "00",
         "01",
@@ -130,6 +146,7 @@ architecture behav of vesta_tracer is
         "11"
     );
 
+    -- === Text formatting ===
     -- A nibble holding any metavalue prints as 'x'.
     function hexstr(v : std_logic_vector) return string is
         constant ND     : natural := (v'length + 3) / 4;
@@ -156,6 +173,7 @@ architecture behav of vesta_tracer is
         return s;
     end function;
 
+    -- Natural number as fixed-width hex
     function hexnat(
         n  : natural;
         nd : natural) return string is
@@ -169,16 +187,24 @@ architecture behav of vesta_tracer is
         return s;
     end function;
 begin
+    -- === Trace process ===
+    -- Buffers each instruction and writes it out when it retires
     trace_proc: process(clk_cpu)
+
+        -- File, cycle count and states
         file     f                      : text;
         variable fopened                : boolean := false;
         variable cyc                    : natural := 0;
         variable hstr                   : string(1 to 2);
         variable st, nst                : trace_state_t;
+
+        -- Instruction in flight
         variable iv_valid               : boolean := false;
         variable iv_pc                  : word;
         variable iv_insn                : std_logic_vector(ILEN-1 downto 0);
         variable iv_len                 : natural := ILEN;
+
+        -- Its register writes and memory accesses
         variable rd_n                   : natural := 0;
         variable rd_a                   : addr5_arr(0 to MAX_RD-1);
         variable rd_v                   : word_arr(0 to MAX_RD-1);
@@ -187,10 +213,14 @@ begin
         variable mm_ad                  : word_arr(0 to MAX_MEM-1);
         variable mm_da                  : word_arr(0 to MAX_MEM-1);
         variable mm_sz                  : nat_arr(0 to MAX_MEM-1);
+
+        -- First load address, and load data still to come
         variable cap_addr               : word;
         variable cap_vld                : boolean := false;
         variable fl_pend                : boolean := false;
         variable fl_idx                 : natural := 0;
+
+        -- Pending CSR commit, interrupt entry and event flags
         variable csr_p                  : boolean := false;
         variable csr_pa                 : std_logic_vector(11 downto 0);
         variable csr_pv                 : word;
@@ -199,10 +229,13 @@ begin
         variable wfi_armed              : boolean := false;
         variable ts_count               : natural := 0;
         variable init_seen              : boolean := false;
+
+        -- Values used within one cycle
         variable is_disp, retire, own   : boolean;
         variable sz, lo                 : natural;
         variable dat, ffpost            : word;
 
+        -- Writes one line
         procedure emit(s : string) is
             variable ll : line;
         begin
@@ -218,6 +251,7 @@ begin
             emit(tag & " " & hexstr(hart_id(7 downto 0)) & " " & hexnat(cyc, 8) & " " & fields);
         end procedure;
 
+        -- Records which bits of a value are unknown
         procedure emit_xbits(
             fld : string;
             v   : std_logic_vector) is
@@ -238,6 +272,7 @@ begin
             end if;
         end procedure;
 
+        -- Register record
         procedure emit_r(
             a : std_logic_vector(4 downto 0);
             v : word) is
@@ -249,6 +284,7 @@ begin
             emit_xbits("rdval", v);
         end procedure;
 
+        -- CSR record
         procedure emit_c(
             csr : std_logic_vector(11 downto 0);
             v   : word) is
@@ -258,6 +294,7 @@ begin
             emit_xbits("val", v);
         end procedure;
 
+        -- Memory record
         procedure emit_m(
             is_st : boolean;
             ad    : word;
@@ -273,6 +310,7 @@ begin
             emit_xbits("data", dt);
         end procedure;
 
+        -- Buffers a register write
         procedure push_rd(
             a : std_logic_vector(4 downto 0);
             v : word) is
@@ -282,6 +320,7 @@ begin
             rd_n := rd_n + 1;
         end procedure;
 
+        -- Buffers a memory access; load data is filled in later
         procedure push_mem(
             is_st : boolean;
             ad    : word;
@@ -316,6 +355,7 @@ begin
             mm_n := 0;
         end procedure;
 
+        -- Forgets the instruction in flight
         procedure clear_inflight is
         begin
             iv_valid := false;
@@ -326,6 +366,7 @@ begin
         end procedure;
     begin
         if rising_edge(clk_cpu) then
+            -- Open the file and write its header
             if not fopened then
                 hstr := hexstr(hart_id(7 downto 0));
                 file_open(f, TRACE_FILE & "_h" & hstr & ".trace", write_mode);
@@ -338,11 +379,13 @@ begin
                 st  := trace_state_t'val(state);
                 nst := trace_state_t'val(next_state);
 
+                -- A complete instruction is being dispatched
                 is_disp := st = ST_EXECUTE
                            and not (ENABLE_PMP and pmp_f_deny_r = '1')
                            and not (not ENABLE_COMPRESSED and pc(1) = '1')
                            and not (pc(1) = '1' and quadrant_upper = "11" and repeat_if = '0');
 
+                -- Whether the instruction retires in this cycle
                 case st is
                     when ST_EXECUTE =>
                         retire := is_disp and trap = '0' and ecall_op = '0' and ebreak_op = '0'
@@ -362,6 +405,7 @@ begin
                         retire := false;
                 end case;
 
+                -- Fill in the data of the last load
                 if fl_pend then
                     if fl_idx < mm_n and not mm_st(fl_idx) then
                         mm_da(fl_idx) := instr;
@@ -371,6 +415,7 @@ begin
                     fl_pend := false;
                 end if;
 
+                -- Start a new instruction
                 if is_disp then
                     clear_inflight;
                     iv_valid := true;
@@ -389,10 +434,12 @@ begin
                     end if;
                 end if;
 
+                -- A sleeping instruction retires when it wakes
                 if st = ST_EXECUTE and nst = ST_SLEEPING then
                     wfi_armed := true;
                 end if;
 
+                -- Register and stack-pointer writes
                 if reg_write = '1' and rd_addr /= "00000" then
                     if rd_n < MAX_RD then
                         push_rd(rd_addr, rd_data);
@@ -404,9 +451,11 @@ begin
                     push_rd("00010", sp_write_data);
                 end if;
 
+                -- States whose accesses belong to the instruction
                 own := st = ST_EXECUTE or st = ST_SC_CHECK or st = ST_AMO_WRITE or st = ST_CBOZ_WRITE or
                        st = ST_ZCM_PUSH_ST or st = ST_ZCM_POP_LD or st = ST_ZCM_JT_LD;
 
+                -- Loads
                 if mem_access_instr = '1' and wen = "1111" then
                     case funct3 is
                         when "000" | "100" => sz := 1;
@@ -437,6 +486,7 @@ begin
                     end if;
                 end if;
 
+                -- Stack pop of an interrupt return
                 if st = ST_MEMORY_WAIT and isr_ret = '1' then
                     if data_addr = stack_pointer then
                         rec("# IRETPOP", hexstr(data_addr));
@@ -445,6 +495,7 @@ begin
                     end if;
                 end if;
 
+                -- Stores: gather the enabled lanes
                 if wen /= "1111" then
                     lo  := 0;
                     sz  := 0;
@@ -461,6 +512,8 @@ begin
                     if data_addr(1 downto 0) /= LANE_ADDR(lo) then
                         rec("# LANEMISMATCH", hexstr(data_addr) & " " & integer'image(lo));
                     end if;
+
+                    -- Stores outside an instruction get their own record
                     if st = ST_TRAP_STATE then
                         if ts_count < TRAPSTORE_LIMIT then
                             rec("# TRAPSTORE", hexstr(data_addr) & " " & hexnat(sz, 1) & " " & hexstr(dat));
@@ -494,6 +547,7 @@ begin
                     end if;
                 end if;
 
+                -- Flag and CSR updates must come with a retirement
                 if fp_flags_we = '1' and not retire then
                     rec("# FPFLAGSLEAK", hexnat(state, 2) & " " & hexstr(fp_flags_val));
                 end if;
@@ -507,12 +561,14 @@ begin
                     end if;
                 end if;
 
+                -- A fault discards the rest of a sequence
                 if (st = ST_CBOZ_WRITE or st = ST_ZCM_PUSH_ST or st = ST_ZCM_POP_LD or st = ST_ZCM_JT_LD) and
                    (nst = ST_TRAP_STATE or nst = ST_MTRAP_SV) then
                     flush_mem;
                     clear_inflight;
                 end if;
 
+                -- Write the records of a retired instruction
                 if retire then
                     if rd_n = 0 then
                         emit_r("00000", (others => '0'));
@@ -535,6 +591,7 @@ begin
                     clear_inflight;
                 end if;
 
+                -- Interrupt and trap entries
                 if st = ST_IRQ_SV then
                     t_pend := true;
                     t_epc  := write_data;
@@ -553,6 +610,7 @@ begin
                             & " " & hexstr(pc) & " " & hexstr(instr_curr) & " 3");
                 end if;
 
+                -- Returns, sleep and wake-up
                 if st = ST_MTRAP_RET then
                     rec("X", "mret");
                 end if;
@@ -570,6 +628,8 @@ begin
                     end if;
                     wfi_armed := false;
                 end if;
+
+                -- First visit to the initial state
                 if st = ST_INITIALIZE and not init_seen then
                     rec("# INIT", "INITIALIZE entered");
                     init_seen := true;
@@ -579,6 +639,8 @@ begin
         end if;
     end process;
 
+    -- === Contract check ===
+    -- The state list must match the core's
     assert STATE_COUNT = ST_COUNT
         report "TRACER ORDINAL CONTRACT BROKEN: vesta declares "
              & integer'image(STATE_COUNT) & " cpu_state values, this tracer's "

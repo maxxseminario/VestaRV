@@ -16,11 +16,13 @@ end CRC16;
 
 architecture behavioral of CRC16 is
 begin
+    -- CRC step for one byte
     process (CrcOld, DataIn)
         variable LFSR : std_logic_vector(15 downto 0);
     begin
         LFSR := (CrcOld(15 downto 8) xor DataIn) & CrcOld(7 downto 0);
 
+        -- Shift and feedback for each bit
         for i in 0 to 7 loop
             if LFSR(15) = '1' then
                 LFSR := (LFSR(14 downto 0) & '0') xor POLYNOMIAL;

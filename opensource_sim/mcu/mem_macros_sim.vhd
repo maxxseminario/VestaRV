@@ -3,6 +3,7 @@
 -- The boot ROM here is NOT empty: rom2k_hvt_pg loads the image whose path work.rom_image_pkg carries, which is how a hermetic test reaches the real mask-ROM contents without an absolute path.
 -- The RAM macros hold no image and refuse an INIT_FILE rather than run silently empty, because nothing in the open-source tier needs a preloaded RAM yet.
 
+-- === Memory model ===
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
@@ -31,6 +32,7 @@ entity mem_macro_sim is
 end mem_macro_sim;
 
 architecture behavioural of mem_macro_sim is
+    -- Memory array type
     type memory_t is array (0 to 2 ** AddressBits - 1) of std_logic_vector(31 downto 0);
 begin
     /* The array, the code-file load and the read port are ONE process because the array is a variable rather than a signal.
@@ -68,6 +70,7 @@ begin
                      & " A hermetic run reaches its image through runfiles; check the data dependency on the image target."
                 severity failure;
 
+            -- Reads one word per line
             i := 0;
             while not endfile(image_file) loop
                 /* Stop at the end of the array instead of indexing past it.
@@ -94,6 +97,7 @@ begin
 
         drive_q;
 
+        -- Clocked reads and byte writes
         loop
             wait on CLK, PGEN;
             if rising_edge(CLK) and CEN = '0' then
@@ -111,6 +115,7 @@ begin
     end process macro;
 end behavioural;
 
+-- === Boot ROM macro ===
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 
@@ -134,6 +139,7 @@ use work.rom_image_pkg.all;
    A consumer that passes no image gets the null string and this ROM powers up all-zero, which is all an elaboration gate needs. */
 architecture behavioural of rom2k_hvt_pg is
 begin
+    -- Read-only memory with the boot image
     rom: entity work.mem_macro_sim
         generic map (
             AddressBits => 11,
@@ -152,6 +158,7 @@ begin
         );
 end behavioural;
 
+-- === Large RAM macro ===
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 
@@ -184,6 +191,7 @@ begin
              & "Use hdl/common/sim/ARM_IP_RAM.vhd, or pass the path through to mem_macro_sim's InitFile and prove it."
         severity failure;
 
+    -- Writable memory of the macro size
     ram: entity work.mem_macro_sim
         generic map (
             AddressBits => 12,
@@ -201,6 +209,7 @@ begin
         );
 end behavioural;
 
+-- === Small RAM macro ===
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 
@@ -222,6 +231,7 @@ end sram1p8k_hvt_pg;
 
 architecture behavioural of sram1p8k_hvt_pg is
 begin
+    -- Writable memory of the macro size
     ram: entity work.mem_macro_sim
         generic map (
             AddressBits => 11,

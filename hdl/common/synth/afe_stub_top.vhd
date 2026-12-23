@@ -25,6 +25,7 @@ end entity afe_stub_top;
 
 architecture synth_top of afe_stub_top is
 begin
+    -- The stub with a fixed master width
     dut: entity work.afe_stub
         generic map (
             OWNER_HART => OWNER_HART,

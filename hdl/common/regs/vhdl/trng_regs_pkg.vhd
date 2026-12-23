@@ -9,6 +9,8 @@ use work.constants.all;
 
 package trng_regs_pkg is
 
+    -- === Registers ===
+    -- TRNG control register
     constant TRNGxCR_WORD             : natural := 0;
     constant TRNGxCR_ADDR             : natural := 0;
     constant TRNGxCR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -29,6 +31,7 @@ package trng_regs_pkg is
     constant TRNGEN_LSB               : natural := 0;
     constant TRNGEN_RESET             : std_logic_vector(0 downto 0) := "0";
 
+    -- TRNG status register
     constant TRNGxSR_WORD             : natural := 1;
     constant TRNGxSR_ADDR             : natural := 4;
     constant TRNGxSR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -43,6 +46,7 @@ package trng_regs_pkg is
     constant TRNGDRDY_LSB             : natural := 0;
     constant TRNGDRDY_RESET           : std_logic_vector(0 downto 0) := "0";
 
+    -- Entropy data register
     constant TRNGxDR_WORD             : natural := 2;
     constant TRNGxDR_ADDR             : natural := 8;
     constant TRNGxDR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -51,6 +55,7 @@ package trng_regs_pkg is
     constant TRNGDR_LSB               : natural := 0;
     constant TRNGDR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Health-test control/diagnostic register
     constant TRNGxHT_WORD             : natural := 3;
     constant TRNGxHT_ADDR             : natural := 12;
     constant TRNGxHT_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -62,28 +67,35 @@ package trng_regs_pkg is
     constant TRNGRCTC_LSB             : natural := 0;
     constant TRNGRCTC_RESET           : std_logic_vector(7 downto 0) := "00000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names TRNG.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_SR                  : natural := 1;
     constant SLOT_DR                  : natural := 2;
     constant SLOT_HT                  : natural := 3;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 4;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- TRNGxCR
         x"00000000",  -- TRNGxSR
         x"00000000",  -- TRNGxDR
         x"00000000"   -- TRNGxHT
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"00000FF7",  -- TRNGxCR
         x"00000000",  -- TRNGxSR
         x"00000000",  -- TRNGxDR
         x"000000FF"   -- TRNGxHT
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         TRNGxSR_WORD => x"00000002",
         others       => (others => '0')
@@ -95,6 +107,8 @@ package trng_regs_pkg is
         TRNGxDR_WORD => x"FFFFFFFF",
         others       => (others => '0')
     );
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         TRNGxSR_WORD => x"00000007",
         TRNGxDR_WORD => x"FFFFFFFF",

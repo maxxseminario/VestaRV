@@ -2,10 +2,10 @@ diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
 index 897e92f..8069b7d 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -150,7 +150,7 @@ begin
-                 if amo_phase = "110" and cas_op = '1' then
-                     amo_cmp_reg <= write_data_reg_val;
+@@ -183,7 +183,7 @@ begin
                  end if;
+ 
+                 -- Compare it with the old value
 -                if amo_phase = "010" and cas_op = '1' then
 +                if amo_phase = "110" and cas_op = '1' then  -- REDTEAM SEED (premature): verdict latched before rd_amo/amo_cmp_reg are valid
                      cas_match_reg <= bool2sl(rd_amo = amo_sext(amo_cmp_reg, funct3));

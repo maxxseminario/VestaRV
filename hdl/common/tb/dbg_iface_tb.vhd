@@ -16,6 +16,7 @@ end entity;
 
 architecture sim of dbg_iface_tb is
 
+    -- === Constants ===
     constant MCLK_PERIOD : time := 41.667 ns;          -- 24 MHz, the chip mclk.
     constant SH_AW_C     : natural := 15;
     -- Aimed inside the bench responder's window, not at the shipped default: DEBUG_ENTRY_ADDR is a generic precisely so a bench can re-aim it.
@@ -27,6 +28,8 @@ architecture sim of dbg_iface_tb is
     constant W_ENTER : integer := 4000;   -- B and E: the window within which it must halt.
     constant W_HOLD  : integer := 4000;   -- C: the window over which it must STAY halted.
 
+    -- === Signal declarations ===
+    -- Clock, reset and check tally
     signal mclk   : std_logic := '0';
     signal resetn : std_logic := '0';
     signal done   : boolean   := false;
@@ -71,6 +74,7 @@ architecture sim of dbg_iface_tb is
     -- A tile tied haltreq='1' would halt instantly and stop fetching, which check D catches through this shared-window request count.
     signal t2_reqs     : integer := 0;
 
+    -- === Helper procedures ===
     -- Report one check and tally it, without ever stopping the run.
     procedure chk(
         cond     : boolean;
@@ -88,6 +92,7 @@ architecture sim of dbg_iface_tb is
 
 begin
 
+    -- === Clock and bus responders ===
     mclk <= not mclk after MCLK_PERIOD / 2 when not done else '0';
 
     -- Two shared-window responders, one per tile: each sees a single master, so grant is unconditional and done is a single-cycle pulse one clock after req.
@@ -117,6 +122,7 @@ begin
         end if;
     end process;
 
+    -- === Devices under test ===
     -- DUT 1: every debug port named, which makes this the elaboration probe.
     tile1: entity work.hart_tile
         generic map (
@@ -178,6 +184,7 @@ begin
             a0            => t2_a0
         );
 
+    -- === Tests ===
     -- Stimulus: reset both tiles, then run checks A through E in order.
     stim: process
         variable halted_seen : boolean;
@@ -256,6 +263,8 @@ begin
             fails);
 
         wait for 1 us;
+
+        -- Final result
         if fails = 0 then
             report "ALL CHECKS PASSED" severity note;
         else

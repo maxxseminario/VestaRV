@@ -9,6 +9,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
+-- === Harvesting power chip ===
 entity harvest_supply_model is
     generic (
         -- ---- solver ------------------------------------------------------
@@ -92,6 +93,7 @@ end entity harvest_supply_model;
 
 architecture behavioral of harvest_supply_model is
 
+    -- === Constants and helper functions ===
     constant DT_NS   : integer := TICK_PERIOD / 1 ns;
     constant DT_S    : real    := real(DT_NS) * 1.0e-9;
     constant CAP_F   : real    := CAP_UF * 1.0e-6;
@@ -158,6 +160,7 @@ architecture behavioral of harvest_supply_model is
 
 begin
 
+    -- === Parameter checks ===
     -- Sanity checks against the part's programmable ranges: WARNING and not FAILURE, since an out-of-range configuration is still simulatable and is sometimes deliberate.
     assert VOUT_A_MV >= 1300
         report "harvest_supply_model: VOUT_A_MV below the bq25570 buck minimum "
@@ -176,6 +179,7 @@ begin
              & "programmable range (Table 6.5)"
         severity warning;
 
+    -- === Supply model ===
     -- The whole model: one fixed-step loop that integrates the storage node and republishes every port each TICK_PERIOD.
     supply : process
         -- Integrated state.
@@ -374,6 +378,7 @@ begin
 end architecture behavioral;
 
 
+-- === Supply supervisor ===
 /* supply_supervisor: turns an analog rail level in millivolts into a clean digital PGOOD, active high; ACTIVE_HIGH false gives the inverted, open-drain-style sense.
    Models the three knobs that decide whether a SLOW ramp through the threshold gives one edge or a burst of them: hysteresis, de-glitch and input noise.
    Comparator asserts at V_RISE_MV and deasserts at V_RISE_MV - V_HYST_MV; V_HYST_MV = 0 is a plain CMOS receiver with no Schmitt, the pessimistic case.
@@ -404,11 +409,13 @@ end entity supply_supervisor;
 
 architecture behavioral of supply_supervisor is
 
+    -- Comparator output before and after the de-glitch
     signal raw : std_logic := '0';   -- comparator output, before de-glitch
     signal lvl : std_logic := '0';   -- de-glitched level
 
 begin
 
+    -- Parameter check
     assert V_HYST_MV <= V_RISE_MV
         report "supply_supervisor: V_HYST_MV exceeds V_RISE_MV -- the falling "
              & "threshold would be negative"

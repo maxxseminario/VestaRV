@@ -9,6 +9,8 @@ use work.constants.all;
 
 package pwm_regs_pkg is
 
+    -- === Registers ===
+    -- PWM control register
     constant PWMxCR_WORD              : natural := 0;
     constant PWMxCR_ADDR              : natural := 0;
     constant PWMxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -38,6 +40,7 @@ package pwm_regs_pkg is
     constant PWMEN_LSB                : natural := 0;
     constant PWMEN_RESET              : std_logic_vector(0 downto 0) := "0";
 
+    -- PWM period modulus
     constant PWMxPER_WORD             : natural := 1;
     constant PWMxPER_ADDR             : natural := 4;
     constant PWMxPER_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -46,6 +49,7 @@ package pwm_regs_pkg is
     constant PWMPER_LSB               : natural := 0;
     constant PWMPER_RESET             : std_logic_vector(15 downto 0) := "0000000000000000";
 
+    -- Channel 0 duty compare
     constant PWMxDTY0_WORD            : natural := 2;
     constant PWMxDTY0_ADDR            : natural := 8;
     constant PWMxDTY0_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -54,6 +58,7 @@ package pwm_regs_pkg is
     constant PWMDTY0_LSB              : natural := 0;
     constant PWMDTY0_RESET            : std_logic_vector(15 downto 0) := "0000000000000000";
 
+    -- Channel 1 duty compare
     constant PWMxDTY1_WORD            : natural := 3;
     constant PWMxDTY1_ADDR            : natural := 12;
     constant PWMxDTY1_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -62,16 +67,19 @@ package pwm_regs_pkg is
     constant PWMDTY1_LSB              : natural := 0;
     constant PWMDTY1_RESET            : std_logic_vector(15 downto 0) := "0000000000000000";
 
+    -- Reserved for the channel 2 duty compare
     constant PWMxDTY2_WORD            : natural := 4;
     constant PWMxDTY2_ADDR            : natural := 16;
     constant PWMxDTY2_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant PWMxDTY2_IMPL            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Reserved for the channel 3 duty compare
     constant PWMxDTY3_WORD            : natural := 5;
     constant PWMxDTY3_ADDR            : natural := 20;
     constant PWMxDTY3_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant PWMxDTY3_IMPL            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Per-channel polarity and absolute safe/off level
     constant PWMxPOL_WORD             : natural := 6;
     constant PWMxPOL_ADDR             : natural := 24;
     constant PWMxPOL_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -89,11 +97,13 @@ package pwm_regs_pkg is
     constant POL0_LSB                 : natural := 0;
     constant POL0_RESET               : std_logic_vector(0 downto 0) := "0";
 
+    -- Reserved for the deadtime value
     constant PWMxDT_WORD              : natural := 7;
     constant PWMxDT_ADDR              : natural := 28;
     constant PWMxDT_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant PWMxDT_IMPL              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- PWM status register
     constant PWMxSR_WORD              : natural := 8;
     constant PWMxSR_ADDR              : natural := 32;
     constant PWMxSR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -108,6 +118,7 @@ package pwm_regs_pkg is
     constant FLTF_LSB                 : natural := 0;
     constant FLTF_RESET               : std_logic_vector(0 downto 0) := "0";
 
+    -- === Decoded names ===
     -- Word offsets under the names PWM.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_PER                 : natural := 1;
@@ -119,10 +130,12 @@ package pwm_regs_pkg is
     constant SLOT_DT                  : natural := 7;
     constant SLOT_SR                  : natural := 8;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 9;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- PWMxCR
         x"00000000",  -- PWMxPER
@@ -134,6 +147,8 @@ package pwm_regs_pkg is
         x"00000000",  -- PWMxDT
         x"00000000"   -- PWMxSR
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"000F1187",  -- PWMxCR
         x"0000FFFF",  -- PWMxPER
@@ -145,6 +160,8 @@ package pwm_regs_pkg is
         x"00000000",  -- PWMxDT
         x"00000000"   -- PWMxSR
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         PWMxSR_WORD => x"00000003",
         others      => (others => '0')
@@ -156,6 +173,8 @@ package pwm_regs_pkg is
         others      => (others => '0')
     );
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         PWMxSR_WORD => x"00000007",
         others      => (others => '0')

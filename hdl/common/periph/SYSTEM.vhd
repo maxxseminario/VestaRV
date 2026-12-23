@@ -12,20 +12,24 @@ use work.system_regs_pkg.all;
 
 entity SYSTEM is
     port (
+        -- Clock sources
         clk_lfxt_in      : in  std_logic;
         clk_hfxt_in      : in  std_logic;
         clk_dco0_in      : in  std_logic;
         clk_dco1_in      : in  std_logic;
 
+        -- Resets
         resetn_in        : in  std_logic;
         resetn_por       : in  std_logic;
         resetn_sys       : out std_logic;
 
+        -- Watchdog
         irq_sys_wdt      : out std_logic;
 
         wdt_irq_routed   : in  std_logic := '0';
         wdt_irq_complete : in  std_logic := '0';
 
+        -- Register bus
         clk_mem          : in  std_logic;
         en_mem           : in  std_logic;
         wen              : in  std_logic_vector(3 downto 0);
@@ -33,16 +37,19 @@ entity SYSTEM is
         write_data       : in  std_logic_vector(31 downto 0);
         read_data        : out std_logic_vector(31 downto 0);
 
+        -- Clock outputs
         mclk_out         : out std_logic;
         smclk_out        : out std_logic;
         clk_lfxt_out     : out std_logic;
         clk_hfxt_out     : out std_logic;
 
+        -- DCO enables and bias trims
         en_dco0_out      : out std_logic;
         DCO0_BIAS        : out std_logic_vector(11 downto 0);
         en_dco1_out      : out std_logic;
         DCO1_BIAS        : out std_logic_vector(11 downto 0);
 
+        -- Memory power gating
         PGEN_mem         : out std_logic_vector(6 downto 0);
 
         -- Clocks each timer still needs: (2) HFXT, (1) LFXT, (0) SMCLK
@@ -53,6 +60,8 @@ end SYSTEM;
 
 architecture rtl of SYSTEM is
 
+    -- === Signal declarations ===
+    -- Register values
     signal SYS_CLK_CR     : std_logic_vector(8 downto 0);
     signal SYS_CLK_DIV_CR : std_logic_vector(5 downto 0);
     signal SYS_BLOCK_PWR  : std_logic_vector(6 downto 0);
@@ -62,35 +71,50 @@ architecture rtl of SYSTEM is
     signal SYS_WDT_SR     : std_logic_vector(1 downto 0);
     signal SYS_WDT_VAL    : unsigned(23 downto 0);
 
+    -- Clock control fields
     signal smclk_off, clk_hfxt_off, clk_lfxt_off, dco0_on, dco1_on : std_logic;
     signal smclk_sel, mclk_sel                                     : std_logic_vector(1 downto 0);
     signal smclk_div, mclk_div                                     : std_logic_vector(2 downto 0);
+
+    -- Watchdog control fields and flags
     signal wdt_en, wdt_ie, wdt_hwrst, wdt_rf, wdt_if               : std_logic;
     signal wdt_cdiv                                                : std_logic_vector(3 downto 0);
 
+    -- Register file
     signal regs_q, hw_rd_s, w1c_s : reg_arr_t;
     signal acc_s, wr_str, wr_inh  : std_logic_vector(0 to NWORDS-1);
 
+    -- Reset synchronizer
     signal resetn_sync                                    : std_logic;
+
+    -- Clock tree
     signal mclk_undiv, smclk_undiv, mclk, smclk           : std_logic;
     signal mclk_divider, smclk_divider                    : unsigned(6 downto 0);
     signal clk_dco0, clk_dco1, clk_lfxt, clk_hfxt         : std_logic;
+
+    -- Clock enables and requests
     signal en_clk_lfxt, en_clk_hfxt, en_smclk             : std_logic_vector(0 downto 0);
     signal tim_clk_req                                    : std_logic_vector(2 downto 0);
     signal en_clk_lfxt_s, en_clk_hfxt_s, en_smclk_s       : std_logic_vector(0 downto 0);
     signal en_clk_dco0, en_clk_dco1                       : std_logic;
+
+    -- Clock selections in use
     signal sel_hfxt_as_mclk, sel_dco0_as_mclk             : std_logic;
     signal sel_dco1_as_mclk                               : std_logic;
     signal sel_hfxt_as_smclk, sel_lfxt_as_smclk           : std_logic;
     signal sel_dco0_as_smclk, sel_dco1_as_smclk           : std_logic;
 
+    -- CRC
     signal crc_prev       : std_logic_vector(15 downto 0);
     signal first_crc_flag : std_logic;
 
+    -- Watchdog
     signal resetn_wdt, wdt_rst_cond, wdt_rst_req          : std_logic;
     signal en_clk_wdt, clk_wdt                            : std_logic;
     signal wdt_trigger, wdt_interrupt_ret                 : std_logic;
     signal clr_wdt, clr_wdt_rf, clr_wdt_if                : std_logic;
+
+    -- Watchdog register unlock
     signal clk_unlock, unlock, unlocked                   : std_logic;
     signal unlock_timer                                   : unsigned(5 downto 0);
 
@@ -104,6 +128,8 @@ architecture rtl of SYSTEM is
 
 begin
 
+    -- === Registers and outputs ===
+    -- Register values
     SYS_CLK_CR     <= regs_q(RegSlotSYS_CLK_CR)(SYS_CLK_CR'range);
     SYS_CLK_DIV_CR <= regs_q(RegSlotSYS_CLK_DIV_CR)(SYS_CLK_DIV_CR'range);
     SYS_BLOCK_PWR  <= regs_q(RegSlotSYS_BLOCK_PWR)(SYS_BLOCK_PWR'range);
@@ -112,6 +138,7 @@ begin
     DCO0_BIAS      <= regs_q(RegSlotDCO0_BIAS)(SYSDCO0BIAS_MSB downto SYSDCO0BIAS_LSB);
     DCO1_BIAS      <= regs_q(RegSlotDCO1_BIAS)(SYSDCO1BIAS_MSB downto SYSDCO1BIAS_LSB);
 
+    -- Clock control fields
     dco1_on      <= SYS_CLK_CR(DCO1ON_LSB);
     dco0_on      <= SYS_CLK_CR(DCO0ON_LSB);
     clk_hfxt_off <= SYS_CLK_CR(HFXTOFF_LSB);
@@ -122,6 +149,7 @@ begin
     smclk_div    <= SYS_CLK_DIV_CR(SYSSMCLKDIV_MSB downto SYSSMCLKDIV_LSB);
     mclk_div     <= SYS_CLK_DIV_CR(SYSMCLKDIV_MSB downto SYSMCLKDIV_LSB);
 
+    -- Watchdog control fields and flags
     wdt_en     <= SYS_WDT_CR(SYSWDTEN_LSB);
     wdt_cdiv   <= SYS_WDT_CR(SYSWDTCDIV_MSB downto SYSWDTCDIV_LSB);
     wdt_ie     <= SYS_WDT_CR(SYSWDTIE_LSB);
@@ -131,12 +159,15 @@ begin
         SYSWDTIF_LSB => wdt_if
     );
 
+    -- Clock, power and interrupt outputs
     clk_lfxt_out <= clk_lfxt;
     clk_hfxt_out <= clk_hfxt;
     mclk_out     <= mclk;
     PGEN_mem     <= SYS_BLOCK_PWR;
     irq_sys_wdt  <= wdt_if and wdt_ie;
 
+    -- === System reset ===
+    -- Asserts the system reset at once and releases it in step with mclk
     sync_proc: process(
         resetn_por,
         resetn_wdt,
@@ -152,6 +183,8 @@ begin
         end if;
     end process;
 
+    -- === Watchdog ===
+    -- Watchdog clock
     en_clk_wdt <= '1' when wdt_en = '1' or wdt_ie = '1' else '0';
 
     cg_wdt_clk: entity work.ClkGate
@@ -161,6 +194,7 @@ begin
             ClkOut => clk_wdt
         );
 
+    -- Watchdog counter
     wdt_counter_proc: process(
         clk_wdt,
         resetn_sys,
@@ -177,6 +211,7 @@ begin
         end if;
     end process;
 
+    -- Finds a timeout and sets the interrupt flag
     wdt_event_proc: process(clk_wdt, resetn_sys)
         variable wdt_bit_prev : std_logic;
     begin
@@ -203,6 +238,7 @@ begin
         end if;
     end process;
 
+    -- Remembers an interrupt completed without clearing its flag
     wdt_eoi_proc: process(resetn_sys, mclk)
     begin
         if resetn_sys = '0' then
@@ -214,6 +250,7 @@ begin
         end if;
     end process;
 
+    -- Timeout that must reset the system
     wdt_rst_cond <= '1' when wdt_en = '1' and wdt_trigger = '1' and
                     (wdt_ie = '0' or wdt_irq_routed = '0' or wdt_interrupt_ret = '1') else '0';
 
@@ -227,8 +264,10 @@ begin
         end if;
     end process;
 
+    -- Watchdog reset
     resetn_wdt <= not wdt_rst_req;
 
+    -- Records that the watchdog caused a reset
     wdt_rf_proc: process(
         resetn_por,
         clr_wdt_rf,
@@ -243,8 +282,10 @@ begin
         end if;
     end process;
 
+    -- === Watchdog unlock ===
     unlocked <= '1' when unlock_timer /= "000000" else '0';
 
+    -- Unlock timer clock
     cg_unlock: entity work.ClkGate
         port map (
             ClkIn  => mclk,
@@ -252,6 +293,7 @@ begin
             ClkOut => clk_unlock
         );
 
+    -- Keeps the control register writable for a short time
     process(
         resetn_sys,
         clk_unlock,
@@ -266,6 +308,8 @@ begin
         end if;
     end process;
 
+    -- === Clock enables ===
+    -- A clock runs while it is enabled, selected or requested
     tim_clk_req    <= tim0_clk_req or tim1_clk_req;
     en_clk_hfxt(0) <= not clk_hfxt_off or sel_hfxt_as_mclk or sel_hfxt_as_smclk or tim_clk_req(2);
     en_clk_lfxt(0) <= not clk_lfxt_off or sel_lfxt_as_smclk or tim_clk_req(1);
@@ -285,6 +329,7 @@ begin
             q      => en_clk_hfxt_s
         );
 
+    -- LFXT enable
     u_sync_en_clk_lfxt : entity work.sync
         generic map (
             WIDTH   => 1,
@@ -298,6 +343,7 @@ begin
             q      => en_clk_lfxt_s
         );
 
+    -- SMCLK enable
     u_sync_en_smclk : entity work.sync
         generic map (
             WIDTH   => 1,
@@ -311,11 +357,13 @@ begin
             q      => en_smclk_s
         );
 
+    -- DCO enables
     en_clk_dco0 <= dco0_on or sel_dco0_as_mclk or sel_dco0_as_smclk;
     en_clk_dco1 <= dco1_on or sel_dco1_as_mclk or sel_dco1_as_smclk;
     en_dco0_out <= en_clk_dco0;
     en_dco1_out <= en_clk_dco1;
 
+    -- Gated clock sources
     cg_clk_hfxt: entity work.ClkGate
         port map (
             ClkIn  => clk_hfxt_in,
@@ -344,6 +392,8 @@ begin
             ClkOut => clk_dco1
         );
 
+    -- === SMCLK ===
+    -- Source select
     smclk_mux: entity work.ClockMuxGlitchFree
         generic map (
             CLK_COUNT   => 4,
@@ -375,6 +425,7 @@ begin
         end if;
     end process;
 
+    -- Divider select
     smclk_divider_mux: entity work.ClockMuxGlitchFree
         generic map (
             CLK_COUNT   => 8,
@@ -396,6 +447,7 @@ begin
             ClkOut   => smclk
         );
 
+    -- Output gate
     cg_smclk: entity work.ClkGate
         port map (
             ClkIn  => smclk,
@@ -403,6 +455,8 @@ begin
             ClkOut => smclk_out
         );
 
+    -- === MCLK ===
+    -- Source select
     mclk_mux: entity work.ClockMuxGlitchFree
         generic map (
             CLK_COUNT   => 4,
@@ -423,6 +477,7 @@ begin
             ClkOut   => mclk_undiv
         );
 
+    -- Divider
     mclk_div_proc: process(resetn_sys, mclk_undiv)
     begin
         if resetn_sys = '0' then
@@ -432,6 +487,7 @@ begin
         end if;
     end process;
 
+    -- Divider select
     mclk_div_mux: entity work.ClockMuxGlitchFree
         generic map (
             CLK_COUNT   => 8,
@@ -453,6 +509,7 @@ begin
             ClkOut   => mclk
         );
 
+    -- === CRC ===
     CRC0: entity work.CRC16
         generic map (POLYNOMIAL => X"C857")
         port map (
@@ -461,6 +518,8 @@ begin
             CrcOut => SYS_CRC_STATE
         );
 
+    -- === Registers ===
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -492,6 +551,7 @@ begin
             w1c_hit     => w1c_s
         );
 
+    -- Hardware status for register reads
     hw_rd_s <= (
         RegSlotSYS_CRC_STATE => pad(SYS_CRC_STATE),
         RegSlotSYS_WDT_SR    => pad(SYS_WDT_SR),
@@ -499,11 +559,14 @@ begin
         others               => (others => '0')
     );
 
+    -- Blocks watchdog control writes while locked
     wr_inh <= (
         RegSlotSYS_WDT_CR => not unlocked,
         others            => '0'
     );
 
+    -- === Watchdog and flag requests ===
+    -- Password and flag-clear writes on the bus now
     lvl_now(LVL_UNLOCK) <= '1' when acc_s(RegSlotSYS_WDT_PASS) = '1' and wen = "0000"
                                 and write_data = WDT_UNLCK_PASSWD else '0';
     lvl_now(LVL_CLRWDT) <= '1' when acc_s(RegSlotSYS_WDT_PASS) = '1' and wen = "0000"
@@ -513,6 +576,7 @@ begin
     lvl_now(LVL_WDTIF)  <= '1' when acc_s(RegSlotSYS_WDT_SR) = '1' and wen(0) = '0'
                                 and write_data(SYSWDTIF_LSB) = '1' else '0';
 
+    -- Delays the requests to widen them
     bus_lvl_proc: process(resetn_sys, clk_mem)
     begin
         if resetn_sys = '0' then
@@ -524,16 +588,20 @@ begin
         end if;
     end process;
 
+    -- Unlock and counter-clear requests
     unlock  <= '1' when (wr_str(RegSlotSYS_WDT_PASS) = '1' and write_data = WDT_UNLCK_PASSWD)
                      or (lvl_now(LVL_UNLOCK) or lvl_pipe0(LVL_UNLOCK) or lvl_pipe1(LVL_UNLOCK)) = '1' else '0';
     clr_wdt <= '1' when (wr_str(RegSlotSYS_WDT_PASS) = '1' and write_data = WDT_CLR_PASSWD)
                      or (lvl_now(LVL_CLRWDT) or lvl_pipe0(LVL_CLRWDT) or lvl_pipe1(LVL_CLRWDT)) = '1' else '0';
 
+    -- Flag-clear requests
     clr_wdt_rf <= w1c_s(RegSlotSYS_WDT_SR)(SYSWDTRF_LSB)
                   or lvl_now(LVL_WDTRF) or lvl_pipe0(LVL_WDTRF) or lvl_pipe1(LVL_WDTRF);
     clr_wdt_if <= w1c_s(RegSlotSYS_WDT_SR)(SYSWDTIF_LSB)
                   or lvl_now(LVL_WDTIF) or lvl_pipe0(LVL_WDTIF) or lvl_pipe1(LVL_WDTIF);
 
+    -- === CRC state ===
+    -- Keeps the running CRC and loads a new seed
     crc_proc: process(resetn_sys, clk_mem)
     begin
         if resetn_sys = '0' then

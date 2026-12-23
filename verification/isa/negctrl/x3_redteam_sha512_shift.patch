@@ -2,9 +2,9 @@ diff --git a/hdl/common/vesta/alu_zkn.vhd b/hdl/common/vesta/alu_zkn.vhd
 index 1d0bddb..8524f86 100644
 --- a/hdl/common/vesta/alu_zkn.vhd
 +++ b/hdl/common/vesta/alu_zkn.vhd
-@@ -147,7 +147,7 @@ begin
-             when "1000011" => result <= rotr(a, 6) xor rotr(a, 11) xor rotr(a, 25);
+@@ -160,7 +160,7 @@ begin
  
+             -- SHA-512 functions, one half of the wide result at a time
              when "1000100" =>
 -                result <= shr(a, 1) xor shr(a, 7) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);
 +                result <= shr(a, 1) xor shr(a, 6) xor shr(a, 8) xor shl(b, 31) xor shl(b, 25) xor shl(b, 24);

@@ -25,18 +25,25 @@ entity arb_lat_master is
         N_TOTAL    : natural := 4
     );
     port (
+        -- Clock and reset
         clk      : in  std_logic;
         resetn   : in  std_logic;
+
+        -- Shared-bus request
         req      : out std_logic;
         we       : out std_logic_vector(3 downto 0);
         addr     : out std_logic_vector(11 downto 0);
         wdata    : out std_logic_vector(31 downto 0);
         lock     : out std_logic;
         lrsc     : out std_logic_vector(1 downto 0);
+
+        -- Shared-bus response
         gnt      : in  std_logic;
         done     : in  std_logic;
         rdata    : in  std_logic_vector(31 downto 0);
         scfail   : in  std_logic;
+
+        -- Status for the checkers
         busy     : out std_logic;   -- txn in flight (ghost-done checker)
         finished : out std_logic;
         err      : out std_logic
@@ -44,6 +51,7 @@ entity arb_lat_master is
 end entity;
 
 architecture bfm of arb_lat_master is
+    -- === Helper functions ===
     -- Disjoint 16-word range per master, with a distinct data pattern per master and word index.
     function addr_for(k : natural) return std_logic_vector is
     begin
@@ -62,6 +70,8 @@ architecture bfm of arb_lat_master is
         fb := s(15) xor s(13) xor s(12) xor s(10);
         return s(14 downto 0) & fb;
     end function;
+
+    -- === Addresses ===
     -- Contended words shared by all masters, in the top page, clear of every private range.
     constant CTR_ADDR  : std_logic_vector(11 downto 0) := x"F00"; -- AMO pass
     constant LRSC_ADDR : std_logic_vector(11 downto 0) := x"E00"; -- LR/SC pass
@@ -69,6 +79,8 @@ architecture bfm of arb_lat_master is
     constant MTX_ADDR  : std_logic_vector(11 downto 0) := x"C00"; -- mutex_bank slot 0, mutex[0]
 begin
     process
+
+        -- === Test passes ===
         type model_t is array(0 to 15) of std_logic_vector(31 downto 0);
         variable model    : model_t;
         variable rd       : std_logic_vector(31 downto 0);
@@ -107,6 +119,7 @@ begin
             wait until rising_edge(clk);     -- earliest legal re-request: +2
         end procedure;
     begin
+        -- Idle outputs until reset is released
         req <= '0';
         we <= (others => '0');
         addr <= (others => '0');
@@ -328,6 +341,7 @@ end entity;
 
 architecture sim of arb_lat_tb is
 
+    -- === Constants and helper functions ===
     constant N   : natural := N_MASTERS;
 
     -- s_master and mutex master width at this master count: the mp_arbiter MW generic.
@@ -361,10 +375,13 @@ architecture sim of arb_lat_tb is
     constant N_MTX  : natural := 6;
     constant CLK_PERIOD : time := 10 ns;
 
+    -- === Signal declarations ===
+    -- Clock, reset and run control
     signal clk        : std_logic := '0';
     signal resetn     : std_logic := '0';
     signal stop_clock : boolean   := false;
 
+    -- Per-master array types
     type slv12_arr is array(0 to N-1) of std_logic_vector(AW-1 downto 0);
     type slv32_arr is array(0 to N-1) of std_logic_vector(DW-1 downto 0);
     type slv4_arr  is array(0 to N-1) of std_logic_vector(3 downto 0);
@@ -439,19 +456,23 @@ architecture sim of arb_lat_tb is
     type ram_t is array(0 to 2**AW-1) of std_logic_vector(DW-1 downto 0);
     signal shram : ram_t := (others => (others => '0'));
 
+    -- Sticky error flags from the checkers
     signal mutex_err : std_logic := '0';
     signal cs_err    : std_logic := '0';
     signal ghost_err : std_logic := '0';
 
+    -- Word addresses the final checks read
     constant CTR_ADDR_I  : natural := 16#F00#;
     constant LRSC_ADDR_I : natural := 16#E00#;
     constant PROT_ADDR_I : natural := 16#D00#;
 
 begin
 
+    -- === Clock and reset ===
     clk <= not clk after CLK_PERIOD/2 when not stop_clock else '0';
     resetn <= '0', '1' after 3*CLK_PERIOD;
 
+    -- === Masters and boundary pipes ===
     -- Master BFMs, one per hart.
     gen_masters: for i in 0 to N-1 generate
         mst: entity work.arb_lat_master
@@ -496,6 +517,7 @@ begin
     ob0 <= m_req & m_lock & f_lrsc & f_we & f_addr & f_wdata;
     ib0 <= arb_gnt & arb_done & arb_scfail & arb_rdata;
 
+    -- Moves both directions one stage per clock
     pipes: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -511,6 +533,7 @@ begin
         end if;
     end process;
 
+    -- Picks the pipe depth
     ob_t   <= ob0 when N_DELAY = 0 else ob1 when N_DELAY = 1 else ob2;
     ob_tm1 <= ob0 when N_DELAY <= 1 else ob1;    -- one stage shallower, used by BREAK_MODE=2
     ib_t   <= ib0 when N_DELAY = 0 else ib1 when N_DELAY = 1 else ib2;
@@ -531,6 +554,7 @@ begin
     m_scfail <= ib_t(IB_SCF+N-1  downto IB_SCF);
     m_rdata  <= ib_t(IB_RDA+DW-1 downto IB_RDA);
 
+    -- === Devices under test ===
     -- DUT: the real arbiter
     dut: entity work.mp_arbiter
         generic map (
@@ -598,6 +622,7 @@ begin
             rdata  => mtx_rdata
         );
 
+    -- === Shared RAM slave ===
     -- Shared single-port RAM slave: 1-cycle registered read, per-lane writes through the resv-GATED strobes, so a suppressed SC write must not commit.
     slave: process(clk)
         variable merged : std_logic_vector(DW-1 downto 0);
@@ -629,6 +654,7 @@ begin
     end process;
     s_rdata <= mtx_rdata when rd_mtx = '1' else ram_rdata;
 
+    -- === Checkers ===
     -- ---- checkers -------------------------------------------------------
     -- Grant mutual exclusion, checked on the arbiter side.
     mutex_chk: process(clk)
@@ -686,6 +712,7 @@ begin
         end if;
     end process;
 
+    -- === Final checks ===
     -- Final scoreboard and PASS banner.
     report_proc: process
         variable v : natural;

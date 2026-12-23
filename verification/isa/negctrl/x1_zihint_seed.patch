@@ -2,12 +2,12 @@ diff --git a/hdl/common/constants.vhd b/hdl/common/constants.vhd
 index 65da26b..3d2e0b6 100644
 --- a/hdl/common/constants.vhd
 +++ b/hdl/common/constants.vhd
-@@ -68,7 +68,7 @@ package constants is
- 
+@@ -81,7 +81,7 @@ package constants is
      constant PAUSE_IMM12 : std_logic_vector(11 downto 0) := "000000010000";
  
+     -- Length of a pause
 -    constant PAUSE_WINDOW_CYCLES : natural := 16;
 +    constant PAUSE_WINDOW_CYCLES : natural := 0;
  
+     -- Interrupt return, sleep and wake
      constant IRET_FN7  : std_logic_vector(6 downto 0) := "0000000";
-     constant SLEEP_FN7 : std_logic_vector(6 downto 0) := "0000000";

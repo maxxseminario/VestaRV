@@ -18,8 +18,11 @@ end entity TRNG_tb;
 
 architecture sim of TRNG_tb is
 
+    -- === Constants ===
+    -- Clock period
     constant PERIOD : time := 20 ns;   -- clk reference
 
+    -- === Component declarations ===
     -- DUT declared as a component so the bench compiles standalone regardless of when TRNG.vhd is analyzed.
     component TRNG is
         generic ( NRO : natural := 8 );
@@ -55,6 +58,7 @@ architecture sim of TRNG_tb is
     -- Explicit binding: a plain configuration specification, legal only because u_ro is a direct instantiation of THIS architecture and not nested inside the DUT.
     for u_ro : TrngRoEnsemble use entity work.TrngRoEnsemble(sim);
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
@@ -81,8 +85,10 @@ architecture sim of TRNG_tb is
     signal g5_force_en  : std_logic := '0';
     signal g5_force_val : std_logic := '0';
 
+    -- Stops the clock and the watchdog at the end
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
     -- Reference-replay model: shadow copies of what this bench commanded, driven by set_cr/read_dr below.
@@ -90,19 +96,23 @@ architecture sim of TRNG_tb is
     signal ref_sel   : std_logic_vector(3 downto 0) := (others => '0');
     signal ref_decim : std_logic_vector(3 downto 0) := (others => '0');
 
+    -- Copy of the source generator and its synchronizer
     signal ref_lfsr  : std_logic_vector(31 downto 0) := (others => '0');
     signal ref_s1, ref_s2 : std_logic := '0';
     signal ref_sync  : std_logic := '0';
 
+    -- Copy of the sample divider
     signal ref_decim_reload : std_logic_vector(15 downto 0) := (others => '0');
     signal ref_samp_cnt     : std_logic_vector(15 downto 0) := (others => '0');
     signal ref_sample_tick  : std_logic := '0';
 
+    -- Copy of the word assembler
     signal ref_asm_reg : std_logic_vector(31 downto 0) := (others => '0');
     signal ref_asm_cnt : natural range 0 to 32 := 0;
     signal ref_word       : std_logic_vector(31 downto 0) := (others => '0');
     signal ref_word_valid : std_logic := '0';
 
+    -- Read handshake into the reference model
     signal ref_dr_read_req      : std_logic := '0';
     signal ref_consume_pending  : std_logic := '0';
     signal ref_consume_tgl      : std_logic := '0';
@@ -111,6 +121,7 @@ architecture sim of TRNG_tb is
 
 begin
 
+    -- === Clocks ===
     -- clock / gated register-bus clock
     clk    <= not clk after PERIOD / 2;
     ClkMem <= clk when pbus.en_mem = '0' else '0';
@@ -118,6 +129,7 @@ begin
     -- The value reaching dut.ro_raw is either u_ro's genuine output or the bench-forced constant.
     ro_raw_to_dut <= g5_force_val when g5_force_en = '1' else ro_raw_natural;
 
+    -- === Device under test and entropy source ===
     -- DUT
     dut : component TRNG
         generic map ( NRO => NRO_G )
@@ -148,6 +160,7 @@ begin
             ro_raw => ro_raw_natural
         );
 
+    -- === Watchdog ===
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
     watchdog : process
     begin
@@ -163,6 +176,7 @@ begin
         wait;
     end process;
 
+    -- === Reference model ===
     -- Reference-replay model: a clean-room mirror of the 2-FF sync, decimator, 32-bit assembler and consume/pending logic.
     -- It is driven ONLY by this bench's own shadow signals (ref_en/ref_sel/ref_decim from `set_cr`) and its own record of qualifying DR reads (`ref_dr_read_req` from `read_dr`), never by a DUT-internal signal.
 
@@ -308,6 +322,7 @@ begin
     end process ref_consume_cdc;
     ref_consume_pulse <= '1' when (rc2 /= rcprev) else '0';
 
+    -- === Test sequence ===
     -- stimulus
     stim_proc : process
         variable rdw, exp_word : std_logic_vector(31 downto 0);
@@ -389,6 +404,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- Reset
         resetn <= '0';
         pbus   <= PERIPH_BUS_IDLE;
@@ -446,6 +462,7 @@ begin
             rdw,
             x"00000000");
 
+        -- Lane checks on the health threshold
         bus_write_lanes(TRNG_SLOT_HT, "1110", x"0000005A");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_HT, rdw);
         sb.check_slv("G-LANE: a lane-0 HT write moves TRNGRCTC", rdw, x"0000005A");

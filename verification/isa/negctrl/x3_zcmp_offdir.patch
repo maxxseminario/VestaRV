@@ -2,8 +2,8 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..70c5889 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -614,7 +614,7 @@ begin
- 
+@@ -682,7 +682,7 @@ begin
+     -- Memory, final stack and jump-table addresses
      zcm_high_addr <= std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32)) when zcm_is_popfam = '1' else
                       zcm_sp0;
 -    zcm_mem_addr  <= std_logic_vector(unsigned(zcm_high_addr) - to_unsigned(4 * (zcm_nregs_val - zcm_idx), 32));

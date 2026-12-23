@@ -20,9 +20,11 @@ end entity st25dv_model_tb;
 
 architecture sim of st25dv_model_tb is
 
+    -- === Types and constants ===
     -- Bench-local byte container, deliberately not from i2ct_bfm_pkg: that package's I2CT_MODEL_MAX_BYTES=8 shape does not fit these frames.
     type byte_arr is array (natural range <>) of std_logic_vector(7 downto 0);
 
+    -- I2C bit timing
     constant T_HALF : time := 500 ns;    -- SCL half period
     constant T_Q    : time := 125 ns;    -- post-falling-edge tail (SDA guard)
 
@@ -35,6 +37,7 @@ architecture sim of st25dv_model_tb is
     -- EEPROM write time for the model instance.
     constant TW_MODEL : time := 5 ms;
 
+    -- === Component declaration ===
     component st25dv_model is
         generic (
             T_W        : time := 5 ms;
@@ -74,6 +77,7 @@ architecture sim of st25dv_model_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- Master drive-enables (open drain).
     signal m_scl_oe : std_logic := '0';
     signal m_sda_oe : std_logic := '0';
@@ -119,17 +123,21 @@ architecture sim of st25dv_model_tb is
     signal gpo_rst   : std_logic := '0';
     signal gpo_falls : natural   := 0;
 
+    -- Set once every test is done
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Bus and device under test ===
     -- Open-drain wired-AND with weak pull-ups.
     scl <= '0' when m_scl_oe = '1' else 'H';
     sda <= '0' when (m_sda_oe = '1' or d_sda_oe = '1') else 'H';
     gpo <= '0' when d_gpo_oe = '1' else 'H';
 
+    -- Dynamic tag model
     dut : st25dv_model
         generic map (
             T_W        => TW_MODEL,
@@ -178,6 +186,7 @@ begin
         end if;
     end process gpo_mon;
 
+    -- === Test sequence ===
     -- Stimulus and checks, one thread, groups in order.
     stim : process
         variable ak    : std_logic;
@@ -208,6 +217,7 @@ begin
             wait for T_Q;
         end procedure;
 
+        -- Repeated START
         procedure i2c_rstart is
         begin
             -- entered with SCL held low by the master
@@ -221,6 +231,7 @@ begin
             wait for T_Q;
         end procedure;
 
+        -- STOP
         procedure i2c_stop is
         begin
             sda_low;
@@ -246,6 +257,7 @@ begin
             wait for T_Q;      -- guard: SDA never moves with the edge
         end procedure;
 
+        -- Reads one bit
         procedure rd_bit(v : out std_logic) is
         begin
             sda_rel;
@@ -428,6 +440,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- G-INIT: power-on and boot state.
         report "=== GROUP G-INIT: reset / boot ===" severity note;
         resetn <= '0';

@@ -17,8 +17,10 @@ end entity SKEL_tb;
 
 architecture sim of SKEL_tb is
 
+    -- === Constants ===
     constant PERIOD : time := 20 ns;
 
+    -- === Component declaration ===
     -- The DUT is a component so this bench compiles standalone; default binding
     -- resolves it once SKEL.vhd is analyzed into work.
     component SKEL is
@@ -34,6 +36,8 @@ architecture sim of SKEL_tb is
         );
     end component;
 
+    -- === Signal declarations ===
+    -- Clocks, register bus and interrupt
     signal clk       : std_logic := '0';
     signal clk_mem   : std_logic;
     signal resetn    : std_logic := '0';
@@ -42,13 +46,16 @@ architecture sim of SKEL_tb is
     signal irq       : std_logic;
     signal tb_done   : boolean := false;
 
+    -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks ===
     clk     <= not clk after PERIOD / 2;
     clk_mem <= clk;
 
+    -- === Device under test ===
     dut : component SKEL
         port map (
             clk_mem     => clk_mem,
@@ -61,6 +68,7 @@ begin
             irq         => irq
         );
 
+    -- === Tests ===
     -- Abort with a FAIL banner if the stimulus ever hangs.
     watchdog : process
     begin
@@ -77,6 +85,7 @@ begin
         variable rdw : std_logic_vector(31 downto 0);
         variable ok  : boolean;
 
+        -- Pulses reset and returns the bus to idle
         procedure reset_pulse is
         begin
             resetn <= '0';

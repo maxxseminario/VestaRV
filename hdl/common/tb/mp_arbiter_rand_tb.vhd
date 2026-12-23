@@ -17,12 +17,15 @@ entity mp_arbiter_rand_tb is
 end entity;
 
 architecture sim of mp_arbiter_rand_tb is
+    -- === Constants ===
     constant N  : natural := 5;     -- not a power of two, so the round-robin wrap is exercised
     constant MW : natural := 3;
     constant AW : natural := 8;
     constant DW : natural := 32;
     constant CTR : natural := 2**AW - 1;   -- shared counter; every other word belongs to one master
 
+    -- === Signal declarations ===
+    -- Arbiter ports
     signal clk     : std_logic := '0';
     signal resetn  : std_logic := '0';
     signal req     : std_logic_vector(N-1 downto 0) := (others => '0');
@@ -44,8 +47,10 @@ architecture sim of mp_arbiter_rand_tb is
     signal stall_c : natural := 0;
     signal stopped : boolean := false;
 begin
+    -- === Clock ===
     clk <= not clk after 5 ns when not stopped;
 
+    -- === Device under test ===
     dut: entity work.mp_arbiter
         generic map (
             N          => N,
@@ -73,22 +78,31 @@ begin
             s_rdata  => s_rdata
         );
 
+    -- === Slave stall ===
     -- Combinational on s_en: the arbiter samples s_stall at the next edge.
     s_stall <= '1' when (s_en = '1' and stall_n > 0) or stall_c > 0 else '0';
 
+    -- === Test ===
+    -- Plays the masters and the slave, and checks every clock
     test: process
         type mem_t  is array (0 to 2**AW-1) of std_logic_vector(DW-1 downto 0);
+
+        -- What a master is doing
         type st_t   is (
             GAP,
             WAITING,
             STALE,
             THINK
         );
+
+        -- Kind of transaction
         type kind_t is (
             PLAIN,
             LOCK_RD,
             LOCK_WR
         );
+
+        -- State of one master
         type master_t is record
             st     : st_t;
             kind   : kind_t;
@@ -114,6 +128,7 @@ begin
         variable since   : natural := 3;                           -- cycles from the last access
         variable load    : natural := 1;                           -- how eagerly the masters ask
 
+        -- Random integer from lo to hi
         impure function rnd(
             lo,
             hi : integer) return integer is
@@ -123,6 +138,7 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
+        -- Report and count a failed check
         procedure ok(
             cond : boolean;
             msg  : string) is
@@ -133,6 +149,7 @@ begin
             end if;
         end procedure;
 
+        -- Write the enabled byte lanes into a memory
         procedure merge(
             variable v : inout mem_t;
             a          : natural;
@@ -146,6 +163,7 @@ begin
             end loop;
         end procedure;
 
+        -- Put a master's request on the bus
         procedure raise_req(i : natural) is
         begin
             m(i).st     := WAITING;
@@ -159,6 +177,8 @@ begin
     begin
         wait for 22 ns;
         resetn <= '1';
+
+        -- Clock-by-clock test
         for c in 1 to CYCLES loop
             wait until rising_edge(clk);
             if c mod 2000 = 0 then
@@ -179,6 +199,8 @@ begin
                 stall_c <= stall_c - 1;
             end if;
             since := since + 1;
+
+            -- A new transaction reaches the slave
             if s_en = '1' then
                 -- The held strobes of periph_regs rely on this: a slave is never selected in two cycles in a row.
                 ok(since >= 3, "two idle cycles between accesses");
@@ -207,6 +229,7 @@ begin
                 end if;
             end if;
 
+            -- Completions and the next move of every master
             for i in 0 to N-1 loop
                 if done(i) = '1' then
                     ok(m(i).st = WAITING and m(i).starts = 1, "master " & integer'image(i) & " is done once, after its access");
@@ -286,6 +309,8 @@ begin
         ok(mem(CTR) - amos <= 1, "no counter update is lost or doubled");
         report "mp_arbiter_rand_tb: seed " & integer'image(SEED) & ", " & integer'image(served) & " accesses, "
                & integer'image(amos) & " locked pairs, " & integer'image(fails) & " failed" severity note;
+
+        -- Final result
         if fails = 0 then
             report "ALL CHECKS PASSED" severity note;
         end if;

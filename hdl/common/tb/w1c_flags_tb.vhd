@@ -18,10 +18,13 @@ entity w1c_flags_tb is
 end entity;
 
 architecture tb of w1c_flags_tb is
+    -- === Constants and types ===
+    -- Number of flags
     constant WIDTH : positive := 4;
     subtype vec is std_logic_vector(WIDTH - 1 downto 0);
     type int_arr is array (0 to WIDTH - 1) of integer;
 
+    -- === Signal declarations ===
     signal clk, ClkMem, resetn            : std_logic := '0';
     signal evt, clr, new_q, flags         : vec := (others => '0');
     signal t_clk, t_mem                   : time := 10 ns;
@@ -37,11 +40,14 @@ architecture tb of w1c_flags_tb is
     signal round                          : natural := 0;
     signal n_merge, n_meet                : natural := 0;
 
+    -- Stops the run and prints how to reproduce it
     procedure fail(msg : string) is
     begin
         report "FAIL: " & msg & " round " & integer'image(round) & " SEED " & integer'image(SEED) severity failure;
     end procedure;
 begin
+    -- === Device under test ===
+    -- Flag register between the two clocks
     dut: entity work.w1c_flags
         generic map (
             WIDTH => WIDTH,
@@ -57,6 +63,8 @@ begin
             flags  => flags
         );
 
+    -- === Clocks ===
+    -- Event clock, which the tests can stop
     clk_gen: process
     begin
         wait for t_clk / 2;
@@ -79,8 +87,10 @@ begin
         wait for t_stop;
     end process;
 
+    -- Bus clock, tied to the event clock or free
     ClkMem <= transport osc after t_phase when tied else mem_osc;
 
+    -- Free-running bus clock
     mem_gen: process
     begin
         wait for t_mem / 2;
@@ -90,6 +100,8 @@ begin
         mem_osc <= not mem_osc;
     end process;
 
+    -- === Stimulus and checks ===
+    -- Random events, or one every few cycles
     evt_gen: process(clk)
         variable s1 : positive := SEED;
         variable s2 : positive := 77;
@@ -188,6 +200,8 @@ begin
         end if;
     end process;
 
+    -- === Test sequence ===
+    -- Draws clock ratios and rates for each round
     stim: process
         variable s1    : positive := SEED;
         variable s2    : positive := 55;
@@ -198,6 +212,7 @@ begin
         variable kind, spacing : natural;
         variable stops : boolean;
 
+        -- Random number in a range
         impure function rnd(
             lo,
             hi : real) return real is
@@ -245,6 +260,7 @@ begin
             run_clk <= true;
             wait until falling_edge(clk);
 
+            -- Regular events at a random clock ratio, with or without a stop
             for n in 1 to 2 loop
                 kind    := integer(rnd(-0.49, 2.49));
                 spacing := integer(rnd(0.51, 3.49));
@@ -309,6 +325,7 @@ begin
             p_clr <= 0.0;
         end loop;
 
+        -- The run must have covered merged events and met clears
         if n_merge < 100 or n_meet < 100 then
             fail("coverage: " & integer'image(n_merge) & " merges, " & integer'image(n_meet) & " clears met");
         end if;

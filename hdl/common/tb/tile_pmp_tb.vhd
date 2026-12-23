@@ -23,10 +23,13 @@ entity tile_pmp_tb is
 end entity;
 
 architecture sim of tile_pmp_tb is
+    -- === Constants and types ===
+    -- Shared address width, bus masters and PMP entries
     constant AW : natural := 15;
     constant N  : natural := 4;          -- masters: the tile and three sources of contention
     constant ENTRIES : natural := 11;    -- PMP entries in use
 
+    -- Words, program images and address lists
     subtype word_t is std_logic_vector(31 downto 0);
     subtype half_t is std_logic_vector(15 downto 0);
     subtype byte_t is std_logic_vector(7 downto 0);
@@ -61,6 +64,7 @@ architecture sim of tile_pmp_tb is
     constant R_PEEK    : natural := 16#60#;      -- an address for the debugger to read or write
     constant R_LEAP    : natural := 16#64#;      -- and one to go on at, sometimes just outside its code
 
+    -- Changes of privilege or debug mode that the monitor counts
     type event_t is (
         BOOT,
         TRAP_ENTRY,
@@ -72,6 +76,8 @@ architecture sim of tile_pmp_tb is
     );
     type counts_t is array (event_t) of natural;
 
+    -- === Signal declarations ===
+    -- Clock, reset and the program under test
     signal clk     : std_logic := '0';
     signal stopped : boolean := false;
     signal resetn  : std_logic := '0';
@@ -81,12 +87,15 @@ architecture sim of tile_pmp_tb is
     signal borders  : starts_t;             -- instructions in and around the debugger's code
     signal n_borders : natural := 1;
     signal locked  : boolean := false;      -- this run locks the entries of the handlers
+
+    -- Requests to the tile and progress of the run
     signal line    : std_logic_vector(0 to 2) := "000";
     signal haltreq, halted : std_logic := '0';
     signal load    : natural := 0;
     signal started : std_logic := '0';
     signal visited, bus_fails, model_fails : natural := 0;
 
+    -- Shared bus
     signal req, gnt, done, scfail, resv, lock : std_logic_vector(N-1 downto 0) := (others => '0');
     signal we    : std_logic_vector(4*N-1 downto 0)  := (others => '0');
     signal addr  : std_logic_vector(AW*N-1 downto 0) := (others => '0');
@@ -109,12 +118,16 @@ architecture sim of tile_pmp_tb is
     signal addrs : std_logic_vector(479 downto 0);
     signal mpp, prv : std_logic_vector(1 downto 0);
 
+    -- === Helper functions ===
+    -- Natural to vector
     function u(
         v,
         w : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(v, w));
     end function;
+
+    -- Integer to vector
     function s(
         v : integer;
         w : natural) return std_logic_vector is
@@ -122,6 +135,7 @@ architecture sim of tile_pmp_tb is
         return std_logic_vector(to_signed(v, w));
     end function;
 
+    -- Address as hex text
     function hex(v : std_logic_vector) return string is
         constant DIGITS : string(1 to 16) := "0123456789ABCDEF";
         variable n : unsigned(31 downto 0) := resize(unsigned(v), 32);
@@ -181,6 +195,7 @@ architecture sim of tile_pmp_tb is
         return m;
     end function;
 
+    -- True inside the program buffer or the debug entry page
     function of_debugger(a : word_t) return boolean is
         variable n : natural;
     begin
@@ -188,16 +203,20 @@ architecture sim of tile_pmp_tb is
         return a(31) = '0' and ((n >= BUFFER_AT and n < BUFFER_END) or (n >= DEBUG_AT and n < DEBUG_END));
     end function;
 
+    -- True inside the memory of the debugger
     function in_area(a : word_t) return boolean is
     begin
         return unsigned(a) >= AREA_AT and unsigned(a) < DEBUG_END;
     end function;
 begin
+    -- === Clock and bus ===
+    -- Clock and the other bus masters
     clk <= not clk after 5 ns when not stopped;
     req(N-1 downto 1)      <= other_req;
     addr(AW*N-1 downto AW) <= other_addr;
     s_stall <= '1' when stall_n > 0 else '0';
 
+    -- Tile under test
     tile: entity work.hart_tile
         generic map (
             SH_AW            => AW,
@@ -240,6 +259,7 @@ begin
             a0            => open
         );
 
+    -- Shares the bus between the tile and the other masters
     arbiter: entity work.mp_arbiter
         generic map (
             N          => N,
@@ -267,6 +287,7 @@ begin
             s_rdata  => s_rdata
         );
 
+    -- Reservations for load-reserved and store-conditional
     reservations: entity work.resv_unit
         generic map (
             N          => N,
@@ -285,6 +306,8 @@ begin
             resv_valid_o => resv
         );
 
+    -- === Memory and requests ===
+    -- Program, data and bench registers, interrupts and halts
     memory: process
         variable ram     : words_t(0 to 63) := (others => x"00000000");
         variable a       : natural;
@@ -295,6 +318,7 @@ begin
         variable peeks   : natural := 0;               -- in this halt; after 12 they are harmless
         variable edge    : natural := TCM;             -- where some PMP entry begins or ends
 
+        -- Random integer in a range
         impure function rnd(
             lo,
             hi : integer) return integer is
@@ -304,6 +328,7 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
+        -- One in k chance of a set bit
         impure function one_in(k : positive) return std_logic is
         begin
             if rnd(1, k) = 1 then
@@ -348,6 +373,7 @@ begin
             return x;
         end function;
 
+        -- Random address for a PMP entry, often at the edge of a region
         impure function rnd_addr(i : natural) return natural is
             variable w, n : natural;
         begin
@@ -385,6 +411,7 @@ begin
             end case;
         end function;
 
+        -- Random address to return to, often near an edge
         impure function rnd_pc return natural is
             variable from : natural := edge - rnd(0, 12);
         begin
@@ -410,6 +437,7 @@ begin
             haltreq <= '0';
             busy    := false;
         else
+            -- Random bus stalls
             if (s_en = '1' or busy) and stall_n > 0 then
                 busy    := true;
                 stall_n <= stall_n - 1;
@@ -419,6 +447,8 @@ begin
                     stall_n <= rnd(0, 4 * load);
                 end if;
             end if;
+
+            -- Random interrupts and halt requests
             for i in line'range loop
                 if started = '1' and rnd(0, 150) = 0 then
                     line(i) <= '1';
@@ -434,6 +464,7 @@ begin
             end if;
         end if;
 
+        -- Accesses from the tile
         if s_en = '1' and s_owner = "00" then
             a := to_integer(unsigned(s_addr)) * 4;
             if a < 16#1000# then
@@ -512,6 +543,7 @@ begin
             end if;
         end if;
 
+        -- Random requests from the other masters
         for m in 1 to N-1 loop
             if resetn = '0' or done(m) = '1' then
                 other_req(m) <= '0';
@@ -522,6 +554,8 @@ begin
         end loop;
     end process;
 
+    -- === Monitors ===
+    -- Signals inside the core
     core_resetn <= << signal .tile_pmp_tb.tile.resetn_core : std_logic >>;
     core_en     <= << signal .tile_pmp_tb.tile.core.en_clk_cpu : std_logic >>;
     dispatch    <= << signal .tile_pmp_tb.tile.core.dec_dispatch : std_logic >>;
@@ -551,6 +585,7 @@ begin
     mprv        <= << signal .tile_pmp_tb.tile.core.csr_unit_inst.mst_mprv : std_logic >>;
     prv         <= << signal .tile_pmp_tb.tile.core.csr_unit_inst.dcsr_prv_r : std_logic_vector(1 downto 0) >>;
 
+    -- A bus request must hold still until it is released
     hold: process
         variable was : std_logic := '0';
         variable old, now_v : std_logic_vector(AW + 5 downto 0);
@@ -566,6 +601,7 @@ begin
         old := now_v;
     end process;
 
+    -- Checks each fetch and data access against the PMP model
     monitor: process
 
         variable m, next_m, wide : boolean := true;    -- the model's privilege, now and after a return
@@ -582,6 +618,7 @@ begin
         variable low, high : half_t;
         variable fails     : natural := 0;
 
+        -- Counts and reports a failed check
         procedure ok(
             cond : boolean;
             msg  : string) is
@@ -595,6 +632,8 @@ begin
                        severity warning;
             end if;
         end procedure;
+
+        -- True if the word may run with this privilege
         impure function runs(
             a    : word_t;
             as_m,
@@ -616,6 +655,8 @@ begin
                 report "CHECK FAILED: never happened" severity warning;
                 model_fails <= fails + 1;
             end if;
+
+            -- Every kind of change must have happened
             for e in event_t loop
                 report event_t'image(e) & " " & integer'image(seen(e));
                 if seen(e) = 0 then
@@ -650,6 +691,7 @@ begin
             end if;
             first_clk := core_en = '1';
 
+            -- Check what the core runs or refuses
             if core_en = '1' then
                 low    := image(to_integer(unsigned(pc(11 downto 1))));
                 high   := image(to_integer(unsigned(pc(11 downto 1))) + 1);
@@ -693,6 +735,7 @@ begin
                     end if;
                 end if;
 
+                -- Follow the change of privilege
                 m := next_m;
                 d := next_d;
                 if in_trap = '1' then
@@ -712,6 +755,8 @@ begin
         end if;
     end process;
 
+    -- === Test sequence ===
+    -- Writes random programs and runs them
     main: process
         variable s1    : positive := SEED;
         variable s2    : positive := 90001;
@@ -722,6 +767,7 @@ begin
         variable kind  : natural := SEED;            -- of the next access of the debugger
         variable stuck : natural := 0;
 
+        -- Random integer in a range
         impure function rnd(
             lo,
             hi : integer) return integer is
@@ -742,6 +788,8 @@ begin
             op16(i(15 downto 0));
             op16(i(31 downto 16));
         end procedure;
+
+        -- Common instructions
         procedure itype(
             imm,
             rs1,
@@ -777,6 +825,8 @@ begin
             i := s(target - pc, 13);
             op32(i(12) & i(10 downto 5) & u(rs2, 5) & u(rs1, 5) & u(f3, 3) & i(4 downto 1) & i(11) & u(16#63#, 7));
         end procedure;
+
+        -- CSR write and read
         procedure csrw(
             csr,
             rs1 : natural) is
@@ -789,6 +839,8 @@ begin
         begin
             op32(u(csr, 12) & "00000" & "010" & u(rd, 5) & u(16#73#, 7));
         end procedure;
+
+        -- Load a full word
         procedure li(
             rd : natural;
             v  : natural) is
@@ -802,6 +854,8 @@ begin
             i := s(target - pc, 21);
             op32(i(20) & i(10 downto 1) & i(11) & i(19 downto 12) & "00000" & u(16#6F#, 7));
         end procedure;
+
+        -- Adds an address to the list of border instructions
         procedure border(a : natural) is
         begin
             borders(k) <= a;
@@ -830,6 +884,8 @@ begin
                     op16(x"0001");
             end case;
         end procedure;
+
+        -- Loads a CSR from a bench register
         procedure load_csr(
             csr,
             reg,
@@ -854,6 +910,8 @@ begin
                     itype(rnd(0, 2047) * boolean'pos(r < 16), 0, 0, r);
                 end if;
             end loop;
+
+            -- Copy the handler and the field to the TCM
             for part in 0 to 1 loop
                 li(20, HANDLER_AT + part * (FIELD_AT - HANDLER_AT));
                 li(21, TCM + HANDLER_AT + part * (FIELD_AT - HANDLER_AT));
@@ -865,6 +923,8 @@ begin
                 itype(4, 21, 0, 21);
                 branch(6, 21, 22, loop_at);
             end loop;
+
+            -- Set up traps and interrupts
             csrw(16#7C0#, 0);                        -- mtrapctl: standard traps
             li(20, HANDLER_AT + TCM * rnd(0, 1));
             csrw(16#305#, 20);                       -- mtvec
@@ -930,6 +990,7 @@ begin
             pc := DEBUG_END - 4 - 4 * gap;
             op32(x"7B200073");                       -- dret
 
+            -- Trap handler: draw new settings and return somewhere random
             pc := HANDLER_AT;
             csrw(16#341#, 24);                       -- a stray mret must not lead into the middle of this handler
             csrr(29, 16#342#);
@@ -949,6 +1010,7 @@ begin
             op32(x"30200073");                       -- mret
             assert pc <= HANDLER_AT + FIELD_LEN severity failure;
 
+            -- Field of random instructions
             pc := FIELD_AT;
             n  := 0;
             while pc < FIELD_AT + FIELD_LEN - 24 loop
@@ -973,6 +1035,7 @@ begin
             end loop;
         end procedure;
     begin
+        -- === Runs ===
         for run in 1 to RUNS loop
             resetn <= '0';
             program;

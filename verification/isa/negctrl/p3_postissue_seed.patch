@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1144,6 +1144,9 @@ begin
+@@ -1260,6 +1260,9 @@ begin
                  exec_next <= TRAP_STATE;
              end if;
          elsif d_fault = '1' then
@@ -8,5 +8,5 @@
 +            -- and mepc, but the denied address is allowed onto data_addr, so the access issues.
 +            exec_mem  <= pmp_d_deny and mem_access_controller;
              exec_next <= fault_state;
-         elsif zcm_op = '1' then
-             case funct3 is
+ 
+         -- Sequenced, sleeping, atomic and fence instructions

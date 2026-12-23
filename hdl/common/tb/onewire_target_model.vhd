@@ -41,6 +41,7 @@ end entity OneWire_target_model;
 
 architecture behavioral of OneWire_target_model is
 
+    -- === Constants ===
     -- Mode encoding: 0 is idle or unarmed, 1 is RESET, 2 is WRITE, 3 is READ.
     constant M_IDLE  : natural := 0;
     constant M_RESET : natural := 1;
@@ -52,6 +53,7 @@ begin
     -- DQ_OUT is fixed '0', open-drain only: only dq_oe toggles.
     dq_out <= '0';
 
+    -- === Target response ===
     -- The whole responder: one process driven by the arm strobe and by the two edges of the master's drive-enable.
     resp : process (mon_dir, cfg_arm)
         variable mode     : natural := M_IDLE;

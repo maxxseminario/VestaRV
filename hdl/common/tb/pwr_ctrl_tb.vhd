@@ -20,21 +20,27 @@ end entity;
 
 architecture tb of pwr_ctrl_tb is
 
+    -- === Constants and signals ===
+    -- Clock period
     constant CLK_PERIOD : time := 10 ns;
 
+    -- Clock and reset
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
 
+    -- Register bus
     signal en    : std_logic := '0';
     signal we    : std_logic_vector(3 downto 0) := (others => '0');
     signal addr  : std_logic_vector(3 downto 0) := (others => '0');
     signal wdata : std_logic_vector(31 downto 0) := (others => '0');
     signal rdata : std_logic_vector(31 downto 0);
 
+    -- Power controls of each tile
     signal pd_iso_en : std_logic_vector(NHARTS-1 downto 1);
     signal pd_sleep  : std_logic_vector(NHARTS-1 downto 1);
     signal pd_rstn   : std_logic_vector(NHARTS-1 downto 1);
 
+    -- Pad inputs and the gated reset output
     signal pgood_pad    : std_logic := '1';   -- default tie for the unused-feature config
     signal strap_pad    : std_logic := '0';
     signal field_detect : std_logic := '0';
@@ -43,6 +49,7 @@ architecture tb of pwr_ctrl_tb is
     -- Event-fabric task-wake tap: a one-mclk pulse, inert by default like the DUT port default.
     signal task_wake : std_logic := '0';
 
+    -- End of test flag and failure count
     signal done  : boolean := false;   -- stops the clock once the verdict is printed
     signal fails : integer := 0;       -- failed-check tally driving the verdict
 
@@ -91,6 +98,8 @@ begin
 
     clk <= not clk after CLK_PERIOD / 2 when not done else '0';
 
+    -- === Device under test ===
+    -- Power controller
     dut: entity work.pwr_ctrl
         generic map (
             NHARTS       => NHARTS,
@@ -116,8 +125,11 @@ begin
             task_wake    => task_wake
         );
 
+    -- === Test sequence ===
+    -- Runs every test group in order
     stim: process
 
+        -- Waits a number of clocks
         procedure tick(n : natural) is
         begin
             for i in 1 to n loop
@@ -219,6 +231,7 @@ begin
         variable wv  : std_logic_vector(31 downto 0);
         variable exp : std_logic_vector(31 downto 0);
     begin
+        -- === Tests ===
         -- Initial pad ties for case 1, the unused-feature config.
         pgood_pad    <= '1';
         strap_pad    <= '0';

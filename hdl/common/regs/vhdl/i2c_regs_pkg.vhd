@@ -9,6 +9,8 @@ use work.constants.all;
 
 package i2c_regs_pkg is
 
+    -- === Registers ===
+    -- I2C control register
     constant I2CxCR_WORD              : natural := 0;
     constant I2CxCR_ADDR              : natural := 0;
     constant I2CxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -71,6 +73,7 @@ package i2c_regs_pkg is
     constant I2CSPRIE_LSB             : natural := 0;
     constant I2CSPRIE_RESET           : std_logic_vector(0 downto 0) := "0";
 
+    -- I2C flow control register
     constant I2CxFCR_WORD             : natural := 1;
     constant I2CxFCR_ADDR             : natural := 4;
     constant I2CxFCR_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -88,6 +91,7 @@ package i2c_regs_pkg is
     constant I2CMRB_LSB               : natural := 0;
     constant I2CMRB_RESET             : std_logic_vector(0 downto 0) := "0";
 
+    -- I2C status register
     constant I2CxSR_WORD              : natural := 2;
     constant I2CxSR_ADDR              : natural := 8;
     constant I2CxSR_RESET             : std_logic_vector(15 downto 0) := "0000000000000000";
@@ -141,6 +145,7 @@ package i2c_regs_pkg is
     constant I2CSPR_LSB               : natural := 0;
     constant I2CSPR_RESET             : std_logic_vector(0 downto 0) := "0";
 
+    -- I2C master transmit register
     constant I2CxMTX_WORD             : natural := 3;
     constant I2CxMTX_ADDR             : natural := 12;
     constant I2CxMTX_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -148,6 +153,7 @@ package i2c_regs_pkg is
     constant I2CxMTX_MSB              : natural := 7;
     constant I2CxMTX_LSB              : natural := 0;
 
+    -- I2C master receive register
     constant I2CxMRX_WORD             : natural := 4;
     constant I2CxMRX_ADDR             : natural := 16;
     constant I2CxMRX_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -155,6 +161,7 @@ package i2c_regs_pkg is
     constant I2CxMRX_MSB              : natural := 7;
     constant I2CxMRX_LSB              : natural := 0;
 
+    -- I2C slave transmit register
     constant I2CxSTX_WORD             : natural := 5;
     constant I2CxSTX_ADDR             : natural := 20;
     constant I2CxSTX_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -162,6 +169,7 @@ package i2c_regs_pkg is
     constant I2CxSTX_MSB              : natural := 7;
     constant I2CxSTX_LSB              : natural := 0;
 
+    -- I2C slave receive register
     constant I2CxSRX_WORD             : natural := 6;
     constant I2CxSRX_ADDR             : natural := 24;
     constant I2CxSRX_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -169,6 +177,7 @@ package i2c_regs_pkg is
     constant I2CxSRX_MSB              : natural := 7;
     constant I2CxSRX_LSB              : natural := 0;
 
+    -- I2C this slave address register
     constant I2CxAR_WORD              : natural := 7;
     constant I2CxAR_ADDR              : natural := 28;
     constant I2CxAR_RESET             : std_logic_vector(7 downto 0) := "00000000";
@@ -176,6 +185,7 @@ package i2c_regs_pkg is
     constant I2CxAR_MSB               : natural := 6;
     constant I2CxAR_LSB               : natural := 0;
 
+    -- I2C this slave address mask register
     constant I2CxAMR_WORD             : natural := 8;
     constant I2CxAMR_ADDR             : natural := 32;
     constant I2CxAMR_RESET            : std_logic_vector(7 downto 0) := "00000000";
@@ -183,6 +193,7 @@ package i2c_regs_pkg is
     constant I2CxAMR_MSB              : natural := 6;
     constant I2CxAMR_LSB              : natural := 0;
 
+    -- === Decoded names ===
     -- Word offsets under the names I2C.vhd decodes
     constant RegSlotI2CxCR            : natural := 0;
     constant RegSlotI2CxFCR           : natural := 1;
@@ -194,10 +205,12 @@ package i2c_regs_pkg is
     constant RegSlotI2CxAR            : natural := 7;
     constant RegSlotI2CxAMR           : natural := 8;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 9;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- I2CxCR
         x"00000000",  -- I2CxFCR
@@ -209,6 +222,8 @@ package i2c_regs_pkg is
         x"00000000",  -- I2CxAR
         x"00000000"   -- I2CxAMR
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"003FFFFF",  -- I2CxCR
         x"00000000",  -- I2CxFCR
@@ -220,6 +235,8 @@ package i2c_regs_pkg is
         x"0000007F",  -- I2CxAR
         x"0000007F"   -- I2CxAMR
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         I2CxSR_WORD => x"00001FFF",
         others      => (others => '0')
@@ -231,6 +248,8 @@ package i2c_regs_pkg is
         others       => (others => '0')
     );
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         I2CxSR_WORD  => x"0000FFFF",
         I2CxMRX_WORD => x"000000FF",

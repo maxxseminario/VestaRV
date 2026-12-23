@@ -11,13 +11,19 @@ use work.i2c_regs_pkg.all;
 
 entity I2C is
     generic (
+        -- Reset value of the slave address
         default_SAD : std_logic_vector(6 downto 0) := (others => '0');
+
+        -- Clock rates for the oversampling check
         PCLK_HZ     : natural := 24000000;
         SCL_MAX_HZ  : natural := 400000
     );
     port (
+        -- Clock and reset
         smclk       : in  std_logic;
         resetn      : in  std_logic;
+
+        -- Interrupts
         irq_str     : out std_logic;
         irq_spr     : out std_logic;
         irq_msts    : out std_logic;
@@ -32,6 +38,7 @@ entity I2C is
         irq_snr     : out std_logic;
         irq_sxc     : out std_logic;
 
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
@@ -39,12 +46,14 @@ entity I2C is
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
 
+        -- SDA pin
         SDA_IN      : in  std_logic;
         SDA_OUT     : out std_logic;
         SDA_DIR     : out std_logic;
         SDA_REN_in  : in  std_logic;
         SDA_REN     : out std_logic;
 
+        -- SCL pin
         SCL_IN      : in  std_logic;
         SCL_OUT     : out std_logic;
         SCL_DIR     : out std_logic;
@@ -55,13 +64,17 @@ end I2C;
 
 architecture behavioral of I2C is
 
+    -- === Constants and types ===
+    -- Lowest clock ratio that the slave can follow
     constant MIN_PCLK_PER_SCL : natural := 32;
 
+    -- Puts the slave address generic into the reset values
     constant RSTVAL_OR_I2C : reg_arr_t := (
         RegSlotI2CxAR => pad(default_SAD),
         others        => (others => '0')
     );
 
+    -- Master states
     type MasterState_t is (
         MasterStateStart1,
         MasterStateStart2,
@@ -85,6 +98,8 @@ architecture behavioral of I2C is
         MasterStateStop2,
         MasterStateStop3
     );
+
+    -- Slave states
     type SlaveState_t is (
         SlaveStateAddr,
         SlaveStateAck,
@@ -93,10 +108,13 @@ architecture behavioral of I2C is
         SlaveStateNotAddressed
     );
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s        : reg_arr_t;
     signal acc_s, wrh_s, wr_inh   : std_logic_vector(0 to NWORDS-1);
     signal fcr_wr, mtx_wr         : std_logic;
 
+    -- Registers, events and flags
     signal I2CxCR                                : std_logic_vector(21 downto 0);
     signal I2CxSR, sr_clr                        : std_logic_vector(15 downto 0);
     signal level_d, level_q                      : std_logic_vector(2 downto 0);
@@ -108,10 +126,13 @@ architecture behavioral of I2C is
     signal I2CxMTX, I2CxMRX, I2CxMRX_mem         : std_logic_vector(7 downto 0);
     signal I2CxSTX, I2CxSRX, I2CxSRX_mem         : std_logic_vector(7 downto 0);
     signal I2CxAR, I2CxAMR                       : std_logic_vector(6 downto 0);
+
+    -- Slave byte toggles for the register clock
     signal srx_tgl, sxc_tgl, srx_tgl_prev        : std_logic;
     signal sxc_tgl_prev                          : std_logic_vector(1 downto 0);
     signal rx_tgl_d, rx_tgl_q                    : std_logic_vector(1 downto 0);
 
+    -- Control bits, commands and status
     signal I2CMDIV                               : std_logic_vector(3 downto 0);
     signal I2CGCE, I2CSN, I2CSCS, I2CSEN, I2CMEN : std_logic;
     signal I2CSC, I2CMRB, I2CMSP, I2CMST         : std_logic;
@@ -120,22 +141,26 @@ architecture behavioral of I2C is
     signal sxc_clr, sovf_clr                     : std_logic;
     signal I2CSTM, I2CMCB, I2CBS                 : std_logic;
 
+    -- Handshake between the commands and the state machines
     signal ClearI2CMST, ClearI2CMSP, ClearI2CMRB : std_logic;
     signal MasterWrite, ClearMasterWrite         : std_logic;
     signal StartSlaveRX, ClearStartSlaveRX       : std_logic;
 
+    -- Master
     signal ClkMaster, EnClkMaster                : std_logic;
     signal MasterSDA, MasterSCL                  : std_logic;
     signal MasterState                           : MasterState_t;
     signal MasterBit                             : std_logic_vector(2 downto 0);
     signal MasterData                            : std_logic_vector(7 downto 0);
 
+    -- Slave
     signal SlaveSDA, SlaveFsmSDA, SlaveSCL       : std_logic;
     signal SDA_LAT, SlaveJustAddressed, ClearI2CSC : std_logic;
     signal SlaveState                            : SlaveState_t;
     signal SlaveBit                              : std_logic_vector(2 downto 0);
     signal SlaveData                             : std_logic_vector(7 downto 0);
 
+    -- Synchronized and filtered pins
     signal pin_sync_d, pin_sync_q                : std_logic_vector(1 downto 0);
     signal sda_s, sda_h1, sda_h2, sda_f, sda_fd  : std_logic;
     signal scl_s, scl_h1, scl_h2, scl_f, scl_fd  : std_logic;
@@ -144,6 +169,7 @@ architecture behavioral of I2C is
 
 begin
 
+    -- The clock must be fast enough to oversample the bus
     assert PCLK_HZ >= MIN_PCLK_PER_SCL * SCL_MAX_HZ
         report "I2C: peripheral clock " & integer'image(PCLK_HZ)
                & " Hz is below the " & integer'image(MIN_PCLK_PER_SCL)
@@ -151,12 +177,15 @@ begin
                & " Hz; the oversampled slave cannot follow that bus."
         severity failure;
 
+    -- === Register fields, pins and interrupts ===
+    -- Register values
     I2CxCR  <= regs_q(RegSlotI2CxCR)(I2CxCR'range);
     I2CxMTX <= regs_q(RegSlotI2CxMTX)(I2CxMTX'range);
     I2CxSTX <= regs_q(RegSlotI2CxSTX)(I2CxSTX'range);
     I2CxAR  <= regs_q(RegSlotI2CxAR)(I2CxAR'range);
     I2CxAMR <= regs_q(RegSlotI2CxAMR)(I2CxAMR'range);
 
+    -- Control bits
     I2CMDIV <= I2CxCR(I2CMDIV_MSB downto I2CMDIV_LSB);
     I2CGCE  <= I2CxCR(I2CGCE_LSB);
     I2CSCS  <= I2CxCR(I2CSCS_LSB);
@@ -164,12 +193,15 @@ begin
     I2CSEN  <= I2CxCR(I2CSEN_LSB);
     I2CMEN  <= I2CxCR(I2CMEN_LSB);
 
+    -- Status register
     I2CxSR <= level_q & slv_flags & I2CSOVF & snr_rd & I2CSXC &
               bus_flags(I2CMSTS_LSB downto I2CMXC_LSB) &
               (bus_flags(I2CSTR_LSB downto I2CSPR_LSB) and (1 downto 0 => I2CMEN or I2CSEN));
 
+    -- Slave acknowledge bit, shown together with its event
     snr_rd <= I2CSNR when slv_new(I2CSTXE_LSB) = '1' else snr_q;
 
+    -- Open-drain pins, driven by the master while it owns the bus
     SDA_OUT <= '0';
     SCL_OUT <= '0';
     SDA_REN <= SDA_REN_in;
@@ -177,6 +209,7 @@ begin
     SDA_DIR <= not MasterSDA when I2CMCB = '1' else not SlaveSDA;
     SCL_DIR <= not MasterSCL when I2CMCB = '1' else not SlaveSCL;
 
+    -- Interrupts
     irq_str  <= I2CxSR(I2CSTR_LSB)  and I2CxCR(I2CSTRIE_LSB);
     irq_spr  <= I2CxSR(I2CSPR_LSB)  and I2CxCR(I2CSPRIE_LSB);
     irq_msts <= I2CxSR(I2CMSTS_LSB) and I2CxCR(I2CMSTSIE_LSB);
@@ -191,6 +224,8 @@ begin
     irq_snr  <= I2CxSR(I2CSNR_LSB)  and I2CxCR(I2CSNRIE_LSB);
     irq_sxc  <= I2CxSR(I2CSXC_LSB)  and I2CxCR(I2CSXCIE_LSB);
 
+    -- === Pin filter and bus state ===
+    -- Synchronizes the pins
     pin_sync_d <= SDA_IN & SCL_IN;
 
     u_sync_pins : entity work.sync
@@ -209,6 +244,7 @@ begin
     sda_s <= pin_sync_q(1);
     scl_s <= pin_sync_q(0);
 
+    -- Removes short spikes
     pin_filter_proc: process(smclk, resetn)
     begin
         if resetn = '0' then
@@ -236,11 +272,13 @@ begin
         end if;
     end process;
 
+    -- Clock edges, START and STOP
     scl_rise  <= scl_f and not scl_fd;
     scl_fall  <= not scl_f and scl_fd;
     start_det <= not sda_f and sda_fd and scl_f and scl_fd;
     stop_det  <= sda_f and not sda_fd and scl_f and scl_fd;
 
+    -- Marks a START until SCL next falls
     process(
         resetn,
         I2CMEN,
@@ -257,6 +295,7 @@ begin
         end if;
     end process;
 
+    -- Ends the START mark
     process(
         resetn,
         I2CMEN,
@@ -272,6 +311,7 @@ begin
         end if;
     end process;
 
+    -- Bus busy from START to STOP
     process(
         resetn,
         I2CMEN,
@@ -290,8 +330,11 @@ begin
         end if;
     end process;
 
+    -- === Master ===
+    -- Runs the master clock only while it is needed
     EnClkMaster <= I2CMST or ClearI2CMST or I2CMCB;
 
+    -- Divides the clock for the master
     CGMaster: entity work.ClkDivPower2
         generic map (nbits => 4)
         port map (
@@ -302,11 +345,13 @@ begin
             ClkOut => ClkMaster
         );
 
+    -- Master state machine, one step per divided clock
     process(
         resetn,
         I2CMEN,
         ClkMaster)
 
+        -- Signals an event to the flags
         procedure raise(flag : in natural) is
         begin
             evt_tgl(flag) <= not evt_tgl(flag);
@@ -331,6 +376,7 @@ begin
             ClearI2CMRB      <= '0';
 
             case MasterState is
+                -- START or repeated START
                 when MasterStateStart1 =>
                     ClearI2CMST <= '1';
                     MasterBit   <= "111";
@@ -347,6 +393,8 @@ begin
                         MasterData       <= I2CxMTX;
                         MasterState      <= MasterStateDataTransmitter1;
                     end if;
+
+                -- Send a byte and check for lost arbitration
                 when MasterStateDataTransmitter1 =>
                     MasterSDA  <= MasterData(7);
                     MasterData <= MasterData(6 downto 0) & '1';
@@ -375,6 +423,8 @@ begin
                     else
                         MasterState <= MasterStateDataTransmitter1;
                     end if;
+
+                -- Read the acknowledge bit, then wait for the next command
                 when MasterStateAckTransmitter1 =>
                     MasterSDA   <= '1';
                     MasterState <= MasterStateAckTransmitter2;
@@ -404,6 +454,8 @@ begin
                     elsif I2CMRB = '1' then
                         MasterState <= MasterStateDataReceiver1;
                     end if;
+
+                -- Receive a byte, then wait for the next command
                 when MasterStateDataReceiver1 =>
                     MasterSDA   <= '1';
                     MasterState <= MasterStateDataReceiver2;
@@ -432,6 +484,8 @@ begin
                     else
                         MasterState <= MasterStateDataReceiver1;
                     end if;
+
+                -- Acknowledge the byte, except before a STOP or repeated START
                 when MasterStateAckReceiver1 =>
                     MasterSDA   <= I2CMSP or I2CMST;
                     MasterState <= MasterStateAckReceiver2;
@@ -455,6 +509,8 @@ begin
                     else
                         MasterState <= MasterStateDataReceiver1;
                     end if;
+
+                -- STOP
                 when MasterStateStop1 =>
                     MasterSDA   <= '0';
                     MasterState <= MasterStateStop2;
@@ -479,6 +535,8 @@ begin
         end if;
     end process;
 
+    -- === Slave ===
+    -- Samples SDA when SCL rises
     process(
         resetn,
         I2CSEN,
@@ -495,9 +553,11 @@ begin
         end if;
     end process;
 
+    -- Slave acknowledge and clock stretching
     SlaveSDA <= I2CSN when (SlaveJustAddressed = '1' or I2CSTM = '0') and SlaveState = SlaveStateAck else SlaveFsmSDA;
     SlaveSCL <= '0' when I2CSCS = '1' and I2CSC = '0' and SlaveState = SlaveStateAck else '1';
 
+    -- Slave state machine, steps when SCL falls
     process(
         resetn,
         I2CSEN,
@@ -521,6 +581,7 @@ begin
                 SlaveData          <= SlaveData(6 downto 0) & SDA_LAT;
 
                 case SlaveState is
+                    -- Compare the address, or accept a general call
                     when SlaveStateAddr =>
                         if SlaveBit = "000" then
                             if ((SlaveData(6 downto 0) xnor I2CxAR) or I2CxAMR) = "1111111"
@@ -536,6 +597,8 @@ begin
                                 SlaveState <= SlaveStateNotAddressed;
                             end if;
                         end if;
+
+                    -- Acknowledge done, go on to receive or transmit
                     when SlaveStateAck =>
                         SlaveFsmSDA <= '1';
                         if I2CSTM = '1' then
@@ -547,6 +610,8 @@ begin
                             SlaveState <= SlaveStateReceiver;
                         end if;
                         SlaveBit <= "111";
+
+                    -- Receive a byte
                     when SlaveStateReceiver =>
                         if SlaveBit = "000" then
                             I2CxSRX <= SlaveData(6 downto 0) & SDA_LAT;
@@ -556,6 +621,8 @@ begin
                             ClearI2CSC  <= '0';
                             SlaveState  <= SlaveStateAck;
                         end if;
+
+                    -- Send a byte
                     when SlaveStateTransmitter =>
                         SlaveFsmSDA <= SlaveData(7);
                         if SlaveBit = "000" then
@@ -579,6 +646,7 @@ begin
         end if;
     end process;
 
+    -- === Events and flags ===
     -- mcb_d falls together with the I2CMSPS event, so that a read of I2CMCB = 0 finds I2CMSPS set.
     evt_proc: process(
         smclk,
@@ -601,10 +669,12 @@ begin
         end if;
     end process;
 
+    -- Events that set the flags
     start2  <= bool2sl(MasterState = MasterStateStart2);
     bus_evt <= (start2 and not start2_d) & (evt_tgl xor evt_tgl_d) & start_det & (stop_det and not StartSlaveRX);
     slv_evt <= (SlaveJustAddressed and not sja_d) & (scl_fall and I2CSTM and bool2sl(SlaveState = SlaveStateAck));
 
+    -- Flag clears from status register writes
     sr_clr <= ((W1C(RegSlotI2CxSR)(15 downto 8) and wdata(15 downto 8) and (15 downto 8 => not WEn(1))) &
                (W1C(RegSlotI2CxSR)(7 downto 0) and wdata(7 downto 0) and (7 downto 0 => not WEn(0))))
               and (15 downto 0 => wrh_s(RegSlotI2CxSR));
@@ -612,6 +682,7 @@ begin
     bus_clr <= sr_clr(I2CMSTS_LSB downto I2CMXC_LSB) &
                (sr_clr(I2CSTR_LSB downto I2CSPR_LSB) or (1 downto 0 => I2CMEN nor I2CSEN));
 
+    -- Bus and master flags
     u_bus_flags: entity work.w1c_flags
         generic map (
             WIDTH => bus_evt'length,
@@ -627,6 +698,7 @@ begin
             flags  => bus_flags
         );
 
+    -- Slave address and transmit flags
     u_slave_flags: entity work.w1c_flags
         generic map (
             WIDTH => slv_evt'length,
@@ -642,6 +714,7 @@ begin
             flags  => slv_flags
         );
 
+    -- Brings the status levels to the register clock
     level_d <= I2CBS & mcb_d & I2CSTM;
     u_sync_level : entity work.sync
         generic map (
@@ -655,6 +728,7 @@ begin
             q      => level_q
         );
 
+    -- Brings the slave byte toggles to the register clock
     rx_tgl_d <= sxc_tgl & srx_tgl;
     u_sync_rx_tgl : entity work.sync
         generic map (
@@ -725,6 +799,7 @@ begin
         end if;
     end process;
 
+    -- === Registers ===
     -- REGISTERED_READ false: the shared-bus bridge samples rdata_out combinationally.
     u_regs: entity work.periph_regs
         generic map (
@@ -756,6 +831,7 @@ begin
             wr_hit      => wrh_s
         );
 
+    -- Read values that do not come from storage
     hw_rd_s <= (
         RegSlotI2CxSR  => pad(I2CxSR),
         RegSlotI2CxMRX => pad(I2CxMRX_mem),
@@ -763,14 +839,17 @@ begin
         others         => (others => '0')
     );
 
+    -- Transmit data is ignored while the master is off
     wr_inh <= (
         RegSlotI2CxMTX => not I2CMEN,
         others         => '0'
     );
 
+    -- Writes to the command and transmit registers
     fcr_wr <= acc_s(RegSlotI2CxFCR) and not WEn(0);
     mtx_wr <= acc_s(RegSlotI2CxMTX) and not WEn(0);
 
+    -- Command bits, set by software and cleared by the state machines
     cmd_proc: process(
         resetn,
         ClkMem,

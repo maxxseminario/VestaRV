@@ -6,14 +6,19 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 package constants is
+    -- === Core widths and passwords ===
+    -- Register, instruction and shift widths
     constant XLEN       : natural := 32;
     constant ILEN       : natural := 32;
     constant XLEN_BYTES : natural := XLEN / 8;
     constant SHAMT_W    : natural := 5;
 
+    -- Watchdog passwords
     constant WDT_UNLCK_PASSWD : std_logic_vector(31 downto 0) := x"5f3759df";
     constant WDT_CLR_PASSWD   : std_logic_vector(31 downto 0) := x"A0C8A620";
 
+    -- === Types ===
+    -- Short names for common types
     subtype sl      is std_logic;
     subtype slv     is std_logic_vector;
     subtype word    is slv(31 downto 0);
@@ -29,13 +34,18 @@ package constants is
         trapcsr, umode, pmp, debug                : boolean;
     end record;
 
+    -- === Common values ===
+    -- Common words
     constant cafebabe : std_logic_vector(31 downto 0) := x"CAFEBABE";
     constant four     : std_logic_vector(31 downto 0) := x"00000004";
     constant nop      : std_logic_vector(31 downto 0) := x"00000013";
 
+    -- Default DCO bias codes
     constant DCO0_BIAS_DEFAULT : std_logic_vector(11 downto 0) := "100000000000";
     constant DCO1_BIAS_DEFAULT : std_logic_vector(11 downto 0) := "100000000000";
 
+    -- === Instruction encodings ===
+    -- Opcodes
     constant R_OPCODE       : std_logic_vector(6 downto 0) := "0110011";
     constant I_LOAD_OPCODE  : std_logic_vector(6 downto 0) := "0000011";
     constant I_ARITH_OPCODE : std_logic_vector(6 downto 0) := "0010011";
@@ -50,6 +60,7 @@ package constants is
     constant CUSTOM_OPCODE  : std_logic_vector(6 downto 0) := "0001011";
     constant AMO_OPCODE     : std_logic_vector(6 downto 0) := "0101111";
 
+    -- Integer, sleep, branch and fence functions
     constant ADD_FN3        : std_logic_vector(2 downto 0) := "000";
     constant SLL_FN3        : std_logic_vector(2 downto 0) := "001";
     constant SLT_FN3        : std_logic_vector(2 downto 0) := "010";
@@ -66,14 +77,18 @@ package constants is
     constant FENCE_FN3      : std_logic_vector(2 downto 0) := "000";
     constant FENCE_I_FN3    : std_logic_vector(2 downto 0) := "001";
 
+    -- Pause hint
     constant PAUSE_IMM12 : std_logic_vector(11 downto 0) := "000000010000";
 
+    -- Length of a pause
     constant PAUSE_WINDOW_CYCLES : natural := 16;
 
+    -- Interrupt return, sleep and wake
     constant IRET_FN7  : std_logic_vector(6 downto 0) := "0000000";
     constant SLEEP_FN7 : std_logic_vector(6 downto 0) := "0000000";
     constant WAKE_FN7  : std_logic_vector(6 downto 0) := "0000001";
 
+    -- Multiply and divide
     constant MULT_FN7   : std_logic_vector(6 downto 0) := "0000001";
     constant MUL_FN3    : std_logic_vector(2 downto 0) := "000";
     constant MULH_FN3   : std_logic_vector(2 downto 0) := "001";
@@ -84,10 +99,12 @@ package constants is
     constant REM_FN3    : std_logic_vector(2 downto 0) := "110";
     constant REMU_FN3   : std_logic_vector(2 downto 0) := "111";
 
+    -- Width of an atomic access
     constant AMO_WIDTH_W : std_logic_vector(2 downto 0) := "010";
     constant AMO_WIDTH_B : std_logic_vector(2 downto 0) := "000";
     constant AMO_WIDTH_H : std_logic_vector(2 downto 0) := "001";
 
+    -- Atomic operations
     constant LR_FN5      : std_logic_vector(4 downto 0) := "00010";
     constant SC_FN5      : std_logic_vector(4 downto 0) := "00011";
     constant AMOSWAP_FN5 : std_logic_vector(4 downto 0) := "00001";
@@ -101,14 +118,17 @@ package constants is
     constant AMOMAXU_FN5 : std_logic_vector(4 downto 0) := "11100";
     constant CAS_FN5     : std_logic_vector(4 downto 0) := "00101";
 
+    -- Wait on reservation set
     constant WRS_NTO_IMM12 : std_logic_vector(11 downto 0) := x"00D";
     constant WRS_STO_IMM12 : std_logic_vector(11 downto 0) := x"01D";
 
+    -- Cache block zero
     constant CBO_FN3         : std_logic_vector(2 downto 0)  := "010";
     constant CBOZ_IMM12      : std_logic_vector(11 downto 0) := x"004";
     constant CBOZ_BLOCK_SIZE : natural                       := 64;
     constant CBOZ_WORDS      : natural                       := CBOZ_BLOCK_SIZE / 4;
 
+    -- Compressed push, pop, move and table jump
     constant ZCM_SENTINEL_OP : std_logic_vector(6 downto 0) := "0101010";
     constant ZCM_SUB_PUSH    : std_logic_vector(2 downto 0) := "000";
     constant ZCM_SUB_POP     : std_logic_vector(2 downto 0) := "001";
@@ -118,11 +138,13 @@ package constants is
     constant ZCM_SUB_MVA01S  : std_logic_vector(2 downto 0) := "101";
     constant ZCM_SUB_TABJUMP : std_logic_vector(2 downto 0) := "110";
 
+    -- Address generation (Zba)
     constant ZBA_FN7    : std_logic_vector(6 downto 0) := "0010000";
     constant SH1ADD_FN3 : std_logic_vector(2 downto 0) := "010";
     constant SH2ADD_FN3 : std_logic_vector(2 downto 0) := "100";
     constant SH3ADD_FN3 : std_logic_vector(2 downto 0) := "110";
 
+    -- Basic bit manipulation (Zbb)
     constant ANDN_FN7 : std_logic_vector(6 downto 0) := "0100000";
     constant ORN_FN7  : std_logic_vector(6 downto 0) := "0100000";
     constant XNOR_FN7 : std_logic_vector(6 downto 0) := "0100000";
@@ -131,6 +153,7 @@ package constants is
     constant ROR_FN7  : std_logic_vector(6 downto 0) := "0110000";
     constant ZEXT_FN7 : std_logic_vector(6 downto 0) := "0000100";
 
+    -- Basic bit manipulation, immediate and unary forms
     constant RORI_FN7     : std_logic_vector(6 downto 0)  := "0110000";
     constant SEXT_B_IMM12 : std_logic_vector(11 downto 0) := "011000000100";
     constant SEXT_H_IMM12 : std_logic_vector(11 downto 0) := "011000000101";
@@ -140,16 +163,19 @@ package constants is
     constant ORC_B_IMM12  : std_logic_vector(11 downto 0) := "001010000111";
     constant REV8_IMM12   : std_logic_vector(11 downto 0) := "011010011000";
 
+    -- Single-bit operations (Zbs)
     constant BCLR_FN7 : std_logic_vector(6 downto 0) := "0100100";
     constant BEXT_FN7 : std_logic_vector(6 downto 0) := "0100100";
     constant BINV_FN7 : std_logic_vector(6 downto 0) := "0110100";
     constant BSET_FN7 : std_logic_vector(6 downto 0) := "0010100";
 
+    -- Single-bit operations, immediate forms
     constant BCLRI_FN7 : std_logic_vector(6 downto 0) := "0100100";
     constant BEXTI_FN7 : std_logic_vector(6 downto 0) := "0100100";
     constant BINVI_FN7 : std_logic_vector(6 downto 0) := "0110100";
     constant BSETI_FN7 : std_logic_vector(6 downto 0) := "0010100";
 
+    -- Carry-less multiply (Zbc)
     constant CLMUL_FN7  : std_logic_vector(6 downto 0) := "0000101";
     constant CLMULH_FN7 : std_logic_vector(6 downto 0) := "0000101";
     constant CLMULR_FN7 : std_logic_vector(6 downto 0) := "0000101";
@@ -157,6 +183,7 @@ package constants is
     constant CLMULH_FN3 : std_logic_vector(2 downto 0) := "011";
     constant CLMULR_FN3 : std_logic_vector(2 downto 0) := "010";
 
+    -- Bit manipulation for cryptography (Zbkb, Zbkx)
     constant PACK_FN7    : std_logic_vector(6 downto 0)  := "0000100";
     constant PACK_FN3    : std_logic_vector(2 downto 0)  := "100";
     constant PACKH_FN3   : std_logic_vector(2 downto 0)  := "111";
@@ -167,10 +194,12 @@ package constants is
     constant XPERM8_FN3  : std_logic_vector(2 downto 0)  := "100";
     constant XPERM4_FN3  : std_logic_vector(2 downto 0)  := "010";
 
+    -- Conditional zero (Zicond)
     constant ZICOND_FN7    : std_logic_vector(6 downto 0) := "0000111";
     constant CZERO_EQZ_FN3 : std_logic_vector(2 downto 0) := "101";
     constant CZERO_NEZ_FN3 : std_logic_vector(2 downto 0) := "111";
 
+    -- AES and SHA-256
     constant AES_FN3          : std_logic_vector(2 downto 0)  := "000";
     constant AES32ESI_FN5     : std_logic_vector(4 downto 0)  := "10001";
     constant AES32ESMI_FN5    : std_logic_vector(4 downto 0)  := "10011";
@@ -183,6 +212,7 @@ package constants is
     constant SHA256SIG0_IMM12 : std_logic_vector(11 downto 0) := "000100000010";
     constant SHA256SIG1_IMM12 : std_logic_vector(11 downto 0) := "000100000011";
 
+    -- SHA-512
     constant SHA512_FN3      : std_logic_vector(2 downto 0) := "000";
     constant SHA512SUM0R_FN7 : std_logic_vector(6 downto 0) := "0101000";
     constant SHA512SUM1R_FN7 : std_logic_vector(6 downto 0) := "0101001";
@@ -191,6 +221,7 @@ package constants is
     constant SHA512SIG0H_FN7 : std_logic_vector(6 downto 0) := "0101110";
     constant SHA512SIG1H_FN7 : std_logic_vector(6 downto 0) := "0101111";
 
+    -- CSR access
     constant CSRRW_FN3  : std_logic_vector(2 downto 0) := "001";
     constant CSRRS_FN3  : std_logic_vector(2 downto 0) := "010";
     constant CSRRC_FN3  : std_logic_vector(2 downto 0) := "011";
@@ -198,8 +229,11 @@ package constants is
     constant CSRRSI_FN3 : std_logic_vector(2 downto 0) := "110";
     constant CSRRCI_FN3 : std_logic_vector(2 downto 0) := "111";
 
+    -- May-be operations (Zimop)
     constant MOP_FN3 : std_logic_vector(2 downto 0) := "100";
 
+    -- === CSR addresses ===
+    -- Machine information and counters
     constant CSR_MHARTID    : std_logic_vector(11 downto 0) := x"F14";
     constant CSR_MVENDORID  : std_logic_vector(11 downto 0) := x"F11";
     constant CSR_MARCHID    : std_logic_vector(11 downto 0) := x"F12";
@@ -211,11 +245,13 @@ package constants is
     constant CSR_MCYCLEH    : std_logic_vector(11 downto 0) := x"B80";
     constant CSR_MINSTRETH  : std_logic_vector(11 downto 0) := x"B82";
 
+    -- User-mode counters
     constant CSR_CYCLE    : std_logic_vector(11 downto 0) := x"C00";
     constant CSR_INSTRET  : std_logic_vector(11 downto 0) := x"C02";
     constant CSR_CYCLEH   : std_logic_vector(11 downto 0) := x"C80";
     constant CSR_INSTRETH : std_logic_vector(11 downto 0) := x"C82";
 
+    -- Performance counters and counter control
     constant CSR_MCOUNTINHIBIT : std_logic_vector(11 downto 0) := x"320";
     constant CSR_MCOUNTEREN    : std_logic_vector(11 downto 0) := x"306";
     constant CSR_MHPMEVENT3    : std_logic_vector(11 downto 0) := x"323";
@@ -229,8 +265,10 @@ package constants is
     constant CSR_HPMCOUNTER3H  : std_logic_vector(11 downto 0) := x"C83";
     constant CSR_HPMCOUNTER4H  : std_logic_vector(11 downto 0) := x"C84";
 
+    -- Table jump base
     constant CSR_JVT : std_logic_vector(11 downto 0) := x"017";
 
+    -- Machine trap handling
     constant CSR_MSTATUS  : std_logic_vector(11 downto 0) := x"300";
     constant CSR_MSTATUSH : std_logic_vector(11 downto 0) := x"310";
     constant CSR_MTVEC    : std_logic_vector(11 downto 0) := x"305";
@@ -242,11 +280,13 @@ package constants is
     constant CSR_MTVAL    : std_logic_vector(11 downto 0) := x"343";
     constant CSR_MTRAPCTL : std_logic_vector(11 downto 0) := x"7C0";
 
+    -- Debug mode
     constant CSR_DCSR      : std_logic_vector(11 downto 0) := x"7B0";
     constant CSR_DPC       : std_logic_vector(11 downto 0) := x"7B1";
     constant CSR_DSCRATCH0 : std_logic_vector(11 downto 0) := x"7B2";
     constant CSR_DSCRATCH1 : std_logic_vector(11 downto 0) := x"7B3";
 
+    -- Physical memory protection
     constant CSR_PMPCFG0   : std_logic_vector(11 downto 0) := x"3A0";
     constant CSR_PMPCFG1   : std_logic_vector(11 downto 0) := x"3A1";
     constant CSR_PMPCFG2   : std_logic_vector(11 downto 0) := x"3A2";
@@ -268,10 +308,12 @@ package constants is
     constant CSR_PMPADDR14 : std_logic_vector(11 downto 0) := x"3BE";
     constant CSR_PMPADDR15 : std_logic_vector(11 downto 0) := x"3BF";
 
+    -- Address match modes of the memory protection
     constant PMP_A_TOR   : std_logic_vector(1 downto 0) := "01";
     constant PMP_A_NA4   : std_logic_vector(1 downto 0) := "10";
     constant PMP_A_NAPOT : std_logic_vector(1 downto 0) := "11";
 
+    -- Privileged instructions
     constant PRIV_FN3     : std_logic_vector(2 downto 0)  := "000";
     constant ECALL_IMM12  : std_logic_vector(11 downto 0) := x"000";
     constant EBREAK_IMM12 : std_logic_vector(11 downto 0) := x"001";
@@ -279,16 +321,20 @@ package constants is
     constant WFI_IMM12    : std_logic_vector(11 downto 0) := x"105";
     constant DRET_IMM12   : std_logic_vector(11 downto 0) := x"7B2";
 
+    -- Floating-point status
     constant CSR_FFLAGS : std_logic_vector(11 downto 0) := x"001";
     constant CSR_FRM    : std_logic_vector(11 downto 0) := x"002";
     constant CSR_FCSR   : std_logic_vector(11 downto 0) := x"003";
 
+    -- === Floating-point encodings ===
+    -- Opcodes
     constant OPFP_OPCODE   : std_logic_vector(6 downto 0) := "1010011";
     constant FMADD_OPCODE  : std_logic_vector(6 downto 0) := "1000011";
     constant FMSUB_OPCODE  : std_logic_vector(6 downto 0) := "1000111";
     constant FNMSUB_OPCODE : std_logic_vector(6 downto 0) := "1001011";
     constant FNMADD_OPCODE : std_logic_vector(6 downto 0) := "1001111";
 
+    -- Operations
     constant FADD_FN7    : std_logic_vector(6 downto 0) := "0000000";
     constant FSUB_FN7    : std_logic_vector(6 downto 0) := "0000100";
     constant FMUL_FN7    : std_logic_vector(6 downto 0) := "0001000";
@@ -301,11 +347,14 @@ package constants is
     constant FCVTS_FN7   : std_logic_vector(6 downto 0) := "1101000";
     constant FCLASS_FN7  : std_logic_vector(6 downto 0) := "1110000";
 
+    -- Signed or unsigned integer conversion
     constant FP_RS2_W  : std_logic_vector(4 downto 0) := "00000";
     constant FP_RS2_WU : std_logic_vector(4 downto 0) := "00001";
 
+    -- Dynamic rounding mode
     constant FRM_DYN : std_logic_vector(2 downto 0) := "111";
 
+    -- Internal codes of the multicycle operations
     constant FPOP_FADD      : std_logic_vector(3 downto 0) := "0000";
     constant FPOP_FSUB      : std_logic_vector(3 downto 0) := "0001";
     constant FPOP_FMUL      : std_logic_vector(3 downto 0) := "0010";
@@ -320,6 +369,7 @@ package constants is
     constant FPOP_FCVT_S_W  : std_logic_vector(3 downto 0) := "1011";
     constant FPOP_FCVT_S_WU : std_logic_vector(3 downto 0) := "1100";
 
+    -- Internal codes of the single-cycle operations
     constant FPSOP_FSGNJ  : std_logic_vector(3 downto 0) := "0000";
     constant FPSOP_FSGNJN : std_logic_vector(3 downto 0) := "0001";
     constant FPSOP_FSGNJX : std_logic_vector(3 downto 0) := "0010";
@@ -330,20 +380,26 @@ package constants is
     constant FPSOP_FMAX   : std_logic_vector(3 downto 0) := "0111";
     constant FPSOP_FCLASS : std_logic_vector(3 downto 0) := "1000";
 
+    -- Result select for floating-point results
     constant RSRC_FP_SINGLE : std_logic_vector(2 downto 0) := "110";
     constant RSRC_FP_MULTI  : std_logic_vector(2 downto 0) := "111";
 
+    -- === Peripheral and pad levels ===
+    -- Default I2C slave addresses
     constant i2c0_default_SAD : std_logic_vector(6 downto 0) := "1111001";
     constant i2c1_default_SAD : std_logic_vector(6 downto 0) := "0100011";
 
+    -- Memory enable levels
     constant mem_assert   : std_logic := '0';
     constant mem_deassert : std_logic := '1';
 
+    -- Pad direction and pull levels
     constant PAD_DIR_INPUT_LEVEL   : std_logic := '1';
     constant PAD_DIR_OUTPUT_LEVEL  : std_logic := '0';
     constant PAD_REN_ENABLE_LEVEL  : std_logic := '0';
     constant PAD_REN_DISABLE_LEVEL : std_logic := '1';
 
+    -- === Function declarations ===
     function ceil_log2(value : positive) return natural;
     function int2slv(
         x        : integer;
@@ -367,6 +423,8 @@ package constants is
 end constants;
 
 package body constants is
+    -- === Function bodies ===
+    -- Number of bits that can count the given values
     function ceil_log2(value : positive) return natural is
         variable result : natural := 0;
     begin
@@ -376,6 +434,7 @@ package body constants is
         return result;
     end function ceil_log2;
 
+    -- Signed integer to vector
     function int2slv(
         x        : integer;
         num_bits : integer) return std_logic_vector is
@@ -383,6 +442,7 @@ package body constants is
         return std_logic_vector(to_signed(x, num_bits));
     end int2slv;
 
+    -- Unsigned integer to vector
     function uint2slv(
         x        : integer;
         num_bits : integer) return std_logic_vector is
@@ -390,16 +450,19 @@ package body constants is
         return std_logic_vector(to_unsigned(x, num_bits));
     end uint2slv;
 
+    -- Vector to signed integer
     function slv2int(x : slv) return integer is
     begin
         return to_integer(signed(x));
     end slv2int;
 
+    -- Vector to unsigned integer
     function slv2uint(x : slv) return integer is
     begin
         return to_integer(unsigned(x));
     end slv2uint;
 
+    -- Boolean to bit
     function bool2sl(x : boolean) return sl is
     begin
         if x then
@@ -408,6 +471,7 @@ package body constants is
         return '0';
     end bool2sl;
 
+    -- OR of all bits
     function or_reduct(x : slv) return sl is
         variable ret_val : sl := '0';
     begin
@@ -417,6 +481,7 @@ package body constants is
         return ret_val;
     end or_reduct;
 
+    -- AND of all bits
     function and_reduct(x : slv) return sl is
         variable ret_val : sl := '1';
     begin
@@ -426,6 +491,7 @@ package body constants is
         return ret_val;
     end and_reduct;
 
+    -- Reverses the bit order
     function reverse_slv_order(x : slv) return slv is
         variable result : slv(x'high downto x'low);
     begin
@@ -435,11 +501,13 @@ package body constants is
         return result;
     end reverse_slv_order;
 
+    -- Extends a vector to a word with zeros
     function pad(v : slv) return word is
     begin
         return slv(resize(unsigned(v), 32));
     end pad;
 
+    -- Odd parity bit
     function odd_parity(v : slv) return sl is
         variable p : sl := '1';
     begin
@@ -449,6 +517,7 @@ package body constants is
         return p;
     end odd_parity;
 
+    -- Number of ones
     function count_ones(v : slv) return integer is
         variable count : integer := 0;
     begin
@@ -474,6 +543,7 @@ package body constants is
         return r;
     end bit_run;
 
+    -- Table of zero words
     function zero_table(rows : natural) return word_array is
         variable r : word_array(0 to rows - 1) := (others => (others => '0'));
     begin

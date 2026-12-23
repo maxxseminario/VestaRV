@@ -26,6 +26,7 @@ end entity board_harvest_tb;
 
 architecture sim of board_harvest_tb is
 
+    -- === Component declarations ===
     -- DUT component: the full-peripheral-configuration MCU
     component MCU
         port (
@@ -66,6 +67,7 @@ architecture sim of board_harvest_tb is
         );
     end component;
 
+    -- Boot flash model
     component serial_flash is
         generic (
             ProgramAddress       : natural;
@@ -83,6 +85,7 @@ architecture sim of board_harvest_tb is
         );
     end component;
 
+    -- === Constants and signals ===
     -- GPIO0 pin numbering, mirroring MemoryMap.vhd's pnum_gpio0_*, kept local so this bench need not use work.MemoryMap.
     constant P_CS_FLASH : natural := 0;
     constant P_MISO     : natural := 1;
@@ -105,8 +108,10 @@ architecture sim of board_harvest_tb is
     signal resetn_pad : std_logic;
     signal resetn_in, resetn_out, resetn_dir, resetn_ren : std_logic;
 
+    -- Pad nets of GPIO ports 1 to 4
     signal prt1, prt2, prt3, prt4 : std_logic_vector(7 downto 0);
 
+    -- Port signals between the MCU and its pads
     signal prt1_in, prt1_out, prt1_dir, prt1_ren : std_logic_vector(7 downto 0);
     signal prt2_in, prt2_out, prt2_dir, prt2_ren : std_logic_vector(7 downto 0);
     signal prt3_in, prt3_out, prt3_dir, prt3_ren : std_logic_vector(7 downto 0);
@@ -114,6 +119,7 @@ architecture sim of board_harvest_tb is
     signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
     signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
 
+    -- Core register a0, which carries the test result
     signal a0 : std_logic_vector(31 downto 0);
 
     -- riscv_tb's pass/fail contract labels (a0 watch words)
@@ -139,16 +145,19 @@ architecture sim of board_harvest_tb is
 
     type u8_arr is array (natural range <>) of std_logic_vector(7 downto 0);
 
+    -- I2C pin drives of the factory master and the tag
     signal m_sda_oe, m_scl_oe : std_logic := '0';    -- factory master drive
     signal d_sda_out, d_sda_oe : std_logic;          -- ntag5 drive
     signal d_scl_out, d_scl_oe : std_logic;
     signal d_ed_oe             : std_logic;
     signal ed_n                : std_logic;
 
+    -- Energy harvesting outputs of the tag
     signal eh_enabled, eh_vout_on, eh_vout_rfu_v : std_logic;
     signal eh_vout_mv : natural;
     signal eh_iout_ua : natural;
 
+    -- Tag model observation signals
     signal obs_variant_ok  : std_logic;
     signal obs_addr_acked  : std_logic;
     signal obs_last_block  : natural;
@@ -173,6 +182,7 @@ architecture sim of board_harvest_tb is
     signal ov, uv, ilim             : std_logic;
     signal e_in_uj, e_load_uj, e_stor_uj : natural;
 
+    -- Power-good and its edge counts
     signal pgood      : std_logic;
     signal pg_rise    : natural := 0;
     signal pg_fall    : natural := 0;
@@ -199,9 +209,11 @@ architecture sim of board_harvest_tb is
     constant PWRSTS_BOOT1 : std_logic_vector(7 downto 0) := x"2D";
     constant PWRSTS_BOOT2 : std_logic_vector(7 downto 0) := x"2F";
 
+    -- RF signals between the chip and the reader
     signal rf_clk_w, rf_rx_w, field_detect_w : std_logic;
     signal rf_txmod_w, rf_tx_en_w, afe_en_w  : std_logic;
 
+    -- Reader model control
     signal cfg_field          : std_logic := '0';
     signal cfg_go             : std_logic := '0';
     signal cfg_short          : boolean   := false;
@@ -213,6 +225,7 @@ architecture sim of board_harvest_tb is
     signal cfg_corrupt_crc    : boolean := false;
     signal cfg_resp_parity    : boolean := true;
 
+    -- Reader model results
     signal obs_busy         : std_logic;
     signal obs_txn_count    : natural;
     signal obs_saw_response : std_logic;
@@ -225,8 +238,10 @@ architecture sim of board_harvest_tb is
     signal obs_parity_ok    : std_logic;
     signal obs_crc_ok       : std_logic;
 
+    -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
+    -- === Helper procedures ===
     -- bit-banged I2C MASTER (the board programmer, not the chip): every cell is entered and left with SCL LOW.
     --   cell order: set SDA, tq, release SCL, tq, sample, tq, pull SCL, tq
     -- Park the bus: release both open-drain drivers and settle for one quarter bit.
@@ -410,6 +425,7 @@ architecture sim of board_harvest_tb is
 
 begin
 
+    -- === Clocks ===
     -- clocks
     -- 24 MHz crystal oscillator, wired onto GPIO0 P1.5 below.
     ProcClkHFXT : process
@@ -429,6 +445,7 @@ begin
         wait for clk_lfxt_period / 2;
     end process;
 
+    -- === Device under test ===
     -- DUT
     dut : MCU
         port map (
@@ -463,8 +480,10 @@ begin
             prt6_ren   => prt6_ren
         );
 
+    -- Internal register a0 read out for the checks
     a0 <= << signal dut.a0 : std_logic_vector(31 downto 0) >>;
 
+    -- === Pads and boot flash ===
     -- Pads, identical to riscv_tb: reset, P1 = SPI flash plus crystals, P2/P3 unused here, P4 = the I2C0 home pads the NTAG 5 hangs on.
     reset_pad : entity work.PDUW16SDGZ_G
         port map (
@@ -546,6 +565,7 @@ begin
         end if;
     end process;
 
+    -- Boot flash
     spi_slave_flash : serial_flash
         generic map (
             ProgramAddress       => 16#0000#,
@@ -562,6 +582,7 @@ begin
             RAM_FILE_PATH => ram_file_name
         );
 
+    -- === Board models ===
     -- Board observable: a falling flash chip select means hart 0 is running the SPI boot path, which must never happen while the boot gate holds.
     -- Anything that is not a hard '0' counts as deselected, so the pad's weak and high-Z idle levels cannot inflate the count.
     cs_mon : process(cs_flash)
@@ -585,6 +606,7 @@ begin
                else 'H';
     ed_n    <= '0' when d_ed_oe = '1' else 'H';
 
+    -- NTAG 5 tag with energy harvesting
     ntag5 : entity work.ntag5_model
         generic map (
             VARIANT          => "NTP5332",
@@ -636,6 +658,7 @@ begin
     load_ua     <= 200;                                    -- rail A, 3.3 V I/O keep-alive, uA
     load_aux_ua <= 12300 when hart_awake = '1' else 5450;  -- rail B, 1.0 V core, uA: hart 0 awake vs parked
 
+    -- Harvester power chip with the supercap
     pmic : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD => 1 us,     -- small explicit-Euler step, needed at this compressed capacitance
@@ -667,6 +690,7 @@ begin
             e_stor_uj   => e_stor_uj
         );
 
+    -- Supply supervisor that makes power-good
     supervisor : entity work.supply_supervisor
         generic map (
             V_RISE_MV    => 2000,
@@ -710,6 +734,7 @@ begin
         hart_awake <= '1';
     end generate;
 
+    -- === NFC reader and field wiring ===
     -- NFC reader (PCD)
     reader : entity work.nfc_reader_model
         generic map ( RF_HALF => RF_HALF )
@@ -769,6 +794,7 @@ begin
                    & field_detect_w & rf_rx_w & rf_clk_w;
     end generate;
 
+    -- Chip outputs to the reader
     rf_txmod_w <= prt6_out(3);
     rf_tx_en_w <= prt6_out(4);
     afe_en_w   <= prt6_out(5);
@@ -776,6 +802,7 @@ begin
     -- unused ports idle
     prt5_in <= (others => '0');
 
+    -- === Tests ===
     -- Global backstop so a bench bug cannot hang a simulator seat.
     -- Every wait in the stimulus is individually bounded, so this must never fire.
     backstop : process

@@ -14,6 +14,7 @@ use ieee.numeric_std.all;
 use work.periph_tb_pkg.all;
 use work.dma_bfm_pkg.all;
 
+-- === Arbiter and memory model ===
 entity dma_arb_model is
     generic (
         AW        : natural := 15;
@@ -21,6 +22,7 @@ entity dma_arb_model is
         RAISE     : natural := 3            -- cycles to (re)raise a ready level
     );
     port (
+        -- Clock and reset
         clk     : in  std_logic;
         resetn  : in  std_logic;
         -- DUT master port (from DMA slice 4)
@@ -56,6 +58,8 @@ end entity dma_arb_model;
 
 architecture model of dma_arb_model is
 
+    -- === Signal declarations ===
+    -- Arbiter states
     type state_t is (
         A_IDLE,
         A_LATCH,
@@ -84,11 +88,13 @@ architecture model of dma_arb_model is
     signal qspi_sr_i  : std_logic_vector(7 downto 0) := DMA_QSPI_SR_OTHER;
     signal qspi_clr_i : std_logic_vector(31 downto 0) := (others => '0');
 
+    -- Observation counters
     signal denied_i    : natural := 0;
     signal uart_rd_cnt : natural := 0;
     signal nfc_rd_cnt  : natural := 0;
     signal prot_i      : std_logic := '0';
 
+    -- === Constants and helper functions ===
     -- fixed word indices of the modeled windows / deny addresses
     constant UART_RX_W  : natural := dma_word_idx(DMA_UART_RX_BYTE);
     constant QSPI_RX_W  : natural := dma_word_idx(DMA_QSPI_RX_BYTE);
@@ -99,6 +105,7 @@ architecture model of dma_arb_model is
     constant MUTEX_HI_W : natural := dma_word_idx(DMA_MUTEX_HI_BYTE);
     constant ROUTER_W   : natural := dma_word_idx(DMA_ROUTER_CLAIM);
 
+    -- True for a read the DMA must refuse
     function is_deny_read(
         idx : natural;
         we  : std_logic_vector(3 downto 0)) return boolean is
@@ -111,6 +118,7 @@ architecture model of dma_arb_model is
 
 begin
 
+    -- === Model outputs ===
     -- ---- outputs (continuous) ---------------------------------------------
     m_gnt   <= gnt_i;
     m_done  <= done_i;
@@ -126,6 +134,7 @@ begin
     qspi_sr_obs    <= (qspi_sr_i(7 downto 3) & qspi_ready & qspi_sr_i(1 downto 0));  -- bit 2 = rxfull
     qspi_clr_wdata <= qspi_clr_i;
 
+    -- === Arbiter and slave ===
     -- Arbiter FSM plus slave (RAM + pacing windows), backdoor, and pacing counters.
     -- This single rising-clk process is the sole driver of mem: DUT writes and backdoor pokes both flow through here.
     proc: process(clk, resetn)
@@ -272,6 +281,7 @@ begin
         end if;
     end process proc;
 
+    -- === Protocol monitor ===
     -- PROTOCOL MONITOR: fails the bench on a master-port handshake violation.
     --   (a) m_req observed low >=1 cycle between txns; (b) payload stable while m_req is high through m_done; (c) m_req never drops before its m_done.
     monitor: process(clk, resetn)
@@ -342,14 +352,17 @@ use std.env.all;
 use work.periph_tb_pkg.all;
 use work.dma_bfm_pkg.all;
 
+-- === Directed testbench ===
 entity DMA_tb is
 end entity DMA_tb;
 
 architecture sim of DMA_tb is
 
+    -- === Constants ===
     constant PERIOD : time    := 20 ns;   -- clk / ClkMem reference (ONE clock family)
     constant AW     : natural := DMA_AW;  -- 15-bit master word address
 
+    -- === Component declarations ===
     -- DUT declared as a component so the bench compiles standalone; the event-fabric taps are part of it so default binding sees the FULL entity port list.
     -- task_go carries the same all-zero default as the entity.
     component DMA is
@@ -395,6 +408,7 @@ architecture sim of DMA_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
@@ -463,12 +477,15 @@ architecture sim of DMA_tb is
     signal crc_seed : std_logic_vector(15 downto 0) := (others => '0');
     signal crc_s1, crc_s2, crc_s3, crc_res : std_logic_vector(15 downto 0);
 
+    -- End-of-test flag
     signal tb_done : boolean := false;
 
+    -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and reference checksum ===
     -- Clock and register-bus clock: both DUTs share clk.
     -- Only one bus is active at a time in the single stim process, so the shared gate is safe.
     clk    <= not clk after PERIOD / 2;
@@ -505,6 +522,7 @@ begin
             CrcOut => crc_res
         );
 
+    -- === Event monitor ===
     -- Event-tap monitor: samples evt_done(3:0)/evt_err/ch_busy(3:0), to_X01-normalized per bit, on every clk rising edge.
     -- evt_mon_clear restarts the accumulators to open a new measurement window.
     evt_mon_proc : process(clk)
@@ -557,6 +575,7 @@ begin
         end if;
     end process;
 
+    -- === Devices under test ===
     -- DUT #1 (NCH=4) + its arbiter-side model
     dut : component DMA
         generic map (
@@ -683,6 +702,7 @@ begin
             qspi_clr_wdata => qclr2
         );
 
+    -- === Tests ===
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
     -- Expected sim time is well under 1 ms, so this fires only on a true hang.
     watchdog : process
@@ -1714,6 +1734,7 @@ use std.env.all;
 use work.periph_tb_pkg.all;
 use work.dma_bfm_pkg.all;
 
+-- === Random testbench ===
 entity DMA_rand_tb is
     generic (
         SEED : positive := 1;
@@ -1724,7 +1745,10 @@ end entity DMA_rand_tb;
 
 architecture sim of DMA_rand_tb is
 
+    -- === Types and signals ===
     constant PERIOD : time := 20 ns;
+
+    -- Channel descriptor and per-channel arrays
     subtype word is std_logic_vector(31 downto 0);
     type desc_t is record
         src, dst, len, cfg : word;
@@ -1733,6 +1757,7 @@ architecture sim of DMA_rand_tb is
     type nat_arr  is array (0 to 3) of natural;
     type pipe_arr is array (0 to 3) of std_logic_vector(2 downto 0);
 
+    -- What a channel copies from
     type kind_t is (
         K_MEM,
         K_UART,
@@ -1740,6 +1765,7 @@ architecture sim of DMA_rand_tb is
         K_NFC
     );
 
+    -- DMA ports, data-ready flags and interrupts
     signal clk, resetn : std_logic := '0';
     signal bus_s       : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata       : word;
@@ -1762,23 +1788,28 @@ architecture sim of DMA_rand_tb is
     signal finished : boolean := false;
     signal cycle    : natural := 0;
 
+    -- === Helper functions ===
+    -- True for an address outside the legal windows
     function bad(a : word) return boolean is
     begin
         return a(1 downto 0) /= "00" or unsigned(a) >= DMA_OOW_BYTE
             or (unsigned(a) >= DMA_TCM_LO_BYTE and unsigned(a) <= DMA_TCM_HI_BYTE);
     end function;
 
+    -- True when a launch must be rejected
     function illegal(d : desc_t) return boolean is
     begin
         return d.len = x"00000000" or bad(d.src) or bad(d.dst);
     end function;
 
+    -- True for an address the DMA must not read
     function denied(a : word) return boolean is
     begin
         return (unsigned(a) >= DMA_MUTEX_LO_BYTE and unsigned(a) <= DMA_MUTEX_HI_BYTE)
             or unsigned(a) = DMA_ROUTER_CLAIM;
     end function;
 
+    -- Data source selected by a descriptor
     function kind(d : desc_t) return kind_t is
     begin
         case d.cfg(5 downto 2) is
@@ -1789,6 +1820,7 @@ architecture sim of DMA_rand_tb is
         end case;
     end function;
 
+    -- Natural to a 32-bit word
     function w32(n : natural) return word is
     begin
         return std_logic_vector(to_unsigned(n, 32));
@@ -1796,8 +1828,10 @@ architecture sim of DMA_rand_tb is
 
 begin
 
+    -- === Clock and device under test ===
     clk <= not clk after PERIOD / 2;
 
+    -- The DMA engine
     dut : entity work.DMA
         generic map (
             NCH => NCH,
@@ -1830,6 +1864,7 @@ begin
             ch_busy        => ch_busy
         );
 
+    -- === Scoreboard ===
     -- Arbiter, data sources and scoreboard. Values sampled at an edge belong to the cycle before it.
     model : process
         variable s1, s2 : positive;
@@ -1884,6 +1919,7 @@ begin
         variable addr        : word;
         variable n_word, n_abort, n_err, n_done, n_ack, n_mid : natural := 0;
 
+        -- Random integer from lo to hi
         impure function ri(
             lo,
             hi : integer) return integer is
@@ -1893,12 +1929,14 @@ begin
             return lo + integer(trunc(r * real(hi - lo + 1)));
         end function;
 
+        -- Stop the run with the seed and cycle
         procedure fail(msg : string) is
         begin
             report "DMA_RAND_TB FAIL SEED=" & integer'image(SEED) & " NCH=" & integer'image(NCH)
                 & " cycle=" & integer'image(cycle) & ": " & msg severity failure;
         end procedure;
 
+        -- Fail when a condition does not hold
         procedure chk(
             ok  : boolean;
             msg : string) is
@@ -1906,6 +1944,7 @@ begin
             if not ok then fail(msg); end if;
         end procedure;
 
+        -- Start tracking a launched channel
         procedure launch(c : natural) is
         begin
             active(c)        := '1';
@@ -1919,6 +1958,7 @@ begin
             maybe_restart(c) := '0';
         end procedure;
 
+        -- Stop tracking a finished channel
         procedure retire(c : natural) is
         begin
             chk(need_ack(c) = '0', "channel " & integer'image(c) & " ended before the source flag was acknowledged");
@@ -1937,6 +1977,7 @@ begin
             return -1;
         end function;
 
+        -- Check a bus read and hand out its data
         procedure do_read is
         begin
             owner := reader(addr);
@@ -1986,6 +2027,7 @@ begin
             end case;
         end procedure;
 
+        -- Check a bus write or a flag acknowledge
         procedure do_write is
         begin
             chk(h_we = "1111", "partial write");
@@ -2288,6 +2330,7 @@ begin
         wait;
     end process;
 
+    -- === Random stimulus ===
     stim : process
         variable s1, s2 : positive;
         variable p_task : natural := 0;                              -- percent chance of a task GO per cycle
@@ -2295,6 +2338,7 @@ begin
         variable ie     : word := x"00003001";
         variable c, k   : natural;
 
+        -- Random integer from lo to hi
         impure function ri(
             lo,
             hi : integer) return integer is
@@ -2304,6 +2348,7 @@ begin
             return lo + integer(trunc(r * real(hi - lo + 1)));
         end function;
 
+        -- True with the given percent chance
         impure function chance(pct : natural) return boolean is
         begin
             return ri(1, 100) <= pct;
@@ -2325,11 +2370,13 @@ begin
             task_go <= "0000";
         end procedure;
 
+        -- Wait n cycles
         procedure idle(n : natural) is
         begin
             for i in 1 to n loop tick; end loop;
         end procedure;
 
+        -- Write one register
         procedure wr(
             slot : natural;
             data : word) is
@@ -2344,6 +2391,7 @@ begin
             bus_s <= PERIPH_BUS_IDLE;
         end procedure;
 
+        -- Read one register; the scoreboard checks the data
         procedure rd(slot : natural) is
         begin
             bus_s <= (
@@ -2365,6 +2413,7 @@ begin
             idle(3);
         end procedure;
 
+        -- Mask with only channel ch set
         function one(ch : natural) return std_logic_vector is
             variable v : std_logic_vector(3 downto 0) := "0000";
         begin
@@ -2378,6 +2427,7 @@ begin
             return kind_t'val((ch + SEED) mod 4);
         end function;
 
+        -- Random descriptor for a channel
         impure function mk(
             ch    : natural;
             paced : boolean;
@@ -2408,6 +2458,7 @@ begin
             return r;
         end function;
 
+        -- Wait for a channel to end, aborting it if it takes too long
         procedure wait_idle(ch : natural) is
             variable n : natural := 0;
         begin
@@ -2421,6 +2472,7 @@ begin
             idle(4);
         end procedure;
 
+        -- Program a channel, guarding it when a stray launch is unsafe
         procedure program(
             ch  : natural;
             dsc : desc_t) is
@@ -2440,6 +2492,7 @@ begin
             end if;
         end procedure;
 
+        -- Let every channel finish, then read every register
         procedure drain is
         begin
             p_task := 0;
@@ -2498,6 +2551,7 @@ begin
             program(ch, mk(ch, false, w32(1)));
         end procedure;
 
+        -- Random length, mostly short
         impure function rand_len return word is
         begin
             case ri(0, 19) is
@@ -2538,6 +2592,8 @@ begin
         s1 := SEED;
         s2 := 104729;
         wait for 10 * PERIOD;
+
+        -- Reset and first legal descriptors
         wait until falling_edge(clk);
         resetn <= '1';
         idle(4);
@@ -2557,6 +2613,7 @@ begin
             end loop;
         end loop;
 
+        -- Rejected launches everywhere, guarded reads on the memory channels
         for ch in 0 to NCH - 1 loop
             for i in 1 to 6 loop
                 bad_launch(ch);
@@ -2564,6 +2621,7 @@ begin
             end loop;
         end loop;
 
+        -- Random operations
         for op in 1 to NOPS loop
             if op mod 200 = 1 then
                 drain;

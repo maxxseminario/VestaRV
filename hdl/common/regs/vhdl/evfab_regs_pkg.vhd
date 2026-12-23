@@ -9,6 +9,8 @@ use work.constants.all;
 
 package evfab_regs_pkg is
 
+    -- === Registers ===
+    -- Event fabric control register
     constant EVFCR_WORD               : natural := 0;
     constant EVFCR_ADDR               : natural := 0;
     constant EVFCR_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -17,6 +19,7 @@ package evfab_regs_pkg is
     constant EVFEN_LSB                : natural := 0;
     constant EVFEN_RESET              : std_logic_vector(0 downto 0) := "0";
 
+    -- Event fabric status register
     constant EVFSR_WORD               : natural := 1;
     constant EVFSR_ADDR               : natural := 4;
     constant EVFSR_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -28,11 +31,13 @@ package evfab_regs_pkg is
     constant EVFFIREDIF_LSB           : natural := 0;
     constant EVFFIREDIF_RESET         : std_logic_vector(0 downto 0) := "0";
 
+    -- Reserved interrupt-enable register
     constant EVFIE_WORD               : natural := 2;
     constant EVFIE_ADDR               : natural := 8;
     constant EVFIE_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFIE_IMPL               : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Capability register
     constant EVFCAP_WORD              : natural := 3;
     constant EVFCAP_ADDR              : natural := 12;
     constant EVFCAP_RESET             : std_logic_vector(31 downto 0) := "00000001000010100001000000001000";
@@ -50,6 +55,7 @@ package evfab_regs_pkg is
     constant EVFNCH_LSB               : natural := 0;
     constant EVFNCH_RESET             : std_logic_vector(7 downto 0) := "00001000";
 
+    -- Channel enable register
     constant EVFCHEN_WORD             : natural := 4;
     constant EVFCHEN_ADDR             : natural := 16;
     constant EVFCHEN_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -57,6 +63,7 @@ package evfab_regs_pkg is
     constant EVFCHEN_MSB              : natural := 7;
     constant EVFCHEN_LSB              : natural := 0;
 
+    -- Channel enable SET alias
     constant EVFCHENSET_WORD          : natural := 5;
     constant EVFCHENSET_ADDR          : natural := 20;
     constant EVFCHENSET_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -64,6 +71,7 @@ package evfab_regs_pkg is
     constant EVFCHENSET_MSB           : natural := 7;
     constant EVFCHENSET_LSB           : natural := 0;
 
+    -- Channel enable CLEAR alias
     constant EVFCHENCLR_WORD          : natural := 6;
     constant EVFCHENCLR_ADDR          : natural := 24;
     constant EVFCHENCLR_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -71,6 +79,7 @@ package evfab_regs_pkg is
     constant EVFCHENCLR_MSB           : natural := 7;
     constant EVFCHENCLR_LSB           : natural := 0;
 
+    -- Channel trigger injection register
     constant EVFCHTRIG_WORD           : natural := 7;
     constant EVFCHTRIG_ADDR           : natural := 28;
     constant EVFCHTRIG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -78,6 +87,7 @@ package evfab_regs_pkg is
     constant EVFCHTRIG_MSB            : natural := 7;
     constant EVFCHTRIG_LSB            : natural := 0;
 
+    -- Sticky channel-fired flags
     constant EVFFIRED_WORD            : natural := 8;
     constant EVFFIRED_ADDR            : natural := 32;
     constant EVFFIRED_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -85,6 +95,7 @@ package evfab_regs_pkg is
     constant EVFFIRED_MSB             : natural := 7;
     constant EVFFIRED_LSB             : natural := 0;
 
+    -- Sticky channel-overrun flags
     constant EVFOVR_WORD              : natural := 9;
     constant EVFOVR_ADDR              : natural := 36;
     constant EVFOVR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -92,6 +103,7 @@ package evfab_regs_pkg is
     constant EVFOVR_MSB               : natural := 7;
     constant EVFOVR_LSB               : natural := 0;
 
+    -- Sticky raw-event record
     constant EVFEVSTAT_WORD           : natural := 10;
     constant EVFEVSTAT_ADDR           : natural := 40;
     constant EVFEVSTAT_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -99,6 +111,7 @@ package evfab_regs_pkg is
     constant EVFEVSTAT_MSB            : natural := 15;
     constant EVFEVSTAT_LSB            : natural := 0;
 
+    -- Raw event injection register
     constant EVFEVTRIG_WORD           : natural := 11;
     constant EVFEVTRIG_ADDR           : natural := 44;
     constant EVFEVTRIG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -106,6 +119,7 @@ package evfab_regs_pkg is
     constant EVFEVTRIG_MSB            : natural := 15;
     constant EVFEVTRIG_LSB            : natural := 0;
 
+    -- GPIO0 edge-path mask
     constant EVFGPIOMASK_WORD         : natural := 15;
     constant EVFGPIOMASK_ADDR         : natural := 60;
     constant EVFGPIOMASK_RESET        : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -113,6 +127,7 @@ package evfab_regs_pkg is
     constant EVFGPIOMASK_MSB          : natural := 7;
     constant EVFGPIOMASK_LSB          : natural := 0;
 
+    -- Channel 0 configuration
     constant EVFCH0CFG_WORD           : natural := 16;
     constant EVFCH0CFG_ADDR           : natural := 64;
     constant EVFCH0CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -127,6 +142,7 @@ package evfab_regs_pkg is
     constant EVFEVSEL0_LSB            : natural := 0;
     constant EVFEVSEL0_RESET          : std_logic_vector(4 downto 0) := "00000";
 
+    -- Channel 1 configuration
     constant EVFCH1CFG_WORD           : natural := 17;
     constant EVFCH1CFG_ADDR           : natural := 68;
     constant EVFCH1CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -141,6 +157,7 @@ package evfab_regs_pkg is
     constant EVFEVSEL1_LSB            : natural := 0;
     constant EVFEVSEL1_RESET          : std_logic_vector(4 downto 0) := "00000";
 
+    -- Channel 2 configuration
     constant EVFCH2CFG_WORD           : natural := 18;
     constant EVFCH2CFG_ADDR           : natural := 72;
     constant EVFCH2CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -155,6 +172,7 @@ package evfab_regs_pkg is
     constant EVFEVSEL2_LSB            : natural := 0;
     constant EVFEVSEL2_RESET          : std_logic_vector(4 downto 0) := "00000";
 
+    -- Channel 3 configuration
     constant EVFCH3CFG_WORD           : natural := 19;
     constant EVFCH3CFG_ADDR           : natural := 76;
     constant EVFCH3CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -169,6 +187,7 @@ package evfab_regs_pkg is
     constant EVFEVSEL3_LSB            : natural := 0;
     constant EVFEVSEL3_RESET          : std_logic_vector(4 downto 0) := "00000";
 
+    -- Channel 4 configuration
     constant EVFCH4CFG_WORD           : natural := 20;
     constant EVFCH4CFG_ADDR           : natural := 80;
     constant EVFCH4CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -183,6 +202,7 @@ package evfab_regs_pkg is
     constant EVFEVSEL4_LSB            : natural := 0;
     constant EVFEVSEL4_RESET          : std_logic_vector(4 downto 0) := "00000";
 
+    -- Channel 5 configuration
     constant EVFCH5CFG_WORD           : natural := 21;
     constant EVFCH5CFG_ADDR           : natural := 84;
     constant EVFCH5CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -197,6 +217,7 @@ package evfab_regs_pkg is
     constant EVFEVSEL5_LSB            : natural := 0;
     constant EVFEVSEL5_RESET          : std_logic_vector(4 downto 0) := "00000";
 
+    -- Channel 6 configuration
     constant EVFCH6CFG_WORD           : natural := 22;
     constant EVFCH6CFG_ADDR           : natural := 88;
     constant EVFCH6CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -211,6 +232,7 @@ package evfab_regs_pkg is
     constant EVFEVSEL6_LSB            : natural := 0;
     constant EVFEVSEL6_RESET          : std_logic_vector(4 downto 0) := "00000";
 
+    -- Channel 7 configuration
     constant EVFCH7CFG_WORD           : natural := 23;
     constant EVFCH7CFG_ADDR           : natural := 92;
     constant EVFCH7CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -225,46 +247,55 @@ package evfab_regs_pkg is
     constant EVFEVSEL7_LSB            : natural := 0;
     constant EVFEVSEL7_RESET          : std_logic_vector(4 downto 0) := "00000";
 
+    -- Reserved channel-8 configuration slot
     constant EVFCH8CFG_WORD           : natural := 24;
     constant EVFCH8CFG_ADDR           : natural := 96;
     constant EVFCH8CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFCH8CFG_IMPL           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Reserved channel-9 configuration slot
     constant EVFCH9CFG_WORD           : natural := 25;
     constant EVFCH9CFG_ADDR           : natural := 100;
     constant EVFCH9CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFCH9CFG_IMPL           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Reserved channel-10 configuration slot
     constant EVFCH10CFG_WORD          : natural := 26;
     constant EVFCH10CFG_ADDR          : natural := 104;
     constant EVFCH10CFG_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFCH10CFG_IMPL          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Reserved channel-11 configuration slot
     constant EVFCH11CFG_WORD          : natural := 27;
     constant EVFCH11CFG_ADDR          : natural := 108;
     constant EVFCH11CFG_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFCH11CFG_IMPL          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Reserved channel-12 configuration slot
     constant EVFCH12CFG_WORD          : natural := 28;
     constant EVFCH12CFG_ADDR          : natural := 112;
     constant EVFCH12CFG_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFCH12CFG_IMPL          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Reserved channel-13 configuration slot
     constant EVFCH13CFG_WORD          : natural := 29;
     constant EVFCH13CFG_ADDR          : natural := 116;
     constant EVFCH13CFG_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFCH13CFG_IMPL          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Reserved channel-14 configuration slot
     constant EVFCH14CFG_WORD          : natural := 30;
     constant EVFCH14CFG_ADDR          : natural := 120;
     constant EVFCH14CFG_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFCH14CFG_IMPL          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Reserved channel-15 configuration slot
     constant EVFCH15CFG_WORD          : natural := 31;
     constant EVFCH15CFG_ADDR          : natural := 124;
     constant EVFCH15CFG_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant EVFCH15CFG_IMPL          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names EVFAB.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_SR                  : natural := 1;
@@ -281,10 +312,12 @@ package evfab_regs_pkg is
     constant SLOT_GPIOMASK            : natural := 15;
     constant SLOT_CH0CFG              : natural := 16;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 32;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- EVFCR
         x"00000000",  -- EVFSR
@@ -319,6 +352,8 @@ package evfab_regs_pkg is
         x"00000000",  -- EVFCH14CFG
         x"00000000"   -- EVFCH15CFG
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"00000001",  -- EVFCR
         x"00000000",  -- EVFSR
@@ -353,6 +388,8 @@ package evfab_regs_pkg is
         x"00000000",  -- EVFCH14CFG
         x"00000000"   -- EVFCH15CFG
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         EVFCHENCLR_WORD => x"000000FF",
         EVFFIRED_WORD   => x"000000FF",
@@ -367,6 +404,8 @@ package evfab_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         EVFSR_WORD      => x"00000003",
         EVFCAP_WORD     => x"FFFFFFFF",

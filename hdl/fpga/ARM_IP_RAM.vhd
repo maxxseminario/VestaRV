@@ -1,6 +1,7 @@
 -- FPGA stand-ins for the single-port SRAM macros, written so Vivado infers block RAM.
 -- Unlike the simulation model, PGEN does not clear the array: no block RAM can do that.
 
+-- === RAM array ===
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.std_logic_arith.all;
@@ -28,8 +29,10 @@ entity ARM_IP_RAM is
 end ARM_IP_RAM;
 
 architecture fpga of ARM_IP_RAM is
+    -- Memory array type
     type memoryt is array (0 to 2**AddressBits - 1) of std_logic_vector(31 downto 0);
 
+    -- Loads the array from a file, if one is named
     impure function init_mem(fname : string) return memoryt is
         variable m      : memoryt := (others => (others => DefaultBitValue));
         file f          : text;
@@ -56,11 +59,14 @@ architecture fpga of ARM_IP_RAM is
         return m;
     end function;
 
+    -- Array and registered address
     signal mem    : memoryt := init_mem(INIT_FILE);
     signal AdrLat : std_logic_vector(AddressBits - 1 downto 0) := (others => '0');
 begin
+    -- Read data
     Q <= mem(conv_integer(AdrLat));
 
+    -- Byte writes and address register
     process (CLK)
     begin
         if rising_edge(CLK) then
@@ -78,6 +84,7 @@ begin
     end process;
 end fpga;
 
+-- === Large SRAM macro ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -101,6 +108,7 @@ end sram1p16k_hvt_pg;
 
 architecture fpga of sram1p16k_hvt_pg is
 begin
+    -- RAM array of the macro size
     RAM: entity work.ARM_IP_RAM
         generic map (
             AddressBits => 12,
@@ -120,6 +128,7 @@ begin
         );
 end fpga;
 
+-- === Small SRAM macro ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -140,6 +149,7 @@ end sram1p8k_hvt_pg;
 
 architecture fpga of sram1p8k_hvt_pg is
 begin
+    -- RAM array of the macro size
     RAM: entity work.ARM_IP_RAM
         generic map (
             AddressBits => 11

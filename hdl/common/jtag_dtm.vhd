@@ -15,13 +15,18 @@ entity jtag_dtm is
         IDLE_CYCLES  : natural range 0 to 7 := 0
     );
     port (
+        -- JTAG pins
         tck           : in  std_logic := '0';
         tms           : in  std_logic := '0';
         tdi           : in  std_logic := '0';
         tdo           : out std_logic;
         trstn         : in  std_logic := '0';
+
+        -- System clock and reset
         clk           : in  std_logic;
         resetn        : in  std_logic;
+
+        -- Debug module interface (DMI)
         dmi_req_valid : out std_logic;
         dmi_req_op    : out std_logic_vector(1 downto 0);
         dmi_req_addr  : out std_logic_vector(6 downto 0);
@@ -34,6 +39,8 @@ entity jtag_dtm is
 end entity;
 
 architecture rtl of jtag_dtm is
+    -- === Constants ===
+    -- TAP states
     constant ST_TLR        : integer := 0;
     constant ST_RTI        : integer := 1;
     constant ST_SEL_DR     : integer := 2;
@@ -51,6 +58,7 @@ architecture rtl of jtag_dtm is
     constant ST_EXIT2_IR   : integer := 14;
     constant ST_UPDATE_IR  : integer := 15;
 
+    -- Next TAP state for each TMS level
     type tap_next_t is array (0 to 15, 0 to 1) of integer range 0 to 15;
     constant TAP_NEXT : tap_next_t := (
         (1, 0),
@@ -71,15 +79,18 @@ architecture rtl of jtag_dtm is
         (1, 2)
     );
 
+    -- Instruction codes
     constant IR_IDCODE : std_logic_vector(4 downto 0) := "00001";
     constant IR_DTMCS  : std_logic_vector(4 downto 0) := "10000";
     constant IR_DMI    : std_logic_vector(4 downto 0) := "10001";
 
+    -- Data register numbers
     constant SEL_IDCODE : integer := 0;
     constant SEL_DTMCS  : integer := 1;
     constant SEL_DMI    : integer := 2;
     constant SEL_BYPASS : integer := 3;
 
+    -- DMI scan size, operations and status codes
     constant DR_HI     : integer := 40;
     constant OP_NOP    : std_logic_vector(1 downto 0) := "00";
     constant OP_FAILED : std_logic_vector(1 downto 0) := "10";
@@ -87,12 +98,16 @@ architecture rtl of jtag_dtm is
     constant ST_FAILED : std_logic_vector(1 downto 0) := "10";
     constant ST_BUSY   : std_logic_vector(1 downto 0) := "11";
 
+    -- Idle cycles reported to the debugger
     constant IDLE_SLV : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(IDLE_CYCLES, 3));
 
+    -- States of the system side
     constant M_IDLE : integer := 0;
     constant M_REQ  : integer := 1;
     constant M_RSP  : integer := 2;
 
+    -- === Signal declarations ===
+    -- JTAG clock side
     signal tap_state              : integer range 0 to 15;
     signal ir_r                   : std_logic_vector(4 downto 0);
     signal ir_sh                  : std_logic_vector(4 downto 0);
@@ -108,6 +123,7 @@ architecture rtl of jtag_dtm is
     signal sel                    : integer range 0 to 3;
     signal dtmcs_w                : std_logic_vector(31 downto 0);
 
+    -- System clock side
     signal req_sync_d, req_sync_q     : std_logic_vector(0 downto 0);
     signal trstn_sync_d, trstn_sync_q : std_logic_vector(0 downto 0);
     signal req_s2                     : std_logic;
@@ -120,6 +136,8 @@ architecture rtl of jtag_dtm is
     signal rsp_data_h                 : std_logic_vector(31 downto 0);
     signal rsp_tgl                    : std_logic;
 begin
+    -- === Debug disabled ===
+    -- Ties off every output
     gen_dtm_off: if not ENABLE_DEBUG generate
         tdo           <= '0';
         dmi_req_valid <= '0';
@@ -129,6 +147,8 @@ begin
     end generate;
 
     gen_dtm: if ENABLE_DEBUG generate
+        -- === JTAG clock side ===
+        -- Data register chosen by the instruction
         sel <= SEL_IDCODE when ir_r = IR_IDCODE else
                SEL_DTMCS  when ir_r = IR_DTMCS else
                SEL_DMI    when ir_r = IR_DMI else
@@ -137,8 +157,10 @@ begin
         -- rsp_tgl takes req_tgl's value when a transaction ends: they differ while one runs, its result wanted or not.
         busy <= pending or (req_tgl xor rsp_s2);
 
+        -- Status register for the debugger
         dtmcs_w <= x"0000" & '0' & IDLE_SLV & sticky & "000111" & "0001";
 
+        -- TAP controller, scan registers and DMI requests
         tap_proc: process (tck, trstn)
             variable tmsi : integer range 0 to 1;
             variable nxt  : integer range 0 to 15;
@@ -154,6 +176,7 @@ begin
                 req_hold  <= (others => '0');
                 shadow    <= (others => '0');
             elsif rising_edge(tck) then
+                -- Takes the result of a finished transaction
                 if pending = '1' and rsp_s2 = req_tgl then
                     shadow  <= req_hold(DR_HI downto 34) & rsp_data_h & rsp_op_h;
                     pending <= '0';
@@ -163,6 +186,7 @@ begin
                     end if;
                 end if;
 
+                -- Shifts the data or instruction register
                 if tap_state = ST_SHIFT_DR then
                     if sel = SEL_DMI then
                         dr <= tdi & dr(DR_HI downto 1);
@@ -176,6 +200,7 @@ begin
                     ir_sh <= tdi & ir_sh(4 downto 1);
                 end if;
 
+                -- Next TAP state
                 tmsi := 0;
                 if tms = '1' then
                     tmsi := 1;
@@ -183,6 +208,7 @@ begin
                 nxt := TAP_NEXT(tap_state, tmsi);
                 tap_state <= nxt;
 
+                -- Captures and updates the scan registers
                 case nxt is
                     when ST_TLR =>
                         ir_r <= IR_IDCODE;
@@ -231,6 +257,7 @@ begin
             end if;
         end process;
 
+        -- Changes TDO on the falling edge
         tdo_proc: process (tck, trstn)
         begin
             if trstn = '0' then
@@ -246,6 +273,8 @@ begin
 
         tdo <= tdo_r;
 
+        -- === Clock crossings ===
+        -- Response toggle into the JTAG clock
         rsp_sync_d(0) <= rsp_tgl;
         u_sync_rsp_tgl : entity work.sync
             generic map (
@@ -260,6 +289,7 @@ begin
             );
         rsp_s2 <= rsp_sync_q(0);
 
+        -- Request toggle into the system clock
         req_sync_d(0) <= req_tgl;
         u_sync_req_tgl : entity work.sync
             generic map (
@@ -274,6 +304,7 @@ begin
             );
         req_s2 <= req_sync_q(0);
 
+        -- JTAG reset into the system clock
         trstn_sync_d(0) <= trstn;
         u_sync_trstn : entity work.sync
             generic map (
@@ -288,6 +319,8 @@ begin
             );
         trstn_s2 <= trstn_sync_q(0);
 
+        -- === System clock side ===
+        -- Runs each request on the DMI
         mst_proc: process (clk, resetn)
         begin
             if resetn = '0' then
@@ -299,6 +332,7 @@ begin
                 rsp_data_h  <= (others => '0');
                 rsp_tgl     <= '0';
             elsif rising_edge(clk) then
+                -- Time for the toggles to settle after a reset
                 rst_guard <= rst_guard(1 downto 0) & '1';
                 if trstn_s2 = '0' then
                     trstn_guard <= (others => '0');
@@ -317,6 +351,7 @@ begin
                     m_state   <= M_REQ;
                 end if;
 
+                -- Sends the request and takes the response
                 if m_state = M_REQ then
                     if dmi_req_ready = '1' then
                         req_vld_r <= '0';
@@ -331,6 +366,7 @@ begin
             end if;
         end process;
 
+        -- Request outputs
         dmi_req_valid <= req_vld_r;
         dmi_req_op    <= req_hold(1 downto 0);
         dmi_req_data  <= req_hold(33 downto 2);

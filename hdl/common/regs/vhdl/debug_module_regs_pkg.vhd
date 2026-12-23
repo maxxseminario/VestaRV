@@ -7,6 +7,8 @@ use ieee.std_logic_1164.all;
 
 package debug_module_regs_pkg is
 
+    -- === Registers ===
+    -- Abstract data register 0
     constant DMDATA0_WORD             : natural := 4;
     constant DMDATA0_ADDR             : natural := 16;
     constant DMDATA0_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -14,6 +16,7 @@ package debug_module_regs_pkg is
     constant DMDATA0_MSB              : natural := 31;
     constant DMDATA0_LSB              : natural := 0;
 
+    -- Debug Module control
     constant DMCONTROL_WORD           : natural := 16;
     constant DMCONTROL_ADDR           : natural := 64;
     constant DMCONTROL_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -40,6 +43,7 @@ package debug_module_regs_pkg is
     constant DMACTIVE_LSB             : natural := 0;
     constant DMACTIVE_RESET           : std_logic_vector(0 downto 0) := "0";
 
+    -- Debug Module status, read only
     constant DMSTATUS_WORD            : natural := 17;
     constant DMSTATUS_ADDR            : natural := 68;
     constant DMSTATUS_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -93,16 +97,19 @@ package debug_module_regs_pkg is
     constant DMVERSION_LSB            : natural := 0;
     constant DMVERSION_RESET          : std_logic_vector(3 downto 0) := "0000";
 
+    -- Hart information, read only
     constant DMHARTINFO_WORD          : natural := 18;
     constant DMHARTINFO_ADDR          : natural := 72;
     constant DMHARTINFO_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant DMHARTINFO_IMPL          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Halt summary 1, read only
     constant DMHALTSUM1_WORD          : natural := 19;
     constant DMHALTSUM1_ADDR          : natural := 76;
     constant DMHALTSUM1_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant DMHALTSUM1_IMPL          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Abstract control and status
     constant DMABSTRACTCS_WORD        : natural := 22;
     constant DMABSTRACTCS_ADDR        : natural := 88;
     constant DMABSTRACTCS_RESET       : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -120,6 +127,7 @@ package debug_module_regs_pkg is
     constant DMDATACOUNT_LSB          : natural := 0;
     constant DMDATACOUNT_RESET        : std_logic_vector(3 downto 0) := "0000";
 
+    -- Abstract command
     constant DMCOMMAND_WORD           : natural := 23;
     constant DMCOMMAND_ADDR           : natural := 92;
     constant DMCOMMAND_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -127,6 +135,7 @@ package debug_module_regs_pkg is
     constant DMCOMMAND_MSB            : natural := 31;
     constant DMCOMMAND_LSB            : natural := 0;
 
+    -- Abstract command autoexec
     constant DMABSTRACTAUTO_WORD      : natural := 24;
     constant DMABSTRACTAUTO_ADDR      : natural := 96;
     constant DMABSTRACTAUTO_RESET     : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -138,6 +147,7 @@ package debug_module_regs_pkg is
     constant DMAUTOEXECDATA_LSB       : natural := 0;
     constant DMAUTOEXECDATA_RESET     : std_logic_vector(0 downto 0) := "0";
 
+    -- Program buffer word 0
     constant DMPROGBUF0_WORD          : natural := 32;
     constant DMPROGBUF0_ADDR          : natural := 128;
     constant DMPROGBUF0_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -145,6 +155,7 @@ package debug_module_regs_pkg is
     constant DMPROGBUF0_MSB           : natural := 31;
     constant DMPROGBUF0_LSB           : natural := 0;
 
+    -- Program buffer word 1
     constant DMPROGBUF1_WORD          : natural := 33;
     constant DMPROGBUF1_ADDR          : natural := 132;
     constant DMPROGBUF1_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -152,6 +163,7 @@ package debug_module_regs_pkg is
     constant DMPROGBUF1_MSB           : natural := 31;
     constant DMPROGBUF1_LSB           : natural := 0;
 
+    -- Halt-group assignment of the selected hart
     constant DMCS2_WORD               : natural := 50;
     constant DMCS2_ADDR               : natural := 200;
     constant DMCS2_RESET              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -166,11 +178,13 @@ package debug_module_regs_pkg is
     constant DMHGSELECT_LSB           : natural := 0;
     constant DMHGSELECT_RESET         : std_logic_vector(0 downto 0) := "0";
 
+    -- System Bus Access control and status
     constant DMSBCS_WORD              : natural := 56;
     constant DMSBCS_ADDR              : natural := 224;
     constant DMSBCS_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant DMSBCS_IMPL              : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Halt summary 0, read only
     constant DMHALTSUM0_WORD          : natural := 64;
     constant DMHALTSUM0_ADDR          : natural := 256;
     constant DMHALTSUM0_RESET         : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";

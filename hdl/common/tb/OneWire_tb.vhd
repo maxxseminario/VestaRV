@@ -17,6 +17,8 @@ end entity OneWire_tb;
 
 architecture sim of OneWire_tb is
 
+    -- === Constants ===
+    -- Clock period
     constant PERIOD : time := 20 ns;   -- free-running clk and bus reference
 
     /* Compression divisor: must stay small for a fast bench but NON-ZERO.
@@ -25,6 +27,7 @@ architecture sim of OneWire_tb is
     constant OW0DIV_VAL : natural := 3;
     constant TICKP      : time    := (OW0DIV_VAL + 1) * PERIOD;
 
+    -- === Component declarations ===
     -- DUT entity, declared as a component so the bench compiles standalone before OneWire.vhd exists.
     component OneWire is
         port (
@@ -43,6 +46,7 @@ architecture sim of OneWire_tb is
         );
     end component;
 
+    -- Behavioral 1-Wire device that answers the master
     component OneWire_target_model is
         port (
             mon_dir            : in  std_logic;
@@ -65,6 +69,7 @@ architecture sim of OneWire_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- Clocks and reset.
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
@@ -100,12 +105,15 @@ architecture sim of OneWire_tb is
     signal obs_viol_w1l  : std_logic;
     signal obs_viol_rl   : std_logic;
 
+    -- Stops the clock and the watchdog at the end
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and shared line ===
     -- Free-running clock and the gated register-bus clock.
     clk    <= not clk after PERIOD / 2;
     ClkMem <= clk when pbus.en_mem = '0' else '0';
@@ -117,6 +125,7 @@ begin
     -- The DUT samples the resolved node to_X01-normalized; without this the idle weak 'H' is stored verbatim into rx_shift, where it fails an exact std_logic '1' compare.
     dq_bus_x01 <= to_X01(dq_bus);
 
+    -- === Device under test ===
     -- DUT.
     dut : component OneWire
         port map (
@@ -156,6 +165,7 @@ begin
             obs_viol_rl        => obs_viol_rl
         );
 
+    -- === Test sequence ===
     -- Watchdog: abort with a FAIL banner if the stimulus hangs; the expected sim time is a small fraction of this budget, so it fires only on a true hang.
     watchdog : process
     begin
@@ -241,6 +251,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- Reset.
         resetn <= '0';
         pbus   <= PERIPH_BUS_IDLE;
@@ -399,6 +410,7 @@ begin
         sb.check_bit("G4: WRBIT(0) pulse in the standard tW0L window", to_X01(obs_viol_w0l), '0');
         ow_w1c(x"00000002");
 
+        -- WRBIT 1, the second value
         ow_arm(OW_OP_WRBIT, '0', true, false, x"00", false);
         ow_launch(OW_OP_WRBIT, '1');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -416,6 +428,7 @@ begin
         sb.check_bit("G4: RDBIT result 0", to_X01(rdw(0)), '0');
         ow_w1c(x"00000002");
 
+        -- RDBIT against a 1 pattern
         ow_arm(OW_OP_RDBIT, '0', true, false, x"01", false);
         ow_launch(OW_OP_RDBIT, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -427,6 +440,7 @@ begin
         report "=== GROUP G5: overdrive re-run ===" severity note;
         ow_set_cr('1', '1', '0', '0');   -- ODS=1, latched at the next launch
 
+        -- RESET at overdrive speed
         ow_arm(OW_OP_RESET, '1', true, false, x"00", false);
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -436,6 +450,7 @@ begin
         sb.check_bit("G5: OD RESET: tRSTL pulse in the OD window", to_X01(obs_viol_rstl), '0');
         ow_w1c(x"00000002");
 
+        -- WRBYTE at overdrive speed
         bus_write(clk, pbus, OW_SLOT_TX, x"000000A5");
         ow_arm(OW_OP_WRBYTE, '1', true, false, x"00", false);
         ow_launch(OW_OP_WRBYTE, '0');
@@ -446,6 +461,7 @@ begin
         sb.check_bit("G5: OD WRBYTE: write-1 pulses in the OD window", to_X01(obs_viol_w1l), '0');
         ow_w1c(x"00000002");
 
+        -- RDBYTE at overdrive speed
         ow_arm(OW_OP_RDBYTE, '1', true, false, x"5A", false);
         ow_launch(OW_OP_RDBYTE, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);

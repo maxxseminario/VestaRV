@@ -9,6 +9,8 @@ use work.constants.all;
 
 package qspi_regs_pkg is
 
+    -- === Registers ===
+    -- QSPI control register
     constant QSPIxCR_WORD             : natural := 0;
     constant QSPIxCR_ADDR             : natural := 0;
     constant QSPIxCR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -50,6 +52,7 @@ package qspi_regs_pkg is
     constant QSPIEN_LSB               : natural := 0;
     constant QSPIEN_RESET             : std_logic_vector(0 downto 0) := "0";
 
+    -- QSPI command register
     constant QSPIxCMD_WORD            : natural := 1;
     constant QSPIxCMD_ADDR            : natural := 4;
     constant QSPIxCMD_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -64,6 +67,7 @@ package qspi_regs_pkg is
     constant QSPICMD_LSB              : natural := 0;
     constant QSPICMD_RESET            : std_logic_vector(7 downto 0) := "00000000";
 
+    -- QSPI transaction address
     constant QSPIxADR_WORD            : natural := 2;
     constant QSPIxADR_ADDR            : natural := 8;
     constant QSPIxADR_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -72,6 +76,7 @@ package qspi_regs_pkg is
     constant QSPIADR_LSB              : natural := 0;
     constant QSPIADR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- QSPI transmit data
     constant QSPIxTX_WORD             : natural := 3;
     constant QSPIxTX_ADDR             : natural := 12;
     constant QSPIxTX_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -80,6 +85,7 @@ package qspi_regs_pkg is
     constant QSPITX_LSB               : natural := 0;
     constant QSPITX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- QSPI receive data
     constant QSPIxRX_WORD             : natural := 4;
     constant QSPIxRX_ADDR             : natural := 16;
     constant QSPIxRX_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -88,6 +94,7 @@ package qspi_regs_pkg is
     constant QSPIRX_LSB               : natural := 0;
     constant QSPIRX_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- QSPI status register
     constant QSPIxSR_WORD             : natural := 5;
     constant QSPIxSR_ADDR             : natural := 20;
     constant QSPIxSR_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -105,6 +112,7 @@ package qspi_regs_pkg is
     constant QSPIBUSY_LSB             : natural := 0;
     constant QSPIBUSY_RESET           : std_logic_vector(0 downto 0) := "0";
 
+    -- === Decoded names ===
     -- Word offsets under the names QSPI.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_CMD                 : natural := 1;
@@ -113,10 +121,12 @@ package qspi_regs_pkg is
     constant SLOT_RX                  : natural := 4;
     constant SLOT_SR                  : natural := 5;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 6;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- QSPIxCR
         x"00000000",  -- QSPIxCMD
@@ -125,6 +135,8 @@ package qspi_regs_pkg is
         x"00000000",  -- QSPIxRX
         x"00000000"   -- QSPIxSR
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"1FFFFFFF",  -- QSPIxCR
         x"000007FF",  -- QSPIxCMD
@@ -133,6 +145,8 @@ package qspi_regs_pkg is
         x"00000000",  -- QSPIxRX
         x"00000000"   -- QSPIxSR
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         QSPIxSR_WORD => x"0000000E",
         others       => (others => '0')
@@ -141,6 +155,8 @@ package qspi_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         QSPIxRX_WORD => x"FFFFFFFF",
         QSPIxSR_WORD => x"0000000F",

@@ -16,6 +16,8 @@ entity mutex_bank is
     port (
         clk    : in  std_logic;
         resetn : in  std_logic;
+
+        -- Shared bus access
         en     : in  std_logic;
         we     : in  std_logic_vector(3 downto 0);
         addr   : in  std_logic_vector(AW-1 downto 0);
@@ -26,22 +28,32 @@ entity mutex_bank is
 end entity;
 
 architecture behav of mutex_bank is
+    -- === Constants ===
+    -- Register layout and owner field
     constant NW         : natural := NWORDS(NMUTEX, MW);
     subtype  reg_arr_t is word_array(0 to NW-1);
     constant OWNER_MASK : word := IMPL(NMUTEX, MW)(0);
     constant OWNER_FREE : std_logic_vector(MW downto 0) := (others => '0');
     constant ALL_WIDE   : std_logic_vector(0 to NW-1) := (others => '1');
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q     : reg_arr_t;
     signal hw_we_s    : reg_arr_t;
     signal hw_wdata_s : reg_arr_t;
     signal rd_hit_s   : std_logic_vector(0 to NW-1);
     signal inhib_s    : std_logic_vector(0 to NW-1);
+
+    -- Owner written by a claim
     signal own_new    : word;
+
+    -- Bus signals for the register file
     signal en_n       : std_logic;
     signal wen_n      : std_logic_vector(3 downto 0);
     signal mab        : std_logic_vector(7 downto 2);
 begin
+    -- === Checks ===
+    -- Checks the bank size
     assert 2**AW = NMUTEX
         report "mutex_bank: NMUTEX must equal 2**AW (exact word alias)"
         severity failure;
@@ -49,18 +61,25 @@ begin
         report "mutex_bank: the bank outgrows periph_regs' 64-word slot"
         severity failure;
 
+    -- === Bus adapter ===
+    -- Active-low enables for the register file
     en_n  <= not en;
     wen_n <= not we;
+
+    -- Extends the word address for the register file
     mab_ext: process (addr)
     begin
         mab <= (others => '0');
         mab(AW+1 downto 2) <= addr;
     end process;
 
+    -- === Claim and release ===
+    -- Accepts only a write of zero
     inhib_s <= (others => '0') when wdata = x"00000000" else (others => '1');
     -- The arbiter serializes accesses, and the read returns the owner from before the claim.
     own_new <= uint2slv(slv2uint(master) + 1, 32);
 
+    -- A read of a free mutex makes the reader its owner
     claim_proc: process (
         rd_hit_s,
         regs_q,
@@ -76,6 +95,8 @@ begin
         end if;
     end process;
 
+    -- === Register file ===
+    -- Stores the owner of each mutex
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NW,

@@ -25,11 +25,15 @@ end fpga_flash_boot_tb;
 
 architecture behavior of fpga_flash_boot_tb is
 
+    -- === Constants ===
+    -- Clock periods
     constant clk_hfxt_delay : time := (0.5 sec) / 24000000;	-- 24 MHz
     constant clk_lfxt_delay : time := (0.5 sec) / 32768;	-- 32.768 kHz
     constant clk_hfxt_period : time := clk_hfxt_delay * 2;
     constant clk_lfxt_period : time := clk_lfxt_delay * 2;
 
+    -- === Signal declarations ===
+    -- Clocks
     signal clk_hfxt : std_logic := '0';
     signal clk_lfxt : std_logic := '0';
 
@@ -40,6 +44,7 @@ architecture behavior of fpga_flash_boot_tb is
     signal prt3 : std_logic_vector(7 downto 0) := (others => 'L');
     signal prt4 : std_logic_vector(7 downto 0) := (others => 'L');
 
+    -- Pad controls of each port
     signal prt1_in, prt1_out, prt1_dir, prt1_ren : std_logic_vector(7 downto 0);
     signal prt2_in, prt2_out, prt2_dir, prt2_ren : std_logic_vector(7 downto 0);
     signal prt3_in, prt3_out, prt3_dir, prt3_ren : std_logic_vector(7 downto 0);
@@ -48,6 +53,7 @@ architecture behavior of fpga_flash_boot_tb is
     signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
     signal resetn_out, resetn_dir, resetn_ren, resetn_in : std_logic;
 
+    -- Result register of the hart
     signal a0 : std_logic_vector(31 downto 0);
 
     -- Pad aliases
@@ -59,6 +65,7 @@ architecture behavior of fpga_flash_boot_tb is
     signal BOOT			: std_logic := '1';	-- P1.7, '1' = SPI flash
     signal TX0			: std_logic;	-- P2.4
 
+    -- Progress of the boot
     signal flash_reset	: std_logic;
     signal flash_awake	: std_logic;
     signal reset_released : boolean := false;
@@ -69,6 +76,7 @@ architecture behavior of fpga_flash_boot_tb is
     signal P3_0_DIR		: std_logic;	-- GPIO2 pin 0 direction, '0' = output (PadDIRPosLogic false)
     signal P3_0_OUT		: std_logic;	-- GPIO2 pin 0 output value
 
+    -- === Component declaration ===
     component MCU
         port (
             resetn_in	: in	std_logic;
@@ -105,6 +113,8 @@ architecture behavior of fpga_flash_boot_tb is
 
 begin
 
+    -- === Clocks and pad routing ===
+    -- Fast clock
     ProcClkHFXT: process
     begin
         clk_hfxt <= '0';
@@ -113,6 +123,7 @@ begin
         wait for clk_hfxt_period / 2;
     end process;
 
+    -- Slow clock
     ProcClkLFXT: process
     begin
         clk_lfxt <= '0';
@@ -121,10 +132,12 @@ begin
         wait for clk_lfxt_period / 2;
     end process;
 
+    -- Clock and boot pins
     prt1(pnum_gpio0_hfxt) <= clk_hfxt;
     prt1(pnum_gpio0_lfxt) <= clk_lfxt;
     prt1(pnum_gpio0_boot) <= BOOT;
 
+    -- Flash, trap and UART pins
     CS_FLASH <= prt1(pnum_gpio0_cs_flash);
     prt1(pnum_gpio0_miso) <= MISO0;
     MOSI0 <= prt1(pnum_gpio0_mosi);
@@ -134,6 +147,7 @@ begin
     P3_0_DIR <= prt3_dir(pnum_gpio2_t0_cmp0);
     P3_0_OUT <= prt3_out(pnum_gpio2_t0_cmp0);
 
+    -- === Flash model ===
     -- The AT45DB021E-class model riscv_tb boots every ISA test from. It starts in deep power-down, so the ROM's ABh wake-up is exercised too.
     flash_reset <= not to_X01(resetn_pad);
     flash: entity work.serial_flash
@@ -152,6 +166,7 @@ begin
             RAM_FILE_PATH => FLASH_IMAGE
         );
 
+    -- === Boot monitors ===
     -- Timeline: every flash chip-select edge and the wake-up, in order, with its time.
     -- Expected sequence: CS low/high (ABh wake), CS low for the whole image read, CS high, CS low/high (B9h power-down), then the jump.
     ProcTimeline: process
@@ -214,10 +229,13 @@ begin
         wait;
     end process;
 
+    -- === Verdict ===
     -- The verdict, per EXPECT.
     ProcVerdict: process
         alias core_pc is << signal .fpga_flash_boot_tb.dut.hart0.core.pc : std_logic_vector(31 downto 0) >>;
         variable ok : boolean := false;
+
+        -- Reports the failure and stops
         procedure fail(msg : string) is
         begin
             report "Error: " & msg severity error;
@@ -263,6 +281,7 @@ begin
         wait;
     end process;
 
+    -- === Reset ===
     -- Reset sequence, identical to asic_default_boot_tb's.
     ProcMainTest: process
     begin
@@ -280,6 +299,8 @@ begin
         wait;
     end process;
 
+    -- === Device under test ===
+    -- MCU in its FPGA form
     dut: MCU
     port map (
         resetn_in  => resetn_in,
@@ -317,6 +338,8 @@ begin
     prt5_in <= (others => '0');
     prt6_in <= (others => '0');
 
+    -- === Pads ===
+    -- Reset pad
     reset_pad: entity work.PDUW16SDGZ_G
     port map (
         I   => resetn_out,
@@ -326,6 +349,7 @@ begin
         C   => resetn_in
     );
 
+    -- Port 1 pads
     pad_prt1_gen: for i in 7 downto 0 generate
         pad_p1: entity work.PDUW16SDGZ_G
         port map (
@@ -337,6 +361,7 @@ begin
         );
     end generate;
 
+    -- Port 2 pads
     pad_prt2_gen: for i in 7 downto 0 generate
         pad_p2: entity work.PDUW16SDGZ_G
         port map (
@@ -348,6 +373,7 @@ begin
         );
     end generate;
 
+    -- Port 3 pads
     pad_prt3_gen: for i in 7 downto 0 generate
         pad_p3: entity work.PDUW16SDGZ_G
         port map (
@@ -359,6 +385,7 @@ begin
         );
     end generate;
 
+    -- Port 4 pads
     pad_prt4_gen: for i in 7 downto 0 generate
         pad_p4: entity work.PDUW16SDGZ_G
         port map (

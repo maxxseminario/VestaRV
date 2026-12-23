@@ -16,6 +16,8 @@ end entity periph_regs_tb;
 
 architecture sim of periph_regs_tb is
 
+    -- === Constants ===
+    -- Clock period and table size
     constant PERIOD : time := 20 ns;
     constant NW     : natural := 7;
 
@@ -31,6 +33,7 @@ architecture sim of periph_regs_tb is
     --   6 PASS   plain 32-bit storage that only a FOUR-LANE write reaches (FULLWR)
     constant W_WIDE_C : natural := 5;
 
+    -- Reset values, implemented bits and write actions
     constant T_RSTVAL : tab_t := (x"00001234", x"00000000", x"00000000",
                                   x"00000000", x"00000000", x"00000000", x"00000000");
     constant T_IMPL   : tab_t := (x"0000FFFF", x"00000000", x"00000000",
@@ -68,6 +71,7 @@ architecture sim of periph_regs_tb is
     -- Word 6 takes a write only from WEn = "0000".
     constant T_FULLWR : std_logic_vector(0 to NW-1) := "0000001";
 
+    -- Name of each word
     constant W_CTRL  : natural := 0;
     constant W_FLAGS : natural := 1;
     constant W_CMD   : natural := 2;
@@ -78,9 +82,12 @@ architecture sim of periph_regs_tb is
 
     constant ZEROW : word := (others => '0');
 
+    -- === Signal declarations ===
+    -- Clock and reset
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
 
+    -- Register bus
     signal en_n  : std_logic := '1';
     signal wen   : std_logic_vector(3 downto 0) := (others => '1');
     signal addr  : std_logic_vector(7 downto 2) := (others => '0');
@@ -93,12 +100,14 @@ architecture sim of periph_regs_tb is
     signal hw_set   : tab_t := (others => (others => '0'));
     signal hw_clr   : tab_t := (others => (others => '0'));
 
+    -- Outputs of the instance with one-cycle strobes
     signal p_rdata : word;
     signal p_regs  : tab_t;
     signal p_acc, p_rdh, p_wrh : std_logic_vector(0 to NW-1);
     signal p_rds, p_wrs : std_logic_vector(0 to NW-1);
     signal p_pulse, p_w1c, p_woset, p_wot, p_rdclr : tab_t;
 
+    -- Outputs of the instance with held strobes
     signal h_rdata : word;
     signal h_regs  : tab_t;
     signal h_rds, h_wrs : std_logic_vector(0 to NW-1);
@@ -111,14 +120,19 @@ architecture sim of periph_regs_tb is
     -- Per-word write inhibit, driven by the bench.
     signal inh : std_logic_vector(0 to NW-1) := (others => '0');
 
+    -- Stops the clock and the watchdog at the end
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clock ===
     clk <= not clk after PERIOD / 2 when not tb_done else '0';
 
+    -- === Devices under test ===
+    -- Register bank with one-cycle strobes
     dut_p : entity work.periph_regs
         generic map (
             NWORDS      => NW,
@@ -164,6 +178,7 @@ begin
             rd_clr      => p_rdclr
         );
 
+    -- Same bank with strobes held while selected
     dut_h : entity work.periph_regs
         generic map (
             NWORDS      => NW,
@@ -251,6 +266,8 @@ begin
             rd_clr      => open
         );
 
+    -- === Test sequence ===
+    -- Ends the run if the tests hang
     watchdog : process
     begin
         wait for 1 ms;
@@ -262,6 +279,7 @@ begin
         wait;
     end process;
 
+    -- Runs every test group in order
     stim : process
         variable rd : word;
 
@@ -283,6 +301,7 @@ begin
             wait for 1 ns;
         end procedure;
 
+        -- Deselects the peripheral
         procedure release_bus is
         begin
             wait until clk = '0';
@@ -290,6 +309,7 @@ begin
             wen  <= (others => '1');
         end procedure;
 
+        -- One complete write
         procedure wr(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -299,6 +319,7 @@ begin
             release_bus;
         end procedure;
 
+        -- One complete read
         procedure rdw(
             slot : in  natural;
             data : out word) is
@@ -388,6 +409,7 @@ begin
         sb.check_slv("W1C arms only the bits carrying a 1", p_w1c(W_FLAGS), x"00000005");
         release_bus;
 
+        -- A disabled byte lane
         access_word(W_FLAGS, "1101", x"FFFFFFFF");
         sb.check_slv("a disabled lane arms nothing", p_w1c(W_FLAGS), ZEROW);
         release_bus;
@@ -398,6 +420,7 @@ begin
         sb.check_bit("a read does not raise wr_strobe", p_wrs(W_FLAGS), '0');
         release_bus;
 
+        -- The one-shot command bits
         access_word(W_CMD, "1110", x"00000033");
         sb.check_slv("PULSE strobes the singlepulse bits",  p_pulse(W_CMD), x"00000003");
         sb.check_slv("WOSET arms its own bit only",         p_woset(W_CMD), x"00000010");
@@ -650,6 +673,7 @@ begin
         wait until clk = '1';
         wait for 1 ns;
 
+        -- A write to one byte lane
         access_word(W_WIDE, "1110", x"000000C3");
         sb.check_bit("wr_hit is up on a one-lane write", p_wrh(W_WIDE), '1');
         sb.check_bit("rd_hit stays down on a write",     p_rdh(W_WIDE), '0');
@@ -670,6 +694,7 @@ begin
         sb.check_bit("FULLWR: the four-lane write does raise wr_hit", p_wrh(W_PASS), '1');
         release_bus;
 
+        -- The same with the write inhibited
         inh <= (
             W_WIDE => '1',
             others => '0'
@@ -686,6 +711,7 @@ begin
         inh <= (others => '0');
         wait until clk = '1';
 
+        -- Nothing hits once deselected
         wait until clk = '0';
         wait for 1 ns;
         sb.check_bit("deselected: acc_hit is down", p_acc(W_WIDE), '0');

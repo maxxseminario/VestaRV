@@ -4,6 +4,7 @@
 library ieee;
 use ieee.std_logic_1164.all;
 
+-- Clock buffer with enable
 entity ClkBufEn is
     port (
         ClkIn  : in  std_logic;
@@ -15,6 +16,7 @@ end ClkBufEn;
 library ieee;
 use ieee.std_logic_1164.all;
 
+-- Plain clock buffer
 entity ClkBuf is
     port (
         ClkIn  : in  std_logic;

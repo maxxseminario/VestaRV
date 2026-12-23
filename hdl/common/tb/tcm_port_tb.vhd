@@ -17,6 +17,8 @@ end entity;
 
 architecture sim of tcm_port_tb is
 
+    -- === Constants and types ===
+    -- Bus clock and shared address width
     constant MCLK_PERIOD : time    := 41.667 ns;   -- 24 MHz, the chip mclk
     constant SH_AW_C     : natural := 15;          -- the Castalia shape
 
@@ -35,6 +37,7 @@ architecture sim of tcm_port_tb is
     constant POISON_IDX  : integer := 100;         -- TCM word 100 = byte 0x8190
     constant POISON_VAL  : std_logic_vector(31 downto 0) := x"deadbeef";
 
+    -- Shared memory of the bus model
     type mem_t is array (0 to 63) of std_logic_vector(31 downto 0);
 
     -- The instruction stream, built with riscv-none-elf-as -march=rv32i -mabi=ilp32 and .option norvc.
@@ -87,6 +90,8 @@ architecture sim of tcm_port_tb is
     constant W_XACT   : integer := 200;     -- one external read must complete within
     constant W_PROG   : integer := 60000;   -- the core must advance an iteration within
 
+    -- === Signal declarations ===
+    -- Clock, reset and failure count
     signal mclk   : std_logic := '0';
     signal resetn : std_logic := '0';
     signal tb_end : boolean   := false;
@@ -136,6 +141,8 @@ architecture sim of tcm_port_tb is
     -- Trap latch: a trapped core is a dead bench, so say so rather than time out.
     signal trap_seen : std_logic := '0';
 
+    -- === Helper procedures ===
+    -- Reports one check and counts a failure
     procedure chk(
         cond     : boolean;
         msg      : string;
@@ -149,6 +156,7 @@ architecture sim of tcm_port_tb is
         end if;
     end procedure;
 
+    -- Word as hex text
     function hex8(v : std_logic_vector(31 downto 0)) return string is
         constant D : string(1 to 16) := "0123456789abcdef";
         variable s : string(1 to 8);
@@ -193,6 +201,7 @@ architecture sim of tcm_port_tb is
         wait until rising_edge(clk_s);   -- the mandatory one-cycle rearm gap
     end procedure;
 
+    -- Word planted at a given address
     function plant_val(i : integer) return std_logic_vector is
     begin
         return PLANT_BASE + conv_std_logic_vector(i, 32);
@@ -209,6 +218,7 @@ begin
 
     mclk <= not mclk after MCLK_PERIOD / 2 when not tb_end else '0';
 
+    -- === Bus model and trap monitor ===
     -- Shared-window BFM: ONE master, so no arbitration to model, but it does implement the arbiter's WAIT-FOR-RELEASE handshake (R_REL).
     -- The tile's req is stale-high for a couple of cycles after its done, since the ack flop clears it through the registered boundary, and a BFM that re-serves on that tail manufactures a ghost transaction, which for a STORE would silently double-apply it.
     bfm: process(mclk)
@@ -286,6 +296,7 @@ begin
         end if;
     end process;
 
+    -- === Device under test ===
     -- THE DUT: a real hart_tile.
     -- pd_sleep, pd_iso_en, tcm_pgen, tcm_retn, msip/mtip/meip and the debug trio are deliberately left at their entity defaults, which is the shape MCU.vhd instantiates.
     tile: entity work.hart_tile
@@ -317,6 +328,8 @@ begin
             a0            => t_a0
         );
 
+    -- === Test sequence ===
+    -- Runs every test in order
     stim: process
         variable d        : std_logic_vector(31 downto 0);
         variable cyc      : integer;

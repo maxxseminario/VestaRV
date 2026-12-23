@@ -1,6 +1,7 @@
 -- Black boxes for the memory macros and analog cells, for ghdl --synth only.
 -- Port lists mirror the real cells; every output is driven because an undriven one fails the synthesis census.
 
+-- === Small SRAM ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -24,6 +25,7 @@ begin
     Q <= (others => '0');
 end architecture blackbox;
 
+-- === Large SRAM ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -50,6 +52,7 @@ begin
     Q <= (others => '0');
 end architecture blackbox;
 
+-- === Boot ROM ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -69,6 +72,7 @@ begin
     Q <= (others => '0');
 end architecture blackbox;
 
+-- === Oscillator ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -86,6 +90,7 @@ begin
     ClkOut <= '0';
 end architecture blackbox;
 
+-- === Power-on reset ===
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -101,6 +106,7 @@ begin
     resetn_out <= '0';
 end architecture blackbox;
 
+-- === Interrupt glitch filter ===
 library ieee;
 use ieee.std_logic_1164.all;
 

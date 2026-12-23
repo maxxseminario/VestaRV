@@ -106,6 +106,7 @@ end package pwm_bfm_pkg;
 
 package body pwm_bfm_pkg is
 
+    -- === Register word builders ===
     function pwm_mk_cr(
         pwmen,
         ch0en,
@@ -129,6 +130,7 @@ package body pwm_bfm_pkg is
         return v;
     end function;
 
+    -- Polarity word
     function pwm_mk_pol(
         pol0,
         pol1,
@@ -143,6 +145,7 @@ package body pwm_bfm_pkg is
         return v;
     end function;
 
+    -- === Bounded waits ===
     procedure pwm_wait_flag(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -165,6 +168,7 @@ package body pwm_bfm_pkg is
         end loop;
     end procedure;
 
+    -- Waits for the pending update to be taken
     procedure pwm_wait_updf_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -174,6 +178,7 @@ package body pwm_bfm_pkg is
         pwm_wait_flag(clk, b, read_data, PWM_SR_UPDF, '0', done_ok);
     end procedure;
 
+    -- Waits for the next output edge and counts the clocks
     procedure pwm_wait_transition(
         signal clk     : in  std_logic;
         signal pwm_out : in  std_logic_vector(1 downto 0);

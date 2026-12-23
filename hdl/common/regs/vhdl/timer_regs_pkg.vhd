@@ -9,6 +9,8 @@ use work.constants.all;
 
 package timer_regs_pkg is
 
+    -- === Registers ===
+    -- Timer/Counter control register
     constant TIMxCR_WORD              : natural := 0;
     constant TIMxCR_ADDR              : natural := 0;
     constant TIMxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -62,6 +64,7 @@ package timer_regs_pkg is
     constant CMP0IE_LSB               : natural := 0;
     constant CMP0IE_RESET             : std_logic_vector(0 downto 0) := "0";
 
+    -- Timer/Counter status register
     constant TIMxSR_WORD              : natural := 1;
     constant TIMxSR_ADDR              : natural := 4;
     constant TIMxSR_RESET             : std_logic_vector(7 downto 0) := "00000000";
@@ -91,6 +94,7 @@ package timer_regs_pkg is
     constant CMP0IF_LSB               : natural := 0;
     constant CMP0IF_RESET             : std_logic_vector(0 downto 0) := "0";
 
+    -- Timer/Counter value register
     constant TIMxVAL_WORD             : natural := 2;
     constant TIMxVAL_ADDR             : natural := 8;
     constant TIMxVAL_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -99,6 +103,7 @@ package timer_regs_pkg is
     constant VAL_LSB                  : natural := 0;
     constant VAL_RESET                : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Timer/Counter Compare 0 threshold register
     constant TIMxCMP0_WORD            : natural := 3;
     constant TIMxCMP0_ADDR            : natural := 12;
     constant TIMxCMP0_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -107,6 +112,7 @@ package timer_regs_pkg is
     constant CMP0_LSB                 : natural := 0;
     constant CMP0_RESET               : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Timer/Counter Compare 1 threshold register
     constant TIMxCMP1_WORD            : natural := 4;
     constant TIMxCMP1_ADDR            : natural := 16;
     constant TIMxCMP1_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -115,6 +121,7 @@ package timer_regs_pkg is
     constant CMP1_LSB                 : natural := 0;
     constant CMP1_RESET               : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Timer/Counter Compare 2 threshold register
     constant TIMxCMP2_WORD            : natural := 5;
     constant TIMxCMP2_ADDR            : natural := 20;
     constant TIMxCMP2_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -123,6 +130,7 @@ package timer_regs_pkg is
     constant CMP2_LSB                 : natural := 0;
     constant CMP2_RESET               : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Timer/Counter Capture 0 value register
     constant TIMxCAP0_WORD            : natural := 6;
     constant TIMxCAP0_ADDR            : natural := 24;
     constant TIMxCAP0_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -131,6 +139,7 @@ package timer_regs_pkg is
     constant CAP0_LSB                 : natural := 0;
     constant CAP0_RESET               : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Timer/Counter Capture 1 value register
     constant TIMxCAP1_WORD            : natural := 7;
     constant TIMxCAP1_ADDR            : natural := 28;
     constant TIMxCAP1_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -139,6 +148,7 @@ package timer_regs_pkg is
     constant CAP1_LSB                 : natural := 0;
     constant CAP1_RESET               : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- === Decoded names ===
     -- Word offsets under the names TIMER.vhd decodes
     constant RegSlotTIMxCR            : natural := 0;
     constant RegSlotTIMxSR            : natural := 1;
@@ -149,10 +159,12 @@ package timer_regs_pkg is
     constant RegSlotTIMxCAP0          : natural := 6;
     constant RegSlotTIMxCAP1          : natural := 7;
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 8;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- TIMxCR
         x"00000000",  -- TIMxSR
@@ -163,6 +175,8 @@ package timer_regs_pkg is
         x"00000000",  -- TIMxCAP0
         x"00000000"   -- TIMxCAP1
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"000FFFFF",  -- TIMxCR
         x"00000000",  -- TIMxSR
@@ -173,6 +187,8 @@ package timer_regs_pkg is
         x"00000000",  -- TIMxCAP0
         x"00000000"   -- TIMxCAP1
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         TIMxSR_WORD => x"0000003F",
         others      => (others => '0')
@@ -181,6 +197,8 @@ package timer_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         TIMxCR_WORD   => x"00000040",
         TIMxSR_WORD   => x"000000FF",

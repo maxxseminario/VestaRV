@@ -14,6 +14,7 @@ end entity;
 
 architecture tb of pmp_unit_tb is
 
+    -- === Signal declarations ===
     -- The flat 16-entry cfg/addr bank, shared by all three DUT instances.
     signal cfg_flat  : std_logic_vector(127 downto 0) := (others => '0');
     signal addr_flat : std_logic_vector(479 downto 0) := (others => '0');
@@ -37,6 +38,7 @@ architecture tb of pmp_unit_tb is
 
 begin
 
+    -- === Devices under test ===
     -- The product shape: 16 entries, PMP enabled.
     dut16 : entity work.pmp_unit
         generic map (
@@ -94,6 +96,7 @@ begin
             d_grant       => doff
         );
 
+    -- === Test sequence ===
     -- Single stimulus process: it walks the phases in order and tallies the checks.
     stim : process
         variable errs : integer := 0;
@@ -107,6 +110,7 @@ begin
             addr_flat <= (others => '0');
         end procedure;
 
+        -- Writes one entry of the configuration bank
         procedure set_cfg(
             i : integer;
             v : std_logic_vector(7 downto 0)) is
@@ -114,6 +118,7 @@ begin
             cfg_flat(8*i+7 downto 8*i) <= v;
         end procedure;
 
+        -- Writes one entry of the address bank
         procedure set_addr(
             i : integer;
             v : unsigned(29 downto 0)) is

@@ -9,6 +9,8 @@ use work.constants.all;
 
 package dma_regs_pkg is
 
+    -- === Registers ===
+    -- DMA control register
     constant DMAxCR_WORD              : natural := 0;
     constant DMAxCR_ADDR              : natural := 0;
     constant DMAxCR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -29,6 +31,7 @@ package dma_regs_pkg is
     constant DMAEN_LSB                : natural := 0;
     constant DMAEN_RESET              : std_logic_vector(0 downto 0) := "0";
 
+    -- DMA status register
     constant DMAxSR_WORD              : natural := 1;
     constant DMAxSR_ADDR              : natural := 4;
     constant DMAxSR_RESET             : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -46,6 +49,7 @@ package dma_regs_pkg is
     constant DMABUSY_LSB              : natural := 0;
     constant DMABUSY_RESET            : std_logic_vector(0 downto 0) := "0";
 
+    -- Channel 0 source byte address
     constant DMAxC0SRC_WORD           : natural := 2;
     constant DMAxC0SRC_ADDR           : natural := 8;
     constant DMAxC0SRC_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -54,6 +58,7 @@ package dma_regs_pkg is
     constant DMAC0SRC_LSB             : natural := 0;
     constant DMAC0SRC_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 0 destination byte address
     constant DMAxC0DST_WORD           : natural := 3;
     constant DMAxC0DST_ADDR           : natural := 12;
     constant DMAxC0DST_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -62,6 +67,7 @@ package dma_regs_pkg is
     constant DMAC0DST_LSB             : natural := 0;
     constant DMAC0DST_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 0 transfer length in WORDS
     constant DMAxC0LEN_WORD           : natural := 4;
     constant DMAxC0LEN_ADDR           : natural := 16;
     constant DMAxC0LEN_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -70,6 +76,7 @@ package dma_regs_pkg is
     constant DMAC0LEN_LSB             : natural := 0;
     constant DMAC0LEN_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 0 configuration
     constant DMAxC0CFG_WORD           : natural := 5;
     constant DMAxC0CFG_ADDR           : natural := 20;
     constant DMAxC0CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -90,6 +97,7 @@ package dma_regs_pkg is
     constant DMAC0SINC_LSB            : natural := 0;
     constant DMAC0SINC_RESET          : std_logic_vector(0 downto 0) := "0";
 
+    -- Channel 1 source byte address
     constant DMAxC1SRC_WORD           : natural := 6;
     constant DMAxC1SRC_ADDR           : natural := 24;
     constant DMAxC1SRC_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -98,6 +106,7 @@ package dma_regs_pkg is
     constant DMAC1SRC_LSB             : natural := 0;
     constant DMAC1SRC_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 1 destination byte address
     constant DMAxC1DST_WORD           : natural := 7;
     constant DMAxC1DST_ADDR           : natural := 28;
     constant DMAxC1DST_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -106,6 +115,7 @@ package dma_regs_pkg is
     constant DMAC1DST_LSB             : natural := 0;
     constant DMAC1DST_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 1 transfer length in WORDS
     constant DMAxC1LEN_WORD           : natural := 8;
     constant DMAxC1LEN_ADDR           : natural := 32;
     constant DMAxC1LEN_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -114,6 +124,7 @@ package dma_regs_pkg is
     constant DMAC1LEN_LSB             : natural := 0;
     constant DMAC1LEN_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 1 configuration
     constant DMAxC1CFG_WORD           : natural := 9;
     constant DMAxC1CFG_ADDR           : natural := 36;
     constant DMAxC1CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -134,6 +145,7 @@ package dma_regs_pkg is
     constant DMAC1SINC_LSB            : natural := 0;
     constant DMAC1SINC_RESET          : std_logic_vector(0 downto 0) := "0";
 
+    -- Channel 2 source byte address
     constant DMAxC2SRC_WORD           : natural := 10;
     constant DMAxC2SRC_ADDR           : natural := 40;
     constant DMAxC2SRC_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -142,6 +154,7 @@ package dma_regs_pkg is
     constant DMAC2SRC_LSB             : natural := 0;
     constant DMAC2SRC_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 2 destination byte address
     constant DMAxC2DST_WORD           : natural := 11;
     constant DMAxC2DST_ADDR           : natural := 44;
     constant DMAxC2DST_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -150,6 +163,7 @@ package dma_regs_pkg is
     constant DMAC2DST_LSB             : natural := 0;
     constant DMAC2DST_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 2 transfer length in WORDS
     constant DMAxC2LEN_WORD           : natural := 12;
     constant DMAxC2LEN_ADDR           : natural := 48;
     constant DMAxC2LEN_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -158,6 +172,7 @@ package dma_regs_pkg is
     constant DMAC2LEN_LSB             : natural := 0;
     constant DMAC2LEN_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 2 configuration
     constant DMAxC2CFG_WORD           : natural := 13;
     constant DMAxC2CFG_ADDR           : natural := 52;
     constant DMAxC2CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -178,6 +193,7 @@ package dma_regs_pkg is
     constant DMAC2SINC_LSB            : natural := 0;
     constant DMAC2SINC_RESET          : std_logic_vector(0 downto 0) := "0";
 
+    -- Channel 3 source byte address
     constant DMAxC3SRC_WORD           : natural := 14;
     constant DMAxC3SRC_ADDR           : natural := 56;
     constant DMAxC3SRC_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -186,6 +202,7 @@ package dma_regs_pkg is
     constant DMAC3SRC_LSB             : natural := 0;
     constant DMAC3SRC_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 3 destination byte address
     constant DMAxC3DST_WORD           : natural := 15;
     constant DMAxC3DST_ADDR           : natural := 60;
     constant DMAxC3DST_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -194,6 +211,7 @@ package dma_regs_pkg is
     constant DMAC3DST_LSB             : natural := 0;
     constant DMAC3DST_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 3 transfer length in WORDS
     constant DMAxC3LEN_WORD           : natural := 16;
     constant DMAxC3LEN_ADDR           : natural := 64;
     constant DMAxC3LEN_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -202,6 +220,7 @@ package dma_regs_pkg is
     constant DMAC3LEN_LSB             : natural := 0;
     constant DMAC3LEN_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- Channel 3 configuration
     constant DMAxC3CFG_WORD           : natural := 17;
     constant DMAxC3CFG_ADDR           : natural := 68;
     constant DMAxC3CFG_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -222,6 +241,7 @@ package dma_regs_pkg is
     constant DMAC3SINC_LSB            : natural := 0;
     constant DMAC3SINC_RESET          : std_logic_vector(0 downto 0) := "0";
 
+    -- CRC16-CDMA2000 accumulator / seed
     constant DMAxCRC_WORD             : natural := 18;
     constant DMAxCRC_ADDR             : natural := 72;
     constant DMAxCRC_RESET            : std_logic_vector(31 downto 0) := "00000000000000001111111111111111";
@@ -230,15 +250,18 @@ package dma_regs_pkg is
     constant DMACRC_LSB               : natural := 0;
     constant DMACRC_RESET             : std_logic_vector(15 downto 0) := "1111111111111111";
 
+    -- Reserved for a descriptor-chain head pointer
     constant DMAxDESC_WORD            : natural := 19;
     constant DMAxDESC_ADDR            : natural := 76;
     constant DMAxDESC_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
     constant DMAxDESC_IMPL            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
 
+    -- === Register tables ===
     -- periph_regs tables, one row per word; a _reserved_ row has no register
     constant NWORDS                   : natural := 20;
     subtype  reg_arr_t is word_array(0 to NWORDS-1);
 
+    -- Reset values
     constant RSTVAL   : reg_arr_t := (
         x"00000000",  -- DMAxCR
         x"00000000",  -- DMAxSR
@@ -261,6 +284,8 @@ package dma_regs_pkg is
         x"0000FFFF",  -- DMAxCRC
         x"00000000"   -- DMAxDESC
     );
+
+    -- Bits that software writes and a flop holds
     constant IMPL     : reg_arr_t := (
         x"00003001",  -- DMAxCR
         x"00000000",  -- DMAxSR
@@ -283,6 +308,8 @@ package dma_regs_pkg is
         x"0000FFFF",  -- DMAxCRC
         x"00000000"   -- DMAxDESC
     );
+
+    -- Bits with a side effect when written or read
     constant W1C      : reg_arr_t := (
         DMAxSR_WORD => x"000001FE",
         others      => (others => '0')
@@ -291,6 +318,8 @@ package dma_regs_pkg is
     constant WOT      : reg_arr_t := (others => (others => '0'));
     constant PULSE    : reg_arr_t := (others => (others => '0'));
     constant RCLR     : reg_arr_t := (others => (others => '0'));
+
+    -- Bits that hardware drives
     constant HWOWN    : reg_arr_t := (
         DMAxSR_WORD    => x"00000FFF",
         DMAxC0LEN_WORD => x"FFFFFFFF",

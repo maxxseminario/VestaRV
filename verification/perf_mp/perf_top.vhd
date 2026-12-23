@@ -10,7 +10,10 @@ entity perf_top is
 end perf_top;
 architecture behavioral of perf_top is
 begin
+    -- Testbench with the chip
     uut: entity work.riscv_tb generic map (TEST_FILE => "../rcf/xxxxxxxxxxxxxxperf.rcf");
+
+    -- Measurement monitor
     mon: entity work.perf_mon
         generic map (
             STALL_D  => STALL_D,

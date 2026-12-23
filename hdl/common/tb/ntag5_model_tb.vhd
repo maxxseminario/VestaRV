@@ -20,6 +20,7 @@ end entity ntag5_model_tb;
 
 architecture sim of ntag5_model_tb is
 
+    -- === Constants and types ===
     -- quarter-bit times: 400 kHz fast mode and 100 kHz standard mode
     constant TQ_FAST : time := 625 ns;
     constant TQ_STD  : time := 2500 ns;
@@ -28,11 +29,14 @@ architecture sim of ntag5_model_tb is
     constant T_PROG      : time := 400 us;
     constant T_PROG_WAIT : time := 450 us;   -- always > T_PROG
 
+    -- The address of the tag, and one it must ignore
     constant DEV_ADDR : std_logic_vector(6 downto 0) := "1010100";   -- 54h
     constant BAD_ADDR : std_logic_vector(6 downto 0) := "0101010";  -- 2Ah
 
+    -- Byte array for frames
     type u8_arr is array (natural range <>) of std_logic_vector(7 downto 0);
 
+    -- === Signal declarations ===
     -- resolved open-drain nets
     signal sda : std_logic;
     signal scl : std_logic;
@@ -79,8 +83,10 @@ architecture sim of ntag5_model_tb is
     signal obs_pt_dir          : std_logic;
     signal obs_eep_busy        : std_logic;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
+    -- === Bus and frame helpers ===
     /*
        Bench-owned bit-banged I2C MASTER.
        Cell shape, entered and left with SCL LOW: set SDA, tq, release SCL, tq, sample, tq, pull SCL, tq.
@@ -281,6 +287,7 @@ architecture sim of ntag5_model_tb is
 
 begin
 
+    -- === Device under test ===
     -- wired-AND resolution with a weak 'H' release level
     sda <= '0' when (m_sda_oe = '1') or (d_sda_oe = '1' and d_sda_out = '0')
            else 'H';
@@ -288,6 +295,7 @@ begin
            else 'H';
     ed_n <= '0' when d_ed_oe = '1' else 'H';
 
+    -- NTAG 5 model
     dut : entity work.ntag5_model
         generic map (
             VARIANT          => "NTP5332",
@@ -331,6 +339,7 @@ begin
             obs_eep_busy        => obs_eep_busy
         );
 
+    -- === Test sequence ===
     -- The whole test program: every group runs in sequence in this one process.
     stim : process
         variable aack   : boolean;
@@ -420,6 +429,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         report "=== ntag5_model_tb: NXP NTAG 5 (NTP5332/NTA5332) I2C-slave model ===" severity note;
         i2c_idle(m_sda_oe, m_scl_oe, TQ_FAST);
         wait for 5 us;

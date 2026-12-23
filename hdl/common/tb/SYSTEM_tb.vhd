@@ -16,6 +16,8 @@ end entity SYSTEM_tb;
 
 architecture sim of SYSTEM_tb is
 
+    -- === Constants and signals ===
+    -- Reference clock period
     constant PERIOD : time := 100 ns;   -- reference clock (hfxt + memory bus)
 
     -- reference / oscillator clocks
@@ -56,6 +58,7 @@ architecture sim of SYSTEM_tb is
     -- Counts resetn_sys assertions, so a reset narrower than a bus access is still graded.
     signal cnt_sys_reset : natural := 0;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
     /* ---- independent CRC16 reference values --------------------------------
@@ -95,9 +98,12 @@ architecture sim of SYSTEM_tb is
 
 begin
 
+    -- === Monitors ===
+    -- Clear levels inside the block
     clr_if  <= << signal dut.clr_wdt_if : std_logic >>;
     clr_wdt <= << signal dut.clr_wdt : std_logic >>;
 
+    -- Measures the width of the flag clear
     clr_if_mon : process
         variable t0 : time := 0 ns;
     begin
@@ -113,6 +119,7 @@ begin
         end if;
     end process;
 
+    -- Measures the width of the counter clear
     clr_wdt_mon : process
         variable t0 : time := 0 ns;
     begin
@@ -128,6 +135,7 @@ begin
         end if;
     end process;
 
+    -- === Clocks ===
     -- Reference clock and oscillators, all free-running from t=0.
     clk         <= not clk         after PERIOD / 2;
     clk_lfxt_in <= not clk_lfxt_in after 160 ns;   -- slow crystal
@@ -148,6 +156,8 @@ begin
     process(clk)          begin if rising_edge(clk)          then cnt_ref   <= cnt_ref   + 1; end if; end process;
     process(resetn_sys)   begin if falling_edge(resetn_sys) then cnt_sys_reset <= cnt_sys_reset + 1; end if; end process;
 
+    -- === Device under test ===
+    -- SYSTEM peripheral
     dut : entity work.SYSTEM
         port map (
             clk_lfxt_in    => clk_lfxt_in,
@@ -177,6 +187,7 @@ begin
             PGEN_mem       => PGEN_mem
         );
 
+    -- === Test sequence ===
     -- Single stimulus thread: releases reset, then walks the numbered check groups in order.
     stim_proc : process
         variable rdw        : std_logic_vector(31 downto 0);
@@ -202,6 +213,7 @@ begin
             pbus.wen    <= (others => '1');
         end procedure;
     begin
+        -- === Tests ===
         -- Hold resetn_por low while the clock primes the glitch-free muxes, then release and let resetn_sys propagate.
         resetn_por <= '0';
         pbus <= PERIPH_BUS_IDLE;
@@ -518,6 +530,7 @@ begin
         sb.check_bit("WDTRF clear before the reset case", rdw(0), '0');
         v1 := cnt_sys_reset;
 
+        -- Let the unrouted watchdog time out
         bus_write(clk, pbus, RegSlotSYS_WDT_PASS, WDT_UNLCK_PASSWD);
         bus_write(clk, pbus, RegSlotSYS_WDT_CR, x"00000096");   -- en=1, cdiv=5, ie=1, unrouted
         wait for 120 * PERIOD;                                  -- past WDT_VAL(5) and the reset

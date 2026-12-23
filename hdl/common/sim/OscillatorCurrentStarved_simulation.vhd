@@ -1,5 +1,6 @@
 -- Behavioural current-starved ring oscillator and DCO. Simulation only: the real cells are analog macros.
 
+-- === Current-starved oscillator ===
 library ieee;
 use ieee.std_logic_1164.all;
 use work.constants.all;
@@ -20,11 +21,13 @@ architecture behavioral of OscillatorCurrentStarved is
     signal EnClkDCO    : sl;
     signal ClkDCODelay : time := 0.5 sec / freqPerIncrement;
 begin
+    -- Half period from the frequency code
     ProcClkDCODelay: process (Freq)
     begin
         ClkDCODelay <= 0.5 sec / ((slv2uint(Freq) + 1) * freqPerIncrement);
     end process;
 
+    -- Free-running clock
     ProcClkDCO: process
     begin
         ClkDCO <= '0';
@@ -33,8 +36,10 @@ begin
         wait for ClkDCODelay;
     end process;
 
+    -- Output enable
     EnClkDCO <= En and not Reset;
 
+    -- Gated output clock
     CG0: entity work.ClkGate
         port map (
             ClkIn  => ClkDCO,
@@ -43,6 +48,7 @@ begin
         );
 end behavioral;
 
+-- === DCO ===
 library ieee;
 use ieee.std_logic_1164.all;
 use work.constants.all;
@@ -63,11 +69,13 @@ architecture behavioral of DCO is
     signal EnClkDCO    : sl;
     signal ClkDCODelay : time := 0.5 sec / freqPerIncrement;
 begin
+    -- Half period from the frequency code
     ProcClkDCODelay: process (Freq)
     begin
         ClkDCODelay <= 0.5 sec / ((slv2uint(Freq) + 1) * freqPerIncrement);
     end process;
 
+    -- Free-running clock
     ProcClkDCO: process
     begin
         ClkDCO <= '0';
@@ -76,8 +84,10 @@ begin
         wait for ClkDCODelay;
     end process;
 
+    -- Output enable
     EnClkDCO <= En and not Reset;
 
+    -- Gated output clock
     CG0: entity work.ClkGate
         port map (
             ClkIn  => ClkDCO,

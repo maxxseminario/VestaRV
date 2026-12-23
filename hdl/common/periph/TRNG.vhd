@@ -11,13 +11,16 @@ use work.trng_regs_pkg.all;
 
 entity TRNG is
     generic (
+        -- Number of ring oscillators
         NRO : natural := 8
     );
     port (
+        -- Clock, reset and interrupt
         clk         : in  std_logic;
         resetn      : in  std_logic;
         irq_trng    : out std_logic;
 
+        -- Register bus
         ClkMem      : in  std_logic;
         EnMemPeriph : in  std_logic;
         WEn         : in  std_logic_vector(3 downto 0);
@@ -25,49 +28,62 @@ entity TRNG is
         wdata       : in  std_logic_vector(31 downto 0);
         rdata_out   : out std_logic_vector(31 downto 0);
 
+        -- Ring-oscillator ensemble
         ro_enable   : out std_logic;
         ro_sel      : out std_logic_vector(3 downto 0);
         ro_sclk     : out std_logic;
         ro_raw      : in  std_logic;
 
+        -- Event fabric
         evt_drdy    : out std_logic
     );
 end TRNG;
 
 architecture behavioral of TRNG is
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s     : reg_arr_t;
     signal acc_s, rdh_s        : std_logic_vector(0 to NWORDS-1);
     signal sr_rd, dr_rd, ht_rd : std_logic_vector(31 downto 0);
 
+    -- Register fields
     signal en_cr, drdyie_cr, almie_cr : std_logic;
     signal rosel_cr, decim_cr         : std_logic_vector(3 downto 0);
     signal rct_cutoff, cutoff_eff     : unsigned(7 downto 0);
 
+    -- Data-read and flag-clear requests
     signal dr_read_acc, dr_consume_pending : std_logic;
     signal dr_consume_tgl, clr_almf_tgl    : std_logic;
 
+    -- Synchronizers and edge detection
     signal ro_s2                         : std_logic_vector(0 downto 0);
     signal req_tgl_d, req_tgl_q          : std_logic_vector(1 downto 0);
     signal cnstgl_prev, clralm_prev      : std_logic;
     signal consume_pulse, clr_almf_pulse : std_logic;
 
+    -- Sample timer
     signal decim_reload, samp_cnt : unsigned(15 downto 0);
     signal sample_tick            : std_logic;
 
+    -- Word assembly
     signal asm_reg, asm_next, dr_word : std_logic_vector(31 downto 0);
     signal asm_cnt                    : natural range 0 to 32;
     signal word_valid                 : std_logic;
 
+    -- Health test
     signal have_prev, prev_sample : std_logic;
     signal run_len                : unsigned(7 downto 0);
     signal runlen_diag            : std_logic_vector(5 downto 0);
     signal almf_flag              : std_logic;
 
+    -- Run and data-ready levels
     signal run_level, drdy_level : std_logic;
 
 begin
 
+    -- === Registers and outputs ===
+    -- Register fields
     en_cr      <= regs_q(SLOT_CR)(TRNGEN_LSB);
     drdyie_cr  <= regs_q(SLOT_CR)(TRNGDRDYIE_LSB);
     almie_cr   <= regs_q(SLOT_CR)(TRNGALMIE_LSB);
@@ -75,17 +91,21 @@ begin
     decim_cr   <= regs_q(SLOT_CR)(TRNGDECIM_MSB downto TRNGDECIM_LSB);
     rct_cutoff <= unsigned(regs_q(SLOT_HT)(TRNGRCTC_MSB downto TRNGRCTC_LSB));
 
+    -- Default alarm limit when none is set
     cutoff_eff <= rct_cutoff when rct_cutoff /= x"00" else x"20";
 
+    -- Run and data-ready levels, interrupt and event
     run_level  <= en_cr and not almf_flag;
     drdy_level <= word_valid and not dr_consume_pending;
     irq_trng   <= (drdy_level and drdyie_cr) or (almf_flag and almie_cr);
     evt_drdy   <= drdy_level;
 
+    -- Ring-oscillator control
     ro_enable <= run_level;
     ro_sel    <= rosel_cr;
     ro_sclk   <= clk;
 
+    -- Hardware status for register reads
     hw_rd_s <= (
         SLOT_SR => sr_rd,
         SLOT_DR => dr_rd,
@@ -95,12 +115,15 @@ begin
 
     sr_rd <= (31 downto TRNGRUN_MSB + 1 => '0') & run_level & almf_flag & drdy_level;
 
+    -- Random word, zero when none is ready
     dr_rd <= dr_word when word_valid = '1' and dr_consume_pending = '0'
              else (others => '0');
 
+    -- Current run length
     ht_rd <= (31 downto TRNGRUNLEN_MSB + 1 => '0') & runlen_diag
              & (TRNGRUNLEN_LSB - 1 downto 0 => '0');
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -129,8 +152,10 @@ begin
             acc_hit     => acc_s
         );
 
+    -- === Bus-side requests ===
     dr_read_acc <= rdh_s(SLOT_DR);
 
+    -- Turns data reads and flag clears into toggles
     reg_side: process(resetn, ClkMem)
     begin
         if resetn = '0' then
@@ -152,6 +177,8 @@ begin
         end if;
     end process reg_side;
 
+    -- === Clock domain crossing ===
+    -- Raw random bit
     u_sync_ro_raw : entity work.sync
         generic map (
             WIDTH => 1,
@@ -164,6 +191,7 @@ begin
             q      => ro_s2
         );
 
+    -- Request toggles
     req_tgl_d <= clr_almf_tgl & dr_consume_tgl;
 
     u_sync_req_tgl : entity work.sync
@@ -178,6 +206,7 @@ begin
             q      => req_tgl_q
         );
 
+    -- Remembers the last toggles to find changes
     clk_cdc: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -189,9 +218,12 @@ begin
         end if;
     end process clk_cdc;
 
+    -- Request pulses
     consume_pulse  <= '1' when req_tgl_q(0) /= cnstgl_prev else '0';
     clr_almf_pulse <= '1' when req_tgl_q(1) /= clralm_prev else '0';
 
+    -- === Sampling ===
+    -- Decodes the sample interval
     decim_lut: process(decim_cr)
     begin
         decim_reload <= (others => '0');
@@ -202,6 +234,7 @@ begin
         end loop;
     end process decim_lut;
 
+    -- Sample timer
     decimator: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -220,8 +253,10 @@ begin
         end if;
     end process decimator;
 
+    -- Shifts in the newest sample
     asm_next <= asm_reg(30 downto 0) & ro_s2(0);
 
+    -- Builds words and holds one until it is read
     assembler: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -253,6 +288,8 @@ begin
         end if;
     end process assembler;
 
+    -- === Health test ===
+    -- Raises the alarm when one value repeats too long
     health: process(resetn, clk)
         variable new_run : unsigned(7 downto 0);
     begin
@@ -286,6 +323,7 @@ begin
         end if;
     end process health;
 
+    -- Run length for register reads, held at its maximum
     runlen_diag <= std_logic_vector(run_len(5 downto 0)) when run_len(7 downto 6) = "00" else "111111";
 
 end architecture behavioral;

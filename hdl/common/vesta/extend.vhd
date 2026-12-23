@@ -14,6 +14,7 @@ end entity extend;
 
 architecture behave of extend is
 begin
+    -- Selects the I, S, B, J or U format
     with imm_src select
         imm_ext <=
             (XLEN-1 downto 12 => instr(31)) & instr(31 downto 20) when "000",

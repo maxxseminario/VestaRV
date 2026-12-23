@@ -18,6 +18,8 @@ entity c_dec is
 end entity c_dec;
 
 architecture rtl of c_dec is
+    -- === Constants ===
+    -- Common field values
     constant BASE_FN7 : std_logic_vector(6 downto 0) := "0000000";
     constant ALT_FN7  : std_logic_vector(6 downto 0) := "0100000";
     constant X0       : std_logic_vector(4 downto 0) := "00000";
@@ -25,6 +27,8 @@ architecture rtl of c_dec is
     constant SP       : std_logic_vector(4 downto 0) := "00010";
     constant ILLEGAL  : std_logic_vector(ILEN-1 downto 0) := (others => '0');
 
+    -- === Instruction builders ===
+    -- Builds an R-type instruction
     function r_type(
         fn7  : std_logic_vector(6 downto 0);
         src2,
@@ -35,6 +39,7 @@ architecture rtl of c_dec is
         return fn7 & src2 & src1 & fn3 & dest & R_OPCODE;
     end function;
 
+    -- Builds an I-type instruction
     function i_type(
         imm12  : std_logic_vector(11 downto 0);
         src1   : std_logic_vector(4 downto 0);
@@ -45,6 +50,7 @@ architecture rtl of c_dec is
         return imm12 & src1 & fn3 & dest & opcode;
     end function;
 
+    -- Builds an S-type instruction
     function s_type(
         imm12 : std_logic_vector(11 downto 0);
         src2,
@@ -54,6 +60,7 @@ architecture rtl of c_dec is
         return imm12(11 downto 5) & src2 & src1 & fn3 & imm12(4 downto 0) & S_OPCODE;
     end function;
 
+    -- Builds a B-type instruction that compares with x0
     function b_type(
         imm13 : std_logic_vector(12 downto 0);
         src1  : std_logic_vector(4 downto 0);
@@ -62,6 +69,7 @@ architecture rtl of c_dec is
         return imm13(12) & imm13(10 downto 5) & X0 & src1 & fn3 & imm13(4 downto 1) & imm13(11) & B_OPCODE;
     end function;
 
+    -- Builds a J-type instruction
     function j_type(
         imm21 : std_logic_vector(20 downto 0);
         dest  : std_logic_vector(4 downto 0)) return std_logic_vector is
@@ -69,6 +77,7 @@ architecture rtl of c_dec is
         return imm21(20) & imm21(10 downto 1) & imm21(11) & imm21(19 downto 12) & dest & J_OPCODE;
     end function;
 
+    -- Wraps a Zcmp or Zcmt encoding for the core's sequencer
     function zcm(
         sub : std_logic_vector(2 downto 0);
         c   : std_logic_vector(15 downto 0)) return std_logic_vector is
@@ -76,6 +85,8 @@ architecture rtl of c_dec is
         return c & '0' & sub & X0 & ZCM_SENTINEL_OP;
     end function;
 
+    -- === Extension decoders ===
+    -- Zcb byte and halfword loads and stores
     function zcb_load_store(c : std_logic_vector(15 downto 0)) return std_logic_vector is
         constant rs1_p : std_logic_vector(4 downto 0) := "01" & c(9 downto 7);
         constant rd_p  : std_logic_vector(4 downto 0) := "01" & c(4 downto 2);
@@ -100,6 +111,7 @@ architecture rtl of c_dec is
         return ILLEGAL;
     end function;
 
+    -- Zcb multiply, sign and zero extension, and not
     function zcb_alu(c : std_logic_vector(15 downto 0)) return std_logic_vector is
         constant rs1_p : std_logic_vector(4 downto 0) := "01" & c(9 downto 7);
         constant rd_p  : std_logic_vector(4 downto 0) := "01" & c(4 downto 2);
@@ -119,6 +131,7 @@ architecture rtl of c_dec is
         return ILLEGAL;
     end function;
 
+    -- Zcmp push, pop and register-pair moves
     function zcmp_expand(c : std_logic_vector(15 downto 0)) return std_logic_vector is
     begin
         if c(12 downto 10) = "011" and c(9 downto 7) /= c(4 downto 2) then
@@ -138,6 +151,8 @@ architecture rtl of c_dec is
         return ILLEGAL;
     end function;
 begin
+    -- === Decoder ===
+    -- Expands the instruction by quadrant and funct3
     decompress_proc: process(instr_in, resetn)
         variable c                          : std_logic_vector(15 downto 0);
         variable key                        : std_logic_vector(4 downto 0);
@@ -148,6 +163,7 @@ begin
         variable imm_cb                     : std_logic_vector(12 downto 0);
         variable dec                        : std_logic_vector(ILEN-1 downto 0);
     begin
+        -- Fields of the compressed encoding
         c     := instr_in(15 downto 0);
         key   := c(1 downto 0) & c(15 downto 13);
         rd    := c(11 downto 7);
@@ -155,6 +171,7 @@ begin
         rs1_p := "01" & c(9 downto 7);
         rd_p  := "01" & c(4 downto 2);
 
+        -- Immediates of each compressed format
         imm_ci   := (11 downto 5 => c(12)) & c(6 downto 2);
         imm_4spn := "00" & c(10 downto 7) & c(12 downto 11) & c(5) & c(6) & "00";
         imm_16sp := (11 downto 9 => c(12)) & c(4 downto 3) & c(5) & c(2) & c(6) & "0000";
@@ -163,8 +180,10 @@ begin
                     c(5 downto 3) & '0';
         imm_cb   := (12 downto 8 => c(12)) & c(6 downto 5) & c(2) & c(11 downto 10) & c(4 downto 3) & '0';
 
+        -- Anything not decoded below stays illegal
         dec := ILLEGAL;
         case key is
+            -- Quadrant 0: stack address, loads and stores
             when "00000" =>
                 if unsigned(imm_4spn) /= 0 then
                     dec := i_type(imm_4spn, SP, ADD_FN3, rd_p, I_ARITH_OPCODE);
@@ -177,6 +196,8 @@ begin
                 if isa.zcb then
                     dec := zcb_load_store(c);
                 end if;
+
+            -- Quadrant 1: immediates, arithmetic, jumps and branches
             when "01000" =>
                 dec := i_type(imm_ci, rd, ADD_FN3, rd, I_ARITH_OPCODE);
             when "01001" =>
@@ -223,6 +244,8 @@ begin
                 dec := b_type(imm_cb, rs1_p, "000");
             when "01111" =>
                 dec := b_type(imm_cb, rs1_p, "001");
+
+            -- Quadrant 2: shift, stack loads and stores, moves and register jumps
             when "10000" =>
                 dec := i_type(BASE_FN7 & rs2, rd, SLL_FN3, rd, I_ARITH_OPCODE);
             when "10010" =>
@@ -253,6 +276,7 @@ begin
                 null;
         end case;
 
+        -- Full-size instructions pass through unchanged
         if resetn = '0' then
             instr_out     <= (others => '0');
             is_compressed <= '0';

@@ -49,14 +49,17 @@ entity i2c_host_model is
 end entity i2c_host_model;
 
 architecture behavioral of i2c_host_model is
+    -- === Constants ===
     -- SCL-low ticks past the immediate release before the model calls it a genuine stretch; a normal release resolves to 'H' within about one tick.
     constant STRETCH_THRESH : natural := 4;
 begin
 
+    -- === Bus drive ===
     -- open-drain-only: the model never drives either net high.
     sda_out <= '0';
     scl_out <= '0';
 
+    -- === Bus controller ===
     -- Controller sequencer: one framed segment per rising edge of cfg_go.
     ctrl : process
         variable tickp       : time := 40 ns;
@@ -73,6 +76,7 @@ begin
             if n > 0 then wait for n * tickp; end if;
         end procedure;
 
+        -- Pull or release SDA and pull SCL
         procedure sda_low is begin sda_oe <= '1'; end procedure;
         procedure sda_rel is begin sda_oe <= '0'; end procedure;
         procedure scl_low is begin scl_oe <= '1'; end procedure;
@@ -169,6 +173,7 @@ begin
         end procedure;
 
     begin
+        -- Wait for the next segment
         wait until cfg_go'event and to_X01(cfg_go) = '1';
 
         -- per-segment reset of observations / latches

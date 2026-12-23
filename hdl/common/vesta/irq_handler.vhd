@@ -18,11 +18,13 @@ entity irq_handler is
         clk              : in  std_logic;
         resetn           : in  std_logic;
 
+        -- Requests, enables and priorities
         irq              : in  std_logic_vector(NUM_IRQS-1 downto 0);
         irq_en           : in  std_logic_vector(NUM_IRQS-1 downto 0);
         irq_pri          : in  std_logic_vector(NUM_IRQS-1 downto 0);
         irq_recursion_en : in  std_logic;
 
+        -- Handshakes with the core
         irq_active       : out std_logic;
         isr_ret          : in  std_logic;
         irq_save         : out std_logic;
@@ -35,6 +37,8 @@ entity irq_handler is
 end irq_handler;
 
 architecture behavioral of irq_handler is
+    -- === Types and signals ===
+    -- Handler states
     type irq_state_type is (
         IDLE,
         ISR_TRIGGERED,
@@ -59,6 +63,8 @@ architecture behavioral of irq_handler is
     signal higher_priority_pending          : std_logic;
     signal any_in_service                   : std_logic;
 
+    -- === Functions ===
+    -- Whether one source goes ahead of another
     function has_higher_priority(
         irq_a,
         irq_b   : integer;
@@ -73,12 +79,15 @@ architecture behavioral of irq_handler is
         end if;
     end function;
 begin
+    -- === Request selection ===
+    -- Requests that may be served now
     pending_irqs_comb <= irq and irq_en and not irqs_in_service when irq_recursion_en = '1' else
                          (others => '0') when single_isr_active = '1' else
                          irq and irq_en;
 
     any_in_service <= '0' when irqs_in_service = (irqs_in_service'range => '0') else '1';
 
+    -- Finds the winning request
     priority_encoder: process(
         pending_irqs_comb,
         irq_pri,
@@ -92,6 +101,7 @@ begin
         found := false;
         higher_priority_pending <= '0';
 
+        -- High-priority sources first
         for i in 0 to NUM_IRQS-1 loop
             if pending_irqs_comb(i) = '1' and irq_pri(i) = '1' and not found then
                 temp_irq := i;
@@ -99,6 +109,7 @@ begin
             end if;
         end loop;
 
+        -- Then any other source
         if not found then
             for i in 0 to NUM_IRQS-1 loop
                 if pending_irqs_comb(i) = '1' and not found then
@@ -122,6 +133,8 @@ begin
 
     irq_found <= '0' when highest_priority_irq_comb = NUM_IRQS else '1';
 
+    -- === State machine ===
+    -- State, sources in service and handshake flags
     sm_proc: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -158,6 +171,7 @@ begin
                         context_saved <= '1';
                     end if;
 
+                -- A higher-priority source preempts the running ISR
                 when CHECK_NESTED =>
                     if irq_recursion_en = '1' and irq_found_reg = '1' and highest_priority_irq_reg < NUM_IRQS then
                         latched_irq <= highest_priority_irq_reg;
@@ -166,6 +180,7 @@ begin
                         context_saved <= '0';
                     end if;
 
+                -- The running ISR ends
                 when WAIT_EOI =>
                     if isr_ret = '1' and latched_irq < NUM_IRQS then
                         irqs_in_service(latched_irq) <= '0';
@@ -174,6 +189,7 @@ begin
                 when IRQ_REST =>
                     context_restored <= '0';
 
+                -- The core has restored its context
                 when WAIT_RESTORE_ACK =>
                     if irq_restore_ack = '1' then
                         context_restored <= '1';
@@ -182,6 +198,7 @@ begin
                         end if;
                     end if;
 
+                -- Chooses what follows a finished ISR
                 when DECIDE_NEXT =>
                     if any_in_service = '1' then
                         latched_irq <= NUM_IRQS;
@@ -209,6 +226,7 @@ begin
         end if;
     end process;
 
+    -- Next state
     next_state_logic: process(
         current_state,
         irq_found_reg,
@@ -282,11 +300,15 @@ begin
         end case;
     end process;
 
+    -- === Outputs ===
+    -- Save, restore and jump requests to the core
     irq_save <= '1' when (current_state = ISR_TRIGGERED or current_state = WAIT_SAVE_ACK) and
                          context_saved = '0' else '0';
     irq_restore <= '1' when current_state = IRQ_REST or
                             (current_state = WAIT_RESTORE_ACK and context_restored = '0') else '0';
     ivt_jump <= '1' when current_state = JUMP_TO_IVT or current_state = DIRECT_JUMP else '0';
+
+    -- Address of the vector table entry
     ivt_entry <= std_logic_vector(to_unsigned(IVT_BASE_ADDR + latched_irq * 4, 32)) when latched_irq < NUM_IRQS else
                  (others => '0');
     irq_active <= '0' when current_state = IDLE else '1';

@@ -29,6 +29,8 @@ entity perf_mon is
 end entity;
 
 architecture sim of perf_mon is
+    -- === Constants ===
+    -- Hart count and print window
     constant NH : natural := 5;
     constant PW_LO : natural := PRINT_LO / 4;          -- sh_addr is the word address
     constant PW_HI : natural := PRINT_HI / 4;
@@ -36,6 +38,8 @@ architecture sim of perf_mon is
 
 
 
+    -- === Signal declarations ===
+    -- Shared bus and arbiter
     signal mclk : std_logic;
     signal sh_en : std_logic;
     signal sh_addr : std_logic_vector(15 downto 0);
@@ -44,28 +48,39 @@ architecture sim of perf_mon is
     signal sh_master : std_logic_vector(2 downto 0);
     signal arb_req : std_logic_vector(6 downto 0);
     signal arb_done : std_logic_vector(6 downto 0);
+
+    -- Interrupt levels of each hart
     signal c_msip : std_logic_vector(4 downto 0);
     signal c_mtip : std_logic_vector(4 downto 0);
     signal c_meip : std_logic_vector(4 downto 0);
+
+    -- Program counter of each hart
     signal pc0 : std_logic_vector(31 downto 0);
     signal pc1 : std_logic_vector(31 downto 0);
     signal pc2 : std_logic_vector(31 downto 0);
     signal pc3 : std_logic_vector(31 downto 0);
     signal pc4 : std_logic_vector(31 downto 0);
+
+    -- Retired instruction of each hart
     signal rt0 : std_logic;
     signal rt1 : std_logic;
     signal rt2 : std_logic;
     signal rt3 : std_logic;
     signal rt4 : std_logic;
+
+    -- Trap entry of each hart
     signal tr0 : std_logic;
     signal tr1 : std_logic;
     signal tr2 : std_logic;
     signal tr3 : std_logic;
     signal tr4 : std_logic;
 
+    -- Output files
     file logf : text;
     file hbf : text;
 
+    -- === Functions ===
+    -- Vector to hexadecimal text
     function hex(v : std_logic_vector) return string is
         constant HEXC : string(1 to 16) := "0123456789abcdef";
         constant N : natural := (v'length + 3) / 4;
@@ -85,6 +100,8 @@ architecture sim of perf_mon is
         return r;
     end function;
 begin
+    -- === Copies of the chip signals ===
+    -- Shared bus and arbiter
     mclk <= << signal .perf_top.uut.dut.mclk : std_logic >>;
     sh_en <= << signal .perf_top.uut.dut.sh_en : std_logic >>;
     sh_addr <= << signal .perf_top.uut.dut.sh_addr : std_logic_vector(15 downto 0) >>;
@@ -93,28 +110,40 @@ begin
     sh_master <= << signal .perf_top.uut.dut.sh_master : std_logic_vector(2 downto 0) >>;
     arb_req <= << signal .perf_top.uut.dut.arb_req : std_logic_vector(6 downto 0) >>;
     arb_done <= << signal .perf_top.uut.dut.arb_done : std_logic_vector(6 downto 0) >>;
+
+    -- Interrupt levels
     c_msip <= << signal .perf_top.uut.dut.clint_msip : std_logic_vector(4 downto 0) >>;
     c_mtip <= << signal .perf_top.uut.dut.clint_mtip : std_logic_vector(4 downto 0) >>;
     c_meip <= << signal .perf_top.uut.dut.meip : std_logic_vector(4 downto 0) >>;
+
+    -- Program counters
     pc0 <= << signal .perf_top.uut.dut.hart0.tile.core.pc : std_logic_vector(31 downto 0) >>;
     pc1 <= << signal .perf_top.uut.dut.hart1.core.pc : std_logic_vector(31 downto 0) >>;
     pc2 <= << signal .perf_top.uut.dut.hart2.core.pc : std_logic_vector(31 downto 0) >>;
     pc3 <= << signal .perf_top.uut.dut.hart3.core.pc : std_logic_vector(31 downto 0) >>;
     pc4 <= << signal .perf_top.uut.dut.hart4.core.pc : std_logic_vector(31 downto 0) >>;
+
+    -- Retired instructions
     rt0 <= << signal .perf_top.uut.dut.hart0.tile.core.inst_retired : std_logic >>;
     rt1 <= << signal .perf_top.uut.dut.hart1.core.inst_retired : std_logic >>;
     rt2 <= << signal .perf_top.uut.dut.hart2.core.inst_retired : std_logic >>;
     rt3 <= << signal .perf_top.uut.dut.hart3.core.inst_retired : std_logic >>;
     rt4 <= << signal .perf_top.uut.dut.hart4.core.inst_retired : std_logic >>;
+
+    -- Trap entries
     tr0 <= << signal .perf_top.uut.dut.hart0.tile.core.hpm_ev_trap : std_logic >>;
     tr1 <= << signal .perf_top.uut.dut.hart1.core.hpm_ev_trap : std_logic >>;
     tr2 <= << signal .perf_top.uut.dut.hart2.core.hpm_ev_trap : std_logic >>;
     tr3 <= << signal .perf_top.uut.dut.hart3.core.hpm_ev_trap : std_logic >>;
     tr4 <= << signal .perf_top.uut.dut.hart4.core.hpm_ev_trap : std_logic >>;
 
+    -- === Monitor ===
+    -- Samples the signals every cycle and writes the log
     main: process
         variable l : line;
         variable cyc : integer := 0;
+
+        -- Counters and state of each hart
         type int_arr is array (0 to NH-1) of integer;
         variable txn, wsum, wmax, wcur, ret : int_arr := (others => 0);
         variable inreq, req_d : std_logic_vector(NH-1 downto 0) := (others => '0');
@@ -133,6 +162,8 @@ begin
         loop
             wait until falling_edge(mclk);
             cyc := cyc + 1;
+
+            -- Values of this cycle
             pcs := (
                 pc0,
                 pc1,

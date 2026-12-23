@@ -2,12 +2,12 @@ diff --git a/hdl/common/vesta/datapath.vhd b/hdl/common/vesta/datapath.vhd
 index 897e92f..6905d8e 100644
 --- a/hdl/common/vesta/datapath.vhd
 +++ b/hdl/common/vesta/datapath.vhd
-@@ -167,7 +167,7 @@ begin
-     end generate;
+@@ -203,7 +203,7 @@ begin
  
+     -- Low address bits and compare result for the core
      amo_addr_low <= amo_addr_reg(1 downto 0);
 -    cas_match    <= cas_match_reg;
 +    cas_match    <= bool2sl(rd_amo = amo_sext(amo_cmp_reg, funct3));  -- REDTEAM SEED (phase-dep compare): live verdict in AMO_WRITE, not the registered one
  
-     rf_a1_addr <= zcm_rs_addr when zcm_rs_sel = '1' else instr(19 downto 15);
-     rf_a2_addr <= instr(31 downto 27) when isa.zfinx and fp_fetch3 = '1' else
+     -- === Register file ===
+     -- Register addresses, with the special overrides

@@ -19,6 +19,7 @@ end entity UART_tb;
 
 architecture sim of UART_tb is
 
+    -- === Constants ===
     -- Timing
     constant CLK_PERIOD : time    := 50 ns;            -- 20 MHz core clock
     constant BAUD_DIV   : integer := 1;                -- value written to UART_BR
@@ -33,11 +34,13 @@ architecture sim of UART_tb is
     constant CR_EN_EVEN   : std_logic_vector(5 downto 0) := "110000"; -- enable, even parity
     constant CR_EN_ODD    : std_logic_vector(5 downto 0) := "111000"; -- enable, odd parity
 
+    -- === Signal declarations ===
     -- DUT bus / system signals
     signal clk         : std_logic := '0';
     signal clk_mem     : std_logic := '0';
     signal resetn      : std_logic := '0';
 
+    -- Interrupts
     signal irq_rc      : std_logic;
     signal irq_te      : std_logic;
     signal irq_tc      : std_logic;
@@ -66,10 +69,12 @@ architecture sim of UART_tb is
     signal evt_mon_clear : std_logic := '0';
     signal irq_rc_seen_high : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and monitor ===
     -- Clocks: clk_mem free-runs, which the flag CDC needs to synchronize the serial-side events in.
     clk     <= not clk after CLK_PERIOD / 2;
     clk_mem <= clk;
@@ -102,6 +107,7 @@ begin
         end if;
     end process;
 
+    -- === Device under test ===
     -- DUT
     dut : entity work.UART
         port map (
@@ -126,6 +132,7 @@ begin
             evt_rx      => evt_rx
         );
 
+    -- === Test sequence ===
     -- Stimulus + checking
     stim_proc : process
 
@@ -175,6 +182,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- Reset
         resetn <= '0';
         RX_IN  <= '1';

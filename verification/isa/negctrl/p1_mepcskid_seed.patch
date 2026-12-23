@@ -2,10 +2,10 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..cbe0fa8 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -911,7 +911,7 @@ begin
-     end generate;
+@@ -1011,7 +1011,7 @@ begin
      gen_mtval_off: if not ENABLE_TRAPCSR generate mtrap_val_r <= (others => '0'); end generate;
  
+     -- PC, cause and value reported for the trap
 -    trap_pc_val    <= pc_next_reg when mtrap_cause_int = '1' else pc;
 +    trap_pc_val    <= pc_next_reg;  -- SEEDED BUG (p1_mepcskid): resume pc for EXCEPTIONS too
      trap_cause_val <= mtrap_cause_int & MTRAP_RSVD27 & mtrap_cause_code;

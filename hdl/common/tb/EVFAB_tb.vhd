@@ -16,6 +16,7 @@ end entity EVFAB_tb;
 
 architecture sim of EVFAB_tb is
 
+    -- === Constants ===
     constant PERIOD : time    := 20 ns;
     constant N_CH   : natural := 8;
     constant N_EV   : natural := 16;
@@ -28,12 +29,16 @@ architecture sim of EVFAB_tb is
     constant EV_P     : natural := 1;    -- in neither mask: pulse pass-through
     constant EV_T     : natural := 4;    -- in TGL: one pulse per flip
 
+    -- === Signal declarations ===
+    -- Clock and reset
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
 
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
+    -- Fabric inputs and outputs
     signal irq_evfab  : std_logic;
     signal ev_in      : std_logic_vector(N_EV-1 downto 0)   := (others => '0');
     signal gpio0_evin : std_logic_vector(7 downto 0)        := (others => '0');
@@ -46,14 +51,18 @@ architecture sim of EVFAB_tb is
     signal clr_seen  : std_logic := '0';
     signal wide_seen : std_logic := '0';   -- task_pulse high on two edges running
 
+    -- End-of-test flag
     signal tb_done : boolean := false;
 
+    -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clock ===
     clk <= not clk after PERIOD / 2 when not tb_done else '0';
 
+    -- === Device under test ===
     dut : entity work.EVFAB
         generic map (
             N_CH        => N_CH,
@@ -80,6 +89,8 @@ begin
             task_pulse  => task_pulse
         );
 
+    -- === Checkers ===
+    -- Records task pulses and flags any longer than one clock
     observer : process(clk)
         variable prev : std_logic_vector(N_TASK-1 downto 0) := (others => '0');
     begin
@@ -97,6 +108,7 @@ begin
         end if;
     end process;
 
+    -- Stops the run if the stimulus hangs
     watchdog : process
     begin
         wait for 500 us;
@@ -107,6 +119,7 @@ begin
         wait;
     end process;
 
+    -- === Tests ===
     stim : process
         variable rdw : std_logic_vector(31 downto 0);
 
@@ -129,6 +142,7 @@ begin
             pbus.wen    <= (others => '1');
         end procedure;
 
+        -- Clears the pulse record
         procedure arm_observer is
         begin
             clr_seen <= '1';
@@ -139,6 +153,7 @@ begin
         end procedure;
 
     begin
+        -- Reset
         resetn <= '0';
         wait for 4 * PERIOD;
         wait for 1 ns;

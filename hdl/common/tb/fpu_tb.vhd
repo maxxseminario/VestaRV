@@ -19,6 +19,8 @@ entity fpu_tb is
 end entity;
 
 architecture tb of fpu_tb is
+    -- === Signal declarations ===
+    -- Clock and reset
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
 
@@ -37,9 +39,11 @@ architecture tb of fpu_tb is
     signal fp_s_result : std_logic_vector(31 downto 0);
     signal fp_s_flags  : std_logic_vector(4 downto 0);
 
+    -- End-of-test flag and output-hold failures
     signal sim_done : boolean := false;
     signal hold_fail : natural := 0;
 
+    -- === Tables for reports and timing ===
     -- Op names for reports, indexed by the vector file's op field
     type name_arr is array(0 to 12) of string(1 to 10);
     constant MNAMES : name_arr := (
@@ -55,6 +59,7 @@ architecture tb of fpu_tb is
     type int13  is array(0 to 12) of integer;
     type bool13 is array(0 to 12) of boolean;
 
+    -- === Text helpers ===
     -- Text helpers for parsing the vector file and formatting reports
     function hexc(c : character) return integer is
     begin
@@ -96,6 +101,7 @@ architecture tb of fpu_tb is
         end case;
     end function;
 
+    -- Hex text to a 32-bit word
     function hex8(s : string(1 to 8)) return std_logic_vector is
         variable v : unsigned(31 downto 0) := (others => '0');
     begin
@@ -105,6 +111,7 @@ architecture tb of fpu_tb is
         return std_logic_vector(v);
     end function;
 
+    -- Hex text to a byte
     function hex2(s : string(1 to 2)) return std_logic_vector is
         variable v : unsigned(7 downto 0);
     begin
@@ -112,11 +119,13 @@ architecture tb of fpu_tb is
         return std_logic_vector(v);
     end function;
 
+    -- Decimal text to integer
     function dec2(s : string(1 to 2)) return integer is
     begin
         return hexc(s(1)) * 10 + hexc(s(2));   -- These fields are decimal 00 to 12
     end function;
 
+    -- Vector to hex text
     function hx(v : std_logic_vector) return string is
         constant HD : string(1 to 16) := "0123456789ABCDEF";
         constant ND : integer := (v'length + 3) / 4;
@@ -131,6 +140,7 @@ architecture tb of fpu_tb is
         return r;
     end function;
 
+    -- === Component declarations ===
     component fpu is
         port (
             clk       : in  std_logic;
@@ -159,6 +169,8 @@ architecture tb of fpu_tb is
 
 begin
 
+    -- === Devices under test ===
+    -- Multi-cycle FPU
     dut_multi : fpu
         port map (
             clk,
@@ -174,6 +186,7 @@ begin
             fp_flags
         );
 
+    -- Combinational FPU
     dut_simple : fpu_simple
         port map (
             fp_s_op,
@@ -183,6 +196,7 @@ begin
             fp_s_flags
         );
 
+    -- === Clock and output check ===
     -- 100 MHz free-running clock, stopped when the stimulus process finishes
     clkgen : process
     begin
@@ -210,6 +224,7 @@ begin
         end if;
     end process;
 
+    -- === Tests ===
     -- Read the vector file line by line and check each vector against the matching DUT
     stim : process
         file vf         : text;
@@ -378,6 +393,7 @@ begin
             end if;
         end loop;
 
+        -- Whole-run checks
         if hold_fail /= 0 then
             report "  done or result not held, cycles=" & integer'image(hold_fail) severity warning;
             nfail := nfail + 1;

@@ -12,24 +12,33 @@ use work.nfc_regs_pkg.all;
 
 entity NFC is
     port (
+        -- Clock and reset
         clk          : in  std_logic;
         resetn       : in  std_logic;
+
+        -- Interrupts
         irq_field    : out std_logic;
         irq_rxf      : out std_logic;
         irq_txdone   : out std_logic;
         irq_crcerr   : out std_logic;
+
+        -- Register bus
         ClkMem       : in  std_logic;
         EnMemPeriph  : in  std_logic;
         WEn          : in  std_logic_vector(3 downto 0);
         MABPart      : in  std_logic_vector(7 downto 2);
         wdata        : in  std_logic_vector(31 downto 0);
         rdata_out    : out std_logic_vector(31 downto 0);
+
+        -- RF front end
         rf_clk       : in  std_logic;
         field_detect : in  std_logic;
         rf_rx        : in  std_logic;
         rf_txmod     : out std_logic;
         rf_tx_en     : out std_logic;
         afe_en       : out std_logic;
+
+        -- Event fabric
         evt_field    : out std_logic;
         evt_rxframe  : out std_logic
     );
@@ -37,6 +46,8 @@ end NFC;
 
 architecture behavioral of NFC is
 
+    -- === Functions ===
+    -- Adds one byte to the Type A checksum
     function crc_a_byte(
         crc_in : std_logic_vector(15 downto 0);
         b      : std_logic_vector(7 downto 0)) return std_logic_vector is
@@ -54,11 +65,13 @@ architecture behavioral of NFC is
         return c;
     end function;
 
+    -- Byte with its odd parity bit
     function with_parity(b : std_logic_vector(7 downto 0)) return std_logic_vector is
     begin
         return odd_parity(b) & b;
     end function;
 
+    -- Shifts a byte right by a variable amount
     function shr8(
         b : std_logic_vector(7 downto 0);
         n : natural) return std_logic_vector is
@@ -72,6 +85,8 @@ architecture behavioral of NFC is
         return r;
     end function;
 
+    -- === Types ===
+    -- Tag states of the protocol
     type iso_t is (
         POWER_OFF,
         ISO_IDLE,
@@ -80,6 +95,8 @@ architecture behavioral of NFC is
         ISO_HALT
     );
     signal iso_state : iso_t;
+
+    -- Steps from a received frame to its reply
     type act_t is (
         ACT_LISTEN,
         ACT_PARSE,
@@ -91,8 +108,11 @@ architecture behavioral of NFC is
     );
     signal act : act_t;
 
+    -- Payload and receive buffers
     type mem64_t is array (0 to 63) of std_logic_vector(7 downto 0);
     type rxwin_t is array (0 to 8) of std_logic_vector(7 downto 0);
+
+    -- Source of the reply bytes
     type rsrc_t is (
         RS_ATQA,
         RS_UID,
@@ -100,12 +120,16 @@ architecture behavioral of NFC is
         RS_PAY
     );
     type pay16_t is array (0 to 15) of std_logic_vector(7 downto 0);
+
+    -- Reply composer steps
     type cmp_t is (
         CMP_BYTES,
         CMP_CRCLO,
         CMP_CRCHI,
         CMP_FIN
     );
+
+    -- Transmitter phases
     type txph_t is (
         TXP_IDLE,
         TXP_SOF,
@@ -120,6 +144,7 @@ architecture behavioral of NFC is
         TF_DONE
     );
 
+    -- Reply and next state chosen for a frame
     type decision_t is record
         reply  : std_logic;
         src    : rsrc_t;
@@ -143,19 +168,25 @@ architecture behavioral of NFC is
         state  => POWER_OFF
     );
 
+    -- === Signal declarations ===
+    -- Register file
     signal regs_q, hw_rd_s, hw_we_s, hw_wdata_s : reg_arr_t;
     signal acc_s                                : std_logic_vector(0 to NWORDS-1);
     signal idx_inc                              : std_logic;
     signal idx_next                             : std_logic_vector(5 downto 0);
 
+    -- Tag identity and timing
     signal NFCxUID, NFCxTIM : std_logic_vector(31 downto 0);
     signal NFCxCFG          : std_logic_vector(23 downto 0);
 
+    -- Status flags
     signal sr_evt, sr_clr, sr_flags, evt_prev : std_logic_vector(NFCPARERRF_LSB downto NFCFIELDF_LSB);
     signal sr_level_d, sr_level_q             : std_logic_vector(2 downto 0);
 
+    -- Payload window
     signal payload_mem : mem64_t;
 
+    -- Received frame and status for the registers
     signal rxbuf_sh, rxbuf_mem                                        : rxwin_t;
     signal rxst_mem                                                   : std_logic_vector(17 downto 0);
     signal dbg_mem                                                    : std_logic_vector(31 downto 0);
@@ -167,25 +198,31 @@ architecture behavioral of NFC is
     signal state_mreq_q, state_mack_q                                 : std_logic_vector(0 downto 0);
     signal pub_tgl_d, pub_tgl_q                                       : std_logic_vector(1 downto 0);
 
+    -- Control bits and window index
     signal nfcen, listen_bit, autoread_bit, fieldie, rxfie, txie, crcie : std_logic;
     signal idx_ainc, idx_sel                                            : std_logic;
     signal idx                                                          : natural range 0 to 63;
 
+    -- Requests to the RF clock
     signal halt_req_tgl, pay_wr_tgl : std_logic;
 
+    -- RF status in the free-running clock
     signal field_s2, state_req_q, state_ack_q                       : std_logic_vector(0 downto 0);
     signal field_live, evt_field_tgl, evt_rxf_tgl                   : std_logic;
     signal busy_s2, halted_s2, state_req, state_ack, state_req_prev : std_logic;
     signal evt_lvl_d, evt_lvl_q, state_s2, state_cap                : std_logic_vector(3 downto 0);
     signal stat_lvl_d, stat_lvl_q                                   : std_logic_vector(1 downto 0);
 
+    -- Control in the RF clock
     signal nfcen_r1, nfcen_r2, listen_r1, listen_r2, field_r1, field_r2 : std_logic;
     signal halt_r1, halt_r2, halt_rprev, halt_pulse                     : std_logic;
 
+    -- Event levels and state from the RF clock
     signal rf_rxframe_lvl, rf_txdone_lvl, rf_crcerr_lvl, rf_parerr_lvl : std_logic;
     signal rf_busy, rf_halted                                          : std_logic;
     signal rf_state                                                    : std_logic_vector(3 downto 0);
 
+    -- Receiver
     signal rx_s2                                                             : std_logic_vector(0 downto 0);
     signal rx_prev, rx_rstn, rx_active, soc_period, pause_seen, pause_second : std_logic;
     signal prev_nopause, rx_soc, rx_eoc, last_rx_bit, rx_par_acc             : std_logic;
@@ -197,16 +234,19 @@ architecture behavioral of NFC is
     signal rx_nbits                                                          : natural range 0 to 256;
     signal rxb_m1, rxb_m2                                                    : std_logic_vector(7 downto 0);
 
+    -- Settings held for the current frame
     signal t_uid         : std_logic_vector(31 downto 0);
     signal t_atqa, t_fdt : std_logic_vector(15 downto 0);
     signal t_sak         : std_logic_vector(7 downto 0);
     signal t_autoread    : std_logic;
     signal fdt_cnt       : std_logic_vector(16 downto 0);
 
+    -- Result of the received frame
     signal rx_cmd, rx_len                 : std_logic_vector(7 downto 0);
     signal rx_crcok, rx_parok             : std_logic;
     signal rx_frame_count, tx_frame_count : std_logic_vector(15 downto 0);
 
+    -- Reply and payload copy
     signal resp_src                                                           : rsrc_t;
     signal byte_ptr                                                           : natural range 0 to 31;
     signal src_byte, bcc_s                                                    : std_logic_vector(7 downto 0);
@@ -221,16 +261,19 @@ architecture behavioral of NFC is
     signal pay_wi                                                             : natural range 0 to 15;
     signal shortval                                                           : std_logic_vector(6 downto 0);
 
+    -- Frame decision
     signal dec                                                : decision_t;
     signal ac_match, sel_match, respond, fdt_done, reply_drop : std_logic;
     signal ac_nfull                                           : natural range 0 to 4;
     signal ac_rbits                                           : natural range 0 to 7;
 
+    -- Reply composer
     signal cmp_ph  : cmp_t;
     signal cmp_k   : natural range 0 to 32;
     signal cmp_wr  : natural range 0 to 511;
     signal crc_cmp : std_logic_vector(15 downto 0);
 
+    -- Transmitter
     signal txph                                              : txph_t;
     signal tx_start, tx_active, tx_done, subc_lvl, tx_modnow : std_logic;
     signal tx_sh                                             : std_logic_vector(8 downto 0);
@@ -245,6 +288,8 @@ architecture behavioral of NFC is
 
 begin
 
+    -- === Register fields, status and interrupts ===
+    -- Control bits
     nfcen        <= regs_q(SLOT_CR)(NFCEN_LSB);
     listen_bit   <= regs_q(SLOT_CR)(NFCLISTEN_LSB);
     fieldie      <= regs_q(SLOT_CR)(NFCFIELDIE_LSB);
@@ -253,16 +298,20 @@ begin
     crcie        <= regs_q(SLOT_CR)(NFCCRCIE_LSB);
     autoread_bit <= regs_q(SLOT_CR)(NFCAUTOREAD_LSB);
 
+    -- Window index
     idx      <= slv2uint(regs_q(SLOT_IDX)(NFCIDX_MSB downto NFCIDX_LSB));
     idx_ainc <= regs_q(SLOT_IDX)(NFCIDXAINC_LSB);
     idx_sel  <= regs_q(SLOT_IDX)(NFCIDXSEL_LSB);
 
+    -- Tag identity and timing
     NFCxUID  <= regs_q(SLOT_UID)(NFCUID_MSB downto NFCUID_LSB);
     NFCxCFG  <= regs_q(SLOT_CFG)(NFCSAK_MSB downto NFCATQA_LSB);
     NFCxTIM  <= regs_q(SLOT_TIM)(NFCSUBCDIV_MSB downto NFCFDT_LSB);
 
+    -- Status levels
     sr_level_d <= halted_s2 & field_live & busy_s2;
 
+    -- Busy, halted and tag state from the protocol core
     rf_busy   <= '1' when rx_active = '1' or rx_eoc = '1' or tx_active = '1' or act /= ACT_LISTEN else '0';
     rf_halted <= '1' when iso_state = ISO_HALT else '0';
     rf_state  <= x"0" when iso_state = POWER_OFF else
@@ -270,20 +319,27 @@ begin
                  x"2" when iso_state = ISO_READY else
                  x"3" when iso_state = ISO_ACTIVE else x"4";
 
+    -- Front end is on while the tag listens
     afe_en <= nfcen and listen_bit;
 
+    -- Events, as toggles
     evt_field   <= evt_field_tgl;
     evt_rxframe <= evt_rxf_tgl;
 
+    -- Interrupts
     irq_field   <= sr_flags(NFCFIELDF_LSB) and fieldie;
     irq_rxf     <= sr_flags(NFCRXFRAMEF_LSB) and rxfie;
     irq_txdone  <= sr_flags(NFCTXDONEF_LSB) and txie;
     irq_crcerr  <= (sr_flags(NFCCRCERRF_LSB) or sr_flags(NFCPARERRF_LSB)) and crcie;
 
+    -- === Reply bytes ===
+    -- Check byte of the tag identity
     bcc_s <= t_uid(7 downto 0) xor t_uid(15 downto 8) xor t_uid(23 downto 16) xor t_uid(31 downto 24);
 
+    -- Byte asked for by the composer or the transmitter
     byte_ptr <= cmp_k when act = ACT_COMPOSE else tx_bptr;
 
+    -- Selects the reply byte
     src_byte_mux: process(
         resp_src,
         byte_ptr,
@@ -319,6 +375,8 @@ begin
         end case;
     end process;
 
+    -- === Status to the registers ===
+    -- Brings the status levels to the register clock
     u_sync_sr_level : entity work.sync
         generic map (
             WIDTH => 3,
@@ -331,6 +389,7 @@ begin
             q      => sr_level_q
         );
 
+    -- Brings the new-frame and counter toggles to the register clock
     pub_tgl_d <= dbg_tgl & rx_pub_tgl;
 
     u_sync_rf_pub : entity work.sync
@@ -345,6 +404,7 @@ begin
             q      => pub_tgl_q
         );
 
+    -- Copies the received frame and counters to the register clock
     rf_cap_proc: process(ClkMem, resetn)
     begin
         if resetn = '0' then
@@ -366,6 +426,7 @@ begin
         end if;
     end process;
 
+    -- Tag state handshake to the register clock
     u_sync_state_mreq : entity work.sync
         generic map (
             WIDTH => 1,
@@ -390,6 +451,7 @@ begin
             q      => state_mack_q
         );
 
+    -- Sends each new tag state
     state_bus_src: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -403,6 +465,7 @@ begin
         end if;
     end process;
 
+    -- Receives the tag state
     state_bus_dst: process(ClkMem, resetn)
     begin
         if resetn = '0' then
@@ -418,11 +481,14 @@ begin
         end if;
     end process;
 
+    -- Status register
     NFCxSR_rd <= state_m2 & sr_level_q(2 downto 1) & sr_flags & sr_level_q(0);
 
+    -- Events and flag clears
     sr_evt <= (evt_lvl_q & field_live) and not evt_prev;
     sr_clr <= W1C(SLOT_SR)(sr_clr'range) and wdata(sr_clr'range) and (sr_clr'range => acc_s(SLOT_SR) and not WEn(0));
 
+    -- Status flags
     u_flags: entity work.w1c_flags
         generic map (
             WIDTH => sr_evt'length,
@@ -438,6 +504,7 @@ begin
             flags  => sr_flags
         );
 
+    -- Reads the payload window or the received frame
     data_rd_mux: process(
         idx_sel,
         idx,
@@ -453,6 +520,8 @@ begin
         end if;
     end process;
 
+    -- === Registers ===
+    -- Read values that do not come from storage
     hw_rd_s <= (
         SLOT_SR   => (31 downto NFCxSR_rd'high + 1 => '0') & NFCxSR_rd,
         SLOT_RXST => (31 downto rxst_mem'high + 1  => '0') & rxst_mem,
@@ -461,6 +530,7 @@ begin
         others    => (others => '0')
     );
 
+    -- Moves the window index on after each data access
     idx_inc  <= acc_s(SLOT_DATA) and idx_ainc;
     idx_next <= uint2slv((idx + 1) mod 64, 6);
 
@@ -473,6 +543,7 @@ begin
         others   => (others => '0')
     );
 
+    -- Register file
     u_regs: entity work.periph_regs
         generic map (
             NWORDS      => NWORDS,
@@ -502,6 +573,7 @@ begin
             acc_hit     => acc_s
         );
 
+    -- Payload window writes and the halt clear request
     reg_write: process(resetn, ClkMem)
     begin
         if resetn = '0' then
@@ -519,6 +591,8 @@ begin
         end if;
     end process;
 
+    -- === Clock domain crossing ===
+    -- Synchronizes the field detector
     u_sync_field_detect : entity work.sync
         generic map (
             WIDTH => 1,
@@ -531,6 +605,7 @@ begin
             q      => field_s2
         );
 
+    -- Brings the RF event levels to the free-running clock
     evt_lvl_d <= rf_parerr_lvl & rf_crcerr_lvl & rf_txdone_lvl & rf_rxframe_lvl;
 
     u_sync_rf_evt_lvl : entity work.sync
@@ -545,6 +620,7 @@ begin
             q      => evt_lvl_q
         );
 
+    -- Brings the busy and halted levels to the free-running clock
     stat_lvl_d <= rf_halted & rf_busy;
 
     u_sync_rf_status : entity work.sync
@@ -562,6 +638,7 @@ begin
     busy_s2   <= stat_lvl_q(0);
     halted_s2 <= stat_lvl_q(1);
 
+    -- Edge detectors and event toggles
     bcdc: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -577,6 +654,7 @@ begin
         end if;
     end process;
 
+    -- Tag state handshake from the RF clock
     u_sync_state_req : entity work.sync
         generic map (
             WIDTH => 1,
@@ -601,6 +679,7 @@ begin
             q      => state_ack_q
         );
 
+    -- Sends each new tag state
     state_mcp_src: process(rf_clk, resetn)
     begin
         if resetn = '0' then
@@ -614,6 +693,7 @@ begin
         end if;
     end process;
 
+    -- Receives the tag state
     state_mcp_dst: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -629,6 +709,7 @@ begin
         end if;
     end process;
 
+    -- Brings the control bits and field level to the RF clock
     rfsync: process(rf_clk, resetn)
     begin
         if resetn = '0' then
@@ -655,6 +736,7 @@ begin
     end process;
     halt_pulse <= halt_r2 xor halt_rprev;
 
+    -- Brings the payload write toggle to the RF clock
     u_sync_pay_wr_tgl : entity work.sync
         generic map (
             WIDTH => 1,
@@ -667,6 +749,7 @@ begin
             q      => pay_wr_s2
         );
 
+    -- Tells the register clock about new frames and counts
     rf_pub_proc: process(rf_clk, resetn)
     begin
         if resetn = '0' then
@@ -684,8 +767,11 @@ begin
         end if;
     end process;
 
+    -- === Receiver ===
+    -- Receiver is held in reset while the block is off
     rx_rstn <= resetn and nfcen_r2;
 
+    -- Synchronizes the received signal
     u_sync_rf_rx : entity work.sync
         generic map (
             WIDTH   => 1,
@@ -709,6 +795,7 @@ begin
     rx_close <= (rx_defer and not pause_seen) or
                 (field_r2 and rx_active and bool2sl(unsigned(since_pause) >= unsigned(t_eoc_thresh)));
 
+    -- Times the bit periods and finds the start and end of a frame
     rx_timing: process(
         rf_clk,
         resetn,
@@ -787,6 +874,7 @@ begin
         variable cv, cv1, cv2 : std_logic_vector(15 downto 0);
         variable par, lastb   : std_logic;
 
+        -- Clears the collected frame
         procedure open_frame is
         begin
             w     := (others => '0');
@@ -826,6 +914,7 @@ begin
             wn := 0;
         end procedure;
 
+        -- Adds a bit and closes the byte when it is full
         procedure insert_bit(b : std_logic) is
         begin
             if nbits < 256 then
@@ -894,6 +983,7 @@ begin
             rx_par_acc  <= par;
             last_rx_bit <= lastb;
 
+            -- Result of the frame, short or standard
             if rx_close = '1' then
                 if nbits <= 8 then
                     is_short <= '1';
@@ -914,6 +1004,8 @@ begin
         end if;
     end process;
 
+    -- === Transmitter ===
+    -- Sends the reply bits with parity and checksum
     tx_encode: process(
         rf_clk,
         resetn,
@@ -936,6 +1028,7 @@ begin
         elsif rising_edge(rf_clk) then
             tx_done <= '0';
             case txph is
+                -- Wait for a reply and load its first byte
                 when TXP_IDLE =>
                     tx_active <= '0';
                     tx_bptr   <= resp_start;
@@ -959,6 +1052,7 @@ begin
                         tx_fph  <= TF_BYTES;
                     end if;
 
+                -- Make the subcarrier and step through the bits
                 when TXP_SOF | TXP_DATA | TXP_EOF =>
                     if unsigned(subc_cnt) = unsigned(t_subc) - 1 then
                         subc_cnt <= (others => '0');
@@ -1010,6 +1104,7 @@ begin
                         tx_tick <= std_logic_vector(unsigned(tx_tick) + 1);
                     end if;
 
+                -- Report the end of the frame
                 when TXP_DONE =>
                     tx_active <= '0';
                     tx_done   <= '1';
@@ -1022,12 +1117,15 @@ begin
         end if;
     end process;
 
+    -- Subcarrier in the first half of a one or the second half of a zero
     tx_modnow <= '1' when (txph = TXP_SOF  and tx_half = 0) or
                           (txph = TXP_DATA and tx_half = 0 and tx_sh(0) = '1') or
                           (txph = TXP_DATA and tx_half = 1 and tx_sh(0) = '0') else '0';
     rf_txmod <= subc_lvl when tx_modnow = '1' else '0';
     rf_tx_en <= '1' when txph = TXP_SOF or txph = TXP_DATA or txph = TXP_EOF else '0';
 
+    -- === Protocol ===
+    -- Holds the settings from the start of each frame
     cfg_latch: process(
         rf_clk,
         resetn,
@@ -1094,6 +1192,7 @@ begin
         ac_rbits <= rbits;
     end process;
 
+    -- Select command with the full tag identity
     sel_match <= bool2sl(rxbuf_mem(2) = t_uid(7 downto 0) and rxbuf_mem(3) = t_uid(15 downto 8)
                          and rxbuf_mem(4) = t_uid(23 downto 16) and rxbuf_mem(5) = t_uid(31 downto 24)
                          and rxbuf_mem(6) = bcc_s);
@@ -1121,6 +1220,7 @@ begin
             dec.state <= ISO_IDLE;
         end if;
 
+        -- Short frame
         if is_short = '1' then
             -- REQA, or WUPA which also wakes a halted tag
             if ((shortval = "0100110" or shortval = "1010010") and (iso_state = ISO_IDLE or iso_state = ISO_READY))
@@ -1165,11 +1265,13 @@ begin
         end if;
     end process;
 
+    -- Reply permission, end of the frame delay and dropped replies
     respond    <= dec.reply and listen_r2;
     fdt_done   <= bool2sl(field_r2 = '1' and act = ACT_FDT and unsigned(fdt_cnt) = 0 and pay_wait = 0
                           and pay_busy = '0');
     reply_drop <= pay_copy and pay_dirty;
 
+    -- Moves from a received frame to its reply and the next tag state
     bfsm: process(
         rf_clk,
         resetn,
@@ -1193,6 +1295,7 @@ begin
                 end if;
 
                 case act is
+                    -- Wait for a frame and let the decision settle
                     when ACT_LISTEN =>
                         if rx_eoc = '1' then
                             act <= ACT_PARSE;
@@ -1201,6 +1304,7 @@ begin
                     when ACT_PARSE =>
                         act <= ACT_DECIDE;
 
+                    -- Reply after the frame delay, or just change state
                     when ACT_DECIDE =>
                         do_respond <= respond;
                         next_state <= dec.state;
@@ -1215,6 +1319,7 @@ begin
                             iso_state <= dec.state;
                         end if;
 
+                    -- Wait out the frame delay
                     when ACT_FDT =>
                         if unsigned(fdt_cnt) /= 0 then
                             fdt_cnt <= std_logic_vector(unsigned(fdt_cnt) - 1);
@@ -1228,6 +1333,7 @@ begin
                             end if;
                         end if;
 
+                    -- Compose and send the reply
                     when ACT_COMPOSE =>
                         if cmp_ph = CMP_FIN then
                             act <= ACT_TX;
@@ -1247,6 +1353,7 @@ begin
         end if;
     end process;
 
+    -- Holds the reply that was decided
     resp_regs: process(
         rf_clk,
         resetn,

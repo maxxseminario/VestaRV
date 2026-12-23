@@ -11,6 +11,7 @@ use ieee.std_logic_1164.all;
 
 package i2c_bfm_pkg is
 
+    -- === Bus type ===
     -- TB-driven open-drain pulls: a '1' means the model actively pulls that line low.
     type i2c_master_t is record
         sda_low : std_logic;
@@ -23,6 +24,8 @@ package i2c_bfm_pkg is
         scl_low => '0'
     );
 
+    -- === Procedure declarations ===
+    -- START, STOP, one bit and one byte
     procedure i2c_start(
         signal m : inout i2c_master_t;
         T        : in    time);
@@ -94,6 +97,7 @@ end package i2c_bfm_pkg;
 
 package body i2c_bfm_pkg is
 
+    -- === Package body ===
     -- Bring the bus to a clean idle, pulse SCL low once to clear any stale start-detect left by a data-less transaction, then generate START by dropping SDA while SCL is high.
     procedure i2c_start(
         signal m : inout i2c_master_t;
@@ -182,6 +186,7 @@ package body i2c_bfm_pkg is
         end if;
     end procedure;
 
+    -- One data bit, waiting out a stretched clock
     procedure i2c_bit_st(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;
@@ -202,6 +207,7 @@ package body i2c_bfm_pkg is
         wait for T;                     -- SCL low (slave shifts)
     end procedure;
 
+    -- Eight data bits, waiting out a stretched clock
     procedure i2c_byte_st(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;
@@ -213,6 +219,7 @@ package body i2c_bfm_pkg is
         end loop;
     end procedure;
 
+    -- Ninth clock, waiting out a stretched clock
     procedure i2c_get_ack_st(
         signal m      : inout i2c_master_t;
         signal sda_in : in    std_logic;
@@ -231,6 +238,7 @@ package body i2c_bfm_pkg is
         wait for T;                     -- SCL low
     end procedure;
 
+    -- Repeated START on a busy bus
     procedure i2c_restart(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;
@@ -249,6 +257,7 @@ package body i2c_bfm_pkg is
         wait for T;                     -- SCL low
     end procedure;
 
+    -- Read one byte from the slave
     procedure i2c_read_byte(
         signal m      : inout i2c_master_t;
         signal sda_in : in    std_logic;
@@ -271,6 +280,7 @@ package body i2c_bfm_pkg is
         d := acc;
     end procedure;
 
+    -- Drive the ninth clock as ACK or NACK
     procedure i2c_put_ack(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;

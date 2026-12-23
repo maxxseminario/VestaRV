@@ -2,10 +2,10 @@ diff --git a/hdl/common/vesta/csr_unit.vhd b/hdl/common/vesta/csr_unit.vhd
 index af6c447..4ce456c 100644
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -644,7 +644,9 @@ begin
-             elsif rising_edge(clk) then
+@@ -712,7 +712,9 @@ begin
                  if csr_write_en = '1' then
                      for i in 0 to PMP_ENTRIES-1 loop
+                         -- Locked entries ignore writes
 -                        if unsigned(csr_addr) = unsigned(CSR_PMPCFG0) + i/4 and pmp_cfg(i)(7) = '0' then
 +                        -- NEGATIVE CONTROL SEED (p3_lockwrite): the entry L bit no longer write-protects
 +                        -- its own cfg byte. pmpaddr locking is untouched.

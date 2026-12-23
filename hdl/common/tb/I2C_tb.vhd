@@ -22,6 +22,7 @@ end entity I2C_tb;
 
 architecture sim of I2C_tb is
 
+    -- === Constants ===
     constant PERIOD : time := 100 ns;   -- smclk
     /* I2C bus phase time. The BFM spends three phases per bit (set data, SCL
        high, SCL low), so the peripheral-clock-to-SCL ratio the DUT sees is
@@ -43,6 +44,7 @@ architecture sim of I2C_tb is
 
     constant SLAVE_ADDR : std_logic_vector(6 downto 0) := "1000010";  -- 0x42
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal smclk   : std_logic := '0';
     signal ClkMem  : std_logic := '0';
@@ -65,6 +67,7 @@ architecture sim of I2C_tb is
     -- TB-as-master open-drain pulls
     signal i2cm : i2c_master_t := I2C_MASTER_IDLE;
 
+    -- Alternate register-bus clock
     signal mem_per     : time      := 0 ns;   -- ClkMem period, 0 for smclk itself
     signal clk_mem_alt : std_logic := '0';
 
@@ -80,13 +83,16 @@ architecture sim of I2C_tb is
     signal n_met      : nat_arr(12 downto 0) := (others => 0);  -- a clear in the first cycle of a flag, which no read saw
     signal n_lost     : nat_arr(12 downto 0) := (others => 0);  -- and the flag was gone after it
 
+    -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Interrupt counters and second bus master ===
     irqs <= irq_sa & irq_stxe & irq_sovf & irq_snr & irq_sxc & irq_msts & irq_msps & irq_marb & irq_mtxe & irq_mnr
             & irq_mxc & irq_str & irq_spr;
 
+    -- Counts how often each flag is seen, met by a clear and lost
     count_proc : process(ClkMem)
         variable seen, was, met : std_logic_vector(12 downto 0) := (others => '0');
     begin
@@ -132,6 +138,7 @@ begin
 
     smclk  <= not smclk after PERIOD / 2 when smclk = '1' or smclk_on;
 
+    -- === Clocks and open-drain bus ===
     -- Register-bus clock free-runs, as mclk does at the MCU.
     ClkMem  <= smclk when mem_per = 0 ns else clk_mem_alt;
     alt_clk : process
@@ -148,6 +155,7 @@ begin
     SDA_IN <= '0' when (SDA_DIR = '1' or i2cm.sda_low = '1' or i2cb.sda_low = '1') else '1';
     SCL_IN <= '0' when (SCL_DIR = '1' or i2cm.scl_low = '1' or i2cb.scl_low = '1') else '1';
 
+    -- === Device under test ===
     -- DUT with a zero power-on slave address; GROUP 2 programs the real one into AR
     dut : entity work.I2C
         -- PCLK_HZ / SCL_MAX_HZ are this bench's own numbers, not the chip's: smclk
@@ -194,6 +202,7 @@ begin
             SCL_REN     => SCL_REN
         );
 
+    -- === Tests ===
     -- Directed stimulus: seven check groups, then the scoreboard verdict
     stim_proc : process
         variable rdw    : std_logic_vector(31 downto 0);
@@ -237,6 +246,7 @@ begin
             smclk_on <= true;
         end procedure;
 
+        -- Check how many times each selected flag was seen
         procedure check_seen(
             name : in string;
             bits : in std_logic_vector(12 downto 0);

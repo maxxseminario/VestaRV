@@ -106,6 +106,7 @@ end TestbenchLibrary;
 
 package body TestbenchLibrary is
 
+	-- === Memory access ===
 	procedure ReadMemory
 	(
 		constant WordAddress: in	natural;
@@ -140,6 +141,7 @@ package body TestbenchLibrary is
 		-- Ends just after the falling edge of Clk
 	end procedure;
 
+	-- One memory write
 	procedure WriteMemory
 	(
 		constant WordAddress: in	natural;
@@ -175,6 +177,7 @@ package body TestbenchLibrary is
 		-- Ends just after the falling edge of Clk
 	end procedure;
 
+	-- === Clock wait ===
 	procedure WaitForRisingEdges
 	(
 		constant	Edges	: in	natural;
@@ -187,6 +190,7 @@ package body TestbenchLibrary is
 		end loop;
 	end procedure;
 	
+	-- === UART ===
 	-- Waits for the UART TX line to send a character and returns it
 	procedure UartReceiveCharFromTX
 	(
@@ -211,6 +215,7 @@ package body TestbenchLibrary is
 		TXing <= '0';
 	end procedure;
 
+	-- Sends one character
 	procedure UartSendCharToRX
 	(
 		constant baudratePeriod	: in	time;
@@ -239,6 +244,7 @@ package body TestbenchLibrary is
 		RXing <= '0';
 	end procedure;
 
+	-- Receives a fixed number of characters
 	procedure UartReceiveStringFromTX
 	(
 		constant baudratePeriod	: in	time;
@@ -260,6 +266,7 @@ package body TestbenchLibrary is
 		end loop;
 	end procedure;
 
+	-- Receives characters up to a given one
 	procedure UartReceiveStringFromTXUntil
 	(
 		constant baudratePeriod	: in	time;
@@ -289,6 +296,7 @@ package body TestbenchLibrary is
 		end loop;
 	end procedure;
 
+	-- Sends the first characters of a string
 	procedure UartSendStrNToRX
 	(
 		constant baudratePeriod	: in	time;
@@ -306,6 +314,7 @@ package body TestbenchLibrary is
 		end loop;
 	end procedure;
 
+	-- Sends a whole string
 	procedure UartSendStrToRX
 	(
 		constant baudratePeriod	: in	time;

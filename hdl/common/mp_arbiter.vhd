@@ -16,6 +16,8 @@ entity mp_arbiter is
     port (
         clk      : in  std_logic;
         resetn   : in  std_logic;
+
+        -- Master side
         req      : in  std_logic_vector(N-1 downto 0);
         we       : in  std_logic_vector(N*4-1 downto 0);
         addr     : in  std_logic_vector(N*ADDR_WIDTH-1 downto 0);
@@ -24,6 +26,8 @@ entity mp_arbiter is
         gnt      : out std_logic_vector(N-1 downto 0);
         done     : out std_logic_vector(N-1 downto 0);
         rdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+
+        -- Slave side
         s_en     : out std_logic;
         s_stall  : in  std_logic := '0';
         s_master : out std_logic_vector(MW-1 downto 0);
@@ -35,6 +39,8 @@ entity mp_arbiter is
 end entity;
 
 architecture behav of mp_arbiter is
+    -- === Signal declarations ===
+    -- Arbiter state
     type state_t is (
         IDLE,
         LATCH,
@@ -43,6 +49,7 @@ architecture behav of mp_arbiter is
     );
     signal state : state_t := IDLE;
 
+    -- Current master, round-robin start and write lanes
     signal cur    : natural range 0 to N-1 := 0;
     signal rr_ptr : natural range 0 to N-1 := 0;
     signal cur_we : std_logic_vector(3 downto 0) := (others => '0');
@@ -51,6 +58,7 @@ architecture behav of mp_arbiter is
     -- transaction.
     signal need_release : std_logic_vector(N-1 downto 0) := (others => '0');
 
+    -- === Functions ===
     -- One helper per width: Genus rejects a slice whose width is a function argument (CDFG-231).
     function we_of(
         v : std_logic_vector;
@@ -73,10 +81,13 @@ architecture behav of mp_arbiter is
         return v((i+1)*DATA_WIDTH-1 downto i*DATA_WIDTH);
     end function;
 begin
+    -- === Arbiter ===
+    -- Checks the width of the master number
     assert 2**MW >= N
         report "mp_arbiter: MW too small for N masters (2**MW must be >= N)"
         severity failure;
 
+    -- Runs one transaction at a time
     process (clk, resetn)
         variable winner : integer;
         variable idx    : natural;
@@ -96,10 +107,12 @@ begin
             s_wdata      <= (others => '0');
             need_release <= (others => '0');
         elsif rising_edge(clk) then
+            -- Default outputs
             gnt  <= (others => '0');
             done <= (others => '0');
             s_en <= '0';
 
+            -- A master that dropped its request may be served again
             for k in 0 to N-1 loop
                 if req(k) = '0' then
                     need_release(k) <= '0';
@@ -107,6 +120,7 @@ begin
             end loop;
 
             case state is
+                -- Picks the next waiting master
                 when IDLE =>
                     winner := -1;
                     for k in 0 to N-1 loop
@@ -129,12 +143,14 @@ begin
                         state        <= LATCH;
                     end if;
 
+                -- Waits for the slave
                 when LATCH =>
                     gnt(cur) <= '1';
                     if s_stall = '0' then
                         state <= DATA;
                     end if;
 
+                -- Returns the data and moves the priority on
                 when DATA =>
                     gnt(cur)  <= '1';
                     done(cur) <= '1';
@@ -151,6 +167,7 @@ begin
                         state <= IDLE;
                     end if;
 
+                -- Keeps the bus for the write of an atomic
                 when LOCKED =>
                     if lock(cur) = '0' then
                         -- Release valve: the AMO flow ended without a write (trap or IRQ divert), and the bus must

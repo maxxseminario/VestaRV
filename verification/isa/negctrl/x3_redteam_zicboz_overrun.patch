@@ -2,16 +2,16 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..85b89e6 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -341,7 +341,7 @@ architecture struct of vesta is
- 
+@@ -380,7 +380,7 @@ architecture struct of vesta is
+     -- Cache-block zero
      signal cboz_op      : std_logic;
      signal cboz_base, cboz_zero_addr : std_logic_vector(31 downto 0);
 -    signal cboz_idx     : integer range 0 to CBOZ_WORDS-1;
 +    signal cboz_idx     : integer range 0 to CBOZ_WORDS;
  
+     -- Zcmp and Zcmt sequencer
      constant ENABLE_ZCM : boolean := ENABLE_ZCMP or ENABLE_ZCMT;
-     signal zcm_op       : std_logic;
-@@ -560,7 +560,7 @@ begin
+@@ -625,7 +625,7 @@ begin
                  if current_state = EXECUTE and next_state = CBOZ_WRITE then
                      cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(CBOZ_BLOCK_SIZE - 1, 32));
                      cboz_idx <= 0;
@@ -20,8 +20,8 @@ index 445af88..85b89e6 100644
                      cboz_idx <= cboz_idx + 1;
                  end if;
              end if;
-@@ -1273,7 +1273,7 @@ begin
- 
+@@ -1402,7 +1402,7 @@ begin
+             -- Cache-block zero
              when CBOZ_WRITE => step_to(CBOZ_GAP);
              when CBOZ_GAP =>
 -                if cboz_idx = CBOZ_WORDS - 1 then

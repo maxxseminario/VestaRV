@@ -68,6 +68,7 @@ end entity st25dv_model;
 
 architecture behavioral of st25dv_model is
 
+    -- === Types and constants ===
     -- One byte store, used for user EEPROM, system registers, mailbox and the frame write buffer.
     type byte_mem_t is array (natural range <>) of std_logic_vector(7 downto 0);
 
@@ -87,6 +88,7 @@ begin
     sda_out <= '0';
     gpo_out <= '0';
 
+    -- === Tag behavior ===
     -- The whole device: I2C slave protocol, memories, dynamic registers, mailbox, GPO and energy harvesting.
     dev : process (
         scl,

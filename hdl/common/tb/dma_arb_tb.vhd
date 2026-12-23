@@ -21,6 +21,7 @@ end entity;
 
 architecture sim of dma_arb_tb is
 
+    -- === Constants and helper functions ===
     -- fabric shape: 5 masters total (4 BFM + 1 DMA), DMA is the highest index
     constant N   : natural := 5;    -- total masters (arbiter N)
     constant NB  : natural := 4;    -- BFM masters at indices 0..NB-1
@@ -58,10 +59,13 @@ architecture sim of dma_arb_tb is
     constant N_MTX  : natural := 6;
     constant CLK_PERIOD : time := 10 ns;
 
+    -- === Signal declarations ===
+    -- Clock, reset and run control
     signal clk        : std_logic := '0';
     signal resetn     : std_logic := '0';
     signal stop_clock : boolean   := false;
 
+    -- Per-master array types
     type slv12_arr is array(0 to NB-1) of std_logic_vector(AW-1 downto 0);
     type slv32_arr is array(0 to NB-1) of std_logic_vector(DW-1 downto 0);
     type slv4_arr  is array(0 to NB-1) of std_logic_vector(3 downto 0);
@@ -93,6 +97,7 @@ architecture sim of dma_arb_tb is
     signal ob_t, ob_tm1  : std_logic_vector(OBW-1 downto 0);
     signal ib_t          : std_logic_vector(IBW-1 downto 0);
 
+    -- Slice positions inside the pipe vectors
     constant OB_REQ  : natural := OBW - NB;
     constant OB_LOCK : natural := OB_REQ - NB;
     constant OB_LRSC : natural := OB_LOCK - NB*2;
@@ -146,6 +151,7 @@ architecture sim of dma_arb_tb is
     signal s_wdata   : std_logic_vector(DW-1 downto 0);
     signal s_rdata   : std_logic_vector(DW-1 downto 0);
 
+    -- Slave select and read data
     signal mtx_sel   : std_logic;
     signal mtx_en    : std_logic;
     signal ram_en    : std_logic;
@@ -153,6 +159,7 @@ architecture sim of dma_arb_tb is
     signal mtx_rdata : std_logic_vector(DW-1 downto 0);
     signal ram_rdata : std_logic_vector(DW-1 downto 0) := (others => '0');
 
+    -- === Test memory layout ===
     -- DMA-owned RAM word indices (byte_ptr(13:2)), disjoint from the BFM private and contended words
     constant SRC_A_W : natural := 16#400#;
     constant SRC_B_W : natural := 16#500#;
@@ -166,6 +173,7 @@ architecture sim of dma_arb_tb is
     constant RDST_W : natural := 16#900#;
     constant RWORDS : natural := 64;
 
+    -- Source patterns for the verified copies
     function pat_a(k : natural) return std_logic_vector is
     begin
         return x"AA" & conv_std_logic_vector(k, 8) & x"00" & x"C3";
@@ -204,10 +212,12 @@ architecture sim of dma_arb_tb is
     signal dma_caused_scfail : std_logic := '0';  -- a DMA write killed a BFM reservation
     signal dma_stim_done : std_logic := '0';
 
+    -- Word addresses the final checks read
     constant CTR_ADDR_I  : natural := 16#F00#;
     constant LRSC_ADDR_I : natural := 16#E00#;
     constant PROT_ADDR_I : natural := 16#D00#;
 
+    -- === Component declaration ===
     -- The DUT engine is a COMPONENT, so this bench analyzes standalone; default binding resolves it to work.DMA at elaboration.
     component DMA is
         generic (
@@ -240,9 +250,11 @@ architecture sim of dma_arb_tb is
 
 begin
 
+    -- === Clock and reset ===
     clk <= not clk after CLK_PERIOD/2 when not stop_clock else '0';
     resetn <= '0', '1' after 3*CLK_PERIOD;
 
+    -- === Masters and boundary pipes ===
     -- four BFM masters at indices 0..3 (arb_lat_master from arb_lat_tb.vhd)
     gen_masters: for i in 0 to NB-1 generate
         mst: entity work.arb_lat_master
@@ -275,6 +287,7 @@ begin
             );
     end generate;
 
+    -- Joins the per-master buses into the pipe source
     gen_flat: for i in 0 to NB-1 generate
         f_we((i+1)*4-1 downto i*4)      <= mb_we(i);
         f_addr((i+1)*AW-1 downto i*AW)  <= mb_addr(i);
@@ -336,6 +349,7 @@ begin
     dma_done    <= arb_done(DMA_IDX);
     dma_rdata_m <= arb_rdata;
 
+    -- === Devices under test ===
     -- DUT: the real arbiter, widened to N=5 / MW=3
     dut: entity work.mp_arbiter
         generic map (
@@ -404,6 +418,7 @@ begin
             rdata  => mtx_rdata
         );
 
+    -- === Shared RAM slave ===
     -- shared single-port RAM slave: 1-cycle registered read, resv-GATED writes
     slave: process(clk)
         variable merged : std_logic_vector(DW-1 downto 0);
@@ -435,6 +450,7 @@ begin
     end process;
     s_rdata <= mtx_rdata when rd_mtx = '1' else ram_rdata;
 
+    -- === DMA engine and its stimulus ===
     -- the REAL DMA engine, index 4, DEPTH 0
     -- clk and ClkMem are the SAME mclk net and the triggers are tied '0' (mem-to-mem, TRIG=0).
     dma0: DMA
@@ -480,6 +496,8 @@ begin
         constant CH0DONE_W1C: std_logic_vector(31 downto 0) := x"00000002"; -- SR bit1
         constant CFG_BLOCK  : std_logic_vector(31 downto 0) := x"00000003"; -- SINC|DINC
         constant CFG_FIXED  : std_logic_vector(31 downto 0) := x"00000000";
+
+        -- Byte addresses of the copy buffers
         constant SRC_A_BYTE : std_logic_vector(31 downto 0) := x"00001000";
         constant SRC_B_BYTE : std_logic_vector(31 downto 0) := x"00001400";
         constant DST_BYTE   : std_logic_vector(31 downto 0) := x"00001800";
@@ -495,6 +513,7 @@ begin
         type model_t is array (0 to 4*RWORDS-1) of std_logic_vector(31 downto 0);
         variable model    : model_t := (others => (others => '0'));
 
+        -- Write one DMA register
         procedure reg_write(
             slot : natural;
             val  : std_logic_vector(31 downto 0)) is
@@ -509,6 +528,7 @@ begin
             wait until rising_edge(clk);
         end procedure;
 
+        -- Read one DMA register
         procedure reg_read(
             slot : natural;
             val  : out std_logic_vector(31 downto 0)) is
@@ -549,6 +569,7 @@ begin
             reg_write(SLOT_SR, CH0DONE_W1C);       -- W1C CH0DONE via the slave port
         end procedure;
 
+        -- Random integer from lo to hi
         impure function ri(
             lo,
             hi : integer) return integer is
@@ -611,6 +632,7 @@ begin
             reg_write(SLOT_SR, x"000001FE");
         end procedure;
     begin
+        -- Idle register bus until reset is released
         en_mem <= '1';
         wen_s <= "1111";
         dma_mab <= (others => '0');
@@ -660,6 +682,7 @@ begin
         wait;
     end process;
 
+    -- === DMA monitors ===
     /* ===== DMA-specific monitors ======================================
        (a) derived in-flight state: busy from the m_req rise to one cycle after m_done.
        A done with no txn in flight is a ghost-done FAIL. */
@@ -787,6 +810,7 @@ begin
         end if;
     end process;
 
+    -- === Fabric checkers ===
     -- inherited checkers (over all 5 masters)
     -- grant mutual exclusion: at most one arb_gnt may be high in any cycle
     mutex_chk: process(clk)
@@ -844,6 +868,7 @@ begin
         end if;
     end process;
 
+    -- === Final checks ===
     -- scoreboard / banner
     report_proc: process
         variable v : natural;
@@ -886,6 +911,8 @@ begin
 
         report "LR/SC-KILL (i): all BFMs completed N_LRSC SCs (starvation-free)"
             severity note;
+
+        -- Report whether the DMA ever broke a reservation
         if dma_caused_scfail = '1' then
             report "LR/SC-KILL (ii): DMA write killed a BFM reservation -> SC FAIL OBSERVED"
                 severity note;

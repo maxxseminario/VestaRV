@@ -13,6 +13,7 @@ end entity branch_valid;
 
 architecture behave of branch_valid is
 begin
+    -- Decides whether the branch is taken
     with funct3 select
         brnch_cond_met <= Zero     when "000" | "101" | "111",
                           not Zero when "001" | "100" | "110",

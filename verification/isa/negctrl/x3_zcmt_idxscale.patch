@@ -2,12 +2,12 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..5846599 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -618,7 +618,7 @@ begin
+@@ -686,7 +686,7 @@ begin
      zcm_final_sp  <= std_logic_vector(unsigned(zcm_sp0) - to_unsigned(zcm_stackadj_val, 32)) when zcm_is_push = '1' else
                       std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32));
      zcm_jt_link   <= '1' when unsigned(zcm_index) >= 32 else '0';
 -    zcm_jt_addr   <= std_logic_vector(unsigned(jvt_value) + to_unsigned(to_integer(unsigned(zcm_index)) * 4, 32));
 +    zcm_jt_addr   <= std_logic_vector(unsigned(jvt_value) + to_unsigned(to_integer(unsigned(zcm_index)) * 2, 32));  -- NEGCTRL: index<<1 not <<2
  
+     -- Register file overrides for Zcm
      zcm_rs_sel <= '1' when ENABLE_ZCM and (current_state = ZCM_PUSH_ST or current_state = ZCM_RET or
-                                            current_state = ZCM_A0Z or current_state = ZCM_MV1 or

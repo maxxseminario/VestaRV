@@ -19,17 +19,24 @@ entity ClkDivPower2 is
 end ClkDivPower2;
 
 architecture behavioral of ClkDivPower2 is
+    -- === Signal declarations ===
+    -- Enable and gated input clock
     signal EnLat         : sl;
     signal Clk           : sl;
     signal EnClk         : sl;
+
+    -- Divider stages and selected clock
     signal ClkStagesFF   : slv(2**nbits - 1 downto 0);
     signal ClkStages     : slv(2**nbits - 1 downto 0);
     signal ClkDivided    : sl;
     signal DivSelInteger : integer range 0 to 2**nbits - 1;
 begin
+    -- === Clock divider ===
+    -- Keeps the input clock on until the divider has seen the enable drop
     EnClk <= (En or EnLat) and resetn;
     DivSelInteger <= slv2uint(DivSel);
 
+    -- Gates the input clock
     CG0: entity work.ClkGate
         port map (
             ClkIn  => ClkIn,
@@ -37,6 +44,7 @@ begin
             ClkOut => Clk
         );
 
+    -- Enable register and divider count
     process (
         resetn,
         EnClk,
@@ -59,9 +67,11 @@ begin
         end if;
     end process;
 
+    -- Selects the divided clock
     ClkStages <= ClkStagesFF(ClkStagesFF'high downto 1) & Clk;
     ClkDivided <= ClkStages(DivSelInteger);
 
+    -- Gates the output clock
     CG1: entity work.ClkGate
         port map (
             ClkIn  => ClkDivided,

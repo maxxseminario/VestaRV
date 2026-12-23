@@ -102,6 +102,7 @@ end package ptx30w_pkg;
 
 package body ptx30w_pkg is
 
+    -- CRC of a frame
     function ptx_crc_b(d : ptx_byte_array) return std_logic_vector is
         variable crc : std_logic_vector(15 downto 0) := x"FFFF";
     begin
@@ -126,6 +127,7 @@ package body ptx30w_pkg is
          4160, 4180, 4240, 4260, 4290, 4320, 4340, 4400,
          4420, 4450, 4510, 4530, 4560, 4590, 4610, 4650);
 
+    -- Table types for the shorter decode tables
     type mv_tbl8 is array (0 to 7) of natural;
     -- BC_VTRK_CTRL table, millivolts; note the non-monotonic code order.
     constant VTRK_TBL : mv_tbl8 := (3000, 2500, 2600, 2700, 2800, 2900, 3100, 3200);
@@ -147,18 +149,21 @@ package body ptx30w_pkg is
         return VTERM_TBL(code);
     end function;
 
+    -- Trickle threshold in millivolts
     function ptx_vtrk_mv(code : natural) return natural is
     begin
         if code > 7 then return VTRK_TBL(0); end if;      -- clamp to the 3.00 V reset entry
         return VTRK_TBL(code);
     end function;
 
+    -- Recharge threshold in millivolts
     function ptx_vrchg_mv(code : natural) return natural is
     begin
         if code > 15 then return VRCHG_TBL(11); end if;   -- clamp to the 3.87 V reset entry
         return VRCHG_TBL(code);
     end function;
 
+    -- Limiter threshold in millivolts
     function ptx_limth_mv(code : natural) return natural is
     begin
         if code > 15 then return LIMTH_TBL(12); end if;   -- clamp to the 5.2 V default
@@ -306,6 +311,7 @@ end entity ptx30w_model;
 
 architecture behavioral of ptx30w_model is
 
+    -- === Signal declarations ===
     -- Configuration written by the host interface (process hip, the single driver of each) and consumed by the power model (process pwr).
     signal s_bc_enable   : std_logic := '1';                 -- BC_ENABLE default 0b1
     signal s_ichg_code   : natural := 16#02#;                -- 6 mA
@@ -338,8 +344,10 @@ architecture behavioral of ptx30w_model is
     signal s_ship      : std_logic := '0';
     signal s_wlcp      : natural := 0;
 
+    -- Copy of the interrupt level
     signal s_irq : std_logic := '0';
 
+    -- === Helper functions ===
     -- A boolean condition as a single std_logic level.
     function to_sl(c : boolean) return std_logic is
     begin
@@ -368,6 +376,7 @@ architecture behavioral of ptx30w_model is
 
 begin
 
+    -- === Pin drive ===
     -- Pin drives that are pure functions of state.
     sda_out <= '0';           -- open drain: only ever pulls low
     scl_out <= '0';
@@ -388,6 +397,8 @@ begin
         s_ship,
         gpo_poller_ctl,
         rf_field_present)
+
+        -- Level of a pin for its selected function
         function gpo_level(
             cfg    : natural;
             err    : natural;
@@ -433,6 +444,7 @@ begin
     end process gpo_proc;
 
 
+    -- === Power and charger model ===
     -- POWER / CHARGER MODEL: fixed-tick, integer engineering units, no electrical simulation.
     pwr : process
         constant TICK_H : real := real(G_PWR_TICK / 1 ns) / 3.6e12;  -- tick in hours
@@ -773,6 +785,7 @@ begin
     end process pwr;
 
 
+    -- === Host interface ===
     -- I2C TARGET + HOST INTERFACE PROTOCOL + NSC LAYER + TDC; no timing minima are imposed, so the bench picks the bit rate.
     -- Bit engine: `edge` counts SCL rising edges since the last START, so group g = edge/9 and bit-in-group bp = edge mod 9 (group 0 is address+RnW+ACK, group N>=1 is data byte N-1 plus its ACK).
     -- Sample on the rising edge, set this model's own drive up on the falling edge.
@@ -837,6 +850,8 @@ begin
         /*
            Output-message helpers
            Drop whatever was being built in the output message. */
+
+        -- Empties the output message
         procedure out_clear is
         begin
             out_len := 0;
@@ -1284,6 +1299,7 @@ begin
         end function;
 
     begin
+        -- === Poller side ===
         -- BENCH ABSTRACTION: the poller wrote TDC_BUF_POL.
         if tdc_pol_go'event and to_X01(tdc_pol_go) = '1' and pol_go_l = '0' then
             pol_go_l := '1';

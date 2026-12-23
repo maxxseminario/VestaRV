@@ -71,6 +71,7 @@ end entity I3C_target_model;
 
 architecture behavioral of I3C_target_model is
 
+    -- === Constants and helper functions ===
     -- Illustrative legacy-mode SCL stretch length, held after the address ACK.
     constant LEGACY_STRETCH_TIME : time := 200 ns;
 
@@ -84,6 +85,7 @@ architecture behavioral of I3C_target_model is
         end if;
     end function;
 
+    -- === Normalized bus lines ===
     -- Normalized, so a driver change from a released 'H' to a driven '1' is not an edge.
     signal scl_x, sda_x : std_logic;
 
@@ -92,6 +94,7 @@ begin
     scl_x <= to_X01(scl);
     sda_x <= to_X01(sda_in);
 
+    -- === Target responder ===
     -- Single responder process: every bus action is an edge on scl, sda_in or the IBI trigger.
     resp : process (
         scl_x,

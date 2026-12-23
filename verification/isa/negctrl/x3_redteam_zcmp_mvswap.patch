@@ -2,7 +2,7 @@ diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
 index 445af88..8873162 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -608,8 +608,8 @@ begin
+@@ -675,8 +675,8 @@ begin
      zcm_is_popretz <= '1' when zcm_subop_r = ZCM_SUB_POPRETZ else '0';
      zcm_is_popret  <= '1' when zcm_subop_r = ZCM_SUB_POPRET or zcm_subop_r = ZCM_SUB_POPRETZ else '0';
      zcm_is_popfam  <= '1' when zcm_subop_r = ZCM_SUB_POP or zcm_is_popret = '1' else '0';
@@ -12,4 +12,4 @@ index 445af88..8873162 100644
 +    zcm_is_mva     <= '1' when zcm_subop_r = ZCM_SUB_MVSA01 else '0';
      zcm_reg_idx    <= zcm_reg_at(zcm_idx);
  
-     zcm_high_addr <= std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32)) when zcm_is_popfam = '1' else
+     -- Memory, final stack and jump-table addresses

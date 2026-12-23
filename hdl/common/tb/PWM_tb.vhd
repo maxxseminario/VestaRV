@@ -17,12 +17,15 @@ end entity PWM_tb;
 
 architecture sim of PWM_tb is
 
+    -- === Constants ===
+    -- Clock period
     constant PERIOD : time := 20 ns;   -- clk / bus reference (free-running MCLK)
 
     -- Floor slop for the continuous glitch monitor: its own reset-to-alignment latency, a couple of clk edges, can truncate the first run recorded in a window.
     -- Every intentional interval in this bench is at least 3 clk, so subtracting the slop still leaves a real runt (0-1 clk) caught by a wide margin.
     constant MON_FLOOR_SLOP : natural := 2;
 
+    -- === Component declaration ===
     -- DUT port list, declared as a component so the bench compiles standalone.
     -- The event-fabric taps are in the component too, so default binding sees the FULL entity port list; task_flttrig carries the same '0' default as the entity.
     component PWM is
@@ -45,6 +48,7 @@ architecture sim of PWM_tb is
         );
     end component;
 
+    -- === Signal declarations ===
     -- clocks / reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
@@ -82,12 +86,15 @@ architecture sim of PWM_tb is
     signal evt_period_prev, evt_fault_prev     : std_logic := '0';
     signal evt_mon_clear : std_logic := '0';
 
+    -- Stops the clock and the watchdog at the end
     signal tb_done : boolean := false;
 
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
+    -- === Clocks and monitors ===
     -- clock / gated register-bus clock (same mclk net, periph_tb_pkg idiom)
     clk    <= not clk after PERIOD / 2;
     ClkMem <= clk when pbus.en_mem = '0' else '0';
@@ -163,6 +170,7 @@ begin
         end if;
     end process;
 
+    -- === Device under test ===
     -- DUT
     dut : component PWM
         port map (
@@ -182,6 +190,7 @@ begin
             task_flttrig => task_flttrig
         );
 
+    -- === Test sequence ===
     -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
     -- Expected sim time is well under 1 ms, so this fires only on a true hang.
     watchdog : process
@@ -236,6 +245,7 @@ begin
             pbus.wen    <= (others => '1');
         end procedure;
 
+        -- Clears status flags
         procedure w1c(mask : std_logic_vector(31 downto 0)) is
             variable r : std_logic_vector(31 downto 0);
         begin
@@ -399,6 +409,7 @@ begin
         end procedure;
 
     begin
+        -- === Tests ===
         -- Reset (resetn low for a few PERIODs at t=0)
         reset_pulse;
 
@@ -470,6 +481,7 @@ begin
             rdw,
             x"00000033");
 
+        -- Leave the peripheral disabled
         bus_write(clk, pbus, PWM_SLOT_CR, x"00000000");
         bus_write(clk, pbus, PWM_SLOT_POL, x"00000000");
 
@@ -751,6 +763,7 @@ begin
         sb.check_true("G7 setup: synced to a CH0 boundary", ok);
         w1c(x"00000002");   -- clear any stale PEVF caught by the sync
 
+        -- Service several period events in a row
         for i in 0 to 2 loop
             sync_rising(0, ok);   -- re-sync every iteration (see the pacing note)
             sb.check_true("G7: re-synced to a CH0 boundary", ok);

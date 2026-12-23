@@ -25,6 +25,7 @@ end entity;
 
 architecture sim of dbg_dmi_tb is
 
+    -- === Constants ===
     constant clk_hfxt_delay  : time := (0.5 sec) / 24000000;   -- 24 MHz mclk
     constant clk_lfxt_delay  : time := (0.5 sec) / 32768;      -- 32.768 kHz LFXT
     constant clk_hfxt_period : time := clk_hfxt_delay * 2;
@@ -60,6 +61,8 @@ architecture sim of dbg_dmi_tb is
     constant N_HALT  : integer := 400;     -- dmstatus polls after haltreq
     constant N_BUSY  : integer := 200;     -- abstractcs polls while busy
 
+    -- === Signal declarations ===
+    -- Clocks, reset and check counts
     signal mclk    : std_logic;
     signal clk_lfxt: std_logic;
     signal resetn  : std_logic := '0';
@@ -90,6 +93,7 @@ architecture sim of dbg_dmi_tb is
     signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
     signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
 
+    -- SPI flash pins and boot status
     signal spi_miso, flash_awake : std_logic;
     -- Latched the first time the bootrom actually drives the SPI flash: the one check here that grades the CHIP rather than the DM, so a failing log separates plumbing from DM.
     signal boot_seen : boolean := false;
@@ -97,6 +101,7 @@ architecture sim of dbg_dmi_tb is
     signal cs_flash : std_logic;
     signal ram_file_name : string(1 to 29) := TEST_FILE;
 
+    -- Boot flash model
     component serial_flash is
         generic (
             ProgramAddress       : natural;
@@ -116,6 +121,7 @@ architecture sim of dbg_dmi_tb is
 
 begin
 
+    -- === Clocks, pads and flash ===
     -- Clocks, pads and flash in the riscv_tb shape, reduced to the boot path; the unused GPIO inputs idle low.
     -- 24 MHz crystal oscillator stimulus.
     ProcClkHFXT: process
@@ -138,6 +144,8 @@ begin
     end process;
 
     resetn_pad <= resetn;
+
+    -- Pads for the reset pin and GPIO port 1
     reset_pad: entity work.PDUW16SDGZ_G
         port map (
             I   => resetn_out,
@@ -158,6 +166,7 @@ begin
             );
     end generate;
 
+    -- Board wiring of the port 1 pins
     prt1(pnum_gpio0_hfxt) <= mclk;
     prt1(pnum_gpio0_lfxt) <= clk_lfxt;
     prt1(pnum_gpio0_miso) <= spi_miso when flash_awake = '1' else 'Z';
@@ -179,6 +188,7 @@ begin
         end if;
     end process;
 
+    -- The flash is selected only while booting
     cs_flash <= prt1(pnum_gpio0_cs_flash) when boot_done_flag = '0' else '1';
 
     -- Remember that the flash was ever addressed, i.e. that the chip really booted.
@@ -201,6 +211,7 @@ begin
         wait;
     end process;
 
+    -- Boot flash
     spi_slave_flash: serial_flash
         generic map (
             ProgramAddress       => 16#0000#,
@@ -217,6 +228,7 @@ begin
             RAM_FILE_PATH => ram_file_name
         );
 
+    -- === Device under test ===
     -- The DUT, instantiated as entity work.MCU rather than through a component, so the DMI formals are named and a missing port fails elaboration.
     dut: entity work.MCU
         port map (
@@ -258,6 +270,7 @@ begin
             dmi_rsp_op    => dmi_rsp_op
         );
 
+    -- === Tests ===
     -- The stimulus and grading process: boot the chip, then walk the checks in order.
     stim: process
 
@@ -406,6 +419,7 @@ begin
         variable expect_hs : integer;                     -- expected hartsello read-back
 
     begin
+        -- Reset and boot
         report "dbg_dmi_tb: D2 DM register-map conformance bench starting" severity note;
         w := hartsel_w(NHARTS_G);
 
@@ -639,6 +653,8 @@ begin
 
         -- The halted hart is left halted ON PURPOSE: resuming it needs the trampoline at DEBUG_ENTRY_ADDR, which is a deposit only the in-band instruments can make.
         wait for 20 us;
+
+        -- Final result
         if fails = 0 then
             report "ALL CHECKS PASSED" severity note;
         else
