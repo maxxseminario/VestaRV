@@ -503,7 +503,7 @@ begin
         constant DST_BYTE   : std_logic_vector(31 downto 0) := x"00001800";
         constant SENT_BYTE  : std_logic_vector(31 downto 0) := x"00001C00";
         constant LRSC_BYTE  : std_logic_vector(31 downto 0) := x"00003800";
-        constant N_FUNC     : natural := 6;      -- functional verified copies
+        constant N_FUNC     : natural := 6;      -- fewest functional verified copies
         constant K_MAX      : natural := 1500;   -- sentinel-interference budget
         variable v        : std_logic_vector(31 downto 0);
         variable expw     : std_logic_vector(31 downto 0);
@@ -643,10 +643,10 @@ begin
         wait until rising_edge(clk);
         reg_write(SLOT_CR, DMAEN);                 -- DMAEN=1
 
-        -- ONE interleaved loop for the WHOLE BFM run, so it always overlaps the BFMs' LR/SC pass wherever that falls.
+        -- ONE interleaved loop for the WHOLE BFM run and at least N_FUNC copies, so it always overlaps the BFMs' LR/SC pass wherever that falls.
         -- Per iteration: a dense fixed-address LEN=16 write burst onto LRSC_ADDR (so a DMA write is very likely to land inside some BFM's LR-to-SC gap and kill its reservation), then one verified copy with the source pattern alternated so a stale destination is caught.
         it := 0;
-        while (mb_finished /= (mb_finished'range => '1')) and it < K_MAX loop
+        while (mb_finished /= (mb_finished'range => '1') or it < N_FUNC) and it < K_MAX loop
             -- (1) dense interference: 16 plain writes onto LRSC_ADDR
             run_copy(SENT_BYTE, LRSC_BYTE, CFG_FIXED, 16);
             -- (2) functional verified copy, alternating source pattern
