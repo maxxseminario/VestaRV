@@ -5,8 +5,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use ieee.math_real.all;
-use std.env.all;
 use work.periph_tb_pkg.all;
 use work.i3c_bfm_pkg.all;
 
@@ -307,9 +305,7 @@ begin
                 cond : boolean;
                 msg  : string) is
             begin
-                if not cond then
-                    sb.check_true("GROUP28 seed " & integer'image(STRESS_SEED) & " device " & integer'image(i) & ": " & msg, false);
-                end if;
+                sb.check(cond, "GROUP28 seed " & integer'image(STRESS_SEED) & " device " & integer'image(i) & ": " & msg);
             end procedure;
         begin
             if dev_served(i) = dev_req(i) then
@@ -648,23 +644,6 @@ begin
             end if;
         end procedure;
 
-        -- Register write with chosen byte lanes
-        procedure bus_write_lanes(
-            slot  : in natural;
-            lanes : in std_logic_vector(3 downto 0);
-            data  : in std_logic_vector(31 downto 0)) is
-        begin
-            wait until clk = '0';
-            pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
-            pbus.write_data  <= data;
-            pbus.wen         <= lanes;
-            pbus.en_mem      <= '0';
-            wait until clk = '1';
-            wait until clk = '0';
-            pbus.en_mem <= '1';
-            pbus.wen    <= (others => '1');
-        end procedure;
-
         -- Programs one entry of the device table
         procedure prog_dat(
             idx       : natural;
@@ -685,10 +664,8 @@ begin
         end procedure;
 
         -- === Helpers of the random groups ===
-        -- Random state and check counts
-        variable s1      : positive;
-        variable s2      : positive;
-        variable rchecks : natural := 0;
+        -- Random numbers, and the case number that a failure prints
+        variable rand    : random_gen;
         variable rcase   : natural := 0;
 
         -- One randomizable transaction
@@ -765,51 +742,18 @@ begin
         variable t_len   : time;
         variable worst   : time := 0 ns;
 
-        -- Random integer from lo to hi
-        impure function rnd(
-            lo : integer;
-            hi : integer) return integer is
-            variable r : real;
-        begin
-            uniform(s1, s2, r);
-            return lo + integer(floor(r * real(hi - lo + 1)));
-        end function;
-
-        -- A 1 with the given percent chance
-        impure function rbit(percent : natural) return std_logic is
-        begin
-            if rnd(0, 99) < percent then
-                return '1';
-            else
-                return '0';
-            end if;
-        end function;
-
         -- Random byte
         impure function rbyte return std_logic_vector is
         begin
-            return std_logic_vector(to_unsigned(rnd(0, 255), 8));
+            return std_logic_vector(to_unsigned(rand.int(0, 255), 8));
         end function;
 
-        -- Count a check and report it only when it fails
-        procedure rchk(
+        -- Check that prints only a failure, with the seed and the case
+        procedure check(
             cond : boolean;
             msg  : string) is
         begin
-            rchecks := rchecks + 1;
-            if not cond then
-                sb.check_true(
-                    "STRESS seed " & integer'image(STRESS_SEED) & " case " & integer'image(rcase) & ": " & msg,
-                    false);
-            end if;
-        end procedure;
-
-        -- Wait n clock cycles
-        procedure ticks(n : natural) is
-        begin
-            for i in 1 to n loop
-                wait until clk = '0';
-            end loop;
+            sb.check(cond, "STRESS seed " & integer'image(STRESS_SEED) & " case " & integer'image(rcase) & ": " & msg);
         end procedure;
 
         -- Control and command words for a transaction
@@ -878,19 +822,19 @@ begin
             loop
                 if t.stop_at >= 0 and cyc >= c0 + t.stop_at - 3 then
                     while cyc < c0 + t.stop_at loop
-                        ticks(1);
+                        wait_falling(clk, 1);
                     end loop;
                     bus_write(clk, pbus, SlotI3CxCR, cr_of(t, '0'));
                     bus_read(clk, pbus, rdata_out, SlotI3CxCR, d);
-                    rchk(dut_sda_dir = '0' and scl_x = '1', "a cleared I3CEN releases the bus");
+                    check(dut_sda_dir = '0' and scl_x = '1', "a cleared I3CEN releases the bus");
                     stopped := true;
                     return;
                 end if;
                 bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
-                rchk(not is_x(d), "I3CxSR has no X");
+                check(not is_x(d), "I3CxSR has no X");
                 flags := flags or d;
                 if d(SrBitRXFULL) = '1' then
-                    ticks(rnd(0, t.gap));
+                    wait_falling(clk, rand.int(0, t.gap));
                     bus_read(clk, pbus, rdata_out, SlotI3CxRX, d);
                     rx_b(rx_n mod 16) := d(7 downto 0);
                     rx_n := rx_n + 1;
@@ -898,7 +842,7 @@ begin
                 elsif d(SrBitTXEIF) = '1' then
                     bus_write(clk, pbus, SlotI3CxSR, x"00000008");
                     if tx_n < t.n then
-                        ticks(rnd(0, t.gap));
+                        wait_falling(clk, rand.int(0, t.gap));
                         bus_write(clk, pbus, SlotI3CxTX, x"000000" & tx_b(tx_n mod 16));
                     end if;
                     tx_n := tx_n + 1;
@@ -906,8 +850,8 @@ begin
                     ended := last;
                     exit when last;
                     last := true;
-                elsif t.noise and rnd(0, 3) = 0 then
-                    case rnd(0, 4) is
+                elsif t.noise and rand.int(0, 3) = 0 then
+                    case rand.int(0, 4) is
                         when 0      => bus_read(clk, pbus, rdata_out, SlotI3CxRX, d);
                         when 1      => bus_read(clk, pbus, rdata_out, SlotI3CxIBI, d);
                         when 2      => bus_read(clk, pbus, rdata_out, SlotI3CxDAT, d);
@@ -915,15 +859,15 @@ begin
                         when others =>
                             -- The running transaction keeps the settings it was launched with
                             junk := t;
-                            junk.od := rnd(0, 20);
-                            junk.pp := rnd(0, 20);
+                            junk.od := rand.int(0, 20);
+                            junk.pp := rand.int(0, 20);
                             junk.legacy := not t.legacy;
                             bus_write(clk, pbus, SlotI3CxCR, cr_of(junk));
                     end case;
                 end if;
                 exit when cyc > limit;
             end loop;
-            rchk(ended, "the transaction ends");
+            check(ended, "the transaction ends");
         end procedure;
 
         -- Set up and launch one transaction
@@ -940,7 +884,7 @@ begin
             c0 := cyc;
             if t.stop_at < 0 or t.stop_at > 6 then
                 bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
-                rchk(d(SrBitBUSY) = '1', "BUSY reads 1 right after the launch");
+                check(d(SrBitBUSY) = '1', "BUSY reads 1 right after the launch");
             end if;
         end procedure;
 
@@ -949,10 +893,10 @@ begin
             variable d : std_logic_vector(31 downto 0);
         begin
             bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
-            ticks(20 + 8 * slow(t));
+            wait_falling(clk, 20 + 8 * slow(t));
             bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
-            rchk(d = x"00000000", "an idle controller stays idle, I3CxSR = " & hex(d));
-            rchk(sda_x = '1' and scl_x = '1', "an idle bus is high");
+            check(d = x"00000000", "an idle controller stays idle, I3CxSR = " & hex(d));
+            check(sda_x = '1' and scl_x = '1', "an idle bus is high");
         end procedure;
 
         -- Waits for one flag and reports one that never comes
@@ -965,19 +909,19 @@ begin
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, d);
                 exit when d(b) = '1';
             end loop;
-            rchk(d(b) = '1', name & " comes");
+            check(d(b) = '1', name & " comes");
         end procedure;
 
         -- Make every target drop its frame and clear the injected faults
         procedure release_targets is
         begin
             model_abort <= '1';
-            ticks(2);
+            wait_falling(clk, 2);
             model_abort <= '0';
             inj_bit     <= -1;
             mute_from   <= -1;
             fault_arm   <= not fault_arm;
-            ticks(2);
+            wait_falling(clk, 2);
         end procedure;
 
         -- A plain write and a plain read must work, whatever happened before
@@ -989,8 +933,8 @@ begin
             if not ended then
                 bus_write(clk, pbus, SlotI3CxCR, x"00000000");
             end if;
-            t.od := rnd(0, 2);
-            t.pp := rnd(0, 2);
+            t.od := rand.int(0, 2);
+            t.pp := rand.int(0, 2);
             bus_write(clk, pbus, SlotI3CxCR, cr_of(t));
             quiet(t);
             t.n     := 2;
@@ -998,7 +942,7 @@ begin
             tx_b(1) := rbyte;
             launch(t);
             serve(t);
-            rchk(
+            check(
                 flags(SrBitTCIF) = '1' and flags(SrBitANACK) = '0' and model_obs_wcount = 2
                     and model_obs_wdata(0) = tx_b(0) and model_obs_wdata(1) = tx_b(1),
                 "recovery write");
@@ -1006,7 +950,7 @@ begin
             t.rnw := '1';
             launch(t);
             serve(t);
-            rchk(
+            check(
                 flags(SrBitTCIF) = '1' and flags(SrBitANACK) = '0' and rx_n = 2
                     and rx_b(0) = i3c_read_pattern(t.addr, cfg_read_seed, 0)
                     and rx_b(1) = i3c_read_pattern(t.addr, cfg_read_seed, 1),
@@ -1025,7 +969,7 @@ begin
             ibi_phase <= phase;
             wait for 0 ns;
             ibi_arm   <= not ibi_arm;
-            ticks(1);
+            wait_falling(clk, 1);
         end procedure;
 
         -- Each IBI is served once and whole; one that lost its header is raised again
@@ -1040,7 +984,7 @@ begin
             loop
                 limit := cyc + 2000 + 200 * slow(t);
                 loop
-                    ticks(4);
+                    wait_falling(clk, 4);
                     exit when (not ibi_busy and a_obs_ibi_count /= before) or cyc > limit;
                     -- Lost: no START pending, no frame and the bus idle again
                     exit when not ibi_busy and sda_x = '1' and scl_x = '1'
@@ -1048,21 +992,21 @@ begin
                 end loop;
                 exit when a_obs_ibi_count /= before or tries = 2 or cyc > limit;
                 bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
-                rchk(d(SrBitIBIP) = '0', "an IBI that lost its header is not reported");
+                check(d(SrBitIBIP) = '0', "an IBI that lost its header is not reported");
                 tries := tries + 1;
                 ask_ibi(0, 0 ns, mdb);
             end loop;
-            ticks(6 * slow(t) + 10);
+            wait_falling(clk, 6 * slow(t) + 10);
             bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
-            rchk(d(SrBitBUSY) = '0', "the controller is idle after the IBI");
-            rchk(a_obs_ibi_count = before + 1, "one IBI frame per IBI, saw " & integer'image(a_obs_ibi_count - before));
-            rchk(a_obs_ibi_acked = t.ibien, "I3CIBIEN decides the ACK");
-            rchk(d(SrBitIBIP) = t.ibien, "I3CIBIP follows the ACK");
+            check(d(SrBitBUSY) = '0', "the controller is idle after the IBI");
+            check(a_obs_ibi_count = before + 1, "one IBI frame per IBI, saw " & integer'image(a_obs_ibi_count - before));
+            check(a_obs_ibi_acked = t.ibien, "I3CIBIEN decides the ACK");
+            check(d(SrBitIBIP) = t.ibien, "I3CIBIP follows the ACK");
             bus_read(clk, pbus, rdata_out, SlotI3CxIBI, d);
             if t.ibien = '1' then
-                rchk(d = x"000" & "0011" & mdb & '1' & a_daa_dynaddr, "the IBI snapshot, got " & hex(d));
+                check(d = x"000" & "0011" & mdb & '1' & a_daa_dynaddr, "the IBI snapshot, got " & hex(d));
             else
-                rchk(d = x"00000000", "a NACKed IBI leaves no snapshot");
+                check(d = x"00000000", "a NACKed IBI leaves no snapshot");
             end if;
         end procedure;
 
@@ -1094,22 +1038,22 @@ begin
                             rank := rank + 1;
                         end if;
                     end loop;
-                    rchk((got(i) = '1') = (rank < free), "target " & integer'image(i) & " assigned while entries last");
+                    check((got(i) = '1') = (rank < free), "target " & integer'image(i) & " assigned while entries last");
                     if rank < free then
                         slot := 4 - free + rank;
-                        rchk(adr(20 - 7 * i downto 14 - 7 * i) = std_logic_vector(to_unsigned(32 + slot, 7)),
+                        check(adr(20 - 7 * i downto 14 - 7 * i) = std_logic_vector(to_unsigned(32 + slot, 7)),
                              "target " & integer'image(i) & " takes entry " & integer'image(slot));
                         prog_dat(slot, '1', "0000000", '0', "0000000", '0');
                         bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, d);
-                        rchk(d = pid(i)(47 downto 16), "captured PID[31:0]");
+                        check(d = pid(i)(47 downto 16), "captured PID[31:0]");
                         bus_read(clk, pbus, rdata_out, SlotI3CxDATINFO, d);
-                        rchk(d = pid(i)(7 downto 0) & pid(i)(15 downto 8) & pid(i)(63 downto 48), "captured PID, BCR, DCR");
+                        check(d = pid(i)(7 downto 0) & pid(i)(15 downto 8) & pid(i)(63 downto 48), "captured PID, BCR, DCR");
                     end if;
                 end if;
             end loop;
-            rchk(flags(SrBitTCIF) = '1', "ENTDAA sets I3CTCIF");
-            rchk((flags(SrBitDAADONE) = '1') = (total > 0), "I3CDAADONE");
-            rchk((flags(SrBitDAAFULL) = '1') = (total > 0 and free > 0), "I3CDAAFULL");
+            check(flags(SrBitTCIF) = '1', "ENTDAA sets I3CTCIF");
+            check((flags(SrBitDAADONE) = '1') = (total > 0), "I3CDAADONE");
+            check((flags(SrBitDAAFULL) = '1') = (total > 0 and free > 0), "I3CDAAFULL");
         end procedure;
 
         -- Puts target A alone on the bus, listed with a data byte in entry 0
@@ -1132,7 +1076,7 @@ begin
             t.n      := 0;
             launch(t);
             serve(t);
-            rchk(a_daa_assigned = '1' and a_daa_dynaddr = "0001000", "model A takes 0x08");
+            check(a_daa_assigned = '1' and a_daa_dynaddr = "0001000", "model A takes 0x08");
             prog_dat(0, '1', "0001000", '1', "0000000", '0');
             bus_write(clk, pbus, SlotI3CxDATINFO, x"2204A000");
             quiet(t);
@@ -1147,9 +1091,9 @@ begin
             variable skip : natural;
             variable good : boolean;
         begin
-            rchk(flags(SrBitTCIF) = '1', "I3CTCIF set");
-            rchk(flags(SrBitARBLOST) = '0', "no arbitration loss");
-            rchk((flags(SrBitANACK) = '0') = hit, "I3CANACK only without a target");
+            check(flags(SrBitTCIF) = '1', "I3CTCIF set");
+            check(flags(SrBitARBLOST) = '0', "no arbitration loss");
+            check((flags(SrBitANACK) = '0') = hit, "I3CANACK only without a target");
             if t.rnw = '1' then
                 want := t.n;
                 if t.legacy = '0' and nread < t.n then
@@ -1158,27 +1102,27 @@ begin
                 if not hit then
                     want := 0;
                 end if;
-                rchk((flags(SrBitEODF) = '1') = (want < t.n and hit), "I3CEODF only on a short read");
-                rchk(rx_n = want, "bytes read: " & integer'image(rx_n) & " want " & integer'image(want));
+                check((flags(SrBitEODF) = '1') = (want < t.n and hit), "I3CEODF only on a short read");
+                check(rx_n = want, "bytes read: " & integer'image(rx_n) & " want " & integer'image(want));
                 good := true;
                 for i in 0 to want - 1 loop
                     good := good and rx_b(i) = i3c_read_pattern(t.addr, cfg_read_seed, i);
                 end loop;
-                rchk(good, "read data");
+                check(good, "read data");
             elsif hit and t.stop = '1' then
                 skip := 0;
                 if t.ccc = '1' and t.cccdir = '0' then
                     skip := 1;
-                    rchk(model_obs_wdata(0) = t.op, "CCC opcode");
+                    check(model_obs_wdata(0) = t.op, "CCC opcode");
                 end if;
-                rchk(
+                check(
                     model_obs_wcount = t.n + skip,
                     "bytes written: " & integer'image(model_obs_wcount) & " want " & integer'image(t.n + skip));
                 good := true;
                 for i in 0 to t.n - 1 loop
                     good := good and model_obs_wdata(i + skip) = tx_b(i) and model_obs_wparity_ok(i + skip) = '1';
                 end loop;
-                rchk(good, "written data and parity");
+                check(good, "written data and parity");
             end if;
         end procedure;
 
@@ -1193,17 +1137,17 @@ begin
             launch(t);
             serve(t);
             if flags(SrBitTCIF) = '0' and flags(SrBitARBLOST) = '0' then
-                rchk(a_obs_ibi_count = ibi_cnt0 + 1, "a launch is refused only for an IBI");
+                check(a_obs_ibi_count = ibi_cnt0 + 1, "a launch is refused only for an IBI");
                 launch(t);
                 serve(t);
             end if;
             if flags(SrBitTCIF) = '1' then
                 grade(t, nread, hit);
             else
-                rchk(t.ccc = '1' or t.addr > "0001000", "only a header above the target's address can lose");
+                check(t.ccc = '1' or t.addr > "0001000", "only a header above the target's address can lose");
                 if a_obs_ibi_count = ibi_cnt0 then
                     bus_read(clk, pbus, rdata_out, SlotI3CxIBI, d);
-                    rchk(d = x"00000000", "a lost header is not served as an IBI, got " & hex(d));
+                    check(d = x"00000000", "a lost header is not served as an IBI, got " & hex(d));
                 end if;
                 release_targets;
             end if;
@@ -1240,16 +1184,16 @@ begin
                     running := false;
                     left    := left - 1;
                     -- One IBI frame may be in the way, never two
-                    rchk(tc_rose - t_launch < (130 * slow(t) + 14) * PERIOD + 14 * mem_per,
+                    check(tc_rose - t_launch < (130 * slow(t) + 14) * PERIOD + 14 * mem_per,
                          "a launch waits for one IBI at most, not " & time'image(tc_rose - t_launch));
                     if tc_rose - t_launch > worst then
                         worst := tc_rose - t_launch;
                     end if;
                 end if;
-                rchk(d(SrBitARBLOST) = '0' and d(SrBitANACK) = '0', "every launch reaches its target");
+                check(d(SrBitARBLOST) = '0' and d(SrBitANACK) = '0', "every launch reaches its target");
                 if d(SrBitIBIP) = '1' and (hold > 0 ns or left = 0) then
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, snap);
-                    wait for real(rnd(0, 1000)) / 1000.0 * hold;
+                    wait for real(rand.int(0, 1000)) / 1000.0 * hold;
                     full := x"00000000";
                     for i in 0 to 1 loop
                         if snap(6 downto 0) = std_logic_vector(to_unsigned(8 + 4 * i, 7)) then
@@ -1260,13 +1204,13 @@ begin
                             taken(i) := taken(i) + 1;
                         end if;
                     end loop;
-                    rchk(snap = full, "every accepted IBI is read, in order: got " & hex(snap) & " want " & hex(full));
+                    check(snap = full, "every accepted IBI is read, in order: got " & hex(snap) & " want " & hex(full));
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, full);
-                    rchk(snap = full, "the snapshot keeps still while I3CIBIP is set, " & hex(snap) & " to " & hex(full));
+                    check(snap = full, "the snapshot keeps still while I3CIBIP is set, " & hex(snap) & " to " & hex(full));
                     bus_write(ClkMem, pbus, SlotI3CxSR, x"00000200");
                 end if;
                 -- A launch is refused until the STOP of the last one is over
-                if left > 0 and not running and rnd(0, 7) = 0
+                if left > 0 and not running and rand.int(0, 7) = 0
                    and now - tc_rose > (10 * slow(t) + 6) * PERIOD + 6 * mem_per then
                     bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(t));
                     t_launch := now;
@@ -1274,11 +1218,11 @@ begin
                 end if;
                 exit when (taken = goal and left = 0) or cyc > limit or sb.errors > 20;
             end loop;
-            rchk(taken = goal and left = 0, "every IBI and every launch is done");
-            ticks(100 * slow(t));
-            rchk(dev_served = dev_req, "an IBI is accepted once");
+            check(taken = goal and left = 0, "every IBI and every launch is done");
+            wait_falling(clk, 100 * slow(t));
+            check(dev_served = dev_req, "an IBI is accepted once");
             bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, d);
-            rchk(d = x"00000000", "nothing is left, I3CxSR = " & hex(d));
+            check(d = x"00000000", "nothing is left, I3CxSR = " & hex(d));
         end procedure;
 
         -- Fill the device table: device A in entry 0, device B in entry 1, the rest empty
@@ -1329,19 +1273,19 @@ begin
             a_ibi_has_data <= data;
             ask_ibi(0, 0 ns, mdb);
             for i in 1 to 2000 + 200 * slow(t) loop
-                ticks(1);
+                wait_falling(clk, 1);
                 exit when a_obs_ibi_count /= before;
             end loop;
-            rchk(a_obs_ibi_count = before + 1, "the IBI frame ends with a STOP");
-            ticks(8 * slow(t) + 20);
-            rchk((a_obs_ibi_acked = '1') = listed, "the table decides the ACK");
-            rchk(f_rises = rises, "the IBI frame has " & integer'image(f_rises) & " SCL cycles, not " & integer'image(rises));
-            rchk(sda_x = '1' and scl_x = '1' and not in_frame, "the bus is free after the IBI");
+            check(a_obs_ibi_count = before + 1, "the IBI frame ends with a STOP");
+            wait_falling(clk, 8 * slow(t) + 20);
+            check((a_obs_ibi_acked = '1') = listed, "the table decides the ACK");
+            check(f_rises = rises, "the IBI frame has " & integer'image(f_rises) & " SCL cycles, not " & integer'image(rises));
+            check(sda_x = '1' and scl_x = '1' and not in_frame, "the bus is free after the IBI");
             bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
-            rchk((d = x"00000200") = listed and (d = x"00000000") = not listed, "the flags after the IBI, I3CxSR = " & hex(d));
-            rchk((irq_ibi = '1') = listed, "the interrupt follows the ACK");
+            check((d = x"00000200") = listed and (d = x"00000000") = not listed, "the flags after the IBI, I3CxSR = " & hex(d));
+            check((irq_ibi = '1') = listed, "the interrupt follows the ACK");
             bus_read(clk, pbus, rdata_out, SlotI3CxIBI, d);
-            rchk(d = want, "I3CxIBI after the IBI, got " & hex(d) & " want " & hex(want));
+            check(d = want, "I3CxIBI after the IBI, got " & hex(d) & " want " & hex(want));
             bus_write(clk, pbus, SlotI3CxSR, x"00000200");
         end procedure;
 
@@ -1349,12 +1293,7 @@ begin
 
     begin
         -- Reset
-        resetn <= '0';
-        pbus   <= PERIPH_BUS_IDLE;
-        wait for 4 * PERIOD;
-        wait for 1 ns;
-        resetn <= '1';
-        wait for 4 * PERIOD;
+        reset_pulse(resetn, PERIOD, 4, 4);
 
         -- Group 0: reset defaults
         report "=== GROUP 0: reset defaults ===" severity note;
@@ -1387,7 +1326,7 @@ begin
         bus_read(clk, pbus, rdata_out, SlotI3CxCMD, rdw);
         sb.check_slv("GROUP0b: CMD holds every field bit written", rdw, x"7FFF3FFF");
         bus_write(clk, pbus, SlotI3CxCMD, x"00000000");
-        bus_write_lanes(SlotI3CxCMD, "1011", x"00FF0000");
+        bus_write_lanes(clk, pbus, SlotI3CxCMD, "1011", x"00FF0000");
         bus_read(clk, pbus, rdata_out, SlotI3CxCMD, rdw);
         sb.check_slv("GROUP0b: CMD lane 2 alone moves bits 23:16", rdw, x"00FF0000");
         bus_write(clk, pbus, SlotI3CxCMD, x"00000000");
@@ -1408,7 +1347,7 @@ begin
         bus_read(clk, pbus, rdata_out, SlotI3CxCR, rdw);
         sb.check_slv("GROUP0b: CR holds every field bit written", rdw, x"3FFFFF0E");
         bus_write(clk, pbus, SlotI3CxCR, x"00000000");
-        bus_write_lanes(SlotI3CxCR, "0111", x"7F000000");
+        bus_write_lanes(clk, pbus, SlotI3CxCR, "0111", x"7F000000");
         bus_read(clk, pbus, rdata_out, SlotI3CxCR, rdw);
         sb.check_slv("GROUP0b: CR lane 3 alone moves bits 29:24", rdw, x"3F000000");
         -- Back to the reset value
@@ -2369,8 +2308,7 @@ begin
             cb_min_high >= PERIOD / 2);
 
         -- === Random groups ===
-        s1 := STRESS_SEED;
-        s2 := STRESS_SEED * 7919 + 13;
+        rand.seed(STRESS_SEED, STRESS_SEED * 7919 + 13);
         a_ibi_has_data <= true;
         tx_b := (others => x"00");
         assign_a;
@@ -2413,11 +2351,11 @@ begin
                     q.addr := "0000100";
                 end if;
                 i3c_cfg_model(q.addr, false, false, 1, x"00", false);
-                ticks(40);
+                wait_falling(clk, 40);
                 tx_b(0)  := rbyte;
                 ibi_cnt0 := a_obs_ibi_count;
                 ask_ibi(8, (d mod 2) * PERIOD / 2 + 3 ns, x"5A");
-                ticks(d / 2);
+                wait_falling(clk, d / 2);
                 run_beside_ibi(q, 1, true, x"5A");
                 quiet(q);
             end loop;
@@ -2469,9 +2407,9 @@ begin
                 fault_arm <= not fault_arm;
                 launch(q);
                 serve(q);
-                rchk((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
                 if q.ccc = '0' and d < 7 then
-                    rchk((flags(SrBitARBLOST) = '1') = (q.addr(6 - d) = '1'), "a 1 that reads 0 loses the header");
+                    check((flags(SrBitARBLOST) = '1') = (q.addr(6 - d) = '1'), "a 1 that reads 0 loses the header");
                 end if;
                 cfg_daa_enable <= false;
             end loop;
@@ -2517,15 +2455,15 @@ begin
                     if kind = 0 then
                         mute_from <= 3 * d;
                     elsif op = 5 then
-                        q.stop_at := 1 + 11 * d + rnd(0, 10);
+                        q.stop_at := 1 + 11 * d + rand.int(0, 10);
                     else
-                        q.stop_at := 1 + 3 * d + rnd(0, 2);
+                        q.stop_at := 1 + 3 * d + rand.int(0, 2);
                     end if;
                     fault_arm <= not fault_arm;
                     launch(q);
                     serve(q);
                     if not stopped then
-                        rchk((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                        check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
                     end if;
                     cfg_daa_enable <= false;
                 end loop;
@@ -2559,8 +2497,8 @@ begin
                 q.daarun := '1';
                 q.op     := x"07";
                 q.n      := 0;
-                q.od     := rnd(0, 3);
-                q.pp     := rnd(0, 3);
+                q.od     := rand.int(0, 3);
+                q.pp     := rand.int(0, 3);
                 launch(q);
                 serve(q);
                 daa_check(want, free);
@@ -2597,9 +2535,9 @@ begin
                 launch(q);
                 if kind = 3 then
                     -- Around the capture
-                    ticks(380 + d - (cyc - c0));
+                    wait_falling(clk, 380 + d - (cyc - c0));
                 else
-                    ticks(d);
+                    wait_falling(clk, d);
                 end if;
                 case kind is
                     -- A launch is refused while busy, else it runs whole
@@ -2608,42 +2546,42 @@ begin
                         bus_write(clk, pbus, SlotI3CxCMD, cmd_of(q));
                         bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
                         serve(q);
-                        ticks(20);
-                        rchk(
+                        wait_falling(clk, 20);
+                        check(
                             ended and (model_obs_txn_count = txn_before + 2
                                        or (model_obs_txn_count = txn_before + 1 and not turned)),
                             "none or one more frame");
                         turned := model_obs_txn_count = txn_before + 2;
-                        rchk(not turned or rdw(SrBitBUSY) = '1', "an accepted launch reads busy");
+                        check(not turned or rdw(SrBitBUSY) = '1', "an accepted launch reads busy");
                     -- A clear before the event leaves the flag, a later one takes it
                     when 1 =>
                         bus_write(clk, pbus, SlotI3CxSR, x"00000002");
                         c0 := cyc;
                         serve(q);
                         bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-                        rchk(rdw(SrBitTCIF) = '1' or model_obs_txn_count = txn_before + 1, "the frame ran");
-                        rchk(rdw(SrBitTCIF) = '0' or not turned, "a cleared I3CTCIF stays clear");
+                        check(rdw(SrBitTCIF) = '1' or model_obs_txn_count = txn_before + 1, "the frame ran");
+                        check(rdw(SrBitTCIF) = '0' or not turned, "a cleared I3CTCIF stays clear");
                         turned := rdw(SrBitTCIF) = '0';
                     when 2 =>
                         prog_dat(3, '1', "1010101", '0', "0101010", '0');
                         bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
-                        rchk(rdw = x"0002A55B", "DAT entry 3 written, got " & hex(rdw));
+                        check(rdw = x"0002A55B", "DAT entry 3 written, got " & hex(rdw));
                         serve(q);
                         grade(q, 1, true);
                     when others =>
                         prog_dat(3, '1', "1010101", '0', "0101010", '0');
                         bus_write(clk, pbus, SlotI3CxDATPID, x"13579BDF");
                         serve(q);
-                        rchk(m_daa_assigned = '1' and m_daa_dynaddr = "0100000", "the target takes entry 0");
+                        check(m_daa_assigned = '1' and m_daa_dynaddr = "0100000", "the target takes entry 0");
                         bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, rdw);
-                        rchk(rdw = x"13579BDF", "DAT entry 3 keeps the written PID");
+                        check(rdw = x"13579BDF", "DAT entry 3 keeps the written PID");
                         prog_dat(0, '1', "0000000", '0', "0000000", '0');
                         bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, rdw);
-                        rchk(rdw = cfg_pid(31 downto 0), "DAT entry 0 keeps the captured PID");
+                        check(rdw = cfg_pid(31 downto 0), "DAT entry 0 keeps the captured PID");
                 end case;
                 quiet(q);
             end loop;
-            rchk(kind > 1 or turned, "the sweep reaches the end of the transaction");
+            check(kind > 1 or turned, "the sweep reaches the end of the transaction");
         end loop;
         assign_a;
 
@@ -2651,31 +2589,31 @@ begin
         for it in 1 to STRESS_ITERS loop
             rcase := it;
             q        := TXN0;
-            r_hit      := rnd(0, 7) /= 0;
+            r_hit      := rand.int(0, 7) /= 0;
             q.addr   := (
-                0      => rbit(50),
+                0      => to_sl(rand.chance(50)),
                 2      => '1',
-                3      => rbit(50),
-                4      => rbit(50),
+                3      => to_sl(rand.chance(50)),
+                4      => to_sl(rand.chance(50)),
                 others => '0'
             );
-            q.rnw    := rbit(50);
-            q.legacy := rbit(25);
-            q.sdapp  := rbit(80);
-            q.ibien  := rbit(75);
-            q.ccc    := rbit(20) and not q.legacy;
-            q.cccdir := rbit(50) and q.ccc;
+            q.rnw    := to_sl(rand.chance(50));
+            q.legacy := to_sl(rand.chance(25));
+            q.sdapp  := to_sl(rand.chance(80));
+            q.ibien  := to_sl(rand.chance(75));
+            q.ccc    := to_sl(rand.chance(20)) and not q.legacy;
+            q.cccdir := to_sl(rand.chance(50)) and q.ccc;
             q.op     := rbyte;
-            q.n      := rnd(0, 6);
-            q.od     := rnd(0, 3);
-            q.pp     := rnd(0, 3);
-            q.stop   := rbit(80) or q.ccc;
-            q.noise  := rbit(50) = '1';
-            if rnd(0, 7) = 0 then
-                q.od := rnd(0, 60);
+            q.n      := rand.int(0, 6);
+            q.od     := rand.int(0, 3);
+            q.pp     := rand.int(0, 3);
+            q.stop   := to_sl(rand.chance(80)) or q.ccc;
+            q.noise  := to_sl(rand.chance(50)) = '1';
+            if rand.int(0, 7) = 0 then
+                q.od := rand.int(0, 60);
             end if;
-            if rnd(0, 3) = 0 then
-                q.gap := rnd(0, 60);
+            if rand.int(0, 3) = 0 then
+                q.gap := rand.int(0, 60);
             end if;
             if q.ccc = '1' and q.cccdir = '0' then
                 q.rnw := '0';
@@ -2683,8 +2621,8 @@ begin
             end if;
             r_nread := 1;
             if q.rnw = '1' then
-                q.n   := rnd(1, 6);
-                r_nread := rnd(1, q.n);
+                q.n   := rand.int(1, 6);
+                r_nread := rand.int(1, q.n);
             end if;
             for i in 0 to 15 loop
                 tx_b(i) := rbyte;
@@ -2694,9 +2632,9 @@ begin
                 cfg_target_addr <= "1100001";
             end if;
             cfg_daa_enable <= q.ccc = '1';
-            ticks(rnd(1, 40));
+            wait_falling(clk, rand.int(1, 40));
 
-            case rnd(0, 9) is
+            case rand.int(0, 9) is
                 -- An IBI near the transaction
                 when 0 | 1 | 2 =>
                     q.noise := false;
@@ -2704,26 +2642,26 @@ begin
                     r_mdb     := rbyte;
                     ibi_cnt0 := a_obs_ibi_count;
                     bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
-                    ask_ibi(rnd(0, 60), rnd(0, 39) * 1 ns, r_mdb);
-                    ticks(rnd(0, 60));
+                    ask_ibi(rand.int(0, 60), rand.int(0, 39) * 1 ns, r_mdb);
+                    wait_falling(clk, rand.int(0, 60));
                     run_beside_ibi(q, r_nread, r_hit, r_mdb);
                     quiet(q);
                 -- A fault
                 when 3 | 4 | 5 =>
-                    case rnd(0, 2) is
+                    case rand.int(0, 2) is
                         when 0 =>
-                            inj_bit <= rnd(0, 70);
+                            inj_bit <= rand.int(0, 70);
                             inj_len <= (4 * slow(q) + 1) * PERIOD;
                         when 1 =>
-                            mute_from <= rnd(0, 70);
+                            mute_from <= rand.int(0, 70);
                         when others =>
-                            q.stop_at := rnd(1, 300 * slow(q));
+                            q.stop_at := rand.int(1, 300 * slow(q));
                     end case;
                     fault_arm <= not fault_arm;
                     launch(q);
                     serve(q);
                     if not stopped then
-                        rchk((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                        check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
                     end if;
                     recover;
                 when others =>
@@ -2760,22 +2698,22 @@ begin
                     wait until model_obs_txn_count /= txn_before;
                     r_len := cyc - c0;
                 else
-                    ticks(r_len + d - 1);
+                    wait_falling(clk, r_len + d - 1);
                     bus_write(clk, pbus, SlotI3CxCMD, cmd_of(q));
                     -- An accepted launch must have finished when BUSY falls
                     pbus.addr_periph <= std_logic_vector(to_unsigned(SlotI3CxSR, 6));
                     pbus.en_mem      <= '0';
                     loop
-                        ticks(1);
+                        wait_falling(clk, 1);
                         exit when rdata_out(SrBitBUSY) = '0';
                     end loop;
                     pbus.en_mem <= '1';
                     r_first     := model_obs_txn_count - txn_before;
-                    ticks(4 * r_len / 2);
-                    rchk(model_obs_txn_count = txn_before + r_first, "BUSY fell before the launched frame ended");
-                    rchk(r_first = 1 or r_first = 2, "one or two frames");
-                    rchk(d > -8 or r_first = 1, "the sweep starts inside the frame");
-                    rchk(d < 4 * DIVS_C(k) + 12 or r_first = 2, "the sweep ends after it");
+                    wait_falling(clk, 4 * r_len / 2);
+                    check(model_obs_txn_count = txn_before + r_first, "BUSY fell before the launched frame ended");
+                    check(r_first = 1 or r_first = 2, "one or two frames");
+                    check(d > -8 or r_first = 1, "the sweep starts inside the frame");
+                    check(d < 4 * DIVS_C(k) + 12 or r_first = 2, "the sweep ends after it");
                 end if;
                 bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
                 quiet(q);
@@ -2799,7 +2737,7 @@ begin
                     ask_ibi(0, 0 ns, std_logic_vector(to_unsigned(16#50# + i, 8)));
                     c0 := cyc;
                     if i = 2 and r_len /= 0 then
-                        ticks(r_len + d - 8);
+                        wait_falling(clk, r_len + d - 8);
                         bus_write(clk, pbus, SlotI3CxSR, x"00000200");
                         t_clear := now - PERIOD / 2;
                     end if;
@@ -2810,27 +2748,27 @@ begin
                         r_len   := cyc - c0 - integer((now - ibi_cap) / PERIOD);
                         t_clear := 0 ns;
                     end if;
-                    ticks(10 + 4 * slow(q));
+                    wait_falling(clk, 10 + 4 * slow(q));
                     -- Otherwise the second IBI is refused
                     if i = 1 then
                         bus_write(clk, pbus, SlotI3CxSR, x"00000200");
-                        ticks(10);
+                        wait_falling(clk, 10);
                     end if;
                 end loop;
                 bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-                rchk(ibi_cap_mdb = x"52", "a capture that meets the clear is lost");
-                rchk(rdw(SrBitIBIP) = '1' or t_clear > ibi_cap, "a capture after the clear is lost");
-                rchk(rdw(SrBitIBIP) = '0' or t_clear < ibi_cap, "a clear after the capture takes it");
+                check(ibi_cap_mdb = x"52", "a capture that meets the clear is lost");
+                check(rdw(SrBitIBIP) = '1' or t_clear > ibi_cap, "a capture after the clear is lost");
+                check(rdw(SrBitIBIP) = '0' or t_clear < ibi_cap, "a clear after the capture takes it");
                 if rdw(SrBitIBIP) = '1' then
                     kept := true;
                     bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-                    rchk(rdw = x"000" & "0011" & x"52" & '1' & a_daa_dynaddr, "the second snapshot, got " & hex(rdw));
+                    check(rdw = x"000" & "0011" & x"52" & '1' & a_daa_dynaddr, "the second snapshot, got " & hex(rdw));
                 else
                     lost_ok := true;
                 end if;
                 quiet(q);
             end loop;
-            rchk(kept and lost_ok, "the sweep covers both sides of the capture");
+            check(kept and lost_ok, "the sweep covers both sides of the capture");
         end loop;
 
         report "=== GROUP 27: MCLK from 8 times faster to 64 times slower than SMCLK ===" severity note;
@@ -2838,24 +2776,24 @@ begin
         for k in 0 to 9 loop
             -- Never a whole clock ratio, so the phases drift
             mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;
-            ticks(200);
+            wait_falling(clk, 200);
             -- Device table: software writes land, and hardware results are there with the TC flag
             for i in 0 to 11 loop
                 rcase := 1000 * k + 20 + i;
                 r_dat := rbyte & rbyte & rbyte & rbyte;
                 prog_dat(i mod 4, r_dat(0), r_dat(7 downto 1), r_dat(8), r_dat(15 downto 9), r_dat(16));
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
-                rchk(
+                check(
                     rdw = x"000" & r_dat(16) & r_dat(15 downto 9) & r_dat(8) & r_dat(7 downto 1) & r_dat(0)
                           & std_logic_vector(to_unsigned(i mod 4, 3)),
                     "an I3CxDAT write lands");
                 bus_write(ClkMem, pbus, SlotI3CxDATPID, r_dat);
                 bus_write(ClkMem, pbus, SlotI3CxDATINFO, not r_dat);
-                wait for rnd(0, 39) * 1 ns;
+                wait for rand.int(0, 39) * 1 ns;
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATPID, rdw);
-                rchk(rdw = r_dat, "an I3CxDATPID write lands");
+                check(rdw = r_dat, "an I3CxDATPID write lands");
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
-                rchk(rdw = not r_dat, "an I3CxDATINFO write lands");
+                check(rdw = not r_dat, "an I3CxDATINFO write lands");
             end loop;
             cfg_target_addr <= "1010101";
             -- SETDASA to entry 1, then ENTDAA of entry 0
@@ -2881,12 +2819,12 @@ begin
                 bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
                 await_flag(SrBitTCIF, "I3CTCIF of the assignment");
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
-                rchk(rdw(11 downto 3) = "100010101",
+                check(rdw(11 downto 3) = "100010101",
                      "the assigned entry is valid, got " & hex(rdw));
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
                 r_dat := x"2211A000" when entry = 0 else x"00000000";
-                rchk(rdw = r_dat, "the captured DCR, BCR and PID, got " & hex(rdw));
-                rchk(entry = 1 or a_daa_dynaddr = "0001010", "ENTDAA assigns the address of the free entry");
+                check(rdw = r_dat, "the captured DCR, BCR and PID, got " & hex(rdw));
+                check(entry = 1 or a_daa_dynaddr = "0001010", "ENTDAA assigns the address of the free entry");
                 bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
                 loop
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
@@ -2914,7 +2852,7 @@ begin
                     if q.rnw = '1' then
                         await_flag(SrBitRXFULL, "I3CRXFULL " & integer'image(i));
                         bus_read(ClkMem, pbus, rdata_out, SlotI3CxRX, rdw);
-                        rchk(rdw(7 downto 0) = i3c_read_pattern(q.addr, cfg_read_seed, i), "the byte read");
+                        check(rdw(7 downto 0) = i3c_read_pattern(q.addr, cfg_read_seed, i), "the byte read");
                         bus_write(ClkMem, pbus, SlotI3CxSR, x"00000004");
                     else
                         await_flag(SrBitTXEIF, "I3CTXEIF " & integer'image(i));
@@ -2931,9 +2869,9 @@ begin
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
                     exit when rdw(SrBitBUSY) = '0';
                 end loop;
-                rchk(busy_rise - t_clear > PERIOD and busy_rise - t_clear < 3 * PERIOD,
+                check(busy_rise - t_clear > PERIOD and busy_rise - t_clear < 3 * PERIOD,
                      "the framer acts on a launch after two SMCLK edges, not " & time'image(busy_rise - t_clear));
-                rchk(q.rnw = '1' or (model_obs_wcount = 4 and model_obs_wdata(0 to 3) = tx_b(0 to 3)), "the bytes written");
+                check(q.rnw = '1' or (model_obs_wcount = 4 and model_obs_wdata(0 to 3) = tx_b(0 to 3)), "the bytes written");
             end loop;
             -- Each IBI is recorded once, however slowly the controller leaves
             for i in 1 to 2 loop
@@ -2941,15 +2879,15 @@ begin
                 ask_ibi(0, 0 ns, std_logic_vector(to_unsigned(16#60# + i, 8)));
                 await_flag(SrBitIBIP, "I3CIBIP");
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, rdw);
-                rchk(rdw = x"000" & "0011" & std_logic_vector(to_unsigned(16#60# + i, 8)) & '1' & a_daa_dynaddr,
+                check(rdw = x"000" & "0011" & std_logic_vector(to_unsigned(16#60# + i, 8)) & '1' & a_daa_dynaddr,
                      "the IBI snapshot, got " & hex(rdw));
                 bus_write(ClkMem, pbus, SlotI3CxSR, x"00000200");
-                ticks(100);
+                wait_falling(clk, 100);
                 loop
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
                     exit when rdw(SrBitBUSY) = '0';
                 end loop;
-                rchk(rdw = x"00000000", "one IBI is recorded once, I3CxSR = " & hex(rdw));
+                check(rdw = x"00000000", "one IBI is recorded once, I3CxSR = " & hex(rdw));
             end loop;
             -- A launch written while idle runs once, even if an IBI comes first
             q   := TXN0;
@@ -2964,17 +2902,17 @@ begin
                 if not lost_ok then
                     bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                    rchk(rdw(SrBitBUSY) = '1', "I3CBUSY reads 1 right after an accepted launch");
+                    check(rdw(SrBitBUSY) = '1', "I3CBUSY reads 1 right after an accepted launch");
                 end if;
                 loop
                     bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
                     exit when rdw(SrBitBUSY) = '0';
                 end loop;
-                rchk(((rdw(SrBitTCIF) xor rdw(SrBitARBLOST)) = '0') = lost_ok,
+                check(((rdw(SrBitTCIF) xor rdw(SrBitARBLOST)) = '0') = lost_ok,
                      "a launch beside an IBI runs, I3CxSR = " & hex(rdw));
                 release_targets;
                 bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
-                ticks(100);
+                wait_falling(clk, 100);
             end loop;
             -- Clears around the TC flag: a later flag is kept, a readable one is cleared
             for d in -13 to 12 loop
@@ -2990,9 +2928,9 @@ begin
                 if d = -13 then
                     t_len := maximum(busy_fall - 5 * PERIOD - t_clear, 5 * maximum(PERIOD, mem_per));
                 elsif busy_fall - 5 * PERIOD > t_clear then
-                    rchk(rdw(SrBitTCIF) = '1', "an I3CTCIF after the clear is kept");
+                    check(rdw(SrBitTCIF) = '1', "an I3CTCIF after the clear is kept");
                 elsif busy_fall < t_clear - 4 * mem_per then
-                    rchk(rdw(SrBitTCIF) = '0', "I3CTCIF is cleared");
+                    check(rdw(SrBitTCIF) = '0', "I3CTCIF is cleared");
                 end if;
             end loop;
             -- Stop SMCLK around the end: the TC flag comes once, and not after BUSY
@@ -3005,18 +2943,18 @@ begin
                 clk_on <= false;
                 wait for 5 * mem_per;
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                rchk(rdw(SrBitBUSY) = '1' or rdw(SrBitTCIF) = '1', "I3CTCIF is late when SMCLK stops");
+                check(rdw(SrBitBUSY) = '1' or rdw(SrBitTCIF) = '1', "I3CTCIF is late when SMCLK stops");
                 bus_write(ClkMem, pbus, SlotI3CxSR, rdw);
                 clk_on <= true;
                 wait for 20 * mem_per + 200 * PERIOD;
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, flags);
-                rchk((rdw(SrBitTCIF) xor flags(SrBitTCIF)) = '1', "I3CTCIF comes once around the stop");
+                check((rdw(SrBitTCIF) xor flags(SrBitTCIF)) = '1', "I3CTCIF comes once around the stop");
             end loop;
             bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
-            ticks(100);
+            wait_falling(clk, 100);
         end loop;
         mem_per <= 0 ns;
-        ticks(200);
+        wait_falling(clk, 200);
 
         report "=== GROUP 28: two devices with IBIs, seed " & integer'image(STRESS_SEED) & " ===" severity note;
         -- Assign both devices their addresses
@@ -3035,7 +2973,7 @@ begin
         q.n      := 0;
         launch(q);
         serve(q);
-        rchk(a_daa_dynaddr = "0001000" and b_daa_dynaddr = "0001100" and b_daa_assigned = '1', "both devices have an address");
+        check(a_daa_dynaddr = "0001000" and b_daa_dynaddr = "0001100" and b_daa_assigned = '1', "both devices have an address");
         dev_on <= true;
         q      := TXN0;
         q.addr := "0000100";
@@ -3043,21 +2981,21 @@ begin
         i3c_cfg_model(q.addr, false, false, 1, x"00", false);
         for it in 1 to 60 loop
             rcase := it;
-            q.od  := (rnd(0, 1) + rnd(0, 1)) * rnd(0, 6);
-            if rnd(0, 7) = 0 then
-                q.od := rnd(20, 40);
+            q.od  := (rand.int(0, 1) + rand.int(0, 1)) * rand.int(0, 6);
+            if rand.int(0, 7) = 0 then
+                q.od := rand.int(20, 40);
             end if;
             q.pp    := q.od;
             mem_per <= 0 ns;
-            ticks(200);
-            if rnd(0, 2) > 0 then
-                mem_per <= (PERIOD / 8) * 2 ** rnd(0, 6) + 200 ps;
+            wait_falling(clk, 200);
+            if rand.int(0, 2) > 0 then
+                mem_per <= (PERIOD / 8) * 2 ** rand.int(0, 6) + 200 ps;
             end if;
             for i in 0 to 1 loop
-                dev_gap(i) <= T_AVAL + rnd(0, 1) * rnd(0, 3000) * 1 ns;
+                dev_gap(i) <= T_AVAL + rand.int(0, 1) * rand.int(0, 3000) * 1 ns;
             end loop;
-            b_data <= rnd(0, 1) = 1;
-            ticks(200);
+            b_data <= rand.int(0, 1) = 1;
+            wait_falling(clk, 200);
             bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
             prog_dat(0, '1', "0001000", '1', "0000000", '0');
             bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"2204A000");
@@ -3068,10 +3006,10 @@ begin
             end if;
             bus_write(ClkMem, pbus, SlotI3CxDATINFO, r_dat);
             bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
-            two_devices(q, rnd(0, 4), rnd(0, 4), rnd(0, 4), rnd(0, 1) * rnd(1, 200) * slow(q) * PERIOD);
+            two_devices(q, rand.int(0, 4), rand.int(0, 4), rand.int(0, 4), rand.int(0, 1) * rand.int(1, 200) * slow(q) * PERIOD);
             exit when sb.errors > 20;
         end loop;
-        rchk(
+        check(
             dev_refused(0) > 20 and dev_refused(1) > 20,
             "both devices were refused, "
                 & integer'image(dev_refused(0)) & " and " & integer'image(dev_refused(1)) & " times");
@@ -3079,7 +3017,7 @@ begin
                & integer'image(dev_refused(0)) & "+" & integer'image(dev_refused(1)) & ", longest launch " & time'image(worst) severity note;
         mem_per <= 0 ns;
         dev_on  <= false;
-        ticks(200);
+        wait_falling(clk, 200);
 
         report "=== GROUP 29: the device table decides who may interrupt, seed " & integer'image(STRESS_SEED) & " ===" severity note;
         b_data <= true;
@@ -3121,9 +3059,9 @@ begin
                         r_mdb      := dev_mdb(1);
                         await_flag(SrBitIBIP, "I3CIBIP of the listed device");
                         bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-                        rchk(rdw = x"0003" & r_mdb & x"8C", "the listed device is served, got " & hex(rdw));
-                        ticks(10 * slow(q) + 200);
-                        rchk(dev_served(1) = dev_req(1), "the listed device sees its ACK");
+                        check(rdw = x"0003" & r_mdb & x"8C", "the listed device is served, got " & hex(rdw));
+                        wait_falling(clk, 10 * slow(q) + 200);
+                        check(dev_served(1) = dev_req(1), "the listed device sees its ACK");
                         bus_write(clk, pbus, SlotI3CxSR, x"00000200");
                     end if;
                 end loop;
@@ -3151,29 +3089,26 @@ begin
             r_len          := dev_refused(0);
             dev_req(0)     <= dev_req(0) + 1;
             for i in 1 to 20 loop
-                ticks(rnd(0, 200 * slow(q)));
+                wait_falling(clk, rand.int(0, 200 * slow(q)));
                 write_once(q);
-                rchk(flags(SrBitIBIP) = '0', "a refused IBI sets no flag");
+                check(flags(SrBitIBIP) = '0', "a refused IBI sets no flag");
             end loop;
-            ticks(400 * slow(q));
-            rchk(dev_refused(0) >= r_len + 5, "the device is refused again and again, " & integer'image(dev_refused(0) - r_len) & " times");
-            rchk(dev_served(0) /= dev_req(0), "the device is still waiting");
+            wait_falling(clk, 400 * slow(q));
+            check(dev_refused(0) >= r_len + 5, "the device is refused again and again, " & integer'image(dev_refused(0) - r_len) & " times");
+            check(dev_served(0) /= dev_req(0), "the device is still waiting");
             -- Once listed, it is served
             r_mdb := dev_mdb(0);
             list_devices('1', '1', '1');
             await_flag(SrBitIBIP, "I3CIBIP of the device that is now listed");
             bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-            rchk(rdw = x"0003" & r_mdb & x"88", "the waiting device is served, got " & hex(rdw));
-            ticks(10 * slow(q) + 200);
-            rchk(dev_served(0) = dev_req(0), "the waiting device sees its ACK");
+            check(rdw = x"0003" & r_mdb & x"88", "the waiting device is served, got " & hex(rdw));
+            wait_falling(clk, 10 * slow(q) + 200);
+            check(dev_served(0) = dev_req(0), "the waiting device sees its ACK");
             bus_write(clk, pbus, SlotI3CxSR, x"00000200");
             dev_on       <= false;
             dev_unlisted <= false;
-            ticks(10);
+            wait_falling(clk, 10);
         end loop;
-
-        report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "
-               & integer'image(sb.errors) & " failed" severity note;
 
         -- Group 11: negative control, a wrong expected byte that must fail
         report "=== GROUP 11: NEGATIVE CONTROL (stage 3) ===" severity note;
@@ -3185,26 +3120,7 @@ begin
 
         -- Verdict: exactly one error, from the negative control
         wait for 1 us;
-        sb.report_summary("I3C TB");
-
-        if sb.errors = 1 then
-            -- The suite searches for this pass text; the summary above cannot print it
-            report LF & LF &
-                "    ##################################################" & LF &
-                "    ##   I3C_TB PASS (1 expected negative-control failure)" & LF &
-                "    ##   I3C TB:  ALL CHECKS PASSED" & LF &
-                "    ##################################################" & LF
-                severity note;
-        else
-            report LF & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF &
-                "    !!   I3C_TB FAIL (expected exactly 1 failure [negative control], got " &
-                integer'image(sb.errors) & ")" & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF
-                severity warning;
-        end if;
-
-        stop;
+        sb.finish("I3C_TB", expected_errors => 1);
         wait;
     end process stim_proc;
 
