@@ -142,6 +142,7 @@ architecture struct of vesta is
     signal exec_commit   : std_logic;
     signal exec_store    : std_logic;
     signal exec_mem      : std_logic;
+    signal exec_seq      : std_logic;
 
     -- Commits a state may make; verification/formal parses the tables, so keep one row per line.
     signal ci_rd_commit  : std_logic;
@@ -222,6 +223,8 @@ architecture struct of vesta is
     signal fetch_ok       : std_logic;
     signal if_ahead       : std_logic;
     signal if_ahead_req   : std_logic;
+    signal if_ahead_ok    : std_logic;
+    signal if_ahead_sel   : std_logic;
     signal fetch_addr     : std_logic_vector(XLEN-1 downto 0);
     signal if_ahead_addr  : std_logic_vector(XLEN-1 downto 0);
     signal split_ready    : std_logic;
@@ -746,15 +749,19 @@ begin
                  pc_plus_4;
 
     -- Fetches the rest of a following split instruction early
-    if_ahead_req <= '1' when ENABLE_IF_AHEAD and ENABLE_COMPRESSED
-                             and resetn = '1' and dec_dispatch = '1' and d_fault = '0' and pc_src = '0'
-                             and (exec_next = MEMORY_WAIT or (exec_next = EXECUTE and exec_advance = '1'))
+    if_ahead_ok  <= '1' when ENABLE_IF_AHEAD and ENABLE_COMPRESSED
+                             and resetn = '1' and dec_dispatch = '1' and pc_src = '0'
                              and quadrant_upper = "11"
                              and instr_is_32 = pc(1) else
                     '0';
+    if_ahead_req <= if_ahead_ok when exec_seq = '1' or exec_next = MEMORY_WAIT else '0';
+
+    -- The fetch address must not wait for d_fault. A load or store has its own address on the bus instead, and only
+    -- iret, which cannot fault, leaves the bus to the early fetch.
+    if_ahead_sel <= if_ahead_ok when exec_seq = '1' or isr_ret = '1' else '0';
 
     if_ahead_addr <= pc_plus_4 when pc(1) = '0' else std_logic_vector(unsigned(pc) + 6);
-    fetch_addr    <= if_ahead_addr when if_ahead_req = '1' or (current_state = MEMORY_WAIT and if_ahead = '1') else
+    fetch_addr    <= if_ahead_addr when if_ahead_sel = '1' or (current_state = MEMORY_WAIT and if_ahead = '1') else
                      pc_next;
 
     -- Word given to the compressed decoder
@@ -1157,6 +1164,7 @@ begin
         exec_commit  <= '0';
         exec_store   <= '0';
         exec_mem     <= '0';
+        exec_seq     <= '0';
 
         -- Fetch faults, traps and returns
         if fetch_ok = '0' then
@@ -1180,10 +1188,26 @@ begin
             else
                 exec_next <= TRAP_STATE;
             end if;
-        elsif d_fault = '1' then
-            exec_next <= fault_state;
 
-        -- Sequenced, sleeping, atomic and fence instructions
+        -- Loads, stores and atomics, the only instructions that can raise d_fault here
+        elsif mem_access_controller = '1' then
+            if d_fault = '1' then
+                exec_next <= fault_state;
+            elsif lr_op = '1' then
+                exec_next <= LR_READ;
+                exec_mem  <= '1';
+            elsif sc_op = '1' then
+                exec_next <= SC_CHECK;
+            elsif amo_op = '1' then
+                exec_next <= AMO_READ;
+                exec_mem  <= '1';
+            else
+                exec_next  <= MEMORY_WAIT;
+                exec_mem   <= not isr_ret;
+                exec_store <= '1';
+            end if;
+
+        -- Sequenced, sleeping and fence instructions
         elsif zcm_op = '1' then
             case funct3 is
                 when ZCM_SUB_TABJUMP                 => exec_next <= ZCM_JT_LD;
@@ -1200,15 +1224,8 @@ begin
                 exec_next <= WRS_WAIT;
             else
                 exec_advance <= '1';
+                exec_seq     <= '1';
             end if;
-        elsif lr_op = '1' then
-            exec_next <= LR_READ;
-            exec_mem  <= '1';
-        elsif sc_op = '1' then
-            exec_next <= SC_CHECK;
-        elsif amo_op = '1' then
-            exec_next <= AMO_READ;
-            exec_mem  <= '1';
         elsif cboz_op = '1' then
             exec_next <= CBOZ_WRITE;
         elsif fence_op = '1' or pmp_csr_op = '1' or irq_csr_op = '1' then
@@ -1220,11 +1237,7 @@ begin
                 exec_advance <= '1';
             end if;
 
-        -- Loads, stores, divides and floating point
-        elsif mem_access_controller = '1' then
-            exec_next  <= MEMORY_WAIT;
-            exec_mem   <= not isr_ret;
-            exec_store <= '1';
+        -- Divides and floating point
         elsif is_div_op = '1' then
             exec_next <= DIV_WAIT;
         elsif is_fp_fma = '1' then
@@ -1237,6 +1250,7 @@ begin
             exec_commit  <= '1';
             exec_advance <= '1';
             exec_divert  <= '1';
+            exec_seq     <= '1';
         end if;
     end process;
 

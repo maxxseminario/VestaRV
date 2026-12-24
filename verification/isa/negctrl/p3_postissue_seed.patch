@@ -1,12 +1,12 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1260,6 +1260,9 @@ begin
-                 exec_next <= TRAP_STATE;
-             end if;
-         elsif d_fault = '1' then
-+            -- NEGATIVE CONTROL p3_postissue: the PMP check still traps with the right cause, mtval
-+            -- and mepc, but the denied address is allowed onto data_addr, so the access issues.
-+            exec_mem  <= pmp_d_deny and mem_access_controller;
-             exec_next <= fault_state;
- 
-         -- Sequenced, sleeping, atomic and fence instructions
+@@ -1415,6 +1415,9 @@ begin
+         -- Loads, stores and atomics, the only instructions that can raise d_fault here
+         elsif mem_access_controller = '1' then
+             if d_fault = '1' then
++                -- NEGATIVE CONTROL p3_postissue: the PMP check still traps with the right cause, mtval
++                -- and mepc, but the denied address is allowed onto data_addr, so the access issues.
++                exec_mem  <= pmp_d_deny and mem_access_controller;
+                 exec_next <= fault_state;
+             elsif lr_op = '1' then
+                 exec_next <= LR_READ;
