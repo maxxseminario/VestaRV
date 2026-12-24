@@ -1,7 +1,244 @@
--- Model of the NTAG 5 tag, seen from its I2C slave side
+-- Model of the NTAG 5 tag, seen from its I2C slave side, and the I2C frames that a bench sends to it
 -- The RF side is only a few bench inputs that say what a reader did
 -- Citations [L] refer to the NTAG 5 link data sheet
 
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+-- === I2C master for the benches ===
+-- A one on sdao or sclo pulls the line low; tq is a quarter of a bit
+package ntag5_bfm_pkg is
+
+    -- Default address of the tag
+    constant NTAG5_ADDR : std_logic_vector(6 downto 0) := "1010100";
+
+    -- Bytes of a frame
+    type u8_arr is array (natural range <>) of std_logic_vector(7 downto 0);
+
+    -- Block address as the first two bytes of a frame
+    function block_addr(blk : natural) return u8_arr;
+
+    -- Number as a 16-bit word, for the checks
+    function nat16(v : natural) return std_logic_vector;
+
+    -- Bus idle, START and STOP
+    procedure i2c_idle(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time);
+    procedure i2c_start(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time);
+    procedure i2c_stop(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time);
+
+    -- Write one byte and read the acknowledge
+    procedure i2c_wbyte(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        b           : in  std_logic_vector(7 downto 0);
+        ack         : out boolean);
+
+    -- Write a frame that starts with the block address
+    -- nack_idx is the index of the first refused byte, or -1
+    procedure i2c_write_frame(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        data        : in  u8_arr;
+        addr_ack    : out boolean;
+        nack_idx    : out integer);
+
+    -- Read n bytes and refuse the last one
+    procedure i2c_read_frame(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        n           : in  natural;
+        addr_ack    : out boolean;
+        d           : out u8_arr);
+
+end package ntag5_bfm_pkg;
+
+package body ntag5_bfm_pkg is
+
+    -- Block address, high byte first
+    function block_addr(blk : natural) return u8_arr is
+        constant A : std_logic_vector(15 downto 0) := nat16(blk);
+    begin
+        return (A(15 downto 8), A(7 downto 0));
+    end function;
+
+    -- 16-bit word
+    function nat16(v : natural) return std_logic_vector is
+    begin
+        return std_logic_vector(to_unsigned(v, 16));
+    end function;
+
+    -- Bus idle
+    procedure i2c_idle(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
+    begin
+        sdao <= '0';
+        sclo <= '0';
+        wait for tq;
+    end procedure;
+
+    -- START
+    procedure i2c_start(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
+    begin
+        sdao <= '0';
+        sclo <= '0';
+        wait for tq;
+        sdao <= '1';
+        wait for tq;
+        sclo <= '1';
+        wait for tq;
+    end procedure;
+
+    -- STOP
+    procedure i2c_stop(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        tq          : in  time) is
+    begin
+        sdao <= '1';
+        wait for tq;
+        sclo <= '0';
+        wait for tq;
+        sdao <= '0';
+        wait for 2 * tq;
+    end procedure;
+
+    -- Write one byte and read the acknowledge
+    procedure i2c_wbyte(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        b           : in  std_logic_vector(7 downto 0);
+        ack         : out boolean) is
+    begin
+        for i in 7 downto 0 loop
+            sdao <= not b(i);
+            wait for tq;
+            sclo <= '0';
+            wait for 2 * tq;
+            sclo <= '1';
+            wait for tq;
+        end loop;
+        sdao <= '0';
+        wait for tq;
+        sclo <= '0';
+        wait for tq;
+        ack := (to_X01(sdai) = '0');
+        wait for tq;
+        sclo <= '1';
+        wait for tq;
+    end procedure;
+
+    -- Read one byte and acknowledge it or not
+    procedure i2c_rbyte(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        ack         : in  boolean;
+        b           : out std_logic_vector(7 downto 0)) is
+        variable v : std_logic_vector(7 downto 0) := (others => '0');
+    begin
+        sdao <= '0';
+        for i in 7 downto 0 loop
+            wait for tq;
+            sclo <= '0';
+            wait for tq;
+            v(i) := to_X01(sdai);
+            wait for tq;
+            sclo <= '1';
+            wait for tq;
+        end loop;
+        if ack then
+            sdao <= '1';
+        else
+            sdao <= '0';
+        end if;
+        wait for tq;
+        sclo <= '0';
+        wait for 2 * tq;
+        sclo <= '1';
+        wait for tq;
+        sdao <= '0';
+        b := v;
+    end procedure;
+
+    -- Write a frame up to the first refused byte
+    procedure i2c_write_frame(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        data        : in  u8_arr;
+        addr_ack    : out boolean;
+        nack_idx    : out integer) is
+        variable a  : boolean;
+        variable ni : integer := -1;
+    begin
+        i2c_start(sdao, sclo, tq);
+        i2c_wbyte(sdao, sclo, sdai, tq, NTAG5_ADDR & '0', a);
+        addr_ack := a;
+        if a then
+            for k in data'range loop
+                i2c_wbyte(sdao, sclo, sdai, tq, data(k), a);
+                if not a then
+                    ni := k;
+                    exit;
+                end if;
+            end loop;
+        end if;
+        i2c_stop(sdao, sclo, tq);
+        nack_idx := ni;
+    end procedure;
+
+    -- Read n bytes and refuse the last one
+    procedure i2c_read_frame(
+        signal sdao : out std_logic;
+        signal sclo : out std_logic;
+        signal sdai : in  std_logic;
+        tq          : in  time;
+        n           : in  natural;
+        addr_ack    : out boolean;
+        d           : out u8_arr) is
+        variable a : boolean;
+        variable b : std_logic_vector(7 downto 0);
+    begin
+        i2c_start(sdao, sclo, tq);
+        i2c_wbyte(sdao, sclo, sdai, tq, NTAG5_ADDR & '1', a);
+        addr_ack := a;
+        if a then
+            for k in 0 to n - 1 loop
+                i2c_rbyte(sdao, sclo, sdai, tq, (k < n - 1), b);
+                d(k) := b;
+            end loop;
+        end if;
+        i2c_stop(sdao, sclo, tq);
+    end procedure;
+
+end package body ntag5_bfm_pkg;
+
+-- === Model ===
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
