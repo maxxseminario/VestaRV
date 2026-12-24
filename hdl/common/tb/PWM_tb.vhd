@@ -393,6 +393,11 @@ begin
                 rdw,
                 x"00000033");
 
+            -- The fault trigger is in lane 1, so a write of the other lanes must not fire it
+            bus_write_lanes(clk, pbus, PWM_SLOT_CR, "0010", x"000F5186");
+            bus_read(clk, pbus, rdata_out, PWM_SLOT_SR, rdw);
+            sb.check_slv("G-LANE: FLTTRIG needs lane 1", rdw, x"00000000");
+
             -- Leave the peripheral disabled
             bus_write(clk, pbus, PWM_SLOT_CR, x"00000000");
             bus_write(clk, pbus, PWM_SLOT_POL, x"00000000");
