@@ -112,7 +112,7 @@ package nfc_regs_pkg is
     constant NFCFDT_LSB               : natural := 0;
     constant NFCFDT_RESET             : std_logic_vector(15 downto 0) := "0000010011010100";
 
-    -- Received-frame inspection, for firmware-handled frames
+    -- Received-frame inspection
     constant NFCxRXST_WORD            : natural := 5;
     constant NFCxRXST_ADDR            : natural := 20;
     constant NFCxRXST_RESET           : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -130,7 +130,7 @@ package nfc_regs_pkg is
     constant NFCCMD_LSB               : natural := 0;
     constant NFCCMD_RESET             : std_logic_vector(7 downto 0) := "00000000";
 
-    -- Byte-index pointer into one of the two 64-byte windows accessed through NFCxDATA
+    -- Byte-index pointer into one of the two windows accessed through NFCxDATA
     constant NFCxIDX_WORD             : natural := 6;
     constant NFCxIDX_ADDR             : natural := 24;
     constant NFCxIDX_RESET            : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";
@@ -154,7 +154,7 @@ package nfc_regs_pkg is
     constant NFCDATA_LSB              : natural := 0;
     constant NFCDATA_RESET            : std_logic_vector(7 downto 0) := "00000000";
 
-    -- Firmware-composed response control
+    -- Reserved for a firmware-composed response
     constant NFCxTXCTL_WORD           : natural := 8;
     constant NFCxTXCTL_ADDR           : natural := 32;
     constant NFCxTXCTL_RESET          : std_logic_vector(31 downto 0) := "00000000000000000000000000000000";

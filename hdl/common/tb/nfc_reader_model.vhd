@@ -30,7 +30,8 @@ entity nfc_reader_model is
         cfg_nbytes         : in natural := 0;        -- Whole bytes to send.
         cfg_partial_bits   : in natural := 0;        -- Extra bits of cfg_bytes(cfg_nbytes), the anticollision split.
         cfg_append_crc     : in boolean := false;    -- Append CRC_A over the whole bytes.
-        cfg_corrupt_parity : in boolean := false;    -- Flip byte-0 parity (negative parity path).
+        cfg_corrupt_parity : in boolean := false;    -- Flip one parity bit (negative parity path).
+        cfg_parity_at      : in natural := 0;        -- Byte whose parity bit is flipped.
         cfg_corrupt_crc    : in boolean := false;    -- Corrupt the appended CRC (negative CRC path).
         cfg_resp_parity    : in boolean := true;     -- Response decode consumes a parity bit per byte.
         cfg_etu            : in natural := 16;        -- Bit-period ticks (compressed).
@@ -101,7 +102,7 @@ begin
         -- Compressed-timing constants latched for this transaction.
         variable etu_v, half_v, pause_v, subc_v : natural;
         variable prev_one : boolean;
-        variable corr_done : boolean;
+        variable sent_v   : natural;
         variable txn_v : natural := 0;
 
         -- Wait for n rising rf_clk edges.
@@ -151,7 +152,7 @@ begin
             end if;
         end procedure;
 
-        -- One byte LSB-first plus odd parity, with byte 0's parity flipped when injecting.
+        -- One byte LSB-first plus odd parity, with the parity of byte cfg_parity_at flipped when injecting.
         procedure send_byte(
             bt          : std_logic_vector(7 downto 0);
             with_parity : boolean) is
@@ -162,11 +163,11 @@ begin
             end loop;
             if with_parity then
                 par := nfc_parity(bt);
-                if cfg_corrupt_parity and not corr_done then
-                    par := not par;          -- Injection hits the first parity bit only.
-                    corr_done := true;
+                if cfg_corrupt_parity and sent_v = cfg_parity_at then
+                    par := not par;
                 end if;
                 send_bit(par);
+                sent_v := sent_v + 1;
             end if;
         end procedure;
 
@@ -240,7 +241,7 @@ begin
             pause_v := cfg_pause;
             subc_v := cfg_subcdiv;
             prev_one := false;
-            corr_done := false;
+            sent_v := 0;
             obs_saw_response <= '0';
             obs_sof_ok <= '0';
             obs_nbytes <= 0;

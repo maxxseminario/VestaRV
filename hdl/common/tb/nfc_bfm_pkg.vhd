@@ -52,7 +52,7 @@ package nfc_bfm_pkg is
     constant StHALT     : natural := 4;
 
     -- ---- Byte array shared with the reader model --------------------------
-    constant NFC_MAX_BYTES : natural := 32;   -- Above a 16-byte READ response plus its CRC.
+    constant NFC_MAX_BYTES : natural := 256;   -- The longest ISO 14443-3 frame, CRC included.
     type nfc_byte_array is array (natural range <>) of std_logic_vector(7 downto 0);
 
     -- Odd per-byte parity sent LSB-first on air: {8 data bits, parity} carries an odd number of ones, i.e. parity = not(b0 xor ... xor b7).

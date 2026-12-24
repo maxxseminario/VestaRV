@@ -139,7 +139,6 @@ architecture behavioral of NFC is
     );
     type tfeed_t is (
         TF_BYTES,
-        TF_CRCLO,
         TF_CRCHI,
         TF_DONE
     );
@@ -231,7 +230,7 @@ architecture behavioral of NFC is
     signal since_pause, t_eoc_thresh                                         : std_logic_vector(16 downto 0);
     signal rx_win                                                            : std_logic_vector(8 downto 0);
     signal rx_wn                                                             : natural range 0 to 8;
-    signal rx_nbits                                                          : natural range 0 to 256;
+    signal rx_nbits                                                          : natural range 0 to 9;
     signal rxb_m1, rxb_m2                                                    : std_logic_vector(7 downto 0);
 
     -- Settings held for the current frame
@@ -250,7 +249,8 @@ architecture behavioral of NFC is
     signal resp_src                                                           : rsrc_t;
     signal byte_ptr                                                           : natural range 0 to 31;
     signal src_byte, bcc_s                                                    : std_logic_vector(7 downto 0);
-    signal resp_len, resp_start, rx_nbytes                                    : natural range 0 to 32;
+    signal resp_len, resp_start                                               : natural range 0 to 32;
+    signal rx_nbytes                                                          : natural range 0 to 255;
     signal resp_split, resp_appcrc, do_respond, pay_copy, pay_mark, pay_dirty : std_logic;
     signal pay_busy, is_short                                                 : std_logic;
     signal resp_splitb, pay_wait                                              : natural range 0 to 7;
@@ -868,8 +868,8 @@ begin
         nfcen_r2)
         variable w            : std_logic_vector(8 downto 0);
         variable wn, wk       : natural range 0 to 8;
-        variable nbits        : natural range 0 to 256;
-        variable nby          : natural range 0 to 32;
+        variable nbits        : natural range 0 to 9;
+        variable nby          : natural range 0 to 255;
         variable bb, bm1, bm2 : std_logic_vector(7 downto 0);
         variable cv, cv1, cv2 : std_logic_vector(15 downto 0);
         variable par, lastb   : std_logic;
@@ -890,24 +890,27 @@ begin
             lastb := '0';
         end procedure;
 
-        -- Bytes past the ninth are counted, but not stored or checked, and enter the CRC as zeros.
+        -- Bytes past the receive buffer are counted and checked, but not stored
         procedure close_byte is
         begin
-            bb := (others => '0');
+            bb := w(7 downto 0);
+            -- The first byte clears what the previous frame left
+            if nby = 0 then
+                rxbuf_mem <= (others => (others => '0'));
+            end if;
             if nby <= 8 then
                 wk := nby;
-                bb := w(7 downto 0);
                 rxbuf_mem(wk) <= bb;
-                if odd_parity(bb) /= w(8) then
-                    par := '0';
-                end if;
+            end if;
+            if odd_parity(bb) /= w(8) then
+                par := '0';
             end if;
             cv2 := cv1;
             cv1 := cv;
             cv  := crc_a_byte(cv, bb);
             bm2 := bm1;
             bm1 := bb;
-            if nby < 32 then
+            if nby < 255 then
                 nby := nby + 1;
             end if;
             w  := (others => '0');
@@ -917,15 +920,15 @@ begin
         -- Adds a bit and closes the byte when it is full
         procedure insert_bit(b : std_logic) is
         begin
-            if nbits < 256 then
-                w(wn) := b;
+            w(wn) := b;
+            lastb := b;
+            if nbits < 9 then
                 nbits := nbits + 1;
-                lastb := b;
-                if wn = 8 then
-                    close_byte;
-                else
-                    wn := wn + 1;
-                end if;
+            end if;
+            if wn = 8 then
+                close_byte;
+            else
+                wn := wn + 1;
             end if;
         end procedure;
     begin
@@ -986,12 +989,13 @@ begin
             -- Result of the frame, short or standard
             if rx_close = '1' then
                 if nbits <= 8 then
-                    is_short <= '1';
-                    shortval <= w(6 downto 0);
-                    rx_cmd   <= '0' & w(6 downto 0);
-                    rx_len   <= x"00";
-                    rx_parok <= '1';
-                    rx_crcok <= '0';
+                    is_short  <= '1';
+                    shortval  <= w(6 downto 0);
+                    rx_cmd    <= '0' & w(6 downto 0);
+                    rx_len    <= x"00";
+                    rx_parok  <= '1';
+                    rx_crcok  <= '0';
+                    rxbuf_mem <= (others => (others => '0'));
                 else
                     is_short <= '0';
                     shortval <= (others => '0');
@@ -1195,7 +1199,7 @@ begin
     -- Select command with the full tag identity
     sel_match <= bool2sl(rxbuf_mem(2) = t_uid(7 downto 0) and rxbuf_mem(3) = t_uid(15 downto 8)
                          and rxbuf_mem(4) = t_uid(23 downto 16) and rxbuf_mem(5) = t_uid(31 downto 24)
-                         and rxbuf_mem(6) = bcc_s);
+                         and rxbuf_mem(6) = bcc_s and rx_nbytes = 9);
 
     -- What the received frame asks for; registered in ACT_DECIDE.
     decide: process(
