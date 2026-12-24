@@ -1,5 +1,5 @@
 #!/bin/bash
-# usage: [TEST=flash|flash_irq|periph|lib] chip.sh <workdir> <behavioral|innovus> [hdl dir]
+# usage: [TEST=flash|flash_irq|periph|i2c|lib] chip.sh <workdir> <behavioral|innovus> [hdl dir]
 # Runs errata.S -DCHIP on the complete Myshkin chip through the original riscv_tb flow.
 # XRUN_OPTS adds xrun options, such as -notimingchecks.
 # innovus is MCU.xsim.v with the sign-off SDF. Nothing is written under ~/chips: the work
@@ -51,9 +51,9 @@ data += bytes(-len(data) % 4)
 open('image.hex', 'w').write(''.join('%08X\\n' % w for w in struct.unpack('<%dI' % (len(data) // 4), data)))
 " || exit 1
     /usr/bin/python3.6 "$HERE/mk_rcf.py" image.hex "../rcf/$RCF" "$(printf '0x%x' $((0x8000 + 4 * $(wc -l < image.hex))))" || exit 1
-elif [ "${TEST:-chip}" = periph ]; then
+elif [[ "${TEST:-chip}" = periph || "$TEST" = i2c ]]; then
     RCF=xxxxxxmyshkin-UART.rcf
-    $CC -DLAST="${LAST:-1}" ${DEFS:-} -T "$HERE/link_periph.ld" "$HERE/errata_periph.S" -o e.elf || exit 1
+    $CC -DLAST="${LAST:-1}" ${DEFS:-} -T "$HERE/link_periph.ld" "$HERE/errata_$TEST.S" -o e.elf || exit 1
     /usr/bin/python3.6 "$HERE/mk_image.py" e.elf image.hex || exit 1
     /usr/bin/python3.6 "$HERE/mk_rcf.py" image.hex "../rcf/$RCF" "$(printf '0x%x' $((0x8000 + (0x$(riscv-none-elf-objdump -h e.elf | awk '$2==".text" {print $3}') + 3) / 4 * 4)))" || exit 1
 else
@@ -110,7 +110,7 @@ mon = '''
         prev := a0;
     end process;
 '''
-# errata_periph.S drives these from P3. Each rising edge of P3.6 delays the wires by another step.
+# errata_periph.S and errata_i2c.S drive these from P3. Each rising edge of P3.6 delays the wires by another step.
 PERIPH_WIRES = '''
     periph_wires : block
         signal d : time := 0 ns;
@@ -133,7 +133,7 @@ PERIPH_WIRES = '''
         prt4(1) <= '0' when w(5) = '0' else 'H';                               -- SCL0
     end block;
 '''
-if test == 'periph':
+if test in ('periph', 'i2c'):
     mon += PERIPH_WIRES
 k = [m.start() for m in re.finditer(r'(?im)^end\b', t)][-1]
 t = t[:k] + mon + t[k:]
