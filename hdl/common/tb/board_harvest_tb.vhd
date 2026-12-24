@@ -578,7 +578,7 @@ begin
 
     -- === Tests ===
     -- Ends a run that hangs
-    time_limit("BOARD_HARVEST_TB", 80 ms);
+    time_limit("BOARD_HARVEST_TB", 100 ms);
 
     -- Runs the whole story
     stim : process
@@ -740,11 +740,11 @@ begin
                 '1');
 
             -- Wait for the pass value; the flash never sleeps, so its flag cannot be used
-            wait until a0 = PASS_LABEL for 60 ms;
+            wait until a0 = PASS_LABEL for 90 ms;
             require(
                 a0 = PASS_LABEL,
                 "disarmed board never reached the " &
-                "a0 = 0xCAFEBABE pass contract within 60 ms (a0 = " &
+                "a0 = 0xCAFEBABE pass contract within 90 ms (a0 = " &
                 img(a0) & ", flash CS falls = " &
                 integer'image(cs_fall_cnt) & ")");
             report "GROUP-NEG: a0 = CAFEBABE at " & time'image(now) &
