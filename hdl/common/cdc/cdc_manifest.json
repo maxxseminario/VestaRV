@@ -24,7 +24,7 @@
         "mclk": {
           "main": true,
           "port": false,
-          "processes": 6,
+          "processes": 4,
           "sync": false
         }
       },
@@ -638,7 +638,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 1273,
+          "line": 1302,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"

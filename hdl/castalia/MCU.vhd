@@ -76,87 +76,6 @@ architecture behav of MCU is
     signal clk_osc_dco0     : std_logic;
     signal clk_osc_dco1     : std_logic;
 
-    -- Interrupt requests
-    signal irq_sys_wdt      : std_logic;
-    signal irq_gpio0        : std_logic_vector(7 downto 0);
-    signal irq_gpio1        : std_logic_vector(7 downto 0);
-    signal irq_gpio2        : std_logic_vector(7 downto 0);
-    signal irq_gpio3        : std_logic_vector(7 downto 0);
-    signal irq_gpio4        : std_logic_vector(7 downto 0);
-    signal irq_gpio5        : std_logic_vector(7 downto 0);
-    signal irq_spi0_tc      : std_logic;
-    signal irq_spi0_te      : std_logic;
-    signal irq_spi1_tc      : std_logic;
-    signal irq_spi1_te      : std_logic;
-    signal irq_uart0_rc     : std_logic;
-    signal irq_uart0_te     : std_logic;
-    signal irq_uart0_tc     : std_logic;
-    signal irq_tim0_cap0    : std_logic;
-    signal irq_tim0_cap1    : std_logic;
-    signal irq_tim0_ovf     : std_logic;
-    signal irq_tim0_cmp0    : std_logic;
-    signal irq_tim0_cmp1    : std_logic;
-    signal irq_tim0_cmp2    : std_logic;
-    signal irq_tim1_cap0    : std_logic;
-    signal irq_tim1_cap1    : std_logic;
-    signal irq_tim1_ovf     : std_logic;
-    signal irq_tim1_cmp0    : std_logic;
-    signal irq_tim1_cmp1    : std_logic;
-    signal irq_tim1_cmp2    : std_logic;
-    signal irq_uart1_rc     : std_logic;
-    signal irq_uart1_te     : std_logic;
-    signal irq_uart1_tc     : std_logic;
-    signal irq_qspi0_tc     : std_logic;
-    signal irq_qspi0_rxf    : std_logic;
-    signal irq_i2c0_str     : std_logic;
-    signal irq_i2c0_spr     : std_logic;
-    signal irq_i2c0_msts    : std_logic;
-    signal irq_i2c0_msps    : std_logic;
-    signal irq_i2c0_marb    : std_logic;
-    signal irq_i2c0_mtxe    : std_logic;
-    signal irq_i2c0_mnr     : std_logic;
-    signal irq_i2c0_mxc     : std_logic;
-    signal irq_i2c0_sa      : std_logic;
-    signal irq_i2c0_stxe    : std_logic;
-    signal irq_i2c0_sovf    : std_logic;
-    signal irq_i2c0_snr     : std_logic;
-    signal irq_i2c0_sxc     : std_logic;
-    signal irq_i2c1_str     : std_logic;
-    signal irq_i2c1_spr     : std_logic;
-    signal irq_i2c1_msts    : std_logic;
-    signal irq_i2c1_msps    : std_logic;
-    signal irq_i2c1_marb    : std_logic;
-    signal irq_i2c1_mtxe    : std_logic;
-    signal irq_i2c1_mnr     : std_logic;
-    signal irq_i2c1_mxc     : std_logic;
-    signal irq_i2c1_sa      : std_logic;
-    signal irq_i2c1_stxe    : std_logic;
-    signal irq_i2c1_sovf    : std_logic;
-    signal irq_i2c1_snr     : std_logic;
-    signal irq_i2c1_sxc     : std_logic;
-    signal irq_i3c0_tc      : std_logic;
-    signal irq_i3c0_rxf     : std_logic;
-    signal irq_i3c0_txe     : std_logic;
-    signal irq_i3c0_nack    : std_logic;
-    signal irq_i3c0_eod     : std_logic;
-    signal irq_i3c0_arb     : std_logic;
-    signal irq_i3c0_daa     : std_logic;
-    signal irq_i3c0_ibi     : std_logic;
-    signal irq_nfc0_field   : std_logic;
-    signal irq_nfc0_rxf     : std_logic;
-    signal irq_nfc0_txdone  : std_logic;
-    signal irq_nfc0_crcerr  : std_logic;
-    signal irq_rtc0         : std_logic;
-    signal irq_pwm0_fault   : std_logic;
-    signal irq_pwm0_evt     : std_logic;
-    signal irq_ow0          : std_logic;
-    signal irq_dma0_done    : std_logic;
-    signal irq_dma0_err     : std_logic;
-    signal irq_npu0_td      : std_logic;
-    signal irq_trng0        : std_logic;
-    signal irq_i2ct0_ae     : std_logic;
-    signal irq_i2ct0_data   : std_logic;
-
     -- Interrupt vector, before and after the glitch filters
     signal irq_comb         : std_logic_vector(127 downto 0);
     signal irq_deglitch     : std_logic_vector(NUM_IRQ_SRCS -1 downto 0);
@@ -190,52 +109,26 @@ architecture behav of MCU is
     signal sh_addr          : std_logic_vector(SH_AW-1 downto 0);
     signal sh_wdata         : std_logic_vector(31 downto 0);
 
-    -- ROM and shared RAM
-    signal shslv_rom_sel    : std_logic;
-    signal shslv_perwin_sel : std_logic;
-    signal shslv_pg0_sel    : std_logic;
-    signal shslv_npuram_sel : std_logic;
-    signal shslv_bank0_sel  : std_logic;
-    signal shslv_bank1_sel  : std_logic;
-    signal shslv_bank2_sel  : std_logic;
-    signal shslv_rom_en     : std_logic;
-    signal shslv_npuram_en  : std_logic;
-    signal shslv_bank0_en   : std_logic;
-    signal shslv_bank1_en   : std_logic;
-    signal shslv_bank2_en   : std_logic;
-    signal shslv_rd_rom     : std_logic := '0';
-    signal shslv_rd_npuram  : std_logic := '0';
-    signal shslv_rd_bank0   : std_logic := '0';
-    signal shslv_rd_bank1   : std_logic := '0';
-    signal shslv_rd_bank2   : std_logic := '0';
-    signal rom_q            : std_logic_vector(31 downto 0);
-    signal bank0_q          : std_logic_vector(31 downto 0);
-    signal bank1_q          : std_logic_vector(31 downto 0);
-    signal bank2_q          : std_logic_vector(31 downto 0);
-    signal npuram_q         : std_logic_vector(31 downto 0);
-    signal rom_cen_n        : std_logic;
-    signal npuram_cen_n     : std_logic;
-    signal bank0_cen_n      : std_logic;
-    signal bank1_cen_n      : std_logic;
-    signal bank2_cen_n      : std_logic;
+    -- Write enables and read data of all slaves
+    signal sh_wen_n         : std_logic_vector(3 downto 0);
+    signal sh_rdata_mux     : std_logic_vector(31 downto 0);
+
+    -- Select, enable and read data of each slave
+    signal slave_sel        : slave_bits_t;
+    signal slave_en         : slave_bits_t;
+    signal slave_en_held    : slave_bits_t;
+    signal slave_en_n       : slave_bits_t;
+    signal slave_read       : slave_bits_t := (others => '0');
+    signal slave_rdata      : slave_words_t;
+
+    -- Groups in the address decoder
+    signal window_sel       : std_logic;
+    signal page0_sel        : std_logic;
+
+    -- Write enable of the shared memories
     signal shmem_gwen_n     : std_logic;
 
     -- Window into the tightly coupled memory of each hart
-    signal shslv_tcmw0_sel  : std_logic;
-    signal shslv_tcmw1_sel  : std_logic;
-    signal shslv_tcmw2_sel  : std_logic;
-    signal shslv_tcmw3_sel  : std_logic;
-    signal shslv_tcmw4_sel  : std_logic;
-    signal shslv_tcmw0_en   : std_logic;
-    signal shslv_tcmw1_en   : std_logic;
-    signal shslv_tcmw2_en   : std_logic;
-    signal shslv_tcmw3_en   : std_logic;
-    signal shslv_tcmw4_en   : std_logic;
-    signal shslv_rd_tcmw0   : std_logic := '0';
-    signal shslv_rd_tcmw1   : std_logic := '0';
-    signal shslv_rd_tcmw2   : std_logic := '0';
-    signal shslv_rd_tcmw3   : std_logic := '0';
-    signal shslv_rd_tcmw4   : std_logic := '0';
     signal tcmw_rdata       : std_logic_vector(31 downto 0);
     signal tcmw_busy        : std_logic := '0';
     signal tcmw_en_any      : std_logic;
@@ -251,38 +144,14 @@ architecture behav of MCU is
     signal tcm_ext_rdata    : std_logic_vector(159 downto 0);
     signal tcm_ext_done     : std_logic_vector(4 downto 0);
 
-    -- Timer and software interrupts
-    signal shslv_clint_sel  : std_logic;
-    signal shslv_clint_en   : std_logic;
-    signal shslv_rd_clint   : std_logic := '0';
-    signal sh_rdata_mux     : std_logic_vector(31 downto 0);
-    signal clint_rdata      : std_logic_vector(31 downto 0);
+    -- Timer, software and external interrupts of the harts
     signal clint_msip       : std_logic_vector(4 downto 0);
     signal clint_mtip       : std_logic_vector(4 downto 0);
-
-    -- UART0 bus
-    signal shslv_uart0_sel  : std_logic;
-    signal shslv_uart0_en   : std_logic;
-    signal shslv_rd_uart0   : std_logic := '0';
-    signal uart0_sh_en_n    : std_logic;
-    signal shslv_uart0_en_q : std_logic;
-    signal sh_wen_n         : std_logic_vector(3 downto 0);
-    signal uart0_sh_rdata   : std_logic_vector(31 downto 0);
-
-    -- Interrupt router
-    signal shslv_irtr_sel   : std_logic;
-    signal shslv_irtr_en    : std_logic;
-    signal shslv_rd_irtr    : std_logic := '0';
-    signal irtr_rdata       : std_logic_vector(31 downto 0);
     signal meip             : std_logic_vector(4 downto 0);
     signal wdt_irq_routed   : std_logic;
     signal wdt_irq_complete : std_logic;
 
     -- Power control
-    signal shslv_pwr_sel    : std_logic;
-    signal shslv_pwr_en     : std_logic;
-    signal shslv_rd_pwr     : std_logic := '0';
-    signal pwr_rdata        : std_logic_vector(31 downto 0);
     signal pd_iso_en        : std_logic_vector(4 downto 1);
     signal pd_sleep         : std_logic_vector(4 downto 1);
     signal pd_rstn          : std_logic_vector(4 downto 1);
@@ -335,171 +204,28 @@ architecture behav of MCU is
     signal a0_3             : std_logic_vector(31 downto 0);
     signal a0_4             : std_logic_vector(31 downto 0);
 
-    -- Timer and GPIO1 to GPIO3 bus
-    signal shslv_tim0_sel  : std_logic;
-    signal shslv_tim0_en   : std_logic;
-    signal shslv_tim1_sel  : std_logic;
-    signal shslv_tim1_en   : std_logic;
-    signal shslv_gpio1_sel : std_logic;
-    signal shslv_gpio1_en  : std_logic;
-    signal shslv_gpio2_sel : std_logic;
-    signal shslv_gpio2_en  : std_logic;
-    signal shslv_gpio3_sel : std_logic;
-    signal shslv_gpio3_en  : std_logic;
-    signal shslv_rd_tim0   : std_logic := '0';
-    signal shslv_rd_tim1   : std_logic := '0';
-    signal shslv_rd_gpio1  : std_logic := '0';
-    signal shslv_rd_gpio2  : std_logic := '0';
-    signal shslv_rd_gpio3  : std_logic := '0';
-    signal tim0_sh_en_n    : std_logic;
-    signal tim1_sh_en_n    : std_logic;
-    signal shslv_tim0_en_q : std_logic;
-    signal shslv_tim1_en_q : std_logic;
-    signal gpio1_sh_en_n   : std_logic;
-    signal gpio2_sh_en_n   : std_logic;
-    signal gpio3_sh_en_n   : std_logic;
-    signal tim0_sh_rdata   : std_logic_vector(31 downto 0);
-    signal tim1_sh_rdata   : std_logic_vector(31 downto 0);
-    signal tim0_clk_req    : std_logic_vector(2 downto 0);
-    signal tim1_clk_req    : std_logic_vector(2 downto 0);
-    signal gpio1_sh_rdata  : std_logic_vector(31 downto 0);
-    signal gpio2_sh_rdata  : std_logic_vector(31 downto 0);
-    signal gpio3_sh_rdata  : std_logic_vector(31 downto 0);
+    -- Clock requests of the timers
+    signal tim0_clk_req     : std_logic_vector(2 downto 0);
+    signal tim1_clk_req     : std_logic_vector(2 downto 0);
 
-    -- SPI1 and UART1 bus
-    signal shslv_spi1_sel   : std_logic;
-    signal shslv_spi1_en    : std_logic;
-    signal shslv_uart1_sel  : std_logic;
-    signal shslv_uart1_en   : std_logic;
-    signal shslv_rd_spi1    : std_logic := '0';
-    signal shslv_rd_uart1   : std_logic := '0';
-    signal spi1_sh_en_n     : std_logic;
-    signal uart1_sh_en_n    : std_logic;
-    signal shslv_spi1_en_q  : std_logic;
-    signal shslv_uart1_en_q : std_logic;
-    signal spi1_sh_rdata    : std_logic_vector(31 downto 0);
-    signal uart1_sh_rdata   : std_logic_vector(31 downto 0);
-
-    -- I2C bus
-    signal shslv_i2c0_sel  : std_logic;
-    signal shslv_i2c0_en   : std_logic;
-    signal shslv_i2c1_sel  : std_logic;
-    signal shslv_i2c1_en   : std_logic;
-    signal shslv_rd_i2c0   : std_logic := '0';
-    signal shslv_rd_i2c1   : std_logic := '0';
-    signal i2c0_sh_en_n    : std_logic;
-    signal i2c1_sh_en_n    : std_logic;
-    signal shslv_i2c0_en_q : std_logic;
-    signal shslv_i2c1_en_q : std_logic;
-    signal i2c0_sh_rdata_c : std_logic_vector(31 downto 0);
-    signal i2c1_sh_rdata_c : std_logic_vector(31 downto 0);
-    signal i2c0_sh_rdata   : std_logic_vector(31 downto 0) := (others => '0');
-    signal i2c1_sh_rdata   : std_logic_vector(31 downto 0) := (others => '0');
-
-    -- NPU bus
-    signal shslv_npu_sel  : std_logic;
-    signal shslv_npu_en   : std_logic;
-    signal shslv_rd_npu   : std_logic := '0';
-    signal npu_sh_en_n    : std_logic;
-    signal npu_sh_rdata_c : std_logic_vector(31 downto 0);
-    signal npu_sh_rdata   : std_logic_vector(31 downto 0) := (others => '0');
-
-    -- SYSTEM, GPIO0 and SPI0 bus
-    signal shslv_sys_sel   : std_logic;
-    signal shslv_sys_en    : std_logic;
-    signal shslv_gpio0_sel : std_logic;
-    signal shslv_gpio0_en  : std_logic;
-    signal shslv_spi0_sel  : std_logic;
-    signal shslv_spi0_en   : std_logic;
-    signal shslv_rd_sys    : std_logic := '0';
-    signal shslv_rd_gpio0  : std_logic := '0';
-    signal shslv_rd_spi0   : std_logic := '0';
-    signal sys_sh_en_n     : std_logic;
-    signal gpio0_sh_en_n   : std_logic;
-    signal spi0_sh_en_n    : std_logic;
-    signal shslv_spi0_en_q : std_logic;
-    signal sys_sh_rdata    : std_logic_vector(31 downto 0);
-    signal gpio0_sh_rdata  : std_logic_vector(31 downto 0);
-    signal spi0_sh_rdata   : std_logic_vector(31 downto 0);
-
-    -- Mutex bank
-    signal shslv_mtx_sel : std_logic;
-    signal shslv_mtx_en  : std_logic;
-    signal shslv_rd_mtx  : std_logic := '0';
-    signal mtx_rdata     : std_logic_vector(31 downto 0);
-
-    -- I3C
-    signal shslv_i3c0_sel  : std_logic;
-    signal shslv_i3c0_en   : std_logic;
-    signal shslv_rd_i3c0   : std_logic := '0';
-    signal i3c0_sh_rdata   : std_logic_vector(31 downto 0);
-    signal i3c0_sh_en_n    : std_logic;
-    signal shslv_i3c0_en_q : std_logic;
-
-    -- NFC
-    signal shslv_nfc0_sel  : std_logic;
-    signal shslv_nfc0_en   : std_logic;
-    signal shslv_rd_nfc0   : std_logic := '0';
-    signal nfc0_sh_rdata   : std_logic_vector(31 downto 0);
-    signal nfc0_sh_en_n    : std_logic;
-    signal shslv_nfc0_en_q : std_logic;
-
-    -- Real-time clock
-    signal shslv_rtc0_sel : std_logic;
-    signal shslv_rtc0_en  : std_logic;
-    signal shslv_rd_rtc0  : std_logic := '0';
-    signal rtc0_sh_rdata  : std_logic_vector(31 downto 0);
-    signal rtc0_sh_en_n   : std_logic;
-
-    -- PWM
-    signal shslv_pwm0_sel : std_logic;
-    signal shslv_pwm0_en  : std_logic;
-    signal shslv_rd_pwm0  : std_logic := '0';
-    signal pwm0_sh_rdata  : std_logic_vector(31 downto 0);
-    signal pwm0_sh_en_n   : std_logic;
-
-    -- OneWire
-    signal shslv_ow0_sel : std_logic;
-    signal shslv_ow0_en  : std_logic;
-    signal shslv_rd_ow0  : std_logic := '0';
-    signal ow0_sh_rdata  : std_logic_vector(31 downto 0);
-    signal ow0_sh_en_n   : std_logic;
-
-    -- DMA
-    signal shslv_dma0_sel : std_logic;
-    signal shslv_dma0_en  : std_logic;
-    signal shslv_rd_dma0  : std_logic := '0';
-    signal dma0_sh_rdata  : std_logic_vector(31 downto 0);
-    signal dma0_sh_en_n   : std_logic;
+    -- Read data that is registered before it goes to the bus
+    signal i2c0_sh_rdata_c  : std_logic_vector(31 downto 0);
+    signal i2c1_sh_rdata_c  : std_logic_vector(31 downto 0);
+    signal npu_sh_rdata_c   : std_logic_vector(31 downto 0);
 
     -- Random number generator
-    signal shslv_trng0_sel : std_logic;
-    signal shslv_trng0_en  : std_logic;
-    signal shslv_rd_trng0  : std_logic := '0';
-    signal trng0_sh_rdata  : std_logic_vector(31 downto 0);
-    signal trng0_sh_en_n   : std_logic;
-    signal trng0_ro_enable : std_logic;
-    signal trng0_ro_sel    : std_logic_vector(3 downto 0);
-    signal trng0_ro_sclk   : std_logic;
-    signal trng0_ro_raw    : std_logic;
+    signal trng0_ro_enable  : std_logic;
+    signal trng0_ro_sel     : std_logic_vector(3 downto 0);
+    signal trng0_ro_sclk    : std_logic;
+    signal trng0_ro_raw     : std_logic;
 
-    -- I2C target
-    signal shslv_i2ct0_sel : std_logic;
-    signal shslv_i2ct0_en  : std_logic;
-    signal shslv_rd_i2ct0  : std_logic := '0';
-    signal i2ct0_sh_rdata  : std_logic_vector(31 downto 0);
-    signal i2ct0_sh_en_n   : std_logic;
-    signal i2ct0_sda_dir   : std_logic;
-    signal i2ct0_scl_dir   : std_logic;
-    signal sda0_dir        : std_logic;
-    signal scl0_dir        : std_logic;
+    -- Shared pins of the I2C target and I2C0
+    signal i2ct0_sda_dir : std_logic;
+    signal i2ct0_scl_dir : std_logic;
+    signal sda0_dir      : std_logic;
+    signal scl0_dir      : std_logic;
 
     -- Event fabric
-    signal shslv_evfab0_sel     : std_logic;
-    signal shslv_evfab0_en      : std_logic;
-    signal shslv_rd_evfab0      : std_logic := '0';
-    signal evfab0_sh_rdata      : std_logic_vector(31 downto 0);
-    signal evfab0_sh_en_n       : std_logic;
     signal evfab0_ev_in         : std_logic_vector(15 downto 0);
     signal evfab0_gpio0_evin    : std_logic_vector(7 downto 0);
     signal evfab0_task_busy     : std_logic_vector(9 downto 0);
@@ -537,14 +263,6 @@ architecture behav of MCU is
     signal dm_rsp_valid     : std_logic;
     signal dm_rsp_data      : std_logic_vector(31 downto 0);
     signal dm_rsp_op        : std_logic_vector(1 downto 0);
-
-    -- QSPI
-    signal shslv_qspi0_sel  : std_logic;
-    signal shslv_qspi0_en   : std_logic;
-    signal shslv_rd_qspi0   : std_logic := '0';
-    signal qspi0_sh_rdata   : std_logic_vector(31 downto 0);
-    signal qspi0_sh_en_n    : std_logic;
-    signal shslv_qspi0_en_q : std_logic;
 
     -- Bus master that holds the grant
     signal sh_master        : std_logic_vector(2 downto 0);
@@ -592,20 +310,6 @@ architecture behav of MCU is
     signal af_dir   : port_functions_t;
     signal af_ren   : port_functions_t;
 
-    -- GPIO4 bus
-    signal shslv_gpio4_sel : std_logic;
-    signal shslv_gpio4_en  : std_logic;
-    signal shslv_rd_gpio4  : std_logic := '0';
-    signal gpio4_sh_rdata  : std_logic_vector(31 downto 0);
-    signal gpio4_sh_en_n   : std_logic;
-
-    -- GPIO5 bus
-    signal shslv_gpio5_sel : std_logic;
-    signal shslv_gpio5_en  : std_logic;
-    signal shslv_rd_gpio5  : std_logic := '0';
-    signal gpio5_sh_rdata  : std_logic_vector(31 downto 0);
-    signal gpio5_sh_en_n   : std_logic;
-
 begin
 
     -- === Pins ===
@@ -638,152 +342,11 @@ begin
         );
 
     -- === Interrupts ===
-    -- Every interrupt source at its vector number
-    irq_comb <= (
-        -- Watchdog, port 1, SPI and UART0
-        IRQB_SYS_WDT    => irq_sys_wdt,
-        IRQB_GPIO0_B0   => irq_gpio0(0),
-        IRQB_GPIO0_B1   => irq_gpio0(1),
-        IRQB_GPIO0_B2   => irq_gpio0(2),
-        IRQB_GPIO0_B3   => irq_gpio0(3),
-        IRQB_GPIO0_B4   => irq_gpio0(4),
-        IRQB_GPIO0_B5   => irq_gpio0(5),
-        IRQB_GPIO0_B6   => irq_gpio0(6),
-        IRQB_GPIO0_B7   => irq_gpio0(7),
-        IRQB_SPI0_TC    => irq_spi0_tc,
-        IRQB_SPI0_TE    => irq_spi0_te,
-        IRQB_SPI1_TC    => irq_spi1_tc,
-        IRQB_SPI1_TE    => irq_spi1_te,
-        IRQB_UART0_RC   => irq_uart0_rc,
-        IRQB_UART0_TE   => irq_uart0_te,
-        IRQB_UART0_TC   => irq_uart0_tc,
-
-        -- Timers
-        IRQB_TIM0_CAP0  => irq_tim0_cap0,
-        IRQB_TIM0_CAP1  => irq_tim0_cap1,
-        IRQB_TIM0_OVF   => irq_tim0_ovf,
-        IRQB_TIM0_CMP0  => irq_tim0_cmp0,
-        IRQB_TIM0_CMP1  => irq_tim0_cmp1,
-        IRQB_TIM0_CMP2  => irq_tim0_cmp2,
-        IRQB_TIM1_CAP0  => irq_tim1_cap0,
-        IRQB_TIM1_CAP1  => irq_tim1_cap1,
-        IRQB_TIM1_OVF   => irq_tim1_ovf,
-        IRQB_TIM1_CMP0  => irq_tim1_cmp0,
-        IRQB_TIM1_CMP1  => irq_tim1_cmp1,
-        IRQB_TIM1_CMP2  => irq_tim1_cmp2,
-
-        -- Ports 2 to 4
-        IRQB_GPIO1_B0   => irq_gpio1(0),
-        IRQB_GPIO1_B1   => irq_gpio1(1),
-        IRQB_GPIO1_B2   => irq_gpio1(2),
-        IRQB_GPIO1_B3   => irq_gpio1(3),
-        IRQB_GPIO1_B4   => irq_gpio1(4),
-        IRQB_GPIO1_B5   => irq_gpio1(5),
-        IRQB_GPIO1_B6   => irq_gpio1(6),
-        IRQB_GPIO1_B7   => irq_gpio1(7),
-        IRQB_GPIO2_B0   => irq_gpio2(0),
-        IRQB_GPIO2_B1   => irq_gpio2(1),
-        IRQB_GPIO2_B2   => irq_gpio2(2),
-        IRQB_GPIO2_B3   => irq_gpio2(3),
-        IRQB_GPIO2_B4   => irq_gpio2(4),
-        IRQB_GPIO2_B5   => irq_gpio2(5),
-        IRQB_GPIO2_B6   => irq_gpio2(6),
-        IRQB_GPIO2_B7   => irq_gpio2(7),
-        IRQB_GPIO3_B0   => irq_gpio3(0),
-        IRQB_GPIO3_B1   => irq_gpio3(1),
-        IRQB_GPIO3_B2   => irq_gpio3(2),
-        IRQB_GPIO3_B3   => irq_gpio3(3),
-        IRQB_GPIO3_B4   => irq_gpio3(4),
-        IRQB_GPIO3_B5   => irq_gpio3(5),
-        IRQB_GPIO3_B6   => irq_gpio3(6),
-        IRQB_GPIO3_B7   => irq_gpio3(7),
-
-        -- UART1
-        IRQB_UART1_RC   => irq_uart1_rc,
-        IRQB_UART1_TE   => irq_uart1_te,
-        IRQB_UART1_TC   => irq_uart1_tc,
-
-        -- QSPI
-        IRQB_QSPI0_TC   => irq_qspi0_tc,
-        IRQB_QSPI0_RXF  => irq_qspi0_rxf,
-
-        -- I2C
-        IRQB_I2C0_STR   => irq_i2c0_str,
-        IRQB_I2C0_spr   => irq_i2c0_spr,
-        IRQB_I2C0_msts  => irq_i2c0_msts,
-        IRQB_I2C0_msps  => irq_i2c0_msps,
-        IRQB_I2C0_marb  => irq_i2c0_marb,
-        IRQB_I2C0_mtxe  => irq_i2c0_mtxe,
-        IRQB_I2C0_mnr   => irq_i2c0_mnr,
-        IRQB_I2C0_mxc   => irq_i2c0_mxc,
-        IRQB_I2C0_sa    => irq_i2c0_sa,
-        IRQB_I2C0_stxe  => irq_i2c0_stxe,
-        IRQB_I2C0_sovf  => irq_i2c0_sovf,
-        IRQB_I2C0_snr   => irq_i2c0_snr,
-        IRQB_I2C0_sxc   => irq_i2c0_sxc,
-        IRQB_I2C1_STR   => irq_i2c1_str,
-        IRQB_I2C1_spr   => irq_i2c1_spr,
-        IRQB_I2C1_msts  => irq_i2c1_msts,
-        IRQB_I2C1_msps  => irq_i2c1_msps,
-        IRQB_I2C1_marb  => irq_i2c1_marb,
-        IRQB_I2C1_mtxe  => irq_i2c1_mtxe,
-        IRQB_I2C1_mnr   => irq_i2c1_mnr,
-        IRQB_I2C1_mxc   => irq_i2c1_mxc,
-        IRQB_I2C1_sa    => irq_i2c1_sa,
-        IRQB_I2C1_stxe  => irq_i2c1_stxe,
-        IRQB_I2C1_sovf  => irq_i2c1_sovf,
-        IRQB_I2C1_snr   => irq_i2c1_snr,
-        IRQB_I2C1_sxc   => irq_i2c1_sxc,
-
-        -- I3C
-        IRQB_I3C0_TC    => irq_i3c0_tc,
-        IRQB_I3C0_RXF   => irq_i3c0_rxf,
-        IRQB_I3C0_TXE   => irq_i3c0_txe,
-        IRQB_I3C0_NACK  => irq_i3c0_nack,
-        IRQB_I3C0_EOD   => irq_i3c0_eod,
-        IRQB_I3C0_ARB   => irq_i3c0_arb,
-        IRQB_I3C0_DAA   => irq_i3c0_daa,
-        IRQB_I3C0_IBI   => irq_i3c0_ibi,
-
-        -- NFC
-        IRQB_NFC0_FIELD => irq_nfc0_field,
-        IRQB_NFC0_RXF   => irq_nfc0_rxf,
-        IRQB_NFC0_TXDONE=> irq_nfc0_txdone,
-        IRQB_NFC0_CRCERR=> irq_nfc0_crcerr,
-
-        -- Port 5
-        IRQB_GPIO4_B0   => irq_gpio4(0),
-        IRQB_GPIO4_B1   => irq_gpio4(1),
-        IRQB_GPIO4_B2   => irq_gpio4(2),
-        IRQB_GPIO4_B3   => irq_gpio4(3),
-        IRQB_GPIO4_B4   => irq_gpio4(4),
-        IRQB_GPIO4_B5   => irq_gpio4(5),
-        IRQB_GPIO4_B6   => irq_gpio4(6),
-        IRQB_GPIO4_B7   => irq_gpio4(7),
-
-        -- Port 6
-        IRQB_GPIO5_B0   => irq_gpio5(0),
-        IRQB_GPIO5_B1   => irq_gpio5(1),
-        IRQB_GPIO5_B2   => irq_gpio5(2),
-        IRQB_GPIO5_B3   => irq_gpio5(3),
-        IRQB_GPIO5_B4   => irq_gpio5(4),
-        IRQB_GPIO5_B5   => irq_gpio5(5),
-        IRQB_GPIO5_B6   => irq_gpio5(6),
-        IRQB_GPIO5_B7   => irq_gpio5(7),
-
-        -- Other peripherals
-        IRQB_RTC0       => irq_rtc0,
-        IRQB_PWM0_FAULT => irq_pwm0_fault,
-        IRQB_PWM0_EVT   => irq_pwm0_evt,
-        IRQB_OW0        => irq_ow0,
-        IRQB_DMA0_DONE  => irq_dma0_done,
-        IRQB_DMA0_ERR   => irq_dma0_err,
-        IRQB_NPU0_TD    => irq_npu0_td,
-        IRQB_TRNG0      => irq_trng0,
-        IRQB_I2CT0_AE   => irq_i2ct0_ae,
-        IRQB_I2CT0_DATA => irq_i2ct0_data,
-        others          => irq_tielow
-    );
+    -- Interrupts that no block drives directly
+    irq_comb(IRQB_CLINT_MSIP) <= irq_tielow;
+    irq_comb(IRQB_CLINT_MTIP) <= irq_tielow;
+    irq_comb(IRQB_RSVD85) <= irq_tielow;
+    irq_comb(127 downto NUM_IRQ_SRCS) <= (others => irq_tielow);
 
     -- npu0_active does not sleep any hart; software must not touch 0xC000-0xFFFF while NPUCR bit 16 is set.
     sleep_cpu <= flash_ext_meming;
@@ -909,177 +472,63 @@ begin
         );
 
     -- Address decode
-    shslv_rom_sel    <= '1' when sh_addr(SH_AW-1 downto RomAddrBits) = RomSelZeros else '0';
-    shslv_perwin_sel <= '1' when sh_addr(15 downto 12) = "0001" else '0';
-    shslv_npuram_sel <= '1' when sh_addr(15 downto 12) = "0011" else '0';
-    shslv_bank0_sel  <= '1' when sh_addr(15 downto 12) = "0100" else '0';
-    shslv_bank1_sel  <= '1' when sh_addr(15 downto 12) = "0101" else '0';
-    shslv_bank2_sel  <= '1' when sh_addr(15 downto 12) = "0110" else '0';
-    shslv_tcmw0_sel  <= '1' when sh_addr(15 downto 12) = "1000" else '0';
-    shslv_tcmw1_sel  <= '1' when sh_addr(15 downto 12) = "1001" else '0';
-    shslv_tcmw2_sel  <= '1' when sh_addr(15 downto 12) = "1010" else '0';
-    shslv_tcmw3_sel  <= '1' when sh_addr(15 downto 12) = "1011" else '0';
-    shslv_tcmw4_sel  <= '1' when sh_addr(15 downto 12) = "1100" else '0';
-    shslv_pg0_sel    <= shslv_perwin_sel when sh_addr(11 downto 10) = "00" else '0';
-    shslv_clint_sel  <= shslv_perwin_sel when sh_addr(11 downto 10) = "01" else '0';
-    shslv_mtx_sel    <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0000" else '0';
-    shslv_i3c0_sel   <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0001" else '0';
-    shslv_nfc0_sel   <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0010" else '0';
-    shslv_gpio4_sel  <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0011" else '0';
-    shslv_gpio5_sel  <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0100" else '0';
-    shslv_rtc0_sel   <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0101" else '0';
-    shslv_pwm0_sel   <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0110" else '0';
-    shslv_ow0_sel    <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0111" else '0';
-    shslv_dma0_sel   <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1000" else '0';
-    shslv_trng0_sel  <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1001" else '0';
-    shslv_i2ct0_sel  <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1010" else '0';
-    shslv_evfab0_sel <= shslv_perwin_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1011" else '0';
-    shslv_irtr_sel   <= shslv_perwin_sel when sh_addr(11 downto 10) = "11" else '0';
-    shslv_gpio0_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "0000" else '0';
-    shslv_gpio1_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "0001" else '0';
-    shslv_spi0_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "0010" else '0';
-    shslv_spi1_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "0011" else '0';
-    shslv_uart0_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "0100" else '0';
-    shslv_uart1_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "0101" else '0';
-    shslv_tim0_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "0110" else '0';
-    shslv_tim1_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "0111" else '0';
-    shslv_gpio2_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "1000" else '0';
-    shslv_sys_sel    <= shslv_pg0_sel when sh_addr(9 downto 6) = "1001" else '0';
-    shslv_npu_sel    <= shslv_pg0_sel when sh_addr(9 downto 6) = "1010" else '0';
-    shslv_qspi0_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "1100" else '0';
-    shslv_gpio3_sel  <= shslv_pg0_sel when sh_addr(9 downto 6) = "1101" else '0';
-    shslv_i2c0_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "1110" else '0';
-    shslv_i2c1_sel   <= shslv_pg0_sel when sh_addr(9 downto 6) = "1111" else '0';
-    shslv_pwr_sel    <= shslv_pg0_sel when sh_addr(9 downto 6) = "1011" else '0';
+    slave_sel(SLV_ROM)     <= '1' when sh_addr(SH_AW-1 downto RomAddrBits) = RomSelZeros else '0';
+    window_sel             <= '1' when sh_addr(15 downto 12) = "0001" else '0';
+    slave_sel(SLV_NPURAM)  <= '1' when sh_addr(15 downto 12) = "0011" else '0';
+    slave_sel(SLV_BANK0)   <= '1' when sh_addr(15 downto 12) = "0100" else '0';
+    slave_sel(SLV_BANK1)   <= '1' when sh_addr(15 downto 12) = "0101" else '0';
+    slave_sel(SLV_BANK2)   <= '1' when sh_addr(15 downto 12) = "0110" else '0';
+    slave_sel(SLV_TCMW0)   <= '1' when sh_addr(15 downto 12) = "1000" else '0';
+    slave_sel(SLV_TCMW1)   <= '1' when sh_addr(15 downto 12) = "1001" else '0';
+    slave_sel(SLV_TCMW2)   <= '1' when sh_addr(15 downto 12) = "1010" else '0';
+    slave_sel(SLV_TCMW3)   <= '1' when sh_addr(15 downto 12) = "1011" else '0';
+    slave_sel(SLV_TCMW4)   <= '1' when sh_addr(15 downto 12) = "1100" else '0';
+    page0_sel              <= window_sel when sh_addr(11 downto 10) = "00" else '0';
+    slave_sel(SLV_CLINT)   <= window_sel when sh_addr(11 downto 10) = "01" else '0';
+    slave_sel(SLV_MUTEX)   <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0000" else '0';
+    slave_sel(SLV_I3C0)    <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0001" else '0';
+    slave_sel(SLV_NFC0)    <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0010" else '0';
+    slave_sel(SLV_GPIO4)   <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0011" else '0';
+    slave_sel(SLV_GPIO5)   <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0100" else '0';
+    slave_sel(SLV_RTC0)    <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0101" else '0';
+    slave_sel(SLV_PWM0)    <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0110" else '0';
+    slave_sel(SLV_OW0)     <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "0111" else '0';
+    slave_sel(SLV_DMA0)    <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1000" else '0';
+    slave_sel(SLV_TRNG0)   <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1001" else '0';
+    slave_sel(SLV_I2CT0)   <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1010" else '0';
+    slave_sel(SLV_EVFAB)   <= window_sel when sh_addr(11 downto 10) = "10" and sh_addr(9 downto 6) = "1011" else '0';
+    slave_sel(SLV_ROUTER)  <= window_sel when sh_addr(11 downto 10) = "11" else '0';
+    slave_sel(SLV_GPIO0)   <= page0_sel when sh_addr(9 downto 6) = "0000" else '0';
+    slave_sel(SLV_GPIO1)   <= page0_sel when sh_addr(9 downto 6) = "0001" else '0';
+    slave_sel(SLV_SPI0)    <= page0_sel when sh_addr(9 downto 6) = "0010" else '0';
+    slave_sel(SLV_SPI1)    <= page0_sel when sh_addr(9 downto 6) = "0011" else '0';
+    slave_sel(SLV_UART0)   <= page0_sel when sh_addr(9 downto 6) = "0100" else '0';
+    slave_sel(SLV_UART1)   <= page0_sel when sh_addr(9 downto 6) = "0101" else '0';
+    slave_sel(SLV_TIMER0)  <= page0_sel when sh_addr(9 downto 6) = "0110" else '0';
+    slave_sel(SLV_TIMER1)  <= page0_sel when sh_addr(9 downto 6) = "0111" else '0';
+    slave_sel(SLV_GPIO2)   <= page0_sel when sh_addr(9 downto 6) = "1000" else '0';
+    slave_sel(SLV_SYSTEM)  <= page0_sel when sh_addr(9 downto 6) = "1001" else '0';
+    slave_sel(SLV_NPU)     <= page0_sel when sh_addr(9 downto 6) = "1010" else '0';
+    slave_sel(SLV_QSPI0)   <= page0_sel when sh_addr(9 downto 6) = "1100" else '0';
+    slave_sel(SLV_GPIO3)   <= page0_sel when sh_addr(9 downto 6) = "1101" else '0';
+    slave_sel(SLV_I2C0)    <= page0_sel when sh_addr(9 downto 6) = "1110" else '0';
+    slave_sel(SLV_I2C1)    <= page0_sel when sh_addr(9 downto 6) = "1111" else '0';
+    slave_sel(SLV_PWRCTRL) <= page0_sel when sh_addr(9 downto 6) = "1011" else '0';
 
-    -- Block enables
-    shslv_rom_en     <= sh_en and shslv_rom_sel;
-    shslv_npuram_en  <= sh_en and shslv_npuram_sel;
-    shslv_bank0_en   <= sh_en and shslv_bank0_sel;
-    shslv_bank1_en   <= sh_en and shslv_bank1_sel;
-    shslv_bank2_en   <= sh_en and shslv_bank2_sel;
-    shslv_tcmw0_en   <= sh_en and shslv_tcmw0_sel;
-    shslv_tcmw1_en   <= sh_en and shslv_tcmw1_sel;
-    shslv_tcmw2_en   <= sh_en and shslv_tcmw2_sel;
-    shslv_tcmw3_en   <= sh_en and shslv_tcmw3_sel;
-    shslv_tcmw4_en   <= sh_en and shslv_tcmw4_sel;
-    shslv_clint_en   <= sh_en and shslv_clint_sel;
-    shslv_mtx_en     <= sh_en and shslv_mtx_sel;
-    shslv_irtr_en    <= sh_en and shslv_irtr_sel;
-    shslv_pwr_en     <= sh_en and shslv_pwr_sel;
-    shslv_i3c0_en    <= sh_en and shslv_i3c0_sel;
-    shslv_nfc0_en    <= sh_en and shslv_nfc0_sel;
-    shslv_gpio4_en   <= sh_en and shslv_gpio4_sel;
-    shslv_gpio5_en   <= sh_en and shslv_gpio5_sel;
-    shslv_rtc0_en    <= sh_en and shslv_rtc0_sel;
-    shslv_pwm0_en    <= sh_en and shslv_pwm0_sel;
-    shslv_ow0_en     <= sh_en and shslv_ow0_sel;
-    shslv_dma0_en    <= sh_en and shslv_dma0_sel;
-    shslv_i2ct0_en   <= sh_en and shslv_i2ct0_sel;
-    shslv_trng0_en   <= sh_en and shslv_trng0_sel;
-    shslv_evfab0_en  <= sh_en and shslv_evfab0_sel;
-    shslv_gpio0_en   <= sh_en and shslv_gpio0_sel;
-    shslv_gpio1_en   <= sh_en and shslv_gpio1_sel;
-    shslv_spi0_en    <= sh_en and shslv_spi0_sel;
-    shslv_spi1_en    <= sh_en and shslv_spi1_sel;
-    shslv_uart0_en   <= sh_en and shslv_uart0_sel;
-    shslv_uart1_en   <= sh_en and shslv_uart1_sel;
-    shslv_tim0_en    <= sh_en and shslv_tim0_sel;
-    shslv_tim1_en    <= sh_en and shslv_tim1_sel;
-    shslv_gpio2_en   <= sh_en and shslv_gpio2_sel;
-    shslv_sys_en     <= sh_en and shslv_sys_sel;
-    shslv_npu_en     <= sh_en and shslv_npu_sel;
-    shslv_qspi0_en   <= sh_en and shslv_qspi0_sel;
-    shslv_gpio3_en   <= sh_en and shslv_gpio3_sel;
-    shslv_i2c0_en    <= sh_en and shslv_i2c0_sel;
-    shslv_i2c1_en    <= sh_en and shslv_i2c1_sel;
+    -- Enable of each slave, active high and active low
+    enables: for s in bus_slave_t generate
+        slave_en(s)   <= sh_en and slave_sel(s);
+        slave_en_n(s) <= not slave_en_held(s) when HOLD_ENABLE(s) else not slave_en(s);
+    end generate;
 
-    -- Remembers which block was read
-    shslv_rd_sel: process(mclk, resetn)
+    -- Remembers which slave was read
+    read_select: process(mclk, resetn)
     begin
         if resetn = '0' then
-            shslv_rd_rom     <= '0';
-            shslv_rd_npuram  <= '0';
-            shslv_rd_bank0   <= '0';
-            shslv_rd_bank1   <= '0';
-            shslv_rd_bank2   <= '0';
-            shslv_rd_tcmw0   <= '0';
-            shslv_rd_tcmw1   <= '0';
-            shslv_rd_tcmw2   <= '0';
-            shslv_rd_tcmw3   <= '0';
-            shslv_rd_tcmw4   <= '0';
-            shslv_rd_clint   <= '0';
-            shslv_rd_mtx     <= '0';
-            shslv_rd_irtr    <= '0';
-            shslv_rd_pwr     <= '0';
-            shslv_rd_i3c0    <= '0';
-            shslv_rd_nfc0    <= '0';
-            shslv_rd_gpio4   <= '0';
-            shslv_rd_gpio5   <= '0';
-            shslv_rd_rtc0    <= '0';
-            shslv_rd_pwm0    <= '0';
-            shslv_rd_ow0     <= '0';
-            shslv_rd_dma0    <= '0';
-            shslv_rd_i2ct0   <= '0';
-            shslv_rd_trng0   <= '0';
-            shslv_rd_evfab0  <= '0';
-            shslv_rd_gpio0   <= '0';
-            shslv_rd_gpio1   <= '0';
-            shslv_rd_spi0    <= '0';
-            shslv_rd_spi1    <= '0';
-            shslv_rd_uart0   <= '0';
-            shslv_rd_uart1   <= '0';
-            shslv_rd_tim0    <= '0';
-            shslv_rd_tim1    <= '0';
-            shslv_rd_gpio2   <= '0';
-            shslv_rd_sys     <= '0';
-            shslv_rd_npu     <= '0';
-            shslv_rd_qspi0   <= '0';
-            shslv_rd_gpio3   <= '0';
-            shslv_rd_i2c0    <= '0';
-            shslv_rd_i2c1    <= '0';
+            slave_read <= (others => '0');
         elsif rising_edge(mclk) then
             if sh_en = '1' then
-                shslv_rd_rom     <= shslv_rom_sel;
-                shslv_rd_npuram  <= shslv_npuram_sel;
-                shslv_rd_bank0   <= shslv_bank0_sel;
-                shslv_rd_bank1   <= shslv_bank1_sel;
-                shslv_rd_bank2   <= shslv_bank2_sel;
-                shslv_rd_tcmw0   <= shslv_tcmw0_sel;
-                shslv_rd_tcmw1   <= shslv_tcmw1_sel;
-                shslv_rd_tcmw2   <= shslv_tcmw2_sel;
-                shslv_rd_tcmw3   <= shslv_tcmw3_sel;
-                shslv_rd_tcmw4   <= shslv_tcmw4_sel;
-                shslv_rd_clint   <= shslv_clint_sel;
-                shslv_rd_mtx     <= shslv_mtx_sel;
-                shslv_rd_irtr    <= shslv_irtr_sel;
-                shslv_rd_pwr     <= shslv_pwr_sel;
-                shslv_rd_i3c0    <= shslv_i3c0_sel;
-                shslv_rd_nfc0    <= shslv_nfc0_sel;
-                shslv_rd_gpio4   <= shslv_gpio4_sel;
-                shslv_rd_gpio5   <= shslv_gpio5_sel;
-                shslv_rd_rtc0    <= shslv_rtc0_sel;
-                shslv_rd_pwm0    <= shslv_pwm0_sel;
-                shslv_rd_ow0     <= shslv_ow0_sel;
-                shslv_rd_dma0    <= shslv_dma0_sel;
-                shslv_rd_i2ct0   <= shslv_i2ct0_sel;
-                shslv_rd_trng0   <= shslv_trng0_sel;
-                shslv_rd_evfab0  <= shslv_evfab0_sel;
-                shslv_rd_gpio0   <= shslv_gpio0_sel;
-                shslv_rd_gpio1   <= shslv_gpio1_sel;
-                shslv_rd_spi0    <= shslv_spi0_sel;
-                shslv_rd_spi1    <= shslv_spi1_sel;
-                shslv_rd_uart0   <= shslv_uart0_sel;
-                shslv_rd_uart1   <= shslv_uart1_sel;
-                shslv_rd_tim0    <= shslv_tim0_sel;
-                shslv_rd_tim1    <= shslv_tim1_sel;
-                shslv_rd_gpio2   <= shslv_gpio2_sel;
-                shslv_rd_sys     <= shslv_sys_sel;
-                shslv_rd_npu     <= shslv_npu_sel;
-                shslv_rd_qspi0   <= shslv_qspi0_sel;
-                shslv_rd_gpio3   <= shslv_gpio3_sel;
-                shslv_rd_i2c0    <= shslv_i2c0_sel;
-                shslv_rd_i2c1    <= shslv_i2c1_sel;
+                slave_read <= slave_sel;
             end if;
         end if;
     end process;
@@ -1088,99 +537,52 @@ begin
     i2c_rdata_bridge: process(mclk, resetn)
     begin
         if resetn = '0' then
-            i2c0_sh_rdata <= (others => '0');
-            i2c1_sh_rdata <= (others => '0');
-            npu_sh_rdata  <= (others => '0');
+            slave_rdata(SLV_I2C0) <= (others => '0');
+            slave_rdata(SLV_I2C1) <= (others => '0');
+            slave_rdata(SLV_NPU)  <= (others => '0');
         elsif rising_edge(mclk) then
-            if shslv_i2c0_en = '1' then
-                i2c0_sh_rdata <= i2c0_sh_rdata_c;
+            if slave_en(SLV_I2C0) = '1' then
+                slave_rdata(SLV_I2C0) <= i2c0_sh_rdata_c;
             end if;
-            if shslv_i2c1_en = '1' then
-                i2c1_sh_rdata <= i2c1_sh_rdata_c;
+            if slave_en(SLV_I2C1) = '1' then
+                slave_rdata(SLV_I2C1) <= i2c1_sh_rdata_c;
             end if;
-            if shslv_npu_en = '1' then
-                npu_sh_rdata <= npu_sh_rdata_c;
+            if slave_en(SLV_NPU) = '1' then
+                slave_rdata(SLV_NPU) <= npu_sh_rdata_c;
             end if;
         end if;
     end process;
 
-    -- Read data mux
-    sh_rdata_mux <= rom_q          when shslv_rd_rom     = '1' else
-                    npuram_q       when shslv_rd_npuram  = '1' else
-                    bank0_q        when shslv_rd_bank0   = '1' else
-                    bank1_q        when shslv_rd_bank1   = '1' else
-                    bank2_q        when shslv_rd_bank2   = '1' else
-                    tcmw_rdata     when shslv_rd_tcmw0   = '1' else
-                    tcmw_rdata     when shslv_rd_tcmw1   = '1' else
-                    tcmw_rdata     when shslv_rd_tcmw2   = '1' else
-                    tcmw_rdata     when shslv_rd_tcmw3   = '1' else
-                    tcmw_rdata     when shslv_rd_tcmw4   = '1' else
-                    clint_rdata    when shslv_rd_clint   = '1' else
-                    mtx_rdata      when shslv_rd_mtx     = '1' else
-                    irtr_rdata     when shslv_rd_irtr    = '1' else
-                    pwr_rdata      when shslv_rd_pwr     = '1' else
-                    i3c0_sh_rdata  when shslv_rd_i3c0    = '1' else
-                    nfc0_sh_rdata  when shslv_rd_nfc0    = '1' else
-                    gpio4_sh_rdata when shslv_rd_gpio4   = '1' else
-                    gpio5_sh_rdata when shslv_rd_gpio5   = '1' else
-                    rtc0_sh_rdata  when shslv_rd_rtc0    = '1' else
-                    pwm0_sh_rdata  when shslv_rd_pwm0    = '1' else
-                    ow0_sh_rdata   when shslv_rd_ow0     = '1' else
-                    dma0_sh_rdata  when shslv_rd_dma0    = '1' else
-                    i2ct0_sh_rdata when shslv_rd_i2ct0   = '1' else
-                    trng0_sh_rdata when shslv_rd_trng0   = '1' else
-                    evfab0_sh_rdata when shslv_rd_evfab0  = '1' else
-                    gpio0_sh_rdata when shslv_rd_gpio0   = '1' else
-                    gpio1_sh_rdata when shslv_rd_gpio1   = '1' else
-                    spi0_sh_rdata  when shslv_rd_spi0    = '1' else
-                    spi1_sh_rdata  when shslv_rd_spi1    = '1' else
-                    uart0_sh_rdata when shslv_rd_uart0   = '1' else
-                    uart1_sh_rdata when shslv_rd_uart1   = '1' else
-                    tim0_sh_rdata  when shslv_rd_tim0    = '1' else
-                    tim1_sh_rdata  when shslv_rd_tim1    = '1' else
-                    gpio2_sh_rdata when shslv_rd_gpio2   = '1' else
-                    sys_sh_rdata   when shslv_rd_sys     = '1' else
-                    npu_sh_rdata   when shslv_rd_npu     = '1' else
-                    qspi0_sh_rdata when shslv_rd_qspi0   = '1' else
-                    gpio3_sh_rdata when shslv_rd_gpio3   = '1' else
-                    i2c0_sh_rdata  when shslv_rd_i2c0    = '1' else
-                    i2c1_sh_rdata  when shslv_rd_i2c1    = '1' else
-                    (others => '0');
+    -- Read data mux; the first slave of the type has priority
+    read_mux: process(slave_read, slave_rdata)
+    begin
+        sh_rdata_mux <= (others => '0');
+        for s in slave_read'reverse_range loop
+            if slave_read(s) = '1' then
+                sh_rdata_mux <= slave_rdata(s);
+            end if;
+        end loop;
+    end process;
 
-    -- Enables registered on the falling edge
-    snapshot_strobe_reg: process(mclk)
+    -- The windows into the hart memories share one read register
+    window_reads: for s in SLV_TCMW0 to SLV_TCMW4 generate
+        slave_rdata(s) <= tcmw_rdata;
+    end generate;
+
+    -- Enables that change on the falling edge
+    hold_enables: process(mclk)
     begin
         if falling_edge(mclk) then
-            shslv_uart0_en_q <= shslv_uart0_en;
-            shslv_tim0_en_q  <= shslv_tim0_en;
-            shslv_tim1_en_q  <= shslv_tim1_en;
-            shslv_spi1_en_q  <= shslv_spi1_en;
-            shslv_uart1_en_q <= shslv_uart1_en;
-            shslv_i2c0_en_q  <= shslv_i2c0_en;
-            shslv_i2c1_en_q  <= shslv_i2c1_en;
-            shslv_spi0_en_q  <= shslv_spi0_en;
-            shslv_qspi0_en_q <= shslv_qspi0_en;
+            for s in bus_slave_t loop
+                if HOLD_ENABLE(s) then
+                    slave_en_held(s) <= slave_en(s);
+                end if;
+            end loop;
         end if;
     end process;
 
-    -- Active-low enables for the peripherals
-    uart0_sh_en_n  <= not shslv_uart0_en_q;
+    -- Active-low write enables
     sh_wen_n <= not sh_we;
-
-    tim0_sh_en_n  <= not shslv_tim0_en_q;
-    tim1_sh_en_n  <= not shslv_tim1_en_q;
-    gpio1_sh_en_n <= not shslv_gpio1_en;
-    gpio2_sh_en_n <= not shslv_gpio2_en;
-    gpio3_sh_en_n <= not shslv_gpio3_en;
-    spi1_sh_en_n  <= not shslv_spi1_en_q;
-    uart1_sh_en_n <= not shslv_uart1_en_q;
-    i2c0_sh_en_n  <= not shslv_i2c0_en_q;
-    i2c1_sh_en_n  <= not shslv_i2c1_en_q;
-    npu_sh_en_n   <= not shslv_npu_en;
-    sys_sh_en_n   <= not shslv_sys_en;
-    gpio0_sh_en_n <= not shslv_gpio0_en;
-    spi0_sh_en_n  <= not shslv_spi0_en_q;
-    qspi0_sh_en_n <= not shslv_qspi0_en_q;
 
     -- === Shared peripherals ===
     -- Timer and software interrupts
@@ -1192,11 +594,11 @@ begin
         port map (
             clk    => mclk,
             resetn => resetn,
-            en     => shslv_clint_en,
+            en     => slave_en(SLV_CLINT),
             we     => sh_we,
             addr   => sh_addr(4 downto 0),
             wdata  => sh_wdata,
-            rdata  => clint_rdata,
+            rdata  => slave_rdata(SLV_CLINT),
             msip   => clint_msip,
             mtip   => clint_mtip
         );
@@ -1213,11 +615,11 @@ begin
         port map (
             clk          => mclk,
             resetn       => resetn,
-            en           => shslv_irtr_en,
+            en           => slave_en(SLV_ROUTER),
             we           => sh_we,
             addr         => sh_addr(9 downto 0),
             wdata        => sh_wdata,
-            rdata        => irtr_rdata,
+            rdata        => slave_rdata(SLV_ROUTER),
             master       => sh_master,
             irq_in       => irq_deglitch,
             meip_out     => meip,
@@ -1234,40 +636,33 @@ begin
         port map (
             clk    => mclk,
             resetn => resetn,
-            en     => shslv_mtx_en,
+            en     => slave_en(SLV_MUTEX),
             we     => sh_we,
             addr   => sh_addr(3 downto 0),
             wdata  => sh_wdata,
             master => sh_master,
-            rdata  => mtx_rdata
+            rdata  => slave_rdata(SLV_MUTEX)
         );
 
     -- I3C controller
-    i3c0_enq_reg: process(mclk)
-    begin
-        if falling_edge(mclk) then
-            shslv_i3c0_en_q <= shslv_i3c0_en;
-        end if;
-    end process;
-    i3c0_sh_en_n <= not shslv_i3c0_en_q;
     i3c0: entity work.I3C
         port map (
             clk         => smclk,
             resetn      => resetn,
-            irq_tc      => irq_i3c0_tc,
-            irq_rxf     => irq_i3c0_rxf,
-            irq_txe     => irq_i3c0_txe,
-            irq_nack    => irq_i3c0_nack,
-            irq_eod     => irq_i3c0_eod,
-            irq_arb     => irq_i3c0_arb,
-            irq_daa     => irq_i3c0_daa,
-            irq_ibi     => irq_i3c0_ibi,
+            irq_tc      => irq_comb(IRQB_I3C0_TC),
+            irq_rxf     => irq_comb(IRQB_I3C0_RXF),
+            irq_txe     => irq_comb(IRQB_I3C0_TXE),
+            irq_nack    => irq_comb(IRQB_I3C0_NACK),
+            irq_eod     => irq_comb(IRQB_I3C0_EOD),
+            irq_arb     => irq_comb(IRQB_I3C0_ARB),
+            irq_daa     => irq_comb(IRQB_I3C0_DAA),
+            irq_ibi     => irq_comb(IRQB_I3C0_IBI),
             ClkMem      => mclk,
-            EnMemPeriph => i3c0_sh_en_n,
+            EnMemPeriph => slave_en_n(SLV_I3C0),
             WEn         => sh_wen_n,
             MABPart     => sh_addr(5 downto 0),
             wdata       => sh_wdata,
-            rdata_out   => i3c0_sh_rdata,
+            rdata_out   => slave_rdata(SLV_I3C0),
             SDA_IN      => pin_in(FN_I3C_SDA),
             SDA_OUT     => pin_out(FN_I3C_SDA),
             SDA_DIR     => pin_dir(FN_I3C_SDA),
@@ -1277,29 +672,22 @@ begin
         );
 
     -- NFC
-    nfc0_enq_reg: process(mclk)
-    begin
-        if falling_edge(mclk) then
-            shslv_nfc0_en_q <= shslv_nfc0_en;
-        end if;
-    end process;
-    nfc0_sh_en_n <= not shslv_nfc0_en_q;
     nfc0: entity work.NFC
         port map (
             clk          => smclk,
             resetn       => resetn,
-            irq_field    => irq_nfc0_field,
-            irq_rxf      => irq_nfc0_rxf,
-            irq_txdone   => irq_nfc0_txdone,
-            irq_crcerr   => irq_nfc0_crcerr,
+            irq_field    => irq_comb(IRQB_NFC0_FIELD),
+            irq_rxf      => irq_comb(IRQB_NFC0_RXF),
+            irq_txdone   => irq_comb(IRQB_NFC0_TXDONE),
+            irq_crcerr   => irq_comb(IRQB_NFC0_CRCERR),
             evt_field    => evfab0_nfc0_field,
             evt_rxframe  => evfab0_nfc0_rxframe,
             ClkMem       => mclk,
-            EnMemPeriph  => nfc0_sh_en_n,
+            EnMemPeriph  => slave_en_n(SLV_NFC0),
             WEn          => sh_wen_n,
             MABPart      => sh_addr(5 downto 0),
             wdata        => sh_wdata,
-            rdata_out    => nfc0_sh_rdata,
+            rdata_out    => slave_rdata(SLV_NFC0),
             rf_clk       => pin_in(FN_NFC_CLK),
             field_detect => pin_in(FN_NFC_FIELD),
             rf_rx        => pin_in(FN_NFC_RX),
@@ -1309,64 +697,60 @@ begin
         );
 
     -- Real-time clock
-    rtc0_sh_en_n <= not shslv_rtc0_en;
     rtc0: entity work.RTC
         port map (
             clk         => mclk,
             resetn      => resetn,
             lfxt_in     => pin_in(FN_LFXT),
-            irq_rtc     => irq_rtc0,
+            irq_rtc     => irq_comb(IRQB_RTC0),
             evt_alarm   => evfab0_rtc0_alarm,
             evt_tick    => evfab0_rtc0_tick,
             ClkMem      => mclk,
-            EnMemPeriph => rtc0_sh_en_n,
+            EnMemPeriph => slave_en_n(SLV_RTC0),
             WEn         => sh_wen_n,
             MABPart     => sh_addr(5 downto 0),
             wdata       => sh_wdata,
-            rdata_out   => rtc0_sh_rdata
+            rdata_out   => slave_rdata(SLV_RTC0)
         );
 
     -- PWM
-    pwm0_sh_en_n <= not shslv_pwm0_en;
     pwm0: entity work.PWM
         port map (
             clk          => mclk,
             resetn       => resetn,
-            irq_fault    => irq_pwm0_fault,
-            irq_evt      => irq_pwm0_evt,
+            irq_fault    => irq_comb(IRQB_PWM0_FAULT),
+            irq_evt      => irq_comb(IRQB_PWM0_EVT),
             evt_period   => evfab0_pwm0_period,
             evt_fault    => evfab0_pwm0_fault,
             task_flttrig => evfab0_task_pulse(4),
             pwm_out(0)   => pin_out(FN_PWM0),
             pwm_out(1)   => pin_out(FN_PWM1),
             ClkMem       => mclk,
-            EnMemPeriph  => pwm0_sh_en_n,
+            EnMemPeriph  => slave_en_n(SLV_PWM0),
             WEn          => sh_wen_n,
             MABPart      => sh_addr(5 downto 0),
             wdata        => sh_wdata,
-            rdata_out    => pwm0_sh_rdata
+            rdata_out    => slave_rdata(SLV_PWM0)
         );
 
     -- OneWire controller
-    ow0_sh_en_n <= not shslv_ow0_en;
     ow0: entity work.OneWire
         port map (
             clk         => mclk,
             resetn      => resetn,
-            irq_ow      => irq_ow0,
+            irq_ow      => irq_comb(IRQB_OW0),
             ClkMem      => mclk,
-            EnMemPeriph => ow0_sh_en_n,
+            EnMemPeriph => slave_en_n(SLV_OW0),
             WEn         => sh_wen_n,
             MABPart     => sh_addr(5 downto 0),
             wdata       => sh_wdata,
-            rdata_out   => ow0_sh_rdata,
+            rdata_out   => slave_rdata(SLV_OW0),
             OW_DQ_IN    => pin_in(FN_OW_DQ),
             OW_DQ_OUT   => pin_out(FN_OW_DQ),
             OW_DQ_DIR   => pin_dir(FN_OW_DQ)
         );
 
     -- DMA, also a bus master
-    dma0_sh_en_n <= not shslv_dma0_en;
     dma0: entity work.DMA
         generic map (
             NCH => 4,
@@ -1376,11 +760,11 @@ begin
             clk            => mclk,
             resetn         => resetn,
             ClkMem         => mclk,
-            EnMemPeriph    => dma0_sh_en_n,
+            EnMemPeriph    => slave_en_n(SLV_DMA0),
             WEn            => sh_wen_n,
             MABPart        => sh_addr(5 downto 0),
             wdata          => sh_wdata,
-            rdata_out      => dma0_sh_rdata,
+            rdata_out      => slave_rdata(SLV_DMA0),
             m_req          => arb_req(5),
             m_we           => arb_we(23 downto 20),
             m_addr         => arb_addr(6*SH_AW-1 downto 5*SH_AW),
@@ -1392,30 +776,29 @@ begin
             evt_done       => evfab0_dma0_evt_done,
             evt_err        => evfab0_dma0_evt_err,
             ch_busy        => evfab0_dma0_ch_busy,
-            trig_uart0_rc  => irq_uart0_rc,
-            trig_qspi0_rxf => irq_qspi0_rxf,
-            trig_nfc0_rxf  => irq_nfc0_rxf,
-            irq_done       => irq_dma0_done,
-            irq_err        => irq_dma0_err
+            trig_uart0_rc  => irq_comb(IRQB_UART0_RC),
+            trig_qspi0_rxf => irq_comb(IRQB_QSPI0_RXF),
+            trig_nfc0_rxf  => irq_comb(IRQB_NFC0_RXF),
+            irq_done       => irq_comb(IRQB_DMA0_DONE),
+            irq_err        => irq_comb(IRQB_DMA0_ERR)
         );
     arb_lrsc(11 downto 10) <= "00";
     arb_lock(5) <= '0';
 
     -- Random number generator
-    trng0_sh_en_n <= not shslv_trng0_en;
     trng0: entity work.TRNG
         generic map (NRO => 8)
         port map (
             clk         => mclk,
             resetn      => resetn,
-            irq_trng    => irq_trng0,
+            irq_trng    => irq_comb(IRQB_TRNG0),
             evt_drdy    => evfab0_trng0_drdy,
             ClkMem      => mclk,
-            EnMemPeriph => trng0_sh_en_n,
+            EnMemPeriph => slave_en_n(SLV_TRNG0),
             WEn         => sh_wen_n,
             MABPart     => sh_addr(5 downto 0),
             wdata       => sh_wdata,
-            rdata_out   => trng0_sh_rdata,
+            rdata_out   => slave_rdata(SLV_TRNG0),
             ro_enable   => trng0_ro_enable,
             ro_sel      => trng0_ro_sel,
             ro_sclk     => trng0_ro_sclk,
@@ -1433,20 +816,19 @@ begin
         );
 
     -- I2C target, shares the I2C0 pins
-    i2ct0_sh_en_n <= not shslv_i2ct0_en;
     i2ct0: entity work.I2CTarget
         port map (
             clk         => mclk,
             resetn      => resetn,
-            irq_ae      => irq_i2ct0_ae,
-            irq_data    => irq_i2ct0_data,
+            irq_ae      => irq_comb(IRQB_I2CT0_AE),
+            irq_data    => irq_comb(IRQB_I2CT0_DATA),
             evt_amf     => evfab0_i2ct0_amf,
             ClkMem      => mclk,
-            EnMemPeriph => i2ct0_sh_en_n,
+            EnMemPeriph => slave_en_n(SLV_I2CT0),
             WEn         => sh_wen_n,
             MABPart     => sh_addr(5 downto 0),
             wdata       => sh_wdata,
-            rdata_out   => i2ct0_sh_rdata,
+            rdata_out   => slave_rdata(SLV_I2CT0),
             SDA_IN      => pin_in(FN_SDA0),
             SDA_DIR     => i2ct0_sda_dir,
             SCL_IN      => pin_in(FN_SCL0),
@@ -1457,7 +839,6 @@ begin
     pin_dir(FN_SCL0) <= scl0_dir or i2ct0_scl_dir;
 
     -- Event fabric: links peripheral events to tasks
-    evfab0_sh_en_n <= not shslv_evfab0_en;
     evfab0_ev_in(0)      <= evfab0_rtc0_tick;
     evfab0_ev_in(1)      <= evfab0_rtc0_alarm;
     evfab0_ev_in(2)      <= evfab0_pwm0_period;
@@ -1486,11 +867,11 @@ begin
             resetn      => resetn,
             irq_evfab   => open,
             ClkMem      => mclk,
-            EnMemPeriph => evfab0_sh_en_n,
+            EnMemPeriph => slave_en_n(SLV_EVFAB),
             WEn         => sh_wen_n,
             MABPart     => sh_addr(5 downto 0),
             wdata       => sh_wdata,
-            rdata_out   => evfab0_sh_rdata,
+            rdata_out   => slave_rdata(SLV_EVFAB),
             ev_in       => evfab0_ev_in,
             gpio0_evin  => evfab0_gpio0_evin,
             task_busy   => evfab0_task_busy,
@@ -1507,11 +888,11 @@ begin
         port map (
             clk          => mclk,
             resetn       => resetn,
-            en           => shslv_pwr_en,
+            en           => slave_en(SLV_PWRCTRL),
             we           => sh_we,
             addr         => sh_addr(3 downto 0),
             wdata        => sh_wdata,
-            rdata        => pwr_rdata,
+            rdata        => slave_rdata(SLV_PWRCTRL),
             pd_iso_en    => pd_iso_en,
             pd_sleep     => pd_sleep,
             pd_rstn      => pd_rstn,
@@ -1595,14 +976,14 @@ begin
         port map (
             clk         => smclk,
             resetn      => resetn,
-            irq_tc      => irq_qspi0_tc,
-            irq_rxf     => irq_qspi0_rxf,
+            irq_tc      => irq_comb(IRQB_QSPI0_TC),
+            irq_rxf     => irq_comb(IRQB_QSPI0_RXF),
             ClkMem      => mclk,
-            EnMemPeriph => qspi0_sh_en_n,
+            EnMemPeriph => slave_en_n(SLV_QSPI0),
             WEn         => sh_wen_n,
             MABPart     => sh_addr(5 downto 0),
             wdata       => sh_wdata,
-            rdata_out   => qspi0_sh_rdata,
+            rdata_out   => slave_rdata(SLV_QSPI0),
             sck_out     => pin_out(FN_QSPI_SCK),
             sck_dir     => pin_dir(FN_QSPI_SCK),
             cs_out      => pin_out(FN_QSPI_CS),
@@ -1676,21 +1057,16 @@ begin
     tcm_ext_rdata(159 downto 128)      <= tile4_tcmrd_raw when pd_iso_en(4) = '0' else (others => '0');
     tcm_ext_done(4)         <= tile4_tcmdone_raw when pd_iso_en(4) = '0' else '0';
 
-    -- Memory enables, active low
-    bank0_cen_n  <= not shslv_bank0_en;
-    bank1_cen_n  <= not shslv_bank1_en;
-    bank2_cen_n  <= not shslv_bank2_en;
-    npuram_cen_n <= not shslv_npuram_en;
-    rom_cen_n    <= not shslv_rom_en;
+    -- Write enable of the shared memories
     shmem_gwen_n <= '0' when sh_we /= "0000" else '1';
 
     -- === Shared memory banks ===
     -- Shared RAM bank 0
     shbank0: entity work.sram1p16k_hvt_pg
         port map (
-            Q     => bank0_q,
+            Q     => slave_rdata(SLV_BANK0),
             CLK   => mclk,
-            CEN   => bank0_cen_n,
+            CEN   => slave_en_n(SLV_BANK0),
             WEN   => sh_wen_n,
             A     => sh_addr(11 downto 0),
             D     => sh_wdata,
@@ -1703,9 +1079,9 @@ begin
     -- Shared RAM bank 1
     shbank1: entity work.sram1p16k_hvt_pg
         port map (
-            Q     => bank1_q,
+            Q     => slave_rdata(SLV_BANK1),
             CLK   => mclk,
-            CEN   => bank1_cen_n,
+            CEN   => slave_en_n(SLV_BANK1),
             WEN   => sh_wen_n,
             A     => sh_addr(11 downto 0),
             D     => sh_wdata,
@@ -1718,9 +1094,9 @@ begin
     -- Shared RAM bank 2
     shbank2: entity work.sram1p16k_hvt_pg
         port map (
-            Q     => bank2_q,
+            Q     => slave_rdata(SLV_BANK2),
             CLK   => mclk,
-            CEN   => bank2_cen_n,
+            CEN   => slave_en_n(SLV_BANK2),
             WEN   => sh_wen_n,
             A     => sh_addr(11 downto 0),
             D     => sh_wdata,
@@ -2004,11 +1380,11 @@ begin
         );
 
     -- Reads of the hart memories over the shared bus
-    tcmw_target(0)   <= shslv_tcmw0_en;
-    tcmw_target(1)   <= shslv_tcmw1_en;
-    tcmw_target(2)   <= shslv_tcmw2_en;
-    tcmw_target(3)   <= shslv_tcmw3_en;
-    tcmw_target(4)   <= shslv_tcmw4_en;
+    tcmw_target(0)   <= slave_en(SLV_TCMW0);
+    tcmw_target(1)   <= slave_en(SLV_TCMW1);
+    tcmw_target(2)   <= slave_en(SLV_TCMW2);
+    tcmw_target(3)   <= slave_en(SLV_TCMW3);
+    tcmw_target(4)   <= slave_en(SLV_TCMW4);
     tcmw_en_any      <= '1' when tcmw_target /= "00000" else '0';
     tcmw_dark(0)     <= '0';
     tcmw_dark(1)     <= pd_iso_en(1) or not tile_rstn(1);
@@ -2074,16 +1450,16 @@ begin
             resetn_por     => resetn_por,
             resetn_sys     => resetn,
 
-            irq_sys_wdt      => irq_sys_wdt,
+            irq_sys_wdt      => irq_comb(IRQB_SYS_WDT),
             wdt_irq_routed   => wdt_irq_routed,
             wdt_irq_complete => wdt_irq_complete,
 
             clk_mem       => mclk,
-            en_mem        => sys_sh_en_n,
+            en_mem        => slave_en_n(SLV_SYSTEM),
             wen           => sh_wen_n,
             addr_periph   => sh_addr(5 downto 0),
             write_data    => sh_wdata,
-            read_data     => sys_sh_rdata,
+            read_data     => slave_rdata(SLV_SYSTEM),
 
             mclk_out      => mclk,
             smclk_out     => smclk,
@@ -2117,16 +1493,16 @@ begin
         )
         port map (
             resetn       => resetn,
-            irq          => irq_gpio0,
+            irq          => irq_comb(IRQB_GPIO0_B7 downto IRQB_GPIO0_B0),
             evt_edge_raw => evfab0_gpio0_evin,
             task_outset  => evfab0_task_pulse(7),
             task_outclr  => evfab0_task_pulse(8),
 
             clk_mem         => mclk,
-            en              => gpio0_sh_en_n,
+            en              => slave_en_n(SLV_GPIO0),
             wen             => sh_wen_n,
             write_data      => sh_wdata,
-            read_data       => gpio0_sh_rdata,
+            read_data       => slave_rdata(SLV_GPIO0),
             addr_periph     => sh_addr(5 downto 0),
 
             prt_in          => prt1_in,
@@ -2161,13 +1537,13 @@ begin
         )
         port map (
             resetn           => resetn,
-            irq              => irq_gpio1,
+            irq              => irq_comb(IRQB_GPIO1_B7 downto IRQB_GPIO1_B0),
 
             clk_mem         => mclk,
-            en              => gpio1_sh_en_n,
+            en              => slave_en_n(SLV_GPIO1),
             wen             => sh_wen_n,
             write_data      => sh_wdata,
-            read_data       => gpio1_sh_rdata,
+            read_data       => slave_rdata(SLV_GPIO1),
             addr_periph     => sh_addr(5 downto 0),
 
             prt_in          => prt2_in,
@@ -2202,13 +1578,13 @@ begin
         )
         port map (
             resetn           => resetn,
-            irq              => irq_gpio2,
+            irq              => irq_comb(IRQB_GPIO2_B7 downto IRQB_GPIO2_B0),
 
             clk_mem         => mclk,
-            en              => gpio2_sh_en_n,
+            en              => slave_en_n(SLV_GPIO2),
             wen             => sh_wen_n,
             write_data      => sh_wdata,
-            read_data       => gpio2_sh_rdata,
+            read_data       => slave_rdata(SLV_GPIO2),
             addr_periph     => sh_addr(5 downto 0),
 
             prt_in          => prt3_in,
@@ -2243,13 +1619,13 @@ begin
         )
         port map (
             resetn          => resetn,
-            irq             => irq_gpio3,
+            irq             => irq_comb(IRQB_GPIO3_B7 downto IRQB_GPIO3_B0),
 
             clk_mem         => mclk,
-            en              => gpio3_sh_en_n,
+            en              => slave_en_n(SLV_GPIO3),
             wen             => sh_wen_n,
             write_data      => sh_wdata,
-            read_data       => gpio3_sh_rdata,
+            read_data       => slave_rdata(SLV_GPIO3),
             addr_periph     => sh_addr(5 downto 0),
 
             prt_in          => prt4_in,
@@ -2269,7 +1645,6 @@ begin
     );
 
     -- Port 5: QSPI and I3C
-    gpio4_sh_en_n <= not shslv_gpio4_en;
     gpio4: entity work.GPIO
         generic map (
             num_pins        => 8,
@@ -2285,12 +1660,12 @@ begin
         )
         port map (
             resetn          => resetn,
-            irq             => irq_gpio4,
+            irq             => irq_comb(IRQB_GPIO4_B7 downto IRQB_GPIO4_B0),
             clk_mem         => mclk,
-            en              => gpio4_sh_en_n,
+            en              => slave_en_n(SLV_GPIO4),
             wen             => sh_wen_n,
             write_data      => sh_wdata,
-            read_data       => gpio4_sh_rdata,
+            read_data       => slave_rdata(SLV_GPIO4),
             addr_periph     => sh_addr(5 downto 0),
             prt_in          => prt5_in,
             prt_out_out     => prt5_out,
@@ -2307,7 +1682,6 @@ begin
     );
 
     -- Port 6: NFC
-    gpio5_sh_en_n <= not shslv_gpio5_en;
     gpio5: entity work.GPIO
         generic map (
             num_pins        => 8,
@@ -2323,12 +1697,12 @@ begin
         )
         port map (
             resetn          => resetn,
-            irq             => irq_gpio5,
+            irq             => irq_comb(IRQB_GPIO5_B7 downto IRQB_GPIO5_B0),
             clk_mem         => mclk,
-            en              => gpio5_sh_en_n,
+            en              => slave_en_n(SLV_GPIO5),
             wen             => sh_wen_n,
             write_data      => sh_wdata,
-            read_data       => gpio5_sh_rdata,
+            read_data       => slave_rdata(SLV_GPIO5),
             addr_periph     => sh_addr(5 downto 0),
             prt_in          => prt6_in,
             prt_out_out     => prt6_out,
@@ -2354,14 +1728,14 @@ begin
             clk             => smclk,
             mclk            => mclk,
             resetn          => resetn,
-            irq_tc          => irq_spi0_tc,
-            irq_te          => irq_spi0_te,
+            irq_tc          => irq_comb(IRQB_SPI0_TC),
+            irq_te          => irq_comb(IRQB_SPI0_TE),
 
             clk_mem         => mclk,
-            en_mem          => spi0_sh_en_n,
+            en_mem          => slave_en_n(SLV_SPI0),
             wen             => sh_wen_n,
             write_data      => sh_wdata,
-            read_data       => spi0_sh_rdata,
+            read_data       => slave_rdata(SLV_SPI0),
             addr_periph     => sh_addr(5 downto 0),
 
             cs_in       => pin_in(FN_CS0),
@@ -2404,14 +1778,14 @@ begin
             clk             => smclk,
             mclk            => mclk,
             resetn          => resetn,
-            irq_tc          => irq_spi1_tc,
-            irq_te          => irq_spi1_te,
+            irq_tc          => irq_comb(IRQB_SPI1_TC),
+            irq_te          => irq_comb(IRQB_SPI1_TE),
 
             clk_mem         => mclk,
-            en_mem          => spi1_sh_en_n,
+            en_mem          => slave_en_n(SLV_SPI1),
             wen             => sh_wen_n,
             write_data      => sh_wdata,
-            read_data       => spi1_sh_rdata,
+            read_data       => slave_rdata(SLV_SPI1),
             addr_periph     => sh_addr(5 downto 0),
 
             cs_in       => pin_in(FN_CS1),
@@ -2451,17 +1825,17 @@ begin
             clk    => smclk,
             resetn => resetn,
 
-            irq_rc       => irq_uart0_rc,
-            irq_te       => irq_uart0_te,
-            irq_tc       => irq_uart0_tc,
+            irq_rc       => irq_comb(IRQB_UART0_RC),
+            irq_te       => irq_comb(IRQB_UART0_TE),
+            irq_tc       => irq_comb(IRQB_UART0_TC),
             evt_rx       => evfab0_uart0_rx,
 
             clk_mem     => mclk,
-            en_mem      => uart0_sh_en_n,
+            en_mem      => slave_en_n(SLV_UART0),
             wen         => sh_wen_n,
             addr_periph => sh_addr(5 downto 0),
             write_data  => sh_wdata,
-            read_data   => uart0_sh_rdata,
+            read_data   => slave_rdata(SLV_UART0),
 
             TX_OUT      => pin_out(FN_TX0),
             TX_DIR      => pin_dir(FN_TX0),
@@ -2479,16 +1853,16 @@ begin
             clk    => smclk,
             resetn => resetn,
 
-            irq_rc       => irq_uart1_rc,
-            irq_te       => irq_uart1_te,
-            irq_tc       => irq_uart1_tc,
+            irq_rc       => irq_comb(IRQB_UART1_RC),
+            irq_te       => irq_comb(IRQB_UART1_TE),
+            irq_tc       => irq_comb(IRQB_UART1_TC),
 
             clk_mem     => mclk,
-            en_mem      => uart1_sh_en_n,
+            en_mem      => slave_en_n(SLV_UART1),
             wen         => sh_wen_n,
             addr_periph => sh_addr(5 downto 0),
             write_data  => sh_wdata,
-            read_data   => uart1_sh_rdata,
+            read_data   => slave_rdata(SLV_UART1),
 
             TX_OUT      => pin_out(FN_TX1),
             TX_DIR      => pin_dir(FN_TX1),
@@ -2510,22 +1884,22 @@ begin
             smclk           => smclk,
             resetn          => resetn,
 
-            irq_str         => irq_i2c0_str,
-            irq_spr         => irq_i2c0_spr,
-            irq_msts        => irq_i2c0_msts,
-            irq_msps        => irq_i2c0_msps,
-            irq_marb        => irq_i2c0_marb,
-            irq_mtxe        => irq_i2c0_mtxe,
-            irq_mnr         => irq_i2c0_mnr,
-            irq_mxc         => irq_i2c0_mxc,
-            irq_sa          => irq_i2c0_sa,
-            irq_stxe        => irq_i2c0_stxe,
-            irq_sovf        => irq_i2c0_sovf,
-            irq_snr         => irq_i2c0_snr,
-            irq_sxc         => irq_i2c0_sxc,
+            irq_str         => irq_comb(IRQB_I2C0_STR),
+            irq_spr         => irq_comb(IRQB_I2C0_spr),
+            irq_msts        => irq_comb(IRQB_I2C0_msts),
+            irq_msps        => irq_comb(IRQB_I2C0_msps),
+            irq_marb        => irq_comb(IRQB_I2C0_marb),
+            irq_mtxe        => irq_comb(IRQB_I2C0_mtxe),
+            irq_mnr         => irq_comb(IRQB_I2C0_mnr),
+            irq_mxc         => irq_comb(IRQB_I2C0_mxc),
+            irq_sa          => irq_comb(IRQB_I2C0_sa),
+            irq_stxe        => irq_comb(IRQB_I2C0_stxe),
+            irq_sovf        => irq_comb(IRQB_I2C0_sovf),
+            irq_snr         => irq_comb(IRQB_I2C0_snr),
+            irq_sxc         => irq_comb(IRQB_I2C0_sxc),
 
             ClkMem          => mclk,
-            EnMemPeriph     => i2c0_sh_en_n,
+            EnMemPeriph     => slave_en_n(SLV_I2C0),
             WEn             => sh_wen_n,
             MABPart         => sh_addr(5 downto 0),
             wdata           => sh_wdata,
@@ -2554,22 +1928,22 @@ begin
             smclk           => smclk,
             resetn          => resetn,
 
-            irq_str         => irq_i2c1_str,
-            irq_spr         => irq_i2c1_spr,
-            irq_msts        => irq_i2c1_msts,
-            irq_msps        => irq_i2c1_msps,
-            irq_marb        => irq_i2c1_marb,
-            irq_mtxe        => irq_i2c1_mtxe,
-            irq_mnr         => irq_i2c1_mnr,
-            irq_mxc         => irq_i2c1_mxc,
-            irq_sa          => irq_i2c1_sa,
-            irq_stxe        => irq_i2c1_stxe,
-            irq_sovf        => irq_i2c1_sovf,
-            irq_snr         => irq_i2c1_snr,
-            irq_sxc         => irq_i2c1_sxc,
+            irq_str         => irq_comb(IRQB_I2C1_STR),
+            irq_spr         => irq_comb(IRQB_I2C1_spr),
+            irq_msts        => irq_comb(IRQB_I2C1_msts),
+            irq_msps        => irq_comb(IRQB_I2C1_msps),
+            irq_marb        => irq_comb(IRQB_I2C1_marb),
+            irq_mtxe        => irq_comb(IRQB_I2C1_mtxe),
+            irq_mnr         => irq_comb(IRQB_I2C1_mnr),
+            irq_mxc         => irq_comb(IRQB_I2C1_mxc),
+            irq_sa          => irq_comb(IRQB_I2C1_sa),
+            irq_stxe        => irq_comb(IRQB_I2C1_stxe),
+            irq_sovf        => irq_comb(IRQB_I2C1_sovf),
+            irq_snr         => irq_comb(IRQB_I2C1_snr),
+            irq_sxc         => irq_comb(IRQB_I2C1_sxc),
 
             ClkMem          => mclk,
-            EnMemPeriph     => i2c1_sh_en_n,
+            EnMemPeriph     => slave_en_n(SLV_I2C1),
             WEn             => sh_wen_n,
             MABPart         => sh_addr(5 downto 0),
             wdata           => sh_wdata,
@@ -2597,12 +1971,12 @@ begin
             clk_hfxt     => clk_hfxt,
             resetn       => resetn,
 
-            irq_cap0     => irq_tim0_cap0,
-            irq_cap1     => irq_tim0_cap1,
-            irq_ovf      => irq_tim0_ovf,
-            irq_cmp0     => irq_tim0_cmp0,
-            irq_cmp1     => irq_tim0_cmp1,
-            irq_cmp2     => irq_tim0_cmp2,
+            irq_cap0     => irq_comb(IRQB_TIM0_CAP0),
+            irq_cap1     => irq_comb(IRQB_TIM0_CAP1),
+            irq_ovf      => irq_comb(IRQB_TIM0_OVF),
+            irq_cmp0     => irq_comb(IRQB_TIM0_CMP0),
+            irq_cmp1     => irq_comb(IRQB_TIM0_CMP1),
+            irq_cmp2     => irq_comb(IRQB_TIM0_CMP2),
             clk_req      => tim0_clk_req,
             evt_compare0 => evfab0_tim0_cmp0,
             evt_overflow => evfab0_tim0_ovf,
@@ -2610,11 +1984,11 @@ begin
             task_stop    => evfab0_task_pulse(3),
 
             clk_mem      => mclk,
-            en_mem       => tim0_sh_en_n,
+            en_mem       => slave_en_n(SLV_TIMER0),
             wen          => sh_wen_n,
             addr_periph  => sh_addr(5 downto 0),
             write_data   => sh_wdata,
-            read_data    => tim0_sh_rdata,
+            read_data    => slave_rdata(SLV_TIMER0),
 
             cmp0_ren_in  => pin_ren_in(FN_T0CMP0),
             cmp0_out     => pin_out(FN_T0CMP0),
@@ -2646,21 +2020,21 @@ begin
             clk_hfxt     => clk_hfxt,
             resetn       => resetn,
 
-            irq_cap0     => irq_tim1_cap0,
-            irq_cap1     => irq_tim1_cap1,
-            irq_ovf      => irq_tim1_ovf,
-            irq_cmp0     => irq_tim1_cmp0,
-            irq_cmp1     => irq_tim1_cmp1,
-            irq_cmp2     => irq_tim1_cmp2,
+            irq_cap0     => irq_comb(IRQB_TIM1_CAP0),
+            irq_cap1     => irq_comb(IRQB_TIM1_CAP1),
+            irq_ovf      => irq_comb(IRQB_TIM1_OVF),
+            irq_cmp0     => irq_comb(IRQB_TIM1_CMP0),
+            irq_cmp1     => irq_comb(IRQB_TIM1_CMP1),
+            irq_cmp2     => irq_comb(IRQB_TIM1_CMP2),
             clk_req      => tim1_clk_req,
             evt_compare0 => evfab0_tim1_cmp0,
 
             clk_mem      => mclk,
-            en_mem       => tim1_sh_en_n,
+            en_mem       => slave_en_n(SLV_TIMER1),
             wen          => sh_wen_n,
             addr_periph  => sh_addr(5 downto 0),
             write_data   => sh_wdata,
-            read_data    => tim1_sh_rdata,
+            read_data    => slave_rdata(SLV_TIMER1),
 
             cmp0_ren_in  => pin_ren_in(FN_T1CMP0),
             cmp0_out     => pin_out(FN_T1CMP0),
@@ -2699,15 +2073,15 @@ begin
             MabMmrA     => sh_addr(3 downto 0),
             MabMmrD     => sh_wdata,
             MabMmrCLK   => mclk,
-            MabMmrCEN   => npu_sh_en_n,
+            MabMmrCEN   => slave_en_n(SLV_NPU),
             MabMmrWEN   => sh_wen_n,
             MabMmrQ     => npu_sh_rdata_c,
 
-            SramQ_in      => npuram_q,
+            SramQ_in      => slave_rdata(SLV_NPURAM),
             SramA_in      => sh_addr(11 downto 0),
             SramD_in      => sh_wdata,
             SramCLK_in    => mclk,
-            SramCEN_in    => npuram_cen_n,
+            SramCEN_in    => slave_en_n(SLV_NPURAM),
             SramGWEN_in   => shmem_gwen_n,
             SramWEN_in    => sh_wen_n,
 
@@ -2720,16 +2094,16 @@ begin
 
             NpuActive       => npu0_active,
             task_think      => evfab0_task_pulse(6),
-            ThinkDoneIrq    => irq_npu0_td
+            ThinkDoneIrq    => irq_comb(IRQB_NPU0_TD)
     );
 
     -- === Boot ROM and NPU memory ===
     -- Boot ROM
     rom0: entity work.rom2k_hvt_pg
         port map (
-            Q    => rom_q,
+            Q    => slave_rdata(SLV_ROM),
             CLK  => mclk,
-            CEN  => rom_cen_n,
+            CEN  => slave_en_n(SLV_ROM),
             A    => sh_addr(RomMacroAddrBits - 1 downto 0),
             EMA  => "000",
             PGEN => pgen_mem(0)
@@ -2749,7 +2123,7 @@ begin
     -- NPU RAM
     npuram0: entity work.sram1p16k_hvt_pg
         port map (
-            Q     => npuram_q,
+            Q     => slave_rdata(SLV_NPURAM),
             CLK   => npu0_mux_ram_clk,
             CEN   => npu0_mux_ram_cen,
             WEN   => npu0_mux_wen,
