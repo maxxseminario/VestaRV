@@ -79,8 +79,6 @@ begin
     -- Runs one segment for each rising edge of cfg_go
     ctrl : process
         variable tickp       : time := 40 ns;
-        variable addr_byte   : std_logic_vector(7 downto 0);
-        variable wb          : std_logic_vector(7 downto 0);
         variable rb          : std_logic_vector(7 downto 0);
         variable got         : std_logic;
         variable stretched_v : std_logic := '0';
@@ -152,6 +150,14 @@ begin
             bitval := s1;
         end procedure;
 
+        -- Sends one byte, high bit first
+        procedure wr_byte(data : std_logic_vector(7 downto 0)) is
+        begin
+            for i in 7 downto 0 loop
+                wr_bit(data(i));
+            end loop;
+        end procedure;
+
         -- START
         procedure do_start is
         begin
@@ -204,8 +210,7 @@ begin
         if cfg_op = I2CT_OP_WDOG then
             -- Watchdog test: address the device, then hold SCL low past its time limit
             do_start;
-            addr_byte := cfg_addr & '0';
-            for i in 7 downto 0 loop wr_bit(addr_byte(i)); end loop;
+            wr_byte(cfg_addr & '0');
             rd_bit(got);
             obs_addr_ack <= not got;
             scl_low;
@@ -219,16 +224,14 @@ begin
             else
                 do_start;
             end if;
-            addr_byte := cfg_addr & cfg_rnw;
-            for i in 7 downto 0 loop wr_bit(addr_byte(i)); end loop;
+            wr_byte(cfg_addr & cfg_rnw);
             rd_bit(got);
             obs_addr_ack <= not got;
 
             if cfg_rnw = '0' then
                 -- Write bytes, high bit first, and note each acknowledge
                 for k in 0 to cfg_nbytes - 1 loop
-                    wb := cfg_wdata(k);
-                    for i in 7 downto 0 loop wr_bit(wb(i)); end loop;
+                    wr_byte(cfg_wdata(k));
                     rd_bit(got);
                     obs_wr_ack(k) <= not got;
                 end loop;
