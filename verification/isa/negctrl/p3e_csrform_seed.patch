@@ -1,11 +1,11 @@
 --- a/hdl/common/vesta/csr_unit.vhd
 +++ b/hdl/common/vesta/csr_unit.vhd
-@@ -242,7 +242,7 @@ architecture behave of csr_unit is
+@@ -254,7 +254,7 @@
  begin
      -- === CSR read and write values ===
      -- Set/clear forms with a zero rs1/uimm field must not write.
 -    csr_write_en <= csr_valid when csr_op(1 downto 0) = "01" or csr_rs1_zero = '0' else '0';
 +    csr_write_en <= csr_valid when csr_op(1) = '1' or csr_op(0) = '1' or unsigned(csr_write_data) /= 0 else '0';
  
-     -- mstatus as software reads it
-     mstatus_read <= (
+     -- Each group reads zero unless one of its CSRs is addressed
+     csr_read_val <= core_read or counter_read or trap_read or debug_read or pmp_read;
