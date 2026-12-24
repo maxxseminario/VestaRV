@@ -80,7 +80,9 @@ if [ ! -f "$TESTFILE" ]; then
     exit 1
 fi
 
-FILES="$(grep -v 'riscv_tb\.vhd' "$LIST") $HOME/vestarv/hdl/common/tb/dbg_tap_tb.vhd"
+TB="$HOME/vestarv/hdl/common/tb"
+FILES="$(grep -v 'riscv_tb\.vhd' "$LIST") $TB/periph_tb_pkg.vhd $TB/dbg_bfm_pkg.vhd"
+FILES="$FILES $TB/dbg_board.vhd $TB/dbg_tap_tb.vhd"
 
 # WALL-CLOCK TIMEOUT.  The J1 runner needed one because the MCU-level bench
 # environment was MEASURED not to free-run at D2 (sim time freezes ~0.7 ms with
@@ -108,13 +110,13 @@ cat "$LOG"
 
 if [ $rc -eq 124 ]; then
     if grep -q "ALL CHECKS PASSED" "$LOG" && ! grep -q "CHECK FAILED" "$LOG"; then
-        echo "dbg_tap: CHECKS PASSED ($(grep -c '^CHECK' "$LOG") checks, NHARTS_G=$NH)"
+        echo "dbg_tap: CHECKS PASSED ($(grep -cE '^ *(PASS|FAIL): ' "$LOG") checks, NHARTS_G=$NH)"
         echo "dbg_tap: but the run did NOT reach a clean exit inside ${TMO}s --"
         echo "         raise DBG_TAP_TIMEOUT if you need the clean exit on record."
         exit 3
     fi
     echo "dbg_tap: FAIL (WALL-CLOCK TIMEOUT after ${TMO}s, check sequence INCOMPLETE:"
-    echo "         $(grep -c '^CHECK' "$LOG") checks reached, $(grep -c '^CHECK FAILED' "$LOG") failed) -- see $LOG"
+    echo "         $(grep -cE '^ *(PASS|FAIL): ' "$LOG") checks reached, $(grep -cE '^ *FAIL: ' "$LOG") failed) -- see $LOG"
     exit 2
 fi
 if [ $rc -ne 0 ]; then

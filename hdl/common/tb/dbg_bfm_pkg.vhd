@@ -13,12 +13,14 @@ package dbg_bfm_pkg is
     constant A_DMCONTROL    : natural := 16#10#;
     constant A_DMSTATUS     : natural := 16#11#;
     constant A_HARTINFO     : natural := 16#12#;
+    constant A_HALTSUM1     : natural := 16#13#;
     constant A_ABSTRACTCS   : natural := 16#16#;
     constant A_COMMAND      : natural := 16#17#;
     constant A_ABSTRACTAUTO : natural := 16#18#;
     constant A_PROGBUF0     : natural := 16#20#;
     constant A_PROGBUF1     : natural := 16#21#;
     constant A_DMCS2        : natural := 16#32#;
+    constant A_HALTSUM0     : natural := 16#40#;
 
     -- Request bits of dmcontrol
     constant DM_HALT      : std_logic_vector(31 downto 0) := x"80000000";

@@ -60,7 +60,9 @@ mkdir -p "$WORK"
 # and the work library is redirected out of the way.
 cd "$LISTDIR"
 
-FILES="$(grep -v 'riscv_tb\.vhd' "$LIST") $HOME/vestarv/hdl/common/tb/dbg_dmi_tb.vhd"
+TB="$HOME/vestarv/hdl/common/tb"
+FILES="$(grep -v 'riscv_tb\.vhd' "$LIST") $TB/periph_tb_pkg.vhd $TB/dbg_bfm_pkg.vhd"
+FILES="$FILES $TB/dbg_board.vhd $TB/dbg_dmi_tb.vhd"
 
 # WALL-CLOCK TIMEOUT, and it is not decoration.  MEASURED at authoring time
 # (2026-08-05): the MCU-level bench environment in this file does NOT free-run
@@ -98,14 +100,14 @@ if [ $rc -eq 124 ]; then
     # So: distinguish "timed out with the check sequence complete and clean"
     # from "timed out mid-sequence".  Neither is silently upgraded to PASS.
     if grep -q "ALL CHECKS PASSED" "$LOG" && ! grep -q "CHECK FAILED" "$LOG"; then
-        echo "dbg_dmi: CHECKS PASSED ($(grep -c '^CHECK' "$LOG") checks, NHARTS_G=$NH)"
+        echo "dbg_dmi: CHECKS PASSED ($(grep -cE '^ *(PASS|FAIL): ' "$LOG") checks, NHARTS_G=$NH)"
         echo "dbg_dmi: but the run did NOT reach a clean exit inside ${TMO}s --"
         echo "         the post-check free-run was still going.  Raise"
         echo "         DBG_DMI_TIMEOUT if you need the clean exit on record."
         exit 3
     fi
     echo "dbg_dmi: FAIL (WALL-CLOCK TIMEOUT after ${TMO}s, check sequence INCOMPLETE:"
-    echo "         $(grep -c '^CHECK' "$LOG") checks reached, $(grep -c '^CHECK FAILED' "$LOG") failed) -- see $LOG"
+    echo "         $(grep -cE '^ *(PASS|FAIL): ' "$LOG") checks reached, $(grep -cE '^ *FAIL: ' "$LOG") failed) -- see $LOG"
     exit 2
 fi
 if [ $rc -ne 0 ]; then
