@@ -353,6 +353,7 @@ begin
         end procedure;
 
         -- The binary mode must ignore both packing bits
+        -- The last neuron matches no input bit, so reading a wrong word changes its decision
         procedure test_xnor is
             constant INPUTS  : word_array := (x"A5A5F0F0", x"000000C3");
             constant WEIGHTS : word_array := (
@@ -361,7 +362,9 @@ begin
                 x"FFFFFFFF",
                 x"000000FF",
                 x"00000000",
-                x"00000000"
+                x"00000000",
+                x"5A5A0F0F",
+                x"0000003C"
             );
             constant BITS  : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(40, 32));
             variable ref_w : std_logic_vector(31 downto 0);
@@ -381,7 +384,7 @@ begin
             -- Zero threshold
             run_think(
                 "xnor/bits-clear",
-                npu_cr(1, 2, 1, mode => NPU_MODE_XNOR),
+                npu_cr(1, 3, 1, mode => NPU_MODE_XNOR),
                 ZERO,
                 BITS,
                 IX_U,
@@ -389,7 +392,7 @@ begin
                 OY_REF);
             run_think(
                 "xnor/bits-set",
-                npu_cr(1, 2, 1, mode => NPU_MODE_XNOR, wpk => 1, xpk => 1),
+                npu_cr(1, 3, 1, mode => NPU_MODE_XNOR, wpk => 1, xpk => 1),
                 ZERO,
                 BITS,
                 IX_U,
@@ -397,7 +400,7 @@ begin
                 OY_DUT);
 
             sram_burst_start(Clk, sram_clk, sram);
-            for i in 0 to 2 loop
+            for i in 0 to 3 loop
                 sram_read_word(sram_clk, sram, sram_q, OY_REF + i, ref_w);
                 sram_read_word(sram_clk, sram, sram_q, OY_DUT + i, dut_w);
                 sb.check_true(
