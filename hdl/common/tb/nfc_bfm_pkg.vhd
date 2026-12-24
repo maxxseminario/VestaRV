@@ -1,4 +1,4 @@
--- Helpers shared by the NFC bench and its reader model
+-- Helpers shared by the NFC benches and their reader model
 -- The bit coding stays in the reader model, so a coding error cannot hide in shared code
 
 library ieee;
@@ -32,6 +32,9 @@ package nfc_bfm_pkg is
     constant SrBitHALTED   : natural := 7;
     constant SrStateLo     : natural := 8;
 
+    -- Mask that clears every event flag
+    constant SR_ALL_FLAGS : std_logic_vector(31 downto 0) := x"0000003E";
+
     -- Bits of the control register
     constant CrBitNFCEN    : natural := 0;
     constant CrBitLISTEN   : natural := 1;
@@ -49,10 +52,66 @@ package nfc_bfm_pkg is
     constant StACTIVE   : natural := 3;
     constant StHALT     : natural := 4;
 
-    -- === Function and procedure declarations ===
+    -- === Frames ===
     -- Bytes of a frame, up to the longest one
     constant NFC_MAX_BYTES : natural := 256;
     type nfc_byte_array is array (natural range <>) of std_logic_vector(7 downto 0);
+
+    -- Commands of the reader; REQA and WUPA are short frames
+    constant NFC_REQA : nfc_byte_array(0 to 0) := (0 => x"26");
+    constant NFC_WUPA : nfc_byte_array(0 to 0) := (0 => x"52");
+    constant NFC_HLTA : nfc_byte_array(0 to 1) := (x"50", x"00");
+
+    -- Frame that the reader model sends, wired to its cfg ports
+    type nfc_request_t is record
+        short        : boolean;
+        bytes        : nfc_byte_array(0 to NFC_MAX_BYTES - 1);
+        nbytes       : natural;
+        partial_bits : natural;
+        append_crc   : boolean;
+        bad_parity   : boolean;
+        parity_at    : natural;
+        bad_crc      : boolean;
+        resp_parity  : boolean;
+    end record;
+
+    constant NFC_REQUEST_IDLE : nfc_request_t := (
+        short        => false,
+        bytes        => (others => (others => '0')),
+        nbytes       => 0,
+        partial_bits => 0,
+        append_crc   => false,
+        bad_parity   => false,
+        parity_at    => 0,
+        bad_crc      => false,
+        resp_parity  => true
+    );
+
+    -- What the reader model saw of the reply, wired to its obs ports
+    type nfc_reply_t is record
+        txn_count : natural;
+        seen      : std_logic;
+        fdt_ticks : natural;
+        sof_ok    : std_logic;
+        nbytes    : natural;
+        bytes     : nfc_byte_array(0 to NFC_MAX_BYTES - 1);
+        first_bit : std_logic;
+        parity_ok : std_logic;
+        crc_ok    : std_logic;
+    end record;
+
+    -- === Function and procedure declarations ===
+    -- One byte of the identity, in the order on air
+    function nfc_uid_byte(
+        uid : std_logic_vector(31 downto 0);
+        i   : natural)
+        return std_logic_vector;
+
+    -- SELECT command for an identity, without CRC
+    function nfc_select(uid : std_logic_vector(31 downto 0)) return nfc_byte_array;
+
+    -- STATE field of a status word
+    function nfc_sr_state(sr : std_logic_vector(31 downto 0)) return natural;
 
     -- Odd parity of a byte
     function nfc_parity(data : std_logic_vector(7 downto 0)) return std_logic;
@@ -70,6 +129,9 @@ package nfc_bfm_pkg is
         data : nfc_byte_array;
         n    : natural)
         return std_logic_vector;
+
+    -- Frame followed by its CRC_A
+    function nfc_add_crc(data : nfc_byte_array) return nfc_byte_array;
 
     -- Control register word
     function nfc_mk_cr(
@@ -103,24 +165,66 @@ package nfc_bfm_pkg is
         sel  : std_logic)
         return std_logic_vector;
 
-    -- Waits until the peripheral is not busy, with a limit
-    procedure nfc_wait_busy_clear(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean);
+    -- Writes the tag identity and the protocol timing
+    procedure nfc_configure(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        uid        : in    std_logic_vector(31 downto 0);
+        atqa       : in    std_logic_vector(15 downto 0);
+        sak        : in    std_logic_vector(7 downto 0);
+        fdt        : in    natural;
+        etu        : in    natural;
+        subcdiv    : in    natural);
 
-    -- Waits until a status bit is set, with a limit
-    procedure nfc_wait_sr_bit_set(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        bit_idx          : in    natural;
-        done_ok          : out   boolean);
+    -- Fills the payload window from its start
+    procedure nfc_load_window(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        data       : in    nfc_byte_array);
+
+    -- Starts one frame of the reader model and returns at once
+    -- With partial above 0, only that many bits of the last byte are sent
+    procedure nfc_start(
+        signal req : out nfc_request_t;
+        signal go  : out std_logic;
+        bytes      : in  nfc_byte_array;
+        short      : in  boolean := false;
+        crc        : in  boolean := false;
+        partial    : in  natural := 0;
+        bad_parity : in  boolean := false;
+        parity_at  : in  natural := 0;
+        bad_crc    : in  boolean := false);
 
 end package nfc_bfm_pkg;
 
 package body nfc_bfm_pkg is
+
+    -- === Identity and status fields ===
+    -- One byte of the identity
+    function nfc_uid_byte(
+        uid : std_logic_vector(31 downto 0);
+        i   : natural)
+        return std_logic_vector is
+    begin
+        return uid(8 * i + 7 downto 8 * i);
+    end function;
+
+    -- SELECT command
+    function nfc_select(uid : std_logic_vector(31 downto 0)) return nfc_byte_array is
+        variable b : nfc_byte_array(0 to 6) := (x"93", x"70", others => x"00");
+    begin
+        for i in 0 to 3 loop
+            b(2 + i) := nfc_uid_byte(uid, i);
+        end loop;
+        b(6) := nfc_bcc(b(2), b(3), b(4), b(5));
+        return b;
+    end function;
+
+    -- STATE field
+    function nfc_sr_state(sr : std_logic_vector(31 downto 0)) return natural is
+    begin
+        return to_integer(unsigned(to_X01(sr(SrStateLo + 3 downto SrStateLo))));
+    end function;
 
     -- === Checksums ===
     -- Odd parity of a byte
@@ -164,6 +268,17 @@ package body nfc_bfm_pkg is
             end loop;
         end loop;
         return crc;
+    end function;
+
+    -- Frame and CRC, low byte first
+    function nfc_add_crc(data : nfc_byte_array) return nfc_byte_array is
+        constant CRC : std_logic_vector(15 downto 0) := nfc_crc_a(data, data'length);
+        variable b   : nfc_byte_array(0 to data'length + 1);
+    begin
+        b(0 to data'length - 1) := data;
+        b(data'length)          := CRC(7 downto 0);
+        b(data'length + 1)      := CRC(15 downto 8);
+        return b;
     end function;
 
     -- === Register words ===
@@ -231,48 +346,66 @@ package body nfc_bfm_pkg is
         return v;
     end function;
 
-    -- === Status polls ===
-    -- Waits until the peripheral is not busy; the limit covers the longest response
-    procedure nfc_wait_busy_clear(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
+    -- === Bus sequences ===
+    -- Identity and timing registers
+    procedure nfc_configure(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        uid        : in    std_logic_vector(31 downto 0);
+        atqa       : in    std_logic_vector(15 downto 0);
+        sak        : in    std_logic_vector(7 downto 0);
+        fdt        : in    natural;
+        etu        : in    natural;
+        subcdiv    : in    natural) is
     begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, SlotNFCxSR, s);
-            if to_X01(s(SrBitBUSY)) = '0' then
-                done_ok := true;
-                exit;
-            end if;
-            guard := guard + 1;
-            exit when guard > 8000;
+        bus_write(clk, b, SlotNFCxUID, uid);
+        bus_write(clk, b, SlotNFCxCFG, nfc_mk_cfg(atqa, sak));
+        bus_write(clk, b, SlotNFCxTIM, nfc_mk_tim(fdt, etu, subcdiv));
+    end procedure;
+
+    -- Payload window, through the auto-increment index
+    procedure nfc_load_window(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        data       : in    nfc_byte_array) is
+    begin
+        bus_write(clk, b, SlotNFCxIDX, nfc_mk_idx(0, '1', '0'));
+        for i in data'range loop
+            bus_write(clk, b, SlotNFCxDATA, x"000000" & data(i));
         end loop;
     end procedure;
 
-    -- Waits until a status bit is set
-    procedure nfc_wait_sr_bit_set(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        bit_idx          : in    natural;
-        done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
+    -- === Reader model ===
+    -- One frame; a reply that starts inside a byte cannot be checked for parity
+    procedure nfc_start(
+        signal req : out nfc_request_t;
+        signal go  : out std_logic;
+        bytes      : in  nfc_byte_array;
+        short      : in  boolean := false;
+        crc        : in  boolean := false;
+        partial    : in  natural := 0;
+        bad_parity : in  boolean := false;
+        parity_at  : in  natural := 0;
+        bad_crc    : in  boolean := false) is
+        variable r : nfc_request_t := NFC_REQUEST_IDLE;
     begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, SlotNFCxSR, s);
-            if to_X01(s(bit_idx)) = '1' then
-                done_ok := true;
-                exit;
-            end if;
-            guard := guard + 1;
-            exit when guard > 8000;
-        end loop;
+        r.short := short;
+        r.bytes(0 to bytes'length - 1) := bytes;
+        r.nbytes := bytes'length;
+        if partial > 0 then
+            r.nbytes := bytes'length - 1;
+        end if;
+        r.partial_bits := partial;
+        r.append_crc   := crc;
+        r.bad_parity   := bad_parity;
+        r.parity_at    := parity_at;
+        r.bad_crc      := bad_crc;
+        r.resp_parity  := partial = 0;
+        req <= r;
+        wait for 1 ns;
+        go <= '1';
+        wait for 2 ns;
+        go <= '0';
     end procedure;
 
 end package body nfc_bfm_pkg;
