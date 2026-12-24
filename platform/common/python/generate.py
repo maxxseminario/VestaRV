@@ -1347,7 +1347,6 @@ m = ChipGenerator(
 	ENABLE_COUNTERS=_isa['counters'],
 	ENABLE_COUNTERS64=_isa['counters64'],
 	ENABLE_REGS_DUALPORT=_regsDualPort,	# enable for ASIC synthesis with a dual-port register file; disable on Xilinx Spartan 6
-	LATCHED_MEM_RDATA=False,
 	TWO_STAGE_SHIFT=False,
 	BARREL_SHIFTER=False,
 	# Core ISA feature switches. These are real hardware knobs: they drive the vesta core's
@@ -1398,7 +1397,6 @@ m = ChipGenerator(
 	ENABLE_IF_AHEAD=_core['fetchAhead'],
 	ENABLE_IRQ_FAST_CONTEXT_SWITCHING=False,	# fast context switching saves 745 cycles (31.042 us at 24 MHz) per interrupt and doubles the register file
 	ENABLE_IRQ_QREGS=False,	# an ARM "two-port" register file IP has one read-only and one write-only port, so this needs a hand-written HDL register file (x0 reads all zeros)
-	ENABLE_IRQ_TIMER=False,
 	MASKED_IRQ=0x00000000,	# 32-bit IRQ mask. Any bit that is a '1' is a permanently disabled interrupt vector
 	PROGADDR_IRQ=0x9000,	# address of the master IRQ handling function, which is not the interrupt vector table
 	lastRamMemorySlotSize=_tcmSize

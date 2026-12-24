@@ -177,7 +177,7 @@ MAP_SECTIONS = [
 	(r'-- Pad IP Logic Levels', 'Pads and memories'),
 	(r'-- Peripheral Register Address Offsets', 'Register offsets'),
 	(r'-- GPIO Pin Numbers', 'GPIO pins and reset values'),
-	(r'-- Interrupt Vector Bit Numbers', 'Interrupt priorities and CPU settings'),
+	(r'-- Interrupt Vector Bit Numbers', 'Interrupt priorities'),
 	(r'-- Bit Field Defines', 'Register fields'),
 	(r'-- Memory Block Slot Assignments', 'Slot numbers'),
 	(r'-- Interrupt vector numbers', 'Interrupt vectors'),

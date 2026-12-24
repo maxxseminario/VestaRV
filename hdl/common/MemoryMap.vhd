@@ -407,7 +407,7 @@ package MemoryMap is
     constant RstValP6REN    : std_logic_vector(31 downto 0) := X"000000C0";
     constant RstValP6AFS    : std_logic_vector(31 downto 0) := X"00000001";
 
-    -- === Interrupt priorities and CPU settings ===
+    -- === Interrupt priorities ===
     -- Interrupt Vector Bit Numbers (Priorities)
     constant IrqBitSYSTEM   : natural := 00;
     constant IrqBitGPIO0    : natural := 01;
@@ -417,35 +417,6 @@ package MemoryMap is
     constant IrqBitTIMER0   : natural := 16;
     constant IrqBitTIMER1   : natural := 22;
     constant IrqBitGPIO1    : natural := 28;
-
-    -- picorv32 configuration
-    constant picorv32_ENABLE_COUNTERS                   : sl                := '0';
-    constant picorv32_ENABLE_COUNTERS64                 : sl                := '0';
-    constant picorv32_ENABLE_REGS_16_31                 : sl                := '1';
-    constant picorv32_ENABLE_REGS_DUALPORT              : sl                := '1';
-    constant picorv32_LATCHED_MEM_RDATA                 : sl                := '0';
-    constant picorv32_TWO_STAGE_SHIFT                   : sl                := '0';
-    constant picorv32_BARREL_SHIFTER                    : sl                := '0';
-    constant picorv32_TWO_CYCLE_COMPARE                 : sl                := '0';
-    constant picorv32_TWO_CYCLE_ALU                     : sl                := '0';
-    constant picorv32_COMPRESSED_ISA                    : sl                := '1';
-    constant picorv32_CATCH_MISALIGN                    : sl                := '1';
-    constant picorv32_CATCH_ILLINSN                     : sl                := '1';
-    constant picorv32_ENABLE_PCPI                       : sl                := '0';
-    constant picorv32_ENABLE_MUL                        : sl                := '1';
-    constant picorv32_ENABLE_FAST_MUL                   : sl                := '1';
-    constant picorv32_ENABLE_DIV                        : sl                := '1';
-    constant picorv32_ENABLE_IRQ                        : sl                := '1';
-    constant picorv32_ENABLE_IRQ_FAST_CONTEXT_SWITCHING : sl                := '0';
-    constant picorv32_ENABLE_IRQ_QREGS                  : sl                := '0';
-    constant picorv32_ENABLE_IRQ_TIMER                  : sl                := '0';
-    constant picorv32_ENABLE_TRACE                      : sl                := '0';
-    constant picorv32_REGS_INIT_ZERO                    : sl                := '0';
-    constant picorv32_MASKED_IRQ                        : slv(31 downto 0)  := X"00000000";
-    constant picorv32_LATCHED_IRQ                       : slv(31 downto 0)  := X"00000000";
-    constant picorv32_PROGADDR_RESET                    : slv(31 downto 0)  := X"00000000";
-    constant picorv32_PROGADDR_IVT                      : slv(31 downto 0)  := X"00008000";
-    constant picorv32_STACKADDR                         : slv(31 downto 0)  := X"FFFFFFFF";
 
     -- === Register fields ===
     -- Bit Field Defines

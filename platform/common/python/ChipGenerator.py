@@ -93,7 +93,6 @@ class ChipGenerator():
 	ENABLE_COUNTERS = None		# Enables/disables support for the RDCYCLE[H], RDTIME[H], and RDINSTRET[H] instructions. If disabled, these instructions will cause a hardware trap like any other unsupported instruction
 	ENABLE_COUNTERS64 = None	# Enables/disables support for RDCYCLEH, RDTIMEH, and RDINSTRETH instructions.
 	ENABLE_REGS_DUALPORT = None	# Enables/disables dual access to general purpose registers
-	LATCHED_MEM_RDATA = None	# Set to 1 if picorv32/mem_rdata is kept stable by the address decoder after a memory transaction
 	TWO_STAGE_SHIFT = None		# Enables/disables a two-stage bit shift operation. When enabled, this is a medium-speed shift. When disabled, it is slow
 	BARREL_SHIFTER = None		# Enables/disables the fast barrel bit shift operation. Overrides TWO_STAGE_SHIFT when enabled
 	COMPRESSED_ISA = None		# Enables/disables the compressed ISA extension RV32IC
@@ -144,7 +143,6 @@ class ChipGenerator():
 	MINIMAL_TILES = None
 	TILE_MUL = None				# B24: minimal tiles keep the multiplier (Zmmul); inert unless MINIMAL_TILES
 	ENABLE_IRQ_QREGS = None		# Enables/disables the four IRQ registers, which help speed IRQ calls
-	ENABLE_IRQ_TIMER = None		# the "timer" custom instruction
 	MASKED_IRQ = None			# Any '1' bit corresponds to a permenantely disabled IRQ
 	PROGADDR_IRQ = None			# the address of the master IRQ handling function, which is not the interrupt vector table
 
@@ -179,7 +177,6 @@ class ChipGenerator():
 		ENABLE_COUNTERS:bool,
 		ENABLE_COUNTERS64:bool,
 		ENABLE_REGS_DUALPORT:bool,
-		LATCHED_MEM_RDATA: bool,
 		TWO_STAGE_SHIFT:bool,
 		BARREL_SHIFTER:bool,
 		COMPRESSED_ISA:bool,
@@ -188,7 +185,6 @@ class ChipGenerator():
 		ENABLE_DIV:bool,
 		ENABLE_IRQ_FAST_CONTEXT_SWITCHING:bool,
 		ENABLE_IRQ_QREGS:bool,
-		ENABLE_IRQ_TIMER:bool,
 		MASKED_IRQ:int,
 		PROGADDR_IRQ:int,
 		lastRamMemorySlotSize:int=None,
@@ -481,11 +477,10 @@ class ChipGenerator():
 		self.PadDIRPosLogic = padDIRPosLogic
 		self.PadRENPosLogic = padRENPosLogic
 
-		# Set the picorv32 defines
+		# Set the CPU options
 		self.ENABLE_COUNTERS = ENABLE_COUNTERS
 		self.ENABLE_COUNTERS64 = ENABLE_COUNTERS64
 		self.ENABLE_REGS_DUALPORT = ENABLE_REGS_DUALPORT
-		self.LATCHED_MEM_RDATA = LATCHED_MEM_RDATA
 		self.TWO_STAGE_SHIFT = TWO_STAGE_SHIFT
 		self.BARREL_SHIFTER = BARREL_SHIFTER
 		self.COMPRESSED_ISA = COMPRESSED_ISA
@@ -524,7 +519,6 @@ class ChipGenerator():
 		self.PMP_ENTRIES = PMP_ENTRIES
 		self.ENABLE_IRQ_FAST_CONTEXT_SWITCHING = ENABLE_IRQ_FAST_CONTEXT_SWITCHING
 		self.ENABLE_IRQ_QREGS = ENABLE_IRQ_QREGS
-		self.ENABLE_IRQ_TIMER = ENABLE_IRQ_TIMER
 		self.MASKED_IRQ = MASKED_IRQ
 		self.PROGADDR_IRQ = PROGADDR_IRQ
 
@@ -1978,6 +1972,8 @@ class ChipGenerator():
 	
 	def generateMemoryMapVHD(self, outPath):
 		self.isTimeToGenerate()
+		geo = getattr(self, 'McuMpGeometry', None) or {}
+		frozen = isArgusFamily(self.NumHarts, geo.get('chipNameConfigured'))
 		
 		s = ''
 		
@@ -2174,43 +2170,42 @@ class ChipGenerator():
 
 		s += t.ToString()
 
-		# Generate the CPU core constants
-		t = TabbedTable()
-		t.AddLine('-- picorv32 configuration', prefixTabs=1)
-		t.AddRow(["constant picorv32_ENABLE_COUNTERS", ": sl", ":= '" + str(int(self.ENABLE_COUNTERS)) + "';"], prefixTabs=1)
-		t.AddRow(["constant picorv32_ENABLE_COUNTERS64", ": sl", ":= '" + str(int(self.ENABLE_COUNTERS64 and self.ENABLE_COUNTERS)) + "';"], prefixTabs=1)	# Doesn't cost too much, and is the standard
-		t.AddRow(["constant picorv32_ENABLE_REGS_16_31", ": sl", ":= '1';"], prefixTabs=1)	# Required for RV32I ISA
-		t.AddRow(["constant picorv32_ENABLE_REGS_DUALPORT", ": sl", ":= '" + str(int(self.ENABLE_REGS_DUALPORT)) + "';"], prefixTabs=1)	# Enables/disables dual access to general purpose registers
-		t.AddRow(["constant picorv32_LATCHED_MEM_RDATA", ": sl", ":= '" + str(int(self.LATCHED_MEM_RDATA)) + "';"], prefixTabs=1)	# the address decoder guarantees correct rdata for one cycle only, so this must be disabled
-		t.AddRow(["constant picorv32_TWO_STAGE_SHIFT", ": sl", ":= '" + str(int(self.TWO_STAGE_SHIFT)) + "';"], prefixTabs=1)	# Enables/disables a two-stage bit shift operation. When enabled, this is a medium-speed shift. When disabled, it is slow
-		t.AddRow(["constant picorv32_BARREL_SHIFTER", ": sl", ":= '" + str(int(self.BARREL_SHIFTER)) + "';"], prefixTabs=1)	# Enables/disables the fast barrel bit shift operation. Overrides TWO_STAGE_SHIFT when enabled
-		t.AddRow(["constant picorv32_TWO_CYCLE_COMPARE", ": sl", ":= '0';"], prefixTabs=1)	# We want compares to be fast, so this needs to be disabled
-		t.AddRow(["constant picorv32_TWO_CYCLE_ALU", ": sl", ":= '0';"], prefixTabs=1)	# ALU operations must be fast, so this is disabled
-		t.AddRow(["constant picorv32_COMPRESSED_ISA", ": sl", ":= '" + str(int(self.COMPRESSED_ISA)) + "';"], prefixTabs=1)	# Enables/disables the compressed ISA extension RV32IC
-		t.AddRow(["constant picorv32_CATCH_MISALIGN", ": sl", ":= '1';"], prefixTabs=1)	# catch misaligned memory addresses; disabling this does not help bad compressed-ISA problems
-		t.AddRow(["constant picorv32_CATCH_ILLINSN", ": sl", ":= '1';"], prefixTabs=1)	# catch illegal instructions; disabling this does not help bad compressed-ISA problems
-		t.AddRow(["constant picorv32_ENABLE_PCPI", ": sl", ":= '0';"], prefixTabs=1)	# the pico coprocessor interface is unused; it does not control the internal multiplier and divider
-		t.AddRow(["constant picorv32_ENABLE_MUL", ": sl", ":= '" + str(int(self.ENABLE_MUL)) + "';"], prefixTabs=1)	# Enables/disables the hardware multiplier
-		t.AddRow(["constant picorv32_ENABLE_FAST_MUL", ": sl", ":= '" + str(int(self.ENABLE_FAST_MUL)) + "';"], prefixTabs=1)	# Enables/disables the fast hardware multiplier. If both ENABLE_FAST_MUL and ENABLE_MUL are enabled, the ENABLE_MUL is ignored and the fast hardware multiplier is instantiated
-		t.AddRow(["constant picorv32_ENABLE_DIV", ": sl", ":= '" + str(int(self.ENABLE_DIV)) + "';"], prefixTabs=1)	# Enables/disables the hardware divider and remainder calculator
-		t.AddRow(["constant picorv32_ENABLE_IRQ", ": sl", ":= '1';"], prefixTabs=1)	# Enables/disables processor interrupts
-		t.AddRow(["constant picorv32_ENABLE_IRQ_FAST_CONTEXT_SWITCHING", ": sl", ":= '" + str(int(self.ENABLE_IRQ_FAST_CONTEXT_SWITCHING)) + "';"], prefixTabs=1)
-		t.AddRow(["constant picorv32_ENABLE_IRQ_QREGS", ": sl", ":= '" + str(int(self.ENABLE_IRQ_QREGS)) + "';"], prefixTabs=1)	# Enables/disables the four IRQ registers, which help speed IRQ calls
-		t.AddRow(["constant picorv32_ENABLE_IRQ_TIMER", ": sl", ":= '" + str(int(self.ENABLE_IRQ_TIMER)) + "';"], prefixTabs=1)	# Enables the timer instruction
-		t.AddRow(["constant picorv32_ENABLE_TRACE", ": sl", ":= '0';"], prefixTabs=1)
-		t.AddRow(["constant picorv32_REGS_INIT_ZERO", ": sl", ":= '0';"], prefixTabs=1)	# Don't initialize registers to zero. While this would be convenient for simulation, it could be detrimental for synthesis
-		t.AddRow(["constant picorv32_MASKED_IRQ", ": slv(31 downto 0)", ":= X\"{:08x}".format(self.MASKED_IRQ) + "\";"], prefixTabs=1)	# Any '1' bit corresponds to a permenantely disabled IRQ
-		t.AddRow(["constant picorv32_LATCHED_IRQ", ": slv(31 downto 0)", ":= X\"00000000\";"], prefixTabs=1)	# All interrupts are "level sensitive". This means the interrupt is initiated whenever the IRQ bit is high, and peripherals are responsible for setting their IRQ bit low again. This was done because using edge sensitive interrupts makes the interrupt handler execute twice in a row, since the CPU does not update the next_irq_pending signal at the appropriate time
-		t.AddRow(["constant picorv32_PROGADDR_RESET", ": slv(31 downto 0)", ":= X\"{:08x}\";".format(self.ProgramCounterInit)], prefixTabs=1)	# The reset value of the program counter, which must be the start of the program. This MUST be the beginning of your program, which MUST be set to the start of the ROM
-		# Only the frozen Argus file still has this constant, which nothing uses
-		if isArgusFamily(self.NumHarts, self.AsicName):
+		# Constants of an older core, which only the frozen Argus files still have
+		if frozen:
+			t = TabbedTable()
+			t.AddLine('-- picorv32 configuration', prefixTabs=1)
+			t.AddRow(["constant picorv32_ENABLE_COUNTERS", ": sl", ":= '" + str(int(self.ENABLE_COUNTERS)) + "';"], prefixTabs=1)
+			t.AddRow(["constant picorv32_ENABLE_COUNTERS64", ": sl", ":= '" + str(int(self.ENABLE_COUNTERS64 and self.ENABLE_COUNTERS)) + "';"], prefixTabs=1)	# Doesn't cost too much, and is the standard
+			t.AddRow(["constant picorv32_ENABLE_REGS_16_31", ": sl", ":= '1';"], prefixTabs=1)	# Required for RV32I ISA
+			t.AddRow(["constant picorv32_ENABLE_REGS_DUALPORT", ": sl", ":= '" + str(int(self.ENABLE_REGS_DUALPORT)) + "';"], prefixTabs=1)	# Enables/disables dual access to general purpose registers
+			t.AddRow(["constant picorv32_LATCHED_MEM_RDATA", ": sl", ":= '0';"], prefixTabs=1)	# the address decoder guarantees correct rdata for one cycle only, so this must be disabled
+			t.AddRow(["constant picorv32_TWO_STAGE_SHIFT", ": sl", ":= '" + str(int(self.TWO_STAGE_SHIFT)) + "';"], prefixTabs=1)	# Enables/disables a two-stage bit shift operation. When enabled, this is a medium-speed shift. When disabled, it is slow
+			t.AddRow(["constant picorv32_BARREL_SHIFTER", ": sl", ":= '" + str(int(self.BARREL_SHIFTER)) + "';"], prefixTabs=1)	# Enables/disables the fast barrel bit shift operation. Overrides TWO_STAGE_SHIFT when enabled
+			t.AddRow(["constant picorv32_TWO_CYCLE_COMPARE", ": sl", ":= '0';"], prefixTabs=1)	# We want compares to be fast, so this needs to be disabled
+			t.AddRow(["constant picorv32_TWO_CYCLE_ALU", ": sl", ":= '0';"], prefixTabs=1)	# ALU operations must be fast, so this is disabled
+			t.AddRow(["constant picorv32_COMPRESSED_ISA", ": sl", ":= '" + str(int(self.COMPRESSED_ISA)) + "';"], prefixTabs=1)	# Enables/disables the compressed ISA extension RV32IC
+			t.AddRow(["constant picorv32_CATCH_MISALIGN", ": sl", ":= '1';"], prefixTabs=1)	# catch misaligned memory addresses; disabling this does not help bad compressed-ISA problems
+			t.AddRow(["constant picorv32_CATCH_ILLINSN", ": sl", ":= '1';"], prefixTabs=1)	# catch illegal instructions; disabling this does not help bad compressed-ISA problems
+			t.AddRow(["constant picorv32_ENABLE_PCPI", ": sl", ":= '0';"], prefixTabs=1)	# the pico coprocessor interface is unused; it does not control the internal multiplier and divider
+			t.AddRow(["constant picorv32_ENABLE_MUL", ": sl", ":= '" + str(int(self.ENABLE_MUL)) + "';"], prefixTabs=1)	# Enables/disables the hardware multiplier
+			t.AddRow(["constant picorv32_ENABLE_FAST_MUL", ": sl", ":= '" + str(int(self.ENABLE_FAST_MUL)) + "';"], prefixTabs=1)	# Enables/disables the fast hardware multiplier. If both ENABLE_FAST_MUL and ENABLE_MUL are enabled, the ENABLE_MUL is ignored and the fast hardware multiplier is instantiated
+			t.AddRow(["constant picorv32_ENABLE_DIV", ": sl", ":= '" + str(int(self.ENABLE_DIV)) + "';"], prefixTabs=1)	# Enables/disables the hardware divider and remainder calculator
+			t.AddRow(["constant picorv32_ENABLE_IRQ", ": sl", ":= '1';"], prefixTabs=1)	# Enables/disables processor interrupts
+			t.AddRow(["constant picorv32_ENABLE_IRQ_FAST_CONTEXT_SWITCHING", ": sl", ":= '" + str(int(self.ENABLE_IRQ_FAST_CONTEXT_SWITCHING)) + "';"], prefixTabs=1)
+			t.AddRow(["constant picorv32_ENABLE_IRQ_QREGS", ": sl", ":= '" + str(int(self.ENABLE_IRQ_QREGS)) + "';"], prefixTabs=1)	# Enables/disables the four IRQ registers, which help speed IRQ calls
+			t.AddRow(["constant picorv32_ENABLE_IRQ_TIMER", ": sl", ":= '0';"], prefixTabs=1)	# Enables the timer instruction
+			t.AddRow(["constant picorv32_ENABLE_TRACE", ": sl", ":= '0';"], prefixTabs=1)
+			t.AddRow(["constant picorv32_REGS_INIT_ZERO", ": sl", ":= '0';"], prefixTabs=1)	# Don't initialize registers to zero. While this would be convenient for simulation, it could be detrimental for synthesis
+			t.AddRow(["constant picorv32_MASKED_IRQ", ": slv(31 downto 0)", ":= X\"{:08x}".format(self.MASKED_IRQ) + "\";"], prefixTabs=1)	# Any '1' bit corresponds to a permenantely disabled IRQ
+			t.AddRow(["constant picorv32_LATCHED_IRQ", ": slv(31 downto 0)", ":= X\"00000000\";"], prefixTabs=1)	# All interrupts are "level sensitive". This means the interrupt is initiated whenever the IRQ bit is high, and peripherals are responsible for setting their IRQ bit low again. This was done because using edge sensitive interrupts makes the interrupt handler execute twice in a row, since the CPU does not update the next_irq_pending signal at the appropriate time
+			t.AddRow(["constant picorv32_PROGADDR_RESET", ": slv(31 downto 0)", ":= X\"{:08x}\";".format(self.ProgramCounterInit)], prefixTabs=1)	# The reset value of the program counter, which must be the start of the program. This MUST be the beginning of your program, which MUST be set to the start of the ROM
 			t.AddRow(["constant picorv32_PROGADDR_IRQ", ": slv(31 downto 0)", ":= X\"{:08x}\";".format(self.PROGADDR_IRQ)], prefixTabs=1)	# The address of the master IRQ handling function (this is NOT the interrupt vector table!!! This is the function that is called whenever ANY interrupt occurs)
-		t.AddRow(["constant picorv32_PROGADDR_IVT", ": slv(31 downto 0)", ":= X\"{:08x}\";".format(self.VectorsStartAddress)], prefixTabs=1)	# The address of the master IRQ handling function (this is NOT the interrupt vector table!!! This is the function that is called whenever ANY interrupt occurs)
-		t.AddRow(["constant picorv32_STACKADDR", ": slv(31 downto 0)", ":= X\"FFFFFFFF\";"], prefixTabs=1)	# Do not hardware initialize the stack pointer (we cannot initialize register files to specific values). Allow software to do this instead
+			t.AddRow(["constant picorv32_PROGADDR_IVT", ": slv(31 downto 0)", ":= X\"{:08x}\";".format(self.VectorsStartAddress)], prefixTabs=1)	# The address of the master IRQ handling function (this is NOT the interrupt vector table!!! This is the function that is called whenever ANY interrupt occurs)
+			t.AddRow(["constant picorv32_STACKADDR", ": slv(31 downto 0)", ":= X\"FFFFFFFF\";"], prefixTabs=1)	# Do not hardware initialize the stack pointer (we cannot initialize register files to specific values). Allow software to do this instead
 
-		t.AddBlankLines(3)
+			t.AddBlankLines(3)
 
-		s += t.ToString()
+			s += t.ToString()
 
 		# Add the bit field defines
 		t = TabbedTable()
@@ -2238,8 +2233,7 @@ class ChipGenerator():
 		
 		# Save the file
 		s = re.sub(r'\n{3,}', '\n\n', s.expandtabs(4))
-		geo = getattr(self, 'McuMpGeometry', None) or {}
-		if not isArgusFamily(self.NumHarts, geo.get('chipNameConfigured')):
+		if not frozen:
 			s = addComments(s, MAP_SECTIONS, MAP_COMMENTS)
 		f = open(outPath, 'w', newline='\n')
 		f.write(s)
