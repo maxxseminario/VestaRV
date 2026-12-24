@@ -6,6 +6,7 @@ use ieee.std_logic_1164.all;
 
 package spi_bfm_pkg is
 
+    -- === Pad lines ===
     -- Lines driven by the external master
     type spi_ext_master_t is record
         sck  : std_logic;
@@ -18,6 +19,7 @@ package spi_bfm_pkg is
         mosi => '0'
     );
 
+    -- === Bus procedures ===
     -- Sends one bit, where half is the time between two SCK steps
     procedure spi_ext_send_bit(
         signal e : inout spi_ext_master_t;
@@ -32,8 +34,7 @@ package spi_bfm_pkg is
         signal miso : in    std_logic;
         q           : out   std_logic);
 
-    -- Exchanges one bit as a master with CPHA = 1 and either idle level of SCK
-    -- MOSI changes at the leading edge, and MISO is sampled at the trailing edge
+    -- Exchanges one bit with CPHA = 1: MOSI changes at the leading edge, MISO is read at the trailing edge
     procedure spi_ext_cpha1_bit(
         signal e    : inout spi_ext_master_t;
         cpol        : in    std_logic;
@@ -52,6 +53,7 @@ end package spi_bfm_pkg;
 
 package body spi_bfm_pkg is
 
+    -- === Bus procedures ===
     -- Sends one bit; MOSI stays valid past the falling SCK edge, where the slave samples it
     procedure spi_ext_send_bit(
         signal e : inout spi_ext_master_t;

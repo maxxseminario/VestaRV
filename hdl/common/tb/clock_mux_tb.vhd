@@ -1,6 +1,5 @@
 -- VestaRV: capture-race testbench of the glitch-free clock mux
--- Moves the select just as one slice captures, swept over delta cycles as gate delays
--- Two slices must never be open at once, and the selected one must open
+-- Moves the select as one slice captures; two slices must never be open, and the new one must open
 -- A new slice must also wait while the clock of the open one stands still
 
 library ieee;

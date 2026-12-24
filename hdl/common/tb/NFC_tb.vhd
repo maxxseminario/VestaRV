@@ -902,8 +902,7 @@ begin
             check_state("GROUP12a: state = READY at the end of the poll", StREADY);
         end procedure;
 
-        -- DBG read while both frame counters advance
-        -- Neither count may go back, and the transmit count may never lead the receive count
+        -- DBG read while both frame counters advance: neither goes back, and transmit never leads receive
         procedure test_counter_poll is
             variable reads    : natural := 0;
             variable bad      : natural := 0;
@@ -1148,8 +1147,7 @@ begin
             sb.check_bit("GROUP13d: one of two UID bytes sent, silent", rsp.seen, '0');
         end procedure;
 
-        -- A clear on every cycle around each flag event
-        -- A clear before a read could see the event keeps the flag, a later one takes it
+        -- A clear on every cycle around each event: one before a read could see it keeps the flag
         procedure test_clear_race is
             variable delay : time := 0 ns;
             variable met   : natural;

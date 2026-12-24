@@ -11,8 +11,8 @@ entity tile_pmp_tb is
     generic (
         SEED     : positive := 1;
         IF_AHEAD : boolean  := true;
-        -- Resets, each with a new program, and trap handler visits in each
-        -- Every kind of event must happen, so a short run may fail for want of one
+
+        -- Resets, each with a new program, and trap visits in each; a short run may miss a required event
         RUNS     : natural  := 24;
         VISITS   : positive := 20;
         -- Withholds one kind of event, so that the run must fail
@@ -327,8 +327,7 @@ begin
         );
 
     -- === Memory and requests ===
-    -- Program, data and bench registers, interrupts and halts
-    -- One random draw per statement: simulators differ in the order inside an expression
+    -- Memory, bench registers, interrupts and halts; one random draw per statement, as simulators differ
     memory: process
         variable rand    : random_gen;
         variable ram     : words_t(0 to 63) := (others => x"00000000");
@@ -890,9 +889,7 @@ begin
             op(csrw(csr, tmp));
         end procedure;
 
-        -- Sets up the registers, the TCM and the traps, then enters the field with an ecall
-        -- x10-x15 work, x16 x17 data, x18 x19 PMP values for the field
-        -- x27 bench registers, x28 x29 trap handler, x30 x31 debug handler
+        -- Start code: x10-x17 work and data, x18 x19 PMP values, x27 bench, x28 x29 trap, x30 x31 debug handler
         procedure write_start is
             variable loop_at : natural;
         begin

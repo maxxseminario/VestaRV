@@ -19,8 +19,7 @@ entity i2c_host_model is
         scl_out : out std_logic := '0';
         scl_oe  : out std_logic := '0';
 
-        -- Settings, stable during a segment
-        -- A segment can begin with a repeated START, and can end without a STOP
+        -- Settings, stable during a segment, which can begin with a repeated START and end without a STOP
         cfg_go          : in std_logic := '0';
         cfg_op          : in natural   := I2CT_OP_XFER;
         cfg_sr          : in boolean   := false;

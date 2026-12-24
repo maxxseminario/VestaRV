@@ -288,8 +288,7 @@ begin
             sb.check_bit("IRQ-e: THINKDONE flag stays set", to_X01(rd(0)), '1');
         end procedure;
 
-        -- A start pulse with the register bus idle does the same as a register write
-        -- The pulse must start one run only and leave the output stable
+        -- A start pulse with the register bus idle starts one run only, as a register write does
         procedure test_start_pulse is
             variable ref_w  : std_logic_vector(31 downto 0);
             variable out_w  : std_logic_vector(31 downto 0);

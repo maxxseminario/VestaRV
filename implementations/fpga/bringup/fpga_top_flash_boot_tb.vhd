@@ -1,10 +1,6 @@
 -- VestaRV: FPGA bring-up bench through the generated board top level (fpga_top.vhd)
--- The board view of :fpga_flash_boot: the flash model on p0_0 to p0_3, BOOT (p0_7) high, 24 MHz on clk_hfxt, and the
--- verdict on pass_led, the pin a board puts an LED on.
--- Every pin carries a weak pull-down, so a pin that fpga_top fails to drive or release reads 'L' rather than a value
--- the bench supplies.
--- Fails on the TRAP pin (p0_6), or on a UART start bit on TX0 (p1_4): TX idles high from reset, and only the Forth
--- monitor of the ROM transmits.
+-- Boots from the flash model on p0_0 to p0_3 and waits for pass_led, the LED pin on a board
+-- Fails on the trap pin (p0_6), or when the Forth monitor of the ROM transmits on TX0 (p1_4)
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -71,7 +67,7 @@ begin
     clk_hfxt <= not clk_hfxt after clk_hfxt_period / 2;
     clk_lfxt <= not clk_lfxt after clk_lfxt_period / 2;
 
-    -- Weak pulls: the bench's own driver on every pin is 'L'. BOOT is strapped high.
+    -- Weak pull-downs, so a pin that fpga_top does not drive reads 'L'; BOOT is strapped high
     p0_0 <= 'L';
     p0_1 <= 'L';
     p0_2 <= 'L';
@@ -162,8 +158,7 @@ begin
         );
 
     -- === Reset and checks ===
-    -- Reset is pulsed from '1', as asic_default_boot_tb does: serial_flash.vhd loads its image on
-    -- the RISING edge of mem_reset, which a reset held from time zero never produces.
+    -- Reset starts high, as the flash model loads its image on the rising edge of mem_reset
     ProcReset: process
     begin
         wait for 1 us;
@@ -175,7 +170,7 @@ begin
         wait;
     end process;
 
-    -- A UART start bit: TX falls after it has idled high.
+    -- A UART start bit: TX falls after it has idled high
     ProcMonitor: process
     begin
         wait until released;

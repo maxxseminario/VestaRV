@@ -98,8 +98,7 @@ package onewire_bfm_pkg is
         arm        => '0'
     );
 
-    -- Sets up the model for one operation
-    -- stuck holds the line low like a short, and corrupt marks each pulse as wrong
+    -- Sets up one operation; stuck holds the line low like a short, corrupt marks each pulse as wrong
     procedure ow_arm(
         signal cfg : inout ow_target_cfg_t;
         op         : in    std_logic_vector(2 downto 0);

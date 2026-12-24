@@ -621,8 +621,7 @@ begin
             wait for 2 us;
         end procedure;
 
-        -- Full reader sequence: request, anticollision, select, read
-        -- pwrsts is the power status byte that this boot must publish
+        -- Reader sequence: request, anticollision, select, read; pwrsts is the power status to expect
         procedure serve_sequence(
             tag    : in string;
             pwrsts : in std_logic_vector(7 downto 0)) is

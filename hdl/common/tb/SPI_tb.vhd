@@ -22,8 +22,7 @@ architecture sim of SPI_tb is
     -- Peripheral clock period
     constant PERIOD : time := 100 ns;
 
-    -- Length of one SCK phase in slave mode, longer than four peripheral clocks
-    -- SCK_ASY shares no factor with the clock period, so the edges drift
+    -- SCK phase in slave mode, over four peripheral clocks; SCK_ASY drifts against the clock
     constant SCK_HALF : time := 450 ns;
     constant SCK_ASY  : time := 417 ns;
 
@@ -688,8 +687,7 @@ begin
             check_sweep_ran("GROUP13");
         end procedure;
 
-        -- Two frames after the divider changes from br_old to br_new
-        -- The second write comes after the TX-empty flag, or after BUSY clears
+        -- Two frames across a divider change, written after the TX-empty flag or after BUSY clears
         procedure change_divider(
             k          : in natural;
             i          : in natural;

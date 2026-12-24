@@ -196,8 +196,7 @@ begin
             crd(CA_MTIME_LO, rd);
             sb.check((rd and x"FFFFFF00") = x"0000AA00", "C: mtime lo lane-merge clobbered other lanes");
 
-            -- A write to one half stops the count for one cycle, for the other half as well
-            -- Compare two equally long windows, of which only the first holds a write
+            -- A write to one half stops both halves for one cycle: compare equal windows with and without it
             read_time(t1);
             cwr(CA_MTIME_HI, x"00000000");
             read_time(t2);

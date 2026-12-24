@@ -17,8 +17,8 @@ entity vesta_isa_tb is
         CLK_PERIOD_NS : time    := 10 ns;
         -- Longest run in clocks
         WATCHDOG_CYCLES : natural := 300_000;
-        -- ISA features of the core, which must match the image build defines
-        -- ZIHPM and ZAWRS are off because a single bare core cannot complete their tests
+
+        -- ISA features, as in the image build; a single bare core cannot complete the ZIHPM and ZAWRS tests
         ENABLE_MUL      : boolean := true;
         ENABLE_DIV      : boolean := true;
         ENABLE_BITMANIP : boolean := true;
@@ -69,8 +69,7 @@ architecture sim of vesta_isa_tb is
     -- === Memory image ===
     type ram_t is array (0 to RAM_WORDS-1) of std_logic_vector(31 downto 0);
 
-    -- Loads the image, one binary word per line
-    -- Returns zeros for a bad file: file_guard reports it, asserts here do not stop
+    -- Loads the image, one binary word per line; a bad file gives zeros, which file_guard reports
     impure function load_rcf return ram_t is
         variable r     : ram_t := (others => (others => '0'));
         file     f     : text;
