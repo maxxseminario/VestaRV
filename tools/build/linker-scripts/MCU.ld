@@ -106,6 +106,47 @@ SECTIONS
 	.__interrupt_vector_80	ORIGIN(vectors) + 4 * 80	: { KEEP(*(.__interrupt_vector_80)) }
 	.__interrupt_vector_81	ORIGIN(vectors) + 4 * 81	: { KEEP(*(.__interrupt_vector_81)) }
 	.__interrupt_vector_82	ORIGIN(vectors) + 4 * 82	: { KEEP(*(.__interrupt_vector_82)) }
+	.__interrupt_vector_83	ORIGIN(vectors) + 4 * 83	: { KEEP(*(.__interrupt_vector_83)) }
+	.__interrupt_vector_84	ORIGIN(vectors) + 4 * 84	: { KEEP(*(.__interrupt_vector_84)) }
+	.__interrupt_vector_85	ORIGIN(vectors) + 4 * 85	: { KEEP(*(.__interrupt_vector_85)) }
+	.__interrupt_vector_86	ORIGIN(vectors) + 4 * 86	: { KEEP(*(.__interrupt_vector_86)) }
+	.__interrupt_vector_87	ORIGIN(vectors) + 4 * 87	: { KEEP(*(.__interrupt_vector_87)) }
+	.__interrupt_vector_88	ORIGIN(vectors) + 4 * 88	: { KEEP(*(.__interrupt_vector_88)) }
+	.__interrupt_vector_89	ORIGIN(vectors) + 4 * 89	: { KEEP(*(.__interrupt_vector_89)) }
+	.__interrupt_vector_90	ORIGIN(vectors) + 4 * 90	: { KEEP(*(.__interrupt_vector_90)) }
+	.__interrupt_vector_91	ORIGIN(vectors) + 4 * 91	: { KEEP(*(.__interrupt_vector_91)) }
+	.__interrupt_vector_92	ORIGIN(vectors) + 4 * 92	: { KEEP(*(.__interrupt_vector_92)) }
+	.__interrupt_vector_93	ORIGIN(vectors) + 4 * 93	: { KEEP(*(.__interrupt_vector_93)) }
+	.__interrupt_vector_94	ORIGIN(vectors) + 4 * 94	: { KEEP(*(.__interrupt_vector_94)) }
+	.__interrupt_vector_95	ORIGIN(vectors) + 4 * 95	: { KEEP(*(.__interrupt_vector_95)) }
+	.__interrupt_vector_96	ORIGIN(vectors) + 4 * 96	: { KEEP(*(.__interrupt_vector_96)) }
+	.__interrupt_vector_97	ORIGIN(vectors) + 4 * 97	: { KEEP(*(.__interrupt_vector_97)) }
+	.__interrupt_vector_98	ORIGIN(vectors) + 4 * 98	: { KEEP(*(.__interrupt_vector_98)) }
+	.__interrupt_vector_99	ORIGIN(vectors) + 4 * 99	: { KEEP(*(.__interrupt_vector_99)) }
+	.__interrupt_vector_100	ORIGIN(vectors) + 4 * 100	: { KEEP(*(.__interrupt_vector_100)) }
+	.__interrupt_vector_101	ORIGIN(vectors) + 4 * 101	: { KEEP(*(.__interrupt_vector_101)) }
+	.__interrupt_vector_102	ORIGIN(vectors) + 4 * 102	: { KEEP(*(.__interrupt_vector_102)) }
+	.__interrupt_vector_103	ORIGIN(vectors) + 4 * 103	: { KEEP(*(.__interrupt_vector_103)) }
+	.__interrupt_vector_104	ORIGIN(vectors) + 4 * 104	: { KEEP(*(.__interrupt_vector_104)) }
+	.__interrupt_vector_105	ORIGIN(vectors) + 4 * 105	: { KEEP(*(.__interrupt_vector_105)) }
+	.__interrupt_vector_106	ORIGIN(vectors) + 4 * 106	: { KEEP(*(.__interrupt_vector_106)) }
+	.__interrupt_vector_107	ORIGIN(vectors) + 4 * 107	: { KEEP(*(.__interrupt_vector_107)) }
+	.__interrupt_vector_108	ORIGIN(vectors) + 4 * 108	: { KEEP(*(.__interrupt_vector_108)) }
+	.__interrupt_vector_109	ORIGIN(vectors) + 4 * 109	: { KEEP(*(.__interrupt_vector_109)) }
+	.__interrupt_vector_110	ORIGIN(vectors) + 4 * 110	: { KEEP(*(.__interrupt_vector_110)) }
+	.__interrupt_vector_111	ORIGIN(vectors) + 4 * 111	: { KEEP(*(.__interrupt_vector_111)) }
+	.__interrupt_vector_112	ORIGIN(vectors) + 4 * 112	: { KEEP(*(.__interrupt_vector_112)) }
+	.__interrupt_vector_113	ORIGIN(vectors) + 4 * 113	: { KEEP(*(.__interrupt_vector_113)) }
+	.__interrupt_vector_114	ORIGIN(vectors) + 4 * 114	: { KEEP(*(.__interrupt_vector_114)) }
+	.__interrupt_vector_115	ORIGIN(vectors) + 4 * 115	: { KEEP(*(.__interrupt_vector_115)) }
+	.__interrupt_vector_116	ORIGIN(vectors) + 4 * 116	: { KEEP(*(.__interrupt_vector_116)) }
+	.__interrupt_vector_117	ORIGIN(vectors) + 4 * 117	: { KEEP(*(.__interrupt_vector_117)) }
+	.__interrupt_vector_118	ORIGIN(vectors) + 4 * 118	: { KEEP(*(.__interrupt_vector_118)) }
+	.__interrupt_vector_119	ORIGIN(vectors) + 4 * 119	: { KEEP(*(.__interrupt_vector_119)) }
+	.__interrupt_vector_120	ORIGIN(vectors) + 4 * 120	: { KEEP(*(.__interrupt_vector_120)) }
+	.__interrupt_vector_121	ORIGIN(vectors) + 4 * 121	: { KEEP(*(.__interrupt_vector_121)) }
+	.__interrupt_vector_122	ORIGIN(vectors) + 4 * 122	: { KEEP(*(.__interrupt_vector_122)) }
+	.__interrupt_vector_123	ORIGIN(vectors) + 4 * 123	: { KEEP(*(.__interrupt_vector_123)) }
 	
 	
 	/* The text section, where the program is stored */
@@ -285,7 +326,7 @@ SECTIONS
 		*(.sdata .sdata.* .gnu.linkonce.s.*)
 	} > RAM	/* TODO: Change this if you want for smaller sized chips */
 	_edata = .; PROVIDE (edata = .);
-	. = .;
+	. = ALIGN(4);
 	__bss_start = .;
 	.sbss           :
 	{

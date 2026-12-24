@@ -102,6 +102,12 @@ exports_files(["mem_macros_sim.vhd"])
 # //opensource_sim/rv4th generates the same package with the real boot image.
 rom_image_pkg(name = "rom_image_empty")
 
+# The interrupt test, software/irqtest
+rom_image_pkg(
+    name = "rom_image_irqtest",
+    image = "//software/irqtest:rom",
+)
+
 # The MCU RTL, core spine first. The macro model is NOT here: it is not under
 # hdl/, so it is not in the //hdl:vhdl_sources pool, and it is prepended at
 # each consumer instead. Direct `entity work.x` instantiation binds at
@@ -334,5 +340,26 @@ ghdl_test(
     # not a budget.
     sim_timeout_s = 45,
     stop_time = "1ns",
+    tags = ["ghdl"],
+)
+
+# C and C++ interrupt handlers through RVISR of the generated MemoryMap.h, on all five harts.
+ghdl_test(
+    name = "mcu_irq_c",
+    size = "medium",
+    srcs = [
+        ":rom_image_irqtest",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        "irq_c_tb.vhd",
+    ],
+    data = ["//software/irqtest:rom"],
+    entity = "irq_c_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 240,
     tags = ["ghdl"],
 )
