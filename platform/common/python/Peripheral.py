@@ -124,8 +124,7 @@ class Peripheral():
 
 	InterruptPriority = None
 	LegacySlot = None	# The 0x4000-page slot NUMBER this peripheral owns (or owned, for shared-window
-						# devices moved out of the page): the RTL still indexes periph_dout by these
-						# numbers (e.g. to zero a moved peripheral's dead legacy window)
+						# devices moved out of the page)
 
 	# MCU_MP bus metadata (RTL-generation track Phase 2) — how the peripheral hangs off
 	# the chip's memory fabric; consumed by python/mcu_vhd.py to generate MCU.vhd

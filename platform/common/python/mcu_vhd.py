@@ -743,7 +743,6 @@ class McuVhdEmitter():
 		self.periphsByName = {}
 		for p in gen.Peripherals:
 			self.periphsByName[p.Name] = p
-		self.slotSpelling = gen.McuMpCompat['periphSlotSpelling']
 		self.irqVectors = gen.McuMpCompat['irqVectors']
 
 		# Shared-window geometry: SH_AW, bank count and NPU presence drive the memory-slave
@@ -1061,9 +1060,6 @@ class McuVhdEmitter():
 		if name not in self.periphsByName:
 			raise Exception('MCU.vhd emitter: description has no peripheral named "' + name + '"')
 		return self.periphsByName[name]
-
-	def slotName(self, periphName):
-		return 'PeriphSlot' + self.slotSpelling.get(periphName, periphName)
 
 	def crossCheck(self):
 		'''RAISE when the description and the transcribed RTL structure disagree.'''
@@ -3828,29 +3824,18 @@ class McuVhdEmitter():
 		]
 
 	def busPortValues(self, spec):
-		'''Values for the generic port names, private vs shared.'''
+		'''Values for the generic port names. Every peripheral sits on the shared bus.'''
 		name = spec['periph']
-		p = self.periph(name)
-		shared = getattr(p, 'SharedBus', None) == 'periph'
-		if shared:
-			return {
-				'clk_mem': 'mclk',
-				'en': self.shslv[name]['shim'] + '_sh_en_n',
-				'en_mem': self.shslv[name]['shim'] + '_sh_en_n',
-				'wen': 'sh_wen_n',
-				'addr_periph': 'sh_addr(5 downto 0)',
-				'write_data': 'sh_wdata',
-				'read_data': self.rdataSignal(name),
-			}
-		slot = self.slotName(name)
+		if getattr(self.periph(name), 'SharedBus', None) != 'periph':
+			raise Exception('MCU.vhd emitter: ' + name + ' is not on the shared peripheral bus')
 		return {
-			'clk_mem': 'clk_periph(' + slot + ')',
-			'en': 'mem_en_periph(' + slot + ')',
-			'en_mem': 'mem_en_periph(' + slot + ')',
-			'wen': 'wen_fe',
-			'addr_periph': 'addr_periph',
-			'write_data': 'write_data',
-			'read_data': 'periph_dout(' + slot + ')',
+			'clk_mem': 'mclk',
+			'en': self.shslv[name]['shim'] + '_sh_en_n',
+			'en_mem': self.shslv[name]['shim'] + '_sh_en_n',
+			'wen': 'sh_wen_n',
+			'addr_periph': 'sh_addr(5 downto 0)',
+			'write_data': 'sh_wdata',
+			'read_data': self.rdataSignal(name),
 		}
 
 	def emitBus(self, instKey):

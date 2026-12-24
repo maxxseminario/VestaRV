@@ -32,15 +32,12 @@ entity adddec is
 
         -- Block enables and gated clocks
         mem_en        : out std_logic_vector(2 downto 0);
-        mem_en_periph : out std_logic_vector(15 downto 0);
         clk_mem       : out std_logic_vector(2 downto 0);
-        clk_periph    : out std_logic_vector(15 downto 0);
         mem_en_flash  : out std_logic;
         clk_mem_flash : out std_logic;
 
         -- Read data from the memories
         mem_dout      : in  word_array(0 to 2);
-        periph_dout   : in  word_array(0 to 15);
         flash_dout    : in  std_logic_vector(31 downto 0)
     );
 end adddec;
@@ -105,19 +102,17 @@ begin
     process (clk, resetn)
     begin
         if resetn = '0' then
-            mem_en        <= (others => '1');
-            mem_en_periph <= (others => '1');
-            mab_out       <= (others => '0');
-            mem_addr      <= (others => '0');
-            addr_periph   <= (others => '0');
-            wen_fe        <= (others => '1');
+            mem_en      <= (others => '1');
+            mab_out     <= (others => '0');
+            mem_addr    <= (others => '0');
+            addr_periph <= (others => '0');
+            wen_fe      <= (others => '1');
         elsif falling_edge(clk) then
-            mem_en        <= mem_en_sig;
-            mem_en_periph <= (others => '1');
-            mab_out       <= data_addr;
-            mem_addr      <= data_addr(13 downto 2);
-            addr_periph   <= data_addr(7 downto 2);
-            wen_fe        <= wen;
+            mem_en      <= mem_en_sig;
+            mab_out     <= data_addr;
+            mem_addr    <= data_addr(13 downto 2);
+            addr_periph <= data_addr(7 downto 2);
+            wen_fe      <= wen;
         end if;
     end process;
 
@@ -165,16 +160,6 @@ begin
                 ClkOut => clk_mem(i)
             );
     end generate gen_cg_mem;
-
-    -- One gated clock per peripheral slot
-    gen_cg_periph: for i in 0 to 15 generate
-        cg_periph: entity work.ClkGate
-            port map (
-                ClkIn  => clk,
-                En     => not mem_en_periph(i),
-                ClkOut => clk_periph(i)
-            );
-    end generate gen_cg_periph;
 
     -- Flash enable and gated clock
     gen_flash_clk: if ENABLE_FLASH_EXTENDED_MEM generate
