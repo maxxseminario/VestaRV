@@ -1301,6 +1301,8 @@ ghdl_test(
     size = "small",
     srcs = [
         ":dma_arb_rtl",
+        "periph_tb_pkg.vhd",
+        "dma_bfm_pkg.vhd",
         "arb_lat_tb.vhd",
         "dma_arb_tb.vhd",
     ],

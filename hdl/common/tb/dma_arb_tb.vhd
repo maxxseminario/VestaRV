@@ -6,7 +6,8 @@ library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
-use IEEE.MATH_REAL.ALL;
+use work.periph_tb_pkg.all;
+use work.dma_bfm_pkg.all;
 
 entity dma_arb_tb is
     generic (
@@ -27,27 +28,8 @@ architecture sim of dma_arb_tb is
     constant NB  : natural := 4;
     constant DMA_IDX : natural := NB;
 
-    function clog2(v : natural) return natural is
-        variable w : natural := 0;
-    begin
-        while 2**w < v loop
-            w := w + 1;
-        end loop;
-        return w;
-    end function;
-    function max2(
-        a : natural;
-        b : natural) return natural is
-    begin
-        if a > b then
-            return a;
-        else
-            return b;
-        end if;
-    end function;
-
-    -- Bus widths; the DMA has the wider word address
-    constant MW  : natural := max2(1, clog2(N));
+    -- Bits of a master number, and bus widths; the DMA has the wider word address
+    constant MW  : natural := 3;
     constant AW  : natural := 12;
     constant DW  : natural := 32;
     constant AWD : natural := 15;
@@ -61,10 +43,9 @@ architecture sim of dma_arb_tb is
     constant CLK_PERIOD : time := 10 ns;
 
     -- === Signal declarations ===
-    -- Clock, reset and run control
-    signal clk        : std_logic := '0';
-    signal resetn     : std_logic := '0';
-    signal stop_clock : boolean   := false;
+    -- Clock and reset
+    signal clk    : std_logic := '0';
+    signal resetn : std_logic := '0';
 
     -- Per-master array types
     type slv12_arr is array(0 to NB-1) of std_logic_vector(AW-1 downto 0);
@@ -146,8 +127,6 @@ architecture sim of dma_arb_tb is
     signal dma_gnt      : std_logic;
     signal dma_done     : std_logic;
     signal dma_rdata_m  : std_logic_vector(DW-1 downto 0);
-    signal dma_irq_done : std_logic;
-    signal dma_irq_err  : std_logic;
 
     -- DMA register bus, active low
     signal en_mem      : std_logic := '1';
@@ -215,58 +194,25 @@ architecture sim of dma_arb_tb is
     end function;
     signal shram : ram_t := ram_init;
 
-    -- Error and status flags
-    signal mutex_err   : std_logic := '0';
-    signal cs_err      : std_logic := '0';
-    signal ghost_err   : std_logic := '0';
-    signal dma_ghost_err : std_logic := '0';
-    signal dma_proto_err : std_logic := '0';
-    signal dma_data_err  : std_logic := '0';
-    signal dma_busy      : std_logic := '0';
+    -- Pass and fail counts
+    shared variable sb : scoreboard;
+
+    -- A transfer of the DMA is in flight
+    signal dma_busy : std_logic := '0';
+
     -- A DMA write broke the reservation of a bench master
     signal dma_caused_scfail : std_logic := '0';
-    signal dma_stim_done : std_logic := '0';
+    signal dma_stim_done     : std_logic := '0';
 
     -- Word addresses the final checks read
     constant CTR_ADDR_I  : natural := 16#F00#;
     constant LRSC_ADDR_I : natural := 16#E00#;
     constant PROT_ADDR_I : natural := 16#D00#;
 
-    -- === Component declaration ===
-    -- Declared here so that the bench compiles without the DMA source
-    component DMA is
-        generic (
-            NCH : natural := 4;
-            AW  : natural := 15
-        );
-        port (
-            clk         : in  std_logic;
-            resetn      : in  std_logic;
-            ClkMem      : in  std_logic;
-            EnMemPeriph : in  std_logic;
-            WEn         : in  std_logic_vector(3 downto 0);
-            MABPart     : in  std_logic_vector(7 downto 2);
-            wdata       : in  std_logic_vector(31 downto 0);
-            rdata_out   : out std_logic_vector(31 downto 0);
-            m_req       : out std_logic;
-            m_we        : out std_logic_vector(3 downto 0);
-            m_addr      : out std_logic_vector(AW-1 downto 0);
-            m_wdata     : out std_logic_vector(31 downto 0);
-            m_gnt       : in  std_logic;
-            m_done      : in  std_logic;
-            m_rdata     : in  std_logic_vector(31 downto 0);
-            trig_uart0_rc  : in std_logic := '0';
-            trig_qspi0_rxf : in std_logic := '0';
-            trig_nfc0_rxf  : in std_logic := '0';
-            irq_done    : out std_logic;
-            irq_err     : out std_logic
-        );
-    end component;
-
 begin
 
     -- === Clock and reset ===
-    clk <= not clk after CLK_PERIOD/2 when not stop_clock else '0';
+    clock_gen(clk, CLK_PERIOD);
     resetn <= '0', '1' after 3*CLK_PERIOD;
 
     -- === Masters and boundary pipes ===
@@ -467,71 +413,62 @@ begin
 
     -- === DMA engine and its stimulus ===
     -- DMA engine, without triggers
-    dma0: DMA
+    dma0: entity work.DMA
         generic map (
             NCH => 4,
             AW  => AWD
         )
         port map (
-            clk            => clk,
-            resetn         => resetn,
-            ClkMem         => clk,
-            EnMemPeriph    => en_mem,
-            WEn            => wen_s,
-            MABPart        => dma_mab,
-            wdata          => dma_wdata_s,
-            rdata_out      => dma_rdata_s,
-            m_req          => dma_req,
-            m_we           => dma_we,
-            m_addr         => dma_addr,
-            m_wdata        => dma_wdata,
-            m_gnt          => dma_gnt,
-            m_done         => dma_done,
-            m_rdata        => dma_rdata_m,
-            trig_uart0_rc  => '0',
-            trig_qspi0_rxf => '0',
-            trig_nfc0_rxf  => '0',
-            irq_done       => dma_irq_done,
-            irq_err        => dma_irq_err
+            clk         => clk,
+            resetn      => resetn,
+            ClkMem      => clk,
+            EnMemPeriph => en_mem,
+            WEn         => wen_s,
+            MABPart     => dma_mab,
+            wdata       => dma_wdata_s,
+            rdata_out   => dma_rdata_s,
+            m_req       => dma_req,
+            m_we        => dma_we,
+            m_addr      => dma_addr,
+            m_wdata     => dma_wdata,
+            m_gnt       => dma_gnt,
+            m_done      => dma_done,
+            m_rdata     => dma_rdata_m
         );
 
     -- Drives the DMA: checked copies, and writes that disturb the LR/SC word
     dma_stim: process
-        -- Register slots and values
-        constant SLOT_CR    : natural := 0;
-        constant SLOT_SR    : natural := 1;
-        constant SLOT_C0SRC : natural := 2;
-        constant SLOT_C0DST : natural := 3;
-        constant SLOT_C0LEN : natural := 4;
-        constant SLOT_C0CFG : natural := 5;
-        constant DMAEN      : std_logic_vector(31 downto 0) := x"00000001";
-        constant CH0GO      : std_logic_vector(31 downto 0) := x"00000003";
-        constant CH0DONE_W1C: std_logic_vector(31 downto 0) := x"00000002";
-        constant CFG_BLOCK  : std_logic_vector(31 downto 0) := x"00000003";
-        constant CFG_FIXED  : std_logic_vector(31 downto 0) := x"00000000";
+        -- Register values
+        constant DMAEN      : word := x"00000001";
+        constant CH0GO      : word := x"00000003";
+        constant CH0DONE    : word := x"00000002";
+        constant CFG_BLOCK  : word := x"00000003";
+        constant CFG_FIXED  : word := x"00000000";
 
         -- Byte addresses of the copy buffers
-        constant SRC_A_BYTE : std_logic_vector(31 downto 0) := x"00001000";
-        constant SRC_B_BYTE : std_logic_vector(31 downto 0) := x"00001400";
-        constant DST_BYTE   : std_logic_vector(31 downto 0) := x"00001800";
-        constant SENT_BYTE  : std_logic_vector(31 downto 0) := x"00001C00";
-        constant LRSC_BYTE  : std_logic_vector(31 downto 0) := x"00003800";
+        constant SRC_A_BYTE : natural := 4 * SRC_A_W;
+        constant SRC_B_BYTE : natural := 4 * SRC_B_W;
+        constant DST_BYTE   : natural := 4 * DST_W;
+        constant SENT_BYTE  : natural := 4 * SENT_W;
+        constant LRSC_BYTE  : natural := 4 * LRSC_ADDR_I;
+
         -- Fewest checked copies, and the most rounds
-        constant N_FUNC     : natural := 6;
-        constant K_MAX      : natural := 1500;
-        variable v        : std_logic_vector(31 downto 0);
-        variable expw     : std_logic_vector(31 downto 0);
+        constant N_FUNC : natural := 6;
+        constant K_MAX  : natural := 1500;
+
+        variable rand     : random_gen;
+        variable v        : word;
         variable attempts : natural;
-        variable it       : natural;
-        variable s1       : positive;
-        variable s2       : positive;
-        type model_t is array (0 to 4*RWORDS-1) of std_logic_vector(31 downto 0);
-        variable model    : model_t := (others => (others => '0'));
+        variable it       : natural := 0;
+
+        -- Expected destination of the random copies
+        type model_t is array (0 to 4*RWORDS-1) of word;
+        variable model : model_t := (others => (others => '0'));
 
         -- Write one DMA register
         procedure reg_write(
             slot : natural;
-            val  : std_logic_vector(31 downto 0)) is
+            val  : word) is
         begin
             dma_mab     <= conv_std_logic_vector(slot, 6);
             dma_wdata_s <= val;
@@ -543,146 +480,138 @@ begin
             wait until rising_edge(clk);
         end procedure;
 
-        -- Read one DMA register
+        -- Read one DMA register, with a second cycle for the registered read data
         procedure reg_read(
             slot : natural;
-            val  : out std_logic_vector(31 downto 0)) is
+            val  : out word) is
         begin
             dma_mab <= conv_std_logic_vector(slot, 6);
             wen_s   <= "1111";
             en_mem  <= '0';
-            wait until rising_edge(clk);
-            -- Second cycle for the registered read data
-            wait until rising_edge(clk);
+            wait_rising(clk, 2);
             val := To_X01(dma_rdata_s);
             en_mem <= '1';
             wait until rising_edge(clk);
         end procedure;
 
-        -- Runs one copy on channel 0 and clears its done flag
-        procedure run_copy(
-            srcb : std_logic_vector(31 downto 0);
-            dstb : std_logic_vector(31 downto 0);
-            cfgv : std_logic_vector(31 downto 0);
-            lenw : natural) is
+        -- Program one channel
+        procedure prog(
+            ch  : natural;
+            src : natural;
+            dst : natural;
+            len : natural;
+            cfg : word) is
         begin
-            reg_write(SLOT_C0SRC, srcb);
-            reg_write(SLOT_C0DST, dstb);
-            reg_write(SLOT_C0LEN, conv_std_logic_vector(lenw, 32));
-            reg_write(SLOT_C0CFG, cfgv);
-            reg_write(SLOT_CR,    CH0GO);
-            attempts := 0;
-            loop
-                reg_read(SLOT_SR, v);
-                exit when v(1) = '1';
-                attempts := attempts + 1;
-                if attempts > 4000 then
-                    dma_data_err <= '1';
-                    report "DMA CH0DONE poll budget EXHAUSTED" severity error;
-                    exit;
-                end if;
-            end loop;
-            reg_write(SLOT_SR, CH0DONE_W1C);
+            reg_write(dma_ch_slot(ch, 0), w32(src));
+            reg_write(dma_ch_slot(ch, 1), w32(dst));
+            reg_write(dma_ch_slot(ch, 2), w32(len));
+            reg_write(dma_ch_slot(ch, 3), cfg);
         end procedure;
 
-        -- Random integer from lo to hi
-        impure function ri(
-            lo : integer;
-            hi : integer) return integer is
-            variable r : real;
+        -- Runs one copy on channel 0 and clears its done flag
+        procedure run_copy(
+            src : natural;
+            dst : natural;
+            cfg : word;
+            len : natural) is
         begin
-            uniform(s1, s2, r);
-            return lo + integer(trunc(r * real(hi - lo + 1)));
+            prog(0, src, dst, len, cfg);
+            reg_write(DMA_SLOT_CR, CH0GO);
+            attempts := 0;
+            loop
+                reg_read(DMA_SLOT_SR, v);
+                exit when v(DMA_SR_DONE0) = '1' or attempts = 4000;
+                attempts := attempts + 1;
+            end loop;
+            sb.check(v(DMA_SR_DONE0) = '1', "DMA CH0DONE poll budget EXHAUSTED");
+            reg_write(DMA_SLOT_SR, CH0DONE);
+        end procedure;
+
+        -- Word k of the source pattern that round it uses
+        impure function pattern(k : natural) return word is
+        begin
+            if it mod 2 = 0 then
+                return pat_a(k);
+            else
+                return pat_b(k);
+            end if;
         end function;
+
+        -- Copy with a new pattern each time, then a look at every word
+        procedure checked_copy is
+        begin
+            if it mod 2 = 0 then
+                run_copy(SRC_A_BYTE, DST_BYTE, CFG_BLOCK, DMA_LEN);
+            else
+                run_copy(SRC_B_BYTE, DST_BYTE, CFG_BLOCK, DMA_LEN);
+            end if;
+            for k in 0 to DMA_LEN-1 loop
+                sb.check(
+                    shram(DST_W + k) = pattern(k),
+                    "DMA dest mismatch it=" & integer'image(it) & " k=" & integer'image(k));
+            end loop;
+        end procedure;
 
         -- Random copies on all channels, some aborted; nothing else may change
         procedure random_round is
+            constant ROUND : string := "RANDOM ROUND SEED=" & integer'image(SEED) & ": ";
             type nat4 is array (0 to 3) of natural;
             variable src  : nat4;
             variable dst  : nat4;
             variable len  : nat4;
             variable left : natural;
             variable done : std_logic;
+            variable rest : word;
         begin
             for ch in 0 to 3 loop
-                len(ch) := ri(1, 12);
-                src(ch) := ch*RWORDS + ri(0, RWORDS-12);
-                dst(ch) := ch*RWORDS + ri(0, RWORDS-12);
-                reg_write(SLOT_C0SRC + 4*ch, conv_std_logic_vector(4*(RSRC_W + src(ch)), 32));
-                reg_write(SLOT_C0DST + 4*ch, conv_std_logic_vector(4*(RDST_W + dst(ch)), 32));
-                reg_write(SLOT_C0LEN + 4*ch, conv_std_logic_vector(len(ch), 32));
-                reg_write(SLOT_C0CFG + 4*ch, conv_std_logic_vector(3 + 64*ri(0, 1), 32));
+                len(ch) := rand.int(1, 12);
+                src(ch) := ch*RWORDS + rand.int(0, RWORDS-12);
+                dst(ch) := ch*RWORDS + rand.int(0, RWORDS-12);
+                prog(ch, 4*(RSRC_W + src(ch)), 4*(RDST_W + dst(ch)), len(ch), w32(3 + 64*rand.int(0, 1)));
             end loop;
-            reg_write(SLOT_CR, x"0000001F");
-            if ri(0, 1) = 1 then
-                for i in 1 to ri(1, 200) loop wait until rising_edge(clk); end loop;
-                reg_write(SLOT_CR, DMAEN + conv_std_logic_vector(32*ri(1, 15), 32));
+            reg_write(DMA_SLOT_CR, x"0000001F");
+            if rand.int(0, 1) = 1 then
+                wait_rising(clk, rand.int(1, 200));
+                reg_write(DMA_SLOT_CR, DMAEN + w32(32*rand.int(1, 15)));
             end if;
             attempts := 0;
             loop
-                reg_read(SLOT_SR, v);
-                exit when v(0) = '0';
+                reg_read(DMA_SLOT_SR, v);
+                exit when v(DMA_SR_BUSY) = '0';
                 attempts := attempts + 1;
-                assert attempts < 20000
-                    report "RANDOM ROUND SEED=" & integer'image(SEED) & ": BUSY never cleared" severity failure;
+                assert attempts < 20000 report ROUND & "BUSY never cleared" severity failure;
             end loop;
+
+            -- Every channel reports how many words it has left
             for ch in 0 to 3 loop
-                done := v(1 + ch);
-                reg_read(SLOT_C0LEN + 4*ch, expw);
-                left := conv_integer(expw(30 downto 0));
+                done := v(DMA_SR_DONE0 + ch);
+                reg_read(dma_ch_slot(ch, 2), rest);
+                left := conv_integer(rest(30 downto 0));
                 for k in 0 to len(ch) - left - 1 loop
                     model(dst(ch) + k) := shram(RSRC_W + src(ch) + k);
                 end loop;
-                if left > len(ch) or (done = '1' and left /= 0) then
-                    dma_data_err <= '1';
-                    report "RANDOM ROUND SEED=" & integer'image(SEED) & ": channel " & integer'image(ch)
-                        & " has " & integer'image(left) & " words left" severity error;
-                end if;
+                sb.check(
+                    left <= len(ch) and (done /= '1' or left = 0),
+                    ROUND & "channel " & integer'image(ch) & " has " & integer'image(left) & " words left");
             end loop;
             for k in model'range loop
-                if shram(RDST_W + k) /= model(k) then
-                    dma_data_err <= '1';
-                    report "RANDOM ROUND SEED=" & integer'image(SEED) & ": wrong destination word "
-                        & integer'image(k) severity error;
-                end if;
+                sb.check(shram(RDST_W + k) = model(k), ROUND & "wrong destination word " & integer'image(k));
             end loop;
-            reg_write(SLOT_SR, x"000001FE");
+            reg_write(DMA_SLOT_SR, x"000001FE");
         end procedure;
+
     begin
-        -- Idle register bus until reset is released
-        en_mem <= '1';
-        wen_s <= "1111";
-        dma_mab <= (others => '0');
-        dma_wdata_s <= (others => '0');
-        s1 := SEED;
-        s2 := 7919;
+        rand.seed(SEED, 7919);
         wait until resetn = '1';
         wait until rising_edge(clk);
-        reg_write(SLOT_CR, DMAEN);
+        reg_write(DMA_SLOT_CR, DMAEN);
 
         -- Runs as long as the bench masters, so that it overlaps their LR/SC accesses
-        it := 0;
         while (mb_finished /= (mb_finished'range => '1') or it < N_FUNC) and it < K_MAX loop
             -- Writes onto the LR/SC word
             run_copy(SENT_BYTE, LRSC_BYTE, CFG_FIXED, 16);
-            -- Checked copy, with a new pattern each time
-            if (it mod 2) = 0 then
-                run_copy(SRC_A_BYTE, DST_BYTE, CFG_BLOCK, DMA_LEN);
-            else
-                run_copy(SRC_B_BYTE, DST_BYTE, CFG_BLOCK, DMA_LEN);
-            end if;
-            for k in 0 to DMA_LEN-1 loop
-                if (it mod 2) = 0 then
-                    expw := pat_a(k);
-                else
-                    expw := pat_b(k);
-                end if;
-                if shram(DST_W + k) /= expw then
-                    dma_data_err <= '1';
-                    report "DMA dest mismatch it=" & integer'image(it) &
-                           " k=" & integer'image(k) severity error;
-                end if;
-            end loop;
+            checked_copy;
+
             -- Sometimes all four channels at once
             if it mod 4 = 3 then
                 random_round;
@@ -717,14 +646,20 @@ begin
         end if;
     end process;
 
-    -- A done without a transfer is an error
+    -- A done without a transfer is an error, and so is a second access for one request
     dma_ghost_chk: process(clk)
+        variable served : boolean := false;
     begin
         if rising_edge(clk) then
-            if dma_done = '1' and dma_busy = '0' and dma_req = '0' then
-                dma_ghost_err <= '1';
-                report "DMA GHOST DONE: arb_done(4) with no txn in flight"
-                    severity error;
+            if dma_done = '1' then
+                sb.check(dma_busy = '1' or dma_req = '1', "DMA GHOST DONE: arb_done(4) with no txn in flight");
+            end if;
+            if s_en = '1' and conv_integer(s_master) = DMA_IDX then
+                sb.check(not served, "DMA GHOST ACCESS: the arbiter ran one request twice");
+                served := true;
+            end if;
+            if dma_req = '0' then
+                served := false;
             end if;
         end if;
     end process;
@@ -746,19 +681,12 @@ begin
         elsif rising_edge(clk) then
             if dma_req = '1' then
                 if prev_req = '1' then
-                    if dma_addr /= h_addr or dma_we /= h_we
-                       or dma_wdata /= h_wdata then
-                        dma_proto_err <= '1';
-                        report "DMA PROTOCOL: m_* changed while m_req held high"
-                            severity error;
-                    end if;
+                    sb.check(
+                        dma_addr = h_addr and dma_we = h_we and dma_wdata = h_wdata,
+                        "DMA PROTOCOL: m_* changed while m_req held high");
                 -- A new transfer
                 else
-                    if not gap_ok then
-                        dma_proto_err <= '1';
-                        report "DMA PROTOCOL: no observed-low gap between txns"
-                            severity error;
-                    end if;
+                    sb.check(gap_ok, "DMA PROTOCOL: no observed-low gap between txns");
                     h_addr := dma_addr;
                     h_we := dma_we;
                     h_wdata := dma_wdata;
@@ -771,7 +699,7 @@ begin
         end if;
     end process;
 
-    -- Notes which master broke a reservation, to see whether the DMA ever does
+    -- Checks each store-conditional, and notes whether the DMA ever breaks a reservation
     lrsc_kill_chk: process(clk, resetn)
         type killer_arr is array(0 to NB-1) of integer range -1 to N-1;
         variable resv_open : std_logic_vector(NB-1 downto 0);
@@ -789,42 +717,35 @@ begin
                 m         := conv_integer(s_master);
                 tag       := a_lrsc((m+1)*2-1 downto m*2);
                 committed := (s_we_g /= "0000");
-                -- Load-reserved
+
+                -- A store-conditional writes only while its reservation holds
+                if tag = "10" and m < NB then
+                    sb.check(
+                        committed = (resv_open(m) = '1'),
+                        "LR/SC: master " & integer'image(m) & " store-conditional against its reservation");
+                end if;
                 if tag = "01" then
+                    -- Load-reserved
                     if m < NB then
                         resv_open(m) := '1';
                         killer(m) := -1;
                     end if;
-                -- Store-conditional, which fails when it does not write
-                elsif tag = "10" then
-                    if committed then
-                        for j in 0 to NB-1 loop
-                            if j /= m and resv_open(j) = '1' then
-                                killer(j) := m;
-                                resv_open(j) := '0';
-                            end if;
-                        end loop;
-                        if m < NB then resv_open(m) := '0'; end if;
-                    else
-                        if m < NB then
-                            if killer(m) = DMA_IDX then
-                                dma_caused_scfail <= '1';
-                            end if;
-                            resv_open(m) := '0';
-                            killer(m) := -1;
+                elsif committed then
+                    -- Any write breaks the reservations of the others
+                    for j in 0 to NB-1 loop
+                        if j /= m and resv_open(j) = '1' then
+                            killer(j) := m;
+                            resv_open(j) := '0';
                         end if;
+                    end loop;
+                    if m < NB then resv_open(m) := '0'; end if;
+                elsif tag = "10" and m < NB then
+                    -- Store-conditional that did not write
+                    if killer(m) = DMA_IDX then
+                        dma_caused_scfail <= '1';
                     end if;
-                -- Plain access, where any write breaks the reservations
-                else
-                    if committed then
-                        for j in 0 to NB-1 loop
-                            if j /= m and resv_open(j) = '1' then
-                                killer(j) := m;
-                                resv_open(j) := '0';
-                            end if;
-                        end loop;
-                        if m < NB then resv_open(m) := '0'; end if;
-                    end if;
+                    resv_open(m) := '0';
+                    killer(m) := -1;
                 end if;
             end if;
         end if;
@@ -840,10 +761,7 @@ begin
             for i in 0 to N-1 loop
                 if arb_gnt(i) = '1' then cnt := cnt + 1; end if;
             end loop;
-            if cnt > 1 then
-                mutex_err <= '1';
-                report "MUTUAL EXCLUSION VIOLATED" severity error;
-            end if;
+            sb.check(cnt <= 1, "MUTUAL EXCLUSION VIOLATED");
         end if;
     end process;
 
@@ -855,14 +773,12 @@ begin
         if rising_edge(clk) then
             for i in 0 to NB-1 loop
                 if mb_done(i) = '1' then
-                    if cs_active and i /= cs_owner then
-                        cs_err <= '1';
-                        report "GRANT-LOCK VIOLATED: master " & integer'image(i) &
-                               " completed a txn inside master " &
-                               integer'image(cs_owner) & "'s locked RMW pair"
-                            severity error;
-                    elsif cs_active and i = cs_owner then
-                        cs_active := false;
+                    if cs_active then
+                        sb.check(
+                            i = cs_owner,
+                            "GRANT-LOCK VIOLATED: master " & integer'image(i) & " completed a txn inside master " &
+                            integer'image(cs_owner) & "'s locked RMW pair");
+                        cs_active := i /= cs_owner;
                     elsif mb_lock(i) = '1' and mb_we(i) = "0000" then
                         cs_active := true;
                         cs_owner  := i;
@@ -877,80 +793,57 @@ begin
     begin
         if rising_edge(clk) then
             for i in 0 to NB-1 loop
-                if mb_done(i) = '1' and mb_busy(i) = '0' then
-                    ghost_err <= '1';
-                    report "GHOST DONE: master " & integer'image(i) &
-                           " got done with no transaction in flight"
-                        severity error;
+                if mb_done(i) = '1' then
+                    sb.check(
+                        mb_busy(i) = '1',
+                        "GHOST DONE: master " & integer'image(i) & " got done with no transaction in flight");
                 end if;
             end loop;
         end if;
     end process;
 
     -- === Final checks ===
-    -- Final results
+    -- Waits for all masters, then checks the counters that they share
     report_proc: process
-        variable v : natural;
+
+        -- Checks one shared counter
+        procedure check_counter(
+            tag  : string;
+            addr : natural;
+            exp  : natural) is
+        begin
+            sb.check(
+                shram(addr) = w32(exp),
+                tag & " COUNTER MISMATCH: expected " & integer'image(exp) & " got " & img(shram(addr)));
+        end procedure;
     begin
         wait until resetn = '1';
-        -- All masters must finish in time
         for t in 0 to 50000 * N loop
             wait until rising_edge(clk);
-            exit when mb_finished = (mb_finished'range => '1')
-                      and dma_stim_done = '1';
+            exit when mb_finished = (mb_finished'range => '1') and dma_stim_done = '1';
         end loop;
-
-        if mb_finished /= (mb_finished'range => '1') then
-            report "WATCHDOG: not all BFMs finished (starvation/deadlock)"
-                severity failure;
-        end if;
-        if dma_stim_done /= '1' then
-            report "WATCHDOG: DMA stimulus did not finish (DMA starvation?)"
-                severity failure;
-        end if;
-
+        sb.check(mb_finished = (mb_finished'range => '1'), "WATCHDOG: not all BFMs finished (starvation/deadlock)");
+        sb.check(dma_stim_done = '1', "WATCHDOG: DMA stimulus did not finish (DMA starvation?)");
         wait for 5*CLK_PERIOD;
 
-        -- Counter kept by locked pairs: no update may be lost
-        if shram(CTR_ADDR_I) /= conv_std_logic_vector(NB*N_RMW, 32) then
-            v := conv_integer(shram(CTR_ADDR_I)(30 downto 0));
-            report "GRANT-LOCK COUNTER MISMATCH: expected " &
-                   integer'image(NB*N_RMW) & " got " & integer'image(v)
-                severity failure;
-        end if;
-        -- Counter guarded by a mutex
-        if shram(PROT_ADDR_I) /= conv_std_logic_vector(NB*N_MTX, 32) then
-            v := conv_integer(shram(PROT_ADDR_I)(30 downto 0));
-            report "MUTEX-PROTECTED COUNTER MISMATCH: expected " &
-                   integer'image(NB*N_MTX) & " got " & integer'image(v)
-                severity failure;
-        end if;
-        -- The LR/SC word itself is not checked, because the DMA writes onto it
-
-        report "LR/SC-KILL (i): all BFMs completed N_LRSC SCs (starvation-free)"
-            severity note;
+        -- The LR/SC word has no such check, because the DMA writes onto it
+        check_counter("GRANT-LOCK", CTR_ADDR_I, NB*N_RMW);
+        check_counter("MUTEX-PROTECTED", PROT_ADDR_I, NB*N_MTX);
+        sb.check(mb_err = (mb_err'range => '0'), "a bus master found an error");
 
         -- Report whether the DMA ever broke a reservation
+        if mb_finished = (mb_finished'range => '1') then
+            report "LR/SC-KILL (i): all BFMs completed N_LRSC SCs (starvation-free)" severity note;
+        end if;
         if dma_caused_scfail = '1' then
-            report "LR/SC-KILL (ii): DMA write killed a BFM reservation -> SC FAIL OBSERVED"
-                severity note;
+            report "LR/SC-KILL (ii): DMA write killed a BFM reservation -> SC FAIL OBSERVED" severity note;
         else
             report "LR/SC-KILL (ii): WAIVED -- no natural DMA/LR-SC overlap in " &
                    "the sentinel budget (starvation-freedom (i) is load-bearing)"
                 severity note;
         end if;
 
-        if (mb_err = (mb_err'range => '0')) and mutex_err = '0'
-           and cs_err = '0' and ghost_err = '0'
-           and dma_ghost_err = '0' and dma_proto_err = '0'
-           and dma_data_err = '0' then
-            report "ALL CHECKS PASSED" severity note;
-        else
-            report "CHECKS FAILED (m_err/mutex/cs/ghost/dma_ghost/dma_proto/dma_data)"
-                severity failure;
-        end if;
-
-        stop_clock <= true;
+        sb.finish("DMA_ARB_TB");
         wait;
     end process;
 

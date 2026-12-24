@@ -1,11 +1,8 @@
 -- VestaRV: I2C target bench support package
--- Register map, bus timing, word builder and status polls for the I2C target bench
--- A poll that never ends returns false instead of hanging
+-- Register map, bus timing and control word builder for the I2C target bench
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.periph_tb_pkg.all;
 
 package i2ct_bfm_pkg is
 
@@ -57,10 +54,7 @@ package i2ct_bfm_pkg is
     -- Limit on waiting for a stretched clock
     constant I2CT_STRETCH_GUARD  : natural := 20000;
 
-    -- Limit on polls, well inside the watchdog of the bench
-    constant I2CT_POLL_GUARD : natural := 20000;
-
-    -- === Function and procedure declarations ===
+    -- === Function declarations ===
     -- Control word
     function i2ct_mk_cr(
         en     : std_logic;
@@ -71,22 +65,6 @@ package i2ct_bfm_pkg is
         sad    : std_logic_vector(6 downto 0);
         sadm   : std_logic_vector(6 downto 0))
         return std_logic_vector;
-
-    -- Wait until one status bit has the expected value
-    procedure i2ct_wait_flag(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        bit_idx          : in    natural;
-        exp_val          : in    std_logic;
-        done_ok          : out   boolean);
-
-    -- Wait until the bus is no longer busy
-    procedure i2ct_wait_busy_clear(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean);
 
 end package i2ct_bfm_pkg;
 
@@ -114,49 +92,5 @@ package body i2ct_bfm_pkg is
         v(I2CT_CR_SADM_LO + 6 downto I2CT_CR_SADM_LO) := sadm;
         return v;
     end function;
-
-    -- Wait for one status bit
-    procedure i2ct_wait_flag(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        bit_idx          : in    natural;
-        exp_val          : in    std_logic;
-        done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
-    begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, I2CT_SLOT_SR, s);
-            if to_X01(s(bit_idx)) = exp_val then
-                done_ok := true;
-                exit;
-            end if;
-            guard := guard + 1;
-            exit when guard > I2CT_POLL_GUARD;
-        end loop;
-    end procedure;
-
-    -- Wait until not busy
-    procedure i2ct_wait_busy_clear(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
-    begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, I2CT_SLOT_SR, s);
-            if to_X01(s(I2CT_SR_BUSY)) = '0' then
-                done_ok := true;
-                exit;
-            end if;
-            guard := guard + 1;
-            exit when guard > I2CT_POLL_GUARD;
-        end loop;
-    end procedure;
 
 end package body i2ct_bfm_pkg;
