@@ -704,8 +704,8 @@ begin
         -- An instruction that runs
         procedure check_dispatch is
         begin
-            ok((priv_m = '1') = m, "wrong privilege");
-            ok((debugging = '1') = d, "wrong debug mode");
+            ok(priv_m = to_sl(m), "wrong privilege");
+            ok(debugging = to_sl(d), "wrong debug mode");
             ok(runs(pc, m, d) and (not wide or runs(second, m, d)), "a forbidden instruction ran");
             exempted := exempted + 1 when not runs(pc, m, false);
             ok((wide and word32 = high & low) or (not wide and word16(15 downto 0) = low),
@@ -738,7 +738,7 @@ begin
                 data_rd,
                 data_wr,
                 '0');
-            ok((data_deny = '0') = (legal or (d and plain and in_area(data_at_v))),
+            ok(data_deny = to_sl(not (legal or (d and plain and in_area(data_at_v)))),
                "wrong check of a data access");
             if in_area(data_at_v) and not legal then
                 freed    := freed + 1 when d and plain;
