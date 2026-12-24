@@ -912,6 +912,32 @@ begin
             check_user(16#2006#, CTRL_HOST_WAITS, "G-PEND 13: an I2C read keeps the I2C message");
         end procedure;
 
+        -- An RF read counts only while an I2C message is waiting
+        procedure test_rf_get_empty is
+            constant CTRL_HOST_TAKEN : std_logic_vector(7 downto 0) := x"41";
+
+            -- An RF reader reads the mailbox, then the interrupt pulse ends
+            procedure rf_get is
+            begin
+                gpo_mon_reset;
+                rf_get_msg <= '1';
+                wait for 1 us;
+                rf_get_msg <= '0';
+                wait for 300 us;
+            end procedure;
+        begin
+            report "=== GROUP G-GET: RF read with and without a message ===" severity note;
+            rf_get;
+            sb.check_true("G-GET 1: one GPO pulse for the RF read of the message", gpo_falls = 1);
+            check_user(16#2005#, x"40", "G-GET 2: IT_STS_Dyn reports RF_GET_MSG");
+
+            -- The message is gone, so a second read changes nothing
+            rf_get;
+            sb.check_true("G-GET 3: no GPO pulse without a message", gpo_falls = 0);
+            check_user(16#2005#, x"00", "G-GET 4: no RF_GET_MSG without a message");
+            check_user(16#2006#, CTRL_HOST_TAKEN, "G-GET 5: MB_CTRL_Dyn unchanged");
+        end procedure;
+
         -- Negative control: this one check must fail
         procedure test_negative_control is
         begin
@@ -938,6 +964,7 @@ begin
         test_gpo_write;
         test_harvesting;
         test_mailbox_pending;
+        test_rf_get_empty;
         test_negative_control;
 
         -- Only the negative control may fail
