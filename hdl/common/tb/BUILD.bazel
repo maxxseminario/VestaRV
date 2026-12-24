@@ -764,6 +764,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":clock_select_rtl",
+        "periph_tb_pkg.vhd",
         "clock_mux_tb.vhd",
     ],
     entity = "clock_mux_tb",

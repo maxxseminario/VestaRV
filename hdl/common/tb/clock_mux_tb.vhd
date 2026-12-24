@@ -4,7 +4,7 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use std.env.all;
+use work.periph_tb_pkg.all;
 
 entity clock_mux_tb is
 end entity clock_mux_tb;
@@ -16,10 +16,13 @@ architecture sim of clock_mux_tb is
     constant DELTAS : natural := 12;
 
     -- Mux inputs and output
-    signal resetn   : std_logic := '0';
-    signal sel      : std_logic_vector(1 downto 0) := "00";
-    signal ck       : std_logic_vector(2 downto 0) := "000";
-    signal ck_out   : std_logic;
+    signal resetn : std_logic := '0';
+    signal sel    : std_logic_vector(1 downto 0) := "00";
+    signal ck     : std_logic_vector(2 downto 0) := "000";
+    signal ck_out : std_logic;
+
+    -- Pass and fail counts
+    shared variable sb : scoreboard;
 
 begin
 
@@ -40,6 +43,9 @@ begin
         );
 
     -- === Tests ===
+    -- Fails a run that hangs
+    time_limit("CLOCK_MUX_TB", 5 ms);
+
     -- Sweeps the capture race and grades both properties
     stim: process
         variable both    : natural := 0;
@@ -115,15 +121,11 @@ begin
             end loop;
         end loop;
 
-        -- Final result
-        report "clock_mux_tb: two slices open " & integer'image(both) & " selected slice not open "
-            & integer'image(stopped) severity note;
-        if both = 0 and stopped = 0 then
-            report "CLOCK_MUX_TB PASS" severity note;
-        else
-            report "CLOCK_MUX_TB FAIL" severity note;
-        end if;
-        finish;
+        -- Verdict
+        sb.check(both = 0, integer'image(both) & " times two slices were open");
+        sb.check(stopped = 0, integer'image(stopped) & " times the selected slice was not the open one");
+        sb.finish("CLOCK_MUX_TB");
+        wait;
     end process;
 
 end architecture sim;
