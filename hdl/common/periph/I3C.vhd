@@ -221,7 +221,7 @@ begin
     dasa_match <= or_reduct(dasa_hit);
 
     -- Table entry of the interrupting device
-    ibi_hit     <= dat_hit(dat_dynvalid, dat_dynaddr, ibi_addr_cap);
+    ibi_hit     <= dat_hit(dat_dynvalid, dat_dynaddr, ibi_acc(7 downto 1));
     ibi_dat_idx <= first_of(ibi_hit);
     ibi_bcr2    <= or_reduct(ibi_hit) and dat_bcr(ibi_dat_idx)(2);
 
@@ -624,6 +624,8 @@ begin
             elsif ph = P_IBI_HDR and sub = 2 then
                 ibi_acc <= ibi_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
             elsif ph = P_IBI_HDR and sub = 3 and bitno = 7 then
+                -- A device without a table entry is refused
+                t_ibien      <= t_ibien and or_reduct(ibi_hit);
                 ibi_addr_cap <= ibi_acc(7 downto 1);
             elsif ph = P_IBI_MDB and sub = 2 then
                 ibi_mdb_acc <= ibi_mdb_acc(6 downto 0) & bool2sl(SDA_IN /= '0');

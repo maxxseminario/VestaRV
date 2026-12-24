@@ -204,7 +204,7 @@ reg I3CxCR_t {
         reset = 1'h0;
         vesta_access = "rw";
         encode = i3cxcr_i3cibien_e;
-        desc = "In-band interrupt accept enable. When set, the controller ACKs a target-initiated IBI and captures it into I3CxIBI; when clear, IBIs are NACKed.";
+        desc = "In-band interrupt accept enable. When set, the controller ACKs a target-initiated IBI and captures it into I3CxIBI if a DAT entry with I3CDYNVALID set holds the device's address and I3CIBIP is clear; every other IBI is NACKed. When clear, all IBIs are NACKed. Fill in the DAT entry of every device that may interrupt, its I3CBCR included, before setting this bit.";
     } I3CIBIEN[3:3];
     field {
         sw = rw; hw = r;
@@ -411,7 +411,7 @@ reg I3CxSR_t {
 // Window into a FOUR-entry table: a write sets I3CIDX from wdata(2:0) and, for idx < 4, that entry's address fields. Reading with I3CIDX >= 4 returns the index alone.
 reg I3CxDAT_t {
     regwidth = 32;
-    desc = "Device Address Table window. I3CIDX selects which of the 4 DAT entries this window (and I3CxDATPID / I3CxDATINFO) addresses; the index persists across accesses. Each entry holds a target's dynamic address, static address, and validity bits used by DAA and by private transfers.";
+    desc = "Device Address Table window. I3CIDX selects which of the 4 DAT entries this window (and I3CxDATPID / I3CxDATINFO) addresses; the index persists across accesses. Each entry holds a target's dynamic address, static address, and validity bits used by DAA and to accept in-band interrupts: an IBI from an address that no entry holds with I3CDYNVALID set is NACKed. Do not change an entry while its device may interrupt.";
     field {
         sw = rw; hw = r;
         reset = 1'h0;
@@ -430,7 +430,7 @@ reg I3CxDAT_t {
         reset = 1'h0;
         vesta_access = "rw";
         encode = i3cxdat_i3cdynvalid_e;
-        desc = "Dynamic address valid.";
+        desc = "Dynamic address valid. An IBI is accepted only from a device whose entry has this bit set.";
     } I3CDYNVALID[11:11];
     field {
         sw = rw; hw = r;
@@ -479,7 +479,7 @@ reg I3CxDATINFO_t {
         sw = rw; hw = r;
         reset = 8'h0;
         vesta_access = "rw";
-        desc = "Bus Characteristic Register of the device. BCR bit 2 = 1 indicates the device's IBIs carry a mandatory data byte (captured into I3CIBIMDB).";
+        desc = "Bus Characteristic Register of the device. BCR bit 2 = 1 indicates the device's IBIs carry a mandatory data byte (captured into I3CIBIMDB). It must match the device: the controller reads the data byte only when this bit is set. ENTDAA fills it in; after SETDASA software must write it.";
     } I3CBCR[23:16];
     field {
         sw = rw; hw = r;
