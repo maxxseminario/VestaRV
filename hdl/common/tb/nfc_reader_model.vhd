@@ -5,6 +5,7 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
+use work.periph_tb_pkg.all;
 use work.nfc_bfm_pkg.all;
 
 entity nfc_reader_model is
@@ -75,17 +76,6 @@ architecture behavioral of nfc_reader_model is
 
     -- Internal copy of the generated clock
     signal rf_clk_i : std_logic := '0';
-
-    -- === Helper functions ===
-    -- Boolean to logic level
-    function to_sl(b : boolean) return std_logic is
-    begin
-        if b then
-            return '1';
-        else
-            return '0';
-        end if;
-    end function;
 
 begin
 
@@ -369,11 +359,10 @@ begin
             end if;
 
             -- The count changes last, because the bench waits for it
+            -- Do not wait for cfg_go to fall: it already has, and the wait would hang
             txn_v := txn_v + 1;
             obs_busy      <= '0';
             obs_txn_count <= txn_v;
-
-                                      -- Do not wait for cfg_go to fall: it already has, and the wait would hang
         end loop;
     end process reader;
 
