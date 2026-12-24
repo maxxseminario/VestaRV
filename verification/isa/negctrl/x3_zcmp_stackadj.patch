@@ -1,8 +1,6 @@
-diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 445af88..cf5dafa 100644
---- a/hdl/common/vesta/vesta.vhd
-+++ b/hdl/common/vesta/vesta.vhd
-@@ -468,7 +468,7 @@ architecture struct of vesta is
+--- a/hdl/common/vesta/zcm_unit.vhd
++++ b/hdl/common/vesta/zcm_unit.vhd
+@@ -109,7 +109,7 @@ architecture behave of zcm_unit is
          if r <= 7 then
              base := 16;
          elsif r <= 11 then

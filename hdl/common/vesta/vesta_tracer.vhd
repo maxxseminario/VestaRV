@@ -78,7 +78,7 @@ end entity vesta_tracer;
 
 architecture behav of vesta_tracer is
     -- === Types and constants ===
-    -- Same order as cpu_state in vesta.vhd.
+    -- Same order as cpu_state in vesta_pkg.vhd.
     type trace_state_t is (
         ST_INITIALIZE,
         ST_SLEEPING,

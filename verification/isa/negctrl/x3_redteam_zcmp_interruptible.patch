@@ -1,25 +1,18 @@
-diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 445af88..2403901 100644
---- a/hdl/common/vesta/vesta.vhd
-+++ b/hdl/common/vesta/vesta.vhd
-@@ -1411,14 +1411,14 @@ begin
+--- a/hdl/common/vesta/fsm_unit.vhd
++++ b/hdl/common/vesta/fsm_unit.vhd
+@@ -139,6 +139,7 @@ begin
              -- Zcm sequences
              when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
              when ZCM_PUSH_GAP =>
--                if zcm_last = '1' then
--                    step_to(ZCM_SP_COMMIT);
--                else
--                    step_to(ZCM_PUSH_ST);
--                end if;
-+                if zcm_last = '1' then step_to(ZCM_SP_COMMIT);
-+                elsif irq_save = '1' then step_to(IRQ_SV);
-+                else step_to(ZCM_PUSH_ST); end if;
++                may_divert := zcm_last = '0';
+                 if zcm_last = '1' then
+                     step_to(ZCM_SP_COMMIT);
+                 else
+@@ -146,6 +147,7 @@ begin
+                 end if;
              when ZCM_POP_LD => step_to(ZCM_POP_WB);
              when ZCM_POP_WB =>
--                if zcm_last = '0' then
-+                if zcm_last = '0' and irq_save = '1' then
-+                    step_to(IRQ_SV);
-+                elsif zcm_last = '0' then
++                may_divert := zcm_last = '0';
+                 if zcm_last = '0' then
                      step_to(ZCM_POP_LD);
                  elsif zcm_is_popretz = '1' then
-                     step_to(ZCM_A0Z);

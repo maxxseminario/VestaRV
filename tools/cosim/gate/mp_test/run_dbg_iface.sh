@@ -43,6 +43,7 @@ xrun -V200X -q \
     "$HDL/vesta/alu_units.vhd" \
     "$HDL/vesta/alu_zkn.vhd" \
     "$HDL/vesta/alu.vhd" \
+    "$HDL/vesta/vesta_pkg.vhd" \
     "$HDL/vesta/extend.vhd" \
     "$HDL/vesta/regfile_sbirq.vhd" \
     "$HDL/vesta/irq_handler.vhd" \
@@ -59,6 +60,8 @@ xrun -V200X -q \
     "$HDL/vesta/csr_unit.vhd" \
     "$HDL/vesta/pmp_unit.vhd" \
     "$HDL/vesta/vesta_tracer.vhd" \
+    "$HDL/vesta/zcm_unit.vhd" \
+    "$HDL/vesta/fsm_unit.vhd" \
     "$HDL/vesta/vesta.vhd" \
     "$HDL/sim/ARM_IP_RAM.vhd" \
     "$HDL/adddec.vhd" \

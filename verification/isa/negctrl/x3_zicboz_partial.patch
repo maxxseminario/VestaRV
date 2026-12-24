@@ -1,16 +1,11 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1402,11 +1402,11 @@ begin
-             -- Cache-block zero
-             when CBOZ_WRITE => step_to(CBOZ_GAP);
-             when CBOZ_GAP =>
--                if cboz_idx = CBOZ_WORDS - 1 then
-+                if cboz_idx = CBOZ_WORDS - 2 then
-                     step_to(MEMORY_WAIT);
-                 else
-                     step_to(CBOZ_WRITE);
--                end if;
-+                end if;  -- NEGCTRL x3_zicboz_partial: stop one word early
+@@ -588,7 +588,7 @@ begin
+         cboz_base <= (others => '0');
+         cboz_idx  <= 0;
+     end generate;
+-    cboz_last <= '1' when cboz_idx = CBOZ_WORDS - 1 else '0';
++    cboz_last <= '1' when cboz_idx = CBOZ_WORDS - 2 else '0';  -- NEGCTRL x3_zicboz_partial: stop one word early
  
-             -- Zcm sequences
-             when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
+     -- Sequencer of the Zcmp and Zcmt instructions
+     gen_zcm_seq: if ENABLE_ZCM generate

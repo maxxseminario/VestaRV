@@ -92,7 +92,7 @@ ZCMT_JT_ENTRIES = 64                        # table words emitted; 0..63
 
 
 def zcmp_pushed_regs(rlist):
-    """The x-numbers `cm.push rlist` saves, in spec order, mirroring vesta.vhd's zcm_reg_at:
+    """The x-numbers `cm.push rlist` saves, in spec order, mirroring zcm_unit.vhd's zcm_reg_at:
     position 0 is x1, 1 is x8, 2 is x9 and p >= 3 is x(15+p). Written from the spec here and
     checked against the directed tests' literals by test_randgen.py.
     """

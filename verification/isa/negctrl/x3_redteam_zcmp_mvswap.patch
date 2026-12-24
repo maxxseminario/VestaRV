@@ -1,8 +1,6 @@
-diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 445af88..8873162 100644
---- a/hdl/common/vesta/vesta.vhd
-+++ b/hdl/common/vesta/vesta.vhd
-@@ -675,8 +675,8 @@ begin
+--- a/hdl/common/vesta/zcm_unit.vhd
++++ b/hdl/common/vesta/zcm_unit.vhd
+@@ -151,8 +151,8 @@ begin
      zcm_is_popretz <= '1' when zcm_subop_r = ZCM_SUB_POPRETZ else '0';
      zcm_is_popret  <= '1' when zcm_subop_r = ZCM_SUB_POPRET or zcm_subop_r = ZCM_SUB_POPRETZ else '0';
      zcm_is_popfam  <= '1' when zcm_subop_r = ZCM_SUB_POP or zcm_is_popret = '1' else '0';

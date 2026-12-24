@@ -3,7 +3,6 @@
 -- restore handshakes with the core.
 -- irq_recursion_en lets a higher-priority source preempt a running ISR; with it low, one ISR runs to completion before
 -- any other is admitted.
--- Limit with irq_recursion_en high: isr_ret is a level, so an iret that the core stalls or holds back may count twice.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -28,6 +27,8 @@ entity irq_handler is
         -- Handshakes with the core
         irq_active       : out std_logic;
         isr_ret          : in  std_logic;
+        isr_ret_done     : in  std_logic;
+        irq_nested       : out std_logic;
         irq_save         : out std_logic;
         irq_save_ack     : in  std_logic;
         irq_restore      : out std_logic;
@@ -49,9 +50,7 @@ architecture behavioral of irq_handler is
         CHECK_NESTED,
         IRQ_REST,
         WAIT_RESTORE_ACK,
-        DECIDE_NEXT,
-        RET_IN_SAVE,
-        RET_AGAIN
+        DECIDE_NEXT
     );
     signal current_state : irq_state_type;
     signal next_state    : irq_state_type;
@@ -71,8 +70,8 @@ architecture behavioral of irq_handler is
     signal single_isr_active         : std_logic;
     signal higher_priority_pending   : std_logic;
     signal nested                    : std_logic;
-    signal jump_busy                 : std_logic;
-    signal ret_now                   : std_logic;
+    signal ret_level                 : std_logic;
+    signal ret_pulse                 : std_logic;
 
     -- === Functions ===
     -- Whether one source goes ahead of another
@@ -130,12 +129,13 @@ begin
         end if;
     end process;
 
-    outer_irq <= first_irq(irqs_interrupted, irq_pri);
-    nested    <= '0' when outer_irq = NUM_IRQS else '1';
+    outer_irq  <= first_irq(irqs_interrupted, irq_pri);
+    nested     <= '0' when outer_irq = NUM_IRQS else '1';
+    irq_nested <= nested;
 
-    -- While irq_save_ack is high the core still reads ivt_entry, and isr_ret means nothing.
-    jump_busy <= irq_recursion_en and irq_save_ack;
-    ret_now   <= isr_ret and not jump_busy;
+    -- isr_ret is high all through an iret, however long. Nested ISRs need isr_ret_done, one pulse for each iret.
+    ret_level <= isr_ret and not irq_recursion_en;
+    ret_pulse <= isr_ret_done and irq_recursion_en;
 
     -- Finds the winning request
     priority_encoder: process(
@@ -198,23 +198,20 @@ begin
                     if irq_save_ack = '1' then
                         context_saved <= '1';
                     end if;
+                    -- The interrupted ISR has returned before the save
+                    if ret_pulse = '1' and nested = '1' then
+                        irqs_in_service(outer_irq) <= '0';
+                    end if;
 
                 -- The running ISR ends, or a higher-priority source preempts it
-                when WAIT_EOI | CHECK_NESTED | RET_AGAIN =>
+                when WAIT_EOI | CHECK_NESTED =>
                     context_restored <= '0';
-                    if (next_state = IRQ_REST or next_state = WAIT_RESTORE_ACK) and latched_irq < NUM_IRQS then
+                    if (next_state = IRQ_REST or next_state = DECIDE_NEXT) and latched_irq < NUM_IRQS then
                         irqs_in_service(latched_irq) <= '0';
                     elsif next_state = ISR_TRIGGERED and highest_priority_irq_reg < NUM_IRQS then
                         latched_irq <= highest_priority_irq_reg;
                         irqs_in_service(highest_priority_irq_reg) <= '1';
                         context_saved <= '0';
-                    end if;
-
-                -- The interrupted ISR has ended before the save: the new source goes back to pending
-                when RET_IN_SAVE =>
-                    if next_state = DECIDE_NEXT then
-                        irqs_in_service(latched_irq) <= '0';
-                        irqs_in_service(outer_irq) <= '0';
                     end if;
 
                 when IRQ_REST =>
@@ -245,9 +242,8 @@ begin
     next_state_logic: process(
         current_state,
         irq_found_reg,
-        isr_ret,
-        ret_now,
-        jump_busy,
+        ret_level,
+        ret_pulse,
         nested,
         irq_save_ack,
         context_saved,
@@ -266,9 +262,7 @@ begin
                 end if;
 
             when ISR_TRIGGERED =>
-                if nested = '1' and isr_ret = '1' then
-                    next_state <= RET_IN_SAVE;
-                elsif irq_save_ack /= '1' and context_saved = '0' then
+                if irq_save_ack /= '1' and context_saved = '0' then
                     next_state <= WAIT_SAVE_ACK;
                 else
                     next_state <= JUMP_TO_IVT;
@@ -277,32 +271,27 @@ begin
             when WAIT_SAVE_ACK =>
                 if irq_save_ack = '1' then
                     next_state <= JUMP_TO_IVT;
-                elsif nested = '1' and isr_ret = '1' then
-                    next_state <= RET_IN_SAVE;
-                end if;
-
-            -- isr_ret was the interrupted ISR's iret, or only its fetch if the core acknowledges the save
-            when RET_IN_SAVE =>
-                if irq_save_ack = '1' then
-                    next_state <= JUMP_TO_IVT;
-                elsif irq_restore_ack = '1' then
-                    next_state <= DECIDE_NEXT;
                 end if;
 
             when JUMP_TO_IVT =>
                 next_state <= WAIT_EOI;
 
             when CHECK_NESTED =>
-                if preempt then
+                if ret_pulse = '1' then
+                    next_state <= DECIDE_NEXT;
+                elsif preempt then
                     next_state <= ISR_TRIGGERED;
                 else
                     next_state <= WAIT_EOI;
                 end if;
 
+            -- While irq_save_ack is high the core still reads ivt_entry.
             when WAIT_EOI =>
-                if ret_now = '1' then
+                if ret_level = '1' then
                     next_state <= IRQ_REST;
-                elsif preempt and jump_busy = '0' then
+                elsif ret_pulse = '1' then
+                    next_state <= DECIDE_NEXT;
+                elsif preempt and irq_save_ack = '0' then
                     next_state <= CHECK_NESTED;
                 end if;
 
@@ -317,17 +306,6 @@ begin
             when DECIDE_NEXT =>
                 if nested = '0' then
                     next_state <= IDLE;
-                elsif isr_ret = '1' then
-                    next_state <= RET_AGAIN;
-                else
-                    next_state <= WAIT_EOI;
-                end if;
-
-            -- isr_ret is still high: if it stays, the interrupted ISR returns at once. Its iret has already begun, so
-            -- the restore starts here.
-            when RET_AGAIN =>
-                if isr_ret = '1' then
-                    next_state <= WAIT_RESTORE_ACK;
                 else
                     next_state <= WAIT_EOI;
                 end if;
@@ -340,10 +318,8 @@ begin
     -- === Outputs ===
     -- Save, restore and jump requests to the core
     irq_save <= '1' when (current_state = ISR_TRIGGERED or current_state = WAIT_SAVE_ACK) and
-                         context_saved = '0' and not (nested = '1' and isr_ret = '1') else '0';
+                         context_saved = '0' else '0';
     irq_restore <= '1' when current_state = IRQ_REST or
-                            (current_state = RET_IN_SAVE and irq_save_ack = '0') or
-                            (current_state = RET_AGAIN and isr_ret = '1') or
                             (current_state = WAIT_RESTORE_ACK and context_restored = '0') else '0';
     ivt_jump <= '1' when current_state = JUMP_TO_IVT else '0';
 

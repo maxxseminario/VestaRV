@@ -1,13 +1,11 @@
-diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 445af88..85030f8 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -558,7 +558,7 @@ begin
+@@ -576,7 +576,7 @@ begin
                  cboz_idx <= 0;
              elsif rising_edge(clk_cpu) then
                  if current_state = EXECUTE and next_state = CBOZ_WRITE then
 -                    cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(CBOZ_BLOCK_SIZE - 1, 32));
 +                    cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(31, 32));  -- NEGCTRL x3_zicboz_mask: ~63 -> ~31
                      cboz_idx <= 0;
-                 elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS - 1 then
+                 elsif current_state = CBOZ_GAP and cboz_last = '0' then
                      cboz_idx <= cboz_idx + 1;

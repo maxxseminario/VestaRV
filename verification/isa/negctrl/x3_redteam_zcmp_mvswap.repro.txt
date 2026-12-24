@@ -7,7 +7,7 @@ A direction swap makes each op move the wrong way. (Distinct from the existing
 x3_zcmp_offdir seed, which flips the push/pop MEMORY offset direction.)
 
 SEED (x3_redteam_zcmp_mvswap.patch): swap the sub-op detection so cm.mvsa01
-decodes as cm.mva01s and vice versa (hdl/common/vesta/vesta.vhd):
+decodes as cm.mva01s and vice versa (hdl/common/vesta/zcm_unit.vhd):
 -   zcm_is_mvsa <= '1' when zcm_subop_r = ZCM_SUB_MVSA01 else '0';
 -   zcm_is_mva  <= '1' when zcm_subop_r = ZCM_SUB_MVA01S else '0';
 +   zcm_is_mvsa <= '1' when zcm_subop_r = ZCM_SUB_MVA01S else '0';
@@ -26,7 +26,7 @@ OFF bit-identical: zcm_is_mvsa/mva feed only zcm_* move logic gated by
 STAGING: ON = ZCMP+ZCMT true in MemoryMap + -DCORE_ENABLE_ZCMP -DCORE_ENABLE_ZCMT,
 `rm -rf build/`, `make rv32ua-flash`, printf 4 > rcf/.nharts (identical to (B)).
 RUN (behavioral_mp), list = ../rcf/xxxxrv32ua-p-shcmp.rcf
-  (a) apply x3_redteam_zcmp_mvswap.patch -> run ; (b) checkout vesta.vhd -> run.
+  (a) apply x3_redteam_zcmp_mvswap.patch -> run ; (b) checkout zcm_unit.vhd -> run.
 
 PERSONALLY OBSERVED (2026-07-17, base 5e39d58):
   SEEDED   -> shcmp FAIL (a0_reached_fail @ 15.078 ms; NOT a timeout)

@@ -25,7 +25,7 @@ NEEDS = {
 GUARDS = {
     'gen_amo':        (['atomics'], None),
     'gen_cboz':       (['zicboz'], None),
-    'gen_zcm_seq':    (['zcmp', 'zcmt'], None),
+    'gen_zcm_seq':    (['zcmp', 'zcmt'], 'zcm_unit'),
     'gen_pause':      (['zihint'], None),
     'gen_wrs':        (['zawrs'], None),
     'gen_mtval':      (['trapcsr'], None),

@@ -18,6 +18,7 @@ trap 'rm -rf "${WORKDIR}"' EXIT
 FILES=(
     "${COMMON}/constants.vhd"
     "${COMMON}/MemoryMap.vhd"
+    "${COMMON}/vesta/vesta_pkg.vhd"
     "${COMMON}/vesta/extend.vhd"
     "${COMMON}/vesta/loadext.vhd"
     "${COMMON}/vesta/store_ext.vhd"
@@ -35,6 +36,8 @@ FILES=(
     "${COMMON}/vesta/controller.vhd"
     "${COMMON}/vesta/datapath.vhd"
     "${COMMON}/sim/ClkGate.vhd"
+    "${COMMON}/vesta/zcm_unit.vhd"
+    "${COMMON}/vesta/fsm_unit.vhd"
     "${COMMON}/vesta/vesta.vhd"
 )
 
