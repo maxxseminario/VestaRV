@@ -929,6 +929,14 @@ begin
             end if;
         end procedure;
 
+        -- Lets one bit pass
+        procedure one_bit(nxt : ph_t) is
+        begin
+            if sub = 3 then
+                ph <= nxt;
+            end if;
+        end procedure;
+
         -- Loads a byte to send
         procedure send(
             b   : std_logic_vector(7 downto 0);
@@ -937,6 +945,15 @@ begin
             shift <= b;
             bitno <= 0;
             ph    <= nxt;
+        end procedure;
+
+        -- Loads a byte that is followed by its parity
+        procedure send_with_parity(
+            b   : std_logic_vector(7 downto 0);
+            nxt : ph_t) is
+        begin
+            tx_byte <= b;
+            send(b, nxt);
         end procedure;
 
         -- Sends one bit
@@ -1001,6 +1018,74 @@ begin
                 ph <= P_WLOAD;
             end if;
         end procedure;
+
+        -- Goes on to the next data byte, or ends after the last
+        procedure next_byte(nxt : ph_t) is
+        begin
+            if last_byte = '1' then
+                finish;
+            else
+                dbyte <= dbyte + 1;
+                ph    <= nxt;
+            end if;
+        end procedure;
+
+        -- P_IDLE: starts a launched transfer, or answers an in-band interrupt
+        procedure start_request is
+        begin
+            pp_rate <= '0';
+            if i3c_launch = '1' then
+                busy        <= '1';
+                launch_run  <= '1';
+                launch_done <= not launch_done;
+                clr_ibi_req <= '1';
+                in_ccc_hdr  <= cmd_7e;
+                send(hdr_byte, P_START);
+                if cmd_q(I3CREPSTART_LSB) = '1' then
+                    ph <= P_SR;
+                end if;
+            elsif ibi_req_s2 = '1' then
+                busy        <= '1';
+                clr_ibi_req <= '1';
+                bitno       <= 0;
+                ph          <= P_IBI_HDR;
+            end if;
+        end procedure;
+
+        -- P_ACK: ends on a NACK, or sends the command code or the data
+        procedure after_header is
+        begin
+            if ack_r /= '0' then
+                raise(I3CANACK_LSB);
+                finish;
+            elsif in_ccc_hdr = '1' then
+                in_ccc_hdr <= '0';
+                pp_rate    <= '0';
+                send_with_parity(t_cccop, P_CCCOP);
+            else
+                start_data;
+            end if;
+        end procedure;
+
+        -- P_CCCOP_T: starts what the command code needs
+        procedure after_command is
+        begin
+            if t_daarun = '1' then
+                next_round;
+            elsif t_dasa = '1' then
+                if dasa_match = '1' then
+                    send(t_addr & '0', P_DASA_SR);
+                else
+                    raise(I3CANACK_LSB);
+                    finish_daa;
+                end if;
+            elsif t_cccdir = '1' then
+                in_ccc_hdr <= '0';
+                send(t_addr & t_rnw, P_SR);
+            else
+                start_data;
+            end if;
+        end procedure;
     begin
         if resetn = '0' or q_en = '0' then
             ph          <= P_IDLE;
@@ -1016,25 +1101,9 @@ begin
             clr_ibi_req <= '0';
 
             case ph is
-                -- Wait for a launch or an in-band interrupt
+                -- Wait for a request: on to P_START, P_SR or P_IBI_HDR
                 when P_IDLE =>
-                    pp_rate <= '0';
-                    if i3c_launch = '1' then
-                        busy        <= '1';
-                        launch_run  <= '1';
-                        launch_done <= not launch_done;
-                        clr_ibi_req <= '1';
-                        in_ccc_hdr  <= cmd_7e;
-                        send(hdr_byte, P_START);
-                        if cmd_q(I3CREPSTART_LSB) = '1' then
-                            ph <= P_SR;
-                        end if;
-                    elsif ibi_req_s2 = '1' then
-                        busy        <= '1';
-                        clr_ibi_req <= '1';
-                        bitno       <= 0;
-                        ph          <= P_IBI_HDR;
-                    end if;
+                    start_request;
 
                 -- START and repeated START
                 when P_START =>
@@ -1043,9 +1112,7 @@ begin
                     end if;
 
                 when P_SR =>
-                    if sub = 3 then
-                        ph <= P_ADDR;
-                    end if;
+                    one_bit(P_ADDR);
 
                 -- Header byte, with arbitration check
                 when P_ADDR =>
@@ -1055,28 +1122,17 @@ begin
                         ph <= P_DONE;
                     end if;
 
-                -- Acknowledge of the header
+                -- Header acknowledge: on to P_CCCOP, P_WLOAD, P_RDATA or the end
                 when P_ACK =>
                     if sub = 3 then
-                        if ack_r /= '0' then
-                            raise(I3CANACK_LSB);
-                            finish;
-                        elsif in_ccc_hdr = '1' then
-                            in_ccc_hdr <= '0';
-                            pp_rate    <= '0';
-                            tx_byte    <= t_cccop;
-                            send(t_cccop, P_CCCOP);
-                        else
-                            start_data;
-                        end if;
+                        after_header;
                     end if;
 
                 -- Write: wait for a byte, send it, then parity or acknowledge
                 when P_WLOAD =>
                     if tx_arm = '1' then
                         tx_done <= not tx_done;
-                        tx_byte <= regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB);
-                        send(regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB), P_WDATA);
+                        send_with_parity(regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB), P_WDATA);
                     end if;
 
                 when P_WDATA =>
@@ -1090,12 +1146,7 @@ begin
                     if sub = 2 and t_busmode = '1' and SDA_IN /= '0' then
                         raise(I3CANACK_LSB);
                     elsif sub = 3 then
-                        if last_byte = '1' then
-                            finish;
-                        else
-                            dbyte <= dbyte + 1;
-                            ph    <= P_WLOAD;
-                        end if;
+                        next_byte(P_WLOAD);
                     end if;
 
                 -- Read: receive a byte, then go on or end
@@ -1107,14 +1158,11 @@ begin
 
                 when P_RT =>
                     if sub = 3 then
-                        if last_byte = '1' then
-                            finish;
-                        elsif eod = '1' then
+                        if last_byte = '0' and eod = '1' then
                             raise(I3CEODF_LSB);
                             finish;
                         else
-                            dbyte <= dbyte + 1;
-                            ph    <= P_RWAIT;
+                            next_byte(P_RWAIT);
                         end if;
                     end if;
 
@@ -1124,36 +1172,20 @@ begin
 
                 -- STOP and return to idle
                 when P_STOP =>
-                    if sub = 3 then
-                        ph <= P_DONE;
-                    end if;
+                    one_bit(P_DONE);
 
                 when P_DONE =>
                     busy       <= '0';
                     launch_run <= '0';
                     ph         <= P_IDLE;
 
-                -- Common command code, then what the command needs
+                -- Command code: on to P_DAA_SR, P_DASA_SR, P_SR, P_WLOAD or the end
                 when P_CCCOP =>
                     shift_out(P_CCCOP_T);
 
                 when P_CCCOP_T =>
                     if sub = 3 then
-                        if t_daarun = '1' then
-                            next_round;
-                        elsif t_dasa = '1' then
-                            if dasa_match = '1' then
-                                send(t_addr & '0', P_DASA_SR);
-                            else
-                                raise(I3CANACK_LSB);
-                                finish_daa;
-                            end if;
-                        elsif t_cccdir = '1' then
-                            in_ccc_hdr <= '0';
-                            send(t_addr & t_rnw, P_SR);
-                        else
-                            start_data;
-                        end if;
+                        after_command;
                     end if;
 
                 -- Address assignment: header
@@ -1214,8 +1246,7 @@ begin
                 when P_DASA_HACK =>
                     if sub = 3 then
                         if ack_r = '0' then
-                            tx_byte <= dat_dynaddr(dasa_idx) & '0';
-                            send(dat_dynaddr(dasa_idx) & '0', P_DAA_CAPTURE);
+                            send_with_parity(dat_dynaddr(dasa_idx) & '0', P_DAA_CAPTURE);
                         else
                             raise(I3CANACK_LSB);
                             finish_daa;
@@ -1250,9 +1281,7 @@ begin
                     next_bit(P_IBI_MDBT);
 
                 when P_IBI_MDBT =>
-                    if sub = 3 then
-                        ph <= P_IBI_CAP;
-                    end if;
+                    one_bit(P_IBI_CAP);
 
                 when P_IBI_CAP =>
                     handshake(HS_IBI, P_STOP);
