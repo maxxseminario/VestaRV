@@ -1,14 +1,19 @@
 -- VestaRV: FPGA bring-up bench, boot from SPI flash (config/fpga_default.json)
--- Boots the FPGA file set (hdl/fpga/ clock, memory and analog stand-ins) out of the real mask-ROM image with BOOT (P1.7) HIGH, so the ROM takes the SPI flash path: wake the flash, stream the payload into the TCM, power the flash down and jump to it.
--- FLASH_IMAGE names the flashed image (29 characters, staged at the runfiles root); EXPECT is what it must do once entered:
---   a0      a0 = 0xCAFEBABE, the ISA-test pass label (the default payload, rv32ui-p-simple; on a board, watch the a0 port)
+-- Boots the FPGA file set (hdl/fpga/ clock, memory and analog stand-ins) out of the real mask-ROM image with BOOT
+-- (P1.7) high, so the ROM takes the SPI flash path: wake the flash, stream the payload into the TCM, power the flash
+-- down and jump to it.
+-- FLASH_IMAGE names the flashed image (29 characters, staged at the runfiles root)
+-- EXPECT is what the image must do once entered:
+--   a0      a0 = 0xCAFEBABE, the ISA-test pass label (rv32ui-p-simple, the default; on a board, watch the a0 port)
 --   gpio    P3.0 switches to an output (blinky, slowblink)
 --   toggle  P3.0 switches to an output and toggles (gpiotoggle)
 --   loop    the core is still inside the image 100 us after entry, with no trap (looptest)
 --   trap    the core runs past the entry instruction, then traps (traptest)
 -- Entered means hart 0's PC reached PROG_BASE_ADDR 0x8200, the address the ROM jumps to.
--- Every edge on the flash bus and every pass/fail condition is reported with its simulation time, so a logic-analyzer capture on the board can be read against this run.
--- The ROM reads "rom.rcf" from the working directory (hdl/fpga/ARM_IP_ROM.vhd) and the flash model reads a 29-character path; //:fpga_bringup_rom_rcf and //:fpga_bringup_flash_rcf stage both at the runfiles root.
+-- Every edge on the flash bus and every pass/fail condition is reported with its simulation time, so a logic-analyzer
+-- capture on the board can be read against this run.
+-- The ROM reads "rom.rcf" from the working directory (hdl/fpga/ARM_IP_ROM.vhd) and the flash model reads a
+-- 29-character path; //:fpga_bringup_rom_rcf and //:fpga_bringup_flash_rcf stage both at the runfiles root.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -26,9 +31,9 @@ end fpga_flash_boot_tb;
 architecture behavior of fpga_flash_boot_tb is
 
     -- === Constants ===
-    -- Clock periods
-    constant clk_hfxt_delay : time := (0.5 sec) / 24000000;	-- 24 MHz
-    constant clk_lfxt_delay : time := (0.5 sec) / 32768;	-- 32.768 kHz
+    -- Clock periods: 24 MHz and 32.768 kHz
+    constant clk_hfxt_delay  : time := (0.5 sec) / 24000000;
+    constant clk_lfxt_delay  : time := (0.5 sec) / 32768;
     constant clk_hfxt_period : time := clk_hfxt_delay * 2;
     constant clk_lfxt_period : time := clk_lfxt_delay * 2;
 
@@ -77,58 +82,62 @@ architecture behavior of fpga_flash_boot_tb is
     -- Result register of the hart
     signal a0 : std_logic_vector(31 downto 0);
 
-    -- Pad aliases
-    signal CS_FLASH		: std_logic;	-- P1.0
-    signal MISO0		: std_logic;	-- P1.1
-    signal MOSI0		: std_logic;	-- P1.2
-    signal SCK0			: std_logic;	-- P1.3
-    signal TRAP			: std_logic;	-- P1.6
-    signal BOOT			: std_logic := '1';	-- P1.7, '1' = SPI flash
-    signal TX0			: std_logic;	-- P2.4
+    -- Flash bus on P1.0 to P1.3, trap on P1.6, boot select on P1.7 (high for SPI flash), UART on P2.4
+    signal CS_FLASH : std_logic;
+    signal MISO0    : std_logic;
+    signal MOSI0    : std_logic;
+    signal SCK0     : std_logic;
+    signal TRAP     : std_logic;
+    signal BOOT     : std_logic := '1';
+    signal TX0      : std_logic;
 
     -- Progress of the boot
-    signal flash_reset	: std_logic;
-    signal flash_awake	: std_logic;
+    signal flash_reset    : std_logic;
+    signal flash_awake    : std_logic;
     signal reset_released : boolean := false;
-    signal TrapSeen		: boolean := false;
-    signal MonitorSeen	: boolean := false;
-    signal Entered		: boolean := false;
-    signal Progressed	: boolean := false;	-- PC left 0x8200: the image's own code ran
-    signal P3_0_DIR		: std_logic;	-- GPIO2 pin 0 direction, '0' = output (PadDIRPosLogic false)
-    signal P3_0_OUT		: std_logic;	-- GPIO2 pin 0 output value
+    signal TrapSeen       : boolean := false;
+    signal MonitorSeen    : boolean := false;
+    signal Entered        : boolean := false;
+
+    -- The PC left 0x8200, so the code of the image ran
+    signal Progressed : boolean := false;
+
+    -- GPIO2 pin 0: direction, low for output, and output value
+    signal P3_0_DIR : std_logic;
+    signal P3_0_OUT : std_logic;
 
     -- === Component declaration ===
     component MCU
         port (
-            resetn_in	: in	std_logic;
-            resetn_out	: out	std_logic;
-            resetn_dir	: out	std_logic;
-            resetn_ren	: out	std_logic;
-            prt1_in		: in	std_logic_vector(7 downto 0);
-            prt1_out	: out	std_logic_vector(7 downto 0);
-            prt1_dir	: out	std_logic_vector(7 downto 0);
-            prt1_ren	: out	std_logic_vector(7 downto 0);
-            prt2_in		: in	std_logic_vector(7 downto 0);
-            prt2_out	: out	std_logic_vector(7 downto 0);
-            prt2_dir	: out	std_logic_vector(7 downto 0);
-            prt2_ren	: out	std_logic_vector(7 downto 0);
-            prt3_in		: in	std_logic_vector(7 downto 0);
-            prt3_out	: out	std_logic_vector(7 downto 0);
-            prt3_dir	: out	std_logic_vector(7 downto 0);
-            prt3_ren	: out	std_logic_vector(7 downto 0);
-            prt4_in		: in	std_logic_vector(7 downto 0);
-            prt4_out	: out	std_logic_vector(7 downto 0);
-            prt4_dir	: out	std_logic_vector(7 downto 0);
-            prt4_ren	: out	std_logic_vector(7 downto 0);
-            prt5_in		: in	std_logic_vector(7 downto 0);
-            prt5_out	: out	std_logic_vector(7 downto 0);
-            prt5_dir	: out	std_logic_vector(7 downto 0);
-            prt5_ren	: out	std_logic_vector(7 downto 0);
-            prt6_in		: in	std_logic_vector(7 downto 0);
-            prt6_out	: out	std_logic_vector(7 downto 0);
-            prt6_dir	: out	std_logic_vector(7 downto 0);
-            prt6_ren	: out	std_logic_vector(7 downto 0);
-            a0			: out	std_logic_vector(31 downto 0)
+            resetn_in  : in  std_logic;
+            resetn_out : out std_logic;
+            resetn_dir : out std_logic;
+            resetn_ren : out std_logic;
+            prt1_in    : in  std_logic_vector(7 downto 0);
+            prt1_out   : out std_logic_vector(7 downto 0);
+            prt1_dir   : out std_logic_vector(7 downto 0);
+            prt1_ren   : out std_logic_vector(7 downto 0);
+            prt2_in    : in  std_logic_vector(7 downto 0);
+            prt2_out   : out std_logic_vector(7 downto 0);
+            prt2_dir   : out std_logic_vector(7 downto 0);
+            prt2_ren   : out std_logic_vector(7 downto 0);
+            prt3_in    : in  std_logic_vector(7 downto 0);
+            prt3_out   : out std_logic_vector(7 downto 0);
+            prt3_dir   : out std_logic_vector(7 downto 0);
+            prt3_ren   : out std_logic_vector(7 downto 0);
+            prt4_in    : in  std_logic_vector(7 downto 0);
+            prt4_out   : out std_logic_vector(7 downto 0);
+            prt4_dir   : out std_logic_vector(7 downto 0);
+            prt4_ren   : out std_logic_vector(7 downto 0);
+            prt5_in    : in  std_logic_vector(7 downto 0);
+            prt5_out   : out std_logic_vector(7 downto 0);
+            prt5_dir   : out std_logic_vector(7 downto 0);
+            prt5_ren   : out std_logic_vector(7 downto 0);
+            prt6_in    : in  std_logic_vector(7 downto 0);
+            prt6_out   : out std_logic_vector(7 downto 0);
+            prt6_dir   : out std_logic_vector(7 downto 0);
+            prt6_ren   : out std_logic_vector(7 downto 0);
+            a0         : out std_logic_vector(31 downto 0)
         );
     end component;
 
@@ -169,7 +178,8 @@ begin
     P3_0_OUT <= prt3_out(pnum_gpio2_t0_cmp0);
 
     -- === Flash model ===
-    -- The AT45DB021E-class model riscv_tb boots every ISA test from. It starts in deep power-down, so the ROM's ABh wake-up is exercised too.
+    -- The AT45DB021E-class model riscv_tb boots every ISA test from
+    -- It starts in deep power-down, so the ROM's ABh wake-up is exercised too
     flash_reset <= not to_X01(resetn_pad);
     flash: entity work.serial_flash
         generic map (
@@ -189,7 +199,8 @@ begin
 
     -- === Boot monitors ===
     -- Timeline: every flash chip-select edge and the wake-up, in order, with its time.
-    -- Expected sequence: CS low/high (ABh wake), CS low for the whole image read, CS high, CS low/high (B9h power-down), then the jump.
+    -- Expected sequence: CS low/high (ABh wake), CS low for the whole image read, CS high,
+    -- CS low/high (B9h power-down), then the jump
     ProcTimeline: process
         variable n : natural := 0;
     begin
@@ -232,7 +243,9 @@ begin
             wait until to_X01(TX0) = '1';
         end if;
         wait until to_X01(TX0) = '0';
-        report "Error: UART0 TX sent a start bit: the ROM fell back to the Forth monitor instead of booting the flash image" severity error;
+        report "Error: UART0 TX sent a start bit: the ROM fell back to the Forth monitor instead of booting the " &
+               "flash image"
+            severity error;
         MonitorSeen <= true;
         wait;
     end process;
@@ -262,34 +275,81 @@ begin
             report "Error: " & msg severity error;
             report "===== FPGA FLASH BOOT FAILED =====" severity failure;
         end procedure;
-    begin
-        assert FLASH_IMAGE'length = 29 report "FLASH_IMAGE must be 29 characters (serial_flash.vhd)" severity failure;
-        wait until reset_released;
-        if EXPECT = "a0" then
+
+        -- The program reports its pass code
+        procedure check_a0 is
+        begin
             wait until a0 = x"CAFEBABE" or TrapSeen or MonitorSeen;
             ok := a0 = x"CAFEBABE";
-            if ok then report "TIMELINE payload passed: a0 = 0xCAFEBABE"; end if;
+            if ok then
+                report "TIMELINE payload passed: a0 = 0xCAFEBABE";
+            end if;
+        end procedure;
+
+        -- P3.0 becomes an output
+        procedure check_gpio is
+        begin
+            wait until P3_0_DIR = '0' or TrapSeen or MonitorSeen;
+            ok := P3_0_DIR = '0';
+            if ok then
+                report "TIMELINE P3.0 switched to output";
+            end if;
+        end procedure;
+
+        -- P3.0 toggles twice
+        procedure check_toggle is
+        begin
+            wait until P3_0_OUT'event or TrapSeen for 1 ms;
+            wait until P3_0_OUT'event or TrapSeen for 1 ms;
+            ok := P3_0_OUT'event and not TrapSeen;
+            if ok then
+                report "TIMELINE P3.0 toggling";
+            end if;
+        end procedure;
+
+        -- The core stays in the image
+        procedure check_loop is
+        begin
+            wait until TrapSeen or MonitorSeen for 100 us;
+            ok := not (TrapSeen or MonitorSeen) and
+                  unsigned(core_pc) >= 16#8200# and unsigned(core_pc) < 16#8400#;
+            if ok then
+                report "TIMELINE still in the image after 100 us, pc = 0x" & to_hstring(core_pc);
+            end if;
+        end procedure;
+
+        -- The core traps, but not at the entry instruction
+        procedure check_trap is
+        begin
+            wait until TrapSeen or MonitorSeen for 100 us;
+            ok := TrapSeen and Progressed and not MonitorSeen;
+            if TrapSeen and not Progressed then
+                report "Error: trapped at the entry instruction itself, not in the image's code" severity error;
+            end if;
+        end procedure;
+    begin
+        assert FLASH_IMAGE'length = 29
+            report "FLASH_IMAGE must be 29 characters (serial_flash.vhd)"
+            severity failure;
+        wait until reset_released;
+        if EXPECT = "a0" then
+            check_a0;
         else
             wait until Entered or TrapSeen or MonitorSeen;
-            if not Entered then fail("the image was never entered"); end if;
-            if EXPECT = "gpio" or EXPECT = "toggle" then
-                wait until P3_0_DIR = '0' or TrapSeen or MonitorSeen;
-                ok := P3_0_DIR = '0';
-                if ok then report "TIMELINE P3.0 switched to output"; end if;
-                if ok and EXPECT = "toggle" then
-                    wait until P3_0_OUT'event or TrapSeen for 1 ms;
-                    wait until P3_0_OUT'event or TrapSeen for 1 ms;
-                    ok := P3_0_OUT'event and not TrapSeen;
-                    if ok then report "TIMELINE P3.0 toggling"; end if;
+            if not Entered then
+                fail("the image was never entered");
+            end if;
+            if EXPECT = "gpio" then
+                check_gpio;
+            elsif EXPECT = "toggle" then
+                check_gpio;
+                if ok then
+                    check_toggle;
                 end if;
             elsif EXPECT = "loop" then
-                wait until TrapSeen or MonitorSeen for 100 us;
-                ok := not (TrapSeen or MonitorSeen) and unsigned(core_pc) >= 16#8200# and unsigned(core_pc) < 16#8400#;
-                if ok then report "TIMELINE still in the image after 100 us, pc = 0x" & to_hstring(core_pc); end if;
+                check_loop;
             elsif EXPECT = "trap" then
-                wait until TrapSeen or MonitorSeen for 100 us;
-                ok := TrapSeen and Progressed and not MonitorSeen;
-                if TrapSeen and not Progressed then report "Error: trapped at the entry instruction itself, not in the image's code" severity error; end if;
+                check_trap;
             else
                 fail("unknown EXPECT value: " & EXPECT);
             end if;
