@@ -520,6 +520,13 @@ architecture rtl of fpu is
     signal result_r                : std_logic_vector(31 downto 0);
     signal flags_r                 : std_logic_vector(4 downto 0);
 
+    -- Decoded operands and special cases
+    signal raw_b, raw_add          : std_logic_vector(31 downto 0);
+    signal op_a, op_b, op_c        : unpacked_t;
+    signal prod_sign, add_sign     : std_logic;
+    signal div_sign                : std_logic;
+    signal fma_sc, div_sc, sqrt_sc : special_t;
+
     -- Multiply-add stage
     signal m1_r, m2_r, ad_r        : unpacked_t;
     signal prod_sign_r, add_sign_r : std_logic;
@@ -549,6 +556,15 @@ architecture rtl of fpu is
     signal sq_root_r               : unsigned(27 downto 0);
     signal iter_cnt                : integer range 0 to 63;
     signal decommon_r              : exp_t;
+
+    -- Next divide and square-root values
+    signal drem_sh, drem_next      : unsigned(26 downto 0);
+    signal dquot_next              : unsigned(31 downto 0);
+    signal dbit                    : std_logic;
+    signal sq_rem_sh, sq_test      : unsigned(29 downto 0);
+    signal sq_rem_next             : unsigned(29 downto 0);
+    signal sq_root_next            : unsigned(27 downto 0);
+    signal sq_bit                  : std_logic;
 begin
     -- === Control ===
     -- Outputs
@@ -556,9 +572,11 @@ begin
     fp_result <= result_r;
     fp_flags  <= flags_r;
 
-    -- State machine; the procedures are its steps
-    process(clk, resetn)
-        -- Read signals in the bodies, not in variable initializers, which Xcelium 20.09 gets wrong here.
+    -- Sequences the states, latches the request and registers the result
+    FPU_FSM_SEQ: process(clk, resetn)
+        variable ro : round_out_t;
+
+        -- Ends the operation with a result
         procedure finish(
             value : in std_logic_vector(31 downto 0);
             flags : in std_logic_vector(4 downto 0)) is
@@ -567,226 +585,6 @@ begin
             flags_r  <= flags;
             done_r   <= '1';
             state    <= S_DONE;
-        end procedure;
-
-        -- Starts a multiply-add, unless a special case ends it
-        procedure multiply_add_start(
-            m1,
-            m2,
-            ad      : in unpacked_t;
-            add_mag : in std_logic_vector(30 downto 0)) is
-            variable ps, as  : std_logic;
-            variable special : special_t;
-        begin
-            ps := m1.sign xor m2.sign xor to_sl(op_lat = OP_FNMSUB or op_lat = OP_FNMADD);
-            as := ad.sign xor to_sl(op_lat = OP_FSUB or op_lat = OP_FMSUB or op_lat = OP_FNMADD);
-            m1_r        <= m1;
-            m2_r        <= m2;
-            ad_r        <= ad;
-            prod_sign_r <= ps;
-            add_sign_r  <= as;
-
-            special     := fma_special(op_lat, rm_lat, m1, m2, ad, ps, as, add_mag);
-            if special.hit then
-                finish(special.value, special.flags);
-            else
-                state <= S_MUL;
-            end if;
-        end procedure;
-
-        -- Starts a divide, unless a special case ends it
-        procedure divide_start(
-            n,
-            d : in unpacked_t) is
-            variable rs      : std_logic;
-            variable special : special_t;
-        begin
-            rs      := n.sign xor d.sign;
-            special := div_special(n, d, rs);
-            ua_r    <= n;
-            ub_r    <= d;
-            rsign_r <= rs;
-            if special.hit then
-                finish(special.value, special.flags);
-            else
-                -- First quotient bit
-                if n.mant >= d.mant then
-                    drem_r  <= resize(n.mant - d.mant, 27);
-                    dquot_r <= to_unsigned(1, 32);
-                else
-                    drem_r  <= resize(n.mant, 27);
-                    dquot_r <= (others => '0');
-                end if;
-                iter_cnt <= NQ;
-                state    <= S_DIVI;
-            end if;
-        end procedure;
-
-        -- Starts a square root, unless a special case ends it
-        procedure sqrt_start(x : in unpacked_t) is
-            variable special : special_t;
-            variable e2      : integer;
-        begin
-            ua_r    <= x;
-            special := sqrt_special(x);
-            if special.hit then
-                finish(special.value, special.flags);
-            else
-                -- Make the exponent even, so that it halves exactly
-                e2 := x.exp - 23;
-                if e2 mod 2 = 0 then
-                    sq_rad_r   <= shift_left(resize(x.mant, 56), 2 * SQS);
-                    decommon_r <= e2 / 2 - SQS;
-                else
-                    sq_rad_r   <= shift_left(resize(x.mant, 56), 2 * SQS + 1);
-                    decommon_r <= (e2 - 1) / 2 - SQS;
-                end if;
-                sq_rem_r  <= (others => '0');
-                sq_root_r <= (others => '0');
-                iter_cnt  <= SQIT;
-                state     <= S_SQRTI;
-            end if;
-        end procedure;
-
-        -- fadd/fsub run as a*1+b, fmul as a*b+0.
-        procedure unpack_step is
-            variable raw_b, raw_add : std_logic_vector(31 downto 0);
-            variable m1, m2, ad     : unpacked_t;
-        begin
-            raw_b   := b_lat;
-            raw_add := c_lat;
-            if op_lat = OP_FADD or op_lat = OP_FSUB then
-                raw_b   := ONE;
-                raw_add := b_lat;
-            elsif op_lat = OP_FMUL then
-                raw_add := (others => '0');
-            end if;
-            m1 := unpack(a_lat);
-            m2 := unpack(raw_b);
-            ad := unpack(raw_add);
-
-            case op_lat is
-                when OP_FADD | OP_FSUB | OP_FMUL |
-                     OP_FMADD | OP_FMSUB | OP_FNMSUB | OP_FNMADD =>
-                    multiply_add_start(m1, m2, ad, raw_add(30 downto 0));
-                when OP_FDIV =>
-                    divide_start(m1, m2);
-                when OP_FSQRT =>
-                    sqrt_start(m1);
-                when OP_FCVT_W_S | OP_FCVT_WU_S | OP_FCVT_S_W | OP_FCVT_S_WU =>
-                    state <= S_CVT;
-                when others =>
-                    finish(x"00000000", FL_NONE);
-            end case;
-        end procedure;
-
-        -- Multiplies the significands
-        procedure multiply_step is
-        begin
-            prod48_r <= m1_r.mant * m2_r.mant;
-            pexp_r   <= m1_r.exp + m2_r.exp - 46;
-            state    <= S_ALIGN;
-        end procedure;
-
-        -- Aligns the addend and adds it
-        procedure align_step is
-            variable sum : sum_t;
-        begin
-            sum := align_add(prod48_r, pexp_r, prod_sign_r, ad_r, add_sign_r);
-            acc_r     <= sum.acc;
-            ecommon_r <= sum.e_common;
-            rsign_r   <= sum.sign;
-            stky_r    <= sum.sticky;
-            zero_r    <= sum.is_zero;
-            zsign_r   <= to_sl(rm_lat = RM_RDN);
-            state     <= S_NORM;
-        end procedure;
-
-        -- Resolves one quotient bit
-        procedure divide_step is
-            variable remv  : unsigned(26 downto 0);
-            variable quotv : unsigned(31 downto 0);
-        begin
-            remv  := shift_left(drem_r, 1);
-            quotv := shift_left(dquot_r, 1);
-            if remv >= resize(ub_r.mant, 27) then
-                remv := remv - resize(ub_r.mant, 27);
-                quotv(0) := '1';
-            end if;
-            drem_r  <= remv;
-            dquot_r <= quotv;
-            if iter_cnt = 1 then
-                acc_r     <= resize(quotv, 128);
-                ecommon_r <= ua_r.exp - ub_r.exp - NQ;
-                stky_r    <= to_sl(remv /= 0);
-                zero_r    <= false;
-                state     <= S_NORM;
-            else
-                iter_cnt <= iter_cnt - 1;
-            end if;
-        end procedure;
-
-        -- Resolves one root bit
-        procedure sqrt_step is
-            variable sqrem, testv : unsigned(29 downto 0);
-            variable sqroot       : unsigned(27 downto 0);
-        begin
-            sqrem  := sq_rem_r(27 downto 0) & sq_rad_r(55 downto 54);
-            sqroot := shift_left(sq_root_r, 1);
-            testv  := resize(sqroot & '1', 30);
-            if sqrem >= testv then
-                sqrem := sqrem - testv;
-                sqroot(0) := '1';
-            end if;
-            sq_rem_r  <= sqrem;
-            sq_root_r <= sqroot;
-            sq_rad_r  <= shift_left(sq_rad_r, 2);
-            if iter_cnt = 1 then
-                acc_r     <= resize(sqroot, 128);
-                ecommon_r <= decommon_r;
-                rsign_r   <= '0';
-                stky_r    <= to_sl(sqrem /= 0);
-                zero_r    <= false;
-                state     <= S_NORM;
-            else
-                iter_cnt <= iter_cnt - 1;
-            end if;
-        end procedure;
-
-        -- Normalizes, or ends at once on an exact zero
-        procedure normalize_step is
-            variable nrm : norm_t;
-        begin
-            if zero_r then
-                finish(zsign_r & ZERO_MAG, FL_NONE);
-            else
-                nrm       := normalize(acc_r, ecommon_r, stky_r);
-                sig_r     <= nrm.sig;
-                eunb_r    <= nrm.exp;
-                nsticky_r <= nrm.sticky;
-                fsign_r   <= rsign_r;
-                state     <= S_ROUND;
-            end if;
-        end procedure;
-
-        -- Rounds and packs the result
-        procedure round_step is
-            variable ro : round_out_t;
-        begin
-            ro := round_pack(fsign_r, eunb_r, sig_r, nsticky_r, rm_lat);
-            finish(ro.packed, ro.flags);
-        end procedure;
-
-        -- Converts between integer and float
-        procedure convert_step is
-            variable ro : round_out_t;
-        begin
-            if op_lat = OP_FCVT_S_W or op_lat = OP_FCVT_S_WU then
-                ro := int_to_float(a_lat, op_lat = OP_FCVT_S_W, rm_lat);
-            else
-                ro := float_to_int(a_lat, op_lat = OP_FCVT_W_S, rm_lat);
-            end if;
-            finish(ro.packed, ro.flags);
         end procedure;
     begin
         if resetn = '0' then
@@ -800,8 +598,8 @@ begin
             done_r    <= '0';
             start_reg <= fpu_start;
 
-            -- Accept a start, then run the step of each state
             case state is
+                -- Accept a start
                 when S_IDLE =>
                     if fpu_start = '1' and start_reg = '0' then
                         a_lat  <= fp_a;
@@ -812,16 +610,247 @@ begin
                         state  <= S_UNPACK;
                     end if;
 
-                when S_UNPACK => unpack_step;
-                when S_MUL    => multiply_step;
-                when S_ALIGN  => align_step;
-                when S_DIVI   => divide_step;
-                when S_SQRTI  => sqrt_step;
-                when S_NORM   => normalize_step;
-                when S_ROUND  => round_step;
-                when S_CVT    => convert_step;
-                when others   => state <= S_IDLE;
+                -- Choose the path, unless a special case ends the operation
+                when S_UNPACK =>
+                    case op_lat is
+                        when OP_FADD | OP_FSUB | OP_FMUL |
+                             OP_FMADD | OP_FMSUB | OP_FNMSUB | OP_FNMADD =>
+                            if fma_sc.hit then
+                                finish(fma_sc.value, fma_sc.flags);
+                            else
+                                state <= S_MUL;
+                            end if;
+                        when OP_FDIV =>
+                            if div_sc.hit then
+                                finish(div_sc.value, div_sc.flags);
+                            else
+                                iter_cnt <= NQ;
+                                state    <= S_DIVI;
+                            end if;
+                        when OP_FSQRT =>
+                            if sqrt_sc.hit then
+                                finish(sqrt_sc.value, sqrt_sc.flags);
+                            else
+                                iter_cnt <= SQIT;
+                                state    <= S_SQRTI;
+                            end if;
+                        when OP_FCVT_W_S | OP_FCVT_WU_S | OP_FCVT_S_W | OP_FCVT_S_WU =>
+                            state <= S_CVT;
+                        when others =>
+                            finish(x"00000000", FL_NONE);
+                    end case;
+
+                when S_MUL   => state <= S_ALIGN;
+                when S_ALIGN => state <= S_NORM;
+
+                -- One result bit per clock
+                when S_DIVI | S_SQRTI =>
+                    if iter_cnt = 1 then
+                        state <= S_NORM;
+                    else
+                        iter_cnt <= iter_cnt - 1;
+                    end if;
+
+                -- An exact zero needs no rounding
+                when S_NORM =>
+                    if zero_r then
+                        finish(zsign_r & ZERO_MAG, FL_NONE);
+                    else
+                        state <= S_ROUND;
+                    end if;
+
+                when S_ROUND =>
+                    ro := round_pack(fsign_r, eunb_r, sig_r, nsticky_r, rm_lat);
+                    finish(ro.packed, ro.flags);
+
+                -- Convert between integer and float
+                when S_CVT =>
+                    if op_lat = OP_FCVT_S_W or op_lat = OP_FCVT_S_WU then
+                        ro := int_to_float(a_lat, op_lat = OP_FCVT_S_W, rm_lat);
+                    else
+                        ro := float_to_int(a_lat, op_lat = OP_FCVT_W_S, rm_lat);
+                    end if;
+                    finish(ro.packed, ro.flags);
+
+                when others => state <= S_IDLE;
             end case;
         end if;
-    end process;
+    end process FPU_FSM_SEQ;
+
+    -- === Operands ===
+    -- fadd/fsub run as a*1+b, fmul as a*b+0
+    raw_b   <= ONE when op_lat = OP_FADD or op_lat = OP_FSUB else b_lat;
+    raw_add <= b_lat when op_lat = OP_FADD or op_lat = OP_FSUB else
+               (others => '0') when op_lat = OP_FMUL else
+               c_lat;
+    op_a    <= unpack(a_lat);
+    op_b    <= unpack(raw_b);
+    op_c    <= unpack(raw_add);
+
+    -- Signs of the product, addend and quotient
+    prod_sign <= op_a.sign xor op_b.sign xor to_sl(op_lat = OP_FNMSUB or op_lat = OP_FNMADD);
+    add_sign  <= op_c.sign xor to_sl(op_lat = OP_FSUB or op_lat = OP_FMSUB or op_lat = OP_FNMADD);
+    div_sign  <= op_a.sign xor op_b.sign;
+
+    -- Special cases, kept per operation so that each path waits only for its own
+    fma_sc  <= fma_special(op_lat, rm_lat, op_a, op_b, op_c, prod_sign, add_sign, raw_add(30 downto 0));
+    div_sc  <= div_special(op_a, op_b, div_sign);
+    sqrt_sc <= sqrt_special(op_a);
+
+    -- Loads only the operand registers that the operation uses
+    OPERAND_SEQ: process(clk)
+    begin
+        if rising_edge(clk) then
+            if resetn = '1' and state = S_UNPACK then
+                case op_lat is
+                    when OP_FADD | OP_FSUB | OP_FMUL |
+                         OP_FMADD | OP_FMSUB | OP_FNMSUB | OP_FNMADD =>
+                        m1_r        <= op_a;
+                        m2_r        <= op_b;
+                        ad_r        <= op_c;
+                        prod_sign_r <= prod_sign;
+                        add_sign_r  <= add_sign;
+                    when OP_FDIV =>
+                        ua_r <= op_a;
+                        ub_r <= op_b;
+                    when OP_FSQRT =>
+                        ua_r <= op_a;
+                    when others =>
+                        null;
+                end case;
+            end if;
+        end if;
+    end process OPERAND_SEQ;
+
+    -- === Arithmetic ===
+    -- Multiplies the significands
+    MULTIPLY_SEQ: process(clk)
+    begin
+        if rising_edge(clk) then
+            if resetn = '1' and state = S_MUL then
+                prod48_r <= m1_r.mant * m2_r.mant;
+                pexp_r   <= m1_r.exp + m2_r.exp - 46;
+            end if;
+        end if;
+    end process MULTIPLY_SEQ;
+
+    -- Next quotient bit and remainder
+    drem_sh    <= shift_left(drem_r, 1);
+    dbit       <= to_sl(drem_sh >= resize(ub_r.mant, 27));
+    drem_next  <= drem_sh - resize(ub_r.mant, 27) when dbit = '1' else drem_sh;
+    dquot_next <= dquot_r(30 downto 0) & dbit;
+
+    -- Divides, one quotient bit per clock
+    DIVIDE_SEQ: process(clk)
+    begin
+        if rising_edge(clk) then
+            if resetn = '1' and state = S_DIVI then
+                drem_r  <= drem_next;
+                dquot_r <= dquot_next;
+            elsif resetn = '1' and state = S_UNPACK and op_lat = OP_FDIV and not div_sc.hit then
+                -- First quotient bit
+                if op_a.mant >= op_b.mant then
+                    drem_r  <= resize(op_a.mant - op_b.mant, 27);
+                    dquot_r <= to_unsigned(1, 32);
+                else
+                    drem_r  <= resize(op_a.mant, 27);
+                    dquot_r <= (others => '0');
+                end if;
+            end if;
+        end if;
+    end process DIVIDE_SEQ;
+
+    -- Next root bit and remainder
+    sq_rem_sh    <= sq_rem_r(27 downto 0) & sq_rad_r(55 downto 54);
+    sq_test      <= '0' & sq_root_r(26 downto 0) & "01";
+    sq_bit       <= to_sl(sq_rem_sh >= sq_test);
+    sq_rem_next  <= sq_rem_sh - sq_test when sq_bit = '1' else sq_rem_sh;
+    sq_root_next <= sq_root_r(26 downto 0) & sq_bit;
+
+    -- Takes a square root, one root bit per clock
+    SQRT_SEQ: process(clk)
+        variable e2 : integer;
+    begin
+        if rising_edge(clk) then
+            if resetn = '1' and state = S_SQRTI then
+                sq_rem_r  <= sq_rem_next;
+                sq_root_r <= sq_root_next;
+                sq_rad_r  <= shift_left(sq_rad_r, 2);
+            elsif resetn = '1' and state = S_UNPACK and op_lat = OP_FSQRT and not sqrt_sc.hit then
+                -- Make the exponent even, so that it halves exactly
+                e2 := op_a.exp - 23;
+                if e2 mod 2 = 0 then
+                    sq_rad_r   <= shift_left(resize(op_a.mant, 56), 2 * SQS);
+                    decommon_r <= e2 / 2 - SQS;
+                else
+                    sq_rad_r   <= shift_left(resize(op_a.mant, 56), 2 * SQS + 1);
+                    decommon_r <= (e2 - 1) / 2 - SQS;
+                end if;
+                sq_rem_r  <= (others => '0');
+                sq_root_r <= (others => '0');
+            end if;
+        end if;
+    end process SQRT_SEQ;
+
+    -- === Result before rounding ===
+    -- Collects the sum, quotient or root
+    COLLECT_SEQ: process(clk)
+        variable sum : sum_t;
+    begin
+        if rising_edge(clk) then
+            if resetn = '1' then
+                case state is
+                    when S_UNPACK =>
+                        if op_lat = OP_FDIV then
+                            rsign_r <= div_sign;
+                        end if;
+
+                    -- Align the addend and add it
+                    when S_ALIGN =>
+                        sum := align_add(prod48_r, pexp_r, prod_sign_r, ad_r, add_sign_r);
+                        acc_r     <= sum.acc;
+                        ecommon_r <= sum.e_common;
+                        rsign_r   <= sum.sign;
+                        stky_r    <= sum.sticky;
+                        zero_r    <= sum.is_zero;
+                        zsign_r   <= to_sl(rm_lat = RM_RDN);
+
+                    when S_DIVI =>
+                        if iter_cnt = 1 then
+                            acc_r     <= resize(dquot_next, 128);
+                            ecommon_r <= ua_r.exp - ub_r.exp - NQ;
+                            stky_r    <= to_sl(drem_next /= 0);
+                            zero_r    <= false;
+                        end if;
+
+                    when S_SQRTI =>
+                        if iter_cnt = 1 then
+                            acc_r     <= resize(sq_root_next, 128);
+                            ecommon_r <= decommon_r;
+                            rsign_r   <= '0';
+                            stky_r    <= to_sl(sq_rem_next /= 0);
+                            zero_r    <= false;
+                        end if;
+
+                    when others =>
+                        null;
+                end case;
+            end if;
+        end if;
+    end process COLLECT_SEQ;
+
+    -- Normalizes a nonzero result for rounding
+    NORMALIZE_SEQ: process(clk)
+        variable nrm : norm_t;
+    begin
+        if rising_edge(clk) then
+            if resetn = '1' and state = S_NORM and not zero_r then
+                nrm       := normalize(acc_r, ecommon_r, stky_r);
+                sig_r     <= nrm.sig;
+                eunb_r    <= nrm.exp;
+                nsticky_r <= nrm.sticky;
+                fsign_r   <= rsign_r;
+            end if;
+        end if;
+    end process NORMALIZE_SEQ;
 end rtl;
