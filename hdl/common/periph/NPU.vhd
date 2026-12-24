@@ -349,16 +349,54 @@ begin
     -- === Main state machine ===
     -- Fetches operands, accumulates and writes each result
     NPU_FSM_SEQ: process(NpuClk, ResetN)
+
+        -- Clears the counters and flags before a run
+        procedure clear_counters is
+        begin
+            MemReady    <= '0';
+            NpuDone     <= '0';
+            BiasDone    <= '0';
+            AccResetN   <= '0';
+            CurrWOff    <= (others => '0');
+            CurrXIndex  <= (others => '0');
+            CurrYIndex  <= (others => '0');
+            filter_base <= (others => '0');
+            conv_c      <= (others => '0');
+            conv_j      <= (others => '0');
+            kD          <= (others => '0');
+            cL          <= (others => '0');
+            jS          <= (others => '0');
+            gemm_m      <= (others => '0');
+            mK          <= (others => '0');
+            pop_acc     <= (others => '0');
+        end procedure;
+
+        -- Holds the settings for the whole run
+        procedure latch_settings is
+        begin
+            mode_run      <= NPUMODE;
+            actf_run      <= regs_q(MmrAddrNPUCR)(NPUACTF_MSB downto NPUACTF_LSB);
+            wpack_run     <= NPUWPK and W_PACK_EN;
+            xpack_run     <= NPUXPK and X_PACK_EN;
+            if NPUMODE = MODE_XNOR then
+                wpack_run <= '0';
+                xpack_run <= '0';
+            end if;
+            S_run         <= unsigned(NPUCFG1(3 downto 0));
+            D_run         <= unsigned(NPUCFG1(7 downto 4));
+            L_run         <= unsigned(NPUCFG1(23 downto 8));
+            Cin_m1_run    <= unsigned(NPUCFG1(26 downto 24));
+            Lout_run      <= unsigned(NPUCFG2);
+            thresh_run    <= NPUCFG1;
+            K_run         <= unsigned(NPUCFG2(12 downto 0));
+            last_mask_run <= tail_mask(NPUCFG2(4 downto 0));
+            M_m1_run      <= unsigned(NPUCFG1(7 downto 0));
+        end procedure;
+
     begin
         if ResetN = '0' then
+            clear_counters;
             NpuState      <= NPU_BEGIN;
-            MemReady      <= '0';
-            NpuDone       <= '0';
-            BiasDone      <= '0';
-            AccResetN     <= '0';
-            CurrWOff      <= (others => '0');
-            CurrXIndex    <= (others => '0');
-            CurrYIndex    <= (others => '0');
             mode_run      <= (others => '0');
             actf_run      <= (others => '0');
             wpack_run     <= '0';
@@ -368,63 +406,23 @@ begin
             L_run         <= (others => '0');
             Cin_m1_run    <= (others => '0');
             Lout_run      <= (others => '0');
-            conv_c        <= (others => '0');
-            conv_j        <= (others => '0');
-            kD            <= (others => '0');
-            cL            <= (others => '0');
-            jS            <= (others => '0');
             conv_yptr     <= (others => '0');
-            filter_base   <= (others => '0');
             xnor_aw       <= (others => '0');
             xnor_ww       <= (others => '0');
             thresh_run    <= (others => '0');
             K_run         <= (others => '0');
             last_mask_run <= (others => '0');
-            pop_acc       <= (others => '0');
             xnor_outword  <= (others => '0');
             M_m1_run      <= (others => '0');
-            gemm_m        <= (others => '0');
-            mK            <= (others => '0');
             gemm_yptr     <= (others => '0');
         elsif rising_edge(NpuClk) then
             case NpuState is
-                -- Latch the settings and clear the counters
+                -- Prepare a run
                 when NPU_BEGIN =>
-                    MemReady      <= '0';
-                    NpuDone       <= '0';
-                    BiasDone      <= '0';
-                    AccResetN     <= '0';
-                    CurrXIndex    <= (others => '0');
-                    CurrYIndex    <= (others => '0');
-                    CurrWOff      <= (others => '0');
-                    mode_run      <= NPUMODE;
-                    actf_run      <= regs_q(MmrAddrNPUCR)(NPUACTF_MSB downto NPUACTF_LSB);
-                    wpack_run     <= NPUWPK and W_PACK_EN;
-                    xpack_run     <= NPUXPK and X_PACK_EN;
-                    if NPUMODE = MODE_XNOR then
-                        wpack_run <= '0';
-                        xpack_run <= '0';
-                    end if;
-                    S_run         <= unsigned(NPUCFG1(3 downto 0));
-                    D_run         <= unsigned(NPUCFG1(7 downto 4));
-                    L_run         <= unsigned(NPUCFG1(23 downto 8));
-                    Cin_m1_run    <= unsigned(NPUCFG1(26 downto 24));
-                    Lout_run      <= unsigned(NPUCFG2);
-                    conv_c        <= (others => '0');
-                    conv_j        <= (others => '0');
-                    kD            <= (others => '0');
-                    cL            <= (others => '0');
-                    jS            <= (others => '0');
-                    conv_yptr     <= NPUOVSAR;
-                    filter_base   <= (others => '0');
-                    thresh_run    <= NPUCFG1;
-                    K_run         <= unsigned(NPUCFG2(12 downto 0));
-                    last_mask_run <= tail_mask(NPUCFG2(4 downto 0));
-                    pop_acc       <= (others => '0');
-                    M_m1_run      <= unsigned(NPUCFG1(7 downto 0));
-                    gemm_m        <= (others => '0');
-                    mK            <= (others => '0');
-                    gemm_yptr     <= NPUOVSAR;
+                    clear_counters;
+                    latch_settings;
+                    conv_yptr <= NPUOVSAR;
+                    gemm_yptr <= NPUOVSAR;
                     if NPUMODE = MODE_CONV and unsigned(NPUCFG2) = 0 then
                         NpuState <= NPU_FINISH;
                     else
