@@ -2646,7 +2646,8 @@ for _gp in (GPIO0, GPIO1, GPIO2, GPIO3):
 # affects the TRM, the C and assembly headers, or the linker scripts.
 
 # The RTL spells some legacy-slot constant names with a trailing instance digit that the
-# description's peripheral names lack: PeriphSlotSystem0, PeriphSlotNPU0 and so on.
+# description's peripheral names lack: PeriphSlotSystem0, PeriphSlotNPU0 and so on. Only the
+# frozen Argus files still have these constants.
 _mcuMpPeriphSlotSpelling = {
 	'SYSTEM': 'System0',
 	'NPU': 'NPU0',
@@ -2661,8 +2662,8 @@ _mcuMpMemSlots = [
 	('MemSlotPeriph', 4, 'base address = 0x04000'),
 ]
 
-# GPIO register-level logic helpers, fixed by the GPIO register spec; the RTL uses them to
-# compose reset values.
+# GPIO register-level logic helpers, fixed by the GPIO register spec. Only the frozen Argus
+# files still have them.
 _mcuMpGpioHelpers = [
 	('gpio_dir_out', '1', 'GPIO output direction'),
 	('gpio_dir_in', '0', 'GPIO input direction'),

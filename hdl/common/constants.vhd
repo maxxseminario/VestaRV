@@ -22,7 +22,6 @@ package constants is
     subtype sl      is std_logic;
     subtype slv     is std_logic_vector;
     subtype word    is slv(31 downto 0);
-    subtype byte    is slv(7 downto 0);
     type word_array is array (natural range <>) of word;
 
     -- Core feature switches: vesta fills this from its ENABLE_* generics and hands it down.
@@ -55,10 +54,8 @@ package constants is
     end record;
 
     -- === Common values ===
-    -- Common words
-    constant cafebabe : std_logic_vector(31 downto 0) := x"CAFEBABE";
-    constant four     : std_logic_vector(31 downto 0) := x"00000004";
-    constant nop      : std_logic_vector(31 downto 0) := x"00000013";
+    -- Instruction that does nothing
+    constant nop : std_logic_vector(31 downto 0) := x"00000013";
 
     -- Default DCO bias codes
     constant DCO0_BIAS_DEFAULT : std_logic_vector(11 downto 0) := "100000000000";
@@ -427,11 +424,9 @@ package constants is
     function uint2slv(
         x        : integer;
         num_bits : integer) return std_logic_vector;
-    function slv2int(x : slv) return integer;
     function slv2uint(x : slv) return integer;
     function bool2sl(x : boolean) return sl;
     function or_reduct(x : slv) return sl;
-    function and_reduct(x : slv) return sl;
     function reverse_slv_order(x : slv) return slv;
     function pad(v : slv) return word;
     function odd_parity(v : slv) return sl;
@@ -470,12 +465,6 @@ package body constants is
         return std_logic_vector(to_unsigned(x, num_bits));
     end uint2slv;
 
-    -- Vector to signed integer
-    function slv2int(x : slv) return integer is
-    begin
-        return to_integer(signed(x));
-    end slv2int;
-
     -- Vector to unsigned integer
     function slv2uint(x : slv) return integer is
     begin
@@ -500,16 +489,6 @@ package body constants is
         end loop;
         return ret_val;
     end or_reduct;
-
-    -- AND of all bits
-    function and_reduct(x : slv) return sl is
-        variable ret_val : sl := '1';
-    begin
-        for i in x'range loop
-            ret_val := ret_val and x(i);
-        end loop;
-        return ret_val;
-    end and_reduct;
 
     -- Reverses the bit order
     function reverse_slv_order(x : slv) return slv is
