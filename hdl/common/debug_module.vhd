@@ -201,6 +201,7 @@ architecture rtl of debug_module is
     signal cmd_write, cmd_auto, cmd_go : std_logic;
     signal cmd_word : std_logic_vector(31 downto 0);
     signal cmd_err  : std_logic_vector(2 downto 0);
+    signal proxy_auto : std_logic;
 
     -- === Code run by a halted hart ===
     -- Registers used by the code
@@ -564,6 +565,11 @@ begin
                                    or dmi_req_addr = A_PROGBUF1 else '0';
         proxy_go  <= proxy_req and mst_free;
 
+        -- Whether abstractauto repeats the command after this access
+        proxy_auto <= auto_data_r  when dmi_req_addr = A_DATA0 else
+                      auto_pb_r(0) when dmi_req_addr = A_PROGBUF0 else
+                      auto_pb_r(1);
+
         -- A command comes from a write to `command`, or from abstractauto once its proxied access is done.
         cmd_write <= dmi_write when dmi_req_addr = A_COMMAND and cmderr_r = ERR_NONE else '0';
         cmd_auto  <= auto_pend when s_state = S_PROXY_RSP and cmderr_r = ERR_NONE else '0';
@@ -797,6 +803,64 @@ begin
             end if;
         end process;
 
+        -- === Command state ===
+        -- The accepted command, and the repeat that abstractauto asks for
+        cmd_proc: process (clk, resetn)
+        begin
+            if resetn = '0' then
+                cmd_r     <= (others => '0');
+                cmd_hart  <= 0;
+                busy_r    <= '0';
+                auto_pend <= '0';
+            elsif rising_edge(clk) then
+                if cmd_go = '1' then
+                    cmd_r    <= cmd_word;
+                    cmd_hart <= sel_safe;
+                    busy_r   <= '1';
+                elsif dm_reset = '1' or s_state = S_FIN then
+                    busy_r <= '0';
+                end if;
+
+                if proxy_go = '1' then
+                    auto_pend <= proxy_auto;
+                elsif dm_reset = '1' or s_state = S_PROXY_RSP then
+                    auto_pend <= '0';
+                end if;
+            end if;
+        end process;
+
+        -- Tracks which code the shared memory still needs
+        plant_proc: process (clk, resetn)
+        begin
+            if resetn = '0' then
+                tramp_arm  <= '0';
+                tramp_halt <= '0';
+                epi_done   <= '0';
+            elsif rising_edge(clk) then
+                -- Armed on the rise only: every poll rewrites dmactive = 1.
+                if ctl_write = '1' and dmactive = '0' then
+                    tramp_arm <= '1';
+                end if;
+                for i in 0 to NHARTS-1 loop
+                    if halt_edge(i) = '1' then
+                        tramp_halt <= '1';
+                    end if;
+                end loop;
+                if s_state = S_EPI and m_ack = '1' and step > 22 then
+                    epi_done <= '1';
+                end if;
+
+                -- Writing the trampoline settles both requests
+                if dm_reset = '1' or (s_state = S_TRAMP and step = 0) then
+                    tramp_arm  <= '0';
+                    tramp_halt <= '0';
+                end if;
+                if dm_reset = '1' then
+                    epi_done <= '0';
+                end if;
+            end if;
+        end process;
+
         -- === Command sequencer ===
         -- Command, resume and proxy sequencer, sole user of the bus master.
         main_proc: process (clk, resetn)
@@ -840,15 +904,8 @@ begin
             end procedure;
         begin
             if resetn = '0' then
-                busy_r     <= '0';
-                auto_pend  <= '0';
-                epi_done   <= '0';
-                tramp_arm  <= '0';
-                tramp_halt <= '0';
                 s_state    <= S_IDLE;
                 step       <= 0;
-                cmd_r      <= (others => '0');
-                cmd_hart   <= 0;
                 res_hart   <= 0;
                 res_busy   <= '0';
                 waith_go   <= '0';
@@ -860,11 +917,8 @@ begin
             elsif rising_edge(clk) then
                 m_start <= '0';
 
-                -- Notes new halts and finished resumes
+                -- Notes finished resumes
                 for i in 0 to NHARTS-1 loop
-                    if halt_edge(i) = '1' then
-                        tramp_halt <= '1';
-                    end if;
                     if resumed(i) = '1' then
                         res_busy <= '0';
                     end if;
@@ -899,15 +953,10 @@ begin
 
                     -- Passes on the result of that access
                     when S_PROXY_RSP =>
-                        auto_pend <= '0';
-                        s_state   <= S_IDLE;
+                        s_state <= S_IDLE;
 
                     -- Writes the trampoline to shared memory
                     when S_TRAMP =>
-                        if step = 0 then
-                            tramp_arm  <= '0';
-                            tramp_halt <= '0';
-                        end if;
                         if m_ack = '1' or step = 0 then
                             if step < TRAMP_WORDS then
                                 master_write(W_ENTRY + step, TRAMP(step));
@@ -930,7 +979,6 @@ begin
                             elsif step <= 22 then
                                 master_write(W_PB_LEAVE + (step - 12), PB_LEAVE(step - 12));
                             else
-                                epi_done <= '1';
                                 next_state(S_IMPL);
                             end if;
                         end if;
@@ -1007,7 +1055,6 @@ begin
 
                     -- Ends the command
                     when S_FIN =>
-                        busy_r <= '0';
                         next_state(S_IDLE);
 
                     -- Tells the hart to resume
@@ -1029,20 +1076,8 @@ begin
                 end case;
 
                 -- Last, because an accepted request overrides what the sequencer chose above.
-                if dm_reset = '1' then
-                    busy_r     <= '0';
-                    tramp_arm  <= '0';
-                    tramp_halt <= '0';
-                    epi_done   <= '0';
-                    auto_pend  <= '0';
-                elsif ctl_write = '1' and dmactive = '0' then
-                    -- Armed on the rise only: every poll rewrites dmactive = 1.
-                    tramp_arm <= '1';
-                elsif cmd_go = '1' then
-                    cmd_r    <= cmd_word;
-                    cmd_hart <= sel_safe;
-                    busy_r   <= '1';
-                    poll_to  <= 0;
+                if cmd_go = '1' then
+                    poll_to <= 0;
                     if epi_done = '1' then
                         next_state(S_IMPL);
                     else
@@ -1052,17 +1087,14 @@ begin
                     -- An ebreak written to progbuf is stored as a jump to PB_LEAVE.
                     case dmi_req_addr is
                         when A_DATA0 =>
-                            adr       := W_DATA0;
-                            leave     := I_EBREAK;
-                            auto_pend <= auto_data_r;
+                            adr   := W_DATA0;
+                            leave := I_EBREAK;
                         when A_PROGBUF0 =>
-                            adr       := W_PROGBUF0;
-                            leave     := I_PB0_JAL;
-                            auto_pend <= auto_pb_r(0);
+                            adr   := W_PROGBUF0;
+                            leave := I_PB0_JAL;
                         when others =>
-                            adr       := W_PROGBUF1;
-                            leave     := I_PB1_JAL;
-                            auto_pend <= auto_pb_r(1);
+                            adr   := W_PROGBUF1;
+                            leave := I_PB1_JAL;
                     end case;
                     if dmi_write = '0' then
                         master_read(adr);
