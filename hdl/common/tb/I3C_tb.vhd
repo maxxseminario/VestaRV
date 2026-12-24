@@ -2808,7 +2808,7 @@ begin
         -- Verdict: exactly one error, from the negative control
         negative_control;
         wait for 1 us;
-        sb.finish("I3C_TB", expected_errors => 1);
+        sb.finish("I3C_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process stim_proc;
 

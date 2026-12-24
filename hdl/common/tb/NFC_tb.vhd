@@ -1307,7 +1307,7 @@ begin
         negative_control;
 
         -- Exactly one check may fail, the negative control
-        sb.finish("NFC_TB", expected_errors => 1);
+        sb.finish("NFC_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process stim_proc;
 

@@ -558,7 +558,7 @@ begin
 
         -- Negative control: this check must fail, to prove that the scoreboard can
         sb.check_true("NEGATIVE CONTROL: no ISR ran (must FAIL)", n_entry = 0);
-        sb.finish("IRQ_HANDLER_TB", expected_errors => 1);
+        sb.finish("IRQ_HANDLER_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process;
 end architecture;

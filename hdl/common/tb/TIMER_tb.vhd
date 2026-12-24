@@ -716,7 +716,7 @@ begin
 
         -- Verdict: exactly one failure is expected
         wait for 1 us;
-        sb.finish("TIMER_TB", expected_errors => 1);
+        sb.finish("TIMER_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process stim_proc;
 

@@ -141,7 +141,7 @@ begin
         test_flag_clear;
         test_enable;
         negative_control;
-        sb.finish("SKEL_TB", expected_errors => 1);
+        sb.finish("SKEL_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process stim_proc;
 

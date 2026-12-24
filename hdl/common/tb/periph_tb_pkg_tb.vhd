@@ -171,7 +171,7 @@ begin
         if MODE = "expected" or MODE = "replaced" then
             sb.finish("PERIPH_TB_PKG_TB", expected_errors => 1, expected_fail => "planted failure");
         elsif MODE = "surplus" or MODE = "not_planted" then
-            sb.finish("PERIPH_TB_PKG_TB", expected_errors => 1);
+            sb.finish("PERIPH_TB_PKG_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         else
             sb.finish("PERIPH_TB_PKG_TB");
         end if;
