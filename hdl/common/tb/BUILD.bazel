@@ -119,6 +119,7 @@ ghdl_test(
     size = "medium",
     srcs = [
         ":fpsigmoid_rtl",
+        "periph_tb_pkg.vhd",
         "FPSigmoid_tb.vhd",
     ],
     entity = "FPSigmoid_tb",
