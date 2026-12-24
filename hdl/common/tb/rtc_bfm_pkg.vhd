@@ -79,7 +79,6 @@ package rtc_bfm_pkg is
 
 end package rtc_bfm_pkg;
 
-
 package body rtc_bfm_pkg is
 
     -- === Register word builders ===
@@ -128,19 +127,8 @@ package body rtc_bfm_pkg is
         signal b         : inout periph_bus_t;
         signal read_data : in    std_logic_vector(31 downto 0);
         done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
     begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, RTC_SLOT_SR, s);
-            if to_X01(s(RTC_SR_SYNC)) = '0' then
-                done_ok := true;
-                exit;
-            end if;
-            guard := guard + 1;
-            exit when guard > RTC_POLL_GUARD;
-        end loop;
+        rtc_wait_flag(clk, b, read_data, RTC_SR_SYNC, '0', done_ok);
     end procedure;
 
     -- Waits for one status flag

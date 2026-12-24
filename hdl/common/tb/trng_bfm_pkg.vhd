@@ -64,13 +64,6 @@ package trng_bfm_pkg is
         exp_val          : in    std_logic;
         done_ok          : out   boolean);
 
-    -- Poll until a word is ready, with a limit
-    procedure trng_wait_drdy(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean);
-
 end package trng_bfm_pkg;
 
 package body trng_bfm_pkg is
@@ -134,16 +127,6 @@ package body trng_bfm_pkg is
             guard := guard + 1;
             exit when guard > TRNG_POLL_GUARD;
         end loop;
-    end procedure;
-
-    -- Poll the ready bit
-    procedure trng_wait_drdy(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean) is
-    begin
-        trng_wait_flag(clk, b, read_data, TRNG_SR_DRDY, '1', done_ok);
     end procedure;
 
 end package body trng_bfm_pkg;

@@ -92,6 +92,7 @@ ghdl_test(
     size = "medium",
     srcs = [
         ":fpu_rtl",
+        "periph_tb_pkg.vhd",
         "fpu_tb.vhd",
     ],
     entity = "fpu_tb",
@@ -118,6 +119,7 @@ ghdl_test(
     size = "medium",
     srcs = [
         ":fpsigmoid_rtl",
+        "periph_tb_pkg.vhd",
         "FPSigmoid_tb.vhd",
     ],
     entity = "FPSigmoid_tb",
@@ -637,6 +639,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":pwr_ctrl_rtl",
+        "periph_tb_pkg.vhd",
         "pwr_ctrl_tb.vhd",
     ],
     entity = "pwr_ctrl_tb",
@@ -771,6 +774,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":clock_select_rtl",
+        "periph_tb_pkg.vhd",
         "clock_mux_tb.vhd",
     ],
     entity = "clock_mux_tb",
@@ -891,6 +895,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":w1c_flags_rtl",
+        "periph_tb_pkg.vhd",
         "w1c_flags_tb.vhd",
     ],
     entity = "w1c_flags_tb",
@@ -904,6 +909,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":w1c_flags_rtl",
+        "periph_tb_pkg.vhd",
         "w1c_flags_tb.vhd",
     ],
     entity = "w1c_flags_tb",

@@ -5,7 +5,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use std.env.all;
 use work.periph_tb_pkg.all;
 
 entity sync_tb is
@@ -48,17 +47,14 @@ architecture sim of sync_tb is
     -- Every value that q4_d3 has held
     signal seen : std_logic_vector(0 to 15) := (others => '0');
 
-    -- Stops the clock at the end
-    signal tb_done : boolean := false;
-
     -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
-    -- === Clock ===
-    -- Clock
-    clk <= not clk after PERIOD / 2 when not tb_done else '0';
+    -- === Clock and time limit ===
+    clock_gen(clk, PERIOD);
+    time_limit("SYNC_TB", 100 us);
 
     -- === Devices under test ===
     -- One bit, two stages
@@ -221,152 +217,166 @@ begin
         -- Lets every chain settle
         procedure quiesce is
         begin
-            for i in 1 to 5 loop
-                edge;
+            wait_rising(clk, 5);
+            wait for SETTLE;
+        end procedure;
+
+        -- Group 1: reset values, with the inputs at the opposite value
+        procedure test_reset_values is
+        begin
+            d1(0) <= '1';
+            d4    <= "1111";
+            wait_rising(clk, 4);
+            wait for SETTLE;
+
+            sb.check_slv("G1 w1 d2 holds RST_VAL 0 under areset", q1_d2, "0");
+            sb.check_slv("G1 w1 d3 holds RST_VAL 1 under areset", q1_d3, "1");
+            sb.check_slv("G1 w4 d2 holds RST_VAL 1010 under areset", q4_d2, RSTV4);
+            sb.check_slv("G1 w3 literal RST_VAL 100 is positional, bit 2 set", q3_lit, "100");
+            sb.check_slv("G1 w4 d3 holds RST_VAL 0000 under areset", q4_d3, "0000");
+        end procedure;
+
+        -- Group 2: after reset the first data arrives with the exact delay
+        procedure test_first_data is
+        begin
+            wait until falling_edge(clk);
+            areset <= '1';
+
+            edge;
+            sb.check_slv("G2 w1 d2 still RST_VAL at edge 1", q1_d2, "0");
+            sb.check_slv("G2 w1 d3 still RST_VAL at edge 1", q1_d3, "1");
+            sb.check_slv("G2 w4 d2 still RST_VAL at edge 1", q4_d2, RSTV4);
+            sb.check_slv("G2 w4 d3 still RST_VAL at edge 1", q4_d3, "0000");
+
+            edge;
+            sb.check_slv("G2 w1 d2 arrives at edge 2", q1_d2, "1");
+            sb.check_slv("G2 w4 d2 arrives at edge 2", q4_d2, "1111");
+            sb.check_slv("G2 w1 d3 still RST_VAL at edge 2", q1_d3, "1");
+            sb.check_slv("G2 w4 d3 still RST_VAL at edge 2", q4_d3, "0000");
+
+            edge;
+            sb.check_slv("G2 w1 d3 arrives at edge 3", q1_d3, "1");
+            sb.check_slv("G2 w4 d3 arrives at edge 3", q4_d3, "1111");
+        end procedure;
+
+        -- Group 3: a step on each bit, with the other bits unchanged
+        procedure test_single_bits is
+            variable v4 : std_logic_vector(3 downto 0) := "0000";
+        begin
+            d4    <= "0000";
+            d1(0) <= '0';
+            quiesce;
+            sb.check_slv("G3 w4 d2 parked at 0000", q4_d2, "0000");
+            sb.check_slv("G3 w4 d3 parked at 0000", q4_d3, "0000");
+
+            for k in 0 to 3 loop
+                v4(k) := '1';
+                step4("G3 set bit " & integer'image(k), v4);
+            end loop;
+            for k in 0 to 3 loop
+                v4(k) := '0';
+                step4("G3 clear bit " & integer'image(k), v4);
             end loop;
         end procedure;
 
-        variable seen_before : std_logic_vector(0 to 15);
-        variable v4          : std_logic_vector(3 downto 0);
+        -- Group 4: the one-bit chains and the negative control
+        procedure test_one_bit is
+        begin
+            step1("G4 rise", '1');
+            step1("G4 fall", '0');
+        end procedure;
 
-    begin
+        -- Group 5: reset is asynchronous, so it acts between two clock edges
+        procedure test_async_reset is
+        begin
+            d4    <= "1111";
+            d1(0) <= '1';
+            quiesce;
+            sb.check_slv("G5 w4 d3 loaded with 1111", q4_d3, "1111");
 
-        -- GROUP 1: reset values, with the inputs at the opposite value
-        d1(0) <= '1';
-        d4    <= "1111";
-        for i in 1 to 4 loop
-            edge;
-        end loop;
-
-        sb.check_slv("G1 w1 d2 holds RST_VAL 0 under areset", q1_d2, "0");
-        sb.check_slv("G1 w1 d3 holds RST_VAL 1 under areset", q1_d3, "1");
-        sb.check_slv("G1 w4 d2 holds RST_VAL 1010 under areset", q4_d2, RSTV4);
-        sb.check_slv("G1 w3 literal RST_VAL 100 is positional, bit 2 set", q3_lit, "100");
-        sb.check_slv("G1 w4 d3 holds RST_VAL 0000 under areset", q4_d3, "0000");
-
-        -- GROUP 2: after reset the first data arrives with the exact delay
-        wait until falling_edge(clk);
-        areset <= '1';
-
-        -- After the first edge
-        edge;
-        sb.check_slv("G2 w1 d2 still RST_VAL at edge 1", q1_d2, "0");
-        sb.check_slv("G2 w1 d3 still RST_VAL at edge 1", q1_d3, "1");
-        sb.check_slv("G2 w4 d2 still RST_VAL at edge 1", q4_d2, RSTV4);
-        sb.check_slv("G2 w4 d3 still RST_VAL at edge 1", q4_d3, "0000");
-
-        -- After the second edge
-        edge;
-        sb.check_slv("G2 w1 d2 arrives at edge 2", q1_d2, "1");
-        sb.check_slv("G2 w4 d2 arrives at edge 2", q4_d2, "1111");
-        sb.check_slv("G2 w1 d3 still RST_VAL at edge 2", q1_d3, "1");
-        sb.check_slv("G2 w4 d3 still RST_VAL at edge 2", q4_d3, "0000");
-
-        -- After the third edge
-        edge;
-        sb.check_slv("G2 w1 d3 arrives at edge 3", q1_d3, "1");
-        sb.check_slv("G2 w4 d3 arrives at edge 3", q4_d3, "1111");
-
-        -- GROUP 3: a step on each bit, with the other bits unchanged
-        d4 <= "0000";
-        d1(0) <= '0';
-        quiesce;
-        sb.check_slv("G3 w4 d2 parked at 0000", q4_d2, "0000");
-        sb.check_slv("G3 w4 d3 parked at 0000", q4_d3, "0000");
-
-        v4 := "0000";
-        for k in 0 to 3 loop
-            v4(k) := '1';
-            step4("G3 set bit " & integer'image(k), v4);
-        end loop;
-        for k in 0 to 3 loop
-            v4(k) := '0';
-            step4("G3 clear bit " & integer'image(k), v4);
-        end loop;
-
-        -- GROUP 4: the one-bit chains and the negative control
-        step1("G4 rise", '1');
-        step1("G4 fall", '0');
-
-        -- GROUP 5: reset is asynchronous, so it acts between two clock edges
-        d4 <= "1111";
-        d1(0) <= '1';
-        quiesce;
-        sb.check_slv("G5 w4 d3 loaded with 1111", q4_d3, "1111");
-
-        wait until rising_edge(clk);
-        wait for PERIOD / 4;
-        areset <= '0';
-        wait for PERIOD / 8;
-        sb.check_slv("G5 w1 d2 reset between edges", q1_d2, "0");
-        sb.check_slv("G5 w1 d3 reset between edges", q1_d3, "1");
-        sb.check_slv("G5 w4 d2 reset between edges", q4_d2, RSTV4);
-        sb.check_slv("G5 w4 d3 reset between edges", q4_d3, "0000");
-
-        wait until falling_edge(clk);
-        areset <= '1';
-        d4 <= "0000";
-        d1(0) <= '0';
-        quiesce;
-
-        -- GROUP 6: pulses shorter than one clock period
-        seen_before := seen;
-        sb.check_true("G6a GLITCHV unseen before the glitch",
-                      seen_before(to_integer(unsigned(GLITCHV))) = '0');
-
-        -- 6a: a pulse between two clock edges is never seen
-        for rep in 1 to 4 loop
             wait until rising_edge(clk);
             wait for PERIOD / 4;
-            d4 <= GLITCHV;
-            wait for PERIOD / 4;
-            d4 <= "0000";
-            wait for PERIOD / 4;
-            sb.check_slv("G6a w4 d3 undisturbed by the sub-period pulse", q4_d3, "0000");
-            sb.check_slv("G6a w4 d2 undisturbed by the sub-period pulse", q4_d2, "0000");
-        end loop;
-        quiesce;
-        sb.check_true("G6a GLITCHV never reached q",
-                      seen(to_integer(unsigned(GLITCHV))) = '0');
-
-        -- 6b: a pulse at any offset gives no value that q has not already held
-        d4 <= "1111";
-        quiesce;
-        d4 <= "0000";
-        quiesce;
-        seen_before := seen;
-
-        for off in 0 to 7 loop
-            wait until rising_edge(clk);
-            wait for (PERIOD * off) / 8;
-            d4 <= "1111";
+            areset <= '0';
             wait for PERIOD / 8;
+            sb.check_slv("G5 w1 d2 reset between edges", q1_d2, "0");
+            sb.check_slv("G5 w1 d3 reset between edges", q1_d3, "1");
+            sb.check_slv("G5 w4 d2 reset between edges", q4_d2, RSTV4);
+            sb.check_slv("G5 w4 d3 reset between edges", q4_d3, "0000");
+
+            wait until falling_edge(clk);
+            areset <= '1';
+            d4    <= "0000";
+            d1(0) <= '0';
+            quiesce;
+        end procedure;
+
+        -- Group 6: pulses shorter than one clock period
+        procedure test_short_pulses is
+            variable seen_before : std_logic_vector(0 to 15);
+        begin
+            sb.check_true("G6a GLITCHV unseen before the glitch", seen(to_integer(unsigned(GLITCHV))) = '0');
+
+            -- 6a: a pulse between two clock edges is never seen
+            for rep in 1 to 4 loop
+                wait until rising_edge(clk);
+                wait for PERIOD / 4;
+                d4 <= GLITCHV;
+                wait for PERIOD / 4;
+                d4 <= "0000";
+                wait for PERIOD / 4;
+                sb.check_slv("G6a w4 d3 undisturbed by the sub-period pulse", q4_d3, "0000");
+                sb.check_slv("G6a w4 d2 undisturbed by the sub-period pulse", q4_d2, "0000");
+            end loop;
+            quiesce;
+            sb.check_true("G6a GLITCHV never reached q", seen(to_integer(unsigned(GLITCHV))) = '0');
+
+            -- 6b: a pulse at any offset gives no value that q has not already held
+            d4 <= "1111";
+            quiesce;
             d4 <= "0000";
             quiesce;
-            for v in 0 to 15 loop
-                sb.check_true("G6b offset " & integer'image(off)
-                              & " produced no new pattern " & integer'image(v),
-                              seen(v) = '0' or seen_before(v) = '1');
-            end loop;
-        end loop;
+            seen_before := seen;
 
-        -- GROUP 7: the one-stage chain moves one edge before the real one
-        d1(0) <= '0';
-        quiesce;
-        wait until falling_edge(clk);
-        d1(0) <= '1';
-        edge;
-        sb.check_true("G7 NEGCTRL one-deep moved at edge 1, DUT did not",
-                      nc_q = '1' and q1_d2 = "0");
-        edge;
-        sb.check_true("G7 DUT moved at edge 2", q1_d2 = "1");
+            for off in 0 to 7 loop
+                wait until rising_edge(clk);
+                wait for (PERIOD * off) / 8;
+                d4 <= "1111";
+                wait for PERIOD / 8;
+                d4 <= "0000";
+                quiesce;
+                for v in 0 to 15 loop
+                    sb.check_true("G6b offset " & integer'image(off)
+                                  & " produced no new pattern " & integer'image(v),
+                                  seen(v) = '0' or seen_before(v) = '1');
+                end loop;
+            end loop;
+        end procedure;
+
+        -- Group 7: the one-stage chain moves one edge before the real one
+        procedure test_one_stage is
+        begin
+            d1(0) <= '0';
+            quiesce;
+            wait until falling_edge(clk);
+            d1(0) <= '1';
+            edge;
+            sb.check_true("G7 NEGCTRL one-deep moved at edge 1, DUT did not", nc_q = '1' and q1_d2 = "0");
+            edge;
+            sb.check_true("G7 DUT moved at edge 2", q1_d2 = "1");
+        end procedure;
+
+    begin
+        test_reset_values;
+        test_first_data;
+        test_single_bits;
+        test_one_bit;
+        test_async_reset;
+        test_short_pulses;
+        test_one_stage;
 
         -- Verdict
-        sb.report_summary("SYNC_TB");
-        tb_done <= true;
-        stop;
+        sb.finish("SYNC_TB");
         wait;
-
     end process stim;
 
 end architecture sim;

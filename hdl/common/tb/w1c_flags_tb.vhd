@@ -4,6 +4,7 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.math_real.all;
+use work.periph_tb_pkg.all;
 
 entity w1c_flags_tb is
     generic (
@@ -44,7 +45,6 @@ architecture tb of w1c_flags_tb is
     signal t_phase  : time := 0 ns;
     signal t_stop   : time := 0 ns;
     signal every    : natural := 0;
-    signal done     : boolean := false;
 
     -- Event and arrival counts of each flag
     signal n_evt   : int_arr := (others => 0);
@@ -55,10 +55,14 @@ architecture tb of w1c_flags_tb is
     signal n_merge : natural := 0;
     signal n_meet  : natural := 0;
 
+    -- Pass and fail counts
+    shared variable sb : scoreboard;
+
     -- Stops the run and prints how to reproduce it
     procedure fail(msg : string) is
     begin
-        report "FAIL: " & msg & " round " & integer'image(round) & " SEED " & integer'image(SEED) severity failure;
+        report "FAIL: " & msg & " round " & integer'image(round) & " SEED " & integer'image(SEED)
+            severity failure;
     end procedure;
 begin
     -- === Device under test ===
@@ -83,9 +87,6 @@ begin
     clk_gen: process
     begin
         wait for t_clk / 2;
-        if done then
-            wait;
-        end if;
         osc <= not osc;
         clk <= '0';
         if osc = '0' and run_clk and not paused then
@@ -109,21 +110,21 @@ begin
     mem_gen: process
     begin
         wait for t_mem / 2;
-        if done then
-            wait;
-        end if;
         mem_osc <= not mem_osc;
     end process;
 
     -- === Stimulus and checks ===
     -- Random events, or one every few cycles
     evt_gen: process(clk)
-        variable s1 : positive := SEED;
-        variable s2 : positive := 77;
-        variable r  : real;
-        variable v  : vec;
-        variable n  : natural := 0;
+        variable rand   : random_gen;
+        variable seeded : boolean := false;
+        variable v      : vec;
+        variable n      : natural := 0;
     begin
+        if not seeded then
+            rand.seed(SEED, 77);
+            seeded := true;
+        end if;
         if falling_edge(clk) and resetn = '1' and every > 0 then
             n   := (n + 1) mod every;
             evt <= (others => '0');
@@ -132,11 +133,7 @@ begin
             end if;
         elsif falling_edge(clk) and resetn = '1' then
             for i in vec'range loop
-                uniform(s1, s2, r);
-                v(i) := '0';
-                if r < p_evt then
-                    v(i) := '1';
-                end if;
+                v(i) := to_sl(rand.frac < p_evt);
             end loop;
             evt <= v;
         end if;
@@ -144,13 +141,15 @@ begin
 
     -- Counts events and arrivals; owed marks an event not yet shown
     count_proc: process(clk, ClkMem)
-        variable s1   : positive := SEED;
-        variable s2   : positive := 99;
-        variable r    : real;
-        variable was  : vec := (others => '0');
-        variable last : vec := (others => '0');
-        variable lim  : integer;
+        variable rand   : random_gen;
+        variable seeded : boolean := false;
+        variable was    : vec := (others => '0');
+        variable lim    : integer;
     begin
+        if not seeded then
+            rand.seed(SEED, 99);
+            seeded := true;
+        end if;
         if rising_edge(clk) then
             for i in vec'range loop
                 if evt(i) = '1' then
@@ -212,41 +211,31 @@ begin
                 end if;
 
                 -- Random clear
-                uniform(s1, s2, r);
-                clr(i) <= '0';
-                if r < p_clr then
-                    clr(i) <= '1';
-                end if;
+                clr(i) <= to_sl(rand.frac < p_clr);
             end loop;
         end if;
     end process;
 
     -- === Test sequence ===
+    -- Fails a run that hangs
+    time_limit("W1C_FLAGS_TB", 100 us + ROUNDS * 10 us);
+
     -- Draws clock ratios and rates for each round
     stim: process
-        variable s1      : positive := SEED;
-        variable s2      : positive := 55;
-        variable r       : real;
-        variable edges   : natural;
-        variable e0      : integer;
-        variable a0      : integer;
-        variable ratio   : real;
-        variable kind    : natural;
-        variable spacing : natural;
-        variable stops   : boolean;
+        variable rand : random_gen;
 
         -- Random number in a range
         impure function rnd(
             lo : real;
             hi : real) return real is
         begin
-            uniform(s1, s2, r);
-            return lo + r * (hi - lo);
+            return lo + rand.frac * (hi - lo);
         end function;
-    begin
-        for n in 1 to ROUNDS loop
+
+        -- Random traffic, then quiet: everything arrives and a clear holds
+        procedure test_random_traffic is
+        begin
             -- Random clocks and rates
-            round  <= n;
             t_clk  <= 2 ps * integer(1000.0 * exp(rnd(0.0, 4.5)));
             t_mem  <= 2 ps * integer(1000.0 * exp(rnd(0.0, 4.5)));
             p_evt  <= rnd(0.0, 1.0) ** 3;
@@ -254,7 +243,7 @@ begin
             resetn <= '1';
             wait for 60 * (t_clk + t_mem);
 
-            -- Quiet: everything arrives, then a clear holds
+            -- Quiet
             p_evt <= 0.0;
             p_clr <= 0.0;
             wait for 10 * (t_clk + t_mem);
@@ -265,8 +254,12 @@ begin
             if flags /= vec'(others => '0') then
                 fail("a flag came back after its clear");
             end if;
+        end procedure;
 
-            -- A lone event, after which clk stops
+        -- A lone event, after which clk stops
+        procedure test_lone_event is
+            variable edges : natural;
+        begin
             wait until falling_edge(clk);
             p_evt <= 1.0;
             wait until rising_edge(clk) and evt = vec'(others => '1');
@@ -283,84 +276,99 @@ begin
             wait for 10 * t_mem;
             run_clk <= true;
             wait until falling_edge(clk);
+        end procedure;
 
-            -- Regular events at a random clock ratio, with or without a stop
-            for n in 1 to 2 loop
-                kind    := integer(rnd(-0.49, 2.49));
-                spacing := integer(rnd(0.51, 3.49));
-                stops   := rnd(0.0, 1.0) < 0.5;
-                ratio := exp(rnd(0.0, 4.5));
-                case kind is
-                    when 0      => t_clk <= 2 ps * integer(500.0 * ratio);
-                    when 1      => t_clk <= 1 ns;
-                    when others => t_clk <= 2 ps * integer(500.0 / ratio);
-                end case;
-                t_mem <= 1 ns;
-                tied  <= kind = 1;
-                case integer(rnd(0.0, 3.0)) is
-                    when 0      => t_phase <= 0 ps;
-                    when 1      => t_phase <= 1 ps;
-                    when 2      => t_phase <= 999 ps;
-                    when others => t_phase <= 1 ps * integer(rnd(0.0, 999.0));
-                end case;
-                wait for 2 ns;
-                wait for 10 * (t_clk + t_mem);
-                p_clr    <= 1.0;
-                stopping <= stops;
-                t_stop   <= 1 ps * integer(rnd(4000.0, 9000.0));
-                wait until falling_edge(ClkMem);
-                wait until falling_edge(ClkMem);
+        -- Regular events at a random clock ratio, with or without a stop
+        procedure test_regular_events is
+            variable e0      : integer;
+            variable a0      : integer;
+            variable ratio   : real;
+            variable kind    : natural;
+            variable spacing : natural;
+            variable stops   : boolean;
+        begin
+            kind    := integer(rnd(-0.49, 2.49));
+            spacing := integer(rnd(0.51, 3.49));
+            stops   := rnd(0.0, 1.0) < 0.5;
+            ratio   := exp(rnd(0.0, 4.5));
+            case kind is
+                when 0      => t_clk <= 2 ps * integer(500.0 * ratio);
+                when 1      => t_clk <= 1 ns;
+                when others => t_clk <= 2 ps * integer(500.0 / ratio);
+            end case;
+            t_mem <= 1 ns;
+            tied  <= kind = 1;
+            case integer(rnd(0.0, 3.0)) is
+                when 0      => t_phase <= 0 ps;
+                when 1      => t_phase <= 1 ps;
+                when 2      => t_phase <= 999 ps;
+                when others => t_phase <= 1 ps * integer(rnd(0.0, 999.0));
+            end case;
+            wait for 2 ns;
+            wait for 10 * (t_clk + t_mem);
+            p_clr    <= 1.0;
+            stopping <= stops;
+            t_stop   <= 1 ps * integer(rnd(4000.0, 9000.0));
+            wait until falling_edge(ClkMem);
+            wait until falling_edge(ClkMem);
+            wait until falling_edge(clk);
+
+            -- Count the events and arrivals of a burst
+            e0    := n_evt(0);
+            a0    := n_new(0);
+            every <= spacing;
+            for k in 1 to 4 + integer(rnd(0.0, 20.0)) loop
+                wait until rising_edge(clk) and evt(0) = '1';
+            end loop;
+            every <= 0;
+            if stops then
+                run_clk <= false;
+                wait for 4 * t_mem;
+            else
                 wait until falling_edge(clk);
+                wait for 10 * (t_clk + t_mem);
+            end if;
 
-                -- Count the events and arrivals of a burst
-                e0    := n_evt(0);
-                a0    := n_new(0);
-                every <= spacing;
-                for k in 1 to 4 + integer(rnd(0.0, 20.0)) loop
-                    wait until rising_edge(clk) and evt(0) = '1';
-                end loop;
-                every <= 0;
-                if stops then
-                    run_clk <= false;
-                    wait for 4 * t_mem;
-                else
-                    wait until falling_edge(clk);
-                    wait for 10 * (t_clk + t_mem);
+            -- Cases in which every event must arrive on its own
+            if stops or (kind < 2 and spacing >= 4 - COUNT) then
+                if n_new(0) - a0 /= n_evt(0) - e0 then
+                    fail(integer'image(n_evt(0) - e0) & " events, " & integer'image(n_new(0) - a0)
+                         & " arrivals, spacing " & integer'image(spacing) & ", stops " & boolean'image(stops)
+                         & ", clk " & time'image(t_clk) & ", ClkMem " & time'image(t_mem));
                 end if;
+                if owed /= vec'(others => '0') then
+                    fail("the last event is late");
+                end if;
+            end if;
 
-                -- Cases in which every event must arrive on its own
-                if stops or (kind < 2 and spacing >= 4 - COUNT) then
-                    if n_new(0) - a0 /= n_evt(0) - e0 then
-                        fail(integer'image(n_evt(0) - e0) & " events, " & integer'image(n_new(0) - a0) & " arrivals, spacing "
-                             & integer'image(spacing) & ", stops " & boolean'image(stops) & ", clk " & time'image(t_clk)
-                             & ", ClkMem " & time'image(t_mem));
-                    end if;
-                    if owed /= vec'(others => '0') then
-                        fail("the last event is late");
-                    end if;
-                end if;
-
-                -- Restarting the clock must not set a flag
-                a0       := n_new(0);
-                stopping <= false;
-                if stops then
-                    run_clk <= true;
-                end if;
-                wait for t_stop + 12 * (t_clk + t_mem);
-                if stops and n_new(0) /= a0 then
-                    fail("a restart of clk sets a flag");
-                end if;
+            -- Restarting the clock must not set a flag
+            a0       := n_new(0);
+            stopping <= false;
+            if stops then
+                run_clk <= true;
+            end if;
+            wait for t_stop + 12 * (t_clk + t_mem);
+            if stops and n_new(0) /= a0 then
+                fail("a restart of clk sets a flag");
+            end if;
+        end procedure;
+    begin
+        rand.seed(SEED, 55);
+        for n in 1 to ROUNDS loop
+            round <= n;
+            test_random_traffic;
+            test_lone_event;
+            for k in 1 to 2 loop
+                test_regular_events;
             end loop;
             tied  <= false;
             p_clr <= 0.0;
         end loop;
 
         -- The run must have covered merged events and met clears
-        if n_merge < 100 or n_meet < 100 then
-            fail("coverage: " & integer'image(n_merge) & " merges, " & integer'image(n_meet) & " clears met");
-        end if;
-        done <= true;
-        report "ALL CHECKS PASSED";
+        sb.check(n_merge >= 100 and n_meet >= 100,
+                 "coverage: " & integer'image(n_merge) & " merges, " & integer'image(n_meet) & " clears met");
+        sb.finish("W1C_FLAGS_TB");
         wait;
     end process;
 end architecture;
