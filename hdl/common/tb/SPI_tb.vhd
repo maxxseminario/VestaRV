@@ -109,17 +109,7 @@ begin
 
     -- Register-bus clock
     clk_mem <= smclk when mem_per = 0 ns else clk_mem_alt;
-
-    -- Bus clock with its own period, used by the clock sweeps
-    alt_clk_proc : process
-    begin
-        wait until mem_per /= 0 ns;
-        while mem_per /= 0 ns loop
-            clk_mem_alt <= not clk_mem_alt;
-            wait for mem_per / 2;
-        end loop;
-        clk_mem_alt <= '0';
-    end process alt_clk_proc;
+    clock_gen_adjustable(clk_mem_alt, mem_per);
 
     -- Counts the edges of the SCK output
     sck_edges <= sck_edges + 1 when sck_out'event;

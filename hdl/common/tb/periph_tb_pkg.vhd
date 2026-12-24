@@ -91,6 +91,11 @@ package periph_tb_pkg is
         signal clk : inout std_logic;
         period     : in    time);
 
+    -- Clock whose period the bench can change, as a concurrent call; it rests at '0' while the period is 0
+    procedure clock_gen_adjustable(
+        signal clk    : inout std_logic;
+        signal period : in    time);
+
     -- Fails a run that has not finished in time, as a concurrent call
     procedure time_limit(
         name  : in string;
@@ -452,6 +457,21 @@ package body periph_tb_pkg is
         loop
             clk <= not clk after period / 2;
             wait on clk;
+        end loop;
+    end procedure;
+
+    -- Clock that stops at '0' when its period becomes 0
+    procedure clock_gen_adjustable(
+        signal clk    : inout std_logic;
+        signal period : in    time) is
+    begin
+        loop
+            wait until period /= 0 ns;
+            while period /= 0 ns loop
+                clk <= not clk;
+                wait for period / 2;
+            end loop;
+            clk <= '0';
         end loop;
     end procedure;
 
