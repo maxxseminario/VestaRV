@@ -1081,7 +1081,7 @@ begin
            move, at the free-running ClkMem the MCU presents (mclk reaches every peripheral
            ungated). Each of NFCxSR, NFCxDBG and NFCxDATA is owned by a clock this bus does
            not share: SR carries the 4-bit binary NFCSTATE out of the smclk domain, DBG is
-           two rf_clk frame counters and DATA is a 64-byte window the rf core writes.
+           two rf_clk frame counters and DATA is a window whose receive half the rf core writes.
            The group is a COMPATIBILITY group: it states what a read must return and is
            graded against the pre-latch design and against the ClkMem read path alike. */
         report "=== GROUP 12: volatile reads against a moving source ===" severity note;

@@ -11,7 +11,7 @@ The NFC controller (\peripheral{NFCx}) is an ISO/IEC 14443 Type A tag emulation 
 	\item Miller decoding of reader frames; Manchester subcarrier (fc/16) load modulation of tag responses
 	\item Byte framing with odd parity and CRC\_A (reflected \texttt{0x8408}, initial value \texttt{0x6363})
 	\item Provisioned 4-byte UID (\register{NFCxUID}), programmable ATQA and SAK (\register{NFCxCFG}), hardware BCC
-	\item Two 64-byte indexed windows behind one index/data pair (\register{NFCxIDX}, \register{NFCxDATA}): the payload window and the received-frame buffer
+	\item Two indexed windows behind one index/data pair (\register{NFCxIDX}, \register{NFCxDATA}): the 64-byte payload window and a buffer with the first nine bytes of the received frame
 	\item Programmable protocol timing (\register{NFCxTIM}): bit period, subcarrier divisor, frame delay time
 	\item Registered read path: no register read has a side effect
 	\item Four interrupt sources, vectors 94 to 97
@@ -27,11 +27,13 @@ The block spans three clock domains: the bus clock for the register interface, a
 
 \subsection{Transaction engine}
 
-With \bitfield{NFCEN} set the protocol core runs; with \bitfield{NFCLISTEN} also set it answers readers. The engine walks the 14443A sequence on its own: REQA or WUPA is answered with the ATQA from \register{NFCxCFG}, the anticollision cascade with the UID from \register{NFCxUID} and its hardware-derived BCC, and SELECT with the SAK. With \bitfield{NFCAUTOREAD} set (its reset value), a Type-2 READ is answered directly from the payload window without firmware. Any other command, or every command when \bitfield{NFCAUTOREAD} is clear, is surfaced to firmware: \bitfield{NFCRXFRAMEF} is set, \register{NFCxRXST} reports the command byte, length and CRC/parity result, and the raw frame is readable through the frame buffer. Firmware answers with \register{NFCxTXCTL}: it fills the payload window, writes the length to \bitfield{NFCTXLEN}, selects CRC appending with \bitfield{NFCTXAPPCRC}, and sets \bitfield{NFCTXGO}.
+With \bitfield{NFCEN} set the protocol core runs; with \bitfield{NFCLISTEN} also set it answers readers. The engine walks the 14443A sequence on its own: REQA or WUPA is answered with the ATQA from \register{NFCxCFG}, the anticollision cascade with the UID from \register{NFCxUID} and its hardware-derived BCC, and SELECT with the SAK. With \bitfield{NFCAUTOREAD} set (its reset value), a Type-2 READ is answered directly from the payload window without firmware. Every received frame is also reported to firmware: \bitfield{NFCRXFRAMEF} is set, \register{NFCxRXST} holds the command byte, length and CRC/parity result, and the first nine bytes are readable through the frame buffer. Any other command, and a READ when \bitfield{NFCAUTOREAD} is clear, gets no reply. Firmware cannot send a reply of its own: the \register{NFCxTXCTL} bits can be written and read back, but they are inert.
 
 \subsection{Indexed windows}
 
-Both 64-byte windows are reached through one index/data pair: \bitfield{NFCIDXSEL} in \register{NFCxIDX} selects the payload window (0) or the received-frame buffer (1), \bitfield{NFCIDX} selects the byte, and each access to \register{NFCxDATA} reads or writes it. With \bitfield{NFCIDXAINC} set the index advances after every access, so a record is streamed with consecutive data accesses.
+The 64-byte payload window and the nine-byte received-frame buffer are reached through one index/data pair: \bitfield{NFCIDXSEL} in \register{NFCxIDX} selects the payload window (0) or the received-frame buffer (1), \bitfield{NFCIDX} selects the byte, and each access to \register{NFCxDATA} reads or writes it. With \bitfield{NFCIDXAINC} set the index advances after every access, so a record is streamed with consecutive data accesses.
+
+The received-frame buffer keeps the first nine bytes of the last frame, which is the longest command the engine itself uses. Index 9 to 63 reads as zero, and so does every byte that the frame did not fill. \bitfield{NFCRXLEN}, \bitfield{NFCRXCRCOK} and \bitfield{NFCRXPAROK} cover the whole frame, however long; the length stops counting at 255.
 
 \subsection{Protocol timing}
 
@@ -78,9 +80,7 @@ The four flags in \register{NFCxSR} are write-1-to-clear and each has an enable 
 
 \begin{enumerate}
 	\item Read \register{NFCxRXST} for the command, length and CRC/parity result.
-	\item Write \register{NFCxIDX} with \bitfield{NFCIDXSEL} = 1 and \bitfield{NFCIDXAINC} = 1, then read the frame bytes from \register{NFCxDATA}.
-	\item Fill the payload window with the response.
-	\item Write \register{NFCxTXCTL} with \bitfield{NFCTXLEN}, \bitfield{NFCTXAPPCRC} and \bitfield{NFCTXGO}.
+	\item Write \register{NFCxIDX} with \bitfield{NFCIDXSEL} = 1 and \bitfield{NFCIDXAINC} = 1, then read up to nine frame bytes from \register{NFCxDATA}.
 	\item Write 1 to \register{NFCxSR}.\bitfield{NFCRXFRAMEF}.
 \end{enumerate}
 

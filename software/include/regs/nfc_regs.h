@@ -213,7 +213,7 @@ static_assert(sizeof(nfc_t) == 0x28, "Packing error");
 #define NFCXCR_T__NFCTXIE__INTERRUPT_ENABLED 0x1   // Interrupt enabled
 #define NFCXCR_T__NFCCRCIE__INTERRUPT_DISABLED 0x0   // Interrupt disabled
 #define NFCXCR_T__NFCCRCIE__INTERRUPT_ENABLED 0x1   // Interrupt enabled
-#define NFCXCR_T__NFCAUTOREAD__FIRMWARE_HANDLED_READS 0x0   // Firmware-handled reads
+#define NFCXCR_T__NFCAUTOREAD__FIRMWARE_HANDLED_READS 0x0   // READ gets no reply
 #define NFCXCR_T__NFCAUTOREAD__HARDWARE_AUTO_ANSWER 0x1   // Hardware auto-answer
 
 // enum - NFCxSR_t
@@ -244,7 +244,7 @@ static_assert(sizeof(nfc_t) == 0x28, "Packing error");
 #define NFCXIDX_T__NFCIDXAINC__INDEX_HELD 0x0   // Index held
 #define NFCXIDX_T__NFCIDXAINC__AUTO_INCREMENT_AFTER_EACH 0x1   // Auto-increment after each access
 #define NFCXIDX_T__NFCIDXSEL__PAYLOAD_TX_WINDOW_64 0x0   // Payload TX window (64 B, firmware-filled, HW-read)
-#define NFCXIDX_T__NFCIDXSEL__RX_FRAME_BUFFER_64 0x1   // RX frame buffer (64 B, HW-filled, firmware-read)
+#define NFCXIDX_T__NFCIDXSEL__RX_FRAME_BUFFER_9 0x1   // RX frame buffer (first 9 B of the frame, HW-filled, firmware-read)
 
 // enum - NFCxTXCTL_t
 #define NFCXTXCTL_T__NFCTXGO__NO_LAUNCH 0x0   // No launch
