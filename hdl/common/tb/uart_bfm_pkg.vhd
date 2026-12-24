@@ -16,16 +16,17 @@ package uart_bfm_pkg is
         parity_o            : out std_logic;
         stop_o              : out std_logic);
 
-    -- Sends one frame, aligned to a falling edge of clk, with optional parity and stop errors
+    -- Sends one frame, aligned to a falling edge of clk; psel is 1 for odd parity
+    -- The last two parameters plant a parity error and a framing error
     procedure uart_drive_rx(
         constant bit_period : in  time;
         signal clk          : in  std_logic;
         signal rx           : out std_logic;
         data                : in  std_logic_vector(7 downto 0);
-        parity_en           : in  boolean;
-        psel                : in  std_logic;
-        corrupt_parity      : in  boolean;
-        good_stop           : in  boolean);
+        parity_en           : in  boolean   := false;
+        psel                : in  std_logic := '0';
+        corrupt_parity      : in  boolean   := false;
+        good_stop           : in  boolean   := true);
 
 end package uart_bfm_pkg;
 
@@ -69,10 +70,10 @@ package body uart_bfm_pkg is
         signal clk          : in  std_logic;
         signal rx           : out std_logic;
         data                : in  std_logic_vector(7 downto 0);
-        parity_en           : in  boolean;
-        psel                : in  std_logic;
-        corrupt_parity      : in  boolean;
-        good_stop           : in  boolean) is
+        parity_en           : in  boolean   := false;
+        psel                : in  std_logic := '0';
+        corrupt_parity      : in  boolean   := false;
+        good_stop           : in  boolean   := true) is
         variable p : std_logic;
     begin
         -- Parity bit, from the parity select and all data bits
