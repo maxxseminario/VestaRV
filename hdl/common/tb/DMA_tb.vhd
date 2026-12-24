@@ -2577,9 +2577,10 @@ begin
 
         -- One random operation, then a random pause
         procedure random_op is
-            variable c : natural := rand.int(0, NCH - 1);
+            variable c : natural;
             variable k : natural;
         begin
+            c := rand.int(0, NCH - 1);
             case rand.int(0, 19) is
                 -- Program and launch
                 when 0 to 4 =>
