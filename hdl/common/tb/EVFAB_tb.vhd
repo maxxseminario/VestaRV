@@ -272,6 +272,40 @@ begin
             check_reg("EVTRIG still reads 0 with no storage behind it", SLOT_EVTRIG, x"00000000");
         end procedure;
 
+        -- Group 6: overrun, from a busy task and from two channels on one task
+        procedure test_overrun is
+        begin
+            report "=== GROUP 6: overrun ===" severity note;
+            clear_flags;
+            wait for 6 * PERIOD;
+            check_reg("no overrun so far", SLOT_OVR, x"00000000");
+
+            -- The task of channel 0 is busy
+            task_busy(3) <= '1';
+            send_pulse;
+            task_busy(3) <= '0';
+            sb.check_bit("a busy task is still fired", task_seen(3), '1');
+            check_reg("OVR records the channel of a busy task", SLOT_OVR, x"00000001");
+            check_reg("SR shows the overrun beside the firing", SLOT_SR, x"00000003");
+            bus_write(clk, pbus, SLOT_OVR, x"000000FE");
+            wait for 6 * PERIOD;
+            check_reg("a written 0 keeps OVR", SLOT_OVR, x"00000001");
+            bus_write(clk, pbus, SLOT_OVR, x"00000001");
+            wait for 6 * PERIOD;
+            check_reg("a written 1 retires OVR", SLOT_OVR, x"00000000");
+            check_reg("SR follows it down", SLOT_SR, x"00000001");
+            send_pulse;
+            check_reg("a free task gives no overrun", SLOT_OVR, x"00000000");
+
+            -- Channels 0 and 1 fire the same task at once
+            bus_write(clk, pbus, SLOT_CH0CFG + 1, x"00000300" or std_logic_vector(to_unsigned(EV_P, 32)));
+            send_pulse;
+            check_reg("OVR records both channels that met on one task", SLOT_OVR, x"00000003");
+            bus_write(clk, pbus, SLOT_OVR, x"00000002");
+            wait for 6 * PERIOD;
+            check_reg("each channel is retired on its own", SLOT_OVR, x"00000001");
+        end procedure;
+
     begin
         reset_pulse(resetn, PERIOD, 4, 4);
         test_reset_values;
@@ -279,6 +313,7 @@ begin
         test_enable_aliases;
         test_events;
         test_software_triggers;
+        test_overrun;
 
         wait for 4 * PERIOD;
         sb.finish("EVFAB_TB");
