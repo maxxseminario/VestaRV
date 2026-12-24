@@ -338,7 +338,7 @@ begin
     stop_det  <= sda_f and not sda_fd and scl_f and scl_fd;
 
     -- Marks a START until SCL next falls
-    process(
+    start_mark_proc: process(
         resetn,
         I2CMEN,
         I2CSEN,
@@ -355,7 +355,7 @@ begin
     end process;
 
     -- Ends the START mark
-    process(
+    start_clear_proc: process(
         resetn,
         I2CMEN,
         I2CSEN,
@@ -371,7 +371,7 @@ begin
     end process;
 
     -- Bus busy from START to STOP
-    process(
+    bus_busy_proc: process(
         resetn,
         I2CMEN,
         I2CSEN,
@@ -405,7 +405,7 @@ begin
         );
 
     -- Master state machine, one step per divided clock
-    process(
+    master_fsm_proc: process(
         resetn,
         I2CMEN,
         ClkMaster)
@@ -602,7 +602,7 @@ begin
 
     -- === Slave ===
     -- Samples SDA when SCL rises
-    process(
+    sda_sample_proc: process(
         resetn,
         I2CSEN,
         I2CBS,
@@ -623,7 +623,7 @@ begin
     SlaveSCL <= '0' when I2CSCS = '1' and I2CSC = '0' and SlaveState = SlaveStateAck else '1';
 
     -- Slave state machine, steps when SCL falls
-    process(
+    slave_fsm_proc: process(
         resetn,
         I2CSEN,
         I2CBS,
