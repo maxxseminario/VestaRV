@@ -62,7 +62,8 @@ jobs:
       #   cpi_default             CPI micro-kernels + short benchmarks (TRM Section 12)
       #   pmp                     rv32ua PMP images, both ENABLE_IF_AHEAD polarities
       #   isa_config              each ISA switch builds or leaves out its part of the core;
-      #                           every OP and OP-IMM encoding traps when its feature is off
+      #                           every OP and OP-IMM encoding traps when its feature is off;
+      #                           the instruction trace of a short program
       #   tile_divert_*           interrupts and debug halts at every point of random programs
       #   mcu_irq_c               C and C++ interrupt handlers on all five harts
       #   tile_pmp*               fetch and data checks against a model of the PMP rules

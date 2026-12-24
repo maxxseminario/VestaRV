@@ -2,6 +2,7 @@
 # generates and units, and its instructions are legal only when it is on.
 
 load("@rules_python//python:defs.bzl", "py_test")
+load("//opensource_sim/isa:defs.bzl", "VESTA_ISA_RTL")
 load("//opensource_sim/pmp:defs.bzl", "VESTA_PMP_RTL")
 load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_manifest", "vhdl_source_set")
 
@@ -32,6 +33,39 @@ py_test(
     ],
     data = [
         ":isa_config_manifest",
+        "@ghdl//:ghdl",
+        "@ghdl//:vhdl_libs_v08",
+    ],
+    tags = ["ghdl"],
+)
+
+vhdl_source_set(
+    name = "trace_srcs",
+    paths = VESTA_ISA_RTL + ["hdl/common/vesta/vesta_tracer.vhd"],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+vhdl_source_manifest(
+    name = "trace_manifest",
+    srcs = [
+        ":trace_srcs",
+        "trace_tb.vhd",
+    ],
+)
+
+# The core builds with TRACE_ENABLE on, and the trace of a short program lists its instructions.
+py_test(
+    name = "trace_test",
+    size = "small",
+    srcs = ["trace_test.py"],
+    args = [
+        "--ghdl",
+        "$(rootpath @ghdl//:ghdl)",
+        "--files-from",
+        "$(rootpath :trace_manifest)",
+    ],
+    data = [
+        ":trace_manifest",
         "@ghdl//:ghdl",
         "@ghdl//:vhdl_libs_v08",
     ],

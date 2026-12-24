@@ -1642,8 +1642,8 @@ begin
     -- === Trace and checks ===
     -- Retire-event tracer
     gen_trace: if TRACE_ENABLE generate
-        signal trc_state      : natural range 0 to 63;
-        signal trc_next_state : natural range 0 to 63;
+        signal trc_state      : natural;
+        signal trc_next_state : natural;
     begin
         trc_state      <= cpu_state'pos(current_state);
         trc_next_state <= cpu_state'pos(next_state);
