@@ -4,7 +4,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use std.env.all;
 use work.constants.all;
 use work.MemoryMap.all;
 use work.periph_tb_pkg.all;
@@ -15,8 +14,7 @@ end entity SPI_flash_tb;
 architecture sim of SPI_flash_tb is
 
     -- === Constants ===
-    -- Clock periods
-    -- Serial clock and system clock
+    -- Clock periods: serial clock and system clock
     constant SM_PERIOD : time := 100 ns;
     constant MC_PERIOD : time :=  40 ns;
 
@@ -100,9 +98,10 @@ architecture sim of SPI_flash_tb is
 begin
 
     -- === Clocks and flash wiring ===
-    -- Clocks
-    smclk   <= not smclk after SM_PERIOD / 2;
-    mclk    <= not mclk  after MC_PERIOD / 2;
+    -- Clocks and time limit
+    clock_gen(smclk, SM_PERIOD);
+    clock_gen(mclk, MC_PERIOD);
+    time_limit("SPI FLASH XIP TB", 300 ms);
 
     -- The bus clock must run freely: status and data cross into it
     clk_mem <= smclk;
@@ -117,7 +116,7 @@ begin
     flash_csb <= cs_flash_out and tb_flash_csn;
 
     -- Flash clock, gated by the request as in the address decoder
-    en_clk_mem_flash <= '1' when en_mem_flash = '0' else '0';
+    en_clk_mem_flash <= not en_mem_flash;
     cg_flash : entity work.ClkGate
         port map (
             ClkIn  => not smclk,
@@ -184,10 +183,21 @@ begin
             RAM_FILE_PATH => "../rcf/spiflash_xiptest_a.rcf"
         );
 
+    -- Each flash command must be the 0Bh read; the model answers 03h in the same way
+    opcode_proc : process
+        variable opcode : std_logic_vector(7 downto 0);
+    begin
+        wait until falling_edge(cs_flash_out);
+        for i in 1 to 8 loop
+            wait until rising_edge(sck_out);
+            opcode := opcode(6 downto 0) & mosi_out;
+        end loop;
+        sb.check_slv("flash read opcode is 0Bh", opcode, x"0B");
+    end process;
+
     -- === Test sequence ===
     -- Wakes the flash, sets up the peripheral and reads the image back
     stim_proc : process
-        variable rdw : std_logic_vector(31 downto 0);
 
         -- Waits until the master is idle, with a limit
         procedure wait_master_done is
@@ -207,118 +217,144 @@ begin
             addr    : in  unsigned(31 downto 0);
             result  : out std_logic_vector(31 downto 0);
             started : out boolean) is
-            variable guard : natural := 0;
+
+            -- Waits for a level of the stall, with a limit
+            procedure wait_stall(
+                level : in  std_logic;
+                seen  : out boolean) is
+            begin
+                seen := false;
+                for i in 0 to 200000 loop
+                    wait until rising_edge(mclk);
+                    if disable_clk_cpu = level then
+                        seen := true;
+                        exit;
+                    end if;
+                end loop;
+            end procedure;
+
+            variable ended : boolean;
         begin
             mab          <= std_logic_vector(addr);
             en_mem_flash <= '0';
-
-            -- Wait for the stall
-            guard := 0;
-            started := false;
-            loop
-                wait until rising_edge(mclk);
-                if disable_clk_cpu = '1' then
-                    started := true;
-                    exit;
-                end if;
-                guard := guard + 1;
-                exit when guard > 200000;
-            end loop;
-
-            -- Wait for the data
-            guard := 0;
-            loop
-                wait until rising_edge(mclk);
-                exit when disable_clk_cpu = '0';
-                guard := guard + 1;
-                exit when guard > 200000;
-            end loop;
-            result := rdata_flash;
+            wait_stall('1', started);
+            wait_stall('0', ended);
+            result       := rdata_flash;
             en_mem_flash <= '1';
 
             -- Let the peripheral return to idle
             wait for 20 * SM_PERIOD;
         end procedure;
 
-        variable started : boolean;
-    begin
-        -- === Tests ===
-        -- Reset
-        resetn       <= '1';
-        pbus         <= PERIPH_BUS_IDLE;
-        en_mem_flash <= '1';
-        tb_flash_csn <= '1';
-        cs_in        <= '1';
-        wait for 4 * SM_PERIOD;
-        resetn <= '0';
-        wait for 4 * SM_PERIOD;
-        resetn <= '1';
-        wait for 4 * SM_PERIOD;
+        -- Reads one word of the image and compares it
+        procedure check_word(
+            tag  : string;
+            word : natural) is
+            variable rdw     : std_logic_vector(31 downto 0);
+            variable started : boolean;
+        begin
+            xip_read(XIP_BASE + to_unsigned(4 * word, 32), rdw, started);
+            sb.check_slv(tag, rdw, IMG(word));
+        end procedure;
+
+        -- Drops and raises the reset; the flash loads its image on the fall
+        procedure reset_all is
+        begin
+            wait for 4 * SM_PERIOD;
+            resetn <= '0';
+            wait for 4 * SM_PERIOD;
+            resetn <= '1';
+            wait for 4 * SM_PERIOD;
+        end procedure;
 
         -- Group 1: the flash is asleep after reset
-        report "=== GROUP 1: pre-wake (deep power-down) ===" severity note;
-        sb.check_bit("flash asleep at reset", flash_awake, '0');
+        procedure test_asleep is
+        begin
+            report "=== GROUP 1: pre-wake (deep power-down) ===" severity note;
+            sb.check_bit("flash asleep at reset", flash_awake, '0');
+        end procedure;
 
         -- Group 2: wake-up opcode as a normal transfer
-        report "=== GROUP 2: deep-power-down wake-up ===" severity note;
+        procedure test_wake is
+        begin
+            report "=== GROUP 2: deep-power-down wake-up ===" severity note;
 
-        -- Eight-bit master with the flash path off
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"000000C0");
+            -- Eight-bit master with the flash path off
+            bus_write(smclk, pbus, RegSlotSPIxCR, x"000000C0");
 
-        -- Send the opcode in a chip-select frame; the wake starts at its end
-        tb_flash_csn <= '0';
-        wait for 2 * SM_PERIOD;
-        bus_write(smclk, pbus, RegSlotSPIxTX, x"000000AB");
-        wait_master_done;
-        wait for 2 * SM_PERIOD;
-        tb_flash_csn <= '1';
+            -- Send the opcode in a chip-select frame; the wake starts at its end
+            tb_flash_csn <= '0';
+            wait for 2 * SM_PERIOD;
+            bus_write(smclk, pbus, RegSlotSPIxTX, x"000000AB");
+            wait_master_done;
+            wait for 2 * SM_PERIOD;
+            tb_flash_csn <= '1';
 
-        -- Turn the master off
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
+            -- Turn the master off
+            bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
 
-        -- Wait for the wake-up time
-        wait until flash_awake = '1' for 60 us;
-        sb.check_bit("flash awake after 0xAB + tRDPD", flash_awake, '1');
+            -- Wait for the wake-up time
+            wait until flash_awake = '1' for 60 us;
+            sb.check_bit("flash awake after 0xAB + tRDPD", flash_awake, '1');
+        end procedure;
 
         -- Group 3: flash path setup
-        report "=== GROUP 3: enable XIP ===" severity note;
+        procedure test_enable is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 3: enable XIP ===" severity note;
 
-        -- Offset that maps the window onto flash word 0
-        bus_write(smclk, pbus, RegSlotSPIxFOS, FOS_VAL);
-        bus_read(smclk, pbus, read_data, RegSlotSPIxFOS, rdw);
-        sb.check_slv("SPIxFOS readback", rdw(23 downto 0), FOS_VAL(23 downto 0));
+            -- Offset that maps the window onto flash word 0
+            bus_write(smclk, pbus, RegSlotSPIxFOS, FOS_VAL);
+            bus_read(smclk, pbus, read_data, RegSlotSPIxFOS, rdw);
+            sb.check_slv("SPIxFOS readback", rdw(23 downto 0), FOS_VAL(23 downto 0));
 
-        -- Flash path on, 32-bit words with the received bytes swapped
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"000900C8");
-        sb.check_bit("no XIP stall while idle", disable_clk_cpu, '0');
+            -- Flash path on, 32-bit words with the received bytes swapped
+            bus_write(smclk, pbus, RegSlotSPIxCR, x"000900C8");
+            sb.check_bit("no XIP stall while idle", disable_clk_cpu, '0');
+        end procedure;
 
         -- Group 4: read the image
-        report "=== GROUP 4: XIP reads ===" severity note;
-
-        for i in IMG'range loop
-            xip_read(XIP_BASE + to_unsigned(4 * i, 32), rdw, started);
-            sb.check_true("XIP stall asserted for word " & integer'image(i), started);
-            sb.check_slv("XIP read 0x2000" & integer'image(i) & " == image", rdw, IMG(i));
-        end loop;
+        procedure test_image is
+            variable rdw     : std_logic_vector(31 downto 0);
+            variable started : boolean;
+        begin
+            report "=== GROUP 4: XIP reads ===" severity note;
+            for i in IMG'range loop
+                xip_read(XIP_BASE + to_unsigned(4 * i, 32), rdw, started);
+                sb.check_true("XIP stall asserted for word " & integer'image(i), started);
+                sb.check_slv("XIP read 0x2000" & integer'image(i) & " == image", rdw, IMG(i));
+            end loop;
+        end procedure;
 
         -- Group 5: a second read gives the same word
-        report "=== GROUP 5: deterministic re-read ===" severity note;
-        xip_read(XIP_BASE + to_unsigned(8, 32), rdw, started);
-        sb.check_slv("XIP re-read word 2 stable", rdw, IMG(2));
+        procedure test_reread is
+        begin
+            report "=== GROUP 5: deterministic re-read ===" severity note;
+            check_word("XIP re-read word 2 stable", 2);
+        end procedure;
 
         -- Group 6: addresses out of order
-        report "=== GROUP 6: out-of-order reads ===" severity note;
-        xip_read(XIP_BASE + to_unsigned(4 * 5, 32), rdw, started);
-        sb.check_slv("XIP read word 5 (out of order)", rdw, IMG(5));
-        xip_read(XIP_BASE + to_unsigned(4 * 3, 32), rdw, started);
-        sb.check_slv("XIP read word 3 (out of order)", rdw, IMG(3));
-        xip_read(XIP_BASE + to_unsigned(4 * 9, 32), rdw, started);
-        sb.check_slv("XIP read word 9 (out of order)", rdw, IMG(9));
+        procedure test_out_of_order is
+        begin
+            report "=== GROUP 6: out-of-order reads ===" severity note;
+            check_word("XIP read word 5 (out of order)", 5);
+            check_word("XIP read word 3 (out of order)", 3);
+            check_word("XIP read word 9 (out of order)", 9);
+        end procedure;
 
-        -- Summary
+    begin
+        reset_all;
+
+        test_asleep;
+        test_wake;
+        test_enable;
+        test_image;
+        test_reread;
+        test_out_of_order;
+
         wait for 1 us;
-        sb.report_summary("SPI FLASH XIP TB");
-        stop;
+        sb.finish("SPI FLASH XIP TB");
         wait;
     end process;
 
