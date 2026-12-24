@@ -885,6 +885,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":w1c_flags_rtl",
+        "periph_tb_pkg.vhd",
         "w1c_flags_tb.vhd",
     ],
     entity = "w1c_flags_tb",
@@ -898,6 +899,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":w1c_flags_rtl",
+        "periph_tb_pkg.vhd",
         "w1c_flags_tb.vhd",
     ],
     entity = "w1c_flags_tb",
