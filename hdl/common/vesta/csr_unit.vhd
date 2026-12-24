@@ -168,7 +168,19 @@ architecture behave of csr_unit is
     signal csr_write_en    : std_logic;
     signal csr_read_val    : std_logic_vector(XLEN-1 downto 0);
     signal csr_new_val     : std_logic_vector(XLEN-1 downto 0);
+
+    -- Read value of each CSR group
+    signal core_read       : std_logic_vector(XLEN-1 downto 0);
+    signal counter_read    : std_logic_vector(XLEN-1 downto 0);
+    signal trap_read       : std_logic_vector(XLEN-1 downto 0);
+    signal debug_read      : std_logic_vector(XLEN-1 downto 0);
+    signal pmp_read        : std_logic_vector(XLEN-1 downto 0);
+
+    -- Registers as software reads them
     signal mstatus_read    : std_logic_vector(XLEN-1 downto 0);
+    signal mie_read        : std_logic_vector(XLEN-1 downto 0);
+    signal mip_read        : std_logic_vector(XLEN-1 downto 0);
+    signal dcsr_read       : std_logic_vector(XLEN-1 downto 0);
 
     -- === Functions ===
     -- An unsupported mode maps to M, so a bad write never silently drops privilege.
@@ -195,7 +207,7 @@ architecture behave of csr_unit is
                not (next_cfg(7) = '1' and next_cfg(4 downto 3) = PMP_A_TOR);
     end function;
 
-    -- Must list exactly the addresses the write case below stores.
+    -- Must list exactly the addresses the register processes below store.
     function csr_addr_stores(a : std_logic_vector(11 downto 0)) return boolean is
     begin
         case a is
@@ -244,144 +256,8 @@ begin
     -- Set/clear forms with a zero rs1/uimm field must not write.
     csr_write_en <= csr_valid when csr_op(1 downto 0) = "01" or csr_rs1_zero = '0' else '0';
 
-    -- mstatus as software reads it
-    mstatus_read <= (
-        21     => mst_tw,
-        17     => mst_mprv,
-        12     => mst_mpp(1),
-        11     => mst_mpp(0),
-        7      => mst_mpie,
-        3      => mst_mie,
-        others => '0'
-    );
-
-    -- Read value of the addressed CSR
-    process(
-        csr_addr,
-        mcycle,
-        minstret,
-        hart_id,
-        hpm3,
-        hpm4,
-        mhpmevent3,
-        mhpmevent4,
-        mcountinhibit,
-        jvt,
-        fp_csr,
-        mstatus_read,
-        mtvec_base,
-        mie_msie,
-        mie_mtie,
-        mie_meie,
-        mscratch,
-        mepc_r,
-        mcause_int,
-        mcause_code,
-        mtval_r,
-        mtrapctl_legacy,
-        irq_msip,
-        irq_mtip,
-        irq_meip,
-        mcounteren_r,
-        dcsr_ebreakm_r,
-        dcsr_ebreaku_r,
-        dcsr_step_r,
-        dcsr_cause_r,
-        dcsr_prv_r,
-        dpc_r,
-        dscratch0_r,
-        dscratch1_r,
-        pmp_cfg,
-        pmp_addr)
-    begin
-        case csr_addr is
-            when CSR_MHARTID                           => csr_read_val <= hart_id;
-            when CSR_MISA                              => csr_read_val <= MISA_VALUE;
-            when CSR_JVT                               => csr_read_val <= jvt;
-            when CSR_FFLAGS                            => csr_read_val <= pad(fp_csr(4 downto 0));
-            when CSR_FRM                               => csr_read_val <= pad(fp_csr(7 downto 5));
-            when CSR_FCSR                              => csr_read_val <= pad(fp_csr);
-
-            -- Counters and their controls
-            when CSR_MCYCLE | CSR_CYCLE                => csr_read_val <= mcycle(31 downto 0);
-            when CSR_MCYCLEH | CSR_CYCLEH              => csr_read_val <= mcycle(63 downto 32);
-            when CSR_MINSTRET | CSR_INSTRET            => csr_read_val <= minstret(31 downto 0);
-            when CSR_MINSTRETH | CSR_INSTRETH          => csr_read_val <= minstret(63 downto 32);
-            when CSR_MHPMEVENT3                        => csr_read_val <= mhpmevent3;
-            when CSR_MHPMEVENT4                        => csr_read_val <= mhpmevent4;
-            when CSR_MHPMCOUNTER3 | CSR_HPMCOUNTER3    => csr_read_val <= hpm3(31 downto 0);
-            when CSR_MHPMCOUNTER3H | CSR_HPMCOUNTER3H  => csr_read_val <= hpm3(63 downto 32);
-            when CSR_MHPMCOUNTER4 | CSR_HPMCOUNTER4    => csr_read_val <= hpm4(31 downto 0);
-            when CSR_MHPMCOUNTER4H | CSR_HPMCOUNTER4H  => csr_read_val <= hpm4(63 downto 32);
-            when CSR_MCOUNTINHIBIT                     => csr_read_val <= mcountinhibit;
-            when CSR_MCOUNTEREN                        => csr_read_val <= pad(mcounteren_r);
-
-            -- Trap handling
-            when CSR_MSTATUS                           => csr_read_val <= mstatus_read;
-            when CSR_MTVEC                             => csr_read_val <= mtvec_base & "00";
-            when CSR_MIE =>
-                csr_read_val <= (
-                    11     => mie_meie,
-                    7      => mie_mtie,
-                    3      => mie_msie,
-                    others => '0'
-                );
-            when CSR_MIP =>
-                if isa.trapcsr then
-                    csr_read_val <= (
-                        11     => irq_meip,
-                        7      => irq_mtip,
-                        3      => irq_msip,
-                        others => '0'
-                    );
-                else
-                    csr_read_val <= CSR_ZERO_X;
-                end if;
-            when CSR_MSCRATCH                          => csr_read_val <= mscratch;
-            when CSR_MEPC                              => csr_read_val <= mepc_r & '0';
-            when CSR_MCAUSE                            => csr_read_val <= mcause_int & "000" & x"000000" & mcause_code;
-            when CSR_MTVAL                             => csr_read_val <= mtval_r;
-            when CSR_MTRAPCTL                          => csr_read_val <= (
-                0      => mtrapctl_legacy,
-                others => '0'
-            );
-
-            -- Debug
-            when CSR_DCSR =>
-                csr_read_val <= x"4000" & dcsr_ebreakm_r & "00" & dcsr_ebreaku_r & "000" &
-                                dcsr_cause_r & "000" & dcsr_step_r & dcsr_prv_r;
-            when CSR_DPC                               => csr_read_val <= dpc_r & '0';
-            when CSR_DSCRATCH0                         => csr_read_val <= dscratch0_r;
-            when CSR_DSCRATCH1                         => csr_read_val <= dscratch1_r;
-
-            -- PMP
-            when CSR_PMPCFG0                           => csr_read_val <= pmp_cfg(3) & pmp_cfg(2) &
-                                                                          pmp_cfg(1) & pmp_cfg(0);
-            when CSR_PMPCFG1                           => csr_read_val <= pmp_cfg(7) & pmp_cfg(6) &
-                                                                          pmp_cfg(5) & pmp_cfg(4);
-            when CSR_PMPCFG2                           => csr_read_val <= pmp_cfg(11) & pmp_cfg(10) &
-                                                                          pmp_cfg(9) & pmp_cfg(8);
-            when CSR_PMPCFG3                           => csr_read_val <= pmp_cfg(15) & pmp_cfg(14) &
-                                                                          pmp_cfg(13) & pmp_cfg(12);
-            when CSR_PMPADDR0                          => csr_read_val <= "00" & pmp_addr(0);
-            when CSR_PMPADDR1                          => csr_read_val <= "00" & pmp_addr(1);
-            when CSR_PMPADDR2                          => csr_read_val <= "00" & pmp_addr(2);
-            when CSR_PMPADDR3                          => csr_read_val <= "00" & pmp_addr(3);
-            when CSR_PMPADDR4                          => csr_read_val <= "00" & pmp_addr(4);
-            when CSR_PMPADDR5                          => csr_read_val <= "00" & pmp_addr(5);
-            when CSR_PMPADDR6                          => csr_read_val <= "00" & pmp_addr(6);
-            when CSR_PMPADDR7                          => csr_read_val <= "00" & pmp_addr(7);
-            when CSR_PMPADDR8                          => csr_read_val <= "00" & pmp_addr(8);
-            when CSR_PMPADDR9                          => csr_read_val <= "00" & pmp_addr(9);
-            when CSR_PMPADDR10                         => csr_read_val <= "00" & pmp_addr(10);
-            when CSR_PMPADDR11                         => csr_read_val <= "00" & pmp_addr(11);
-            when CSR_PMPADDR12                         => csr_read_val <= "00" & pmp_addr(12);
-            when CSR_PMPADDR13                         => csr_read_val <= "00" & pmp_addr(13);
-            when CSR_PMPADDR14                         => csr_read_val <= "00" & pmp_addr(14);
-            when CSR_PMPADDR15                         => csr_read_val <= "00" & pmp_addr(15);
-            when others                                => csr_read_val <= CSR_ZERO_X;
-        end case;
-    end process;
+    -- Each group reads zero unless one of its CSRs is addressed
+    csr_read_val <= core_read or counter_read or trap_read or debug_read or pmp_read;
 
     -- Value after a write, set or clear
     with csr_op select
@@ -390,8 +266,8 @@ begin
                        csr_read_val and not csr_write_data  when CSRRC_FN3 | CSRRCI_FN3,
                        csr_read_val                         when others;
 
-    -- === CSR registers ===
-    -- In each process below later assignments win: hardware updates, CSR writes, then trap and debug strobes.
+    -- === Counters ===
+    -- In each register process later assignments win: hardware updates, CSR writes, then trap and debug strobes.
     counters: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -418,7 +294,7 @@ begin
 
     -- Programmable event counters
     gen_hpm: if isa.zihpm generate
-        process(clk, resetn)
+        event_counters: process(clk, resetn)
             variable ev : std_logic_vector(4 downto 1);
         begin
             if resetn = '0' then
@@ -465,9 +341,25 @@ begin
         mcountinhibit <= (others => '0');
     end generate;
 
+    -- Counter read value
+    with csr_addr select
+        counter_read <= mcycle(31 downto 0)    when CSR_MCYCLE | CSR_CYCLE,
+                        mcycle(63 downto 32)   when CSR_MCYCLEH | CSR_CYCLEH,
+                        minstret(31 downto 0)  when CSR_MINSTRET | CSR_INSTRET,
+                        minstret(63 downto 32) when CSR_MINSTRETH | CSR_INSTRETH,
+                        mhpmevent3             when CSR_MHPMEVENT3,
+                        mhpmevent4             when CSR_MHPMEVENT4,
+                        hpm3(31 downto 0)      when CSR_MHPMCOUNTER3 | CSR_HPMCOUNTER3,
+                        hpm3(63 downto 32)     when CSR_MHPMCOUNTER3H | CSR_HPMCOUNTER3H,
+                        hpm4(31 downto 0)      when CSR_MHPMCOUNTER4 | CSR_HPMCOUNTER4,
+                        hpm4(63 downto 32)     when CSR_MHPMCOUNTER4H | CSR_HPMCOUNTER4H,
+                        mcountinhibit          when CSR_MCOUNTINHIBIT,
+                        CSR_ZERO_X             when others;
+
+    -- === Identity, table-jump and floating-point registers ===
     -- Table-jump base
     gen_jvt: if isa.zcmt generate
-        process(clk, resetn)
+        jump_base: process(clk, resetn)
         begin
             if resetn = '0' then
                 jvt <= (others => '0');
@@ -482,7 +374,7 @@ begin
 
     -- Floating-point flags and rounding mode
     gen_fcsr: if isa.zfinx generate
-        process(clk, resetn)
+        fp_state: process(clk, resetn)
         begin
             if resetn = '0' then
                 fp_csr <= (others => '0');
@@ -503,9 +395,20 @@ begin
     end generate;
     gen_no_fcsr: if not isa.zfinx generate fp_csr <= (others => '0'); end generate;
 
+    -- Identity, table-jump and floating-point read value
+    with csr_addr select
+        core_read <= hart_id                 when CSR_MHARTID,
+                     MISA_VALUE              when CSR_MISA,
+                     jvt                     when CSR_JVT,
+                     pad(fp_csr(4 downto 0)) when CSR_FFLAGS,
+                     pad(fp_csr(7 downto 5)) when CSR_FRM,
+                     pad(fp_csr)             when CSR_FCSR,
+                     CSR_ZERO_X              when others;
+
+    -- === Trap and privilege registers ===
     -- Trap setup and handling registers
     gen_trap: if isa.trapcsr generate
-        process(clk, resetn)
+        trap_regs: process(clk, resetn)
         begin
             if resetn = '0' then
                 mst_mie         <= '0';
@@ -582,7 +485,7 @@ begin
 
     -- Privilege mode and its mstatus fields
     gen_umode: if isa.umode generate
-        process(clk, resetn)
+        privilege_regs: process(clk, resetn)
         begin
             if resetn = '0' then
                 mst_mpp      <= MPP_M;
@@ -636,9 +539,47 @@ begin
         mcounteren_r <= (others => '0');
     end generate;
 
-    -- Debug CSRs
+    -- mstatus, mie and mip as software reads them
+    mstatus_read <= (
+        21     => mst_tw,
+        17     => mst_mprv,
+        12     => mst_mpp(1),
+        11     => mst_mpp(0),
+        7      => mst_mpie,
+        3      => mst_mie,
+        others => '0'
+    );
+    mie_read <= (
+        11     => mie_meie,
+        7      => mie_mtie,
+        3      => mie_msie,
+        others => '0'
+    );
+    mip_read <= (
+        11     => irq_meip and bool2sl(isa.trapcsr),
+        7      => irq_mtip and bool2sl(isa.trapcsr),
+        3      => irq_msip and bool2sl(isa.trapcsr),
+        others => '0'
+    );
+
+    -- Trap and privilege read value
+    with csr_addr select
+        trap_read <= mstatus_read                                 when CSR_MSTATUS,
+                     mtvec_base & "00"                            when CSR_MTVEC,
+                     mie_read                                     when CSR_MIE,
+                     mip_read                                     when CSR_MIP,
+                     mscratch                                     when CSR_MSCRATCH,
+                     mepc_r & '0'                                 when CSR_MEPC,
+                     mcause_int & "000" & x"000000" & mcause_code when CSR_MCAUSE,
+                     mtval_r                                      when CSR_MTVAL,
+                     (0 => mtrapctl_legacy, others => '0')        when CSR_MTRAPCTL,
+                     pad(mcounteren_r)                            when CSR_MCOUNTEREN,
+                     CSR_ZERO_X                                   when others;
+
+    -- === Debug registers ===
+    -- Debug control, resume PC and scratch registers
     gen_dcsr: if isa.debug generate
-        process(clk, resetn)
+        debug_regs: process(clk, resetn)
         begin
             if resetn = '0' then
                 dcsr_ebreakm_r <= '0';
@@ -700,9 +641,22 @@ begin
         debug_mode_r   <= '0';
     end generate;
 
+    -- dcsr as software reads it
+    dcsr_read <= x"4000" & dcsr_ebreakm_r & "00" & dcsr_ebreaku_r & "000" &
+                 dcsr_cause_r & "000" & dcsr_step_r & dcsr_prv_r;
+
+    -- Debug read value
+    with csr_addr select
+        debug_read <= dcsr_read   when CSR_DCSR,
+                      dpc_r & '0' when CSR_DPC,
+                      dscratch0_r when CSR_DSCRATCH0,
+                      dscratch1_r when CSR_DSCRATCH1,
+                      CSR_ZERO_X  when others;
+
+    -- === PMP registers ===
     -- PMP configuration and addresses
     gen_pmp_csr: if isa.pmp generate
-        process(clk, resetn)
+        pmp_regs: process(clk, resetn)
             variable next_cfg : std_logic_vector(7 downto 0);
         begin
             if resetn = '0' then
@@ -734,6 +688,30 @@ begin
         pmp_cfg  <= (others => (others => '0'));
         pmp_addr <= (others => (others => '0'));
     end generate;
+
+    -- PMP read value
+    with csr_addr select
+        pmp_read <= pmp_cfg(3) & pmp_cfg(2) & pmp_cfg(1) & pmp_cfg(0)     when CSR_PMPCFG0,
+                    pmp_cfg(7) & pmp_cfg(6) & pmp_cfg(5) & pmp_cfg(4)     when CSR_PMPCFG1,
+                    pmp_cfg(11) & pmp_cfg(10) & pmp_cfg(9) & pmp_cfg(8)   when CSR_PMPCFG2,
+                    pmp_cfg(15) & pmp_cfg(14) & pmp_cfg(13) & pmp_cfg(12) when CSR_PMPCFG3,
+                    "00" & pmp_addr(0)                                    when CSR_PMPADDR0,
+                    "00" & pmp_addr(1)                                    when CSR_PMPADDR1,
+                    "00" & pmp_addr(2)                                    when CSR_PMPADDR2,
+                    "00" & pmp_addr(3)                                    when CSR_PMPADDR3,
+                    "00" & pmp_addr(4)                                    when CSR_PMPADDR4,
+                    "00" & pmp_addr(5)                                    when CSR_PMPADDR5,
+                    "00" & pmp_addr(6)                                    when CSR_PMPADDR6,
+                    "00" & pmp_addr(7)                                    when CSR_PMPADDR7,
+                    "00" & pmp_addr(8)                                    when CSR_PMPADDR8,
+                    "00" & pmp_addr(9)                                    when CSR_PMPADDR9,
+                    "00" & pmp_addr(10)                                   when CSR_PMPADDR10,
+                    "00" & pmp_addr(11)                                   when CSR_PMPADDR11,
+                    "00" & pmp_addr(12)                                   when CSR_PMPADDR12,
+                    "00" & pmp_addr(13)                                   when CSR_PMPADDR13,
+                    "00" & pmp_addr(14)                                   when CSR_PMPADDR14,
+                    "00" & pmp_addr(15)                                   when CSR_PMPADDR15,
+                    CSR_ZERO_X                                            when others;
 
     -- === Outputs ===
     -- CSR read data and floating-point state
