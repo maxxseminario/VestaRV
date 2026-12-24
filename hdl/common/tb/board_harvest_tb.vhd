@@ -5,9 +5,9 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use std.env.all;
 use work.periph_tb_pkg.all;
 use work.nfc_bfm_pkg.all;
+use work.ntag5_bfm_pkg.all;
 use work.tb_defs.all;
 
 entity board_harvest_tb is
@@ -21,65 +21,6 @@ entity board_harvest_tb is
 end entity board_harvest_tb;
 
 architecture sim of board_harvest_tb is
-
-    -- === Component declarations ===
-    -- MCU
-    component MCU
-        port (
-            resetn_in  : in  std_logic;
-            resetn_out : out std_logic;
-            resetn_dir : out std_logic;
-            resetn_ren : out std_logic;
-
-            prt1_in  : in  std_logic_vector(7 downto 0);
-            prt1_out : out std_logic_vector(7 downto 0);
-            prt1_dir : out std_logic_vector(7 downto 0);
-            prt1_ren : out std_logic_vector(7 downto 0);
-
-            prt2_in  : in  std_logic_vector(7 downto 0);
-            prt2_out : out std_logic_vector(7 downto 0);
-            prt2_dir : out std_logic_vector(7 downto 0);
-            prt2_ren : out std_logic_vector(7 downto 0);
-
-            prt3_in  : in  std_logic_vector(7 downto 0);
-            prt3_out : out std_logic_vector(7 downto 0);
-            prt3_dir : out std_logic_vector(7 downto 0);
-            prt3_ren : out std_logic_vector(7 downto 0);
-
-            prt4_in  : in  std_logic_vector(7 downto 0);
-            prt4_out : out std_logic_vector(7 downto 0);
-            prt4_dir : out std_logic_vector(7 downto 0);
-            prt4_ren : out std_logic_vector(7 downto 0);
-
-            prt5_in  : in  std_logic_vector(7 downto 0);
-            prt5_out : out std_logic_vector(7 downto 0);
-            prt5_dir : out std_logic_vector(7 downto 0);
-            prt5_ren : out std_logic_vector(7 downto 0);
-
-            prt6_in  : in  std_logic_vector(7 downto 0);
-            prt6_out : out std_logic_vector(7 downto 0);
-            prt6_dir : out std_logic_vector(7 downto 0);
-            prt6_ren : out std_logic_vector(7 downto 0)
-        );
-    end component;
-
-    -- Boot flash model
-    component serial_flash is
-        generic (
-            ProgramAddress       : natural;
-            RamSizeBytes         : natural;
-            SwapBytesIn32BitWord : boolean
-        );
-        port (
-            CSb           : in  std_logic;
-            SPCLK         : in  std_logic;
-            MOSI          : in  std_logic;
-            MISO          : out std_logic;
-            mem_reset     : in  std_logic;
-            awake         : out std_logic;
-            RAM_FILE_PATH : in  string
-        );
-    end component;
 
     -- === Constants and signals ===
     -- GPIO0 pin numbers
@@ -167,9 +108,6 @@ architecture sim of board_harvest_tb is
 
     -- EEPROM write time, shorter than on the real part
     constant T_PROG   : time := 20 us;
-    constant DEV_ADDR : std_logic_vector(6 downto 0) := "1010100";
-
-    type u8_arr is array (natural range <>) of std_logic_vector(7 downto 0);
 
     -- I2C pin drives of the factory master and the tag
     signal m_sda_oe  : std_logic := '0';
@@ -285,209 +223,16 @@ architecture sim of board_harvest_tb is
     -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
-    -- === Helper procedures ===
-    -- Bus idle; the I2C steps below start and end with SCL low
-    procedure i2c_idle(
-        signal sdao : out std_logic;
-        signal sclo : out std_logic;
-        tq          : in  time) is
-    begin
-        sdao <= '0';
-        sclo <= '0';
-        wait for tq;
-    end procedure;
-
-    -- START
-    procedure i2c_start(
-        signal sdao : out std_logic;
-        signal sclo : out std_logic;
-        tq          : in  time) is
-    begin
-        sdao <= '0';
-        sclo <= '0';
-        wait for tq;
-        sdao <= '1';
-        wait for tq;
-        sclo <= '1';
-        wait for tq;
-    end procedure;
-
-    -- STOP
-    procedure i2c_stop(
-        signal sdao : out std_logic;
-        signal sclo : out std_logic;
-        tq          : in  time) is
-    begin
-        sdao <= '1';
-        wait for tq;
-        sclo <= '0';
-        wait for tq;
-        sdao <= '0';
-        wait for tq;
-                     wait for tq;
-    end procedure;
-
-    -- Write one byte and read the acknowledge
-    procedure i2c_wbyte(
-        signal sdao : out std_logic;
-        signal sclo : out std_logic;
-        signal sdai : in  std_logic;
-        tq          : in  time;
-        b           : in  std_logic_vector(7 downto 0);
-        ack         : out boolean) is
-    begin
-        for i in 7 downto 0 loop
-            if b(i) = '0' then
-                sdao <= '1';
-            else
-                sdao <= '0';
-            end if;
-            wait for tq;
-            sclo <= '0';
-            wait for tq;
-                         wait for tq;
-            sclo <= '1';
-            wait for tq;
-        end loop;
-        sdao <= '0';
-        wait for tq;
-        sclo <= '0';
-        wait for tq;
-        ack := (to_X01(sdai) = '0');
-                        wait for tq;
-        sclo <= '1';
-        wait for tq;
-    end procedure;
-
-    -- Read one byte and acknowledge it or not
-    procedure i2c_rbyte(
-        signal sdao : out std_logic;
-        signal sclo : out std_logic;
-        signal sdai : in  std_logic;
-        tq          : in  time;
-        ack         : in  boolean;
-        b           : out std_logic_vector(7 downto 0)) is
-        variable v : std_logic_vector(7 downto 0) := (others => '0');
-    begin
-        sdao <= '0';
-        for i in 7 downto 0 loop
-            wait for tq;
-            sclo <= '0';
-            wait for tq;
-            v(i) := to_X01(sdai);
-                         wait for tq;
-            sclo <= '1';
-            wait for tq;
-        end loop;
-        if ack then
-            sdao <= '1';
-        else
-            sdao <= '0';
-        end if;
-        wait for tq;
-        sclo <= '0';
-        wait for tq;
-                     wait for tq;
-        sclo <= '1';
-        wait for tq;
-        sdao <= '0';
-        b := v;
-    end procedure;
-
-    -- Write a frame and return the index of the first refused byte, or -1
-    procedure i2c_write_frame(
-        signal sdao : out std_logic;
-        signal sclo : out std_logic;
-        signal sdai : in  std_logic;
-        tq          : in  time;
-        data        : in  u8_arr;
-        addr_ack    : out boolean;
-        nack_idx    : out integer) is
-        variable a  : boolean;
-        variable ni : integer := -1;
-    begin
-        i2c_start(sdao, sclo, tq);
-        i2c_wbyte(sdao, sclo, sdai, tq, DEV_ADDR & '0', a);
-        addr_ack := a;
-        if a then
-            for k in data'range loop
-                i2c_wbyte(sdao, sclo, sdai, tq, data(k), a);
-                if not a then
-                    ni := k;
-                    exit;
-                end if;
-            end loop;
-        end if;
-        i2c_stop(sdao, sclo, tq);
-        nack_idx := ni;
-    end procedure;
-
-    -- Read n bytes
-    procedure i2c_read_frame(
-        signal sdao : out std_logic;
-        signal sclo : out std_logic;
-        signal sdai : in  std_logic;
-        tq          : in  time;
-        n           : in  natural;
-        addr_ack    : out boolean;
-        d           : out u8_arr) is
-        variable a : boolean;
-        variable b : std_logic_vector(7 downto 0);
-    begin
-        i2c_start(sdao, sclo, tq);
-        i2c_wbyte(sdao, sclo, sdai, tq, DEV_ADDR & '1', a);
-        addr_ack := a;
-        if a then
-            for k in 0 to n - 1 loop
-                i2c_rbyte(sdao, sclo, sdai, tq, (k < n - 1), b);
-                d(k) := b;
-            end loop;
-        end if;
-        i2c_stop(sdao, sclo, tq);
-    end procedure;
-
-    -- High byte of a block address
-    function blk_hi(blk : natural) return std_logic_vector is
-    begin
-        return std_logic_vector(to_unsigned(blk / 256, 8));
-    end function;
-
-    -- Low byte of a block address
-    function blk_lo(blk : natural) return std_logic_vector is
-    begin
-        return std_logic_vector(to_unsigned(blk mod 256, 8));
-    end function;
-
-    -- Number as a 16-bit word, for the checks
-    function nat16(v : natural) return std_logic_vector is
-    begin
-        return std_logic_vector(to_unsigned(v, 16));
-    end function;
-
 begin
 
     -- === Clocks ===
-    -- High-frequency crystal
-    ProcClkHFXT : process
-    begin
-        clk_hfxt <= '0';
-        wait for clk_hfxt_period / 2;
-        clk_hfxt <= '1';
-        wait for clk_hfxt_period / 2;
-    end process;
-
-    -- Low-frequency crystal
-    ProcClkLFXT : process
-    begin
-        clk_lfxt <= '0';
-        wait for clk_lfxt_period / 2;
-        clk_lfxt <= '1';
-        wait for clk_lfxt_period / 2;
-    end process;
+    -- Both crystals
+    clock_gen(clk_hfxt, clk_hfxt_period);
+    clock_gen(clk_lfxt, clk_lfxt_period);
 
     -- === Device under test ===
     -- MCU
-    dut : MCU
+    dut : entity work.MCU
         port map (
             resetn_in  => resetn_in,
             resetn_out => resetn_out,
@@ -607,7 +352,7 @@ begin
     end process;
 
     -- Boot flash
-    spi_slave_flash : serial_flash
+    spi_slave_flash : entity work.serial_flash
         generic map (
             ProgramAddress       => 16#0000#,
             RamSizeBytes         => 16#8100#,
@@ -649,7 +394,7 @@ begin
     ntag5 : entity work.ntag5_model
         generic map (
             VARIANT          => "NTP5332",
-            I2C_ADDR         => DEV_ADDR,
+            I2C_ADDR         => NTAG5_ADDR,
             EEPROM_PROG_TIME => T_PROG
         )
         port map (
@@ -832,63 +577,20 @@ begin
     prt5_in <= (others => '0');
 
     -- === Tests ===
-    -- Stops the run if the bench hangs
-    backstop : process
-    begin
-        wait for 80 ms;
-        report "BOARD-HARVEST: FATAL -- global backstop fired (the bench hung)"
-            severity failure;
-        wait;
-    end process;
+    -- Ends a run that hangs
+    time_limit("BOARD_HARVEST_TB", 80 ms);
 
     -- Runs the whole story
     stim : process
-        variable aack        : boolean;
-        variable ni          : integer;
-        variable rd1         : u8_arr(0 to 0);
-        variable fr          : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
-        variable txn_tgt     : natural := 0;
-        variable v_prev      : natural;
-        variable v_now       : natural;
-        variable mono_ok     : boolean;
-        variable ok          : boolean;
-        variable file_exists : boolean;
-        variable t_pg1       : time;
-        variable t_boot1     : time;
-        variable t_pg2       : time;
-        variable exp_err     : natural;
-        variable i           : integer;
+        variable txn_tgt : natural := 0;
+        variable t_boot1 : time;
 
-        -- Write one tag memory block
-        procedure wr_block(
-            blk : in  natural;
-            b0  : in  std_logic_vector(7 downto 0);
-            b1  : in  std_logic_vector(7 downto 0);
-            b2  : in  std_logic_vector(7 downto 0);
-            b3  : in  std_logic_vector(7 downto 0);
-            aa  : out boolean;
-            nn  : out integer) is
-            variable f : u8_arr(0 to 5);
+        -- Stop the run when it cannot go on
+        procedure require(
+            cond : in boolean;
+            msg  : in string) is
         begin
-            f(0) := blk_hi(blk);
-            f(1) := blk_lo(blk);
-            f(2) := b0;
-            f(3) := b1;
-            f(4) := b2;
-            f(5) := b3;
-            i2c_write_frame(m_sda_oe, m_scl_oe, prt4(0), TQ_I2C, f, aa, nn);
-        end procedure;
-
-        -- Set the read address of the tag
-        procedure set_ptr(
-            blk : in  natural;
-            aa  : out boolean;
-            nn  : out integer) is
-            variable f : u8_arr(0 to 1);
-        begin
-            f(0) := blk_hi(blk);
-            f(1) := blk_lo(blk);
-            i2c_write_frame(m_sda_oe, m_scl_oe, prt4(0), TQ_I2C, f, aa, nn);
+            assert cond report "BOARD-HARVEST: FATAL -- " & msg severity failure;
         end procedure;
 
         -- Run one reader transaction and wait for its end, with a limit
@@ -912,11 +614,10 @@ begin
             wait for 2 ns;
             cfg_go <= '0';
             wait until obs_txn_count = txn_tgt for 6 ms;
-            if obs_txn_count /= txn_tgt then
-                report "BOARD-HARVEST: FATAL -- reader transaction " &
-                       integer'image(txn_tgt) & " did not complete inside 6 ms"
-                    severity failure;
-            end if;
+            require(
+                obs_txn_count = txn_tgt,
+                "reader transaction " &
+                integer'image(txn_tgt) & " did not complete inside 6 ms");
             wait for 2 us;
         end procedure;
 
@@ -991,34 +692,34 @@ begin
             sb.check_bit(tag & ": READ response parity ok", obs_parity_ok, '1');
         end procedure;
 
-    begin
-        report "=== board_harvest_tb: DP-S3 composed board bench ===" severity note;
-        report "=== leg: NEGCTRL = " & boolean'image(NEGCTRL) & " ===" severity note;
+        -- Loads the flash image, which needs a second reset pulse
+        procedure start_board is
+            variable file_exists : boolean;
+        begin
+            m_sda_oe <= '0';
+            m_scl_oe <= '0';
+            field_on <= '0';
 
-        m_sda_oe <= '0';
-        m_scl_oe <= '0';
-        field_on <= '0';
+            check_file_exists(TEST_FILE, file_exists);
+            require(
+                file_exists,
+                "test file not found: " & TEST_FILE);
 
-        check_file_exists(TEST_FILE, file_exists);
-        if not file_exists then
-            report "BOARD-HARVEST: FATAL -- test file not found: " & TEST_FILE
-                severity failure;
-        end if;
+            resetn <= '0';
+            wait for 1 * CLK_PERIOD;
+            resetn <= '1';
+            wait for 5 * CLK_PERIOD;
+            ram_file_name <= TEST_FILE;
+            wait for CLK_PERIOD;
+            resetn <= '0';
+            wait for 2.5 * CLK_PERIOD;
+            resetn <= '1';
+            wait for CLK_PERIOD;
+        end procedure;
 
-        -- Reset twice, so that the flash image is loaded
-        resetn <= '0';
-        wait for 1 * CLK_PERIOD;
-        resetn <= '1';
-        wait for 5 * CLK_PERIOD;
-        ram_file_name <= TEST_FILE;
-        wait for CLK_PERIOD;
-        resetn <= '0';
-        wait for 2.5 * CLK_PERIOD;
-        resetn <= '1';
-        wait for CLK_PERIOD;
-
-        if NEGCTRL then
-            -- Negative control: with the strap low the chip must boot from flash
+        -- Board without harvesting: with the strap low the chip must boot from flash
+        procedure test_disarmed_board is
+        begin
             report "=== GROUP-NEG: NEGATIVE CONTROL (disarmed board) ===" severity note;
             sb.check_bit("GROUP-NEG: PGOOD low (no harvester)", pgood, '0');
 
@@ -1026,11 +727,10 @@ begin
             wait until cs_fall_cnt > 0 for 5 ms;
             sb.check_true("GROUP-NEG: SPI flash chip select fell (boot path runs)",
                           cs_fall_cnt > 0);
-            if cs_fall_cnt = 0 then
-                report "BOARD-HARVEST: FATAL -- disarmed board never accessed the " &
-                       "SPI flash within 5 ms: the chip did NOT boot normally"
-                    severity failure;
-            end if;
+            require(
+                cs_fall_cnt > 0,
+                "disarmed board never accessed the " &
+                "SPI flash within 5 ms: the chip did NOT boot normally");
             report "GROUP-NEG: first flash CS fell at " & time'image(now) severity note;
 
             wait until flash_awake = '1' for 5 ms;
@@ -1041,12 +741,12 @@ begin
 
             -- Wait for the pass value; the flash never sleeps, so its flag cannot be used
             wait until a0 = PASS_LABEL for 60 ms;
-            if a0 /= PASS_LABEL then
-                report "BOARD-HARVEST: FATAL -- disarmed board never reached the " &
-                       "a0 = 0xCAFEBABE pass contract within 60 ms (a0 = " &
-                       img(a0) & ", flash CS falls = " &
-                       integer'image(cs_fall_cnt) & ")" severity failure;
-            end if;
+            require(
+                a0 = PASS_LABEL,
+                "disarmed board never reached the " &
+                "a0 = 0xCAFEBABE pass contract within 60 ms (a0 = " &
+                img(a0) & ", flash CS falls = " &
+                integer'image(cs_fall_cnt) & ")");
             report "GROUP-NEG: a0 = CAFEBABE at " & time'image(now) &
                    ", flash CS falls = " & integer'image(cs_fall_cnt) severity note;
             sb.check_slv(
@@ -1065,10 +765,14 @@ begin
                 "GROUP-NEG: NFC0 never armed (harvested path not taken)",
                 afe_en_w,
                 '0');
-        else
-            report "=== GROUP-NEG: SKIPPED (NEGCTRL = false) ===" severity note;
+        end procedure;
 
-            -- Program the tag to harvest at 3.0 V and 12.5 mA
+        -- G-FACTORY: program the tag to harvest at 3.0 V and 12.5 mA
+        procedure test_factory is
+            variable aack : boolean;
+            variable ni   : integer;
+            variable rd1  : u8_arr(0 to 0);
+        begin
             report "=== G-FACTORY: NTAG 5 EH provisioning over I2C ===" severity note;
             i2c_idle(m_sda_oe, m_scl_oe, TQ_I2C);
             wait for 5 us;
@@ -1077,7 +781,14 @@ begin
             sb.check_bit("G-FACTORY: EH disabled at delivery", eh_enabled, '0');
             sb.check_bit("G-FACTORY: EH VOUT off at delivery", eh_vout_on, '0');
 
-            wr_block(16#103D#, x"75", x"00", x"00", x"00", aack, ni);
+            i2c_write_frame(
+                m_sda_oe,
+                m_scl_oe,
+                prt4(0),
+                TQ_I2C,
+                block_addr(16#103D#) & x"75" & x"00" & x"00" & x"00",
+                aack,
+                ni);
             sb.check_true("G-FACTORY: EH_CONFIG frame addressed", aack);
             sb.check_true("G-FACTORY: EH_CONFIG frame fully ACKed", ni = -1);
             sb.check_slv(
@@ -1090,7 +801,7 @@ begin
                 obs_eep_busy,
                 '0');
 
-            set_ptr(16#103D#, aack, ni);
+            i2c_write_frame(m_sda_oe, m_scl_oe, prt4(0), TQ_I2C, block_addr(16#103D#), aack, ni);
             sb.check_true("G-FACTORY: read pointer frame fully ACKed", ni = -1);
             i2c_read_frame(m_sda_oe, m_scl_oe, prt4(0), TQ_I2C, 1, aack, rd1);
             sb.check_true("G-FACTORY: read frame addressed", aack);
@@ -1110,8 +821,11 @@ begin
                 eh_vout_on,
                 '0');
             sb.check_true("G-FACTORY: no I2C byte was NACKed", obs_nack_count = 0);
+        end procedure;
 
-            -- No field: the chip must stay in reset
+        -- G-HOLD: without a field the chip stays in reset
+        procedure test_hold is
+        begin
             report "=== G-HOLD: field off, PGOOD low, chip held ===" severity note;
             wait for 50 us;
             sb.check_bit("G-HOLD: PGOOD low", pgood, '0');
@@ -1127,8 +841,14 @@ begin
                 "G-HOLD: P6 outputs idle (GPIO5 AF never selected)",
                 prt6_out(5 downto 3),
                 "000");
+        end procedure;
 
-            -- Field on: the capacitor charges
+        -- G-RAMP: field on, the capacitor charges
+        procedure test_ramp is
+            variable mono_ok : boolean := true;
+            variable v_prev  : natural;
+            variable i       : natural := 0;
+        begin
             report "=== G-RAMP: field on -> harvest -> supercap charges ===" severity note;
             field_on <= '1';
             wait for 20 us;
@@ -1148,24 +868,18 @@ begin
             sb.check_bit("G-RAMP: cold-start circuit engaged", cold_start, '1');
 
             -- The voltage must rise without a dip up to the threshold
-            mono_ok := true;
-            v_prev  := vstor_mv;
-            i := 0;
+            v_prev := vstor_mv;
             while vstor_mv < 2800 and i < 2000 loop
                 wait for 10 us;
-                v_now := vstor_mv;
-                if v_now < v_prev then
-                    mono_ok := false;
-                end if;
-                v_prev := v_now;
-                i := i + 1;
+                mono_ok := mono_ok and vstor_mv >= v_prev;
+                v_prev  := vstor_mv;
+                i       := i + 1;
             end loop;
-            if vstor_mv < 2800 then
-                report "BOARD-HARVEST: FATAL -- VSTOR never reached the 2800 mV " &
-                       "VBAT_OK rising threshold within 20 ms (reached " &
-                       integer'image(vstor_mv) & " mV)"
-                    severity failure;
-            end if;
+            require(
+                vstor_mv >= 2800,
+                "VSTOR never reached the 2800 mV " &
+                "VBAT_OK rising threshold within 20 ms (reached " &
+                integer'image(vstor_mv) & " mV)");
             sb.check_true("G-RAMP: VSTOR rose monotonically", mono_ok);
             sb.check_true("G-RAMP: VSTOR crossed the 2800 mV VBAT_OK threshold",
                           vstor_mv >= 2800);
@@ -1173,16 +887,19 @@ begin
             sb.check_bit("G-RAMP: cold start finished", cold_start, '0');
             report "G-RAMP: VSTOR = " & integer'image(vstor_mv) & " mV at " &
                    time'image(now) severity note;
+        end procedure;
 
-            -- Power-good rises once and the chip boots
+        -- G-BOOT: power-good rises once and the chip boots
+        procedure test_boot is
+            variable t_pg1 : time;
+        begin
             report "=== G-BOOT: PGOOD -> boot-gate release -> harvested boot ===" severity note;
             wait until pgood = '1' for 3 ms;
-            if pgood /= '1' then
-                report "BOARD-HARVEST: FATAL -- PGOOD did not rise within 3 ms of " &
-                       "the VBAT_OK threshold crossing (vbat_ok_mv = " &
-                       integer'image(vbat_ok_mv) & " mV)"
-                    severity failure;
-            end if;
+            require(
+                pgood = '1',
+                "PGOOD did not rise within 3 ms of " &
+                "the VBAT_OK threshold crossing (vbat_ok_mv = " &
+                integer'image(vbat_ok_mv) & " mV)");
             t_pg1 := now;
 
             -- Let the edge counters update
@@ -1193,11 +910,10 @@ begin
 
             -- The NFC block turns on only if the ROM ran the harvested path
             wait until afe_en_w = '1' for 5 ms;
-            if afe_en_w /= '1' then
-                report "BOARD-HARVEST: FATAL -- the chip never armed NFC0 within " &
-                       "5 ms of PGOOD: the harvested boot did not run"
-                    severity failure;
-            end if;
+            require(
+                afe_en_w = '1',
+                "the chip never armed NFC0 within " &
+                "5 ms of PGOOD: the harvested boot did not run");
             t_boot1 := now - t_pg1;
             report "G-BOOT: NFC0 armed " & time'image(t_boot1) & " after PGOOD"
                 severity note;
@@ -1219,12 +935,12 @@ begin
 
             -- Let the boot finish
             wait for 100 us;
+        end procedure;
 
-            -- The reader reads the record of the first boot
-            report "=== G-SERVE: reader <-> NFC0 AUTOREAD ===" severity note;
-            serve_sequence("G-SERVE", PWRSTS_BOOT1);
-
-            -- Field off: the supply drains and power-good falls
+        -- G-BROWN: field off, the supply drains and power-good falls
+        procedure test_brownout is
+            variable v_prev : natural;
+        begin
             report "=== G-BROWN: field off -> drain -> PGOOD falls ===" severity note;
             field_on <= '0';
             wait for 20 us;
@@ -1237,12 +953,11 @@ begin
             v_prev := vstor_mv;
 
             wait until pgood = '0' for 5 ms;
-            if pgood /= '0' then
-                report "BOARD-HARVEST: FATAL -- PGOOD did not fall within 5 ms of " &
-                       "field removal (vstor = " & integer'image(vstor_mv) &
-                       " mV, vbat_ok_mv = " & integer'image(vbat_ok_mv) & " mV)"
-                    severity failure;
-            end if;
+            require(
+                pgood = '0',
+                "PGOOD did not fall within 5 ms of " &
+                "field removal (vstor = " & integer'image(vstor_mv) &
+                " mV, vbat_ok_mv = " & integer'image(vbat_ok_mv) & " mV)");
 
             -- Let the edge counters update
             wait for 1 ns;
@@ -1264,8 +979,11 @@ begin
                           cs_fall_cnt = 0);
             sb.check_true("G-BROWN: a0 still carries no verdict label",
                           a0 /= PASS_LABEL and a0 /= FAIL_LABEL);
+        end procedure;
 
-            -- Field back: recharge and boot again
+        -- G-RECOVER: field back, recharge and boot again
+        procedure test_recovery is
+        begin
             report "=== G-RECOVER: field back -> recharge -> cold re-boot ===" severity note;
             field_on <= '1';
             wait for 20 us;
@@ -1273,17 +991,14 @@ begin
             sb.check_bit("G-RECOVER: PMIC charging again", charging, '1');
 
             wait until pgood = '1' for 10 ms;
-            if pgood /= '1' then
-                report "BOARD-HARVEST: FATAL -- PGOOD did not rise again within " &
-                       "10 ms of the field returning (vstor = " &
-                       integer'image(vstor_mv) & " mV)"
-                    severity failure;
-            end if;
-            t_pg2 := now;
-
+            require(
+                pgood = '1',
+                "PGOOD did not rise again within " &
+                "10 ms of the field returning (vstor = " &
+                integer'image(vstor_mv) & " mV)");
             -- Let the edge counters update
             wait for 1 ns;
-            report "G-RECOVER: PGOOD rose again at " & time'image(t_pg2) severity note;
+            report "G-RECOVER: PGOOD rose again at " & time'image(now) severity note;
             sb.check_true("G-RECOVER: exactly TWO PGOOD rising edges", pg_rise = 2);
             sb.check_true("G-RECOVER: still exactly one PGOOD falling edge",
                           pg_fall = 1);
@@ -1301,42 +1016,34 @@ begin
             sb.check_true("G-RECOVER: PWRSTS byte CHANGED vs the first boot " &
                           "(proves a genuine cold re-boot)",
                           PWRSTS_BOOT2 /= PWRSTS_BOOT1);
-        end if;
+        end procedure;
 
-        -- === Verdict ===
-        wait for 1 us;
-        sb.report_summary("BOARD HARVEST TB");
+    begin
+        report "=== board_harvest_tb: DP-S3 composed board bench ===" severity note;
+        report "=== leg: NEGCTRL = " & boolean'image(NEGCTRL) & " ===" severity note;
 
-        -- No check may fail in either mode
-        exp_err := 0;
-
-        if sb.errors = exp_err then
-            if NEGCTRL then
-                report LF & LF &
-                    "    ##################################################" & LF &
-                    "    ##   BOARD_HARVEST_TB PASS (NEGCTRL leg, disarmed board)" & LF &
-                    "    ##   BOARD HARVEST TB:  ALL CHECKS PASSED" & LF &
-                    "    ##################################################" & LF
-                    severity note;
-            else
-                report LF & LF &
-                    "    ##################################################" & LF &
-                    "    ##   BOARD_HARVEST_TB PASS (main leg, harvested story)" & LF &
-                    "    ##   BOARD HARVEST TB:  ALL CHECKS PASSED" & LF &
-                    "    ##################################################" & LF
-                    severity note;
-            end if;
+        start_board;
+        if NEGCTRL then
+            test_disarmed_board;
         else
-            report LF & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF &
-                "    !!   BOARD_HARVEST_TB FAIL (expected exactly " &
-                integer'image(exp_err) & " failure(s), got " &
-                integer'image(sb.errors) & ")" & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF
-                severity warning;
+            report "=== GROUP-NEG: SKIPPED (NEGCTRL = false) ===" severity note;
+            test_factory;
+            test_hold;
+            test_ramp;
+            test_boot;
+            report "=== G-SERVE: reader <-> NFC0 AUTOREAD ===" severity note;
+            serve_sequence("G-SERVE", PWRSTS_BOOT1);
+            test_brownout;
+            test_recovery;
         end if;
 
-        stop;
+        -- No check may fail in either leg
+        wait for 1 us;
+        if NEGCTRL then
+            sb.finish("BOARD_HARVEST_TB", pass_text => "ALL CHECKS PASSED, NEGCTRL leg, disarmed board");
+        else
+            sb.finish("BOARD_HARVEST_TB", pass_text => "ALL CHECKS PASSED, main leg, harvested story");
+        end if;
         wait;
     end process stim;
 
