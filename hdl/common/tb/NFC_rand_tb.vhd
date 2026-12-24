@@ -87,7 +87,10 @@ architecture sim of NFC_rand_tb is
 
 begin
 
-    -- === Clocks ===
+    -- === Clocks and time limit ===
+    -- More than twice the time that a run needs
+    time_limit("NFC_RAND_TB", EPISODES * (10 ms + STEPS * 500 us));
+
     -- Free-running clocks, with a random ratio in each episode
     clk    <= not clk after h_clk;
     ClkMem <= not ClkMem after h_mem;
