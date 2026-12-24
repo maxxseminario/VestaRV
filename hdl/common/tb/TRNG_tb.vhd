@@ -483,6 +483,7 @@ begin
 
         -- Group G5: health alarm on a stuck source
         procedure test_alarm is
+            variable runlen : natural;
         begin
             report "=== GROUP G5: health alarm / RCT ===" severity note;
 
@@ -528,6 +529,9 @@ begin
             wait for 10 * PERIOD;
             check_flag("G5: RCTC=0(=>32) has NOT tripped after only 10 stuck samples", TRNG_SR_ALMF, '0');
             wait_flag("G5: RCTC=0(=>32) DOES trip once the run reaches 32 (bounded)", TRNG_SR_ALMF);
+            bus_read(clk, pbus, rdata_out, TRNG_SLOT_HT, rdw);
+            runlen := to_integer(unsigned(rdw(TRNG_HT_RUNLEN_LO + 5 downto TRNG_HT_RUNLEN_LO)));
+            sb.check_true("G5: RCTC=0(=>32) trips at a run of 32, or one more on its way", runlen = 32 or runlen = 33);
 
             g5_force_en <= '0';
             w1c_almf;
