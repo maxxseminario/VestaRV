@@ -94,15 +94,27 @@ architecture sim of periph_regs_tb is
     -- Outputs of the instance with one-cycle strobes
     signal p_rdata : word;
     signal p_regs  : tab_t;
-    signal p_acc, p_rdh, p_wrh : std_logic_vector(0 to NW-1);
-    signal p_rds, p_wrs : std_logic_vector(0 to NW-1);
-    signal p_pulse, p_w1c, p_woset, p_wot, p_rdclr : tab_t;
+    signal p_acc   : std_logic_vector(0 to NW-1);
+    signal p_rdh   : std_logic_vector(0 to NW-1);
+    signal p_wrh   : std_logic_vector(0 to NW-1);
+    signal p_rds   : std_logic_vector(0 to NW-1);
+    signal p_wrs   : std_logic_vector(0 to NW-1);
+    signal p_pulse : tab_t;
+    signal p_w1c   : tab_t;
+    signal p_woset : tab_t;
+    signal p_wot   : tab_t;
+    signal p_rdclr : tab_t;
 
     -- Outputs of the instance with held strobes
     signal h_rdata : word;
     signal h_regs  : tab_t;
-    signal h_rds, h_wrs : std_logic_vector(0 to NW-1);
-    signal h_pulse, h_w1c, h_woset, h_wot, h_rdclr : tab_t;
+    signal h_rds   : std_logic_vector(0 to NW-1);
+    signal h_wrs   : std_logic_vector(0 to NW-1);
+    signal h_pulse : tab_t;
+    signal h_w1c   : tab_t;
+    signal h_woset : tab_t;
+    signal h_wot   : tab_t;
+    signal h_rdclr : tab_t;
 
     -- Read data of the instance with a direct read path
     signal c_rdata : word;

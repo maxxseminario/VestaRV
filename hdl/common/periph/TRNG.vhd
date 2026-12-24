@@ -43,42 +43,60 @@ architecture behavioral of TRNG is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s     : reg_arr_t;
-    signal acc_s, rdh_s        : std_logic_vector(0 to NWORDS-1);
-    signal sr_rd, dr_rd, ht_rd : std_logic_vector(31 downto 0);
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal rdh_s   : std_logic_vector(0 to NWORDS-1);
+    signal sr_rd   : std_logic_vector(31 downto 0);
+    signal dr_rd   : std_logic_vector(31 downto 0);
+    signal ht_rd   : std_logic_vector(31 downto 0);
 
     -- Register fields
-    signal en_cr, drdyie_cr, almie_cr : std_logic;
-    signal rosel_cr, decim_cr         : std_logic_vector(3 downto 0);
-    signal rct_cutoff, cutoff_eff     : unsigned(7 downto 0);
+    signal en_cr      : std_logic;
+    signal drdyie_cr  : std_logic;
+    signal almie_cr   : std_logic;
+    signal rosel_cr   : std_logic_vector(3 downto 0);
+    signal decim_cr   : std_logic_vector(3 downto 0);
+    signal rct_cutoff : unsigned(7 downto 0);
+    signal cutoff_eff : unsigned(7 downto 0);
 
     -- Data-read and flag-clear requests
-    signal dr_read_acc, dr_consume_pending : std_logic;
-    signal dr_consume_tgl, clr_almf_tgl    : std_logic;
+    signal dr_read_acc        : std_logic;
+    signal dr_consume_pending : std_logic;
+    signal dr_consume_tgl     : std_logic;
+    signal clr_almf_tgl       : std_logic;
 
     -- Synchronizers and edge detection
-    signal ro_s2                         : std_logic_vector(0 downto 0);
-    signal req_tgl_d, req_tgl_q          : std_logic_vector(1 downto 0);
-    signal cnstgl_prev, clralm_prev      : std_logic;
-    signal consume_pulse, clr_almf_pulse : std_logic;
+    signal ro_s2          : std_logic_vector(0 downto 0);
+    signal req_tgl_d      : std_logic_vector(1 downto 0);
+    signal req_tgl_q      : std_logic_vector(1 downto 0);
+    signal cnstgl_prev    : std_logic;
+    signal clralm_prev    : std_logic;
+    signal consume_pulse  : std_logic;
+    signal clr_almf_pulse : std_logic;
 
     -- Sample timer
-    signal decim_reload, samp_cnt : unsigned(15 downto 0);
-    signal sample_tick            : std_logic;
+    signal decim_reload : unsigned(15 downto 0);
+    signal samp_cnt     : unsigned(15 downto 0);
+    signal sample_tick  : std_logic;
 
     -- Word assembly
-    signal asm_reg, asm_next, dr_word : std_logic_vector(31 downto 0);
-    signal asm_cnt                    : natural range 0 to 32;
-    signal word_valid                 : std_logic;
+    signal asm_reg    : std_logic_vector(31 downto 0);
+    signal asm_next   : std_logic_vector(31 downto 0);
+    signal dr_word    : std_logic_vector(31 downto 0);
+    signal asm_cnt    : natural range 0 to 32;
+    signal word_valid : std_logic;
 
     -- Health test
-    signal have_prev, prev_sample : std_logic;
-    signal run_len                : unsigned(7 downto 0);
-    signal runlen_diag            : std_logic_vector(5 downto 0);
-    signal almf_flag              : std_logic;
+    signal have_prev   : std_logic;
+    signal prev_sample : std_logic;
+    signal run_len     : unsigned(7 downto 0);
+    signal runlen_diag : std_logic_vector(5 downto 0);
+    signal almf_flag   : std_logic;
 
     -- Run and data-ready levels
-    signal run_level, drdy_level : std_logic;
+    signal run_level  : std_logic;
+    signal drdy_level : std_logic;
 
 begin
 

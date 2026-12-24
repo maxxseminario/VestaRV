@@ -315,14 +315,14 @@ begin
 
 		-- Build a control register word, highest field first
 		function cr_word(
-            mode,
-            ben,
-            aen,
-            actf,
-            think,
-            wpk,
-            xpk,
-            ni_m1,
+            mode  : integer;
+            ben   : integer;
+            aen   : integer;
+            actf  : integer;
+            think : integer;
+            wpk   : integer;
+            xpk   : integer;
+            ni_m1 : integer;
             nn_m1 : integer)
 			return std_logic_vector is
 		begin
@@ -367,18 +367,18 @@ begin
 		-- Program one run, start it and wait for the end
 		procedure run_think(
             tag   : string;
-            mode,
-            ben,
-            aen,
-            actf,
-            wpk,
+            mode  : integer;
+            ben   : integer;
+            aen   : integer;
+            actf  : integer;
+            wpk   : integer;
             xpk   : integer;
-            ni_m1,
+            ni_m1 : integer;
             nn_m1 : integer;
-            cfg1,
+            cfg1  : std_logic_vector(31 downto 0);
             cfg2  : std_logic_vector(31 downto 0);
-            ivsar,
-            wvsar,
+            ivsar : natural;
+            wvsar : natural;
             ovsar : natural) is
 			variable poll_ok : boolean;
 		begin
@@ -397,11 +397,12 @@ begin
 		-- Store inputs and weights in both layouts
 		-- A corrupt_w of 0 or more changes that weight in the packed copy only
 		procedure stage_operands(
-            nx,
+            nx        : natural;
             nw        : natural;
             corrupt_w : integer) is
-			variable lo, hi : std_logic_vector(15 downto 0);
-			variable h		: std_logic_vector(15 downto 0);
+			variable lo : std_logic_vector(15 downto 0);
+			variable hi : std_logic_vector(15 downto 0);
+			variable h  : std_logic_vector(15 downto 0);
 		begin
 			sram_burst_start;
 			MabSramWEN <= (others => MEM_ASSERT);
@@ -453,23 +454,25 @@ begin
 		-- The reference must not be all zero, so an idle NPU cannot pass
 		procedure run_case(
             case_name : string;
-            mode,
-            ben,
-            aen,
+            mode      : integer;
+            ben       : integer;
+            aen       : integer;
             actf      : integer;
-            ni_m1,
+            ni_m1     : integer;
             nn_m1     : integer;
-            cfg1,
+            cfg1      : std_logic_vector(31 downto 0);
             cfg2      : std_logic_vector(31 downto 0);
-            nx,
-            nw,
+            nx        : natural;
+            nw        : natural;
             nout      : natural;
-            use_wpk,
+            use_wpk   : integer;
             use_xpk   : integer;
             corrupt_w : integer := -1) is
-			variable ref_w, dut_w : std_logic_vector(31 downto 0);
-			variable any_nonzero  : boolean := false;
-			variable iv, wv       : natural;
+			variable ref_w       : std_logic_vector(31 downto 0);
+			variable dut_w       : std_logic_vector(31 downto 0);
+			variable any_nonzero : boolean := false;
+			variable iv          : natural;
+			variable wv          : natural;
 		begin
 			report "[NPU_PACK_TB] === case: " & case_name &
 			       "  (WPK=" & integer'image(use_wpk) &
@@ -539,9 +542,11 @@ begin
 			              any_nonzero);
 		end procedure;
 
-		variable cfg1_v, cfg2_v : std_logic_vector(31 downto 0);
-		variable ref_w, dut_w   : std_logic_vector(31 downto 0);
-		variable corrupt_idx    : integer := -1;
+		variable cfg1_v      : std_logic_vector(31 downto 0);
+		variable cfg2_v      : std_logic_vector(31 downto 0);
+		variable ref_w       : std_logic_vector(31 downto 0);
+		variable dut_w       : std_logic_vector(31 downto 0);
+		variable corrupt_idx : integer := -1;
 	begin
 		-- Reset the NPU
 		report "[NPU_PACK_TB] Starting NPU packed-operand testbench (NEGCTRL=" &

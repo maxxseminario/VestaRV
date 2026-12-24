@@ -110,63 +110,121 @@ architecture behavioral of I2C is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s        : reg_arr_t;
-    signal acc_s, wrh_s, wr_inh   : std_logic_vector(0 to NWORDS-1);
-    signal fcr_wr, mtx_wr         : std_logic;
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal wrh_s   : std_logic_vector(0 to NWORDS-1);
+    signal wr_inh  : std_logic_vector(0 to NWORDS-1);
+    signal fcr_wr  : std_logic;
+    signal mtx_wr  : std_logic;
 
     -- Registers, events and flags
-    signal I2CxCR                                : std_logic_vector(21 downto 0);
-    signal I2CxSR, sr_clr                        : std_logic_vector(15 downto 0);
-    signal level_d, level_q                      : std_logic_vector(2 downto 0);
-    signal evt_tgl, evt_tgl_d                    : std_logic_vector(I2CMSPS_LSB downto I2CMXC_LSB);
-    signal bus_evt, bus_clr, bus_new, bus_flags  : std_logic_vector(I2CMSTS_LSB downto I2CSPR_LSB);
-    signal slv_evt, slv_new, slv_flags           : std_logic_vector(I2CSA_LSB downto I2CSTXE_LSB);
-    signal start2, start2_d, sja_d, mcb_d        : std_logic;
-    signal snr_q, snr_rd                         : std_logic;
-    signal I2CxMTX, I2CxMRX, I2CxMRX_mem         : std_logic_vector(7 downto 0);
-    signal I2CxSTX, I2CxSRX, I2CxSRX_mem         : std_logic_vector(7 downto 0);
-    signal I2CxAR, I2CxAMR                       : std_logic_vector(6 downto 0);
+    signal I2CxCR      : std_logic_vector(21 downto 0);
+    signal I2CxSR      : std_logic_vector(15 downto 0);
+    signal sr_clr      : std_logic_vector(15 downto 0);
+    signal level_d     : std_logic_vector(2 downto 0);
+    signal level_q     : std_logic_vector(2 downto 0);
+    signal evt_tgl     : std_logic_vector(I2CMSPS_LSB downto I2CMXC_LSB);
+    signal evt_tgl_d   : std_logic_vector(I2CMSPS_LSB downto I2CMXC_LSB);
+    signal bus_evt     : std_logic_vector(I2CMSTS_LSB downto I2CSPR_LSB);
+    signal bus_clr     : std_logic_vector(I2CMSTS_LSB downto I2CSPR_LSB);
+    signal bus_new     : std_logic_vector(I2CMSTS_LSB downto I2CSPR_LSB);
+    signal bus_flags   : std_logic_vector(I2CMSTS_LSB downto I2CSPR_LSB);
+    signal slv_evt     : std_logic_vector(I2CSA_LSB downto I2CSTXE_LSB);
+    signal slv_new     : std_logic_vector(I2CSA_LSB downto I2CSTXE_LSB);
+    signal slv_flags   : std_logic_vector(I2CSA_LSB downto I2CSTXE_LSB);
+    signal start2      : std_logic;
+    signal start2_d    : std_logic;
+    signal sja_d       : std_logic;
+    signal mcb_d       : std_logic;
+    signal snr_q       : std_logic;
+    signal snr_rd      : std_logic;
+    signal I2CxMTX     : std_logic_vector(7 downto 0);
+    signal I2CxMRX     : std_logic_vector(7 downto 0);
+    signal I2CxMRX_mem : std_logic_vector(7 downto 0);
+    signal I2CxSTX     : std_logic_vector(7 downto 0);
+    signal I2CxSRX     : std_logic_vector(7 downto 0);
+    signal I2CxSRX_mem : std_logic_vector(7 downto 0);
+    signal I2CxAR      : std_logic_vector(6 downto 0);
+    signal I2CxAMR     : std_logic_vector(6 downto 0);
 
     -- Slave byte toggles for the register clock
-    signal srx_tgl, sxc_tgl, srx_tgl_prev        : std_logic;
-    signal sxc_tgl_prev                          : std_logic_vector(1 downto 0);
-    signal rx_tgl_d, rx_tgl_q                    : std_logic_vector(1 downto 0);
+    signal srx_tgl      : std_logic;
+    signal sxc_tgl      : std_logic;
+    signal srx_tgl_prev : std_logic;
+    signal sxc_tgl_prev : std_logic_vector(1 downto 0);
+    signal rx_tgl_d     : std_logic_vector(1 downto 0);
+    signal rx_tgl_q     : std_logic_vector(1 downto 0);
 
     -- Control bits, commands and status
-    signal I2CMDIV                               : std_logic_vector(3 downto 0);
-    signal I2CGCE, I2CSN, I2CSCS, I2CSEN, I2CMEN : std_logic;
-    signal I2CSC, I2CMRB, I2CMSP, I2CMST         : std_logic;
-    signal I2CSXC, I2CSNR, I2CSOVF               : std_logic;
-    signal sxc_seen, sovf_seen                   : std_logic;
-    signal sxc_clr, sovf_clr                     : std_logic;
-    signal I2CSTM, I2CMCB, I2CBS                 : std_logic;
+    signal I2CMDIV   : std_logic_vector(3 downto 0);
+    signal I2CGCE    : std_logic;
+    signal I2CSN     : std_logic;
+    signal I2CSCS    : std_logic;
+    signal I2CSEN    : std_logic;
+    signal I2CMEN    : std_logic;
+    signal I2CSC     : std_logic;
+    signal I2CMRB    : std_logic;
+    signal I2CMSP    : std_logic;
+    signal I2CMST    : std_logic;
+    signal I2CSXC    : std_logic;
+    signal I2CSNR    : std_logic;
+    signal I2CSOVF   : std_logic;
+    signal sxc_seen  : std_logic;
+    signal sovf_seen : std_logic;
+    signal sxc_clr   : std_logic;
+    signal sovf_clr  : std_logic;
+    signal I2CSTM    : std_logic;
+    signal I2CMCB    : std_logic;
+    signal I2CBS     : std_logic;
 
     -- Handshake between the commands and the state machines
-    signal ClearI2CMST, ClearI2CMSP, ClearI2CMRB : std_logic;
-    signal MasterWrite, ClearMasterWrite         : std_logic;
-    signal StartSlaveRX, ClearStartSlaveRX       : std_logic;
+    signal ClearI2CMST       : std_logic;
+    signal ClearI2CMSP       : std_logic;
+    signal ClearI2CMRB       : std_logic;
+    signal MasterWrite       : std_logic;
+    signal ClearMasterWrite  : std_logic;
+    signal StartSlaveRX      : std_logic;
+    signal ClearStartSlaveRX : std_logic;
 
     -- Master
-    signal ClkMaster, EnClkMaster                : std_logic;
-    signal MasterSDA, MasterSCL                  : std_logic;
-    signal SclHeld                               : std_logic;
-    signal MasterState                           : MasterState_t;
-    signal MasterBit                             : std_logic_vector(2 downto 0);
-    signal MasterData                            : std_logic_vector(7 downto 0);
+    signal ClkMaster   : std_logic;
+    signal EnClkMaster : std_logic;
+    signal MasterSDA   : std_logic;
+    signal MasterSCL   : std_logic;
+    signal SclHeld     : std_logic;
+    signal MasterState : MasterState_t;
+    signal MasterBit   : std_logic_vector(2 downto 0);
+    signal MasterData  : std_logic_vector(7 downto 0);
 
     -- Slave
-    signal SlaveSDA, SlaveFsmSDA, SlaveSCL       : std_logic;
-    signal SDA_LAT, SlaveJustAddressed, ClearI2CSC : std_logic;
-    signal SlaveState                            : SlaveState_t;
-    signal SlaveBit                              : std_logic_vector(2 downto 0);
-    signal SlaveData                             : std_logic_vector(7 downto 0);
+    signal SlaveSDA           : std_logic;
+    signal SlaveFsmSDA        : std_logic;
+    signal SlaveSCL           : std_logic;
+    signal SDA_LAT            : std_logic;
+    signal SlaveJustAddressed : std_logic;
+    signal ClearI2CSC         : std_logic;
+    signal SlaveState         : SlaveState_t;
+    signal SlaveBit           : std_logic_vector(2 downto 0);
+    signal SlaveData          : std_logic_vector(7 downto 0);
 
     -- Synchronized and filtered pins
-    signal pin_sync_d, pin_sync_q                : std_logic_vector(1 downto 0);
-    signal sda_s, sda_h1, sda_h2, sda_f, sda_fd  : std_logic;
-    signal scl_s, scl_h1, scl_h2, scl_f, scl_fd  : std_logic;
-    signal scl_rise, scl_fall                    : std_logic;
-    signal start_det, stop_det                   : std_logic;
+    signal pin_sync_d : std_logic_vector(1 downto 0);
+    signal pin_sync_q : std_logic_vector(1 downto 0);
+    signal sda_s      : std_logic;
+    signal sda_h1     : std_logic;
+    signal sda_h2     : std_logic;
+    signal sda_f      : std_logic;
+    signal sda_fd     : std_logic;
+    signal scl_s      : std_logic;
+    signal scl_h1     : std_logic;
+    signal scl_h2     : std_logic;
+    signal scl_f      : std_logic;
+    signal scl_fd     : std_logic;
+    signal scl_rise   : std_logic;
+    signal scl_fall   : std_logic;
+    signal start_det  : std_logic;
+    signal stop_det   : std_logic;
 
 begin
 

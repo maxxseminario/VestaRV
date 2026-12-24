@@ -211,9 +211,9 @@ begin
 
 		-- Input length for a convolution without padding, as in the vector generator
 		function calc_L(
-            k,
-            s,
-            d,
+            k    : integer;
+            s    : integer;
+            d    : integer;
             lout : integer) return integer is
 		begin
 			return d * (k - 1) + 1 + (lout - 1) * s;
@@ -291,19 +291,21 @@ begin
 
 		-- Sets the registers for one convolution and starts it
 		procedure think_start(
-            k,
-            cin,
-            cout,
-            lout,
-            s,
-            d,
-            ben,
-            aen,
-            actf,
-            ivsar,
-            wvsar,
+            k     : integer;
+            cin   : integer;
+            cout  : integer;
+            lout  : integer;
+            s     : integer;
+            d     : integer;
+            ben   : integer;
+            aen   : integer;
+            actf  : integer;
+            ivsar : integer;
+            wvsar : integer;
             ovsar : integer) is
-			variable cfg1, cfg2, cr : std_logic_vector(31 downto 0);
+			variable cfg1   : std_logic_vector(31 downto 0);
+			variable cfg2   : std_logic_vector(31 downto 0);
+			variable cr     : std_logic_vector(31 downto 0);
 			variable l_calc : integer;
 		begin
 			l_calc := calc_L(k, s, d, lout);
@@ -371,14 +373,25 @@ begin
 			file in_f  : text;
 			file w_f   : text;
 			file exp_f : text;
-			variable k_v, cin_v, cout_v, lout_v, s_v, d_v : integer;
-			variable ben_v, aen_v, actf_v, actf_use : integer;
-			variable ivsar_v, wvsar_v, ovsar_v : integer;
-			variable addr    : integer;
-			variable exp_val : integer;
-			variable act_val : integer;
-			variable outc    : integer;
-			variable poll_ok, wrote_any : boolean;
+			variable k_v       : integer;
+			variable cin_v     : integer;
+			variable cout_v    : integer;
+			variable lout_v    : integer;
+			variable s_v       : integer;
+			variable d_v       : integer;
+			variable ben_v     : integer;
+			variable aen_v     : integer;
+			variable actf_v    : integer;
+			variable actf_use  : integer;
+			variable ivsar_v   : integer;
+			variable wvsar_v   : integer;
+			variable ovsar_v   : integer;
+			variable addr      : integer;
+			variable exp_val   : integer;
+			variable act_val   : integer;
+			variable outc      : integer;
+			variable poll_ok   : boolean;
+			variable wrote_any : boolean;
 		begin
 			report "[NPU_CONV_TB] === case: " & case_name & " ===" severity note;
 

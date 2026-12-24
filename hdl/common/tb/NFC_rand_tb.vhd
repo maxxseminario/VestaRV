@@ -42,15 +42,23 @@ architecture sim of NFC_rand_tb is
 
     -- === Signal declarations ===
     -- Clocks and pins of the device under test
-    signal h_clk, h_mem, h_rf       : time      := 20 ns;
-    signal clk, ClkMem, rf_clk      : std_logic := '0';
-    signal resetn, field            : std_logic := '0';
-    signal rf_rx                    : std_logic := '1';
-    signal pbus                     : periph_bus_t := PERIPH_BUS_IDLE;
-    signal rdata_out                : std_logic_vector(31 downto 0);
-    signal irq                      : std_logic_vector(4 downto 1);
-    signal rf_txmod, rf_tx_en       : std_logic;
-    signal afe_en, evt_field, evt_rx : std_logic;
+    signal h_clk     : time      := 20 ns;
+    signal h_mem     : time      := 20 ns;
+    signal h_rf      : time      := 20 ns;
+    signal clk       : std_logic := '0';
+    signal ClkMem    : std_logic := '0';
+    signal rf_clk    : std_logic := '0';
+    signal resetn    : std_logic := '0';
+    signal field     : std_logic := '0';
+    signal rf_rx     : std_logic := '1';
+    signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
+    signal rdata_out : std_logic_vector(31 downto 0);
+    signal irq       : std_logic_vector(4 downto 1);
+    signal rf_txmod  : std_logic;
+    signal rf_tx_en  : std_logic;
+    signal afe_en    : std_logic;
+    signal evt_field : std_logic;
+    signal evt_rx    : std_logic;
 
     -- Line timing of the current episode
     signal etu   : positive := 16;
@@ -58,21 +66,23 @@ architecture sim of NFC_rand_tb is
     signal subc  : positive := 2;
 
     -- Frame handed to the sender
-    signal syms               : sym_vec(0 to 399) := (others => SY);
-    signal sym_n              : natural   := 0;
-    signal snd_go, snd_stop   : std_logic := '0';
-    signal snd_busy           : std_logic := '0';
+    signal syms     : sym_vec(0 to 399) := (others => SY);
+    signal sym_n    : natural   := 0;
+    signal snd_go   : std_logic := '0';
+    signal snd_stop : std_logic := '0';
+    signal snd_busy : std_logic := '0';
 
     -- What the capture process saw of the replies
-    signal cap_n, cap_ticks   : natural := 0;
-    signal cap_bad            : natural := 0;
-    signal cap_mods           : std_logic_vector(0 to 511) := (others => '0');
+    signal cap_n     : natural := 0;
+    signal cap_ticks : natural := 0;
+    signal cap_bad   : natural := 0;
+    signal cap_mods  : std_logic_vector(0 to 511) := (others => '0');
 
     -- Results of the background monitors
-    signal poll_on            : std_logic := '0';
-    signal busy_gaps          : natural   := 0;
-    signal evt_rx_n           : natural   := 0;
-    signal dark_tx            : natural   := 0;
+    signal poll_on   : std_logic := '0';
+    signal busy_gaps : natural   := 0;
+    signal evt_rx_n  : natural   := 0;
+    signal dark_tx   : natural   := 0;
 
 begin
 
@@ -132,9 +142,11 @@ begin
 
     -- Records each half bit of a reply and checks the subcarrier
     capture : process (rf_clk)
-        variable t, h, ph : natural := 0;
-        variable mods     : std_logic_vector(0 to 511) := (others => '0');
-        variable want     : std_logic;
+        variable t    : natural := 0;
+        variable h    : natural := 0;
+        variable ph   : natural := 0;
+        variable mods : std_logic_vector(0 to 511) := (others => '0');
+        variable want : std_logic;
     begin
         if falling_edge(rf_clk) then
             if rf_tx_en = '1' then
@@ -188,7 +200,8 @@ begin
         rf_clk,
         clk,
         field)
-        variable nc, nr : natural := 0;
+        variable nc : natural := 0;
+        variable nr : natural := 0;
     begin
         if field /= '0' then
             nc := 0;
@@ -210,27 +223,34 @@ begin
     -- === Test sequence ===
     -- Runs the random episodes and the model that predicts them
     stim : process
-        variable s1, s2   : positive;
-        variable ep, stp  : natural := 0;
-        variable errs     : natural := 0;
-        variable frames   : natural := 0;
-        variable rdw      : std_logic_vector(31 downto 0);
+        variable s1     : positive;
+        variable s2     : positive;
+        variable ep     : natural := 0;
+        variable stp    : natural := 0;
+        variable errs   : natural := 0;
+        variable frames : natural := 0;
+        variable rdw    : std_logic_vector(31 downto 0);
 
         -- The tag as software and the reader see it
-        variable uid, uid_nx : std_logic_vector(31 downto 0);
-        variable atqa        : std_logic_vector(15 downto 0);
-        variable sak         : std_logic_vector(7 downto 0);
-        variable fdt         : natural;
-        variable mem, mem2   : nfc_byte_array(0 to 63);
-        variable st          : natural;
-        variable flags       : std_logic_vector(5 downto 1);
-        variable rxc, txc    : natural;
+        variable uid    : std_logic_vector(31 downto 0);
+        variable uid_nx : std_logic_vector(31 downto 0);
+        variable atqa   : std_logic_vector(15 downto 0);
+        variable sak    : std_logic_vector(7 downto 0);
+        variable fdt    : natural;
+        variable mem    : nfc_byte_array(0 to 63);
+        variable mem2   : nfc_byte_array(0 to 63);
+        variable st     : natural;
+        variable flags  : std_logic_vector(5 downto 1);
+        variable rxc    : natural;
+        variable txc    : natural;
 
         -- The frame being sent
-        variable fb          : nfc_byte_array(0 to 39);
-        variable fn, ftail   : natural;
-        variable fpar        : integer;
-        variable ex, ex2     : expect_t;
+        variable fb    : nfc_byte_array(0 to 39);
+        variable fn    : natural;
+        variable ftail : natural;
+        variable fpar  : integer;
+        variable ex    : expect_t;
+        variable ex2   : expect_t;
 
         -- === Helper procedures ===
         -- Boolean to std_logic
@@ -244,7 +264,7 @@ begin
 
         -- Random integer in a range
         impure function rnd(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -289,7 +309,7 @@ begin
 
         -- Expected value of the debug register from the two frame counts
         impure function dbg(
-            tx,
+            tx : natural;
             rx : natural) return std_logic_vector is
         begin
             return std_logic_vector(to_unsigned(tx, 16) & to_unsigned(rx, 16));
@@ -325,8 +345,8 @@ begin
 
         -- Control register write
         procedure cr(
-            en,
-            listen,
+            en      : std_logic;
+            listen  : std_logic;
             haltclr : std_logic) is
             variable v : std_logic_vector(31 downto 0) := nfc_mk_cr(en, listen, '1', '1', '1', '1', '1');
         begin
@@ -479,16 +499,18 @@ begin
 
         -- Works out what the tag must do with the current frame
         procedure predict is
-            variable crcok, hit : boolean;
-            variable claim, k   : natural;
-            variable tail       : std_logic_vector(7 downto 0) := (others => '0');
-            variable c          : std_logic_vector(15 downto 0);
-            variable rb         : nfc_byte_array(0 to 31);
+            variable crcok : boolean;
+            variable hit   : boolean;
+            variable claim : natural;
+            variable k     : natural;
+            variable tail  : std_logic_vector(7 downto 0) := (others => '0');
+            variable c     : std_logic_vector(15 downto 0);
+            variable rb    : nfc_byte_array(0 to 31);
 
             -- Adds the reply from byte first to last; bit split starts the first byte
             procedure answer(
-                first,
-                last,
+                first   : natural;
+                last    : natural;
                 split   : natural;
                 next_st : natural) is
             begin
@@ -690,7 +712,9 @@ begin
         procedure xact(
             traffic : natural;
             msg     : string) is
-            variable n0, g0, b0 : natural;
+            variable n0 : natural;
+            variable g0 : natural;
+            variable b0 : natural;
         begin
             predict;
             n0 := cap_n;
@@ -794,7 +818,8 @@ begin
 
         -- Waits for the end of whatever a disturbance left behind
         procedure resync(msg : string) is
-            variable quiet, n : natural := 0;
+            variable quiet : natural := 0;
+            variable n     : natural := 0;
         begin
             if snd_busy = '1' then
                 wait until snd_busy = '0';
@@ -871,7 +896,11 @@ begin
         -- === Disturbances ===
         -- Breaks an exchange at a random point and checks the recovery
         procedure disturb is
-            variable kind, d, len, n0, k : natural;
+            variable kind   : natural;
+            variable d      : natural;
+            variable len    : natural;
+            variable n0     : natural;
+            variable k      : natural;
             variable halted : boolean;
         begin
             kind := rnd(0, 5);
@@ -1080,7 +1109,8 @@ begin
             st := ex.state;
         end procedure;
 
-        variable e0, fr0 : natural;
+        variable e0  : natural;
+        variable fr0 : natural;
     begin
         -- === Tests ===
         -- Seed the random generator

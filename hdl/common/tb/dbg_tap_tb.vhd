@@ -92,21 +92,43 @@ architecture sim of dbg_tap_tb is
 
     -- Pads needed for booting
     signal resetn_pad : std_logic;
-    signal resetn_in, resetn_out, resetn_dir, resetn_ren : std_logic;
-    signal prt1 : std_logic_vector(7 downto 0);
-    signal prt1_in, prt1_out, prt1_dir, prt1_ren : std_logic_vector(7 downto 0);
-    signal prt2_in, prt2_out, prt2_dir, prt2_ren : std_logic_vector(7 downto 0);
-    signal prt3_in, prt3_out, prt3_dir, prt3_ren : std_logic_vector(7 downto 0);
-    signal prt4_in, prt4_out, prt4_dir, prt4_ren : std_logic_vector(7 downto 0);
-    signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
-    signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
+    signal resetn_in  : std_logic;
+    signal resetn_out : std_logic;
+    signal resetn_dir : std_logic;
+    signal resetn_ren : std_logic;
+    signal prt1       : std_logic_vector(7 downto 0);
+    signal prt1_in    : std_logic_vector(7 downto 0);
+    signal prt1_out   : std_logic_vector(7 downto 0);
+    signal prt1_dir   : std_logic_vector(7 downto 0);
+    signal prt1_ren   : std_logic_vector(7 downto 0);
+    signal prt2_in    : std_logic_vector(7 downto 0);
+    signal prt2_out   : std_logic_vector(7 downto 0);
+    signal prt2_dir   : std_logic_vector(7 downto 0);
+    signal prt2_ren   : std_logic_vector(7 downto 0);
+    signal prt3_in    : std_logic_vector(7 downto 0);
+    signal prt3_out   : std_logic_vector(7 downto 0);
+    signal prt3_dir   : std_logic_vector(7 downto 0);
+    signal prt3_ren   : std_logic_vector(7 downto 0);
+    signal prt4_in    : std_logic_vector(7 downto 0);
+    signal prt4_out   : std_logic_vector(7 downto 0);
+    signal prt4_dir   : std_logic_vector(7 downto 0);
+    signal prt4_ren   : std_logic_vector(7 downto 0);
+    signal prt5_in    : std_logic_vector(7 downto 0);
+    signal prt5_out   : std_logic_vector(7 downto 0);
+    signal prt5_dir   : std_logic_vector(7 downto 0);
+    signal prt5_ren   : std_logic_vector(7 downto 0);
+    signal prt6_in    : std_logic_vector(7 downto 0);
+    signal prt6_out   : std_logic_vector(7 downto 0);
+    signal prt6_dir   : std_logic_vector(7 downto 0);
+    signal prt6_ren   : std_logic_vector(7 downto 0);
 
     -- SPI flash pins and boot status
-    signal spi_miso, flash_awake : std_logic;
-    signal boot_seen : boolean := false;
+    signal spi_miso       : std_logic;
+    signal flash_awake    : std_logic;
+    signal boot_seen      : boolean := false;
     signal boot_done_flag : std_logic := '0';
-    signal cs_flash : std_logic;
-    signal ram_file_name : string(1 to 29) := TEST_FILE;
+    signal cs_flash       : std_logic;
+    signal ram_file_name  : string(1 to 29) := TEST_FILE;
 
     -- Boot flash model
     component serial_flash is

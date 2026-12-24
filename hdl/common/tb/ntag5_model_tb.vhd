@@ -347,9 +347,9 @@ begin
         -- Write one memory block
         procedure wr_block(
             blk : in  natural;
-            b0,
-            b1,
-            b2,
+            b0  : in  std_logic_vector(7 downto 0);
+            b1  : in  std_logic_vector(7 downto 0);
+            b2  : in  std_logic_vector(7 downto 0);
             b3  : in  std_logic_vector(7 downto 0);
             aa  : out boolean;
             nn  : out integer) is
@@ -394,7 +394,7 @@ begin
         procedure wr_reg(
             blk  : in  natural;
             rega : in  natural;
-            mask,
+            mask : in  std_logic_vector(7 downto 0);
             dat  : in  std_logic_vector(7 downto 0);
             aa   : out boolean;
             nn   : out integer) is

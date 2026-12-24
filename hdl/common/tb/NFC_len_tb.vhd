@@ -54,26 +54,36 @@ architecture sim of NFC_len_tb is
 
     -- === Signal declarations ===
     -- Device under test
-    signal clk, resetn        : std_logic    := '0';
-    signal pbus               : periph_bus_t := PERIPH_BUS_IDLE;
-    signal rdata_out          : std_logic_vector(31 downto 0);
-    signal irq                : std_logic_vector(4 downto 1);
-    signal rf_clk, rf_rx      : std_logic;
-    signal rf_txmod, rf_tx_en : std_logic;
-    signal field_detect       : std_logic;
+    signal clk          : std_logic    := '0';
+    signal resetn       : std_logic    := '0';
+    signal pbus         : periph_bus_t := PERIPH_BUS_IDLE;
+    signal rdata_out    : std_logic_vector(31 downto 0);
+    signal irq          : std_logic_vector(4 downto 1);
+    signal rf_clk       : std_logic;
+    signal rf_rx        : std_logic;
+    signal rf_txmod     : std_logic;
+    signal rf_tx_en     : std_logic;
+    signal field_detect : std_logic;
 
     -- Frame handed to the reader
-    signal field, go             : std_logic := '0';
-    signal short, app_crc        : boolean   := false;
-    signal bad_par, bad_crc      : boolean   := false;
-    signal nbytes, par_at        : natural   := 0;
-    signal frame                 : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
+    signal field   : std_logic := '0';
+    signal go      : std_logic := '0';
+    signal short   : boolean   := false;
+    signal app_crc : boolean   := false;
+    signal bad_par : boolean   := false;
+    signal bad_crc : boolean   := false;
+    signal nbytes  : natural   := 0;
+    signal par_at  : natural   := 0;
+    signal frame   : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
 
     -- What the reader saw of the reply
-    signal txn_count, reply_n    : natural;
-    signal reply                 : nfc_byte_array(0 to NFC_MAX_BYTES - 1);
-    signal replied, sof_ok       : std_logic;
-    signal reply_par, reply_crc  : std_logic;
+    signal txn_count : natural;
+    signal reply_n   : natural;
+    signal reply     : nfc_byte_array(0 to NFC_MAX_BYTES - 1);
+    signal replied   : std_logic;
+    signal sof_ok    : std_logic;
+    signal reply_par : std_logic;
+    signal reply_crc : std_logic;
 
 begin
 

@@ -40,38 +40,49 @@ architecture sim of irq_handler_tb is
 
     -- === Signal declarations ===
     -- Handler ports
-    signal clk, resetn                  : std_logic := '0';
-    signal irq                          : vec := (others => '0');
-    signal irq_en, irq_pri              : vec := (others => '1');
-    signal irq_recursion_en             : std_logic := '1';
-    signal irq_active, isr_ret          : std_logic := '0';
-    signal irq_save, irq_save_ack       : std_logic := '0';
-    signal irq_restore, irq_restore_ack : std_logic := '0';
-    signal ivt_jump                     : std_logic;
-    signal ivt_entry                    : std_logic_vector(XLEN-1 downto 0);
+    signal clk              : std_logic := '0';
+    signal resetn           : std_logic := '0';
+    signal irq              : vec := (others => '0');
+    signal irq_en           : vec := (others => '1');
+    signal irq_pri          : vec := (others => '1');
+    signal irq_recursion_en : std_logic := '1';
+    signal irq_active       : std_logic := '0';
+    signal isr_ret          : std_logic := '0';
+    signal irq_save         : std_logic := '0';
+    signal irq_save_ack     : std_logic := '0';
+    signal irq_restore      : std_logic := '0';
+    signal irq_restore_ack  : std_logic := '0';
+    signal ivt_jump         : std_logic;
+    signal ivt_entry        : std_logic_vector(XLEN-1 downto 0);
 
     -- Test controls
-    signal set_irq, drop_irq            : vec := (others => '0');
-    signal hold                         : boolean := true;
-    signal finish                       : natural := 0;
-    signal p_irq, p_drop, p_stall       : real := 0.0;
+    signal set_irq  : vec := (others => '0');
+    signal drop_irq : vec := (others => '0');
+    signal hold     : boolean := true;
+    signal finish   : natural := 0;
+    signal p_irq    : real := 0.0;
+    signal p_drop   : real := 0.0;
+    signal p_stall  : real := 0.0;
 
     -- Core model state and counters
-    signal state                        : core_state := EXECUTE;
-    signal depth                        : natural := 0;
-    signal top                          : integer := N;
-    signal n_entry, n_iret              : natural := 0;
-    signal n_restore, n_jump            : natural := 0;
-    signal entry_id, jump_id            : integer := N;
-    signal max_depth                    : natural := 0;
-    signal served                       : vec := (others => '0');
+    signal state     : core_state := EXECUTE;
+    signal depth     : natural := 0;
+    signal top       : integer := N;
+    signal n_entry   : natural := 0;
+    signal n_iret    : natural := 0;
+    signal n_restore : natural := 0;
+    signal n_jump    : natural := 0;
+    signal entry_id  : integer := N;
+    signal jump_id   : integer := N;
+    signal max_depth : natural := 0;
+    signal served    : vec := (others => '0');
 
     -- Check counter
     shared variable sb : scoreboard;
 
     -- Whether source a goes ahead of b; N is the main program
     function outranks(
-        a,
+        a   : integer;
         b   : integer;
         pri : vec) return boolean is
     begin

@@ -84,25 +84,45 @@ architecture behave of maindec is
 
     -- === Signal declarations ===
     -- Instruction classes and fields
-    signal is_r, is_i, is_amo, is_system : boolean;
-    signal r_fn                          : std_logic_vector(9 downto 0);
-    signal funct5                        : std_logic_vector(4 downto 0);
+    signal is_r      : boolean;
+    signal is_i      : boolean;
+    signal is_amo    : boolean;
+    signal is_system : boolean;
+    signal r_fn      : std_logic_vector(9 downto 0);
+    signal funct5    : std_logic_vector(4 downto 0);
 
     -- Instructions of the extensions
-    signal is_mul_div, is_csr_instr, is_zimop, is_wrs_instr, is_aes, is_sha256, is_sha512 : boolean;
-    signal is_std_amo_fn5, is_custom_load                                           : boolean;
-    signal fp_rm_ok, is_fp_single, is_fp_arith_mc, is_fp_fma_op                     : boolean;
+    signal is_mul_div     : boolean;
+    signal is_csr_instr   : boolean;
+    signal is_zimop       : boolean;
+    signal is_wrs_instr   : boolean;
+    signal is_aes         : boolean;
+    signal is_sha256      : boolean;
+    signal is_sha512      : boolean;
+    signal is_std_amo_fn5 : boolean;
+    signal is_custom_load : boolean;
+    signal fp_rm_ok       : boolean;
+    signal is_fp_single   : boolean;
+    signal is_fp_arith_mc : boolean;
+    signal is_fp_fma_op   : boolean;
 
     -- CSR access checks and legality
-    signal u_gate, csr_addr_valid                                   : boolean;
-    signal ucnt_denied, u_csr_denied, csr_ro_denied, dbg_csr_denied : boolean;
-    signal r_legal, i_legal, valid_opcode, valid_funct              : boolean;
+    signal u_gate         : boolean;
+    signal csr_addr_valid : boolean;
+    signal ucnt_denied    : boolean;
+    signal u_csr_denied   : boolean;
+    signal csr_ro_denied  : boolean;
+    signal dbg_csr_denied : boolean;
+    signal r_legal        : boolean;
+    signal i_legal        : boolean;
+    signal valid_opcode   : boolean;
+    signal valid_funct    : boolean;
 
     -- === Functions ===
     -- Inclusive address-range test
     function in_range(
-        x,
-        lo,
+        x  : std_logic_vector(11 downto 0);
+        lo : std_logic_vector(11 downto 0);
         hi : std_logic_vector(11 downto 0)) return boolean is
     begin
         return unsigned(x) >= unsigned(lo) and unsigned(x) <= unsigned(hi);

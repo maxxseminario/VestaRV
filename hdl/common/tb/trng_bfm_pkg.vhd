@@ -40,11 +40,11 @@ package trng_bfm_pkg is
 
     -- Build a control register word
     function trng_mk_cr(
-        en,
-        drdyie,
-        almie : std_logic;
-        rosel : std_logic_vector(3 downto 0);
-        decim : std_logic_vector(3 downto 0))
+        en     : std_logic;
+        drdyie : std_logic;
+        almie  : std_logic;
+        rosel  : std_logic_vector(3 downto 0);
+        decim  : std_logic_vector(3 downto 0))
         return std_logic_vector;
 
     -- One step of the reference LFSR
@@ -78,11 +78,11 @@ package body trng_bfm_pkg is
     -- === Register and reference helpers ===
     -- Build a control register word
     function trng_mk_cr(
-        en,
-        drdyie,
-        almie : std_logic;
-        rosel : std_logic_vector(3 downto 0);
-        decim : std_logic_vector(3 downto 0))
+        en     : std_logic;
+        drdyie : std_logic;
+        almie  : std_logic;
+        rosel  : std_logic_vector(3 downto 0);
+        decim  : std_logic_vector(3 downto 0))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin

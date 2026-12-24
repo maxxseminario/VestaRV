@@ -88,15 +88,18 @@ begin
     -- Follows chip select and walks through the phases at each clock edge
     resp : process (cs, sck)
         -- Sample edges so far, and the edge at which each phase ends
-        variable phase_edge : natural := 0;
-        variable b1, b2, b3, b4 : natural := 0;
+        variable phase_edge  : natural := 0;
+        variable b1          : natural := 0;
+        variable b2          : natural := 0;
+        variable b3          : natural := 0;
+        variable b4          : natural := 0;
         variable shift_cmd   : std_logic_vector(7 downto 0)  := (others => '0');
         variable shift_addr  : std_logic_vector(31 downto 0) := (others => '0');
         variable shift_wdata : std_logic_vector(31 downto 0) := (others => '0');
         variable tx_word     : std_logic_vector(31 downto 0) := (others => '0');
         variable txn_count   : natural := 0;
-        variable leading : boolean;
-        variable samp    : boolean;
+        variable leading     : boolean;
+        variable samp        : boolean;
     begin
         if cs'event and cs = '0' then
             -- Start of a transaction

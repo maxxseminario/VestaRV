@@ -213,7 +213,7 @@ begin
         -- Writes PxOUT on the same clock edge as a task pulse
         procedure coincident_out_write_task(
             out_word : std_logic_vector(31 downto 0);
-            do_set,
+            do_set   : std_logic;
             do_clr   : std_logic) is
         begin
             wait until clk = '0';

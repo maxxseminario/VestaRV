@@ -70,8 +70,10 @@ architecture rtl of TrngRoEnsemble is
     );
 
     -- === Signal declarations ===
-    signal ro_out, ring_mask, masked : std_logic_vector(NRO - 1 downto 0);
-    signal all_zero_sel              : std_logic;
+    signal ro_out       : std_logic_vector(NRO - 1 downto 0);
+    signal ring_mask    : std_logic_vector(NRO - 1 downto 0);
+    signal masked       : std_logic_vector(NRO - 1 downto 0);
+    signal all_zero_sel : std_logic;
 
 begin
 

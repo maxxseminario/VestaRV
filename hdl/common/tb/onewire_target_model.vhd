@@ -71,9 +71,11 @@ begin
         variable corrupt_v : boolean   := false;
         variable tickp     : time      := 20 ns;
 
-        variable bitv               : std_logic;
-        variable thresh, phold      : time;
-        variable rhold, sdelay      : time;
+        variable bitv   : std_logic;
+        variable thresh : time;
+        variable phold  : time;
+        variable rhold  : time;
+        variable sdelay : time;
     begin
         -- Arm: take the settings and release the line
         if cfg_arm'event and to_X01(cfg_arm) = '1' then

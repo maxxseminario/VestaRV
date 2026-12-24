@@ -27,11 +27,31 @@ package constants is
 
     -- Core feature switches: vesta fills this from its ENABLE_* generics and hands it down.
     type isa_t is record
-        mul, div, atomics, compressed, bitmanip   : boolean;
-        zicond, zcb, zimop, zihint, zihpm, zawrs  : boolean;
-        zabha, zacas, zicboz, zcmp, zcmt          : boolean;
-        zbkb, zbkc, zbkx, zkn, zfinx              : boolean;
-        trapcsr, umode, pmp, debug                : boolean;
+        mul        : boolean;
+        div        : boolean;
+        atomics    : boolean;
+        compressed : boolean;
+        bitmanip   : boolean;
+        zicond     : boolean;
+        zcb        : boolean;
+        zimop      : boolean;
+        zihint     : boolean;
+        zihpm      : boolean;
+        zawrs      : boolean;
+        zabha      : boolean;
+        zacas      : boolean;
+        zicboz     : boolean;
+        zcmp       : boolean;
+        zcmt       : boolean;
+        zbkb       : boolean;
+        zbkc       : boolean;
+        zbkx       : boolean;
+        zkn        : boolean;
+        zfinx      : boolean;
+        trapcsr    : boolean;
+        umode      : boolean;
+        pmp        : boolean;
+        debug      : boolean;
     end record;
 
     -- === Common values ===
@@ -417,7 +437,7 @@ package constants is
     function odd_parity(v : slv) return sl;
     function count_ones(v : slv) return integer;
     function bit_run(
-        hi,
+        hi : integer;
         lo : integer) return word;
     function zero_table(rows : natural) return word_array;
 end constants;
@@ -531,7 +551,7 @@ package body constants is
 
     -- Bits hi downto lo; zero when the range is empty.
     function bit_run(
-        hi,
+        hi : integer;
         lo : integer) return word is
         variable r : word := (others => '0');
     begin

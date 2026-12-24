@@ -45,8 +45,12 @@ architecture sim of clock_select_tb is
     signal dco_en : std_logic_vector(2 to 3);
 
     -- Resets and the clocks under test
-    signal resetn_por, resetn : std_logic := '0';
-    signal mclk, smclk, clk_lfxt, clk_hfxt : std_logic;
+    signal resetn_por : std_logic := '0';
+    signal resetn     : std_logic := '0';
+    signal mclk       : std_logic;
+    signal smclk      : std_logic;
+    signal clk_lfxt   : std_logic;
+    signal clk_hfxt   : std_logic;
 
     -- Clock requests from the timers
     type req_arr is array (0 to 1) of std_logic_vector(2 downto 0);
@@ -62,11 +66,13 @@ architecture sim of clock_select_tb is
 
     -- Edges and short phases of each clock, and the shortest legal phase
     type cnt_arr is array (0 to 5) of natural;
-    signal edges, shorts : cnt_arr := (others => 0);
+    signal edges  : cnt_arr := (others => 0);
+    signal shorts : cnt_arr := (others => 0);
     signal tmin   : time := 0 ns;
 
     -- Gate enables and gated clocks of HFXT, LFXT and SMCLK, with the count of bad moves
-    signal gate_en, gate_ck : std_logic_vector(0 to 2);
+    signal gate_en : std_logic_vector(0 to 2);
+    signal gate_ck : std_logic_vector(0 to 2);
     type nat3 is array (0 to 2) of natural;
     signal loose            : nat3 := (others => 0);
 
@@ -212,14 +218,15 @@ begin
     -- === Tests ===
     -- Runs the episodes of the chosen group
     stim: process
-        variable s1, s2 : positive;
-        variable bad    : natural := 0;
-        variable eps    : natural := 0;
-        variable cr     : natural := 0;
-        variable cyc    : natural;
-        variable slow   : time;
-        variable t0     : time;
-        variable src    : natural;
+        variable s1   : positive;
+        variable s2   : positive;
+        variable bad  : natural := 0;
+        variable eps  : natural := 0;
+        variable cr   : natural := 0;
+        variable cyc  : natural;
+        variable slow : time;
+        variable t0   : time;
+        variable src  : natural;
 
         -- Random integer below n
         impure function rnd(n : natural) return natural is
@@ -231,8 +238,8 @@ begin
 
         -- Writes one register, then waits gap MCLK cycles; a stopped MCLK does not hang it
         procedure wr(
-            dev,
-            slot,
+            dev  : natural;
+            slot : natural;
             data : natural;
             gap  : natural := 4) is
         begin

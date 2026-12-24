@@ -220,13 +220,16 @@ architecture sim of mp_arbiter_tb is
     type slv12_arr is array(0 to N-1) of std_logic_vector(AW-1 downto 0);
     type slv32_arr is array(0 to N-1) of std_logic_vector(DW-1 downto 0);
     type slv4_arr  is array(0 to N-1) of std_logic_vector(3 downto 0);
-    signal m_req, m_gnt, m_done : std_logic_vector(N-1 downto 0);
-    signal m_lock  : std_logic_vector(N-1 downto 0);
-    signal m_we    : slv4_arr;
-    signal m_addr  : slv12_arr;
-    signal m_wdata : slv32_arr;
-    signal m_finished, m_err : std_logic_vector(N-1 downto 0) := (others => '0');
-    signal m_ready : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal m_req      : std_logic_vector(N-1 downto 0);
+    signal m_gnt      : std_logic_vector(N-1 downto 0);
+    signal m_done     : std_logic_vector(N-1 downto 0);
+    signal m_lock     : std_logic_vector(N-1 downto 0);
+    signal m_we       : slv4_arr;
+    signal m_addr     : slv12_arr;
+    signal m_wdata    : slv32_arr;
+    signal m_finished : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal m_err      : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal m_ready    : std_logic_vector(N-1 downto 0) := (others => '0');
 
     -- Master signals as flat buses
     signal f_we    : std_logic_vector(N*4-1 downto 0);

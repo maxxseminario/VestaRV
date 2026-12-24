@@ -61,10 +61,13 @@ architecture sim of RTC_tb is
     signal evt_tick  : std_logic;
 
     -- Pulse starts and high cycles of each event tap, equal when every pulse is one clk wide
-    signal evt_alarm_starts, evt_alarm_highs : natural := 0;
-    signal evt_tick_starts,  evt_tick_highs  : natural := 0;
-    signal evt_alarm_prev, evt_tick_prev     : std_logic := '0';
-    signal evt_mon_clear : std_logic := '0';
+    signal evt_alarm_starts : natural := 0;
+    signal evt_alarm_highs  : natural := 0;
+    signal evt_tick_starts  : natural := 0;
+    signal evt_tick_highs   : natural := 0;
+    signal evt_alarm_prev   : std_logic := '0';
+    signal evt_tick_prev    : std_logic := '0';
+    signal evt_mon_clear    : std_logic := '0';
 
     -- Reference wall clock, with its enable and load
     signal ref_count    : unsigned(RTC_CNT_BITS - 1 downto 0) := (others => '0');
@@ -100,7 +103,8 @@ begin
 
     -- Counts the pulses on each event tap
     evt_mon_proc : process(clk)
-        variable a_lvl, t_lvl : std_logic;
+        variable a_lvl : std_logic;
+        variable t_lvl : std_logic;
     begin
         if rising_edge(clk) then
             a_lvl := to_X01(evt_alarm);
@@ -165,18 +169,19 @@ begin
     end process;
 
     stim_proc : process
-        variable rdw     : std_logic_vector(31 downto 0);
-        variable secw    : std_logic_vector(31 downto 0);
-        variable subw    : std_logic_vector(31 downto 0);
-        variable dut47   : unsigned(RTC_CNT_BITS - 1 downto 0);
-        variable ref_lo  : unsigned(RTC_CNT_BITS - 1 downto 0);
-        variable ref_hi  : unsigned(RTC_CNT_BITS - 1 downto 0);
-        variable prev47  : unsigned(RTC_CNT_BITS - 1 downto 0);
-        variable ok      : boolean;
-        variable alm_base: unsigned(31 downto 0) := x"00000100";
-        variable d0, d1  : unsigned(RTC_CNT_BITS - 1 downto 0);
-        variable delta   : integer;
-        variable tickcnt : natural;
+        variable rdw      : std_logic_vector(31 downto 0);
+        variable secw     : std_logic_vector(31 downto 0);
+        variable subw     : std_logic_vector(31 downto 0);
+        variable dut47    : unsigned(RTC_CNT_BITS - 1 downto 0);
+        variable ref_lo   : unsigned(RTC_CNT_BITS - 1 downto 0);
+        variable ref_hi   : unsigned(RTC_CNT_BITS - 1 downto 0);
+        variable prev47   : unsigned(RTC_CNT_BITS - 1 downto 0);
+        variable ok       : boolean;
+        variable alm_base : unsigned(31 downto 0) := x"00000100";
+        variable d0       : unsigned(RTC_CNT_BITS - 1 downto 0);
+        variable d1       : unsigned(RTC_CNT_BITS - 1 downto 0);
+        variable delta    : integer;
+        variable tickcnt  : natural;
 
         -- Writes chosen byte lanes, where bus_write always drives all of them
         procedure bus_write_lanes(
@@ -218,7 +223,8 @@ begin
             dutv : out unsigned(RTC_CNT_BITS - 1 downto 0);
             lo   : out unsigned(RTC_CNT_BITS - 1 downto 0);
             hi   : out unsigned(RTC_CNT_BITS - 1 downto 0)) is
-            variable s, u : std_logic_vector(31 downto 0);
+            variable s : std_logic_vector(31 downto 0);
+            variable u : std_logic_vector(31 downto 0);
         begin
             lo := ref_count;
             bus_read(clk, pbus, rdata_out, RTC_SLOT_SEC, s);

@@ -64,7 +64,9 @@ architecture fv of fabric_fv is
     type own_arr  is array (0 to 15) of unsigned(MW downto 0);
 
     -- Fabric signals
-    signal gnt, done, sc_fail : std_logic_vector(N-1 downto 0);
+    signal gnt       : std_logic_vector(N-1 downto 0);
+    signal done      : std_logic_vector(N-1 downto 0);
+    signal sc_fail   : std_logic_vector(N-1 downto 0);
     signal s_en      : std_logic;
     signal s_master  : std_logic_vector(MW-1 downto 0);
     signal s_we      : std_logic_vector(3 downto 0);
@@ -76,7 +78,8 @@ architecture fv of fabric_fv is
     signal mx_en     : std_logic;
 
     -- Previous-cycle copies
-    signal req_d, lock_d : std_logic_vector(N-1 downto 0);
+    signal req_d   : std_logic_vector(N-1 downto 0);
+    signal lock_d  : std_logic_vector(N-1 downto 0);
     signal we_d    : std_logic_vector(N*4-1 downto 0);
     signal addr_d  : std_logic_vector(N*AW-1 downto 0);
     signal wdata_d : std_logic_vector(N*32-1 downto 0);
@@ -93,8 +96,9 @@ architecture fv of fabric_fv is
     signal wait_cnt : cnt_arr;
 
     -- Reference: an SC commits only if nothing wrote the address since the LR
-    signal ref_valid, ref_dirty : std_logic_vector(N-1 downto 0);
-    signal ref_addr : addr_arr;
+    signal ref_valid : std_logic_vector(N-1 downto 0);
+    signal ref_dirty : std_logic_vector(N-1 downto 0);
+    signal ref_addr  : addr_arr;
     -- Whether the last transaction was an SC, and whether it failed
     signal sc_seen  : std_logic_vector(N-1 downto 0);
     signal sc_dead  : std_logic_vector(N-1 downto 0);
@@ -274,9 +278,10 @@ begin
 
     -- Registered monitor state
     mon : process(clk, resetn)
-        variable m : natural;
-        variable k : std_logic_vector(1 downto 0);
-        variable wr, clean_resv : boolean;
+        variable m          : natural;
+        variable k          : std_logic_vector(1 downto 0);
+        variable wr         : boolean;
+        variable clean_resv : boolean;
     begin
         if resetn = '0' then
             req_d <= (others => '0');

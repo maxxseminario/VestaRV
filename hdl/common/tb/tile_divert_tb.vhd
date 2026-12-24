@@ -83,15 +83,17 @@ architecture sim of tile_divert_tb is
     signal step      : std_logic := '0';
     -- Amount of contention and stalls, 0 for none
     signal load      : natural := 0;
-    signal started, finished : std_logic_vector(0 to 1);
+    signal started   : std_logic_vector(0 to 1);
+    signal finished  : std_logic_vector(0 to 1);
     signal result    : result_t;
     signal store_sig : pair_t;
     signal accesses  : nats_t;
-    signal bus_fails, dbg_fails : nats_t := (0, 0);
+    signal bus_fails : nats_t := (0, 0);
+    signal dbg_fails : nats_t := (0, 0);
 
     -- Natural to vector
     function u(
-        v,
+        v : natural;
         w : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(v, w));
@@ -110,22 +112,31 @@ begin
     -- === Tiles, bus and memory ===
     -- One disturbed tile and one undisturbed tile
     systems: for t in 0 to 1 generate
-        signal req, gnt, done, scfail, resv, lock : std_logic_vector(N-1 downto 0) := (others => '0');
-        signal we    : std_logic_vector(4*N-1 downto 0)  := (others => '0');
-        signal addr  : std_logic_vector(AW*N-1 downto 0) := (others => '0');
-        signal wdata : std_logic_vector(32*N-1 downto 0) := (others => '0');
-        signal lrsc  : std_logic_vector(2*N-1 downto 0)  := (others => '0');
-        signal rdata, s_wdata, s_rdata : word_t := (others => '0');
-        signal s_en, s_stall : std_logic;
-        signal s_we, s_we_ok : std_logic_vector(3 downto 0);
-        signal s_addr  : std_logic_vector(AW-1 downto 0);
-        signal s_owner : std_logic_vector(1 downto 0);
-        signal stall_n : natural := 0;
-        signal lines   : std_logic_vector(0 to 2);
-        signal halt_in : std_logic;
-        signal other_req   : std_logic_vector(N-1 downto 1) := (others => '0');
-        signal other_we    : std_logic_vector(4*N-1 downto 4) := (others => '0');
-        signal other_addr  : std_logic_vector(AW*N-1 downto AW) := (others => '0');
+        signal req        : std_logic_vector(N-1 downto 0) := (others => '0');
+        signal gnt        : std_logic_vector(N-1 downto 0) := (others => '0');
+        signal done       : std_logic_vector(N-1 downto 0) := (others => '0');
+        signal scfail     : std_logic_vector(N-1 downto 0) := (others => '0');
+        signal resv       : std_logic_vector(N-1 downto 0) := (others => '0');
+        signal lock       : std_logic_vector(N-1 downto 0) := (others => '0');
+        signal we         : std_logic_vector(4*N-1 downto 0)  := (others => '0');
+        signal addr       : std_logic_vector(AW*N-1 downto 0) := (others => '0');
+        signal wdata      : std_logic_vector(32*N-1 downto 0) := (others => '0');
+        signal lrsc       : std_logic_vector(2*N-1 downto 0)  := (others => '0');
+        signal rdata      : word_t := (others => '0');
+        signal s_wdata    : word_t := (others => '0');
+        signal s_rdata    : word_t := (others => '0');
+        signal s_en       : std_logic;
+        signal s_stall    : std_logic;
+        signal s_we       : std_logic_vector(3 downto 0);
+        signal s_we_ok    : std_logic_vector(3 downto 0);
+        signal s_addr     : std_logic_vector(AW-1 downto 0);
+        signal s_owner    : std_logic_vector(1 downto 0);
+        signal stall_n    : natural := 0;
+        signal lines      : std_logic_vector(0 to 2);
+        signal halt_in    : std_logic;
+        signal other_req  : std_logic_vector(N-1 downto 1) := (others => '0');
+        signal other_we   : std_logic_vector(4*N-1 downto 4) := (others => '0');
+        signal other_addr : std_logic_vector(AW*N-1 downto AW) := (others => '0');
     begin
         req(N-1 downto 1)       <= other_req;
         we(4*N-1 downto 4)      <= other_we;
@@ -240,7 +251,7 @@ begin
 
             -- Random integer in a range
             impure function rnd(
-                lo,
+                lo : integer;
                 hi : integer) return integer is
                 variable r : real;
             begin
@@ -397,7 +408,7 @@ begin
 
         -- Random integer in a range
         impure function rnd(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -431,51 +442,51 @@ begin
 
         -- Instruction formats
         procedure rtype(
-            f7,
-            rs2,
-            rs1,
-            f3,
+            f7     : natural;
+            rs2    : natural;
+            rs1    : natural;
+            f3     : natural;
             rd     : natural;
             opcode : natural := 16#33#) is
         begin
             op32(u(f7, 7) & u(rs2, 5) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(opcode, 7));
         end procedure;
         procedure itype(
-            imm,
-            rs1,
-            f3,
+            imm    : integer;
+            rs1    : integer;
+            f3     : integer;
             rd     : integer;
             opcode : natural := 16#13#) is
         begin
             op32(s(imm, 12) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(opcode, 7));
         end procedure;
         procedure csr(
-            addr,
-            rs1,
-            f3,
-            rd : natural) is
+            addr : natural;
+            rs1  : natural;
+            f3   : natural;
+            rd   : natural) is
         begin
             op32(u(addr, 12) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(16#73#, 7));
         end procedure;
 
         -- Common instructions
         procedure addi(
-            rd,
-            rs1,
+            rd  : integer;
+            rs1 : integer;
             imm : integer) is
         begin
             itype(imm, rs1, 0, rd);
         end procedure;
         procedure lw(
-            rd,
-            rs1,
+            rd  : integer;
+            rs1 : integer;
             imm : integer) is
         begin
             itype(imm, rs1, 2, rd, 16#03#);
         end procedure;
         procedure sw(
-            rs2,
-            rs1,
+            rs2 : integer;
+            rs1 : integer;
             imm : integer) is
             variable i : std_logic_vector(11 downto 0);
         begin
@@ -483,8 +494,8 @@ begin
             op32(i(11 downto 5) & u(rs2, 5) & u(rs1, 5) & "010" & i(4 downto 0) & u(16#23#, 7));
         end procedure;
         procedure branch(
-            f3,
-            rs1,
+            f3     : natural;
+            rs1    : natural;
             rs2    : natural;
             target : integer) is
             variable i : std_logic_vector(12 downto 0);
@@ -493,8 +504,8 @@ begin
             op32(i(12) & i(10 downto 5) & u(rs2, 5) & u(rs1, 5) & u(f3, 3) & i(4 downto 1) & i(11) & u(16#63#, 7));
         end procedure;
         impure function jump(
-            target,
-            from : integer) return word_t is
+            target : integer;
+            from   : integer) return word_t is
             variable i : std_logic_vector(20 downto 0);
         begin
             i := s(target - from, 21);
@@ -530,7 +541,7 @@ begin
 
         -- Load an address relative to the program counter
         procedure la(
-            rd,
+            rd     : natural;
             target : natural) is
             constant from : natural := pc;
         begin
@@ -550,12 +561,13 @@ begin
         -- x8 loop count, x9 set by handlers, x10-x15 work, x16 shared and x17 TCM data
         -- x24 halts taken, x25 interrupts taken, x27 bench registers
         procedure boot(
-            legacy,
-            user,
-            body_tcm,
+            legacy      : boolean;
+            user        : boolean;
+            body_tcm    : boolean;
             handler_tcm : boolean;
             body_end    : natural) is
-            variable handler, loop_at : natural;
+            variable handler : natural;
+            variable loop_at : natural;
         begin
             stack := u(IO + 16#400#, 32) when FROM_SHARED and rnd(0, 1) = 1 else x"00009F00";
 
@@ -781,7 +793,11 @@ begin
         procedure random_loop(
             passes : natural;
             plain  : boolean) is
-            variable top, rd, r1, r2, off : natural;
+            variable top : natural;
+            variable rd  : natural;
+            variable r1  : natural;
+            variable r2  : natural;
+            variable off : natural;
         begin
             code := (others => x"0001");
             pc := BODY_AT;
@@ -889,10 +905,10 @@ begin
 
         -- One loop with one kind of request
         procedure directed(
-            kind,
+            kind        : natural;
             event       : natural;
-            legacy,
-            body_tcm,
+            legacy      : boolean;
+            body_tcm    : boolean;
             handler_tcm : boolean) is
             constant user : boolean := UMODE and not legacy and (kind = 16 or (kind < 11 and rnd(0, 1) = 1));
         begin

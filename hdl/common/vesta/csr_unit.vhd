@@ -188,7 +188,7 @@ architecture behave of csr_unit is
 
     -- A locked TOR entry also locks the address below it.
     function pmp_addr_writable(
-        own_cfg,
+        own_cfg  : std_logic_vector(7 downto 0);
         next_cfg : std_logic_vector(7 downto 0)) return boolean is
     begin
         return own_cfg(7) = '0' and

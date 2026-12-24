@@ -30,20 +30,27 @@ architecture sim of SPI_flash_tb is
     signal resetn  : std_logic := '1';
 
     -- Interrupt lines, not checked here
-    signal irq_tc, irq_te : std_logic;
+    signal irq_tc : std_logic;
+    signal irq_te : std_logic;
 
     -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal read_data : std_logic_vector(31 downto 0);
 
     -- SPI pads
-    signal cs_in    : std_logic := '1';
-    signal sck_out, sck_dir, sck_ren : std_logic;
-    signal sck_ren_in : std_logic := '0';
-    signal mosi_out, mosi_dir, mosi_ren : std_logic;
+    signal cs_in       : std_logic := '1';
+    signal sck_out     : std_logic;
+    signal sck_dir     : std_logic;
+    signal sck_ren     : std_logic;
+    signal sck_ren_in  : std_logic := '0';
+    signal mosi_out    : std_logic;
+    signal mosi_dir    : std_logic;
+    signal mosi_ren    : std_logic;
     signal mosi_ren_in : std_logic := '0';
-    signal miso_in  : std_logic := '0';
-    signal miso_out, miso_dir, miso_ren : std_logic;
+    signal miso_in     : std_logic := '0';
+    signal miso_out    : std_logic;
+    signal miso_dir    : std_logic;
+    signal miso_ren    : std_logic;
     signal miso_ren_in : std_logic := '0';
 
     -- Flash request, driven as the address decoder does; active low
@@ -55,7 +62,9 @@ architecture sim of SPI_flash_tb is
     signal disable_clk_cpu  : std_logic;
 
     -- Flash chip select from the peripheral
-    signal cs_flash_out, cs_flash_dir, cs_flash_ren : std_logic;
+    signal cs_flash_out : std_logic;
+    signal cs_flash_dir : std_logic;
+    signal cs_flash_ren : std_logic;
 
     -- Flash model pins
     signal flash_csb   : std_logic;

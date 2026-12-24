@@ -39,22 +39,22 @@ package rtc_bfm_pkg is
 
     -- Control word
     function rtc_mk_cr(
-        rtcen,
-        almen,
-        ticken,
-        almie,
+        rtcen  : std_logic;
+        almen  : std_logic;
+        ticken : std_logic;
+        almie  : std_logic;
         tickie : std_logic)
         return std_logic_vector;
 
     -- Whole time from a read of the seconds and of the fraction
     function rtc_combined(
-        sec,
+        sec : std_logic_vector(31 downto 0);
         sub : std_logic_vector(31 downto 0))
         return unsigned;
 
     -- True when two times differ by at most bound
     function rtc_within(
-        a,
+        a     : unsigned;
         b     : unsigned;
         bound : natural) return boolean;
 
@@ -84,10 +84,10 @@ package body rtc_bfm_pkg is
 
     -- === Register word builders ===
     function rtc_mk_cr(
-        rtcen,
-        almen,
-        ticken,
-        almie,
+        rtcen  : std_logic;
+        almen  : std_logic;
+        ticken : std_logic;
+        almie  : std_logic;
         tickie : std_logic)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
@@ -102,7 +102,7 @@ package body rtc_bfm_pkg is
 
     -- === Counter helpers ===
     function rtc_combined(
-        sec,
+        sec : std_logic_vector(31 downto 0);
         sub : std_logic_vector(31 downto 0))
         return unsigned is
     begin
@@ -111,7 +111,7 @@ package body rtc_bfm_pkg is
 
     -- True when two counter values are close
     function rtc_within(
-        a,
+        a     : unsigned;
         b     : unsigned;
         bound : natural) return boolean is
     begin

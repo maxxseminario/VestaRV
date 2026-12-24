@@ -28,14 +28,23 @@ begin
         fp_s_op,
         fp_s_a,
         fp_s_b)
-        variable a, b                         : std_logic_vector(31 downto 0);
-        variable maga, magb                   : unsigned(30 downto 0);
-        variable a_zero, a_sub, a_inf         : boolean;
-        variable a_nan, b_nan, a_snan, b_snan : boolean;
-        variable both_zero, num_eq, a_lt      : boolean;
-        variable cls                          : integer range 0 to 9;
-        variable res                          : std_logic_vector(31 downto 0);
-        variable nv                           : std_logic;
+        variable a         : std_logic_vector(31 downto 0);
+        variable b         : std_logic_vector(31 downto 0);
+        variable maga      : unsigned(30 downto 0);
+        variable magb      : unsigned(30 downto 0);
+        variable a_zero    : boolean;
+        variable a_sub     : boolean;
+        variable a_inf     : boolean;
+        variable a_nan     : boolean;
+        variable b_nan     : boolean;
+        variable a_snan    : boolean;
+        variable b_snan    : boolean;
+        variable both_zero : boolean;
+        variable num_eq    : boolean;
+        variable a_lt      : boolean;
+        variable cls       : integer range 0 to 9;
+        variable res       : std_logic_vector(31 downto 0);
+        variable nv        : std_logic;
     begin
         -- Operands and their magnitudes
         a    := fp_s_a;

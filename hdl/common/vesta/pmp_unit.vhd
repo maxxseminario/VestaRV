@@ -56,8 +56,8 @@ architecture behave of pmp_unit is
     -- Whether an address falls in an entry
     function pmp_match(
         cfgv : std_logic_vector(7 downto 0);
-        hi,
-        lo,
+        hi   : pmp_word_t;
+        lo   : pmp_word_t;
         a    : pmp_word_t) return boolean is
     begin
         case cfgv(4 downto 3) is
@@ -78,13 +78,15 @@ architecture behave of pmp_unit is
         addr_flat : std_logic_vector(479 downto 0);
         byte_addr : std_logic_vector(31 downto 0);
         priv_m    : std_logic;
-        need_r,
-        need_w,
+        need_r    : std_logic;
+        need_w    : std_logic;
         need_x    : std_logic;
         entries   : integer) return std_logic is
-        variable lo, hi        : pmp_word_t;
-        variable cfgv, hit_cfg : std_logic_vector(7 downto 0) := (others => '0');
-        variable hit           : boolean := false;
+        variable lo      : pmp_word_t;
+        variable hi      : pmp_word_t;
+        variable cfgv    : std_logic_vector(7 downto 0) := (others => '0');
+        variable hit_cfg : std_logic_vector(7 downto 0) := (others => '0');
+        variable hit     : boolean := false;
     begin
         -- Find the first matching entry
         for i in 0 to PMP_MAX_ENTRIES-1 loop

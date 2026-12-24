@@ -59,9 +59,9 @@ package nfc_bfm_pkg is
 
     -- Check byte of the identity
     function nfc_bcc(
-        u0,
-        u1,
-        u2,
+        u0 : std_logic_vector(7 downto 0);
+        u1 : std_logic_vector(7 downto 0);
+        u2 : std_logic_vector(7 downto 0);
         u3 : std_logic_vector(7 downto 0))
         return std_logic_vector;
 
@@ -73,12 +73,12 @@ package nfc_bfm_pkg is
 
     -- Control register word
     function nfc_mk_cr(
-        nfcen,
-        listen,
+        nfcen    : std_logic;
+        listen   : std_logic;
         autoread : std_logic;
-        fieldie,
-        rxfie,
-        txie,
+        fieldie  : std_logic;
+        rxfie    : std_logic;
+        txie     : std_logic;
         crcie    : std_logic;
         rfdiv    : std_logic_vector(3 downto 0) := (others => '0'))
         return std_logic_vector;
@@ -135,9 +135,9 @@ package body nfc_bfm_pkg is
 
     -- Check byte of the identity
     function nfc_bcc(
-        u0,
-        u1,
-        u2,
+        u0 : std_logic_vector(7 downto 0);
+        u1 : std_logic_vector(7 downto 0);
+        u2 : std_logic_vector(7 downto 0);
         u3 : std_logic_vector(7 downto 0))
         return std_logic_vector is
     begin
@@ -169,12 +169,12 @@ package body nfc_bfm_pkg is
     -- === Register words ===
     -- Control register word
     function nfc_mk_cr(
-        nfcen,
-        listen,
+        nfcen    : std_logic;
+        listen   : std_logic;
         autoread : std_logic;
-        fieldie,
-        rxfie,
-        txie,
+        fieldie  : std_logic;
+        rxfie    : std_logic;
+        txie     : std_logic;
         crcie    : std_logic;
         rfdiv    : std_logic_vector(3 downto 0) := (others => '0'))
         return std_logic_vector is

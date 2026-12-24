@@ -465,7 +465,7 @@ begin
         -- Field of a word, in 31 bits because conv_integer rejects 32
         function fld(
             v  : std_logic_vector(31 downto 0);
-            hi,
+            hi : integer;
             lo : integer) return integer is
             variable t : std_logic_vector(30 downto 0) := (others => '0');
         begin
@@ -504,13 +504,21 @@ begin
             dmi_wr(A_ABSTRACTCS, x"00000700");
         end procedure;
 
-        variable d, d2 : std_logic_vector(31 downto 0);
-        variable rop   : std_logic_vector(1 downto 0);
-        variable g0, g1: integer;
-        variable stuck : integer;
-        variable f0, f_start, k, e, hh, cmd_h : integer := 0;
-        variable want  : int_arr;
-        variable err_may, reset_dm : boolean;
+        variable d        : std_logic_vector(31 downto 0);
+        variable d2       : std_logic_vector(31 downto 0);
+        variable rop      : std_logic_vector(1 downto 0);
+        variable g0       : integer;
+        variable g1       : integer;
+        variable stuck    : integer;
+        variable f0       : integer := 0;
+        variable f_start  : integer := 0;
+        variable k        : integer := 0;
+        variable e        : integer := 0;
+        variable hh       : integer := 0;
+        variable cmd_h    : integer := 0;
+        variable want     : int_arr;
+        variable err_may  : boolean;
+        variable reset_dm : boolean;
 
         -- Random seeds, case number and counters for the stress sections
         variable s1     : positive := SEED;
@@ -521,7 +529,7 @@ begin
 
         -- Random integer from lo to hi
         impure function rnd(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -576,7 +584,7 @@ begin
 
         -- Waits for a hart to reach a number of resumes
         procedure wait_resumes(
-            h,
+            h : integer;
             n : integer) is
         begin
             for i in 0 to 6000 loop

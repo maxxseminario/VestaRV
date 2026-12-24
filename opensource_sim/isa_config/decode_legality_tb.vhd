@@ -176,10 +176,11 @@ begin
     -- === Test sequence ===
     -- Tries every encoding on all decoders
     process
-        variable any_of : set_t;
-        variable legal_here : boolean;
-        variable wrong, wrong_encodings : natural := 0;
-        variable first  : natural;
+        variable any_of          : set_t;
+        variable legal_here      : boolean;
+        variable wrong           : natural := 0;
+        variable wrong_encodings : natural := 0;
+        variable first           : natural;
     begin
         for imm in 0 to 1 loop
             for hi in 0 to 4095 loop

@@ -374,7 +374,7 @@ begin
 
         -- Random integer from lo to hi
         impure function rnd(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -538,19 +538,24 @@ begin
         variable rop   : std_logic_vector(1 downto 0);
         variable raddr : std_logic_vector(6 downto 0);
         variable rdata : std_logic_vector(31 downto 0);
-        variable n0, n1 : natural;
-        variable a0, a1 : natural;
-        variable ill0   : natural;
-        variable qv     : std_logic;
+        variable n0    : natural;
+        variable n1    : natural;
+        variable a0    : natural;
+        variable a1    : natural;
+        variable ill0  : natural;
+        variable qv    : std_logic;
 
         -- Section L: the expected result, the request count and whether a failure is pending
-        variable case_v : natural := 0;
-        variable known  : boolean;
-        variable last_op, w_op : std_logic_vector(1 downto 0);
-        variable last_addr, w_addr : std_logic_vector(6 downto 0);
-        variable last_data, w_data : std_logic_vector(31 downto 0);
-        variable sent   : natural;
-        variable failed : boolean;
+        variable case_v    : natural := 0;
+        variable known     : boolean;
+        variable last_op   : std_logic_vector(1 downto 0);
+        variable w_op      : std_logic_vector(1 downto 0);
+        variable last_addr : std_logic_vector(6 downto 0);
+        variable w_addr    : std_logic_vector(6 downto 0);
+        variable last_data : std_logic_vector(31 downto 0);
+        variable w_data    : std_logic_vector(31 downto 0);
+        variable sent      : natural;
+        variable failed    : boolean;
 
         -- Reports a check of a random session only when it fails
         procedure ok(

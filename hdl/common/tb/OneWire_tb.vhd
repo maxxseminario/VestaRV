@@ -79,19 +79,21 @@ architecture sim of OneWire_tb is
     signal rdata_out : std_logic_vector(31 downto 0);
 
     -- Data line: master side, resolved line and clean copy
-    signal dut_dq_out, dut_dq_dir : std_logic;
-    signal dq_bus                 : std_logic;
-    signal dq_bus_x01             : std_logic;
+    signal dut_dq_out : std_logic;
+    signal dut_dq_dir : std_logic;
+    signal dq_bus     : std_logic;
+    signal dq_bus_x01 : std_logic;
 
     -- Model drive and settings for each operation
-    signal model_dq_out, model_dq_oe : std_logic;
+    signal model_dq_out       : std_logic;
+    signal model_dq_oe        : std_logic;
     signal cfg_op             : std_logic_vector(2 downto 0) := OW_OP_RESET;
     signal cfg_ods            : std_logic                    := '0';
-    signal cfg_present        : boolean                       := true;
-    signal cfg_stuck_low      : boolean                       := false;
-    signal cfg_rd_pattern     : std_logic_vector(7 downto 0)  := x"A5";
-    signal cfg_corrupt_window : boolean                       := false;
-    signal cfg_arm            : std_logic                     := '0';
+    signal cfg_present        : boolean                      := true;
+    signal cfg_stuck_low      : boolean                      := false;
+    signal cfg_rd_pattern     : std_logic_vector(7 downto 0) := x"A5";
+    signal cfg_corrupt_window : boolean                      := false;
+    signal cfg_arm            : std_logic                    := '0';
 
     -- What the model saw
     signal obs_wbyte     : std_logic_vector(7 downto 0);
@@ -215,9 +217,9 @@ begin
 
         -- Write the control register
         procedure ow_set_cr(
-            owen,
-            ods,
-            tcie,
+            owen  : std_logic;
+            ods   : std_logic;
+            tcie  : std_logic;
             errie : std_logic) is
         begin
             bus_write(clk, pbus, OW_SLOT_CR, ow_mk_cr(owen, ods, '0', tcie, errie));

@@ -93,10 +93,10 @@ architecture behavioral of SPI is
 
     -- Right-aligns the 8, 16 or 32-bit frame held at the top or bottom of v, then optionally swaps its bytes.
     function align(
-        v    : std_logic_vector(31 downto 0);
-        at_top,
-        swap : std_logic;
-        dl   : std_logic_vector(1 downto 0))
+        v      : std_logic_vector(31 downto 0);
+        at_top : std_logic;
+        swap   : std_logic;
+        dl     : std_logic_vector(1 downto 0))
         return std_logic_vector is
         variable r : std_logic_vector(31 downto 0) := v;
     begin
@@ -126,59 +126,95 @@ architecture behavioral of SPI is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s, w1c_s       : reg_arr_t;
-    signal acc_s, wrh_s, rd_str, wr_str : std_logic_vector(0 to NWORDS-1);
-    signal sr_rd                        : std_logic_vector(31 downto 0);
-    signal SPIxSR_mem                   : std_logic_vector(2 downto 0);
-    signal SPIxTX, SPIxRX_mem           : std_logic_vector(31 downto 0);
-    signal SPIxFOS                      : std_logic_vector(23 downto 0);
+    signal regs_q     : reg_arr_t;
+    signal hw_rd_s    : reg_arr_t;
+    signal w1c_s      : reg_arr_t;
+    signal acc_s      : std_logic_vector(0 to NWORDS-1);
+    signal wrh_s      : std_logic_vector(0 to NWORDS-1);
+    signal rd_str     : std_logic_vector(0 to NWORDS-1);
+    signal wr_str     : std_logic_vector(0 to NWORDS-1);
+    signal sr_rd      : std_logic_vector(31 downto 0);
+    signal SPIxSR_mem : std_logic_vector(2 downto 0);
+    signal SPIxTX     : std_logic_vector(31 downto 0);
+    signal SPIxRX_mem : std_logic_vector(31 downto 0);
+    signal SPIxFOS    : std_logic_vector(23 downto 0);
 
     -- Control register fields
-    signal spi_fen, spi_mode, spi_en        : std_logic;
-    signal spi_tx_sb, spi_rx_sb, spi_msb    : std_logic;
-    signal spi_tcie, spi_teie               : std_logic;
-    signal spi_cpol, spi_cpha               : std_logic;
-    signal spi_br                           : std_logic_vector(7 downto 0);
-    signal spi_dl                           : std_logic_vector(1 downto 0);
+    signal spi_fen   : std_logic;
+    signal spi_mode  : std_logic;
+    signal spi_en    : std_logic;
+    signal spi_tx_sb : std_logic;
+    signal spi_rx_sb : std_logic;
+    signal spi_msb   : std_logic;
+    signal spi_tcie  : std_logic;
+    signal spi_teie  : std_logic;
+    signal spi_cpol  : std_logic;
+    signal spi_cpha  : std_logic;
+    signal spi_br    : std_logic_vector(7 downto 0);
+    signal spi_dl    : std_logic_vector(1 downto 0);
 
     -- Status
-    signal spi_busy, spi_tcif, spi_txeif    : std_logic;
+    signal spi_busy  : std_logic;
+    signal spi_tcif  : std_logic;
+    signal spi_txeif : std_logic;
 
     -- Baud clock
-    signal en_clk_baud_src, clk_baud_src    : std_logic;
-    signal en_clk_baud, clk_baud            : std_logic;
-    signal baud_counter                     : std_logic_vector(7 downto 0);
+    signal en_clk_baud_src : std_logic;
+    signal clk_baud_src    : std_logic;
+    signal en_clk_baud     : std_logic;
+    signal clk_baud        : std_logic;
+    signal baud_counter    : std_logic_vector(7 downto 0);
 
     -- Master mode
-    signal tx_data_align, m_rx_data_align   : std_logic_vector(31 downto 0);
-    signal start_tx, clr_start_tx, start_go : std_logic;
-    signal start_q                          : std_logic_vector(0 downto 0);
-    signal tx_in_progress, sck              : std_logic;
-    signal m_len                            : std_logic_vector(1 downto 0);
-    signal m_counter                        : std_logic_vector(5 downto 0);
-    signal m_spi_teif, m_rx_tgl             : std_logic;
-    signal m_tx_sreg, m_rx_sreg, m_SPIxRX   : std_logic_vector(31 downto 0);
+    signal tx_data_align   : std_logic_vector(31 downto 0);
+    signal m_rx_data_align : std_logic_vector(31 downto 0);
+    signal start_tx        : std_logic;
+    signal clr_start_tx    : std_logic;
+    signal start_go        : std_logic;
+    signal start_q         : std_logic_vector(0 downto 0);
+    signal tx_in_progress  : std_logic;
+    signal sck             : std_logic;
+    signal m_len           : std_logic_vector(1 downto 0);
+    signal m_counter       : std_logic_vector(5 downto 0);
+    signal m_spi_teif      : std_logic;
+    signal m_rx_tgl        : std_logic;
+    signal m_tx_sreg       : std_logic_vector(31 downto 0);
+    signal m_rx_sreg       : std_logic_vector(31 downto 0);
+    signal m_SPIxRX        : std_logic_vector(31 downto 0);
 
     -- Slave mode
-    signal slv_sync_d, slv_sync_q           : std_logic_vector(2 downto 0);
-    signal cs_s, mosi_s                     : std_logic;
-    signal sck_slave, sck_slave_d           : std_logic;
-    signal sck_lead, sck_trail              : std_logic;
-    signal s_counter                        : std_logic_vector(5 downto 0);
-    signal s_spi_teif                       : std_logic;
-    signal s_gap, s_rx_tgl                  : std_logic;
-    signal s_tx_sreg, s_rx_sreg             : std_logic_vector(31 downto 0);
-    signal s_rx_hold, s_SPIxRX              : std_logic_vector(31 downto 0);
+    signal slv_sync_d  : std_logic_vector(2 downto 0);
+    signal slv_sync_q  : std_logic_vector(2 downto 0);
+    signal cs_s        : std_logic;
+    signal mosi_s      : std_logic;
+    signal sck_slave   : std_logic;
+    signal sck_slave_d : std_logic;
+    signal sck_lead    : std_logic;
+    signal sck_trail   : std_logic;
+    signal s_counter   : std_logic_vector(5 downto 0);
+    signal s_spi_teif  : std_logic;
+    signal s_gap       : std_logic;
+    signal s_rx_tgl    : std_logic;
+    signal s_tx_sreg   : std_logic_vector(31 downto 0);
+    signal s_rx_sreg   : std_logic_vector(31 downto 0);
+    signal s_rx_hold   : std_logic_vector(31 downto 0);
+    signal s_SPIxRX    : std_logic_vector(31 downto 0);
 
     -- Status and data crossing into the bus domain
-    signal sr_sync_d, sr_sync_q             : std_logic_vector(1 downto 0);
-    signal rx_tgl_d, rx_tgl_q               : std_logic_vector(1 downto 0);
-    signal m_rx_prev, s_rx_prev             : std_logic;
-    signal rx_done                          : std_logic;
-    signal teif_clr_pipe                    : std_logic_vector(1 downto 0);
-    signal teif_shadow, clr_teif_now        : std_logic;
-    signal clr_spi_tcif, clr_spi_teif       : std_logic;
-    signal busy_pend, busy_pend_d           : std_logic;
+    signal sr_sync_d     : std_logic_vector(1 downto 0);
+    signal sr_sync_q     : std_logic_vector(1 downto 0);
+    signal rx_tgl_d      : std_logic_vector(1 downto 0);
+    signal rx_tgl_q      : std_logic_vector(1 downto 0);
+    signal m_rx_prev     : std_logic;
+    signal s_rx_prev     : std_logic;
+    signal rx_done       : std_logic;
+    signal teif_clr_pipe : std_logic_vector(1 downto 0);
+    signal teif_shadow   : std_logic;
+    signal clr_teif_now  : std_logic;
+    signal clr_spi_tcif  : std_logic;
+    signal clr_spi_teif  : std_logic;
+    signal busy_pend     : std_logic;
+    signal busy_pend_d   : std_logic;
 
     -- Flash read state machine
     type FlashState_t is (
@@ -190,16 +226,22 @@ architecture behavioral of SPI is
         FlashStateIdle1,
         FlashStateIdle2
     );
-    signal FlashState                                  : FlashState_t;
-    signal ClkFlash, EnClkFlash, FlashActive           : std_logic;
-    signal FlashDelay                                  : std_logic_vector(1 downto 0);
-    signal NextMAB                                     : std_logic_vector(23 downto 2);
-    signal StartTXFlash, FlashDL                       : std_logic;
-    signal TXDataFlash                                 : std_logic_vector(31 downto 0);
-    signal cfa_sync_d, cfa_sync_q                      : std_logic_vector(0 downto 0);
-    signal ClearFlashActive_smclk, ClearFlashActive_s3 : std_logic;
-    signal ClearFlashActive_pulse, ClearFlashActive    : std_logic;
-    signal ClearFlashActive_s2                         : std_logic;
+    signal FlashState             : FlashState_t;
+    signal ClkFlash               : std_logic;
+    signal EnClkFlash             : std_logic;
+    signal FlashActive            : std_logic;
+    signal FlashDelay             : std_logic_vector(1 downto 0);
+    signal NextMAB                : std_logic_vector(23 downto 2);
+    signal StartTXFlash           : std_logic;
+    signal FlashDL                : std_logic;
+    signal TXDataFlash            : std_logic_vector(31 downto 0);
+    signal cfa_sync_d             : std_logic_vector(0 downto 0);
+    signal cfa_sync_q             : std_logic_vector(0 downto 0);
+    signal ClearFlashActive_smclk : std_logic;
+    signal ClearFlashActive_s3    : std_logic;
+    signal ClearFlashActive_pulse : std_logic;
+    signal ClearFlashActive       : std_logic;
+    signal ClearFlashActive_s2    : std_logic;
 
 begin
 

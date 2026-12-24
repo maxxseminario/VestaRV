@@ -151,7 +151,7 @@ begin
 
         -- Random integer from lo to hi
         impure function rnd(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin

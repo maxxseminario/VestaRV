@@ -72,10 +72,13 @@ architecture sim of PWM_tb is
     signal mon_clear    : std_logic := '0';
 
     -- Event monitor: pulses seen and cycles high, equal when each pulse is one cycle wide
-    signal evt_period_starts, evt_period_highs : natural := 0;
-    signal evt_fault_starts,  evt_fault_highs  : natural := 0;
-    signal evt_period_prev, evt_fault_prev     : std_logic := '0';
-    signal evt_mon_clear : std_logic := '0';
+    signal evt_period_starts : natural := 0;
+    signal evt_period_highs  : natural := 0;
+    signal evt_fault_starts  : natural := 0;
+    signal evt_fault_highs   : natural := 0;
+    signal evt_period_prev   : std_logic := '0';
+    signal evt_fault_prev    : std_logic := '0';
+    signal evt_mon_clear     : std_logic := '0';
 
     -- Stops the watchdog at the end
     signal tb_done : boolean := false;
@@ -130,7 +133,8 @@ begin
 
     -- Counts the pulses on the event outputs since the last clear
     evt_mon_proc : process(clk)
-        variable p_lvl, f_lvl : std_logic;
+        variable p_lvl : std_logic;
+        variable f_lvl : std_logic;
     begin
         if rising_edge(clk) then
             p_lvl := to_X01(evt_period);
@@ -199,11 +203,20 @@ begin
 
     -- Runs all test groups
     stim_proc : process
-        variable rdw, sw     : std_logic_vector(31 downto 0);
-        variable ok, ok2     : boolean;
-        variable e_a, e_b, e_c, e_d : natural;
-        variable lvl_a, lvl_b, lvl_c, lvl_d : std_logic;
-        variable hi, lo      : natural;
+        variable rdw   : std_logic_vector(31 downto 0);
+        variable sw    : std_logic_vector(31 downto 0);
+        variable ok    : boolean;
+        variable ok2   : boolean;
+        variable e_a   : natural;
+        variable e_b   : natural;
+        variable e_c   : natural;
+        variable e_d   : natural;
+        variable lvl_a : std_logic;
+        variable lvl_b : std_logic;
+        variable lvl_c : std_logic;
+        variable lvl_d : std_logic;
+        variable hi    : natural;
+        variable lo    : natural;
 
         -- Resets the peripheral
         procedure reset_pulse is
@@ -300,8 +313,8 @@ begin
 
         -- Writes period and duties; they take effect at the next period boundary
         procedure stage_waveform(
-            per,
-            dty0,
+            per  : natural;
+            dty0 : natural;
             dty1 : natural) is
         begin
             bus_write(clk, pbus, PWM_SLOT_PER,  std_logic_vector(to_unsigned(per,  32)));
@@ -335,12 +348,13 @@ begin
         -- Measures the next high and low time of a channel
         procedure measure_cycle(
             ch     : natural range 0 to 1;
-            hi_len,
+            hi_len : out natural;
             lo_len : out natural;
             ok     : out boolean) is
             variable e   : natural;
             variable lvl : std_logic;
-            variable ok1, ok3 : boolean;
+            variable ok1 : boolean;
+            variable ok3 : boolean;
         begin
             sync_rising(ch, ok1);
             if not ok1 then
@@ -375,7 +389,7 @@ begin
 
         -- Sets both status flags, then stops the engine so that they do not set again
         procedure arm_and_freeze(
-            fltie,
+            fltie : std_logic;
             pevie : std_logic) is
             variable ok_local : boolean;
         begin

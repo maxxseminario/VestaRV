@@ -193,47 +193,52 @@ begin
 
         -- File, cycle count and states
         file     f                      : text;
-        variable fopened                : boolean := false;
-        variable cyc                    : natural := 0;
-        variable hstr                   : string(1 to 2);
-        variable st, nst                : trace_state_t;
+        variable fopened : boolean := false;
+        variable cyc     : natural := 0;
+        variable hstr    : string(1 to 2);
+        variable st      : trace_state_t;
+        variable nst     : trace_state_t;
 
         -- Instruction in flight
-        variable iv_valid               : boolean := false;
-        variable iv_pc                  : word;
-        variable iv_insn                : std_logic_vector(ILEN-1 downto 0);
-        variable iv_len                 : natural := ILEN;
+        variable iv_valid : boolean := false;
+        variable iv_pc    : word;
+        variable iv_insn  : std_logic_vector(ILEN-1 downto 0);
+        variable iv_len   : natural := ILEN;
 
         -- Its register writes and memory accesses
-        variable rd_n                   : natural := 0;
-        variable rd_a                   : addr5_arr(0 to MAX_RD-1);
-        variable rd_v                   : word_arr(0 to MAX_RD-1);
-        variable mm_n                   : natural := 0;
-        variable mm_st                  : bool_arr(0 to MAX_MEM-1);
-        variable mm_ad                  : word_arr(0 to MAX_MEM-1);
-        variable mm_da                  : word_arr(0 to MAX_MEM-1);
-        variable mm_sz                  : nat_arr(0 to MAX_MEM-1);
+        variable rd_n  : natural := 0;
+        variable rd_a  : addr5_arr(0 to MAX_RD-1);
+        variable rd_v  : word_arr(0 to MAX_RD-1);
+        variable mm_n  : natural := 0;
+        variable mm_st : bool_arr(0 to MAX_MEM-1);
+        variable mm_ad : word_arr(0 to MAX_MEM-1);
+        variable mm_da : word_arr(0 to MAX_MEM-1);
+        variable mm_sz : nat_arr(0 to MAX_MEM-1);
 
         -- First load address, and load data still to come
-        variable cap_addr               : word;
-        variable cap_vld                : boolean := false;
-        variable fl_pend                : boolean := false;
-        variable fl_idx                 : natural := 0;
+        variable cap_addr : word;
+        variable cap_vld  : boolean := false;
+        variable fl_pend  : boolean := false;
+        variable fl_idx   : natural := 0;
 
         -- Pending CSR commit, interrupt entry and event flags
-        variable csr_p                  : boolean := false;
-        variable csr_pa                 : std_logic_vector(11 downto 0);
-        variable csr_pv                 : word;
-        variable t_pend                 : boolean := false;
-        variable t_epc                  : word;
-        variable wfi_armed              : boolean := false;
-        variable ts_count               : natural := 0;
-        variable init_seen              : boolean := false;
+        variable csr_p     : boolean := false;
+        variable csr_pa    : std_logic_vector(11 downto 0);
+        variable csr_pv    : word;
+        variable t_pend    : boolean := false;
+        variable t_epc     : word;
+        variable wfi_armed : boolean := false;
+        variable ts_count  : natural := 0;
+        variable init_seen : boolean := false;
 
         -- Values used within one cycle
-        variable is_disp, retire, own   : boolean;
-        variable sz, lo                 : natural;
-        variable dat, ffpost            : word;
+        variable is_disp : boolean;
+        variable retire  : boolean;
+        variable own     : boolean;
+        variable sz      : natural;
+        variable lo      : natural;
+        variable dat     : word;
+        variable ffpost  : word;
 
         -- Writes one line
         procedure emit(s : string) is
@@ -245,7 +250,7 @@ begin
 
         -- Every record is "<tag> <hart> <cycle> <fields>".
         procedure rec(
-            tag,
+            tag    : string;
             fields : string) is
         begin
             emit(tag & " " & hexstr(hart_id(7 downto 0)) & " " & hexnat(cyc, 8) & " " & fields);
@@ -255,9 +260,10 @@ begin
         procedure emit_xbits(
             fld : string;
             v   : std_logic_vector) is
-            variable a               : std_logic_vector(v'length-1 downto 0) := v;
-            variable x_mask, defined : std_logic_vector(v'length-1 downto 0) := (others => '0');
-            variable found           : boolean := false;
+            variable a       : std_logic_vector(v'length-1 downto 0) := v;
+            variable x_mask  : std_logic_vector(v'length-1 downto 0) := (others => '0');
+            variable defined : std_logic_vector(v'length-1 downto 0) := (others => '0');
+            variable found   : boolean := false;
         begin
             for i in a'range loop
                 if a(i) = '1' then

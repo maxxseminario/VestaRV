@@ -18,19 +18,47 @@ architecture behavior of fpga_top_flash_boot_tb is
 
     -- === Signal declarations ===
     -- Clocks, reset and pass output
-    signal clk_hfxt, clk_lfxt : std_logic := '0';
+    signal clk_hfxt : std_logic := '0';
+    signal clk_lfxt : std_logic := '0';
     signal resetn   : std_logic := '1';
     signal pass_led : std_logic;
 
     -- Board pins
-    signal p0_0, p0_1, p0_2, p0_3, p0_6, p0_7 : std_logic := 'L';
-    signal p1_0, p1_1, p1_2, p1_3, p1_4, p1_5, p1_6, p1_7 : std_logic := 'L';
-    signal p2_0, p2_1, p2_2, p2_3, p2_4, p2_5, p2_6, p2_7 : std_logic := 'L';
-    signal p3_0, p3_1, p3_2, p3_3, p3_4, p3_5, p3_6, p3_7 : std_logic := 'L';
+    signal p0_0 : std_logic := 'L';
+    signal p0_1 : std_logic := 'L';
+    signal p0_2 : std_logic := 'L';
+    signal p0_3 : std_logic := 'L';
+    signal p0_6 : std_logic := 'L';
+    signal p0_7 : std_logic := 'L';
+    signal p1_0 : std_logic := 'L';
+    signal p1_1 : std_logic := 'L';
+    signal p1_2 : std_logic := 'L';
+    signal p1_3 : std_logic := 'L';
+    signal p1_4 : std_logic := 'L';
+    signal p1_5 : std_logic := 'L';
+    signal p1_6 : std_logic := 'L';
+    signal p1_7 : std_logic := 'L';
+    signal p2_0 : std_logic := 'L';
+    signal p2_1 : std_logic := 'L';
+    signal p2_2 : std_logic := 'L';
+    signal p2_3 : std_logic := 'L';
+    signal p2_4 : std_logic := 'L';
+    signal p2_5 : std_logic := 'L';
+    signal p2_6 : std_logic := 'L';
+    signal p2_7 : std_logic := 'L';
+    signal p3_0 : std_logic := 'L';
+    signal p3_1 : std_logic := 'L';
+    signal p3_2 : std_logic := 'L';
+    signal p3_3 : std_logic := 'L';
+    signal p3_4 : std_logic := 'L';
+    signal p3_5 : std_logic := 'L';
+    signal p3_6 : std_logic := 'L';
+    signal p3_7 : std_logic := 'L';
 
     -- Flash model and progress of the boot
-    signal flash_reset, flash_awake : std_logic;
-    signal released : boolean := false;
+    signal flash_reset : std_logic;
+    signal flash_awake : std_logic;
+    signal released    : boolean := false;
     signal MonitorSeen : boolean := false;
 
 begin

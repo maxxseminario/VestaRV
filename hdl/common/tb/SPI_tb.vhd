@@ -42,20 +42,27 @@ architecture sim of SPI_tb is
     signal mosi_bits   : std_logic_vector(15 downto 0);
 
     -- Interrupts
-    signal irq_tc, irq_te : std_logic;
+    signal irq_tc : std_logic;
+    signal irq_te : std_logic;
 
     -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal read_data : std_logic_vector(31 downto 0);
 
     -- SPI pins
-    signal cs_in    : std_logic := '1';
-    signal sck_out, sck_dir, sck_ren : std_logic;
-    signal sck_ren_in : std_logic := '0';
-    signal mosi_out, mosi_dir, mosi_ren : std_logic;
+    signal cs_in       : std_logic := '1';
+    signal sck_out     : std_logic;
+    signal sck_dir     : std_logic;
+    signal sck_ren     : std_logic;
+    signal sck_ren_in  : std_logic := '0';
+    signal mosi_out    : std_logic;
+    signal mosi_dir    : std_logic;
+    signal mosi_ren    : std_logic;
     signal mosi_ren_in : std_logic := '0';
-    signal miso_in  : std_logic := '0';
-    signal miso_out, miso_dir, miso_ren : std_logic;
+    signal miso_in     : std_logic := '0';
+    signal miso_out    : std_logic;
+    signal miso_dir    : std_logic;
+    signal miso_ren    : std_logic;
     signal miso_ren_in : std_logic := '0';
 
     -- Lines driven by the bench as an external master
@@ -68,7 +75,9 @@ architecture sim of SPI_tb is
     -- Flash ports, not used
     signal rdata_flash     : word;
     signal disable_clk_cpu : std_logic;
-    signal cs_flash_out, cs_flash_dir, cs_flash_ren : std_logic;
+    signal cs_flash_out    : std_logic;
+    signal cs_flash_dir    : std_logic;
+    signal cs_flash_ren    : std_logic;
 
     -- Monitor that notes whether the TX-empty flag ever sets while it is armed
     signal teif_mon_en  : std_logic := '0';
@@ -212,8 +221,8 @@ begin
         -- Counts a sweep check and prints only a failure
         procedure swept(
             ok   : boolean;
-            k,
-            i,
+            k    : integer;
+            i    : integer;
             d    : integer;
             what : string) is
         begin
@@ -254,7 +263,7 @@ begin
 
         -- One loopback frame, which brings the baud counter to the new divider
         procedure warm_up(
-            k,
+            k : natural;
             i : natural) is
             variable d  : std_logic_vector(31 downto 0);
             variable ok : boolean;

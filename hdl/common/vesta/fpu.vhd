@@ -169,9 +169,9 @@ architecture rtl of fpu is
     -- Whether the rounding mode adds one
     function rounds_up(
         mode : std_logic_vector(2 downto 0);
-        sign,
-        g,
-        s,
+        sign : std_logic;
+        g    : std_logic;
+        s    : std_logic;
         lsb  : std_logic) return boolean is
     begin
         case mode is
@@ -249,7 +249,9 @@ architecture rtl of fpu is
         variable be        : integer := exp_unb + 127;
         variable shift_amt : integer := 24;
         variable mant      : integer;
-        variable g, s, nx  : std_logic;
+        variable g         : std_logic;
+        variable s         : std_logic;
+        variable nx        : std_logic;
         variable tiny      : boolean;
     begin
         if sig = 0 then
@@ -314,14 +316,14 @@ architecture rtl of fpu is
 
     -- NaN, infinity and zero cases of multiply-add
     function fma_special(
-        op       : std_logic_vector(3 downto 0);
-        mode     : std_logic_vector(2 downto 0);
-        m1,
-        m2,
-        ad       : unpacked_t;
-        prod_sign,
-        add_sign : std_logic;
-        add_mag  : std_logic_vector(30 downto 0)) return special_t is
+        op        : std_logic_vector(3 downto 0);
+        mode      : std_logic_vector(2 downto 0);
+        m1        : unpacked_t;
+        m2        : unpacked_t;
+        ad        : unpacked_t;
+        prod_sign : std_logic;
+        add_sign  : std_logic;
+        add_mag   : std_logic_vector(30 downto 0)) return special_t is
         constant INV : boolean := (m1.is_zero and m2.is_inf) or (m1.is_inf and m2.is_zero);
     begin
         if m1.is_nan or m2.is_nan or ad.is_nan or INV then
@@ -348,7 +350,7 @@ architecture rtl of fpu is
 
     -- NaN, infinity and zero cases of divide
     function div_special(
-        n,
+        n    : unpacked_t;
         d    : unpacked_t;
         sign : std_logic) return special_t is
     begin
@@ -388,12 +390,16 @@ architecture rtl of fpu is
         prod_sign : std_logic;
         ad        : unpacked_t;
         add_sign  : std_logic) return sum_t is
-        variable r                    : sum_t;
-        variable add_exp              : exp_t := ad.exp - 23;
-        variable pplaced, cplaced     : unsigned(127 downto 0);
-        variable big, small           : unsigned(127 downto 0);
-        variable plost, clost         : std_logic;
-        variable big_lost, small_lost : std_logic;
+        variable r          : sum_t;
+        variable add_exp    : exp_t := ad.exp - 23;
+        variable pplaced    : unsigned(127 downto 0);
+        variable cplaced    : unsigned(127 downto 0);
+        variable big        : unsigned(127 downto 0);
+        variable small      : unsigned(127 downto 0);
+        variable plost      : std_logic;
+        variable clost      : std_logic;
+        variable big_lost   : std_logic;
+        variable small_lost : std_logic;
     begin
         if ad.is_zero then
             add_exp := prod_exp - 200;
@@ -462,7 +468,8 @@ architecture rtl of fpu is
         constant NEG   : boolean    := U.sign = '1' and not U.is_nan;
         variable mag   : unsigned(63 downto 0);
         variable limit : unsigned(63 downto 0) := (others => '0');
-        variable g, s  : std_logic := '0';
+        variable g     : std_logic := '0';
+        variable s     : std_logic := '0';
     begin
         -- Align to the integer point, keeping the bits shifted out
         if U.exp > 63 then
@@ -507,64 +514,78 @@ architecture rtl of fpu is
         S_ROUND,
         S_DONE
     );
-    signal state                   : st_t;
+    signal state : st_t;
 
     -- Latched request
-    signal start_reg               : std_logic;
-    signal a_lat, b_lat, c_lat     : std_logic_vector(31 downto 0);
-    signal op_lat                  : std_logic_vector(3 downto 0);
-    signal rm_lat                  : std_logic_vector(2 downto 0);
+    signal start_reg : std_logic;
+    signal a_lat     : std_logic_vector(31 downto 0);
+    signal b_lat     : std_logic_vector(31 downto 0);
+    signal c_lat     : std_logic_vector(31 downto 0);
+    signal op_lat    : std_logic_vector(3 downto 0);
+    signal rm_lat    : std_logic_vector(2 downto 0);
 
     -- Registered outputs
-    signal done_r                  : std_logic;
-    signal result_r                : std_logic_vector(31 downto 0);
-    signal flags_r                 : std_logic_vector(4 downto 0);
+    signal done_r   : std_logic;
+    signal result_r : std_logic_vector(31 downto 0);
+    signal flags_r  : std_logic_vector(4 downto 0);
 
     -- Decoded operands and special cases
-    signal raw_b, raw_add          : std_logic_vector(31 downto 0);
-    signal op_a, op_b, op_c        : unpacked_t;
-    signal prod_sign, add_sign     : std_logic;
-    signal div_sign                : std_logic;
-    signal fma_sc, div_sc, sqrt_sc : special_t;
+    signal raw_b     : std_logic_vector(31 downto 0);
+    signal raw_add   : std_logic_vector(31 downto 0);
+    signal op_a      : unpacked_t;
+    signal op_b      : unpacked_t;
+    signal op_c      : unpacked_t;
+    signal prod_sign : std_logic;
+    signal add_sign  : std_logic;
+    signal div_sign  : std_logic;
+    signal fma_sc    : special_t;
+    signal div_sc    : special_t;
+    signal sqrt_sc   : special_t;
 
     -- Multiply-add stage
-    signal m1_r, m2_r, ad_r        : unpacked_t;
-    signal prod_sign_r, add_sign_r : std_logic;
-    signal prod48_r                : unsigned(47 downto 0);
-    signal pexp_r                  : exp_t;
+    signal m1_r        : unpacked_t;
+    signal m2_r        : unpacked_t;
+    signal ad_r        : unpacked_t;
+    signal prod_sign_r : std_logic;
+    signal add_sign_r  : std_logic;
+    signal prod48_r    : unsigned(47 downto 0);
+    signal pexp_r      : exp_t;
 
     -- Result before normalization
-    signal acc_r                   : unsigned(127 downto 0);
-    signal ecommon_r               : exp_t;
-    signal rsign_r                 : std_logic;
-    signal stky_r                  : std_logic;
-    signal zero_r                  : boolean;
-    signal zsign_r                 : std_logic;
+    signal acc_r     : unsigned(127 downto 0);
+    signal ecommon_r : exp_t;
+    signal rsign_r   : std_logic;
+    signal stky_r    : std_logic;
+    signal zero_r    : boolean;
+    signal zsign_r   : std_logic;
 
     -- Normalized result
-    signal sig_r                   : unsigned(47 downto 0);
-    signal eunb_r                  : exp_t;
-    signal nsticky_r               : std_logic;
-    signal fsign_r                 : std_logic;
+    signal sig_r     : unsigned(47 downto 0);
+    signal eunb_r    : exp_t;
+    signal nsticky_r : std_logic;
+    signal fsign_r   : std_logic;
 
     -- Divide and square-root iteration
-    signal ua_r, ub_r              : unpacked_t;
-    signal drem_r                  : unsigned(26 downto 0);
-    signal dquot_r                 : unsigned(31 downto 0);
-    signal sq_rad_r                : unsigned(55 downto 0);
-    signal sq_rem_r                : unsigned(29 downto 0);
-    signal sq_root_r               : unsigned(27 downto 0);
-    signal iter_cnt                : integer range 0 to 63;
-    signal decommon_r              : exp_t;
+    signal ua_r       : unpacked_t;
+    signal ub_r       : unpacked_t;
+    signal drem_r     : unsigned(26 downto 0);
+    signal dquot_r    : unsigned(31 downto 0);
+    signal sq_rad_r   : unsigned(55 downto 0);
+    signal sq_rem_r   : unsigned(29 downto 0);
+    signal sq_root_r  : unsigned(27 downto 0);
+    signal iter_cnt   : integer range 0 to 63;
+    signal decommon_r : exp_t;
 
     -- Next divide and square-root values
-    signal drem_sh, drem_next      : unsigned(26 downto 0);
-    signal dquot_next              : unsigned(31 downto 0);
-    signal dbit                    : std_logic;
-    signal sq_rem_sh, sq_test      : unsigned(29 downto 0);
-    signal sq_rem_next             : unsigned(29 downto 0);
-    signal sq_root_next            : unsigned(27 downto 0);
-    signal sq_bit                  : std_logic;
+    signal drem_sh      : unsigned(26 downto 0);
+    signal drem_next    : unsigned(26 downto 0);
+    signal dquot_next   : unsigned(31 downto 0);
+    signal dbit         : std_logic;
+    signal sq_rem_sh    : unsigned(29 downto 0);
+    signal sq_test      : unsigned(29 downto 0);
+    signal sq_rem_next  : unsigned(29 downto 0);
+    signal sq_root_next : unsigned(27 downto 0);
+    signal sq_bit       : std_logic;
 begin
     -- === Control ===
     -- Outputs

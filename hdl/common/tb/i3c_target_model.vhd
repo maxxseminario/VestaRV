@@ -83,7 +83,8 @@ architecture behavioral of I3C_target_model is
 
     -- === Normalized bus lines ===
     -- A change from a released to a driven high is not an edge here
-    signal scl_x, sda_x : std_logic;
+    signal scl_x : std_logic;
+    signal sda_x : std_logic;
 
 begin
 
@@ -107,15 +108,20 @@ begin
         -- After its last read byte the model releases SDA until the next START
         variable read_done : boolean := false;
 
-        variable wdata_v : i3c_byte_array(0 to I3C_MODEL_MAX_BYTES - 1) := (others => (others => '0'));
-        variable wpok_v  : std_logic_vector(0 to I3C_MODEL_MAX_BYTES - 1) := (others => '1');
-        variable wcount_v, rcount_v, txn_v : natural := 0;
+        variable wdata_v  : i3c_byte_array(0 to I3C_MODEL_MAX_BYTES - 1) := (others => (others => '0'));
+        variable wpok_v   : std_logic_vector(0 to I3C_MODEL_MAX_BYTES - 1) := (others => '1');
+        variable wcount_v : natural := 0;
+        variable rcount_v : natural := 0;
+        variable txn_v    : natural := 0;
 
-        variable byte_v, corrupted_v : std_logic_vector(7 downto 0);
+        variable byte_v      : std_logic_vector(7 downto 0);
+        variable corrupted_v : std_logic_vector(7 downto 0);
         -- Expected parity, position in the frame and read data
-        variable exp_t : std_logic;
-        variable g, bp, byte_idx : natural;
-        variable pat : std_logic_vector(7 downto 0);
+        variable exp_t    : std_logic;
+        variable g        : natural;
+        variable bp       : natural;
+        variable byte_idx : natural;
+        variable pat      : std_logic_vector(7 downto 0);
 
         -- Address assignment; an assigned address lasts across frames
         variable assigned    : boolean := false;

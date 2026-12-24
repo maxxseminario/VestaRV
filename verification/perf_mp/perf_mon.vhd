@@ -137,18 +137,26 @@ begin
 
         -- Counters and state of each hart
         type int_arr is array (0 to NH-1) of integer;
-        variable txn, wsum, wmax, wcur, ret : int_arr := (others => 0);
-        variable inreq, req_d : std_logic_vector(NH-1 downto 0) := (others => '0');
-        variable lvl, lvl_d : std_logic_vector(NH-1 downto 0) := (others => '0');
-        variable open_i : std_logic_vector(NH-1 downto 0) := (others => '0');
-        variable t_lvl, t_ent : int_arr := (others => 0);
-        variable seen_ent : std_logic_vector(NH-1 downto 0) := (others => '0');
-        variable pcs : slv32_arr;
-        variable pc_l : slv32_arr;
-        variable src : string(1 to NH);
-        variable rt, tr : std_logic_vector(NH-1 downto 0);
+        variable txn        : int_arr := (others => 0);
+        variable wsum       : int_arr := (others => 0);
+        variable wmax       : int_arr := (others => 0);
+        variable wcur       : int_arr := (others => 0);
+        variable ret        : int_arr := (others => 0);
+        variable inreq      : std_logic_vector(NH-1 downto 0) := (others => '0');
+        variable req_d      : std_logic_vector(NH-1 downto 0) := (others => '0');
+        variable lvl        : std_logic_vector(NH-1 downto 0) := (others => '0');
+        variable lvl_d      : std_logic_vector(NH-1 downto 0) := (others => '0');
+        variable open_i     : std_logic_vector(NH-1 downto 0) := (others => '0');
+        variable t_lvl      : int_arr := (others => 0);
+        variable t_ent      : int_arr := (others => 0);
+        variable seen_ent   : std_logic_vector(NH-1 downto 0) := (others => '0');
+        variable pcs        : slv32_arr;
+        variable pc_l       : slv32_arr;
+        variable src        : string(1 to NH);
+        variable rt         : std_logic_vector(NH-1 downto 0);
+        variable tr         : std_logic_vector(NH-1 downto 0);
         variable stall_left : integer := 0;
-        variable forcing : boolean := false;
+        variable forcing    : boolean := false;
     begin
         file_open(logf, LOGNAME, write_mode);
         loop

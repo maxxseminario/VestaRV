@@ -45,13 +45,34 @@ architecture behavior of fpga_flash_boot_tb is
     signal prt4 : std_logic_vector(7 downto 0) := (others => 'L');
 
     -- Pad controls of each port
-    signal prt1_in, prt1_out, prt1_dir, prt1_ren : std_logic_vector(7 downto 0);
-    signal prt2_in, prt2_out, prt2_dir, prt2_ren : std_logic_vector(7 downto 0);
-    signal prt3_in, prt3_out, prt3_dir, prt3_ren : std_logic_vector(7 downto 0);
-    signal prt4_in, prt4_out, prt4_dir, prt4_ren : std_logic_vector(7 downto 0);
-    signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
-    signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
-    signal resetn_out, resetn_dir, resetn_ren, resetn_in : std_logic;
+    signal prt1_in    : std_logic_vector(7 downto 0);
+    signal prt1_out   : std_logic_vector(7 downto 0);
+    signal prt1_dir   : std_logic_vector(7 downto 0);
+    signal prt1_ren   : std_logic_vector(7 downto 0);
+    signal prt2_in    : std_logic_vector(7 downto 0);
+    signal prt2_out   : std_logic_vector(7 downto 0);
+    signal prt2_dir   : std_logic_vector(7 downto 0);
+    signal prt2_ren   : std_logic_vector(7 downto 0);
+    signal prt3_in    : std_logic_vector(7 downto 0);
+    signal prt3_out   : std_logic_vector(7 downto 0);
+    signal prt3_dir   : std_logic_vector(7 downto 0);
+    signal prt3_ren   : std_logic_vector(7 downto 0);
+    signal prt4_in    : std_logic_vector(7 downto 0);
+    signal prt4_out   : std_logic_vector(7 downto 0);
+    signal prt4_dir   : std_logic_vector(7 downto 0);
+    signal prt4_ren   : std_logic_vector(7 downto 0);
+    signal prt5_in    : std_logic_vector(7 downto 0);
+    signal prt5_out   : std_logic_vector(7 downto 0);
+    signal prt5_dir   : std_logic_vector(7 downto 0);
+    signal prt5_ren   : std_logic_vector(7 downto 0);
+    signal prt6_in    : std_logic_vector(7 downto 0);
+    signal prt6_out   : std_logic_vector(7 downto 0);
+    signal prt6_dir   : std_logic_vector(7 downto 0);
+    signal prt6_ren   : std_logic_vector(7 downto 0);
+    signal resetn_out : std_logic;
+    signal resetn_dir : std_logic;
+    signal resetn_ren : std_logic;
+    signal resetn_in  : std_logic;
 
     -- Result register of the hart
     signal a0 : std_logic_vector(31 downto 0);

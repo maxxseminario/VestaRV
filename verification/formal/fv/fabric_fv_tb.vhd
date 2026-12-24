@@ -24,11 +24,14 @@ architecture tb of fabric_fv_tb is
     signal stop   : boolean := false;
 
     -- Requests of all masters
-    signal req, lock, gnt, done : std_logic_vector(N-1 downto 0) := (others => '0');
-    signal we     : std_logic_vector(N*4-1 downto 0) := (others => '0');
-    signal addr   : std_logic_vector(N*AW-1 downto 0) := (others => '0');
-    signal wdata  : std_logic_vector(N*32-1 downto 0) := (others => '0');
-    signal lr_sc  : std_logic_vector(N*2-1 downto 0) := (others => '0');
+    signal req   : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal lock  : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal gnt   : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal done  : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal we    : std_logic_vector(N*4-1 downto 0) := (others => '0');
+    signal addr  : std_logic_vector(N*AW-1 downto 0) := (others => '0');
+    signal wdata : std_logic_vector(N*32-1 downto 0) := (others => '0');
+    signal lr_sc : std_logic_vector(N*2-1 downto 0) := (others => '0');
 
     -- Shared bus side
     signal stall  : std_logic := '0';

@@ -13,7 +13,7 @@ entity alu is
     port (
         resetn          : in  std_logic;
         clk             : in  std_logic;
-        a,
+        a               : in  std_logic_vector(XLEN-1 downto 0);
         b               : in  std_logic_vector(XLEN-1 downto 0);
         alu_control     : in  std_logic_vector(6 downto 0);
         bs              : in  std_logic_vector(1 downto 0);
@@ -22,8 +22,7 @@ entity alu is
         ALU_result      : out std_logic_vector(XLEN-1 downto 0);
         ALU_result_base : out std_logic_vector(XLEN-1 downto 0);
         alu_done        : out std_logic;
-        Zero            : out std_logic
-    );
+        Zero            : out std_logic);
 end entity alu;
 
 architecture behav of alu is
@@ -51,8 +50,17 @@ architecture behav of alu is
     signal div_rdy        : std_logic;
 
     -- One result per unit
-    signal base_res, mul_res, div_res, minmax_res, zicond_res, bitmanip_res : xword;
-    signal zbb_zbkb_res, zbkb_res, clmul_res, zbkx_res, zkn_res             : xword;
+    signal base_res     : xword;
+    signal mul_res      : xword;
+    signal div_res      : xword;
+    signal minmax_res   : xword;
+    signal zicond_res   : xword;
+    signal bitmanip_res : xword;
+    signal zbb_zbkb_res : xword;
+    signal zbkb_res     : xword;
+    signal clmul_res    : xword;
+    signal zbkx_res     : xword;
+    signal zkn_res      : xword;
 begin
     -- === Base integer unit ===
     -- Add, subtract, logic, compare and shift

@@ -277,13 +277,13 @@ begin
 
 		-- Program one run and start it
 		procedure think_start(
-            ni,
-            nn,
-            ben,
-            aen,
-            actf,
-            ivsar,
-            wvsar,
+            ni    : integer;
+            nn    : integer;
+            ben   : integer;
+            aen   : integer;
+            actf  : integer;
+            ivsar : integer;
+            wvsar : integer;
             ovsar : integer) is
 			variable cr : std_logic_vector(31 downto 0);
 		begin
@@ -336,15 +336,21 @@ begin
 			file in_f  : text;
 			file w_f   : text;
 			file exp_f : text;
-			variable ni_v, nn_v : integer;
-			variable ben_v, aen_v, actf_v, actf_use : integer;
-			variable ivsar_v, wvsar_v, ovsar_v : integer;
-			variable addr    : integer;
-			variable exp_val : integer;
-			variable act_val : integer;
-			variable outc    : integer;
-			variable mid_idx : integer;
-			variable poll_ok : boolean;
+			variable ni_v     : integer;
+			variable nn_v     : integer;
+			variable ben_v    : integer;
+			variable aen_v    : integer;
+			variable actf_v   : integer;
+			variable actf_use : integer;
+			variable ivsar_v  : integer;
+			variable wvsar_v  : integer;
+			variable ovsar_v  : integer;
+			variable addr     : integer;
+			variable exp_val  : integer;
+			variable act_val  : integer;
+			variable outc     : integer;
+			variable mid_idx  : integer;
+			variable poll_ok  : boolean;
 		begin
 			report "[NPU_ACTF_TB] === case: " & case_name & " ===" severity note;
 

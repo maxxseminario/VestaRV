@@ -36,7 +36,7 @@ architecture sim of dma_arb_tb is
         return w;
     end function;
     function max2(
-        a,
+        a : natural;
         b : natural) return natural is
     begin
         if a > b then
@@ -73,14 +73,19 @@ architecture sim of dma_arb_tb is
     type slv2_arr  is array(0 to NB-1) of std_logic_vector(1 downto 0);
 
     -- Bench master side
-    signal mb_req, mb_lock, mb_busy   : std_logic_vector(NB-1 downto 0);
-    signal mb_gnt, mb_done, mb_scfail : std_logic_vector(NB-1 downto 0);
-    signal mb_we    : slv4_arr;
-    signal mb_addr  : slv12_arr;
-    signal mb_wdata : slv32_arr;
-    signal mb_lrsc  : slv2_arr;
-    signal mb_rdata : std_logic_vector(DW-1 downto 0);
-    signal mb_finished, mb_err : std_logic_vector(NB-1 downto 0) := (others => '0');
+    signal mb_req      : std_logic_vector(NB-1 downto 0);
+    signal mb_lock     : std_logic_vector(NB-1 downto 0);
+    signal mb_busy     : std_logic_vector(NB-1 downto 0);
+    signal mb_gnt      : std_logic_vector(NB-1 downto 0);
+    signal mb_done     : std_logic_vector(NB-1 downto 0);
+    signal mb_scfail   : std_logic_vector(NB-1 downto 0);
+    signal mb_we       : slv4_arr;
+    signal mb_addr     : slv12_arr;
+    signal mb_wdata    : slv32_arr;
+    signal mb_lrsc     : slv2_arr;
+    signal mb_rdata    : std_logic_vector(DW-1 downto 0);
+    signal mb_finished : std_logic_vector(NB-1 downto 0) := (others => '0');
+    signal mb_err      : std_logic_vector(NB-1 downto 0) := (others => '0');
 
     -- Joined buses of the bench masters
     signal f_we    : std_logic_vector(NB*4-1 downto 0);
@@ -91,10 +96,15 @@ architecture sim of dma_arb_tb is
     -- Boundary registers of the bench masters; the DMA has none
     constant OBW : natural := NB + NB + NB*2 + NB*4 + NB*AW + NB*DW;
     constant IBW : natural := NB + NB + NB + DW;
-    signal ob0, ob1, ob2 : std_logic_vector(OBW-1 downto 0) := (others => '0');
-    signal ib0, ib1, ib2 : std_logic_vector(IBW-1 downto 0) := (others => '0');
-    signal ob_t, ob_tm1  : std_logic_vector(OBW-1 downto 0);
-    signal ib_t          : std_logic_vector(IBW-1 downto 0);
+    signal ob0    : std_logic_vector(OBW-1 downto 0) := (others => '0');
+    signal ob1    : std_logic_vector(OBW-1 downto 0) := (others => '0');
+    signal ob2    : std_logic_vector(OBW-1 downto 0) := (others => '0');
+    signal ib0    : std_logic_vector(IBW-1 downto 0) := (others => '0');
+    signal ib1    : std_logic_vector(IBW-1 downto 0) := (others => '0');
+    signal ib2    : std_logic_vector(IBW-1 downto 0) := (others => '0');
+    signal ob_t   : std_logic_vector(OBW-1 downto 0);
+    signal ob_tm1 : std_logic_vector(OBW-1 downto 0);
+    signal ib_t   : std_logic_vector(IBW-1 downto 0);
 
     -- Slice positions inside the pipe vectors
     constant OB_REQ  : natural := OBW - NB;
@@ -109,30 +119,35 @@ architecture sim of dma_arb_tb is
     constant IB_RDA  : natural := 0;
 
     -- Bench master buses after the boundary
-    signal ab_req, ab_lock : std_logic_vector(NB-1 downto 0);
+    signal ab_req   : std_logic_vector(NB-1 downto 0);
+    signal ab_lock  : std_logic_vector(NB-1 downto 0);
     signal ab_we    : std_logic_vector(NB*4-1 downto 0);
     signal ab_addr  : std_logic_vector(NB*AW-1 downto 0);
     signal ab_wdata : std_logic_vector(NB*DW-1 downto 0);
     signal ab_lrsc  : std_logic_vector(NB*2-1 downto 0);
 
     -- Arbiter side, with the DMA in the top slice
-    signal a_req, a_lock  : std_logic_vector(N-1 downto 0);
-    signal a_we           : std_logic_vector(N*4-1 downto 0);
-    signal a_addr         : std_logic_vector(N*AW-1 downto 0);
-    signal a_wdata        : std_logic_vector(N*DW-1 downto 0);
-    signal a_lrsc         : std_logic_vector(N*2-1 downto 0);
-    signal arb_gnt, arb_done, arb_scfail : std_logic_vector(N-1 downto 0);
-    signal arb_rdata      : std_logic_vector(DW-1 downto 0);
+    signal a_req      : std_logic_vector(N-1 downto 0);
+    signal a_lock     : std_logic_vector(N-1 downto 0);
+    signal a_we       : std_logic_vector(N*4-1 downto 0);
+    signal a_addr     : std_logic_vector(N*AW-1 downto 0);
+    signal a_wdata    : std_logic_vector(N*DW-1 downto 0);
+    signal a_lrsc     : std_logic_vector(N*2-1 downto 0);
+    signal arb_gnt    : std_logic_vector(N-1 downto 0);
+    signal arb_done   : std_logic_vector(N-1 downto 0);
+    signal arb_scfail : std_logic_vector(N-1 downto 0);
+    signal arb_rdata  : std_logic_vector(DW-1 downto 0);
 
     -- DMA master port
-    signal dma_req     : std_logic;
-    signal dma_we      : std_logic_vector(3 downto 0);
-    signal dma_addr    : std_logic_vector(AWD-1 downto 0);
-    signal dma_wdata   : std_logic_vector(DW-1 downto 0);
-    signal dma_gnt     : std_logic;
-    signal dma_done    : std_logic;
-    signal dma_rdata_m : std_logic_vector(DW-1 downto 0);
-    signal dma_irq_done, dma_irq_err : std_logic;
+    signal dma_req      : std_logic;
+    signal dma_we       : std_logic_vector(3 downto 0);
+    signal dma_addr     : std_logic_vector(AWD-1 downto 0);
+    signal dma_wdata    : std_logic_vector(DW-1 downto 0);
+    signal dma_gnt      : std_logic;
+    signal dma_done     : std_logic;
+    signal dma_rdata_m  : std_logic_vector(DW-1 downto 0);
+    signal dma_irq_done : std_logic;
+    signal dma_irq_err  : std_logic;
 
     -- DMA register bus, active low
     signal en_mem      : std_logic := '1';
@@ -508,7 +523,8 @@ begin
         variable expw     : std_logic_vector(31 downto 0);
         variable attempts : natural;
         variable it       : natural;
-        variable s1, s2   : positive;
+        variable s1       : positive;
+        variable s2       : positive;
         type model_t is array (0 to 4*RWORDS-1) of std_logic_vector(31 downto 0);
         variable model    : model_t := (others => (others => '0'));
 
@@ -545,8 +561,8 @@ begin
 
         -- Runs one copy on channel 0 and clears its done flag
         procedure run_copy(
-            srcb,
-            dstb,
+            srcb : std_logic_vector(31 downto 0);
+            dstb : std_logic_vector(31 downto 0);
             cfgv : std_logic_vector(31 downto 0);
             lenw : natural) is
         begin
@@ -571,7 +587,7 @@ begin
 
         -- Random integer from lo to hi
         impure function ri(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -582,9 +598,11 @@ begin
         -- Random copies on all channels, some aborted; nothing else may change
         procedure random_round is
             type nat4 is array (0 to 3) of natural;
-            variable src, dst, len : nat4;
-            variable left          : natural;
-            variable done          : std_logic;
+            variable src  : nat4;
+            variable dst  : nat4;
+            variable len  : nat4;
+            variable left : natural;
+            variable done : std_logic;
         begin
             for ch in 0 to 3 loop
                 len(ch) := ri(1, 12);

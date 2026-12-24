@@ -17,8 +17,12 @@ architecture tb of pmp_fv_tb is
     -- PMP settings and accesses
     signal cfg_flat  : std_logic_vector(127 downto 0) := (others => '0');
     signal addr_flat : std_logic_vector(479 downto 0) := (others => '0');
-    signal f_addr, d_addr : std_logic_vector(31 downto 0) := (others => '0');
-    signal f_priv_m, d_priv_m, d_read, d_write : std_logic := '0';
+    signal f_addr    : std_logic_vector(31 downto 0) := (others => '0');
+    signal d_addr    : std_logic_vector(31 downto 0) := (others => '0');
+    signal f_priv_m  : std_logic := '0';
+    signal d_priv_m  : std_logic := '0';
+    signal d_read    : std_logic := '0';
+    signal d_write   : std_logic := '0';
 
     -- Results of the property block
     signal viol : std_logic_vector(5 downto 0);

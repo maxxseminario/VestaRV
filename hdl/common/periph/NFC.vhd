@@ -169,103 +169,193 @@ architecture behavioral of NFC is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s, hw_we_s, hw_wdata_s : reg_arr_t;
-    signal acc_s                                : std_logic_vector(0 to NWORDS-1);
-    signal idx_inc                              : std_logic;
-    signal idx_next                             : std_logic_vector(5 downto 0);
+    signal regs_q     : reg_arr_t;
+    signal hw_rd_s    : reg_arr_t;
+    signal hw_we_s    : reg_arr_t;
+    signal hw_wdata_s : reg_arr_t;
+    signal acc_s      : std_logic_vector(0 to NWORDS-1);
+    signal idx_inc    : std_logic;
+    signal idx_next   : std_logic_vector(5 downto 0);
 
     -- Tag identity and timing
-    signal NFCxUID, NFCxTIM : std_logic_vector(31 downto 0);
-    signal NFCxCFG          : std_logic_vector(23 downto 0);
+    signal NFCxUID : std_logic_vector(31 downto 0);
+    signal NFCxTIM : std_logic_vector(31 downto 0);
+    signal NFCxCFG : std_logic_vector(23 downto 0);
 
     -- Status flags
-    signal sr_evt, sr_clr, sr_flags, evt_prev : std_logic_vector(NFCPARERRF_LSB downto NFCFIELDF_LSB);
-    signal sr_level_d, sr_level_q             : std_logic_vector(2 downto 0);
+    signal sr_evt     : std_logic_vector(NFCPARERRF_LSB downto NFCFIELDF_LSB);
+    signal sr_clr     : std_logic_vector(NFCPARERRF_LSB downto NFCFIELDF_LSB);
+    signal sr_flags   : std_logic_vector(NFCPARERRF_LSB downto NFCFIELDF_LSB);
+    signal evt_prev   : std_logic_vector(NFCPARERRF_LSB downto NFCFIELDF_LSB);
+    signal sr_level_d : std_logic_vector(2 downto 0);
+    signal sr_level_q : std_logic_vector(2 downto 0);
 
     -- Payload window
     signal payload_mem : mem64_t;
 
     -- Received frame and status for the registers
-    signal rxbuf_sh, rxbuf_mem                                        : rxwin_t;
-    signal rxst_mem                                                   : std_logic_vector(17 downto 0);
-    signal dbg_mem                                                    : std_logic_vector(31 downto 0);
-    signal data_rd                                                    : std_logic_vector(7 downto 0);
-    signal NFCxSR_rd             : std_logic_vector(NFCSTATE_MSB downto NFCBUSY_LSB);
-    signal state_mcap, state_m2                                       : std_logic_vector(3 downto 0);
-    signal state_mreq, state_mack, state_mreq_prev, rx_pub_ev, dbg_ev : std_logic;
-    signal rx_pub_tgl, dbg_tgl, nfcen_rprev, rx_pub_prev, dbg_prev    : std_logic;
-    signal state_mreq_q, state_mack_q                                 : std_logic_vector(0 downto 0);
-    signal pub_tgl_d, pub_tgl_q                                       : std_logic_vector(1 downto 0);
+    signal rxbuf_sh        : rxwin_t;
+    signal rxbuf_mem       : rxwin_t;
+    signal rxst_mem        : std_logic_vector(17 downto 0);
+    signal dbg_mem         : std_logic_vector(31 downto 0);
+    signal data_rd         : std_logic_vector(7 downto 0);
+    signal NFCxSR_rd       : std_logic_vector(NFCSTATE_MSB downto NFCBUSY_LSB);
+    signal state_mcap      : std_logic_vector(3 downto 0);
+    signal state_m2        : std_logic_vector(3 downto 0);
+    signal state_mreq      : std_logic;
+    signal state_mack      : std_logic;
+    signal state_mreq_prev : std_logic;
+    signal rx_pub_ev       : std_logic;
+    signal dbg_ev          : std_logic;
+    signal rx_pub_tgl      : std_logic;
+    signal dbg_tgl         : std_logic;
+    signal nfcen_rprev     : std_logic;
+    signal rx_pub_prev     : std_logic;
+    signal dbg_prev        : std_logic;
+    signal state_mreq_q    : std_logic_vector(0 downto 0);
+    signal state_mack_q    : std_logic_vector(0 downto 0);
+    signal pub_tgl_d       : std_logic_vector(1 downto 0);
+    signal pub_tgl_q       : std_logic_vector(1 downto 0);
 
     -- Control bits and window index
-    signal nfcen, listen_bit, autoread_bit, fieldie, rxfie, txie, crcie : std_logic;
-    signal idx_ainc, idx_sel                                            : std_logic;
-    signal idx                                                          : natural range 0 to 63;
+    signal nfcen        : std_logic;
+    signal listen_bit   : std_logic;
+    signal autoread_bit : std_logic;
+    signal fieldie      : std_logic;
+    signal rxfie        : std_logic;
+    signal txie         : std_logic;
+    signal crcie        : std_logic;
+    signal idx_ainc     : std_logic;
+    signal idx_sel      : std_logic;
+    signal idx          : natural range 0 to 63;
 
     -- Requests to the RF clock
-    signal halt_req_tgl, pay_wr_tgl : std_logic;
+    signal halt_req_tgl : std_logic;
+    signal pay_wr_tgl   : std_logic;
 
     -- RF status in the free-running clock
-    signal field_s2, state_req_q, state_ack_q                       : std_logic_vector(0 downto 0);
-    signal field_live, evt_field_tgl, evt_rxf_tgl                   : std_logic;
-    signal busy_s2, halted_s2, state_req, state_ack, state_req_prev : std_logic;
-    signal evt_lvl_d, evt_lvl_q, state_s2, state_cap                : std_logic_vector(3 downto 0);
-    signal stat_lvl_d, stat_lvl_q                                   : std_logic_vector(1 downto 0);
+    signal field_s2       : std_logic_vector(0 downto 0);
+    signal state_req_q    : std_logic_vector(0 downto 0);
+    signal state_ack_q    : std_logic_vector(0 downto 0);
+    signal field_live     : std_logic;
+    signal evt_field_tgl  : std_logic;
+    signal evt_rxf_tgl    : std_logic;
+    signal busy_s2        : std_logic;
+    signal halted_s2      : std_logic;
+    signal state_req      : std_logic;
+    signal state_ack      : std_logic;
+    signal state_req_prev : std_logic;
+    signal evt_lvl_d      : std_logic_vector(3 downto 0);
+    signal evt_lvl_q      : std_logic_vector(3 downto 0);
+    signal state_s2       : std_logic_vector(3 downto 0);
+    signal state_cap      : std_logic_vector(3 downto 0);
+    signal stat_lvl_d     : std_logic_vector(1 downto 0);
+    signal stat_lvl_q     : std_logic_vector(1 downto 0);
 
     -- Control in the RF clock
-    signal nfcen_r1, nfcen_r2, listen_r1, listen_r2, field_r1, field_r2 : std_logic;
-    signal halt_r1, halt_r2, halt_rprev, halt_pulse                     : std_logic;
+    signal nfcen_r1   : std_logic;
+    signal nfcen_r2   : std_logic;
+    signal listen_r1  : std_logic;
+    signal listen_r2  : std_logic;
+    signal field_r1   : std_logic;
+    signal field_r2   : std_logic;
+    signal halt_r1    : std_logic;
+    signal halt_r2    : std_logic;
+    signal halt_rprev : std_logic;
+    signal halt_pulse : std_logic;
 
     -- Event levels and state from the RF clock
-    signal rf_rxframe_lvl, rf_txdone_lvl, rf_crcerr_lvl, rf_parerr_lvl : std_logic;
-    signal rf_busy, rf_halted                                          : std_logic;
-    signal rf_state                                                    : std_logic_vector(3 downto 0);
+    signal rf_rxframe_lvl : std_logic;
+    signal rf_txdone_lvl  : std_logic;
+    signal rf_crcerr_lvl  : std_logic;
+    signal rf_parerr_lvl  : std_logic;
+    signal rf_busy        : std_logic;
+    signal rf_halted      : std_logic;
+    signal rf_state       : std_logic_vector(3 downto 0);
 
     -- Receiver
-    signal rx_s2                                                             : std_logic_vector(0 downto 0);
-    signal rx_prev, rx_rstn, rx_active, soc_period, pause_seen, pause_second : std_logic;
-    signal prev_nopause, rx_soc, rx_eoc, last_rx_bit, rx_par_acc             : std_logic;
-    signal rx_pause, rx_open, rx_bound, rx_defer, rx_bit, rx_close           : std_logic;
-    signal etu_cnt, t_etu, t_etu_half, crc_run, crc_m1, crc_m2               : std_logic_vector(15 downto 0);
-    signal since_pause, t_eoc_thresh                                         : std_logic_vector(16 downto 0);
-    signal rx_win                                                            : std_logic_vector(8 downto 0);
-    signal rx_wn                                                             : natural range 0 to 8;
-    signal rx_nbits                                                          : natural range 0 to 9;
-    signal rxb_m1, rxb_m2                                                    : std_logic_vector(7 downto 0);
+    signal rx_s2        : std_logic_vector(0 downto 0);
+    signal rx_prev      : std_logic;
+    signal rx_rstn      : std_logic;
+    signal rx_active    : std_logic;
+    signal soc_period   : std_logic;
+    signal pause_seen   : std_logic;
+    signal pause_second : std_logic;
+    signal prev_nopause : std_logic;
+    signal rx_soc       : std_logic;
+    signal rx_eoc       : std_logic;
+    signal last_rx_bit  : std_logic;
+    signal rx_par_acc   : std_logic;
+    signal rx_pause     : std_logic;
+    signal rx_open      : std_logic;
+    signal rx_bound     : std_logic;
+    signal rx_defer     : std_logic;
+    signal rx_bit       : std_logic;
+    signal rx_close     : std_logic;
+    signal etu_cnt      : std_logic_vector(15 downto 0);
+    signal t_etu        : std_logic_vector(15 downto 0);
+    signal t_etu_half   : std_logic_vector(15 downto 0);
+    signal crc_run      : std_logic_vector(15 downto 0);
+    signal crc_m1       : std_logic_vector(15 downto 0);
+    signal crc_m2       : std_logic_vector(15 downto 0);
+    signal since_pause  : std_logic_vector(16 downto 0);
+    signal t_eoc_thresh : std_logic_vector(16 downto 0);
+    signal rx_win       : std_logic_vector(8 downto 0);
+    signal rx_wn        : natural range 0 to 8;
+    signal rx_nbits     : natural range 0 to 9;
+    signal rxb_m1       : std_logic_vector(7 downto 0);
+    signal rxb_m2       : std_logic_vector(7 downto 0);
 
     -- Settings held for the current frame
-    signal t_uid         : std_logic_vector(31 downto 0);
-    signal t_atqa, t_fdt : std_logic_vector(15 downto 0);
-    signal t_sak         : std_logic_vector(7 downto 0);
-    signal t_autoread    : std_logic;
-    signal fdt_cnt       : std_logic_vector(16 downto 0);
+    signal t_uid      : std_logic_vector(31 downto 0);
+    signal t_atqa     : std_logic_vector(15 downto 0);
+    signal t_fdt      : std_logic_vector(15 downto 0);
+    signal t_sak      : std_logic_vector(7 downto 0);
+    signal t_autoread : std_logic;
+    signal fdt_cnt    : std_logic_vector(16 downto 0);
 
     -- Result of the received frame
-    signal rx_cmd, rx_len                 : std_logic_vector(7 downto 0);
-    signal rx_crcok, rx_parok             : std_logic;
-    signal rx_frame_count, tx_frame_count : std_logic_vector(15 downto 0);
+    signal rx_cmd         : std_logic_vector(7 downto 0);
+    signal rx_len         : std_logic_vector(7 downto 0);
+    signal rx_crcok       : std_logic;
+    signal rx_parok       : std_logic;
+    signal rx_frame_count : std_logic_vector(15 downto 0);
+    signal tx_frame_count : std_logic_vector(15 downto 0);
 
     -- Reply and payload copy
-    signal resp_src                                                           : rsrc_t;
-    signal byte_ptr                                                           : natural range 0 to 31;
-    signal src_byte, bcc_s                                                    : std_logic_vector(7 downto 0);
-    signal resp_len, resp_start                                               : natural range 0 to 32;
-    signal rx_nbytes                                                          : natural range 0 to 255;
-    signal resp_split, resp_appcrc, do_respond, pay_copy, pay_mark, pay_dirty : std_logic;
-    signal pay_busy, is_short                                                 : std_logic;
-    signal resp_splitb, pay_wait                                              : natural range 0 to 7;
-    signal next_state                                                         : iso_t;
-    signal pay_wr_s2                                                          : std_logic_vector(0 downto 0);
-    signal paybuf                                                             : pay16_t;
-    signal pay_ptr                                                            : natural range 0 to 63;
-    signal pay_wi                                                             : natural range 0 to 15;
-    signal shortval                                                           : std_logic_vector(6 downto 0);
+    signal resp_src    : rsrc_t;
+    signal byte_ptr    : natural range 0 to 31;
+    signal src_byte    : std_logic_vector(7 downto 0);
+    signal bcc_s       : std_logic_vector(7 downto 0);
+    signal resp_len    : natural range 0 to 32;
+    signal resp_start  : natural range 0 to 32;
+    signal rx_nbytes   : natural range 0 to 255;
+    signal resp_split  : std_logic;
+    signal resp_appcrc : std_logic;
+    signal do_respond  : std_logic;
+    signal pay_copy    : std_logic;
+    signal pay_mark    : std_logic;
+    signal pay_dirty   : std_logic;
+    signal pay_busy    : std_logic;
+    signal is_short    : std_logic;
+    signal resp_splitb : natural range 0 to 7;
+    signal pay_wait    : natural range 0 to 7;
+    signal next_state  : iso_t;
+    signal pay_wr_s2   : std_logic_vector(0 downto 0);
+    signal paybuf      : pay16_t;
+    signal pay_ptr     : natural range 0 to 63;
+    signal pay_wi      : natural range 0 to 15;
+    signal shortval    : std_logic_vector(6 downto 0);
 
     -- Frame decision
-    signal dec                                                : decision_t;
-    signal ac_match, sel_match, respond, fdt_done, reply_drop : std_logic;
-    signal ac_nfull                                           : natural range 0 to 4;
-    signal ac_rbits                                           : natural range 0 to 7;
+    signal dec        : decision_t;
+    signal ac_match   : std_logic;
+    signal sel_match  : std_logic;
+    signal respond    : std_logic;
+    signal fdt_done   : std_logic;
+    signal reply_drop : std_logic;
+    signal ac_nfull   : natural range 0 to 4;
+    signal ac_rbits   : natural range 0 to 7;
 
     -- Reply composer
     signal cmp_ph  : cmp_t;
@@ -274,17 +364,22 @@ architecture behavioral of NFC is
     signal crc_cmp : std_logic_vector(15 downto 0);
 
     -- Transmitter
-    signal txph                                              : txph_t;
-    signal tx_start, tx_active, tx_done, subc_lvl, tx_modnow : std_logic;
-    signal tx_sh                                             : std_logic_vector(8 downto 0);
-    signal tx_grp                                            : natural range 0 to 9;
-    signal tx_bptr                                           : natural range 0 to 31;
-    signal tx_fph                                            : tfeed_t;
-    signal tx_nbits                                          : natural range 0 to 512;
-    signal tx_bidx                                           : natural range 0 to 511;
-    signal tx_half                                           : natural range 0 to 1;
-    signal tx_tick                                           : std_logic_vector(15 downto 0);
-    signal t_subc, subc_cnt                                  : std_logic_vector(7 downto 0);
+    signal txph      : txph_t;
+    signal tx_start  : std_logic;
+    signal tx_active : std_logic;
+    signal tx_done   : std_logic;
+    signal subc_lvl  : std_logic;
+    signal tx_modnow : std_logic;
+    signal tx_sh     : std_logic_vector(8 downto 0);
+    signal tx_grp    : natural range 0 to 9;
+    signal tx_bptr   : natural range 0 to 31;
+    signal tx_fph    : tfeed_t;
+    signal tx_nbits  : natural range 0 to 512;
+    signal tx_bidx   : natural range 0 to 511;
+    signal tx_half   : natural range 0 to 1;
+    signal tx_tick   : std_logic_vector(15 downto 0);
+    signal t_subc    : std_logic_vector(7 downto 0);
+    signal subc_cnt  : std_logic_vector(7 downto 0);
 
 begin
 
@@ -800,7 +895,8 @@ begin
         rf_clk,
         resetn,
         nfcen_r2)
-        variable etu16, half : std_logic_vector(15 downto 0);
+        variable etu16 : std_logic_vector(15 downto 0);
+        variable half  : std_logic_vector(15 downto 0);
     begin
         if resetn = '0' or nfcen_r2 = '0' then
             rx_prev      <= '1';
@@ -866,13 +962,19 @@ begin
         rf_clk,
         resetn,
         nfcen_r2)
-        variable w            : std_logic_vector(8 downto 0);
-        variable wn, wk       : natural range 0 to 8;
-        variable nbits        : natural range 0 to 9;
-        variable nby          : natural range 0 to 255;
-        variable bb, bm1, bm2 : std_logic_vector(7 downto 0);
-        variable cv, cv1, cv2 : std_logic_vector(15 downto 0);
-        variable par, lastb   : std_logic;
+        variable w     : std_logic_vector(8 downto 0);
+        variable wn    : natural range 0 to 8;
+        variable wk    : natural range 0 to 8;
+        variable nbits : natural range 0 to 9;
+        variable nby   : natural range 0 to 255;
+        variable bb    : std_logic_vector(7 downto 0);
+        variable bm1   : std_logic_vector(7 downto 0);
+        variable bm2   : std_logic_vector(7 downto 0);
+        variable cv    : std_logic_vector(15 downto 0);
+        variable cv1   : std_logic_vector(15 downto 0);
+        variable cv2   : std_logic_vector(15 downto 0);
+        variable par   : std_logic;
+        variable lastb : std_logic;
 
         -- Clears the collected frame
         procedure open_frame is
@@ -1158,10 +1260,12 @@ begin
         rx_nbytes,
         rx_win,
         t_uid)
-        variable nvb, tailref    : std_logic_vector(7 downto 0);
-        variable bytecnt, nvbits : natural;
-        variable nfull           : natural range 0 to 4;
-        variable rbits           : natural range 0 to 7;
+        variable nvb     : std_logic_vector(7 downto 0);
+        variable tailref : std_logic_vector(7 downto 0);
+        variable bytecnt : natural;
+        variable nvbits  : natural;
+        variable nfull   : natural range 0 to 4;
+        variable rbits   : natural range 0 to 7;
     begin
         nvb     := rxbuf_mem(1);
         bytecnt := slv2uint(nvb(7 downto 4));

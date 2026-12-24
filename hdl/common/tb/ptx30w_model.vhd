@@ -474,12 +474,20 @@ begin
         variable i_budget : natural := 0;
         variable i_target : natural := 0;
 
-        variable ichg_ua, iterm_ua, vterm, vtrk, vrchg, limth : natural;
-        variable pct : natural;
+        variable ichg_ua  : natural;
+        variable iterm_ua : natural;
+        variable vterm    : natural;
+        variable vtrk     : natural;
+        variable vrchg    : natural;
+        variable limth    : natural;
+        variable pct      : natural;
 
-        variable ecold, cold, hot, ehot : boolean := false;
-        variable ntc  : natural := PTX_NTC_NORMAL;
-        variable err  : natural := PTX_ERR_NONE;
+        variable ecold : boolean := false;
+        variable cold  : boolean := false;
+        variable hot   : boolean := false;
+        variable ehot  : boolean := false;
+        variable ntc   : natural := PTX_NTC_NORMAL;
+        variable err   : natural := PTX_ERR_NONE;
 
         variable sm_ticks   : natural := 0;
         variable sm_armed   : boolean := true;
@@ -808,8 +816,10 @@ begin
         variable rd_bytes : natural := 0;
         -- After the last read byte the model must release SDA, or the STOP is lost
         variable read_done : boolean := false;
-        variable g, bp, bidx : natural;
-        variable bitv     : std_logic;
+        variable g         : natural;
+        variable bp        : natural;
+        variable bidx      : natural;
+        variable bitv      : std_logic;
 
         -- Wake-up window
         variable wake_deadline : time    := 0 ns;
@@ -1075,12 +1085,14 @@ begin
 
         -- Checks and runs one host frame: length, control byte, payload and optional CRC
         procedure process_frame is
-            variable lenf, opcode, np : natural;
-            variable fcb  : std_logic_vector(7 downto 0);
-            variable rak  : boolean;
-            variable plen : natural;
-            variable p0   : natural;
-            variable rxc  : std_logic_vector(15 downto 0);
+            variable lenf   : natural;
+            variable opcode : natural;
+            variable np     : natural;
+            variable fcb    : std_logic_vector(7 downto 0);
+            variable rak    : boolean;
+            variable plen   : natural;
+            variable p0     : natural;
+            variable rxc    : std_logic_vector(15 downto 0);
             variable status : ptx_byte_array(0 to PTX_RSS_LEN - 1);
         begin
             tx_len       := 0;

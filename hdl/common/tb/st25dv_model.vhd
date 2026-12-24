@@ -156,11 +156,17 @@ begin
         -- End of the internal write cycle
         variable busy_to   : time    := 0 ns;
 
-        variable txn_v, wcommit_v, dsnack_v : natural := 0;
+        variable txn_v     : natural := 0;
+        variable wcommit_v : natural := 0;
+        variable dsnack_v  : natural := 0;
 
         -- Working variables
-        variable g, bp, kk, k : natural;
-        variable ackit, okv   : boolean;
+        variable g     : natural;
+        variable bp    : natural;
+        variable kk    : natural;
+        variable k     : natural;
+        variable ackit : boolean;
+        variable okv   : boolean;
 
         -- Pulse width set by the GPO2 register
         impure function gpo_pulse_len return time is
@@ -301,10 +307,13 @@ begin
 
         -- Store the accepted bytes at the STOP
         procedure commit_write is
-            variable n, r0, r1, rows : natural;
-            variable wt              : time;
-            variable code            : std_logic_vector(7 downto 0);
-            variable same            : boolean;
+            variable n    : natural;
+            variable r0   : natural;
+            variable r1   : natural;
+            variable rows : natural;
+            variable wt   : time;
+            variable code : std_logic_vector(7 downto 0);
+            variable same : boolean;
         begin
             n := wcnt;
             if dead or n = 0 then

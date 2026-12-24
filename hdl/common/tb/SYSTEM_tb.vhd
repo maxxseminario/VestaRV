@@ -39,12 +39,17 @@ architecture sim of SYSTEM_tb is
     signal read_data : std_logic_vector(31 downto 0);
 
     -- Clock outputs
-    signal mclk_out, smclk_out, clk_lfxt_out, clk_hfxt_out : std_logic;
+    signal mclk_out     : std_logic;
+    signal smclk_out    : std_logic;
+    signal clk_lfxt_out : std_logic;
+    signal clk_hfxt_out : std_logic;
 
     -- DCO and power outputs
-    signal en_dco0_out, en_dco1_out : std_logic;
-    signal DCO0_BIAS, DCO1_BIAS     : std_logic_vector(11 downto 0);
-    signal PGEN_mem                 : std_logic_vector(6 downto 0);
+    signal en_dco0_out : std_logic;
+    signal en_dco1_out : std_logic;
+    signal DCO0_BIAS   : std_logic_vector(11 downto 0);
+    signal DCO1_BIAS   : std_logic_vector(11 downto 0);
+    signal PGEN_mem    : std_logic_vector(6 downto 0);
 
     -- Edge counters for the clock outputs
     signal cnt_mclk  : natural := 0;
@@ -66,9 +71,12 @@ architecture sim of SYSTEM_tb is
 
     -- Width and count of the watchdog clear pulses, whose width matters to the watchdog clock
     signal clr_mon_arm : std_logic := '0';
-    signal clr_if, clr_wdt     : std_logic;
-    signal clr_if_w, clr_wdt_w : time    := 0 ns;
-    signal clr_if_n, clr_wdt_n : natural := 0;
+    signal clr_if      : std_logic;
+    signal clr_wdt     : std_logic;
+    signal clr_if_w    : time    := 0 ns;
+    signal clr_wdt_w   : time    := 0 ns;
+    signal clr_if_n    : natural := 0;
+    signal clr_wdt_n   : natural := 0;
 
 begin
 
@@ -159,9 +167,12 @@ begin
 
     -- === Test sequence ===
     stim_proc : process
-        variable rdw        : std_logic_vector(31 downto 0);
-        variable crc        : std_logic_vector(15 downto 0);
-        variable v1, v2, r1, r2 : natural;
+        variable rdw : std_logic_vector(31 downto 0);
+        variable crc : std_logic_vector(15 downto 0);
+        variable v1  : natural;
+        variable v2  : natural;
+        variable r1  : natural;
+        variable r2  : natural;
 
         -- Writes chosen byte lanes, where bus_write always drives all of them
         procedure bus_write_lanes(

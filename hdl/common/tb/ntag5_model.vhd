@@ -359,21 +359,27 @@ begin
         variable rcnt_v  : natural := 0;
 
         -- Scratch variables
-        variable g, bp, n, d : natural;
-        variable blk_v, idx  : natural;
-        variable rd_v        : std_logic_vector(7 downto 0) := x"FF";
-        variable ack_v       : boolean;
-        variable ehb         : std_logic_vector(7 downto 0);
-        variable cfg1        : std_logic_vector(7 downto 0);
-        variable st0, st1    : std_logic_vector(7 downto 0);
-        variable eh_en_v     : std_logic;
-        variable ed_src      : natural;
-        variable ed_on       : std_logic;
-        variable lock_bit    : natural;
-        variable lock_byte   : natural;
-        variable wmask       : std_logic_vector(7 downto 0);
-        variable oldb, newb  : std_logic_vector(7 downto 0);
-        variable nfill       : natural;
+        variable g         : natural;
+        variable bp        : natural;
+        variable n         : natural;
+        variable d         : natural;
+        variable blk_v     : natural;
+        variable idx       : natural;
+        variable rd_v      : std_logic_vector(7 downto 0) := x"FF";
+        variable ack_v     : boolean;
+        variable ehb       : std_logic_vector(7 downto 0);
+        variable cfg1      : std_logic_vector(7 downto 0);
+        variable st0       : std_logic_vector(7 downto 0);
+        variable st1       : std_logic_vector(7 downto 0);
+        variable eh_en_v   : std_logic;
+        variable ed_src    : natural;
+        variable ed_on     : std_logic;
+        variable lock_bit  : natural;
+        variable lock_byte : natural;
+        variable wmask     : std_logic_vector(7 downto 0);
+        variable oldb      : std_logic_vector(7 downto 0);
+        variable newb      : std_logic_vector(7 downto 0);
+        variable nfill     : natural;
 
         -- Reads one memory byte; a block that is not accessible reads FFh
         procedure mem_read(

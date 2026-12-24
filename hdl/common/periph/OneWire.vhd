@@ -121,43 +121,61 @@ architecture behavioral of OneWire is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s : reg_arr_t;
-    signal acc_s           : std_logic_vector(0 to NWORDS-1);
-    signal sr_rd           : std_logic_vector(31 downto 0);
-    signal ow_cr           : std_logic_vector(4 downto 0);
-    signal ow_div          : unsigned(15 downto 0);
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal sr_rd   : std_logic_vector(31 downto 0);
+    signal ow_cr   : std_logic_vector(4 downto 0);
+    signal ow_div  : unsigned(15 downto 0);
 
     -- Command launch and flag-clear requests
-    signal cmd_wr, launch_tgl                          : std_logic;
-    signal desc_op                                     : std_logic_vector(2 downto 0);
-    signal desc_ods                                    : std_logic;
-    signal desc_tx                                     : std_logic_vector(7 downto 0);
-    signal clr_tcif_tgl, clr_nopres_tgl, clr_short_tgl : std_logic;
+    signal cmd_wr         : std_logic;
+    signal launch_tgl     : std_logic;
+    signal desc_op        : std_logic_vector(2 downto 0);
+    signal desc_ods       : std_logic;
+    signal desc_tx        : std_logic_vector(7 downto 0);
+    signal clr_tcif_tgl   : std_logic;
+    signal clr_nopres_tgl : std_logic;
+    signal clr_short_tgl  : std_logic;
 
     -- Synchronizers and edge detection
-    signal busy_c2, dq_s2                                     : std_logic_vector(0 downto 0);
-    signal req_tgl_d, req_tgl_q                               : std_logic_vector(3 downto 0);
-    signal lnch_prev, clrtcif_prev                            : std_logic;
-    signal clrnopres_prev, clrshort_prev                      : std_logic;
-    signal launch_pulse, launch_pending, dq_sync              : std_logic;
+    signal busy_c2        : std_logic_vector(0 downto 0);
+    signal dq_s2          : std_logic_vector(0 downto 0);
+    signal req_tgl_d      : std_logic_vector(3 downto 0);
+    signal req_tgl_q      : std_logic_vector(3 downto 0);
+    signal lnch_prev      : std_logic;
+    signal clrtcif_prev   : std_logic;
+    signal clrnopres_prev : std_logic;
+    signal clrshort_prev  : std_logic;
+    signal launch_pulse   : std_logic;
+    signal launch_pending : std_logic;
+    signal dq_sync        : std_logic;
 
     -- Tick generator
     signal div_cnt : unsigned(15 downto 0);
     signal tick    : std_logic;
 
     -- Protocol engine state
-    signal phase_cnt, phase_len                          : natural range 0 to 4095;
-    signal phase_end                                     : boolean;
-    signal bit_idx                                       : natural range 0 to 7;
-    signal bit_total                                     : natural range 0 to 8;
-    signal latched_op                                    : std_logic_vector(2 downto 0);
-    signal latched_bitval, latched_ods                   : std_logic;
-    signal latched_tx, rx_shift                          : std_logic_vector(7 downto 0);
-    signal wr_bit_val, dq_drive_low, busy                : std_logic;
+    signal phase_cnt      : natural range 0 to 4095;
+    signal phase_len      : natural range 0 to 4095;
+    signal phase_end      : boolean;
+    signal bit_idx        : natural range 0 to 7;
+    signal bit_total      : natural range 0 to 8;
+    signal latched_op     : std_logic_vector(2 downto 0);
+    signal latched_bitval : std_logic;
+    signal latched_ods    : std_logic;
+    signal latched_tx     : std_logic_vector(7 downto 0);
+    signal rx_shift       : std_logic_vector(7 downto 0);
+    signal wr_bit_val     : std_logic;
+    signal dq_drive_low   : std_logic;
+    signal busy           : std_logic;
 
     -- Status flags
-    signal tcif_flag, pres_flag, nopres_flag, short_flag : std_logic;
-    signal nopres_pending                                : std_logic;
+    signal tcif_flag      : std_logic;
+    signal pres_flag      : std_logic;
+    signal nopres_flag    : std_logic;
+    signal short_flag     : std_logic;
+    signal nopres_pending : std_logic;
 
 begin
 

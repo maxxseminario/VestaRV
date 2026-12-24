@@ -19,7 +19,12 @@ architecture tb of pmp_formal_tb is
     signal d_write   : std_logic := '0';
 
     -- Fetch and data grants of the three instances
-    signal f16, d16, f8, d8, foff, doff : std_logic;
+    signal f16  : std_logic;
+    signal d16  : std_logic;
+    signal f8   : std_logic;
+    signal d8   : std_logic;
+    signal foff : std_logic;
+    signal doff : std_logic;
 
     -- Low until the first pattern has settled
     signal settled   : std_logic := '0';
@@ -34,7 +39,9 @@ architecture tb of pmp_formal_tb is
     signal tor_at_hi : std_logic := '0';
 
     -- Region limits
-    signal napot_lo, napot_hi, tor_hi : std_logic_vector(31 downto 0) := (others=>'0');
+    signal napot_lo : std_logic_vector(31 downto 0) := (others=>'0');
+    signal napot_hi : std_logic_vector(31 downto 0) := (others=>'0');
+    signal tor_hi   : std_logic_vector(31 downto 0) := (others=>'0');
 
     -- Address matching modes of an entry
     constant A_TOR   : std_logic_vector(1 downto 0) := "01";
@@ -44,8 +51,8 @@ architecture tb of pmp_formal_tb is
     procedure set_e0(
         signal cfg : out std_logic_vector(127 downto 0);
         a          : std_logic_vector(1 downto 0);
-        x,
-        w,
+        x          : std_logic;
+        w          : std_logic;
         r          : std_logic) is
         variable v : std_logic_vector(127 downto 0) := (others => '0');
     begin

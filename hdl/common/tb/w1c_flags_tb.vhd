@@ -22,24 +22,38 @@ architecture tb of w1c_flags_tb is
 
     -- === Signal declarations ===
     -- Clocks, reset and the ports of the flags
-    signal clk, ClkMem, resetn            : std_logic := '0';
-    signal evt, clr, new_q, flags         : vec := (others => '0');
+    signal clk    : std_logic := '0';
+    signal ClkMem : std_logic := '0';
+    signal resetn : std_logic := '0';
+    signal evt    : vec := (others => '0');
+    signal clr    : vec := (others => '0');
+    signal new_q  : vec := (others => '0');
+    signal flags  : vec := (others => '0');
 
     -- Clock periods, event and clear rates, clock control
-    signal t_clk, t_mem                   : time := 10 ns;
-    signal p_evt, p_clr                   : real := 0.0;
-    signal run_clk, paused                : boolean := true;
-    signal tied, stopping                 : boolean := false;
-    signal osc, mem_osc                   : std_logic := '0';
-    signal t_phase, t_stop                : time := 0 ns;
-    signal every                          : natural := 0;
-    signal done                           : boolean := false;
+    signal t_clk    : time := 10 ns;
+    signal t_mem    : time := 10 ns;
+    signal p_evt    : real := 0.0;
+    signal p_clr    : real := 0.0;
+    signal run_clk  : boolean := true;
+    signal paused   : boolean := true;
+    signal tied     : boolean := false;
+    signal stopping : boolean := false;
+    signal osc      : std_logic := '0';
+    signal mem_osc  : std_logic := '0';
+    signal t_phase  : time := 0 ns;
+    signal t_stop   : time := 0 ns;
+    signal every    : natural := 0;
+    signal done     : boolean := false;
 
     -- Event and arrival counts of each flag
-    signal n_evt, n_new, n_age            : int_arr := (others => 0);
-    signal owed                           : vec := (others => '0');
-    signal round                          : natural := 0;
-    signal n_merge, n_meet                : natural := 0;
+    signal n_evt   : int_arr := (others => 0);
+    signal n_new   : int_arr := (others => 0);
+    signal n_age   : int_arr := (others => 0);
+    signal owed    : vec := (others => '0');
+    signal round   : natural := 0;
+    signal n_merge : natural := 0;
+    signal n_meet  : natural := 0;
 
     -- Stops the run and prints how to reproduce it
     procedure fail(msg : string) is
@@ -210,18 +224,20 @@ begin
     -- === Test sequence ===
     -- Draws clock ratios and rates for each round
     stim: process
-        variable s1    : positive := SEED;
-        variable s2    : positive := 55;
-        variable r     : real;
-        variable edges : natural;
-        variable e0, a0 : integer;
-        variable ratio : real;
-        variable kind, spacing : natural;
-        variable stops : boolean;
+        variable s1      : positive := SEED;
+        variable s2      : positive := 55;
+        variable r       : real;
+        variable edges   : natural;
+        variable e0      : integer;
+        variable a0      : integer;
+        variable ratio   : real;
+        variable kind    : natural;
+        variable spacing : natural;
+        variable stops   : boolean;
 
         -- Random number in a range
         impure function rnd(
-            lo,
+            lo : real;
             hi : real) return real is
         begin
             uniform(s1, s2, r);

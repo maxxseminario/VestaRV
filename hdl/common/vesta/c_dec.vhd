@@ -31,7 +31,7 @@ architecture rtl of c_dec is
     -- Builds an R-type instruction
     function r_type(
         fn7  : std_logic_vector(6 downto 0);
-        src2,
+        src2 : std_logic_vector(4 downto 0);
         src1 : std_logic_vector(4 downto 0);
         fn3  : std_logic_vector(2 downto 0);
         dest : std_logic_vector(4 downto 0)) return std_logic_vector is
@@ -53,7 +53,7 @@ architecture rtl of c_dec is
     -- Builds an S-type instruction
     function s_type(
         imm12 : std_logic_vector(11 downto 0);
-        src2,
+        src2  : std_logic_vector(4 downto 0);
         src1  : std_logic_vector(4 downto 0);
         fn3   : std_logic_vector(2 downto 0)) return std_logic_vector is
     begin
@@ -160,14 +160,19 @@ begin
     -- === Decoder ===
     -- Expands the instruction by quadrant and funct3
     decompress_proc: process(instr_in, resetn)
-        variable c                          : std_logic_vector(15 downto 0);
-        variable key                        : std_logic_vector(4 downto 0);
-        variable rd, rs2, rd_p, rs1_p       : std_logic_vector(4 downto 0);
-        variable imm_ci, imm_4spn, imm_16sp : std_logic_vector(11 downto 0);
-        variable imm_lsw                    : std_logic_vector(11 downto 0);
-        variable imm_cj                     : std_logic_vector(20 downto 0);
-        variable imm_cb                     : std_logic_vector(12 downto 0);
-        variable dec                        : std_logic_vector(ILEN-1 downto 0);
+        variable c        : std_logic_vector(15 downto 0);
+        variable key      : std_logic_vector(4 downto 0);
+        variable rd       : std_logic_vector(4 downto 0);
+        variable rs2      : std_logic_vector(4 downto 0);
+        variable rd_p     : std_logic_vector(4 downto 0);
+        variable rs1_p    : std_logic_vector(4 downto 0);
+        variable imm_ci   : std_logic_vector(11 downto 0);
+        variable imm_4spn : std_logic_vector(11 downto 0);
+        variable imm_16sp : std_logic_vector(11 downto 0);
+        variable imm_lsw  : std_logic_vector(11 downto 0);
+        variable imm_cj   : std_logic_vector(20 downto 0);
+        variable imm_cb   : std_logic_vector(12 downto 0);
+        variable dec      : std_logic_vector(ILEN-1 downto 0);
     begin
         -- Fields of the compressed encoding
         c     := instr_in(15 downto 0);

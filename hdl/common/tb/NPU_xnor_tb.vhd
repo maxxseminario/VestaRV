@@ -291,12 +291,12 @@ begin
 
 		-- Programs the addresses, threshold and sizes of a case and starts it
 		procedure think_start(
-            k,
-            n,
-            thresh,
-            ivsar,
-            wvsar,
-            ovsar : integer) is
+            k      : integer;
+            n      : integer;
+            thresh : integer;
+            ivsar  : integer;
+            wvsar  : integer;
+            ovsar  : integer) is
 			variable cr : std_logic_vector(31 downto 0);
 			variable nw : integer;
 		begin
@@ -352,14 +352,19 @@ begin
 			file in_f  : text;
 			file w_f   : text;
 			file exp_f : text;
-			variable k_v, n_v, thresh_v, ivsar_v, wvsar_v, ovsar_v : integer;
-			variable nw_v    : integer;
-			variable addr    : integer;
-			variable exp_val : integer;
-			variable act_val : integer;
-			variable outc    : integer;
-			variable poll_ok : boolean;
-			variable wv      : std_logic_vector(31 downto 0);
+			variable k_v      : integer;
+			variable n_v      : integer;
+			variable thresh_v : integer;
+			variable ivsar_v  : integer;
+			variable wvsar_v  : integer;
+			variable ovsar_v  : integer;
+			variable nw_v     : integer;
+			variable addr     : integer;
+			variable exp_val  : integer;
+			variable act_val  : integer;
+			variable outc     : integer;
+			variable poll_ok  : boolean;
+			variable wv       : std_logic_vector(31 downto 0);
 		begin
 			report "[NPU_XNOR_TB] === case: " & case_name & " ===" severity note;
 

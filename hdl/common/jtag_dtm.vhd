@@ -108,33 +108,37 @@ architecture rtl of jtag_dtm is
 
     -- === Signal declarations ===
     -- JTAG clock side
-    signal tap_state              : integer range 0 to 15;
-    signal ir_r                   : std_logic_vector(4 downto 0);
-    signal ir_sh                  : std_logic_vector(4 downto 0);
-    signal dr                     : std_logic_vector(DR_HI downto 0);
-    signal sticky                 : std_logic_vector(1 downto 0);
-    signal pending, busy          : std_logic;
-    signal req_tgl                : std_logic;
-    signal req_hold               : std_logic_vector(DR_HI downto 0);
-    signal shadow                 : std_logic_vector(DR_HI downto 0);
-    signal rsp_sync_d, rsp_sync_q : std_logic_vector(0 downto 0);
-    signal rsp_s2                 : std_logic;
-    signal tdo_r                  : std_logic;
-    signal sel                    : integer range 0 to 3;
-    signal dtmcs_w                : std_logic_vector(31 downto 0);
+    signal tap_state  : integer range 0 to 15;
+    signal ir_r       : std_logic_vector(4 downto 0);
+    signal ir_sh      : std_logic_vector(4 downto 0);
+    signal dr         : std_logic_vector(DR_HI downto 0);
+    signal sticky     : std_logic_vector(1 downto 0);
+    signal pending    : std_logic;
+    signal busy       : std_logic;
+    signal req_tgl    : std_logic;
+    signal req_hold   : std_logic_vector(DR_HI downto 0);
+    signal shadow     : std_logic_vector(DR_HI downto 0);
+    signal rsp_sync_d : std_logic_vector(0 downto 0);
+    signal rsp_sync_q : std_logic_vector(0 downto 0);
+    signal rsp_s2     : std_logic;
+    signal tdo_r      : std_logic;
+    signal sel        : integer range 0 to 3;
+    signal dtmcs_w    : std_logic_vector(31 downto 0);
 
     -- System clock side
-    signal req_sync_d, req_sync_q     : std_logic_vector(0 downto 0);
-    signal trstn_sync_d, trstn_sync_q : std_logic_vector(0 downto 0);
-    signal req_s2                     : std_logic;
-    signal trstn_s2                   : std_logic;
-    signal trstn_guard                : std_logic_vector(2 downto 0);
-    signal rst_guard                  : std_logic_vector(2 downto 0);
-    signal m_state                    : integer range 0 to 2;
-    signal req_vld_r                  : std_logic;
-    signal rsp_op_h                   : std_logic_vector(1 downto 0);
-    signal rsp_data_h                 : std_logic_vector(31 downto 0);
-    signal rsp_tgl                    : std_logic;
+    signal req_sync_d   : std_logic_vector(0 downto 0);
+    signal req_sync_q   : std_logic_vector(0 downto 0);
+    signal trstn_sync_d : std_logic_vector(0 downto 0);
+    signal trstn_sync_q : std_logic_vector(0 downto 0);
+    signal req_s2       : std_logic;
+    signal trstn_s2     : std_logic;
+    signal trstn_guard  : std_logic_vector(2 downto 0);
+    signal rst_guard    : std_logic_vector(2 downto 0);
+    signal m_state      : integer range 0 to 2;
+    signal req_vld_r    : std_logic;
+    signal rsp_op_h     : std_logic_vector(1 downto 0);
+    signal rsp_data_h   : std_logic_vector(31 downto 0);
+    signal rsp_tgl      : std_logic;
 begin
     -- === Debug disabled ===
     -- Ties off every output

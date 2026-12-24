@@ -102,18 +102,42 @@ architecture sim of board_harvest_tb is
 
     -- Reset pad signals
     signal resetn_pad : std_logic;
-    signal resetn_in, resetn_out, resetn_dir, resetn_ren : std_logic;
+    signal resetn_in  : std_logic;
+    signal resetn_out : std_logic;
+    signal resetn_dir : std_logic;
+    signal resetn_ren : std_logic;
 
     -- Pad nets of GPIO ports 1 to 4
-    signal prt1, prt2, prt3, prt4 : std_logic_vector(7 downto 0);
+    signal prt1 : std_logic_vector(7 downto 0);
+    signal prt2 : std_logic_vector(7 downto 0);
+    signal prt3 : std_logic_vector(7 downto 0);
+    signal prt4 : std_logic_vector(7 downto 0);
 
     -- Port signals between the MCU and its pads
-    signal prt1_in, prt1_out, prt1_dir, prt1_ren : std_logic_vector(7 downto 0);
-    signal prt2_in, prt2_out, prt2_dir, prt2_ren : std_logic_vector(7 downto 0);
-    signal prt3_in, prt3_out, prt3_dir, prt3_ren : std_logic_vector(7 downto 0);
-    signal prt4_in, prt4_out, prt4_dir, prt4_ren : std_logic_vector(7 downto 0);
-    signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
-    signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
+    signal prt1_in  : std_logic_vector(7 downto 0);
+    signal prt1_out : std_logic_vector(7 downto 0);
+    signal prt1_dir : std_logic_vector(7 downto 0);
+    signal prt1_ren : std_logic_vector(7 downto 0);
+    signal prt2_in  : std_logic_vector(7 downto 0);
+    signal prt2_out : std_logic_vector(7 downto 0);
+    signal prt2_dir : std_logic_vector(7 downto 0);
+    signal prt2_ren : std_logic_vector(7 downto 0);
+    signal prt3_in  : std_logic_vector(7 downto 0);
+    signal prt3_out : std_logic_vector(7 downto 0);
+    signal prt3_dir : std_logic_vector(7 downto 0);
+    signal prt3_ren : std_logic_vector(7 downto 0);
+    signal prt4_in  : std_logic_vector(7 downto 0);
+    signal prt4_out : std_logic_vector(7 downto 0);
+    signal prt4_dir : std_logic_vector(7 downto 0);
+    signal prt4_ren : std_logic_vector(7 downto 0);
+    signal prt5_in  : std_logic_vector(7 downto 0);
+    signal prt5_out : std_logic_vector(7 downto 0);
+    signal prt5_dir : std_logic_vector(7 downto 0);
+    signal prt5_ren : std_logic_vector(7 downto 0);
+    signal prt6_in  : std_logic_vector(7 downto 0);
+    signal prt6_out : std_logic_vector(7 downto 0);
+    signal prt6_dir : std_logic_vector(7 downto 0);
+    signal prt6_ren : std_logic_vector(7 downto 0);
 
     -- Core register a0, which carries the test result
     signal a0 : std_logic_vector(31 downto 0);
@@ -123,11 +147,14 @@ architecture sim of board_harvest_tb is
     constant FAIL_LABEL : std_logic_vector(31 downto 0) := x"DEADBEEF";
 
     -- Boot flash, used only by the negative control
-    signal spi_clk, spi_cs, spi_mosi, spi_miso : std_logic;
-    signal flash_awake     : std_logic := '0';
-    signal cs_flash        : std_logic;
-    signal boot_done_flag  : std_logic;
-    signal ram_file_name   : string(1 to 29) := TEST_FILE;
+    signal spi_clk        : std_logic;
+    signal spi_cs         : std_logic;
+    signal spi_mosi       : std_logic;
+    signal spi_miso       : std_logic;
+    signal flash_awake    : std_logic := '0';
+    signal cs_flash       : std_logic;
+    signal boot_done_flag : std_logic;
+    signal ram_file_name  : string(1 to 29) := TEST_FILE;
 
     -- Counts flash selects
     signal cs_fall_cnt     : natural := 0;
@@ -145,16 +172,21 @@ architecture sim of board_harvest_tb is
     type u8_arr is array (natural range <>) of std_logic_vector(7 downto 0);
 
     -- I2C pin drives of the factory master and the tag
-    signal m_sda_oe, m_scl_oe : std_logic := '0';
-    signal d_sda_out, d_sda_oe : std_logic;
-    signal d_scl_out, d_scl_oe : std_logic;
-    signal d_ed_oe             : std_logic;
-    signal ed_n                : std_logic;
+    signal m_sda_oe  : std_logic := '0';
+    signal m_scl_oe  : std_logic := '0';
+    signal d_sda_out : std_logic;
+    signal d_sda_oe  : std_logic;
+    signal d_scl_out : std_logic;
+    signal d_scl_oe  : std_logic;
+    signal d_ed_oe   : std_logic;
+    signal ed_n      : std_logic;
 
     -- Energy harvesting outputs of the tag
-    signal eh_enabled, eh_vout_on, eh_vout_rfu_v : std_logic;
-    signal eh_vout_mv : natural;
-    signal eh_iout_ua : natural;
+    signal eh_enabled    : std_logic;
+    signal eh_vout_on    : std_logic;
+    signal eh_vout_rfu_v : std_logic;
+    signal eh_vout_mv    : natural;
+    signal eh_iout_ua    : natural;
 
     -- Tag model observation signals
     signal obs_variant_ok  : std_logic;
@@ -171,15 +203,23 @@ architecture sim of board_harvest_tb is
     signal obs_eep_busy    : std_logic;
 
     -- Harvester, storage capacitor and supplies
-    signal vin_mv, iin_ua           : natural := 0;
-    signal load_ua, load_aux_ua     : natural := 0;
-    signal vstor_mv                 : natural;
-    signal vout_mv, vout_aux_mv     : natural;
-    signal vbat_ok                  : std_logic;
-    signal vbat_ok_mv               : natural;
-    signal cold_start, charging     : std_logic;
-    signal ov, uv, ilim             : std_logic;
-    signal e_in_uj, e_load_uj, e_stor_uj : natural;
+    signal vin_mv      : natural := 0;
+    signal iin_ua      : natural := 0;
+    signal load_ua     : natural := 0;
+    signal load_aux_ua : natural := 0;
+    signal vstor_mv    : natural;
+    signal vout_mv     : natural;
+    signal vout_aux_mv : natural;
+    signal vbat_ok     : std_logic;
+    signal vbat_ok_mv  : natural;
+    signal cold_start  : std_logic;
+    signal charging    : std_logic;
+    signal ov          : std_logic;
+    signal uv          : std_logic;
+    signal ilim        : std_logic;
+    signal e_in_uj     : natural;
+    signal e_load_uj   : natural;
+    signal e_stor_uj   : natural;
 
     -- Power-good and its edge counts
     signal pgood      : std_logic;
@@ -210,8 +250,12 @@ architecture sim of board_harvest_tb is
     constant PWRSTS_BOOT2 : std_logic_vector(7 downto 0) := x"2F";
 
     -- RF signals between the chip and the reader
-    signal rf_clk_w, rf_rx_w, field_detect_w : std_logic;
-    signal rf_txmod_w, rf_tx_en_w, afe_en_w  : std_logic;
+    signal rf_clk_w       : std_logic;
+    signal rf_rx_w        : std_logic;
+    signal field_detect_w : std_logic;
+    signal rf_txmod_w     : std_logic;
+    signal rf_tx_en_w     : std_logic;
+    signal afe_en_w       : std_logic;
 
     -- Reader model control
     signal cfg_field          : std_logic := '0';
@@ -799,25 +843,28 @@ begin
 
     -- Runs the whole story
     stim : process
-        variable aack : boolean;
-        variable ni   : integer;
-        variable rd1  : u8_arr(0 to 0);
-        variable fr   : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
-        variable txn_tgt : natural := 0;
-        variable v_prev, v_now : natural;
-        variable mono_ok  : boolean;
-        variable ok       : boolean;
+        variable aack        : boolean;
+        variable ni          : integer;
+        variable rd1         : u8_arr(0 to 0);
+        variable fr          : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
+        variable txn_tgt     : natural := 0;
+        variable v_prev      : natural;
+        variable v_now       : natural;
+        variable mono_ok     : boolean;
+        variable ok          : boolean;
         variable file_exists : boolean;
-        variable t_pg1, t_boot1, t_pg2 : time;
-        variable exp_err : natural;
-        variable i       : integer;
+        variable t_pg1       : time;
+        variable t_boot1     : time;
+        variable t_pg2       : time;
+        variable exp_err     : natural;
+        variable i           : integer;
 
         -- Write one tag memory block
         procedure wr_block(
             blk : in  natural;
-            b0,
-            b1,
-            b2,
+            b0  : in  std_logic_vector(7 downto 0);
+            b1  : in  std_logic_vector(7 downto 0);
+            b2  : in  std_logic_vector(7 downto 0);
             b3  : in  std_logic_vector(7 downto 0);
             aa  : out boolean;
             nn  : out integer) is

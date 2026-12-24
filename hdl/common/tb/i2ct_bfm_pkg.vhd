@@ -63,10 +63,10 @@ package i2ct_bfm_pkg is
     -- === Function and procedure declarations ===
     -- Control word
     function i2ct_mk_cr(
-        en,
-        gcen,
-        csen,
-        aeie,
+        en     : std_logic;
+        gcen   : std_logic;
+        csen   : std_logic;
+        aeie   : std_logic;
         dataie : std_logic;
         sad    : std_logic_vector(6 downto 0);
         sadm   : std_logic_vector(6 downto 0))
@@ -95,10 +95,10 @@ package body i2ct_bfm_pkg is
     -- === Package body ===
     -- Control word
     function i2ct_mk_cr(
-        en,
-        gcen,
-        csen,
-        aeie,
+        en     : std_logic;
+        gcen   : std_logic;
+        csen   : std_logic;
+        aeie   : std_logic;
         dataie : std_logic;
         sad    : std_logic_vector(6 downto 0);
         sadm   : std_logic_vector(6 downto 0))

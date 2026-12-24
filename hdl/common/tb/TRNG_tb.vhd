@@ -95,9 +95,10 @@ architecture sim of TRNG_tb is
     signal ref_decim : std_logic_vector(3 downto 0) := (others => '0');
 
     -- Copy of the source generator and its synchronizer
-    signal ref_lfsr  : std_logic_vector(31 downto 0) := (others => '0');
-    signal ref_s1, ref_s2 : std_logic := '0';
-    signal ref_sync  : std_logic := '0';
+    signal ref_lfsr : std_logic_vector(31 downto 0) := (others => '0');
+    signal ref_s1   : std_logic := '0';
+    signal ref_s2   : std_logic := '0';
+    signal ref_sync : std_logic := '0';
 
     -- Copy of the sample divider
     signal ref_decim_reload : std_logic_vector(15 downto 0) := (others => '0');
@@ -111,11 +112,13 @@ architecture sim of TRNG_tb is
     signal ref_word_valid : std_logic := '0';
 
     -- Read handshake into the reference model
-    signal ref_dr_read_req      : std_logic := '0';
-    signal ref_consume_pending  : std_logic := '0';
-    signal ref_consume_tgl      : std_logic := '0';
-    signal rc1, rc2, rcprev     : std_logic := '0';
-    signal ref_consume_pulse    : std_logic := '0';
+    signal ref_dr_read_req     : std_logic := '0';
+    signal ref_consume_pending : std_logic := '0';
+    signal ref_consume_tgl     : std_logic := '0';
+    signal rc1                 : std_logic := '0';
+    signal rc2                 : std_logic := '0';
+    signal rcprev              : std_logic := '0';
+    signal ref_consume_pulse   : std_logic := '0';
 
 begin
 
@@ -321,17 +324,18 @@ begin
     -- === Test sequence ===
     -- Runs every test group in order
     stim_proc : process
-        variable rdw, exp_word : std_logic_vector(31 downto 0);
-        variable ok            : boolean;
-        variable quiet_ok      : boolean;
+        variable rdw      : std_logic_vector(31 downto 0);
+        variable exp_word : std_logic_vector(31 downto 0);
+        variable ok       : boolean;
+        variable quiet_ok : boolean;
 
         -- Writes the control register and the reference settings in the same cycle
         procedure set_cr(
-            en,
-            drdyie,
-            almie : std_logic;
-            rosel : std_logic_vector(3 downto 0);
-            decim : std_logic_vector(3 downto 0)) is
+            en     : std_logic;
+            drdyie : std_logic;
+            almie  : std_logic;
+            rosel  : std_logic_vector(3 downto 0);
+            decim  : std_logic_vector(3 downto 0)) is
         begin
             bus_write(clk, pbus, TRNG_SLOT_CR, trng_mk_cr(en, drdyie, almie, rosel, decim));
             ref_en    <= en;

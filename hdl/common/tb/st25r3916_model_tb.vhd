@@ -238,16 +238,20 @@ begin
     -- Runs all test groups
     stim_proc : process
 
-        variable v, d0, d1, d2 : std_logic_vector(7 downto 0);
-        variable dummy         : std_logic_vector(7 downto 0);
-        variable n0, n1        : natural;
-        variable f0            : natural;
-        variable w0            : natural;
-        variable neg_val       : std_logic_vector(7 downto 0);
-        variable exp_err       : natural;
-        variable fr            : nfc_byte_array(0 to NFC_MAX_BYTES - 1);
-        variable t0            : natural;
-        variable ok            : boolean;
+        variable v       : std_logic_vector(7 downto 0);
+        variable d0      : std_logic_vector(7 downto 0);
+        variable d1      : std_logic_vector(7 downto 0);
+        variable d2      : std_logic_vector(7 downto 0);
+        variable dummy   : std_logic_vector(7 downto 0);
+        variable n0      : natural;
+        variable n1      : natural;
+        variable f0      : natural;
+        variable w0      : natural;
+        variable neg_val : std_logic_vector(7 downto 0);
+        variable exp_err : natural;
+        variable fr      : nfc_byte_array(0 to NFC_MAX_BYTES - 1);
+        variable t0      : natural;
+        variable ok      : boolean;
 
         -- Starts a frame
         procedure spi_open is
@@ -298,8 +302,8 @@ begin
         -- Writes three registers from one address
         procedure reg_wr3(
             a  : natural;
-            da,
-            db,
+            da : std_logic_vector(7 downto 0);
+            db : std_logic_vector(7 downto 0);
             dc : std_logic_vector(7 downto 0)) is
         begin
             spi_open;
@@ -326,8 +330,8 @@ begin
         -- Reads three registers from one address
         procedure reg_rd3(
             a  : natural;
-            da,
-            db,
+            da : out std_logic_vector(7 downto 0);
+            db : out std_logic_vector(7 downto 0);
             dc : out std_logic_vector(7 downto 0)) is
             variable acc : std_logic_vector(7 downto 0);
         begin
@@ -378,8 +382,8 @@ begin
 
         -- Loads three bytes into the FIFO
         procedure fifo_wr3(
-            da,
-            db,
+            da : std_logic_vector(7 downto 0);
+            db : std_logic_vector(7 downto 0);
             dc : std_logic_vector(7 downto 0)) is
         begin
             spi_open;
@@ -392,8 +396,8 @@ begin
 
         -- Reads three bytes from the FIFO
         procedure fifo_rd3(
-            da,
-            db,
+            da : out std_logic_vector(7 downto 0);
+            db : out std_logic_vector(7 downto 0);
             dc : out std_logic_vector(7 downto 0)) is
             variable acc : std_logic_vector(7 downto 0);
         begin

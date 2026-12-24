@@ -34,8 +34,10 @@ architecture sim of sync_tb is
     signal d4 : std_logic_vector(3 downto 0) := (others => '0');
 
     -- Outputs of the chains, by width and depth
-    signal q1_d2, q1_d3 : std_logic_vector(0 downto 0);
-    signal q4_d2, q4_d3 : std_logic_vector(3 downto 0);
+    signal q1_d2 : std_logic_vector(0 downto 0);
+    signal q1_d3 : std_logic_vector(0 downto 0);
+    signal q4_d2 : std_logic_vector(3 downto 0);
+    signal q4_d3 : std_logic_vector(3 downto 0);
 
     -- Output with a literal reset value, whose bit order must be kept
     signal q3_lit : std_logic_vector(2 downto 0);

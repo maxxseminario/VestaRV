@@ -28,14 +28,14 @@ package qspi_bfm_pkg is
 
     -- Control word
     function qspi_mk_cr(
-        en,
-        cpol,
-        cpha,
-        tcie,
+        en    : std_logic;
+        cpol  : std_logic;
+        cpha  : std_logic;
+        tcie  : std_logic;
         rxfie : std_logic;
-        cmdw,
-        adrw,
-        datw,
+        cmdw  : std_logic_vector(1 downto 0);
+        adrw  : std_logic_vector(1 downto 0);
+        datw  : std_logic_vector(1 downto 0);
         awid  : std_logic_vector(1 downto 0);
         dummy : std_logic_vector(4 downto 0);
         br    : std_logic_vector(7 downto 0))
@@ -102,14 +102,14 @@ package body qspi_bfm_pkg is
     -- === Register word builders ===
     -- Control word
     function qspi_mk_cr(
-        en,
-        cpol,
-        cpha,
-        tcie,
+        en    : std_logic;
+        cpol  : std_logic;
+        cpha  : std_logic;
+        tcie  : std_logic;
         rxfie : std_logic;
-        cmdw,
-        adrw,
-        datw,
+        cmdw  : std_logic_vector(1 downto 0);
+        adrw  : std_logic_vector(1 downto 0);
+        datw  : std_logic_vector(1 downto 0);
         awid  : std_logic_vector(1 downto 0);
         dummy : std_logic_vector(4 downto 0);
         br    : std_logic_vector(7 downto 0))

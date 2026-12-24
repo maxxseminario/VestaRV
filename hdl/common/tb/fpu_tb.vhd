@@ -26,14 +26,17 @@ architecture tb of fpu_tb is
     signal fpu_start : std_logic := '0';
     signal fp_op     : std_logic_vector(3 downto 0) := (others => '0');
     signal rm        : std_logic_vector(2 downto 0) := (others => '0');
-    signal fp_a, fp_b, fp_c : std_logic_vector(31 downto 0) := (others => '0');
+    signal fp_a      : std_logic_vector(31 downto 0) := (others => '0');
+    signal fp_b      : std_logic_vector(31 downto 0) := (others => '0');
+    signal fp_c      : std_logic_vector(31 downto 0) := (others => '0');
     signal fpu_done  : std_logic;
     signal fp_result : std_logic_vector(31 downto 0);
     signal fp_flags  : std_logic_vector(4 downto 0);
 
     -- Combinational FPU
-    signal fp_s_op   : std_logic_vector(3 downto 0) := (others => '0');
-    signal fp_s_a, fp_s_b : std_logic_vector(31 downto 0) := (others => '0');
+    signal fp_s_op     : std_logic_vector(3 downto 0) := (others => '0');
+    signal fp_s_a      : std_logic_vector(31 downto 0) := (others => '0');
+    signal fp_s_b      : std_logic_vector(31 downto 0) := (others => '0');
     signal fp_s_result : std_logic_vector(31 downto 0);
     signal fp_s_flags  : std_logic_vector(4 downto 0);
 
@@ -226,25 +229,38 @@ begin
     -- Reads the vector file and checks each line
     stim : process
         file vf         : text;
-        variable fstatus: file_open_status;
-        variable L      : line;
-        variable kc, rc, sp : character;
-        variable op2, fh    : string(1 to 2);
-        variable ah, bh, chs, rh : string(1 to 8);
-        variable kind, opv, rmv : integer;
-        variable av, bv, cv, expv : std_logic_vector(31 downto 0);
-        variable expf   : std_logic_vector(4 downto 0);
-        variable gotv   : std_logic_vector(31 downto 0);
-        variable gotf   : std_logic_vector(4 downto 0);
-        variable pulse  : boolean;
-        variable idle   : natural;
-        variable ntiny  : natural := 0;
-        variable cyc    : integer;
-        variable nvec, nfail : integer := 0;
-        variable shown  : integer := 0;
-        variable cmin, cmax : int13  := (others => 0);
-        variable cinit  : bool13 := (others => false);
-        variable ok     : boolean;
+        variable fstatus : file_open_status;
+        variable L       : line;
+        variable kc      : character;
+        variable rc      : character;
+        variable sp      : character;
+        variable op2     : string(1 to 2);
+        variable fh      : string(1 to 2);
+        variable ah      : string(1 to 8);
+        variable bh      : string(1 to 8);
+        variable chs     : string(1 to 8);
+        variable rh      : string(1 to 8);
+        variable kind    : integer;
+        variable opv     : integer;
+        variable rmv     : integer;
+        variable av      : std_logic_vector(31 downto 0);
+        variable bv      : std_logic_vector(31 downto 0);
+        variable cv      : std_logic_vector(31 downto 0);
+        variable expv    : std_logic_vector(31 downto 0);
+        variable expf    : std_logic_vector(4 downto 0);
+        variable gotv    : std_logic_vector(31 downto 0);
+        variable gotf    : std_logic_vector(4 downto 0);
+        variable pulse   : boolean;
+        variable idle    : natural;
+        variable ntiny   : natural := 0;
+        variable cyc     : integer;
+        variable nvec    : integer := 0;
+        variable nfail   : integer := 0;
+        variable shown   : integer := 0;
+        variable cmin    : int13 := (others => 0);
+        variable cmax    : int13 := (others => 0);
+        variable cinit   : bool13 := (others => false);
+        variable ok      : boolean;
     begin
         file_open(fstatus, vf, VECFILE, READ_MODE);
         if fstatus /= OPEN_OK then

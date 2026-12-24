@@ -78,10 +78,10 @@ architecture behavioral of DMA is
 
     -- Picks the trigger that a channel waits for
     function trig_sel(
-        trg : std_logic_vector(3 downto 0);
-        uart,
-        qspi,
-        nfc : std_logic) return std_logic is
+        trg  : std_logic_vector(3 downto 0);
+        uart : std_logic;
+        qspi : std_logic;
+        nfc  : std_logic) return std_logic is
     begin
         case trg is
             when TRG_UART => return uart;
@@ -106,19 +106,30 @@ architecture behavioral of DMA is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s         : reg_arr_t;
-    signal acc_s                   : std_logic_vector(0 to NWORDS-1);
-    signal cr_hit, sr_hit, crc_hit : std_logic;
-    signal cr_rd, sr_rd, crc_rd    : std_logic_vector(31 downto 0);
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal cr_hit  : std_logic;
+    signal sr_hit  : std_logic;
+    signal crc_hit : std_logic;
+    signal cr_rd   : std_logic_vector(31 downto 0);
+    signal sr_rd   : std_logic_vector(31 downto 0);
+    signal crc_rd  : std_logic_vector(31 downto 0);
 
     -- Register fields and command toggles
-    signal dmaen, doneie, errie      : std_logic;
-    signal src_reg, dst_reg, len_reg : slv32_arr;
-    signal cfg_reg                   : slv8_arr;
-    signal crc_seed_reg              : std_logic_vector(15 downto 0);
-    signal go_tgl, abort_tgl         : sl_arr;
-    signal clr_done_tgl, clr_err_tgl : sl_arr;
-    signal crc_wr_tgl                : std_logic;
+    signal dmaen        : std_logic;
+    signal doneie       : std_logic;
+    signal errie        : std_logic;
+    signal src_reg      : slv32_arr;
+    signal dst_reg      : slv32_arr;
+    signal len_reg      : slv32_arr;
+    signal cfg_reg      : slv8_arr;
+    signal crc_seed_reg : std_logic_vector(15 downto 0);
+    signal go_tgl       : sl_arr;
+    signal abort_tgl    : sl_arr;
+    signal clr_done_tgl : sl_arr;
+    signal clr_err_tgl  : sl_arr;
+    signal crc_wr_tgl   : std_logic;
 
     -- Register word of each channel setting
     function wSrc(ch : natural) return natural is begin return DMAxC0SRC_WORD + 4 * ch; end function;
@@ -157,38 +168,76 @@ architecture behavioral of DMA is
     );
 
     -- Commands and triggers across the clock domains
-    signal busy_slv, busy_sync_slv                  : sl_arr;
-    signal go_slv, go_sync_slv, go_prev             : sl_arr;
-    signal ab_slv, ab_sync_slv, ab_prev             : sl_arr;
-    signal cd_slv, cd_sync_slv, cd_prev             : sl_arr;
-    signal ce_slv, ce_sync_slv, ce_prev             : sl_arr;
-    signal crcw_c2, crcw_prev                       : std_logic;
-    signal tu2, tu_prev, tq2, tq_prev, tn2, tn_prev : std_logic;
+    signal busy_slv      : sl_arr;
+    signal busy_sync_slv : sl_arr;
+    signal go_slv        : sl_arr;
+    signal go_sync_slv   : sl_arr;
+    signal go_prev       : sl_arr;
+    signal ab_slv        : sl_arr;
+    signal ab_sync_slv   : sl_arr;
+    signal ab_prev       : sl_arr;
+    signal cd_slv        : sl_arr;
+    signal cd_sync_slv   : sl_arr;
+    signal cd_prev       : sl_arr;
+    signal ce_slv        : sl_arr;
+    signal ce_sync_slv   : sl_arr;
+    signal ce_prev       : sl_arr;
+    signal crcw_c2       : std_logic;
+    signal crcw_prev     : std_logic;
+    signal tu2           : std_logic;
+    signal tu_prev       : std_logic;
+    signal tq2           : std_logic;
+    signal tq_prev       : std_logic;
+    signal tn2           : std_logic;
+    signal tn_prev       : std_logic;
 
     -- One-cycle pulses made from the toggles and triggers
-    signal go_pulse, abort_pulse, clr_done_pulse, clr_err_pulse : sl_arr;
-    signal crc_wr_pulse, evt_uart, evt_qspi, evt_nfc            : std_logic;
+    signal go_pulse       : sl_arr;
+    signal abort_pulse    : sl_arr;
+    signal clr_done_pulse : sl_arr;
+    signal clr_err_pulse  : sl_arr;
+    signal crc_wr_pulse   : std_logic;
+    signal evt_uart       : std_logic;
+    signal evt_qspi       : std_logic;
+    signal evt_nfc        : std_logic;
 
     -- Working copy of each descriptor
-    signal src_work, dst_work : slv17_arr;
-    signal len_work           : slv32_arr;
-    signal cfg_work           : slv8_arr;
+    signal src_work : slv17_arr;
+    signal dst_work : slv17_arr;
+    signal len_work : slv32_arr;
+    signal cfg_work : slv8_arr;
 
     -- Channel state and flags
-    signal go_pending, task_go_eff                       : sl_arr;
-    signal busy, pace_go, abort_req, done_flag, err_flag : sl_arr;
-    signal evt_done_p                                    : sl_arr;
-    signal evt_err_p, busy_any, in_clr                   : std_logic;
+    signal go_pending  : sl_arr;
+    signal task_go_eff : sl_arr;
+    signal busy        : sl_arr;
+    signal pace_go     : sl_arr;
+    signal abort_req   : sl_arr;
+    signal done_flag   : sl_arr;
+    signal err_flag    : sl_arr;
+    signal evt_done_p  : sl_arr;
+    signal evt_err_p   : std_logic;
+    signal busy_any    : std_logic;
+    signal in_clr      : std_logic;
 
     -- Launch, channel choice and end of a word
-    signal go_req, refuse, start, stop       : sl_arr;
-    signal sel                               : natural range 0 to 3;
-    signal sel_addr                          : std_logic_vector(14 downto 0);
-    signal sel_valid, sel_guard              : std_logic;
-    signal read_start, read_deny             : std_logic;
-    signal cur_trg                           : std_logic_vector(3 downto 0);
-    signal word_end, ack_end, need_ack       : std_logic;
-    signal last_word, all_moved, finish      : std_logic;
+    signal go_req     : sl_arr;
+    signal refuse     : sl_arr;
+    signal start      : sl_arr;
+    signal stop       : sl_arr;
+    signal sel        : natural range 0 to 3;
+    signal sel_addr   : std_logic_vector(14 downto 0);
+    signal sel_valid  : std_logic;
+    signal sel_guard  : std_logic;
+    signal read_start : std_logic;
+    signal read_deny  : std_logic;
+    signal cur_trg    : std_logic_vector(3 downto 0);
+    signal word_end   : std_logic;
+    signal ack_end    : std_logic;
+    signal need_ack   : std_logic;
+    signal last_word  : std_logic;
+    signal all_moved  : std_logic;
+    signal finish     : std_logic;
 
     -- Channel and data of the current transfer
     signal cur_ch    : natural range 0 to 3;
@@ -200,7 +249,11 @@ architecture behavioral of DMA is
     signal rr_ptr : ptr_arr;
 
     -- Checksum
-    signal crc_acc, crc1, crc2, crc3, crc4 : std_logic_vector(15 downto 0);
+    signal crc_acc : std_logic_vector(15 downto 0);
+    signal crc1    : std_logic_vector(15 downto 0);
+    signal crc2    : std_logic_vector(15 downto 0);
+    signal crc3    : std_logic_vector(15 downto 0);
+    signal crc4    : std_logic_vector(15 downto 0);
 
     -- Registered bus master outputs
     signal m_req_r   : std_logic;

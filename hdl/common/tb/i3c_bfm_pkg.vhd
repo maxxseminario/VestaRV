@@ -52,32 +52,32 @@ package i3c_bfm_pkg is
 
     -- Builds an I3CxCR word; reserved bits stay zero
     function i3c_mk_cr(
-        i3cen,
-        busmode,
-        sdapp,
-        ibien : std_logic;
-        tcie,
-        errie,
-        daaie,
-        ibiie,
-        rxfie,
-        txeie : std_logic;
-        odbr,
-        ppbr  : std_logic_vector(7 downto 0))
+        i3cen   : std_logic;
+        busmode : std_logic;
+        sdapp   : std_logic;
+        ibien   : std_logic;
+        tcie    : std_logic;
+        errie   : std_logic;
+        daaie   : std_logic;
+        ibiie   : std_logic;
+        rxfie   : std_logic;
+        txeie   : std_logic;
+        odbr    : std_logic_vector(7 downto 0);
+        ppbr    : std_logic_vector(7 downto 0))
         return std_logic_vector;
 
     -- Builds an I3CxCMD word; writing it starts the transaction
     function i3c_mk_cmd(
-        addr : std_logic_vector(6 downto 0);
-        rnw,
-        sr,
-        stopen,
-        ccc,
-        cccdir,
-        daarun,
-        dasa : std_logic;
-        dlen : std_logic_vector(7 downto 0);
-        ccop : std_logic_vector(7 downto 0) := (others => '0'))
+        addr   : std_logic_vector(6 downto 0);
+        rnw    : std_logic;
+        sr     : std_logic;
+        stopen : std_logic;
+        ccc    : std_logic;
+        cccdir : std_logic;
+        daarun : std_logic;
+        dasa   : std_logic;
+        dlen   : std_logic_vector(7 downto 0);
+        ccop   : std_logic_vector(7 downto 0) := (others => '0'))
         return std_logic_vector;
 
     -- Waits until BUSY is low, for a limited time; done_ok is false on a timeout
@@ -131,18 +131,18 @@ package body i3c_bfm_pkg is
 
     -- Builds an I3CxCR word
     function i3c_mk_cr(
-        i3cen,
-        busmode,
-        sdapp,
-        ibien : std_logic;
-        tcie,
-        errie,
-        daaie,
-        ibiie,
-        rxfie,
-        txeie : std_logic;
-        odbr,
-        ppbr  : std_logic_vector(7 downto 0))
+        i3cen   : std_logic;
+        busmode : std_logic;
+        sdapp   : std_logic;
+        ibien   : std_logic;
+        tcie    : std_logic;
+        errie   : std_logic;
+        daaie   : std_logic;
+        ibiie   : std_logic;
+        rxfie   : std_logic;
+        txeie   : std_logic;
+        odbr    : std_logic_vector(7 downto 0);
+        ppbr    : std_logic_vector(7 downto 0))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -163,16 +163,16 @@ package body i3c_bfm_pkg is
 
     -- Builds an I3CxCMD word
     function i3c_mk_cmd(
-        addr : std_logic_vector(6 downto 0);
-        rnw,
-        sr,
-        stopen,
-        ccc,
-        cccdir,
-        daarun,
-        dasa : std_logic;
-        dlen : std_logic_vector(7 downto 0);
-        ccop : std_logic_vector(7 downto 0) := (others => '0'))
+        addr   : std_logic_vector(6 downto 0);
+        rnw    : std_logic;
+        sr     : std_logic;
+        stopen : std_logic;
+        ccc    : std_logic;
+        cccdir : std_logic;
+        daarun : std_logic;
+        dasa   : std_logic;
+        dlen   : std_logic_vector(7 downto 0);
+        ccop   : std_logic_vector(7 downto 0) := (others => '0'))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin

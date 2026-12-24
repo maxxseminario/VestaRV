@@ -90,48 +90,78 @@ architecture rtl of TIMER is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s, hw_set_s, hw_clr_s : reg_arr_t;
-    signal wr_str, wrh_s                       : std_logic_vector(0 to NWORDS-1);
-    signal cr, sr_rd                           : std_logic_vector(31 downto 0);
+    signal regs_q   : reg_arr_t;
+    signal hw_rd_s  : reg_arr_t;
+    signal hw_set_s : reg_arr_t;
+    signal hw_clr_s : reg_arr_t;
+    signal wr_str   : std_logic_vector(0 to NWORDS-1);
+    signal wrh_s    : std_logic_vector(0 to NWORDS-1);
+    signal cr       : std_logic_vector(31 downto 0);
+    signal sr_rd    : std_logic_vector(31 downto 0);
 
     -- Register fields
-    signal clock_divider                                      : std_logic_vector(3 downto 0);
-    signal timer_enable                                       : std_logic;
-    signal compare0_init_level, compare1_init_level           : std_logic;
-    signal compare0_reg, compare1_reg, compare2_reg           : std_logic_vector(31 downto 0);
-    signal timer_value_write                                  : std_logic_vector(31 downto 0);
+    signal clock_divider       : std_logic_vector(3 downto 0);
+    signal timer_enable        : std_logic;
+    signal compare0_init_level : std_logic;
+    signal compare1_init_level : std_logic;
+    signal compare0_reg        : std_logic_vector(31 downto 0);
+    signal compare1_reg        : std_logic_vector(31 downto 0);
+    signal compare2_reg        : std_logic_vector(31 downto 0);
+    signal timer_value_write   : std_logic_vector(31 downto 0);
 
     -- Compare outputs and status flags
-    signal outputs, outputs_mem                               : std_logic_vector(CMP1OUT_LSB downto CMP0OUT_LSB);
-    signal sr_evt, sr_off, sr_clr, sr_new, sr_flags           : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
+    signal outputs     : std_logic_vector(CMP1OUT_LSB downto CMP0OUT_LSB);
+    signal outputs_mem : std_logic_vector(CMP1OUT_LSB downto CMP0OUT_LSB);
+    signal sr_evt      : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
+    signal sr_off      : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
+    signal sr_clr      : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
+    signal sr_new      : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
+    signal sr_flags    : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
 
     -- Timer clock and divider
-    signal clock_mux_output, clock_source, timer_clock        : std_logic;
-    signal mux_en                                             : std_logic_vector(3 downto 0);
-    signal divider_enable, divider_input                      : std_logic;
-    signal divider_counter                                    : std_logic_vector(14 downto 0);
+    signal clock_mux_output : std_logic;
+    signal clock_source     : std_logic;
+    signal timer_clock      : std_logic;
+    signal mux_en           : std_logic_vector(3 downto 0);
+    signal divider_enable   : std_logic;
+    signal divider_input    : std_logic;
+    signal divider_counter  : std_logic_vector(14 downto 0);
 
     -- Counter and its copy for register reads
-    signal timer_value, timer_value_next                      : std_logic_vector(31 downto 0);
-    signal timer_gray, timer_gray_s2, timer_value_mem         : std_logic_vector(31 downto 0);
+    signal timer_value      : std_logic_vector(31 downto 0);
+    signal timer_value_next : std_logic_vector(31 downto 0);
+    signal timer_gray       : std_logic_vector(31 downto 0);
+    signal timer_gray_s2    : std_logic_vector(31 downto 0);
+    signal timer_value_mem  : std_logic_vector(31 downto 0);
 
     -- Counter load and rollover
-    signal val_wr_now, latch_timer_value                      : std_logic;
-    signal val_wr_pipe                                        : std_logic_vector(1 downto 0);
-    signal timer_overflowing, clear_timer_value               : std_logic;
+    signal val_wr_now        : std_logic;
+    signal latch_timer_value : std_logic;
+    signal val_wr_pipe       : std_logic_vector(1 downto 0);
+    signal timer_overflowing : std_logic;
+    signal clear_timer_value : std_logic;
 
     -- Event toggles
-    signal evt_cmp0_tgl, evt_ovf_tgl                          : std_logic;
+    signal evt_cmp0_tgl : std_logic;
+    signal evt_ovf_tgl  : std_logic;
 
     -- Compare outputs
-    signal compare0_output, compare1_output                   : std_logic;
+    signal compare0_output : std_logic;
+    signal compare1_output : std_logic;
 
     -- Capture channels
-    signal capture0_lvl, capture0_s3, capture0_edge           : std_logic;
-    signal capture1_lvl, capture1_s3, capture1_edge           : std_logic;
-    signal capture0_s2, capture1_s2                           : std_logic_vector(0 downto 0);
-    signal capture0_reg, capture1_reg                         : std_logic_vector(31 downto 0);
-    signal capture0_mem, capture1_mem                         : std_logic_vector(31 downto 0);
+    signal capture0_lvl  : std_logic;
+    signal capture0_s3   : std_logic;
+    signal capture0_edge : std_logic;
+    signal capture1_lvl  : std_logic;
+    signal capture1_s3   : std_logic;
+    signal capture1_edge : std_logic;
+    signal capture0_s2   : std_logic_vector(0 downto 0);
+    signal capture1_s2   : std_logic_vector(0 downto 0);
+    signal capture0_reg  : std_logic_vector(31 downto 0);
+    signal capture1_reg  : std_logic_vector(31 downto 0);
+    signal capture0_mem  : std_logic_vector(31 downto 0);
+    signal capture1_mem  : std_logic_vector(31 downto 0);
 
 begin
 

@@ -35,17 +35,34 @@ architecture sim of I2C_tb is
     signal resetn  : std_logic := '0';
 
     -- Interrupts
-    signal irq_str, irq_spr, irq_msts, irq_msps, irq_marb, irq_mtxe, irq_mnr,
-           irq_mxc, irq_sa, irq_stxe, irq_sovf, irq_snr, irq_sxc : std_logic;
+    signal irq_str  : std_logic;
+    signal irq_spr  : std_logic;
+    signal irq_msts : std_logic;
+    signal irq_msps : std_logic;
+    signal irq_marb : std_logic;
+    signal irq_mtxe : std_logic;
+    signal irq_mnr  : std_logic;
+    signal irq_mxc  : std_logic;
+    signal irq_sa   : std_logic;
+    signal irq_stxe : std_logic;
+    signal irq_sovf : std_logic;
+    signal irq_snr  : std_logic;
+    signal irq_sxc  : std_logic;
 
     -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
     -- Pins
-    signal SDA_IN, SDA_OUT, SDA_DIR, SDA_REN : std_logic;
+    signal SDA_IN     : std_logic;
+    signal SDA_OUT    : std_logic;
+    signal SDA_DIR    : std_logic;
+    signal SDA_REN    : std_logic;
     signal SDA_REN_in : std_logic := '0';
-    signal SCL_IN, SCL_OUT, SCL_DIR, SCL_REN : std_logic;
+    signal SCL_IN     : std_logic;
+    signal SCL_OUT    : std_logic;
+    signal SCL_DIR    : std_logic;
+    signal SCL_REN    : std_logic;
     signal SCL_REN_in : std_logic := '0';
 
     -- First bus master of the bench
@@ -82,7 +99,9 @@ begin
 
     -- Counts how often each flag is seen, met by a clear and lost
     count_proc : process(ClkMem)
-        variable seen, was, met : std_logic_vector(12 downto 0) := (others => '0');
+        variable seen : std_logic_vector(12 downto 0) := (others => '0');
+        variable was  : std_logic_vector(12 downto 0) := (others => '0');
+        variable met  : std_logic_vector(12 downto 0) := (others => '0');
     begin
         if rising_edge(ClkMem) then
             was  := seen;
@@ -191,13 +210,16 @@ begin
     -- === Tests ===
     -- Runs all test groups
     stim_proc : process
-        variable rdw    : std_logic_vector(31 downto 0);
-        variable ackbit : std_logic;
-        variable rbyte  : std_logic_vector(7 downto 0);
-        variable t0     : time;
-        variable good, kept, overrun : boolean;
-        variable n0     : nat_arr(12 downto 0);
-        variable s1, s2 : positive := 11;
+        variable rdw     : std_logic_vector(31 downto 0);
+        variable ackbit  : std_logic;
+        variable rbyte   : std_logic_vector(7 downto 0);
+        variable t0      : time;
+        variable good    : boolean;
+        variable kept    : boolean;
+        variable overrun : boolean;
+        variable n0      : nat_arr(12 downto 0);
+        variable s1      : positive := 11;
+        variable s2      : positive := 11;
 
         -- Clears all flags at random times, for a length or until the slave read ends
         procedure clear_storm(length : in time) is
@@ -215,10 +237,10 @@ begin
 
         -- Stops smclk after d cycles; a changed level must come with its flag
         procedure stop_smclk(
-            d,
-            level,
-            flag : in natural;
-            was  : in std_logic) is
+            d     : in natural;
+            level : in natural;
+            flag  : in natural;
+            was   : in std_logic) is
             variable r : std_logic_vector(31 downto 0);
         begin
             for i in 0 to d loop

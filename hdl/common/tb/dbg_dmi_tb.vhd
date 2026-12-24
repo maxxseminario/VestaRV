@@ -82,17 +82,39 @@ architecture sim of dbg_dmi_tb is
 
     -- Pads and GPIO ports
     signal resetn_pad : std_logic;
-    signal resetn_in, resetn_out, resetn_dir, resetn_ren : std_logic;
-    signal prt1 : std_logic_vector(7 downto 0);
-    signal prt1_in, prt1_out, prt1_dir, prt1_ren : std_logic_vector(7 downto 0);
-    signal prt2_in, prt2_out, prt2_dir, prt2_ren : std_logic_vector(7 downto 0);
-    signal prt3_in, prt3_out, prt3_dir, prt3_ren : std_logic_vector(7 downto 0);
-    signal prt4_in, prt4_out, prt4_dir, prt4_ren : std_logic_vector(7 downto 0);
-    signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
-    signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
+    signal resetn_in  : std_logic;
+    signal resetn_out : std_logic;
+    signal resetn_dir : std_logic;
+    signal resetn_ren : std_logic;
+    signal prt1       : std_logic_vector(7 downto 0);
+    signal prt1_in    : std_logic_vector(7 downto 0);
+    signal prt1_out   : std_logic_vector(7 downto 0);
+    signal prt1_dir   : std_logic_vector(7 downto 0);
+    signal prt1_ren   : std_logic_vector(7 downto 0);
+    signal prt2_in    : std_logic_vector(7 downto 0);
+    signal prt2_out   : std_logic_vector(7 downto 0);
+    signal prt2_dir   : std_logic_vector(7 downto 0);
+    signal prt2_ren   : std_logic_vector(7 downto 0);
+    signal prt3_in    : std_logic_vector(7 downto 0);
+    signal prt3_out   : std_logic_vector(7 downto 0);
+    signal prt3_dir   : std_logic_vector(7 downto 0);
+    signal prt3_ren   : std_logic_vector(7 downto 0);
+    signal prt4_in    : std_logic_vector(7 downto 0);
+    signal prt4_out   : std_logic_vector(7 downto 0);
+    signal prt4_dir   : std_logic_vector(7 downto 0);
+    signal prt4_ren   : std_logic_vector(7 downto 0);
+    signal prt5_in    : std_logic_vector(7 downto 0);
+    signal prt5_out   : std_logic_vector(7 downto 0);
+    signal prt5_dir   : std_logic_vector(7 downto 0);
+    signal prt5_ren   : std_logic_vector(7 downto 0);
+    signal prt6_in    : std_logic_vector(7 downto 0);
+    signal prt6_out   : std_logic_vector(7 downto 0);
+    signal prt6_dir   : std_logic_vector(7 downto 0);
+    signal prt6_ren   : std_logic_vector(7 downto 0);
 
     -- SPI flash pins and boot status
-    signal spi_miso, flash_awake : std_logic;
+    signal spi_miso    : std_logic;
+    signal flash_awake : std_logic;
     -- Set when the chip first reads its flash, which shows that it booted
     signal boot_seen : boolean := false;
     signal boot_done_flag : std_logic := '0';
@@ -374,7 +396,7 @@ begin
         -- Field of a word; the temporary is one bit short because conv_integer rejects 32 bits
         function fld(
             v  : std_logic_vector(31 downto 0);
-            hi,
+            hi : integer;
             lo : integer) return integer is
             variable t : std_logic_vector(30 downto 0) := (others => '0');
         begin
@@ -409,8 +431,9 @@ begin
         end function;
 
         -- Read data and response
-        variable d, d2 : std_logic_vector(31 downto 0);
-        variable rop   : std_logic_vector(1 downto 0);
+        variable d   : std_logic_vector(31 downto 0);
+        variable d2  : std_logic_vector(31 downto 0);
+        variable rop : std_logic_vector(1 downto 0);
         -- Results of the hart checks
         variable halted_seen : boolean;
         variable w     : integer;

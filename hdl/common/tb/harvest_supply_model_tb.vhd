@@ -28,31 +28,54 @@ architecture tb of harvest_supply_model_tb is
     end function;
 
     -- Cold-start board: small storage capacitor, 3.3 V and 1.0 V rails
-    signal cd_vin, cd_iin, cd_la, cd_lb : natural := 0;
-    signal cd_vstor, cd_vout, cd_vaux, cd_okmv : natural;
-    signal cd_ok, cd_cs, cd_chg, cd_ov, cd_ilim : std_logic;
+    signal cd_vin   : natural := 0;
+    signal cd_iin   : natural := 0;
+    signal cd_la    : natural := 0;
+    signal cd_lb    : natural := 0;
+    signal cd_vstor : natural;
+    signal cd_vout  : natural;
+    signal cd_vaux  : natural;
+    signal cd_okmv  : natural;
+    signal cd_ok    : std_logic;
+    signal cd_cs    : std_logic;
+    signal cd_chg   : std_logic;
+    signal cd_ov    : std_logic;
+    signal cd_ilim  : std_logic;
     signal cd_pgood : std_logic;
 
     -- Sizing boards: ideal converters, so that the result matches plain arithmetic
-    signal sz_la : natural := 0;
-    signal s1_vstor, s1_estor, s1_eload : natural;
+    signal sz_la    : natural := 0;
+    signal s1_vstor : natural;
+    signal s1_estor : natural;
+    signal s1_eload : natural;
     signal s2_vstor : natural;
 
     -- Brownout board: 100 uF buffer and a 1.8 V rail
-    signal br_vin, br_iin, br_la : natural := 0;
-    signal br_vstor, br_okmv, br_vout : natural;
-    signal br_ok, br_uv : std_logic;
+    signal br_vin   : natural := 0;
+    signal br_iin   : natural := 0;
+    signal br_la    : natural := 0;
+    signal br_vstor : natural;
+    signal br_okmv  : natural;
+    signal br_vout  : natural;
+    signal br_ok    : std_logic;
+    signal br_uv    : std_logic;
     signal br_pgood : std_logic;
 
     -- Ramp board: storage charged slowly past a threshold, watched by three supervisors
-    signal rp_vin, rp_iin : natural := 0;
+    signal rp_vin   : natural := 0;
+    signal rp_iin   : natural := 0;
     signal rp_vstor : natural;
-    signal pg_a, pg_b, pg_c : std_logic;
+    signal pg_a     : std_logic;
+    signal pg_b     : std_logic;
+    signal pg_c     : std_logic;
 
     -- Edge counters of the supervisor outputs and their enables
     signal ramp_arm : std_logic := '0';
     signal br_arm   : std_logic := '0';
-    signal n_a, n_b, n_c, n_br : natural := 0;
+    signal n_a      : natural := 0;
+    signal n_b      : natural := 0;
+    signal n_c      : natural := 0;
+    signal n_br     : natural := 0;
 
     -- === Constants ===
     -- Supervisor settings shared by the three, so that they differ only in the fix under test
@@ -331,7 +354,8 @@ begin
     -- === Tests ===
     -- Runs every test group in order
     stim : process
-        variable t0, t1  : time;
+        variable t0      : time;
+        variable t1      : time;
         variable lag_us  : integer;
         variable ok      : boolean;
         variable e_j     : real;

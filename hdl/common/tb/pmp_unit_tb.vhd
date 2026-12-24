@@ -17,21 +17,24 @@ architecture tb of pmp_unit_tb is
     signal addr_flat : std_logic_vector(479 downto 0) := (others => '0');
 
     -- Fetch and data accesses
-    signal f_addr    : std_logic_vector(31 downto 0) := (others => '0');
-    signal f_priv_m  : std_logic := '1';
-    signal d_addr    : std_logic_vector(31 downto 0) := (others => '0');
-    signal d_priv_m  : std_logic := '1';
-    signal d_read    : std_logic := '0';
-    signal d_write   : std_logic := '0';
+    signal f_addr   : std_logic_vector(31 downto 0) := (others => '0');
+    signal f_priv_m : std_logic := '1';
+    signal d_addr   : std_logic_vector(31 downto 0) := (others => '0');
+    signal d_priv_m : std_logic := '1';
+    signal d_read   : std_logic := '0';
+    signal d_write  : std_logic := '0';
 
     -- Grants of each instance
-    signal f16, d16  : std_logic;
-    signal f8,  d8   : std_logic;
-    signal foff, doff: std_logic;
+    signal f16  : std_logic;
+    signal d16  : std_logic;
+    signal f8   : std_logic;
+    signal d8   : std_logic;
+    signal foff : std_logic;
+    signal doff : std_logic;
 
     -- Check counts, visible in the waves
-    signal errors    : integer := 0;
-    signal checks    : integer := 0;
+    signal errors : integer := 0;
+    signal checks : integer := 0;
 
 begin
 

@@ -73,9 +73,14 @@ architecture behavioral of EVFAB is
     signal cfg_tasksel : tasksel_arr_t;
 
     -- Register file
-    signal regs_q, hw_rd_s, hw_set_s, hw_clr_s : reg_arr_t;
-    signal wrh_s, wr_inh                       : std_logic_vector(0 to NWORDS-1);
-    signal set_word, clr_word                  : word;
+    signal regs_q   : reg_arr_t;
+    signal hw_rd_s  : reg_arr_t;
+    signal hw_set_s : reg_arr_t;
+    signal hw_clr_s : reg_arr_t;
+    signal wrh_s    : std_logic_vector(0 to NWORDS-1);
+    signal wr_inh   : std_logic_vector(0 to NWORDS-1);
+    signal set_word : word;
+    signal clr_word : word;
 
     -- Enable bits that the set and clear registers change
     constant HWALIAS_EVF : reg_arr_t := (
@@ -94,23 +99,41 @@ architecture behavioral of EVFAB is
     );
 
     -- Bus write seen by the fabric clock
-    signal bus_wr_lvl, wr_s2, wr_prev, wr_pulse : std_logic;
-    signal bus_wdata_q                          : word;
-    signal bus_slot_q                           : std_logic_vector(7 downto 2);
+    signal bus_wr_lvl  : std_logic;
+    signal wr_s2       : std_logic;
+    signal wr_prev     : std_logic;
+    signal wr_pulse    : std_logic;
+    signal bus_wdata_q : word;
+    signal bus_slot_q  : std_logic_vector(7 downto 2);
 
     -- Actions of a bus write
-    signal act_chtrig, act_evtrig, act_fired, act_ovr, act_evstat : std_logic;
-    signal chtrig_pulse, clr_fired, clr_ovr                       : std_logic_vector(N_CH-1 downto 0);
-    signal ev_inject, clr_evstat                                  : std_logic_vector(N_EV-1 downto 0);
+    signal act_chtrig   : std_logic;
+    signal act_evtrig   : std_logic;
+    signal act_fired    : std_logic;
+    signal act_ovr      : std_logic;
+    signal act_evstat   : std_logic;
+    signal chtrig_pulse : std_logic_vector(N_CH-1 downto 0);
+    signal clr_fired    : std_logic_vector(N_CH-1 downto 0);
+    signal clr_ovr      : std_logic_vector(N_CH-1 downto 0);
+    signal ev_inject    : std_logic_vector(N_EV-1 downto 0);
+    signal clr_evstat   : std_logic_vector(N_EV-1 downto 0);
 
     -- Event inputs after synchronizing and edge detection
-    signal ev_s2, ev_prev, ev_front, ev_eff : std_logic_vector(N_EV-1 downto 0);
-    signal gp_s2, gp_prev, gp_masked        : std_logic_vector(7 downto 0);
+    signal ev_s2     : std_logic_vector(N_EV-1 downto 0);
+    signal ev_prev   : std_logic_vector(N_EV-1 downto 0);
+    signal ev_front  : std_logic_vector(N_EV-1 downto 0);
+    signal ev_eff    : std_logic_vector(N_EV-1 downto 0);
+    signal gp_s2     : std_logic_vector(7 downto 0);
+    signal gp_prev   : std_logic_vector(7 downto 0);
+    signal gp_masked : std_logic_vector(7 downto 0);
 
     -- Channel results and sticky flags
-    signal ch_fire, ovr_set, fired, ovr : std_logic_vector(N_CH-1 downto 0);
-    signal task_hit                     : std_logic_vector(N_TASK-1 downto 0);
-    signal evstat                       : std_logic_vector(N_EV-1 downto 0);
+    signal ch_fire  : std_logic_vector(N_CH-1 downto 0);
+    signal ovr_set  : std_logic_vector(N_CH-1 downto 0);
+    signal fired    : std_logic_vector(N_CH-1 downto 0);
+    signal ovr      : std_logic_vector(N_CH-1 downto 0);
+    signal task_hit : std_logic_vector(N_TASK-1 downto 0);
+    signal evstat   : std_logic_vector(N_EV-1 downto 0);
 
 begin
 

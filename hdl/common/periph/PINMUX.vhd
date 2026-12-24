@@ -73,10 +73,13 @@ architecture behavioral of PINMUX is
     constant PMX_REV : natural := 1;
 
     -- === Signal declarations ===
-    signal regs_q, hw_rd_s         : reg_arr_t;
-    signal pmx_in_s2               : std_logic_vector(NPADS - 1 downto 0);
-    signal sel                     : std_logic_vector(4 * NPADS - 1 downto 0);
-    signal pad_out, pad_oe, pad_re : std_logic_vector(NPADS - 1 downto 0);
+    signal regs_q    : reg_arr_t;
+    signal hw_rd_s   : reg_arr_t;
+    signal pmx_in_s2 : std_logic_vector(NPADS - 1 downto 0);
+    signal sel       : std_logic_vector(4 * NPADS - 1 downto 0);
+    signal pad_out   : std_logic_vector(NPADS - 1 downto 0);
+    signal pad_oe    : std_logic_vector(NPADS - 1 downto 0);
+    signal pad_re    : std_logic_vector(NPADS - 1 downto 0);
 
     -- === Functions ===
     -- Fills in a slot vector that was left empty

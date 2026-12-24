@@ -41,10 +41,14 @@ end entity debug_unit;
 architecture behave of debug_unit is
     -- === Signal declarations ===
     -- Request, step and cause tracking
-    signal dbg_haltreq_eff                             : std_logic;
-    signal dbg_req_mask, dbg_rsthalt_r, dbg_rst_armed  : std_logic;
-    signal dbg_step_armed, dbg_sv_d, dbg_ret_d         : std_logic;
-    signal dbg_disp_cause                              : std_logic_vector(2 downto 0);
+    signal dbg_haltreq_eff : std_logic;
+    signal dbg_req_mask    : std_logic;
+    signal dbg_rsthalt_r   : std_logic;
+    signal dbg_rst_armed   : std_logic;
+    signal dbg_step_armed  : std_logic;
+    signal dbg_sv_d        : std_logic;
+    signal dbg_ret_d       : std_logic;
+    signal dbg_disp_cause  : std_logic_vector(2 downto 0);
 begin
     -- === Halt decision ===
     -- When to halt, and whether an ebreak enters Debug Mode

@@ -102,7 +102,7 @@ architecture behavioral of harvest_supply_model is
 
     -- Smaller and larger of two reals
     function rmin(
-        a,
+        a : real;
         b : real) return real is
     begin
         if a < b then
@@ -113,7 +113,7 @@ architecture behavioral of harvest_supply_model is
     end function;
 
     function rmax(
-        a,
+        a : real;
         b : real) return real is
     begin
         if a > b then
@@ -183,11 +183,11 @@ begin
     supply : process
 
         -- Storage and pin voltage, and energy totals
-        variable v       : real;
-        variable pin_v   : real;
-        variable e_in    : real;
-        variable e_load  : real;
-        variable e_stor  : real;
+        variable v      : real;
+        variable pin_v  : real;
+        variable e_in   : real;
+        variable e_load : real;
+        variable e_stor : real;
 
         -- Threshold flags
         variable cold    : boolean;
@@ -198,7 +198,8 @@ begin
 
         -- Values of the current step
         variable rip     : real;
-        variable va, vb  : real;
+        variable va      : real;
+        variable vb      : real;
         variable la_ua   : natural;
         variable ilim_v  : boolean;
         variable p_in    : real;

@@ -254,13 +254,23 @@ architecture struct of vesta is
     );
 
     -- State, and what EXECUTE decides
-    signal current_state, next_state : cpu_state;
-    signal fault_state, divert_state, exec_next : cpu_state;
-    signal divert, exec_advance, exec_divert, exec_commit, exec_store, exec_mem : std_logic;
+    signal current_state : cpu_state;
+    signal next_state    : cpu_state;
+    signal fault_state   : cpu_state;
+    signal divert_state  : cpu_state;
+    signal exec_next     : cpu_state;
+    signal divert        : std_logic;
+    signal exec_advance  : std_logic;
+    signal exec_divert   : std_logic;
+    signal exec_commit   : std_logic;
+    signal exec_store    : std_logic;
+    signal exec_mem      : std_logic;
 
     -- Commits a state may make; verification/formal parses the tables, so keep one row per line.
-    signal ci_rd_commit, ci_sp_commit, ci_pc_advance : std_logic;
-    signal ci_st_lanes : std_logic_vector(3 downto 0);
+    signal ci_rd_commit  : std_logic;
+    signal ci_sp_commit  : std_logic;
+    signal ci_pc_advance : std_logic;
+    signal ci_st_lanes   : std_logic_vector(3 downto 0);
 
     type commit_perm_t is array (cpu_state) of std_logic;
     type lanes_perm_t  is array (cpu_state) of std_logic_vector(3 downto 0);
@@ -305,134 +315,248 @@ architecture struct of vesta is
 
     -- === Signal declarations ===
     -- Program counter
-    signal pc, pc_next, pc_next_trad, pc_next_reg, pc_next_trad_reg : std_logic_vector(XLEN-1 downto 0);
-    signal pc_plus_2, pc_plus_4, pc_link, pc_target                 : std_logic_vector(XLEN-1 downto 0);
-    signal pc_en, pc_src : std_logic;
+    signal pc               : std_logic_vector(XLEN-1 downto 0);
+    signal pc_next          : std_logic_vector(XLEN-1 downto 0);
+    signal pc_next_trad     : std_logic_vector(XLEN-1 downto 0);
+    signal pc_next_reg      : std_logic_vector(XLEN-1 downto 0);
+    signal pc_next_trad_reg : std_logic_vector(XLEN-1 downto 0);
+    signal pc_plus_2        : std_logic_vector(XLEN-1 downto 0);
+    signal pc_plus_4        : std_logic_vector(XLEN-1 downto 0);
+    signal pc_link          : std_logic_vector(XLEN-1 downto 0);
+    signal pc_target        : std_logic_vector(XLEN-1 downto 0);
+    signal pc_en            : std_logic;
+    signal pc_src           : std_logic;
 
     -- Instruction words
-    signal instr, instr_curr, instr_curr_prev, instr_decomp, instr_to_decomp : std_logic_vector(ILEN-1 downto 0);
+    signal instr            : std_logic_vector(ILEN-1 downto 0);
+    signal instr_curr       : std_logic_vector(ILEN-1 downto 0);
+    signal instr_curr_prev  : std_logic_vector(ILEN-1 downto 0);
+    signal instr_decomp     : std_logic_vector(ILEN-1 downto 0);
+    signal instr_to_decomp  : std_logic_vector(ILEN-1 downto 0);
     signal instr_lower_half : std_logic_vector(15 downto 0);
     signal opcode           : std_logic_vector(6 downto 0);
     signal funct3           : std_logic_vector(2 downto 0);
 
     -- Fetch of split and compressed instructions
-    signal quadrant_upper, quadrant_lower : std_logic_vector(1 downto 0);
-    signal repeat_if, repeat_if_req, clr_repeat_if, fetch_ok : std_logic;
-    signal if_ahead, if_ahead_req         : std_logic;
-    signal fetch_addr, if_ahead_addr      : std_logic_vector(XLEN-1 downto 0);
-    signal split_ready, fetch_bubble, instr_is_32 : std_logic;
-    signal is_compressed : std_logic;
+    signal quadrant_upper : std_logic_vector(1 downto 0);
+    signal quadrant_lower : std_logic_vector(1 downto 0);
+    signal repeat_if      : std_logic;
+    signal repeat_if_req  : std_logic;
+    signal clr_repeat_if  : std_logic;
+    signal fetch_ok       : std_logic;
+    signal if_ahead       : std_logic;
+    signal if_ahead_req   : std_logic;
+    signal fetch_addr     : std_logic_vector(XLEN-1 downto 0);
+    signal if_ahead_addr  : std_logic_vector(XLEN-1 downto 0);
+    signal split_ready    : std_logic;
+    signal fetch_bubble   : std_logic;
+    signal instr_is_32    : std_logic;
+    signal is_compressed  : std_logic;
 
     -- Decoded controls and ALU
-    signal ALU_src, jalr, Zero, trap            : std_logic;
-    signal result_src, dp_result_src, imm_src   : std_logic_vector(2 downto 0);
-    signal alu_control, alu_control_dp          : std_logic_vector(6 downto 0);
-    signal wen_controller                       : std_logic_vector(XLEN_BYTES-1 downto 0);
-    signal st_lanes_dec                         : std_logic;
-    signal mem_access_controller, mem_access_instr : std_logic;
-    signal reg_write_ctrl, reg_write_dp         : std_logic;
-    signal ALU_result, ALU_result_base, rs1_value, write_data_dp : std_logic_vector(XLEN-1 downto 0);
-    signal alu_done, is_div_op, div_start, div_dispatch : std_logic;
+    signal ALU_src               : std_logic;
+    signal jalr                  : std_logic;
+    signal Zero                  : std_logic;
+    signal trap                  : std_logic;
+    signal result_src            : std_logic_vector(2 downto 0);
+    signal dp_result_src         : std_logic_vector(2 downto 0);
+    signal imm_src               : std_logic_vector(2 downto 0);
+    signal alu_control           : std_logic_vector(6 downto 0);
+    signal alu_control_dp        : std_logic_vector(6 downto 0);
+    signal wen_controller        : std_logic_vector(XLEN_BYTES-1 downto 0);
+    signal st_lanes_dec          : std_logic;
+    signal mem_access_controller : std_logic;
+    signal mem_access_instr      : std_logic;
+    signal reg_write_ctrl        : std_logic;
+    signal reg_write_dp          : std_logic;
+    signal ALU_result            : std_logic_vector(XLEN-1 downto 0);
+    signal ALU_result_base       : std_logic_vector(XLEN-1 downto 0);
+    signal rs1_value             : std_logic_vector(XLEN-1 downto 0);
+    signal write_data_dp         : std_logic_vector(XLEN-1 downto 0);
+    signal alu_done              : std_logic;
+    signal is_div_op             : std_logic;
+    signal div_start             : std_logic;
+    signal div_dispatch          : std_logic;
 
     -- Floating point
-    signal is_fp_singlecycle, is_fp_multicycle, is_fp_fma    : std_logic;
-    signal fpu_start, fpu_done_sig, fp_op_latch, fp_fetch3   : std_logic;
-    signal frm_value    : std_logic_vector(2 downto 0);
-    signal frm_valid    : std_logic;
-    signal fp_flags     : std_logic_vector(4 downto 0);
-    signal fp_flags_we  : std_logic;
+    signal is_fp_singlecycle : std_logic;
+    signal is_fp_multicycle  : std_logic;
+    signal is_fp_fma         : std_logic;
+    signal fpu_start         : std_logic;
+    signal fpu_done_sig      : std_logic;
+    signal fp_op_latch       : std_logic;
+    signal fp_fetch3         : std_logic;
+    signal frm_value         : std_logic_vector(2 downto 0);
+    signal frm_valid         : std_logic;
+    signal fp_flags          : std_logic_vector(4 downto 0);
+    signal fp_flags_we       : std_logic;
 
     -- Stack pointer
-    signal sp_write_data, stack_pointer : std_logic_vector(XLEN-1 downto 0);
-    signal sp_write_en  : std_logic;
+    signal sp_write_data : std_logic_vector(XLEN-1 downto 0);
+    signal stack_pointer : std_logic_vector(XLEN-1 downto 0);
+    signal sp_write_en   : std_logic;
 
     -- Vectored interrupts
-    signal irq_save, irq_save_ack : std_logic;
-    signal irq_restore, irq_restore_ack, irq_active           : std_logic;
-    signal ivt_entry    : std_logic_vector(XLEN-1 downto 0);
-    signal irq_en_eff   : std_logic_vector(NUM_IRQS-1 downto 0);
+    signal irq_save        : std_logic;
+    signal irq_save_ack    : std_logic;
+    signal irq_restore     : std_logic;
+    signal irq_restore_ack : std_logic;
+    signal irq_active      : std_logic;
+    signal ivt_entry       : std_logic_vector(XLEN-1 downto 0);
+    signal irq_en_eff      : std_logic_vector(NUM_IRQS-1 downto 0);
 
     -- Sleep and clock gate
-    signal en_clk_cpu, sleep_rq, wake_rq, sleep_cpu : std_logic;
-    signal wfi_op, wfi_slept, std_wfi_pend, std_wfi_wake : std_logic;
+    signal en_clk_cpu   : std_logic;
+    signal sleep_rq     : std_logic;
+    signal wake_rq      : std_logic;
+    signal sleep_cpu    : std_logic;
+    signal wfi_op       : std_logic;
+    signal wfi_slept    : std_logic;
+    signal std_wfi_pend : std_logic;
+    signal std_wfi_wake : std_logic;
 
     -- Wait on a reservation
     constant WRS_TIMEOUT_CYCLES : integer := 1024;
-    signal wrs_op, wrs_sto, wrs_is_sto             : std_logic;
-    signal wrs_int_pending, wrs_timeout, wrs_wake  : std_logic;
-    signal wrs_cnt      : integer range 0 to WRS_TIMEOUT_CYCLES;
+    signal wrs_op          : std_logic;
+    signal wrs_sto         : std_logic;
+    signal wrs_is_sto      : std_logic;
+    signal wrs_int_pending : std_logic;
+    signal wrs_timeout     : std_logic;
+    signal wrs_wake        : std_logic;
+    signal wrs_cnt         : integer range 0 to WRS_TIMEOUT_CYCLES;
 
     -- Fence and pause
-    signal fence_op, pause_hint : std_logic;
-    signal pause_cnt    : natural range 0 to 1023 := 0;
+    signal fence_op   : std_logic;
+    signal pause_hint : std_logic;
+    signal pause_cnt  : natural range 0 to 1023 := 0;
 
     -- Atomics
-    signal amo_op, lr_op, sc_op : std_logic;
-    signal amo_phase    : std_logic_vector(2 downto 0);
-    signal amo_write_data, amo_write_data_steered : std_logic_vector(XLEN-1 downto 0);
-    signal amo_wen      : std_logic_vector(XLEN_BYTES-1 downto 0);
-    signal amo_addr_low : std_logic_vector(1 downto 0);
-    signal cas_op, cas_match_reg : std_logic;
-    signal reservation_valid     : std_logic;
-    signal reservation_addr      : std_logic_vector(XLEN-1 downto 0);
-    signal sc_local_ok           : std_logic;
+    signal amo_op                 : std_logic;
+    signal lr_op                  : std_logic;
+    signal sc_op                  : std_logic;
+    signal amo_phase              : std_logic_vector(2 downto 0);
+    signal amo_write_data         : std_logic_vector(XLEN-1 downto 0);
+    signal amo_write_data_steered : std_logic_vector(XLEN-1 downto 0);
+    signal amo_wen                : std_logic_vector(XLEN_BYTES-1 downto 0);
+    signal amo_addr_low           : std_logic_vector(1 downto 0);
+    signal cas_op                 : std_logic;
+    signal cas_match_reg          : std_logic;
+    signal reservation_valid      : std_logic;
+    signal reservation_addr       : std_logic_vector(XLEN-1 downto 0);
+    signal sc_local_ok            : std_logic;
 
     -- Cache-block zero
-    signal cboz_op      : std_logic;
-    signal cboz_base, cboz_zero_addr : std_logic_vector(31 downto 0);
-    signal cboz_idx     : integer range 0 to CBOZ_WORDS-1;
+    signal cboz_op        : std_logic;
+    signal cboz_base      : std_logic_vector(31 downto 0);
+    signal cboz_zero_addr : std_logic_vector(31 downto 0);
+    signal cboz_idx       : integer range 0 to CBOZ_WORDS-1;
 
     -- Zcmp and Zcmt sequencer
-    constant ENABLE_ZCM : boolean := ENABLE_ZCMP or ENABLE_ZCMT;
-    signal zcm_op       : std_logic;
-    signal zcm_subop_r  : std_logic_vector(2 downto 0);
-    signal zcm_i16_r    : std_logic_vector(15 downto 0);
-    signal zcm_idx      : integer range 0 to 12;
-    signal zcm_rlist    : std_logic_vector(3 downto 0);
-    signal zcm_index    : std_logic_vector(7 downto 0);
+    constant ENABLE_ZCM     : boolean := ENABLE_ZCMP or ENABLE_ZCMT;
+    signal zcm_op           : std_logic;
+    signal zcm_subop_r      : std_logic_vector(2 downto 0);
+    signal zcm_i16_r        : std_logic_vector(15 downto 0);
+    signal zcm_idx          : integer range 0 to 12;
+    signal zcm_rlist        : std_logic_vector(3 downto 0);
+    signal zcm_index        : std_logic_vector(7 downto 0);
     signal zcm_nregs_val    : integer range 1 to 13;
     signal zcm_stackadj_val : integer range 0 to 112;
-    signal zcm_sp0, zcm_high_addr, zcm_mem_addr, zcm_final_sp, zcm_jt_addr, jvt_value : std_logic_vector(31 downto 0);
-    signal zcm_is_push, zcm_is_popfam, zcm_is_popret, zcm_is_popretz, zcm_is_mvsa, zcm_is_mva : std_logic;
-    signal zcm_reg_idx, zcm_rs_addr, zcm_rd_addr : std_logic_vector(4 downto 0);
-    signal zcm_last, zcm_jt_link, zcm_rs_sel, zcm_rd_sel, zcm_move_sel, zcm_loadwb_sel : std_logic;
+    signal zcm_sp0          : std_logic_vector(31 downto 0);
+    signal zcm_high_addr    : std_logic_vector(31 downto 0);
+    signal zcm_mem_addr     : std_logic_vector(31 downto 0);
+    signal zcm_final_sp     : std_logic_vector(31 downto 0);
+    signal zcm_jt_addr      : std_logic_vector(31 downto 0);
+    signal jvt_value        : std_logic_vector(31 downto 0);
+    signal zcm_is_push      : std_logic;
+    signal zcm_is_popfam    : std_logic;
+    signal zcm_is_popret    : std_logic;
+    signal zcm_is_popretz   : std_logic;
+    signal zcm_is_mvsa      : std_logic;
+    signal zcm_is_mva       : std_logic;
+    signal zcm_reg_idx      : std_logic_vector(4 downto 0);
+    signal zcm_rs_addr      : std_logic_vector(4 downto 0);
+    signal zcm_rd_addr      : std_logic_vector(4 downto 0);
+    signal zcm_last         : std_logic;
+    signal zcm_jt_link      : std_logic;
+    signal zcm_rs_sel       : std_logic;
+    signal zcm_rd_sel       : std_logic;
+    signal zcm_move_sel     : std_logic;
+    signal zcm_loadwb_sel   : std_logic;
 
     -- CSR access
-    signal csr_addr     : std_logic_vector(11 downto 0);
-    signal csr_rdata, csr_wdata : std_logic_vector(XLEN-1 downto 0);
-    signal csr_op       : std_logic_vector(2 downto 0);
-    signal csr_valid, csr_valid_eff, csr_rs1_zero, rs2_zero : std_logic;
+    signal csr_addr      : std_logic_vector(11 downto 0);
+    signal csr_rdata     : std_logic_vector(XLEN-1 downto 0);
+    signal csr_wdata     : std_logic_vector(XLEN-1 downto 0);
+    signal csr_op        : std_logic_vector(2 downto 0);
+    signal csr_valid     : std_logic;
+    signal csr_valid_eff : std_logic;
+    signal csr_rs1_zero  : std_logic;
+    signal rs2_zero      : std_logic;
 
     -- Retirement and counter events
-    signal retire_now, retire_wfi_armed, inst_retired : std_logic;
-    signal hpm_ev_stall, hpm_ev_sleep, hpm_ev_trap    : std_logic;
+    signal retire_now       : std_logic;
+    signal retire_wfi_armed : std_logic;
+    signal inst_retired     : std_logic;
+    signal hpm_ev_stall     : std_logic;
+    signal hpm_ev_sleep     : std_logic;
+    signal hpm_ev_trap      : std_logic;
 
     -- Traps and privilege
-    signal ecall_op, ebreak_op, mret_op                 : std_logic;
-    signal trap_irq_msip, trap_irq_mtip, trap_irq_meip  : std_logic;
-    signal trap_mtvec_value, trap_mepc_value            : std_logic_vector(XLEN-1 downto 0);
-    signal trap_mstatus_mie, trap_mstatus_mpie, trap_legacy_mode : std_logic;
-    signal trap_mie_bits    : std_logic_vector(2 downto 0);
-    signal trap_priv_mode, trap_status_tw               : std_logic;
-    signal trap_mcounteren  : std_logic_vector(4 downto 0);
-    signal std_mode, std_irq_take, irq_csr_op           : std_logic;
-    signal mtrap_disp_int, mtrap_cause_int              : std_logic;
-    signal mtrap_disp_code, mtrap_cause_code            : std_logic_vector(3 downto 0);
-    signal mtrap_disp_val, mtrap_val_r                  : std_logic_vector(XLEN-1 downto 0);
-    signal trap_pc_val, trap_cause_val, trap_value_val  : std_logic_vector(XLEN-1 downto 0);
-    signal mtrap_sv_lvl, mtrap_ret_lvl                  : std_logic;
-    signal trap_entry_we_sig, mret_we_sig               : std_logic;
-    signal trap_entry_seq, dec_squash, dec_dispatch, isr_ret_eff : std_logic;
+    signal ecall_op          : std_logic;
+    signal ebreak_op         : std_logic;
+    signal mret_op           : std_logic;
+    signal trap_irq_msip     : std_logic;
+    signal trap_irq_mtip     : std_logic;
+    signal trap_irq_meip     : std_logic;
+    signal trap_mtvec_value  : std_logic_vector(XLEN-1 downto 0);
+    signal trap_mepc_value   : std_logic_vector(XLEN-1 downto 0);
+    signal trap_mstatus_mie  : std_logic;
+    signal trap_mstatus_mpie : std_logic;
+    signal trap_legacy_mode  : std_logic;
+    signal trap_mie_bits     : std_logic_vector(2 downto 0);
+    signal trap_priv_mode    : std_logic;
+    signal trap_status_tw    : std_logic;
+    signal trap_mcounteren   : std_logic_vector(4 downto 0);
+    signal std_mode          : std_logic;
+    signal std_irq_take      : std_logic;
+    signal irq_csr_op        : std_logic;
+    signal mtrap_disp_int    : std_logic;
+    signal mtrap_cause_int   : std_logic;
+    signal mtrap_disp_code   : std_logic_vector(3 downto 0);
+    signal mtrap_cause_code  : std_logic_vector(3 downto 0);
+    signal mtrap_disp_val    : std_logic_vector(XLEN-1 downto 0);
+    signal mtrap_val_r       : std_logic_vector(XLEN-1 downto 0);
+    signal trap_pc_val       : std_logic_vector(XLEN-1 downto 0);
+    signal trap_cause_val    : std_logic_vector(XLEN-1 downto 0);
+    signal trap_value_val    : std_logic_vector(XLEN-1 downto 0);
+    signal mtrap_sv_lvl      : std_logic;
+    signal mtrap_ret_lvl     : std_logic;
+    signal trap_entry_we_sig : std_logic;
+    signal mret_we_sig       : std_logic;
+    signal trap_entry_seq    : std_logic;
+    signal dec_squash        : std_logic;
+    signal dec_dispatch      : std_logic;
+    signal isr_ret_eff       : std_logic;
     constant MTRAP_RSVD27   : std_logic_vector(26 downto 0) := (others => '0');
 
     -- Debug Mode
-    signal debug_mode, dcsr_ebreakm, dcsr_ebreaku, dcsr_step, dret_op : std_logic;
-    signal dbg_halt_take, dbg_ebreak_take, dbg_exc_take : std_logic;
-    signal dbg_ebreak, dbg_dispatch     : std_logic;
-    signal dbg_cause_r                  : std_logic_vector(2 downto 0);
-    signal dbg_dpc_value, dbg_pc_val    : std_logic_vector(XLEN-1 downto 0);
-    signal dbg_sv_lvl, dbg_ret_lvl      : std_logic;
-    signal dbg_entry_we_sig, dbg_ret_we_sig             : std_logic;
+    signal debug_mode       : std_logic;
+    signal dcsr_ebreakm     : std_logic;
+    signal dcsr_ebreaku     : std_logic;
+    signal dcsr_step        : std_logic;
+    signal dret_op          : std_logic;
+    signal dbg_halt_take    : std_logic;
+    signal dbg_ebreak_take  : std_logic;
+    signal dbg_exc_take     : std_logic;
+    signal dbg_ebreak       : std_logic;
+    signal dbg_dispatch     : std_logic;
+    signal dbg_cause_r      : std_logic_vector(2 downto 0);
+    signal dbg_dpc_value    : std_logic_vector(XLEN-1 downto 0);
+    signal dbg_pc_val       : std_logic_vector(XLEN-1 downto 0);
+    signal dbg_sv_lvl       : std_logic;
+    signal dbg_ret_lvl      : std_logic;
+    signal dbg_entry_we_sig : std_logic;
+    signal dbg_ret_we_sig   : std_logic;
 
     -- Memory pages of the Debug Module
     constant DBG_PAGE_HI : std_logic_vector(24 downto 0) :=
@@ -443,20 +567,38 @@ architecture struct of vesta is
         std_logic_vector(unsigned(DEBUG_ENTRY_ADDR(31 downto 7)) - 1);
 
     -- Memory protection and data faults
-    signal pmp_cfg_flat_sig     : std_logic_vector(127 downto 0);
-    signal pmp_addr_flat_sig    : std_logic_vector(479 downto 0);
-    signal eff_data_priv_m, mret_priv_m, dret_priv_m, pmp_f_priv : std_logic;
-    signal pmp_f_grant, pmp_f_deny, pmp_f_deny_r        : std_logic;
-    signal dbg_code_fetch, dbg_area_access              : std_logic;
-    signal pmp_if_squash, pmp_if_park, pmp_csr_op       : std_logic;
-    signal pmp_f_addr_r, pmp_d_addr                     : std_logic_vector(XLEN-1 downto 0);
-    signal pmp_d_grant, pmp_d_rd, pmp_d_wr, pmp_d_active, pmp_d_st_class : std_logic;
-    signal pmp_d_deny, mis_d_fault, d_fault             : std_logic;
+    signal pmp_cfg_flat_sig  : std_logic_vector(127 downto 0);
+    signal pmp_addr_flat_sig : std_logic_vector(479 downto 0);
+    signal eff_data_priv_m   : std_logic;
+    signal mret_priv_m       : std_logic;
+    signal dret_priv_m       : std_logic;
+    signal pmp_f_priv        : std_logic;
+    signal pmp_f_grant       : std_logic;
+    signal pmp_f_deny        : std_logic;
+    signal pmp_f_deny_r      : std_logic;
+    signal dbg_code_fetch    : std_logic;
+    signal dbg_area_access   : std_logic;
+    signal pmp_if_squash     : std_logic;
+    signal pmp_if_park       : std_logic;
+    signal pmp_csr_op        : std_logic;
+    signal pmp_f_addr_r      : std_logic_vector(XLEN-1 downto 0);
+    signal pmp_d_addr        : std_logic_vector(XLEN-1 downto 0);
+    signal pmp_d_grant       : std_logic;
+    signal pmp_d_rd          : std_logic;
+    signal pmp_d_wr          : std_logic;
+    signal pmp_d_active      : std_logic;
+    signal pmp_d_st_class    : std_logic;
+    signal pmp_d_deny        : std_logic;
+    signal mis_d_fault       : std_logic;
+    signal d_fault           : std_logic;
 
     -- Trace
-    signal trc_rd_addr      : std_logic_vector(4 downto 0);
-    signal csr_commit_we    : std_logic;
-    signal trc_rd_data, csr_commit_val, mstatus_value, fflags_value : std_logic_vector(XLEN-1 downto 0);
+    signal trc_rd_addr    : std_logic_vector(4 downto 0);
+    signal csr_commit_we  : std_logic;
+    signal trc_rd_data    : std_logic_vector(XLEN-1 downto 0);
+    signal csr_commit_val : std_logic_vector(XLEN-1 downto 0);
+    signal mstatus_value  : std_logic_vector(XLEN-1 downto 0);
+    signal fflags_value   : std_logic_vector(XLEN-1 downto 0);
 
     -- === Functions ===
     -- States that keep the current instruction
@@ -516,7 +658,8 @@ architecture struct of vesta is
     function zcm_stackadj(
         rlist : std_logic_vector(3 downto 0);
         spimm : std_logic_vector(1 downto 0)) return integer is
-        variable r, base : integer;
+        variable r    : integer;
+        variable base : integer;
     begin
         r := to_integer(unsigned(rlist));
         if r <= 7 then

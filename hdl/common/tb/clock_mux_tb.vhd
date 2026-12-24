@@ -42,8 +42,10 @@ begin
     -- === Tests ===
     -- Sweeps the capture race and grades both properties
     stim: process
-        variable both, stopped : natural := 0;
-        variable open1, open2  : boolean;
+        variable both    : natural := 0;
+        variable stopped : natural := 0;
+        variable open1   : boolean;
+        variable open2   : boolean;
 
         -- One pulse on clock i, and whether it reached the output
         procedure pulse(

@@ -108,8 +108,10 @@ architecture sim of isa_config_tb is
     );
 
     -- === Signal declarations ===
-    signal instr, decoded   : std_logic_vector(31 downto 0) := (others => '0');
-    signal trap, pause_hint : std_logic;
+    signal instr      : std_logic_vector(31 downto 0) := (others => '0');
+    signal decoded    : std_logic_vector(31 downto 0) := (others => '0');
+    signal trap       : std_logic;
+    signal pause_hint : std_logic;
 begin
     -- === Decoders under test ===
     -- Compressed decoder, only when the feature is on

@@ -73,31 +73,49 @@ architecture behavioral of NPU is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s, hw_set_s, hw_clr_s : reg_arr_t;
-    signal acc_s                               : std_logic_vector(0 to NWORDS-1);
+    signal regs_q   : reg_arr_t;
+    signal hw_rd_s  : reg_arr_t;
+    signal hw_set_s : reg_arr_t;
+    signal hw_clr_s : reg_arr_t;
+    signal acc_s    : std_logic_vector(0 to NWORDS-1);
 
     -- Control register fields
-    signal NPUMODE                                        : std_logic_vector(2 downto 0);
-    signal NPUBEN, NPUAEN, NPUTHINK, NPUWPK, NPUXPK, TDIE : std_logic;
-    signal NPUNI, NPUNN                                   : unsigned(7 downto 0);
+    signal NPUMODE  : std_logic_vector(2 downto 0);
+    signal NPUBEN   : std_logic;
+    signal NPUAEN   : std_logic;
+    signal NPUTHINK : std_logic;
+    signal NPUWPK   : std_logic;
+    signal NPUXPK   : std_logic;
+    signal TDIE     : std_logic;
+    signal NPUNI    : unsigned(7 downto 0);
+    signal NPUNN    : unsigned(7 downto 0);
 
     -- Mode configuration and vector start addresses
-    signal NPUCFG1                                        : std_logic_vector(31 downto 0);
-    signal NPUCFG2                                        : std_logic_vector(15 downto 0);
-    signal NPUIVSAR, NPUWVSAR, NPUOVSAR                   : unsigned(11 downto 0);
+    signal NPUCFG1  : std_logic_vector(31 downto 0);
+    signal NPUCFG2  : std_logic_vector(15 downto 0);
+    signal NPUIVSAR : unsigned(11 downto 0);
+    signal NPUWVSAR : unsigned(11 downto 0);
+    signal NPUOVSAR : unsigned(11 downto 0);
 
     -- Completion flag and interrupt
-    signal THINKDONE, ThinkDoneIrqQ                       : std_logic;
+    signal THINKDONE     : std_logic;
+    signal ThinkDoneIrqQ : std_logic;
 
     -- NPU side of the staging RAM port
-    signal NpuSramA                                      : std_logic_vector(11 downto 0);
-    signal NpuSramD                                      : std_logic_vector(31 downto 0);
-    signal NpuSramCLK, NpuSramCEN, NpuSramGWEN           : std_logic;
-    signal NpuSramWEN                                    : std_logic_vector(3 downto 0);
+    signal NpuSramA    : std_logic_vector(11 downto 0);
+    signal NpuSramD    : std_logic_vector(31 downto 0);
+    signal NpuSramCLK  : std_logic;
+    signal NpuSramCEN  : std_logic;
+    signal NpuSramGWEN : std_logic;
+    signal NpuSramWEN  : std_logic_vector(3 downto 0);
 
     -- Clock gating and RAM ownership
-    signal NpuClk, NpuClkEn, MacClk, MacClkEn, SramClkEn : std_logic;
-    signal NpuMuxSel                                     : std_logic;
+    signal NpuClk    : std_logic;
+    signal NpuClkEn  : std_logic;
+    signal MacClk    : std_logic;
+    signal MacClkEn  : std_logic;
+    signal SramClkEn : std_logic;
+    signal NpuMuxSel : std_logic;
 
     -- Main state machine
     type npu_state_type is (
@@ -111,50 +129,82 @@ architecture behavioral of NPU is
     signal NpuState : npu_state_type;
 
     -- MAC operands and results
-    signal CurrX, x_unpacked                                  : std_logic_vector(X_M_BITS + N_BITS downto 0);
-    signal CurrW, w_unpacked                                  : std_logic_vector(W_M_BITS + N_BITS downto 0);
-    signal MacOut, AccOutLtchd                                : std_logic_vector(Y_HI downto 0);
+    signal CurrX       : std_logic_vector(X_M_BITS + N_BITS downto 0);
+    signal x_unpacked  : std_logic_vector(X_M_BITS + N_BITS downto 0);
+    signal CurrW       : std_logic_vector(W_M_BITS + N_BITS downto 0);
+    signal w_unpacked  : std_logic_vector(W_M_BITS + N_BITS downto 0);
+    signal MacOut      : std_logic_vector(Y_HI downto 0);
+    signal AccOutLtchd : std_logic_vector(Y_HI downto 0);
 
     -- Sequencing flags
-    signal BiasDone, NpuDone, MemReady, AccResetN, NeuronDone : std_logic;
+    signal BiasDone   : std_logic;
+    signal NpuDone    : std_logic;
+    signal MemReady   : std_logic;
+    signal AccResetN  : std_logic;
+    signal NeuronDone : std_logic;
 
     -- Operand indexes, offsets and addresses
-    signal CurrXIndex, CurrYIndex                             : unsigned(7 downto 0);
-    signal CurrWOff, filter_base                              : unsigned(12 downto 0);
-    signal CurrXOff, CurrXAddr, CurrWAddr, CurrYAddr          : unsigned(11 downto 0);
+    signal CurrXIndex  : unsigned(7 downto 0);
+    signal CurrYIndex  : unsigned(7 downto 0);
+    signal CurrWOff    : unsigned(12 downto 0);
+    signal filter_base : unsigned(12 downto 0);
+    signal CurrXOff    : unsigned(11 downto 0);
+    signal CurrXAddr   : unsigned(11 downto 0);
+    signal CurrWAddr   : unsigned(11 downto 0);
+    signal CurrYAddr   : unsigned(11 downto 0);
 
     -- Packed operand halves
-    signal w_half, x_half                                     : std_logic_vector(15 downto 0);
+    signal w_half : std_logic_vector(15 downto 0);
+    signal x_half : std_logic_vector(15 downto 0);
 
     -- Settings latched at the start of a run
-    signal mode_run, actf_run      : std_logic_vector(2 downto 0);
-    signal wpack_run, xpack_run    : std_logic;
-    signal S_run, D_run            : unsigned(3 downto 0);
+    signal mode_run  : std_logic_vector(2 downto 0);
+    signal actf_run  : std_logic_vector(2 downto 0);
+    signal wpack_run : std_logic;
+    signal xpack_run : std_logic;
+    signal S_run     : unsigned(3 downto 0);
+    signal D_run     : unsigned(3 downto 0);
 
     -- CONV1D loop counters and offsets
-    signal L_run, Lout_run, conv_j : unsigned(15 downto 0);
-    signal Cin_m1_run, conv_c      : unsigned(2 downto 0);
-    signal kD, cL, jS, conv_yptr   : unsigned(11 downto 0);
+    signal L_run      : unsigned(15 downto 0);
+    signal Lout_run   : unsigned(15 downto 0);
+    signal conv_j     : unsigned(15 downto 0);
+    signal Cin_m1_run : unsigned(2 downto 0);
+    signal conv_c     : unsigned(2 downto 0);
+    signal kD         : unsigned(11 downto 0);
+    signal cL         : unsigned(11 downto 0);
+    signal jS         : unsigned(11 downto 0);
+    signal conv_yptr  : unsigned(11 downto 0);
 
     -- GEMM loop counters and offsets
-    signal M_m1_run, gemm_m        : unsigned(7 downto 0);
-    signal mK, gemm_yptr           : unsigned(11 downto 0);
+    signal M_m1_run  : unsigned(7 downto 0);
+    signal gemm_m    : unsigned(7 downto 0);
+    signal mK        : unsigned(11 downto 0);
+    signal gemm_yptr : unsigned(11 downto 0);
 
     -- Binary XNOR-popcount datapath
-    signal xnor_aw, xnor_ww, xnor_masked, last_mask_run : std_logic_vector(31 downto 0);
-    signal thresh_run, xnor_outword, xnor_fireword      : std_logic_vector(31 downto 0);
-    signal K_run, pop_acc                               : unsigned(12 downto 0);
-    signal xnor_pop6                                    : unsigned(5 downto 0);
-    signal xnor_total                                   : unsigned(13 downto 0);
-    signal xnor_value                                   : signed(31 downto 0);
+    signal xnor_aw       : std_logic_vector(31 downto 0);
+    signal xnor_ww       : std_logic_vector(31 downto 0);
+    signal xnor_masked   : std_logic_vector(31 downto 0);
+    signal last_mask_run : std_logic_vector(31 downto 0);
+    signal thresh_run    : std_logic_vector(31 downto 0);
+    signal xnor_outword  : std_logic_vector(31 downto 0);
+    signal xnor_fireword : std_logic_vector(31 downto 0);
+    signal K_run         : unsigned(12 downto 0);
+    signal pop_acc       : unsigned(12 downto 0);
+    signal xnor_pop6     : unsigned(5 downto 0);
+    signal xnor_total    : unsigned(13 downto 0);
+    signal xnor_value    : signed(31 downto 0);
 
     -- Activation function datapath
-    signal Decision            : std_logic_vector(N_BITS downto 0);
-    signal sig_in, tanh_pre    : std_logic_vector(Y_HI downto 0);
-    signal tanh_q              : signed(N_BITS + 2 downto 0);
-    signal clamp_q             : signed(N_BITS downto 0);
-    signal acc_word, relu_word : std_logic_vector(31 downto 0);
-    signal act_out             : std_logic_vector(31 downto 0);
+    signal Decision  : std_logic_vector(N_BITS downto 0);
+    signal sig_in    : std_logic_vector(Y_HI downto 0);
+    signal tanh_pre  : std_logic_vector(Y_HI downto 0);
+    signal tanh_q    : signed(N_BITS + 2 downto 0);
+    signal clamp_q   : signed(N_BITS downto 0);
+    signal acc_word  : std_logic_vector(31 downto 0);
+    signal relu_word : std_logic_vector(31 downto 0);
+    signal act_out   : std_logic_vector(31 downto 0);
 
     -- === Functions ===
     -- Counts the set bits of a word

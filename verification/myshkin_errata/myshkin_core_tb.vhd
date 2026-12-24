@@ -20,13 +20,20 @@ architecture tb of myshkin_core_tb is
     signal ram : ram_t := (others => (others => '0'));
 
     -- Clocks, control and memory bus
-    signal clk, clk_cpu : std_logic := '0';
-    signal resetn, sleep, trap, ret : std_logic := '0';
-    signal addr, wd, rd, a0 : std_logic_vector(31 downto 0) := (others => '0');
-    signal wen : std_logic_vector(3 downto 0);
-    signal mask : std_logic_vector(1 downto 0);
-    signal z16 : std_logic_vector(15 downto 0) := (others => '0');
-    signal stop : boolean := false;
+    signal clk     : std_logic := '0';
+    signal clk_cpu : std_logic := '0';
+    signal resetn  : std_logic := '0';
+    signal sleep   : std_logic := '0';
+    signal trap    : std_logic := '0';
+    signal ret     : std_logic := '0';
+    signal addr    : std_logic_vector(31 downto 0) := (others => '0');
+    signal wd      : std_logic_vector(31 downto 0) := (others => '0');
+    signal rd      : std_logic_vector(31 downto 0) := (others => '0');
+    signal a0      : std_logic_vector(31 downto 0) := (others => '0');
+    signal wen     : std_logic_vector(3 downto 0);
+    signal mask    : std_logic_vector(1 downto 0);
+    signal z16     : std_logic_vector(15 downto 0) := (others => '0');
+    signal stop    : boolean := false;
 
     -- === Helper functions ===
     -- Word index of a byte address

@@ -34,49 +34,79 @@ architecture behavioral of RTC is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s           : reg_arr_t;
-    signal acc_s                     : std_logic_vector(0 to NWORDS-1);
-    signal wen_eff                   : std_logic_vector(3 downto 0);
-    signal cr, sec_rd, sub_rd, sr_rd : std_logic_vector(31 downto 0);
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal wen_eff : std_logic_vector(3 downto 0);
+    signal cr      : std_logic_vector(31 downto 0);
+    signal sec_rd  : std_logic_vector(31 downto 0);
+    signal sub_rd  : std_logic_vector(31 downto 0);
+    signal sr_rd   : std_logic_vector(31 downto 0);
 
     -- Staged settings and request toggles
-    signal stage_sub   : unsigned(14 downto 0);
-    signal stage_per   : unsigned(15 downto 0);
-    signal commit_mask : std_logic_vector(2 downto 0);
-    signal wr_req_tgl, clr_alm_tgl, clr_tick_tgl : std_logic;
+    signal stage_sub    : unsigned(14 downto 0);
+    signal stage_per    : unsigned(15 downto 0);
+    signal commit_mask  : std_logic_vector(2 downto 0);
+    signal wr_req_tgl   : std_logic;
+    signal clr_alm_tgl  : std_logic;
+    signal clr_tick_tgl : std_logic;
 
     -- Synchronizers into clk
-    signal cap_sync_d, cap_sync_q                         : std_logic_vector(0 downto 0);
-    signal wrack_sync_d, wrack_sync_q                     : std_logic_vector(0 downto 0);
-    signal evt_sync_d, evt_sync_q                         : std_logic_vector(3 downto 0);
-    signal wrack_c2, almt_c2, tickt_c2, clra_c2, clrt_c2  : std_logic;
+    signal cap_sync_d   : std_logic_vector(0 downto 0);
+    signal cap_sync_q   : std_logic_vector(0 downto 0);
+    signal wrack_sync_d : std_logic_vector(0 downto 0);
+    signal wrack_sync_q : std_logic_vector(0 downto 0);
+    signal evt_sync_d   : std_logic_vector(3 downto 0);
+    signal evt_sync_q   : std_logic_vector(3 downto 0);
+    signal wrack_c2     : std_logic;
+    signal almt_c2      : std_logic;
+    signal tickt_c2     : std_logic;
+    signal clra_c2      : std_logic;
+    signal clrt_c2      : std_logic;
 
     -- Edge detection
-    signal cap_prev, almt_prev, tickt_prev                : std_logic;
-    signal clra_prev, clrt_prev                           : std_logic;
+    signal cap_prev   : std_logic;
+    signal almt_prev  : std_logic;
+    signal tickt_prev : std_logic;
+    signal clra_prev  : std_logic;
+    signal clrt_prev  : std_logic;
 
     -- Time snapshot and status flags
-    signal snap_sync                                      : std_logic_vector(46 downto 0);
-    signal sync_busy, almf_flag, tickf_flag               : std_logic;
+    signal snap_sync  : std_logic_vector(46 downto 0);
+    signal sync_busy  : std_logic;
+    signal almf_flag  : std_logic;
+    signal tickf_flag : std_logic;
 
     -- Synchronizers into lfxt_in
-    signal rst_sync_d, rst_sync_q              : std_logic_vector(0 downto 0);
-    signal en_sync_d, en_sync_q                : std_logic_vector(2 downto 0);
-    signal wrreq_sync_d, wrreq_sync_q          : std_logic_vector(0 downto 0);
-    signal rtc_lfxt_rstn                       : std_logic;
-    signal rtcen_sync, almen_sync, ticken_sync : std_logic;
+    signal rst_sync_d    : std_logic_vector(0 downto 0);
+    signal rst_sync_q    : std_logic_vector(0 downto 0);
+    signal en_sync_d     : std_logic_vector(2 downto 0);
+    signal en_sync_q     : std_logic_vector(2 downto 0);
+    signal wrreq_sync_d  : std_logic_vector(0 downto 0);
+    signal wrreq_sync_q  : std_logic_vector(0 downto 0);
+    signal rtc_lfxt_rstn : std_logic;
+    signal rtcen_sync    : std_logic;
+    signal almen_sync    : std_logic;
+    signal ticken_sync   : std_logic;
 
     -- Write handshake
-    signal wrreq_prev, wr_apply, wr_ack_tgl    : std_logic;
+    signal wrreq_prev : std_logic;
+    signal wr_apply   : std_logic;
+    signal wr_ack_tgl : std_logic;
 
     -- Wall clock
-    signal sec_cnt, alm_live                             : unsigned(31 downto 0);
-    signal sub_cnt                                       : unsigned(14 downto 0);
-    signal snap_lfxt                                     : std_logic_vector(46 downto 0);
+    signal sec_cnt   : unsigned(31 downto 0);
+    signal alm_live  : unsigned(31 downto 0);
+    signal sub_cnt   : unsigned(14 downto 0);
+    signal snap_lfxt : std_logic_vector(46 downto 0);
 
     -- Alarm and tick
-    signal per_live, tick_cnt                            : unsigned(15 downto 0);
-    signal cap_tgl, alm_match_prev, alm_tgl, tick_tgl    : std_logic;
+    signal per_live       : unsigned(15 downto 0);
+    signal tick_cnt       : unsigned(15 downto 0);
+    signal cap_tgl        : std_logic;
+    signal alm_match_prev : std_logic;
+    signal alm_tgl        : std_logic;
+    signal tick_tgl       : std_logic;
 
 begin
 

@@ -30,7 +30,12 @@ end entity;
 architecture fv of pmp_fv is
     -- === Signal declarations ===
     -- Grants of the units under check
-    signal f16, d16, f8, d8, foff, doff : std_logic;
+    signal f16  : std_logic;
+    signal d16  : std_logic;
+    signal f8   : std_logic;
+    signal d8   : std_logic;
+    signal foff : std_logic;
+    signal doff : std_logic;
 
     -- === Reference model ===
     -- Is byte address a inside the region of entry i
@@ -42,7 +47,10 @@ architecture fv of pmp_fv is
         variable mode : std_logic_vector(1 downto 0);
         variable p    : unsigned(29 downto 0);
         variable x    : unsigned(33 downto 0);
-        variable lo, hi, base, size : unsigned(34 downto 0);
+        variable lo   : unsigned(34 downto 0);
+        variable hi   : unsigned(34 downto 0);
+        variable base : unsigned(34 downto 0);
+        variable size : unsigned(34 downto 0);
         variable t    : natural;
     begin
         mode := cfg(8*i+4 downto 8*i+3);
@@ -84,8 +92,8 @@ architecture fv of pmp_fv is
         adr   : std_logic_vector(479 downto 0);
         a     : std_logic_vector(31 downto 0);
         m     : std_logic;
-        r,
-        w,
+        r     : std_logic;
+        w     : std_logic;
         x     : std_logic;
         count : natural) return std_logic is
         variable e : std_logic_vector(7 downto 0);

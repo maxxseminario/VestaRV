@@ -80,7 +80,8 @@ begin
     ctrl : process
         variable tickp       : time := 40 ns;
         variable addr_byte   : std_logic_vector(7 downto 0);
-        variable wb, rb      : std_logic_vector(7 downto 0);
+        variable wb          : std_logic_vector(7 downto 0);
+        variable rb          : std_logic_vector(7 downto 0);
         variable got         : std_logic;
         variable stretched_v : std_logic := '0';
         variable timeout_v   : std_logic := '0';
@@ -132,7 +133,8 @@ begin
 
         -- Reads one bit in the middle of the high phase, and again at its end
         procedure rd_bit(bitval : out std_logic) is
-            variable s1, s2 : std_logic;
+            variable s1 : std_logic;
+            variable s2 : std_logic;
         begin
             sda_rel;
             tk(I2CT_SCL_HALF_TICKS);

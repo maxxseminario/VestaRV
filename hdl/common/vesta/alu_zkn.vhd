@@ -7,12 +7,11 @@ use work.constants.all;
 
 entity alu_zkn is
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
         bs     : in  std_logic_vector(1 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_zkn;
 
 architecture rtl of alu_zkn is
@@ -111,11 +110,11 @@ architecture rtl of alu_zkn is
 
     -- Constant-time by design: combinational, no data-dependent latency.
     function aes32_datapath(
-        a_in,
-        b_in : std_logic_vector(31 downto 0);
-        bsel : std_logic_vector(1 downto 0);
-        decrypt,
-        mix  : boolean) return std_logic_vector is
+        a_in    : std_logic_vector(31 downto 0);
+        b_in    : std_logic_vector(31 downto 0);
+        bsel    : std_logic_vector(1 downto 0);
+        decrypt : boolean;
+        mix     : boolean) return std_logic_vector is
         variable shamt  : integer := 8 * to_integer(unsigned(bsel));
         variable bshift : std_logic_vector(31 downto 0) := shr(b_in, shamt);
         variable index  : integer := to_integer(unsigned(bshift(7 downto 0)));

@@ -70,8 +70,9 @@ begin
 
     -- Switches between the clocks at random times
     stim: process
-        variable s1, s2 : positive := 1;
-        variable r      : real;
+        variable s1 : positive := 1;
+        variable s2 : positive := 1;
+        variable r  : real;
     begin
         wait for 3 us;
         resetn <= '1';

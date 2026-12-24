@@ -40,16 +40,21 @@ architecture sim of I2C_stretch_tb is
     signal rdata_out : std_logic_vector(31 downto 0);
 
     -- Open-drain pins
-    signal SDA_IN, SDA_DIR : std_logic;
-    signal SCL_IN, SCL_DIR : std_logic;
-    signal slv_sda_low     : std_logic := '0';
-    signal slv_scl_low     : std_logic := '0';
-    signal rival_sda_low   : std_logic := '0';
-    signal rival_scl_low   : std_logic := '0';
+    signal SDA_IN        : std_logic;
+    signal SDA_DIR       : std_logic;
+    signal SCL_IN        : std_logic;
+    signal SCL_DIR       : std_logic;
+    signal slv_sda_low   : std_logic := '0';
+    signal slv_scl_low   : std_logic := '0';
+    signal rival_sda_low : std_logic := '0';
+    signal rival_scl_low : std_logic := '0';
 
     -- Flags of the START and STOP, counted against the bus
-    signal irq_msts, irq_msps      : std_logic;
-    signal n_msts, n_msps, n_early : natural := 0;
+    signal irq_msts : std_logic;
+    signal irq_msps : std_logic;
+    signal n_msts   : natural := 0;
+    signal n_msps   : natural := 0;
+    signal n_early  : natural := 0;
 
     -- Second master: a request to win the next transfer, and its clock phase
     signal rival_go    : boolean := false;
@@ -67,10 +72,16 @@ architecture sim of I2C_stretch_tb is
     signal nack_byte : integer := NEVER;
 
     -- What the slave model saw since reset
-    signal n_start, n_stop, n_clk, n_byte, n_hold : natural                   := 0;
-    signal slv_rx                                 : byte_arr(0 to 15)         := (others => x"00");
-    signal slv_ack                                : std_logic_vector(0 to 15) := (others => 'U');
-    signal min_high, min_setup, min_hold          : time                      := time'high;
+    signal n_start   : natural                   := 0;
+    signal n_stop    : natural                   := 0;
+    signal n_clk     : natural                   := 0;
+    signal n_byte    : natural                   := 0;
+    signal n_hold    : natural                   := 0;
+    signal slv_rx    : byte_arr(0 to 15)         := (others => x"00");
+    signal slv_ack   : std_logic_vector(0 to 15) := (others => 'U');
+    signal min_high  : time                      := time'high;
+    signal min_setup : time                      := time'high;
+    signal min_hold  : time                      := time'high;
 
     -- Check counter
     shared variable sb : scoreboard;
@@ -126,11 +137,15 @@ begin
     -- === Slave model ===
     -- Answers any address, and follows only what is on the wire
     slave_proc : process(resetn, SCL_IN, SDA_IN)
-        variable active, first, reading : boolean := false;
-        variable bits, bytes            : natural := 0;
-        variable shift                  : std_logic_vector(7 downto 0);
-        variable ack                    : std_logic;
-        variable t_rise, t_start        : time := 0 ns;
+        variable active  : boolean := false;
+        variable first   : boolean := false;
+        variable reading : boolean := false;
+        variable bits    : natural := 0;
+        variable bytes   : natural := 0;
+        variable shift   : std_logic_vector(7 downto 0);
+        variable ack     : std_logic;
+        variable t_rise  : time := 0 ns;
+        variable t_start : time := 0 ns;
     begin
         if resetn = '0' then
             active      := false;

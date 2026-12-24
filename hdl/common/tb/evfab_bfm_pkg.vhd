@@ -328,15 +328,17 @@ package body evfab_bfm_pkg is
         gpio0_evin     : in    std_logic_vector(7 downto 0);
         task_busy      : in    std_logic_vector(EVFAB_N_TASK - 1 downto 0);
         task_pulse_exp : out   std_logic_vector(EVFAB_N_TASK - 1 downto 0)) is
-        variable ev_front  : std_logic_vector(EVFAB_N_EV - 1 downto 0) := (others => '0');
-        variable gp_front  : std_logic_vector(7 downto 0)              := (others => '0');
-        variable gp15      : std_logic;
-        variable ch_fire   : std_logic_vector(EVFAB_N_CH - 1 downto 0) := (others => '0');
-        variable ev_hit    : std_logic;
-        variable task_hit  : std_logic_vector(EVFAB_N_TASK - 1 downto 0) := (others => '0');
-        variable cnt       : evfab_taskcnt_arr_t := (others => 0);
-        variable ovr_this  : std_logic_vector(EVFAB_N_CH - 1 downto 0) := (others => '0');
-        variable ns1, ns2, nprv : std_logic;
+        variable ev_front : std_logic_vector(EVFAB_N_EV - 1 downto 0) := (others => '0');
+        variable gp_front : std_logic_vector(7 downto 0)              := (others => '0');
+        variable gp15     : std_logic;
+        variable ch_fire  : std_logic_vector(EVFAB_N_CH - 1 downto 0) := (others => '0');
+        variable ev_hit   : std_logic;
+        variable task_hit : std_logic_vector(EVFAB_N_TASK - 1 downto 0) := (others => '0');
+        variable cnt      : evfab_taskcnt_arr_t := (others => 0);
+        variable ovr_this : std_logic_vector(EVFAB_N_CH - 1 downto 0) := (others => '0');
+        variable ns1      : std_logic;
+        variable ns2      : std_logic;
+        variable nprv     : std_logic;
     begin
         -- Input stages of the events
         for e in 0 to EVFAB_N_EV - 1 loop

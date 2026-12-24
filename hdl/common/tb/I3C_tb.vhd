@@ -60,23 +60,34 @@ architecture sim of I3C_tb is
     signal resetn : std_logic := '0';
 
     -- Interrupts
-    signal irq_tc, irq_rxf, irq_txe, irq_nack : std_logic;
-    signal irq_eod, irq_arb, irq_daa, irq_ibi : std_logic;
+    signal irq_tc   : std_logic;
+    signal irq_rxf  : std_logic;
+    signal irq_txe  : std_logic;
+    signal irq_nack : std_logic;
+    signal irq_eod  : std_logic;
+    signal irq_arb  : std_logic;
+    signal irq_daa  : std_logic;
+    signal irq_ibi  : std_logic;
 
     -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
     -- I3C pads
-    signal dut_sda_out, dut_sda_dir : std_logic;
-    signal dut_scl_out, dut_scl_dir : std_logic;
+    signal dut_sda_out : std_logic;
+    signal dut_sda_dir : std_logic;
+    signal dut_scl_out : std_logic;
+    signal dut_scl_dir : std_logic;
 
     -- Shared bus lines, weakly pulled high
-    signal sda_bus, scl_bus : std_logic;
+    signal sda_bus : std_logic;
+    signal scl_bus : std_logic;
 
     -- Target model drive and settings
-    signal model_sda_out, model_sda_oe : std_logic;
-    signal model_scl_out, model_scl_oe : std_logic;
+    signal model_sda_out       : std_logic;
+    signal model_sda_oe        : std_logic;
+    signal model_scl_out       : std_logic;
+    signal model_scl_oe        : std_logic;
     signal cfg_target_addr     : std_logic_vector(6 downto 0) := "1010000";
     signal cfg_legacy_mode     : boolean := false;
     signal cfg_legacy_stretch  : boolean := false;
@@ -98,12 +109,24 @@ architecture sim of I3C_tb is
     signal cfg_daa_enable : boolean := false;
 
     -- Two more targets for ENTDAA: A has the lower PID and must win first
-    signal a_sda_out, a_sda_oe, a_scl_out, a_scl_oe : std_logic;
-    signal b_sda_out, b_sda_oe, b_scl_out, b_scl_oe : std_logic;
-    signal a_daa_assigned,  b_daa_assigned,  m_daa_assigned : std_logic;
-    signal a_daa_dynaddr,   b_daa_dynaddr,   m_daa_dynaddr  : std_logic_vector(6 downto 0);
-    signal a_daa_parity_ok, b_daa_parity_ok : std_logic;
-    signal a_enable, b_enable : boolean := false;
+    signal a_sda_out       : std_logic;
+    signal a_sda_oe        : std_logic;
+    signal a_scl_out       : std_logic;
+    signal a_scl_oe        : std_logic;
+    signal b_sda_out       : std_logic;
+    signal b_sda_oe        : std_logic;
+    signal b_scl_out       : std_logic;
+    signal b_scl_oe        : std_logic;
+    signal a_daa_assigned  : std_logic;
+    signal b_daa_assigned  : std_logic;
+    signal m_daa_assigned  : std_logic;
+    signal a_daa_dynaddr   : std_logic_vector(6 downto 0);
+    signal b_daa_dynaddr   : std_logic_vector(6 downto 0);
+    signal m_daa_dynaddr   : std_logic_vector(6 downto 0);
+    signal a_daa_parity_ok : std_logic;
+    signal b_daa_parity_ok : std_logic;
+    signal a_enable        : boolean := false;
+    signal b_enable        : boolean := false;
     -- Bytes that target A received at its new address
     signal a_obs_addr_acked : std_logic;
     signal a_obs_wdata      : i3c_byte_array(0 to I3C_MODEL_MAX_BYTES - 1);
@@ -124,40 +147,41 @@ architecture sim of I3C_tb is
 
     -- Fault injection and a timed IBI source for the random groups
     -- Free-running cycle count
-    signal cyc         : natural   := 0;
+    signal cyc : natural := 0;
     -- Make every target drop its frame, or its dynamic address
     signal model_abort : std_logic := '0';
     signal model_forget: std_logic := '0';
     signal cfg_pid     : std_logic_vector(47 downto 0) := (others => '0');
     signal b_pid       : std_logic_vector(47 downto 0) := x"B0000000000B";
     -- Any change restarts the count of SCL falls
-    signal fault_arm   : boolean   := false;
+    signal fault_arm : boolean := false;
     -- Hold SDA low after this SCL fall, for at most this long
-    signal inj_bit     : integer   := -1;
-    signal inj_len     : time      := 0 ns;
+    signal inj_bit : integer := -1;
+    signal inj_len : time    := 0 ns;
     -- Silence the targets from this SCL fall on
-    signal mute_from   : integer   := -1;
-    signal inj_low     : std_logic := '0';
-    signal mute        : std_logic := '0';
+    signal mute_from : integer   := -1;
+    signal inj_low   : std_logic := '0';
+    signal mute      : std_logic := '0';
     -- Any change starts one IBI attempt after this delay and phase
-    signal ibi_arm     : boolean   := false;
-    signal ibi_delay   : natural   := 0;
-    signal ibi_phase   : time      := 0 ns;
+    signal ibi_arm   : boolean := false;
+    signal ibi_delay : natural := 0;
+    signal ibi_phase : time    := 0 ns;
     -- The attempt has not driven its START yet
-    signal ibi_busy    : boolean   := false;
-    signal ibi_trig2   : std_logic := '0';
+    signal ibi_busy  : boolean   := false;
+    signal ibi_trig2 : std_logic := '0';
     -- Bus lines with a released line read as 1
-    signal sda_x, scl_x: std_logic;
+    signal sda_x : std_logic;
+    signal scl_x : std_logic;
     -- High between START and STOP
-    signal in_frame    : boolean   := false;
-    signal ibi_trig    : std_logic;
+    signal in_frame : boolean := false;
+    signal ibi_trig : std_logic;
     -- Time and data byte of the last captured IBI
     signal ibi_cap     : time      := 0 ns;
     signal ibi_cap_mdb : std_logic_vector(7 downto 0) := x"00";
     signal dut_mdb     : std_logic_vector(7 downto 0);
     -- When the controller left idle and came back
-    signal busy_rise   : time      := 0 ns;
-    signal busy_fall   : time      := 0 ns;
+    signal busy_rise : time := 0 ns;
+    signal busy_fall : time := 0 ns;
     -- ClkMem period, or zero to use clk
     signal mem_per     : time      := 0 ns;
     signal clk_on      : boolean   := true;
@@ -246,7 +270,8 @@ begin
 
     -- Counts SCL rises and SDA edges in each frame
     frame_mon : process (sda_x, scl_x)
-        variable rises, edges : natural := 0;
+        variable rises : natural := 0;
+        variable edges : natural := 0;
     begin
         if sda_x'event and scl_x = '1' and not scl_x'event then
             if not in_frame then
@@ -274,8 +299,9 @@ begin
     -- Two devices that raise IBIs on their own and check each frame
     dev_gen : for i in 0 to 1 generate
         dev_agent : process
-            variable n, want : natural;
-            variable t0      : time;
+            variable n    : natural;
+            variable want : natural;
+            variable t0   : time;
 
             procedure dchk(
                 cond : boolean;
@@ -524,15 +550,17 @@ begin
     -- === Tests ===
     -- Main test
     stim_proc : process
-        variable rdw          : std_logic_vector(31 downto 0);
-        variable done_ok      : boolean;
-        variable txn_before   : natural;
-        variable expected     : std_logic_vector(7 downto 0);
-        variable got_od, got_pp : boolean;
-        variable t_od, t_pp   : time;
-        variable neg_ibi_mdb  : std_logic_vector(7 downto 0) := (others => '0');
+        variable rdw         : std_logic_vector(31 downto 0);
+        variable done_ok     : boolean;
+        variable txn_before  : natural;
+        variable expected    : std_logic_vector(7 downto 0);
+        variable got_od      : boolean;
+        variable got_pp      : boolean;
+        variable t_od        : time;
+        variable t_pp        : time;
+        variable neg_ibi_mdb : std_logic_vector(7 downto 0) := (others => '0');
         -- IBI count of one phase in group 16
-        variable ibi_cnt0     : natural := 0;
+        variable ibi_cnt0 : natural := 0;
 
         -- Sets up the target model for the next frame
         procedure i3c_cfg_model(
@@ -555,19 +583,19 @@ begin
 
         -- Writes CR and CMD to launch a transaction; always sets I3CEN
         procedure i3c_launch(
-            addr  : std_logic_vector(6 downto 0);
-            rnw,
-            sr,
-            stopen,
-            busmode,
-            sdapp : std_logic;
-            dlen  : natural;
-            odbr,
-            ppbr  : std_logic_vector(7 downto 0);
-            tcie,
-            errie,
-            rxfie,
-            txeie : std_logic) is
+            addr    : std_logic_vector(6 downto 0);
+            rnw     : std_logic;
+            sr      : std_logic;
+            stopen  : std_logic;
+            busmode : std_logic;
+            sdapp   : std_logic;
+            dlen    : natural;
+            odbr    : std_logic_vector(7 downto 0);
+            ppbr    : std_logic_vector(7 downto 0);
+            tcie    : std_logic;
+            errie   : std_logic;
+            rxfie   : std_logic;
+            txeie   : std_logic) is
         begin
             bus_write(
                 clk,
@@ -603,7 +631,8 @@ begin
             guard : in  time;
             got   : out boolean;
             dur   : out time) is
-            variable t_start, t_mid : time;
+            variable t_start : time;
+            variable t_mid   : time;
         begin
             got := false;
             dur := 0 ns;
@@ -657,9 +686,10 @@ begin
 
         -- === Helpers of the random groups ===
         -- Random state and check counts
-        variable s1, s2     : positive;
-        variable rchecks    : natural := 0;
-        variable rcase      : natural := 0;
+        variable s1      : positive;
+        variable s2      : positive;
+        variable rchecks : natural := 0;
+        variable rcase   : natural := 0;
 
         -- One randomizable transaction
         type txn_t is record
@@ -669,13 +699,17 @@ begin
             legacy : std_logic;
             sdapp  : std_logic;
             ibien  : std_logic;
-            ccc, cccdir, daarun, dasa : std_logic;
+            ccc    : std_logic;
+            cccdir : std_logic;
+            daarun : std_logic;
+            dasa   : std_logic;
             op     : std_logic_vector(7 downto 0);
             n      : natural;
-            od, pp : natural;
+            od     : natural;
+            pp     : natural;
             -- Largest software delay, and unrelated accesses while it runs
-            gap    : natural;
-            noise  : boolean;
+            gap   : natural;
+            noise : boolean;
             -- Clear I3CEN this many cycles after the launch
             stop_at: integer;
         end record;
@@ -703,24 +737,28 @@ begin
 
         -- Bit-rate dividers to sweep
         type nat_arr is array (natural range <>) of natural;
-        constant DIVS_A  : nat_arr := (0, 1, 3, 10, 30, 100, 255);
-        constant DIVS_C  : nat_arr := (0, 1, 5, 2, 13, 30);
-        constant DIVS_B  : nat_arr := (0, 5, 12, 40, 120, 255);
-        variable q       : txn_t;
-        variable tx_b, rx_b : i3c_byte_array(0 to 15);
-        variable rx_n    : natural;
+        constant DIVS_A : nat_arr := (0, 1, 3, 10, 30, 100, 255);
+        constant DIVS_C : nat_arr := (0, 1, 5, 2, 13, 30);
+        constant DIVS_B : nat_arr := (0, 5, 12, 40, 120, 255);
+        variable q      : txn_t;
+        variable tx_b   : i3c_byte_array(0 to 15);
+        variable rx_b   : i3c_byte_array(0 to 15);
+        variable rx_n   : natural;
         -- Every SR bit seen set during the transaction
         variable flags   : std_logic_vector(31 downto 0);
-        variable ended, stopped : boolean;
+        variable ended   : boolean;
+        variable stopped : boolean;
         -- Cycle of the launch
         variable c0      : natural;
         variable r_hit   : boolean;
         variable r_nread : natural;
         variable turned  : boolean;
-        variable r_len, r_first : natural;
+        variable r_len   : natural;
+        variable r_first : natural;
         -- Clock edge that took the clear
         variable t_clear : time;
-        variable kept, lost_ok : boolean;
+        variable kept    : boolean;
+        variable lost_ok : boolean;
         variable r_mdb   : std_logic_vector(7 downto 0);
         variable r_dat   : std_logic_vector(31 downto 0);
         -- Launch to done, and the longest one so far
@@ -729,7 +767,7 @@ begin
 
         -- Random integer from lo to hi
         impure function rnd(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -1030,13 +1068,15 @@ begin
 
         -- Checks an ENTDAA run: the lowest PIDs take the free entries in order
         procedure daa_check(
-            want,
+            want : natural;
             free : natural) is
             type pid_arr is array (0 to 2) of std_logic_vector(63 downto 0);
             variable pid   : pid_arr;
             variable got   : std_logic_vector(0 to 2);
             variable adr   : std_logic_vector(20 downto 0);
-            variable rank, total, slot : natural;
+            variable rank  : natural;
+            variable total : natural;
+            variable slot  : natural;
             variable d     : std_logic_vector(31 downto 0);
         begin
             pid(0) := x"A0000000000A1122";
@@ -1103,7 +1143,8 @@ begin
             t     : txn_t;
             nread : natural;
             hit   : boolean) is
-            variable want, skip : natural;
+            variable want : natural;
+            variable skip : natural;
             variable good : boolean;
         begin
             rchk(flags(SrBitTCIF) = '1', "I3CTCIF set");
@@ -1173,11 +1214,12 @@ begin
         -- hold is the longest time an IBI flag is left set, 0 until the launches end
         procedure two_devices(
             t        : txn_t;
-            na,
-            nb,
+            na       : natural;
+            nb       : natural;
             launches : natural;
             hold     : time) is
-            variable d, snap  : std_logic_vector(31 downto 0);
+            variable d        : std_logic_vector(31 downto 0);
+            variable snap     : std_logic_vector(31 downto 0);
             variable goal     : nat2_t := (
                 dev_req(0) + na,
                 dev_req(1) + nb
@@ -1241,8 +1283,8 @@ begin
 
         -- Fill the device table: device A in entry 0, device B in entry 1, the rest empty
         procedure list_devices(
-            a_valid,
-            a_data,
+            a_valid : std_logic;
+            a_data  : std_logic;
             b_valid : std_logic) is
         begin
             prog_dat(0, a_valid, "0001000", a_valid, "0000000", '0');

@@ -277,16 +277,17 @@ begin
 
 		-- Programs the addresses and sizes of a case and starts it
 		procedure think_start(
-            m,
-            k,
-            n,
-            ben,
-            aen,
-            actf,
-            ivsar,
-            wvsar,
+            m     : integer;
+            k     : integer;
+            n     : integer;
+            ben   : integer;
+            aen   : integer;
+            actf  : integer;
+            ivsar : integer;
+            wvsar : integer;
             ovsar : integer) is
-			variable cfg1, cr : std_logic_vector(31 downto 0);
+			variable cfg1 : std_logic_vector(31 downto 0);
+			variable cr   : std_logic_vector(31 downto 0);
 		begin
 			mmr_write(MmrAddrNPUIVSAR, (31 downto 12 => '0') & std_logic_vector(to_unsigned(ivsar, 12)));
 			mmr_write(MmrAddrNPUWVSAR, (31 downto 12 => '0') & std_logic_vector(to_unsigned(wvsar, 12)));
@@ -342,16 +343,23 @@ begin
 			file w_f   : text;
 			file exp_f : text;
 			file act_f : text;
-			variable m_v, k_v, n_v : integer;
-			variable ben_v, aen_v, actf_v, actf_use : integer;
-			variable ivsar_v, wvsar_v, ovsar_v : integer;
-			variable addr    : integer;
-			variable exp_val : integer;
-			variable act_val : integer;
-			variable outc    : integer;
-			variable mid_idx : integer;
-			variable poll_ok : boolean;
-			variable act_ln  : line;
+			variable m_v      : integer;
+			variable k_v      : integer;
+			variable n_v      : integer;
+			variable ben_v    : integer;
+			variable aen_v    : integer;
+			variable actf_v   : integer;
+			variable actf_use : integer;
+			variable ivsar_v  : integer;
+			variable wvsar_v  : integer;
+			variable ovsar_v  : integer;
+			variable addr     : integer;
+			variable exp_val  : integer;
+			variable act_val  : integer;
+			variable outc     : integer;
+			variable mid_idx  : integer;
+			variable poll_ok  : boolean;
+			variable act_ln   : line;
 		begin
 			report "[NPU_GEMM_TB] === case: " & case_name & " ===" severity note;
 

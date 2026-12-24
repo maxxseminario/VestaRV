@@ -198,7 +198,8 @@ begin
         variable c               : std_logic_vector(15 downto 0);
         variable row             : row_t;
         variable class_here      : class_t;
-        variable wrong, first    : natural;
+        variable wrong           : natural;
+        variable first           : natural;
         variable wrong_encodings : natural := 0;
         variable seen            : class_count_t := (others => 0);
     begin

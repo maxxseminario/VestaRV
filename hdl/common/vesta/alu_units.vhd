@@ -11,11 +11,10 @@ use work.constants.all;
 
 entity alu_mul is
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_mul;
 
 architecture rtl of alu_mul is
@@ -55,15 +54,13 @@ use work.constants.all;
 
 entity alu_minmax is
     generic (
-        AMO,
-        ZBB : boolean
-    );
+        AMO : boolean;
+        ZBB : boolean);
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_minmax;
 
 architecture rtl of alu_minmax is
@@ -72,7 +69,7 @@ architecture rtl of alu_minmax is
     -- Chooses between two values
     function pick(
         cond : boolean;
-        x,
+        x    : std_logic_vector(XLEN-1 downto 0);
         y    : std_logic_vector(XLEN-1 downto 0)) return std_logic_vector is
     begin
         if cond then
@@ -112,11 +109,10 @@ use work.constants.all;
 
 entity alu_zicond is
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_zicond;
 
 architecture rtl of alu_zicond is
@@ -135,17 +131,16 @@ use work.constants.all;
 
 entity alu_bitmanip is
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_bitmanip;
 
 architecture rtl of alu_bitmanip is
     -- Shift, then add, for address arithmetic
     function sh_add(
-        x,
+        x : std_logic_vector(XLEN-1 downto 0);
         y : std_logic_vector(XLEN-1 downto 0);
         n : natural) return std_logic_vector is
     begin
@@ -227,11 +222,10 @@ use work.constants.all;
 
 entity alu_zbb_zbkb is
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_zbb_zbkb;
 
 architecture rtl of alu_zbb_zbkb is
@@ -269,11 +263,10 @@ use work.constants.all;
 
 entity alu_zbkb is
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_zbkb;
 
 architecture rtl of alu_zbkb is
@@ -324,19 +317,19 @@ entity alu_clmul is
         CLMULR : boolean
     );
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_clmul;
 
 architecture rtl of alu_clmul is
     -- Full carry-less product
     function clmul_64(
-        op1,
+        op1 : std_logic_vector(XLEN-1 downto 0);
         op2 : std_logic_vector(XLEN-1 downto 0)) return std_logic_vector is
-        variable product, temp : std_logic_vector(2*XLEN-1 downto 0);
+        variable product : std_logic_vector(2*XLEN-1 downto 0);
+        variable temp    : std_logic_vector(2*XLEN-1 downto 0);
     begin
         product := (others => '0');
         for i in 0 to XLEN-1 loop
@@ -383,11 +376,10 @@ use work.constants.all;
 
 entity alu_zbkx is
     port (
-        a,
+        a      : in  std_logic_vector(XLEN-1 downto 0);
         b      : in  std_logic_vector(XLEN-1 downto 0);
         op     : in  std_logic_vector(6 downto 0);
-        result : out std_logic_vector(XLEN-1 downto 0)
-    );
+        result : out std_logic_vector(XLEN-1 downto 0));
 end entity alu_zbkx;
 
 architecture rtl of alu_zbkx is

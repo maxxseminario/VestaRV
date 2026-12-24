@@ -69,22 +69,27 @@ architecture model of dma_arb_model is
     signal state : state_t := A_IDLE;
 
     -- Access in progress
-    signal a_addr  : std_logic_vector(AW-1 downto 0) := (others => '0');
-    signal a_we    : std_logic_vector(3 downto 0)    := (others => '0');
-    signal a_wdata : std_logic_vector(31 downto 0)   := (others => '0');
-    signal s_rdata : std_logic_vector(31 downto 0)   := (others => '0');
+    signal a_addr       : std_logic_vector(AW-1 downto 0) := (others => '0');
+    signal a_we         : std_logic_vector(3 downto 0)    := (others => '0');
+    signal a_wdata      : std_logic_vector(31 downto 0)   := (others => '0');
+    signal s_rdata      : std_logic_vector(31 downto 0)   := (others => '0');
     signal need_release : std_logic := '0';
-    signal gnt_i, done_i : std_logic := '0';
+    signal gnt_i        : std_logic := '0';
+    signal done_i       : std_logic := '0';
 
     -- Shared memory
     type ram_t is array(0 to RAM_WORDS-1) of std_logic_vector(31 downto 0);
     signal mem : ram_t := (others => (others => '0'));
 
     -- Data sources
-    signal uart_ready, qspi_ready, nfc_ready : std_logic := '0';
+    signal uart_ready : std_logic := '0';
+    signal qspi_ready : std_logic := '0';
+    signal nfc_ready  : std_logic := '0';
     signal uart_byte  : unsigned(7 downto 0) := (others => '0');
     signal qspi_val   : unsigned(7 downto 0) := (others => '0');
-    signal uart_rl, qspi_rl, nfc_rl : natural := 0;
+    signal uart_rl    : natural := 0;
+    signal qspi_rl    : natural := 0;
+    signal nfc_rl     : natural := 0;
     signal nfc_idx    : natural := 0;
     signal qspi_sr_i  : std_logic_vector(7 downto 0) := DMA_QSPI_SR_OTHER;
     signal qspi_clr_i : std_logic_vector(31 downto 0) := (others => '0');
@@ -413,23 +418,31 @@ architecture sim of DMA_tb is
     signal resetn : std_logic := '0';
 
     -- Four-channel DMA and its model
-    signal pbus  : periph_bus_t := PERIPH_BUS_IDLE;
-    signal rdata : std_logic_vector(31 downto 0);
-    signal m_req  : std_logic;
-    signal m_we   : std_logic_vector(3 downto 0);
-    signal m_addr : std_logic_vector(AW-1 downto 0);
-    signal m_wda  : std_logic_vector(31 downto 0);
-    signal m_gnt, m_done : std_logic;
-    signal m_rda  : std_logic_vector(31 downto 0);
-    signal trig_uart, trig_qspi, trig_nfc : std_logic;
-    signal irq_done, irq_err : std_logic;
-    signal arm_uart, arm_qspi, arm_nfc : std_logic := '0';
-    signal bd_addr : std_logic_vector(AW-1 downto 0) := (others => '0');
-    signal bd_poke : std_logic := '0';
-    signal bd_wda  : std_logic_vector(31 downto 0) := (others => '0');
-    signal bd_rda  : std_logic_vector(31 downto 0);
-    signal prot_err : std_logic;
-    signal denied_hits, uart_reads, nfc_reads : natural;
+    signal pbus           : periph_bus_t := PERIPH_BUS_IDLE;
+    signal rdata          : std_logic_vector(31 downto 0);
+    signal m_req          : std_logic;
+    signal m_we           : std_logic_vector(3 downto 0);
+    signal m_addr         : std_logic_vector(AW-1 downto 0);
+    signal m_wda          : std_logic_vector(31 downto 0);
+    signal m_gnt          : std_logic;
+    signal m_done         : std_logic;
+    signal m_rda          : std_logic_vector(31 downto 0);
+    signal trig_uart      : std_logic;
+    signal trig_qspi      : std_logic;
+    signal trig_nfc       : std_logic;
+    signal irq_done       : std_logic;
+    signal irq_err        : std_logic;
+    signal arm_uart       : std_logic := '0';
+    signal arm_qspi       : std_logic := '0';
+    signal arm_nfc        : std_logic := '0';
+    signal bd_addr        : std_logic_vector(AW-1 downto 0) := (others => '0');
+    signal bd_poke        : std_logic := '0';
+    signal bd_wda         : std_logic_vector(31 downto 0) := (others => '0');
+    signal bd_rda         : std_logic_vector(31 downto 0);
+    signal prot_err       : std_logic;
+    signal denied_hits    : natural;
+    signal uart_reads     : natural;
+    signal nfc_reads      : natural;
     signal qspi_sr_obs    : std_logic_vector(7 downto 0);
     signal qspi_clr_wdata : std_logic_vector(31 downto 0);
 
@@ -441,37 +454,47 @@ architecture sim of DMA_tb is
 
     -- Event monitor: pulses seen and cycles high of each event output
     type nat_arr4 is array (0 to 3) of natural;
-    signal evt_done_starts, evt_done_highs : nat_arr4 := (others => 0);
-    signal evt_done_prev : std_logic_vector(3 downto 0) := (others => '0');
-    signal evt_err_starts, evt_err_highs : natural := 0;
-    signal evt_err_prev  : std_logic := '0';
-    signal ch_busy_starts, ch_busy_highs : nat_arr4 := (others => 0);
-    signal ch_busy_prev  : std_logic_vector(3 downto 0) := (others => '0');
-    signal evt_mon_clear : std_logic := '0';
+    signal evt_done_starts : nat_arr4 := (others => 0);
+    signal evt_done_highs  : nat_arr4 := (others => 0);
+    signal evt_done_prev   : std_logic_vector(3 downto 0) := (others => '0');
+    signal evt_err_starts  : natural := 0;
+    signal evt_err_highs   : natural := 0;
+    signal evt_err_prev    : std_logic := '0';
+    signal ch_busy_starts  : nat_arr4 := (others => 0);
+    signal ch_busy_highs   : nat_arr4 := (others => 0);
+    signal ch_busy_prev    : std_logic_vector(3 downto 0) := (others => '0');
+    signal evt_mon_clear   : std_logic := '0';
 
     -- Two-channel DMA and its model
-    signal pbus2  : periph_bus_t := PERIPH_BUS_IDLE;
-    signal rdata2 : std_logic_vector(31 downto 0);
-    signal m_req2  : std_logic;
-    signal m_we2   : std_logic_vector(3 downto 0);
-    signal m_addr2 : std_logic_vector(AW-1 downto 0);
-    signal m_wda2  : std_logic_vector(31 downto 0);
-    signal m_gnt2, m_done2 : std_logic;
-    signal m_rda2  : std_logic_vector(31 downto 0);
-    signal irq_done2, irq_err2 : std_logic;
-    signal bd_addr2 : std_logic_vector(AW-1 downto 0) := (others => '0');
-    signal bd_poke2 : std_logic := '0';
-    signal bd_wda2  : std_logic_vector(31 downto 0) := (others => '0');
-    signal bd_rda2  : std_logic_vector(31 downto 0);
+    signal pbus2     : periph_bus_t := PERIPH_BUS_IDLE;
+    signal rdata2    : std_logic_vector(31 downto 0);
+    signal m_req2    : std_logic;
+    signal m_we2     : std_logic_vector(3 downto 0);
+    signal m_addr2   : std_logic_vector(AW-1 downto 0);
+    signal m_wda2    : std_logic_vector(31 downto 0);
+    signal m_gnt2    : std_logic;
+    signal m_done2   : std_logic;
+    signal m_rda2    : std_logic_vector(31 downto 0);
+    signal irq_done2 : std_logic;
+    signal irq_err2  : std_logic;
+    signal bd_addr2  : std_logic_vector(AW-1 downto 0) := (others => '0');
+    signal bd_poke2  : std_logic := '0';
+    signal bd_wda2   : std_logic_vector(31 downto 0) := (others => '0');
+    signal bd_rda2   : std_logic_vector(31 downto 0);
     signal prot_err2 : std_logic;
-    signal denied2, ureads2, nreads2 : natural;
-    signal qsr2 : std_logic_vector(7 downto 0);
-    signal qclr2 : std_logic_vector(31 downto 0);
+    signal denied2   : natural;
+    signal ureads2   : natural;
+    signal nreads2   : natural;
+    signal qsr2      : std_logic_vector(7 downto 0);
+    signal qclr2     : std_logic_vector(31 downto 0);
 
     -- Reference checksum chain, one cell for each byte
     signal crc_word : std_logic_vector(31 downto 0) := (others => '0');
     signal crc_seed : std_logic_vector(15 downto 0) := (others => '0');
-    signal crc_s1, crc_s2, crc_s3, crc_res : std_logic_vector(15 downto 0);
+    signal crc_s1   : std_logic_vector(15 downto 0);
+    signal crc_s2   : std_logic_vector(15 downto 0);
+    signal crc_s3   : std_logic_vector(15 downto 0);
+    signal crc_res  : std_logic_vector(15 downto 0);
 
     -- Stops the watchdog at the end
     signal tb_done : boolean := false;
@@ -515,8 +538,9 @@ begin
     -- === Event monitor ===
     -- Counts the pulses and high cycles since the last clear
     evt_mon_proc : process(clk)
-        variable d_lvl, b_lvl : std_logic_vector(3 downto 0);
-        variable e_lvl        : std_logic;
+        variable d_lvl : std_logic_vector(3 downto 0);
+        variable b_lvl : std_logic_vector(3 downto 0);
+        variable e_lvl : std_logic;
     begin
         if rising_edge(clk) then
             for ch in 0 to 3 loop
@@ -716,10 +740,11 @@ begin
         variable acc  : std_logic_vector(15 downto 0);
 
         -- Words read and words waited by each channel in the fairness test
-        constant RR_LEN        : natural := 6;
-        variable words, waited : nat_arr4;
-        variable longest       : natural;
-        variable rd_ch         : natural range 0 to 3;
+        constant RR_LEN  : natural := 6;
+        variable words   : nat_arr4;
+        variable waited  : nat_arr4;
+        variable longest : natural;
+        variable rd_ch   : natural range 0 to 3;
 
         type wbuf_t is array(0 to 31) of std_logic_vector(31 downto 0);
         variable buf : wbuf_t;
@@ -748,8 +773,8 @@ begin
         procedure prog_ch(
             signal b : inout periph_bus_t;
             ch       : natural;
-            src_b,
-            dst_b,
+            src_b    : natural;
+            dst_b    : natural;
             len      : natural;
             cfg      : std_logic_vector(31 downto 0)) is
         begin
@@ -762,7 +787,7 @@ begin
         -- Enables the DMA and its interrupts without a launch
         procedure dma_enable(
             signal b : inout periph_bus_t;
-            doneie,
+            doneie   : std_logic;
             errie    : std_logic) is
         begin
             bus_write(clk, b, DMA_SLOT_CR, dma_mk_cr('1', "0000", "0000", doneie, errie));
@@ -772,7 +797,7 @@ begin
         procedure dma_go(
             signal b : inout periph_bus_t;
             go_mask  : std_logic_vector(3 downto 0);
-            doneie,
+            doneie   : std_logic;
             errie    : std_logic) is
         begin
             bus_write(clk, b, DMA_SLOT_CR, dma_mk_cr('1', go_mask, "0000", doneie, errie));
@@ -1791,7 +1816,10 @@ architecture sim of DMA_rand_tb is
     -- Channel descriptor and arrays over the channels
     subtype word is std_logic_vector(31 downto 0);
     type desc_t is record
-        src, dst, len, cfg : word;
+        src : word;
+        dst : word;
+        len : word;
+        cfg : word;
     end record;
     type desc_arr is array (0 to 3) of desc_t;
     type nat_arr  is array (0 to 3) of natural;
@@ -1806,24 +1834,30 @@ architecture sim of DMA_rand_tb is
     );
 
     -- DMA ports
-    signal clk, resetn : std_logic := '0';
-    signal bus_s       : periph_bus_t := PERIPH_BUS_IDLE;
-    signal rdata       : word;
-    signal m_req, m_done, irq_done, irq_err, evt_err : std_logic;
-    signal m_we        : std_logic_vector(3 downto 0);
-    signal m_addr      : std_logic_vector(DMA_AW-1 downto 0);
-    signal m_wdata     : word;
-    signal m_rdata     : word := (others => '0');
-    signal task_go     : std_logic_vector(3 downto 0) := "0000";
-    signal evt_done, ch_busy : std_logic_vector(3 downto 0);
+    signal clk      : std_logic := '0';
+    signal resetn   : std_logic := '0';
+    signal bus_s    : periph_bus_t := PERIPH_BUS_IDLE;
+    signal rdata    : word;
+    signal m_req    : std_logic;
+    signal m_done   : std_logic;
+    signal irq_done : std_logic;
+    signal irq_err  : std_logic;
+    signal evt_err  : std_logic;
+    signal m_we     : std_logic_vector(3 downto 0);
+    signal m_addr   : std_logic_vector(DMA_AW-1 downto 0);
+    signal m_wdata  : word;
+    signal m_rdata  : word := (others => '0');
+    signal task_go  : std_logic_vector(3 downto 0) := "0000";
+    signal evt_done : std_logic_vector(3 downto 0);
+    signal ch_busy  : std_logic_vector(3 downto 0);
 
     -- Source flags for UART, QSPI and NFC, and flags that software takes instead of the DMA
-    signal flag        : std_logic_vector(1 to 3) := "000";
-    signal drop        : std_logic_vector(1 to 3) := "000";
+    signal flag : std_logic_vector(1 to 3) := "000";
+    signal drop : std_logic_vector(1 to 3) := "000";
 
     -- Largest number of arbiter wait states and of cycles between source events
-    signal max_lat     : natural := 0;
-    signal max_gap     : natural := 20;
+    signal max_lat : natural := 0;
+    signal max_gap : natural := 20;
 
     -- Scoreboard state that steers the stimulus
     signal act_s    : std_logic_vector(3 downto 0) := "0000";
@@ -1911,32 +1945,44 @@ begin
     -- === Scoreboard ===
     -- Arbiter, data sources and checks; sampled values belong to the cycle before the edge
     model : process
-        variable s1, s2 : positive;
+        variable s1 : positive;
+        variable s2 : positive;
 
         -- Expected state of the DMA
-        variable prog, cur       : desc_arr := (others => (src | dst | len | cfg => (others => '0')));
-        variable active, abort_q : std_logic_vector(3 downto 0) := "0000";
-        variable done_f, err_f   : std_logic_vector(3 downto 0) := "0000";
+        variable prog    : desc_arr := (others => (src | dst | len | cfg => (others => '0')));
+        variable cur     : desc_arr := (others => (src | dst | len | cfg => (others => '0')));
+        variable active  : std_logic_vector(3 downto 0) := "0000";
+        variable abort_q : std_logic_vector(3 downto 0) := "0000";
+        variable done_f  : std_logic_vector(3 downto 0) := "0000";
+        variable err_f   : std_logic_vector(3 downto 0) := "0000";
 
         -- A launch met an abort: the channel may have restarted, so its state is uncertain
-        variable maybe_restart   : std_logic_vector(3 downto 0) := "0000";
-        variable maybe_abort     : std_logic_vector(3 downto 0) := "0000";
-        variable len_unknown     : std_logic_vector(3 downto 0) := "0000";
+        variable maybe_restart : std_logic_vector(3 downto 0) := "0000";
+        variable maybe_abort   : std_logic_vector(3 downto 0) := "0000";
+        variable len_unknown   : std_logic_vector(3 downto 0) := "0000";
 
         -- Commands on their way through the clock crossing
-        variable busy_d0, busy_d1, busy_d2 : std_logic_vector(3 downto 0) := "0000";
-        variable go_p, ab_p, cd_p, ce_p : pipe_arr := (others => "000");
-        variable crc_p           : std_logic_vector(2 downto 0) := "000";
-        variable cr              : word := (others => '0');
-        variable crc, seed_reg   : std_logic_vector(15 downto 0) := x"FFFF";
-        variable exp_err         : std_logic := '0';
+        variable busy_d0  : std_logic_vector(3 downto 0) := "0000";
+        variable busy_d1  : std_logic_vector(3 downto 0) := "0000";
+        variable busy_d2  : std_logic_vector(3 downto 0) := "0000";
+        variable go_p     : pipe_arr := (others => "000");
+        variable ab_p     : pipe_arr := (others => "000");
+        variable cd_p     : pipe_arr := (others => "000");
+        variable ce_p     : pipe_arr := (others => "000");
+        variable crc_p    : std_logic_vector(2 downto 0) := "000";
+        variable cr       : word := (others => '0');
+        variable crc      : std_logic_vector(15 downto 0) := x"FFFF";
+        variable seed_reg : std_logic_vector(15 downto 0) := x"FFFF";
+        variable exp_err  : std_logic := '0';
 
         -- Ages in cycles, and how often a channel was passed over
-        variable abort_age, passed_over : nat_arr := (others => 0);
-        variable active_age      : nat_arr := (others => 0);
+        variable abort_age   : nat_arr := (others => 0);
+        variable passed_over : nat_arr := (others => 0);
+        variable active_age  : nat_arr := (others => 0);
 
         -- The ages when the request appeared
-        variable req_abort, req_active : nat_arr;
+        variable req_abort  : nat_arr;
+        variable req_active : nat_arr;
 
         -- Access in progress, and the word between its read and its write
         type arb_t is (
@@ -1962,19 +2008,27 @@ begin
         variable flag_age : nat_arr := (others => 0);
 
         -- Register read in progress
-        variable rd_chk        : boolean := false;
-        variable rd_exp, rd_alt : word;
-        variable rd_slot       : natural;
+        variable rd_chk  : boolean := false;
+        variable rd_exp  : word;
+        variable rd_alt  : word;
+        variable rd_slot : natural;
 
-        variable slot, ch, k : natural;
-        variable owner       : integer;
-        variable hit_high    : boolean;
-        variable addr        : word;
-        variable n_word, n_abort, n_err, n_done, n_ack, n_mid : natural := 0;
+        variable slot     : natural;
+        variable ch       : natural;
+        variable k        : natural;
+        variable owner    : integer;
+        variable hit_high : boolean;
+        variable addr     : word;
+        variable n_word   : natural := 0;
+        variable n_abort  : natural := 0;
+        variable n_err    : natural := 0;
+        variable n_done   : natural := 0;
+        variable n_ack    : natural := 0;
+        variable n_mid    : natural := 0;
 
         -- Random integer from lo to hi
         impure function ri(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -2397,19 +2451,21 @@ begin
     -- === Random stimulus ===
     -- Delay sweeps, rejected launches, then random operations
     stim : process
-        variable s1, s2 : positive;
+        variable s1 : positive;
+        variable s2 : positive;
 
         -- Percent chance of a launch task in each cycle
         variable p_task : natural := 0;
 
         -- Channels whose descriptor is not ready for a random launch
-        variable guard  : std_logic_vector(3 downto 0) := "1111";
-        variable ie     : word := x"00003001";
-        variable c, k   : natural;
+        variable guard : std_logic_vector(3 downto 0) := "1111";
+        variable ie    : word := x"00003001";
+        variable c     : natural;
+        variable k     : natural;
 
         -- Random integer from lo to hi
         impure function ri(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -2476,7 +2532,7 @@ begin
 
         -- Sends launches and aborts; the wait keeps the spacing of the real arbiter
         procedure cmd(
-            go,
+            go : std_logic_vector(3 downto 0);
             ab : std_logic_vector(3 downto 0)) is
         begin
             wr(DMA_SLOT_CR, ie or w32(to_integer(unsigned(go)) * 2 + to_integer(unsigned(ab)) * 32));
@@ -2636,8 +2692,8 @@ begin
         procedure sweep(
             ch    : natural;
             paced : boolean;
-            len,
-            dly,
+            len   : natural;
+            dly   : natural;
             what  : natural) is
         begin
             drain;

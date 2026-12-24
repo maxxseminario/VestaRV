@@ -83,19 +83,30 @@ architecture sim of TIMER_tb is
     signal read_data : std_logic_vector(31 downto 0);
 
     -- Interrupts
-    signal irq_cap0, irq_cap1, irq_ovf  : std_logic;
-    signal irq_cmp0, irq_cmp1, irq_cmp2 : std_logic;
+    signal irq_cap0 : std_logic;
+    signal irq_cap1 : std_logic;
+    signal irq_ovf  : std_logic;
+    signal irq_cmp0 : std_logic;
+    signal irq_cmp1 : std_logic;
+    signal irq_cmp2 : std_logic;
 
     -- Compare and capture pins
-    signal cmp0_ren_in, cmp1_ren_in     : std_logic := '0';
-    signal cmp0_out, cmp0_dir, cmp0_ren : std_logic;
-    signal cmp1_out, cmp1_dir, cmp1_ren : std_logic;
+    signal cmp0_ren_in : std_logic := '0';
+    signal cmp1_ren_in : std_logic := '0';
+    signal cmp0_out    : std_logic;
+    signal cmp0_dir    : std_logic;
+    signal cmp0_ren    : std_logic;
+    signal cmp1_out    : std_logic;
+    signal cmp1_dir    : std_logic;
+    signal cmp1_ren    : std_logic;
     signal cap0_ren_in : std_logic := '0';
     signal cap0_in     : std_logic := '0';
-    signal cap0_dir, cap0_ren : std_logic;
+    signal cap0_dir    : std_logic;
+    signal cap0_ren    : std_logic;
     signal cap1_ren_in : std_logic := '0';
     signal cap1_in     : std_logic := '0';
-    signal cap1_dir, cap1_ren : std_logic;
+    signal cap1_dir    : std_logic;
+    signal cap1_ren    : std_logic;
 
     -- Event outputs and task inputs
     signal evt_compare0 : std_logic;
@@ -104,10 +115,12 @@ architecture sim of TIMER_tb is
     signal task_stop    : std_logic := '0';
 
     -- Event monitor: level changes of each event output, and the time of the last overflow
-    signal evt_cmp0_flips, evt_ovf_flips : natural := 0;
-    signal evt_cmp0_prev, evt_ovf_prev   : std_logic := '0';
-    signal evt_mon_clear : std_logic := '0';
-    signal evt_ovf_time  : time := 0 ns;
+    signal evt_cmp0_flips : natural := 0;
+    signal evt_ovf_flips  : natural := 0;
+    signal evt_cmp0_prev  : std_logic := '0';
+    signal evt_ovf_prev   : std_logic := '0';
+    signal evt_mon_clear  : std_logic := '0';
+    signal evt_ovf_time   : time := 0 ns;
 
     -- Stops the watchdog at the end
     signal tb_done : boolean := false;
@@ -128,7 +141,8 @@ begin
 
     -- Counts the level changes of the event outputs since the last clear
     evt_mon_proc : process(clk)
-        variable c_lvl, o_lvl : std_logic;
+        variable c_lvl : std_logic;
+        variable o_lvl : std_logic;
     begin
         if rising_edge(clk) then
             c_lvl := to_X01(evt_compare0);
@@ -215,18 +229,21 @@ begin
     stim_proc : process
 
         -- Scratch variables
-        variable rdw, rdw2 : std_logic_vector(31 downto 0);
-        variable sr        : std_logic_vector(31 downto 0);
-        variable first, last0, last1 : std_logic_vector(31 downto 0);
-        variable ok        : boolean;
+        variable rdw   : std_logic_vector(31 downto 0);
+        variable rdw2  : std_logic_vector(31 downto 0);
+        variable sr    : std_logic_vector(31 downto 0);
+        variable first : std_logic_vector(31 downto 0);
+        variable last0 : std_logic_vector(31 downto 0);
+        variable last1 : std_logic_vector(31 downto 0);
+        variable ok    : boolean;
 
         -- Time of the last clear, and events that fell just after one
-        variable t_clr     : time;
-        variable met       : natural := 0;
+        variable t_clr : time;
+        variable met   : natural := 0;
 
         -- Flags that software took
-        variable n_cmp0    : natural;
-        variable n_cmp2    : natural;
+        variable n_cmp0 : natural;
+        variable n_cmp2 : natural;
 
         -- Resets the peripheral
         procedure reset_pulse is
@@ -284,9 +301,9 @@ begin
 
         -- Writes the control register in the same cycle as a task
         procedure coincident_cr_write_task(
-            cr_word : std_logic_vector(31 downto 0);
-            do_start,
-            do_stop : std_logic) is
+            cr_word  : std_logic_vector(31 downto 0);
+            do_start : std_logic;
+            do_stop  : std_logic) is
         begin
             wait until clk = '0';
             pbus.addr_periph <= std_logic_vector(to_unsigned(RegSlotTIMxCR, 6));
@@ -307,8 +324,9 @@ begin
         procedure poll_val_counting(
             guard : natural;
             ok    : out boolean) is
-            variable v0, v1 : std_logic_vector(31 downto 0);
-            variable g : natural := 0;
+            variable v0 : std_logic_vector(31 downto 0);
+            variable v1 : std_logic_vector(31 downto 0);
+            variable g  : natural := 0;
         begin
             ok := false;
             bus_read(clk, pbus, read_data, RegSlotTIMxVAL, v0);

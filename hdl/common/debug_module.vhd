@@ -131,12 +131,21 @@ architecture rtl of debug_module is
     signal grp_pend : std_logic_vector(NHARTS-1 downto 0);
 
     -- Selected hart
-    signal sel_idx, sel_safe : integer range 0 to 1023;
-    signal sel_exists, sel_unavail, sel_halted, sel_running : std_logic;
+    signal sel_idx     : integer range 0 to 1023;
+    signal sel_safe    : integer range 0 to 1023;
+    signal sel_exists  : std_logic;
+    signal sel_unavail : std_logic;
+    signal sel_halted  : std_logic;
+    signal sel_running : std_logic;
 
     -- State changes and pending requests of each hart
-    signal halted_d, unavail_d, resume_pend        : std_logic_vector(NHARTS-1 downto 0);
-    signal want_halt, rst_edge, halt_edge, resumed : std_logic_vector(NHARTS-1 downto 0);
+    signal halted_d    : std_logic_vector(NHARTS-1 downto 0);
+    signal unavail_d   : std_logic_vector(NHARTS-1 downto 0);
+    signal resume_pend : std_logic_vector(NHARTS-1 downto 0);
+    signal want_halt   : std_logic_vector(NHARTS-1 downto 0);
+    signal rst_edge    : std_logic_vector(NHARTS-1 downto 0);
+    signal halt_edge   : std_logic_vector(NHARTS-1 downto 0);
+    signal resumed     : std_logic_vector(NHARTS-1 downto 0);
 
     -- Shared bus master
     type m_state_t is (
@@ -151,7 +160,8 @@ architecture rtl of debug_module is
     signal m_addr_r : std_logic_vector(SH_AW-1 downto 0);
     signal m_wd_r   : std_logic_vector(31 downto 0);
     signal m_rd_r   : std_logic_vector(31 downto 0);
-    signal m_start, m_ack : std_logic;
+    signal m_start  : std_logic;
+    signal m_ack    : std_logic;
     signal m_go_we  : std_logic_vector(3 downto 0);
     signal m_go_a   : integer range 0 to 2**20-1;
     signal m_go_d   : std_logic_vector(31 downto 0);
@@ -174,7 +184,9 @@ architecture rtl of debug_module is
     );
     signal s_state    : s_state_t;
     signal step       : integer range 0 to 63;
-    signal epi_done, tramp_arm, tramp_halt : std_logic;
+    signal epi_done   : std_logic;
+    signal tramp_arm  : std_logic;
+    signal tramp_halt : std_logic;
     signal cmd_r      : std_logic_vector(31 downto 0);
     signal cmd_hart   : integer range 0 to 1023;
 
@@ -190,21 +202,29 @@ architecture rtl of debug_module is
     signal rsp_arm     : std_logic;
     signal pend_wr     : std_logic;
     signal res_hart    : integer range 0 to 1023;
-    signal res_busy, waith_go : std_logic;
+    signal res_busy    : std_logic;
+    signal waith_go    : std_logic;
     signal poll_to     : integer range 0 to POLL_LIMIT;
     signal flag_hart   : integer range 0 to 1023;
-    signal timed_out, resume_drop : std_logic;
+    signal timed_out   : std_logic;
+    signal resume_drop : std_logic;
 
     -- Bus accesses of the current state, and the start of the next one
     signal words : integer range 0 to TRAMP_WORDS;
     signal send  : std_logic;
 
     -- Decode of the DMI request accepted this cycle.
-    signal dmi_take, dmi_write, ctl_write, dm_reset : std_logic;
-    signal proxy_req, proxy_go         : std_logic;
-    signal cmd_write, cmd_auto, cmd_go : std_logic;
-    signal cmd_word : std_logic_vector(31 downto 0);
-    signal cmd_err  : std_logic_vector(2 downto 0);
+    signal dmi_take   : std_logic;
+    signal dmi_write  : std_logic;
+    signal ctl_write  : std_logic;
+    signal dm_reset   : std_logic;
+    signal proxy_req  : std_logic;
+    signal proxy_go   : std_logic;
+    signal cmd_write  : std_logic;
+    signal cmd_auto   : std_logic;
+    signal cmd_go     : std_logic;
+    signal cmd_word   : std_logic_vector(31 downto 0);
+    signal cmd_err    : std_logic_vector(2 downto 0);
     signal proxy_auto : std_logic;
 
     -- === Code run by a halted hart ===
@@ -241,56 +261,56 @@ architecture rtl of debug_module is
         return u20(imm20) & u5(rd) & "0110111";
     end function;
     function i_addi(
-        rd,
-        rs1,
+        rd  : integer;
+        rs1 : integer;
         imm : integer) return std_logic_vector is
     begin
         return u12(imm) & u5(rs1) & "000" & u5(rd) & "0010011";
     end function;
     function i_slli(
-        rd,
-        rs1,
-        sh : integer) return std_logic_vector is
+        rd  : integer;
+        rs1 : integer;
+        sh  : integer) return std_logic_vector is
     begin
         return "0000000" & u5(sh) & u5(rs1) & "001" & u5(rd) & "0010011";
     end function;
     function i_add(
-        rd,
-        rs1,
+        rd  : integer;
+        rs1 : integer;
         rs2 : integer) return std_logic_vector is
     begin
         return "0000000" & u5(rs2) & u5(rs1) & "000" & u5(rd) & "0110011";
     end function;
     function i_lw(
-        rd,
-        rs1,
+        rd  : integer;
+        rs1 : integer;
         off : integer) return std_logic_vector is
     begin
         return u12(off) & u5(rs1) & "010" & u5(rd) & "0000011";
     end function;
     function i_sw(
-        rs2,
-        rs1,
+        rs2 : integer;
+        rs1 : integer;
         off : integer) return std_logic_vector is
         variable o : std_logic_vector(11 downto 0) := u12(off);
     begin
         return o(11 downto 5) & u5(rs2) & u5(rs1) & "010" & o(4 downto 0) & "0100011";
     end function;
     function i_jal(
-        rd,
+        rd  : integer;
         off : integer) return std_logic_vector is
         variable o : std_logic_vector(20 downto 0) := u32(off)(20 downto 0);
     begin
         return o(20) & o(10 downto 1) & o(11) & o(19 downto 12) & u5(rd) & "1101111";
     end function;
     function i_csrr(
-        rd,
+        rd  : integer;
         csr : integer) return std_logic_vector is
     begin
         return u12(csr) & u5(0) & "010" & u5(rd) & "1110011";
     end function;
     function i_csrw(
-        csr,
+        csr : integer;
         rs1 : integer) return std_logic_vector is
     begin
         return u12(csr) & u5(rs1) & "001" & u5(0) & "1110011";

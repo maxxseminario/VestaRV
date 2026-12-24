@@ -83,9 +83,10 @@ architecture sim of st25dv_model_tb is
     signal m_sda_oe : std_logic := '0';
 
     -- Bus drive of the model
-    signal d_sda_oe : std_logic;
-    signal d_gpo_oe : std_logic;
-    signal d_sda_out, d_gpo_out : std_logic;
+    signal d_sda_oe  : std_logic;
+    signal d_gpo_oe  : std_logic;
+    signal d_sda_out : std_logic;
+    signal d_gpo_out : std_logic;
 
     -- Resolved bus lines
     signal scl : std_logic;
@@ -368,7 +369,7 @@ begin
 
         -- Read bytes from an address
         procedure mem_read(
-            dw,
+            dw   : in  std_logic_vector(7 downto 0);
             dr   : in  std_logic_vector(7 downto 0);
             addr : in  natural;
             n    : in  natural;

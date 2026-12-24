@@ -54,49 +54,89 @@ architecture behavioral of I2CTarget is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s : reg_arr_t;
-    signal acc_s           : std_logic_vector(0 to NWORDS-1);
-    signal cr, sr_rd       : std_logic_vector(31 downto 0);
-    signal wdg             : unsigned(15 downto 0);
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal cr      : std_logic_vector(31 downto 0);
+    signal sr_rd   : std_logic_vector(31 downto 0);
+    signal wdg     : unsigned(15 downto 0);
 
     -- Requests from the registers, as toggles
-    signal tx_load_tgl                                               : std_logic;
-    signal clr_amf_tgl, clr_gcf_tgl, clr_rxf_tgl, clr_ovf_tgl        : std_logic;
-    signal clr_nackf_tgl, clr_stopf_tgl, clr_rstartf_tgl, clr_errf_tgl : std_logic;
+    signal tx_load_tgl     : std_logic;
+    signal clr_amf_tgl     : std_logic;
+    signal clr_gcf_tgl     : std_logic;
+    signal clr_rxf_tgl     : std_logic;
+    signal clr_ovf_tgl     : std_logic;
+    signal clr_nackf_tgl   : std_logic;
+    signal clr_stopf_tgl   : std_logic;
+    signal clr_rstartf_tgl : std_logic;
+    signal clr_errf_tgl    : std_logic;
 
     -- Synchronized pins and requests
-    signal pad_d, pad_q                       : std_logic_vector(1 downto 0);
-    signal txl_c2                             : std_logic_vector(0 downto 0);
-    signal clr_tgl_d, clr_tgl_q               : std_logic_vector(7 downto 0);
-    signal sda_s2, sda_prev, scl_s2, scl_prev : std_logic;
-    signal scl_rise, scl_fall                 : std_logic;
-    signal start_evt, stop_evt                : std_logic;
-    signal txl_prev, tx_load_pending          : std_logic;
-    signal camf_p, cgcf_p, crxf_p, covf_p     : std_logic;
-    signal cnackf_p, cstopf_p, crstf_p, cerrf_p : std_logic;
+    signal pad_d           : std_logic_vector(1 downto 0);
+    signal pad_q           : std_logic_vector(1 downto 0);
+    signal txl_c2          : std_logic_vector(0 downto 0);
+    signal clr_tgl_d       : std_logic_vector(7 downto 0);
+    signal clr_tgl_q       : std_logic_vector(7 downto 0);
+    signal sda_s2          : std_logic;
+    signal sda_prev        : std_logic;
+    signal scl_s2          : std_logic;
+    signal scl_prev        : std_logic;
+    signal scl_rise        : std_logic;
+    signal scl_fall        : std_logic;
+    signal start_evt       : std_logic;
+    signal stop_evt        : std_logic;
+    signal txl_prev        : std_logic;
+    signal tx_load_pending : std_logic;
+    signal camf_p          : std_logic;
+    signal cgcf_p          : std_logic;
+    signal crxf_p          : std_logic;
+    signal covf_p          : std_logic;
+    signal cnackf_p        : std_logic;
+    signal cstopf_p        : std_logic;
+    signal crstf_p         : std_logic;
+    signal cerrf_p         : std_logic;
 
     -- Byte progress and address match
-    signal en, byte_end, rx_end, tx_take   : std_logic;
-    signal sad_match, gc_match, addr_hit   : std_logic;
-    signal wdg_fire                        : std_logic;
-    signal rx_byte                         : std_logic_vector(7 downto 0);
+    signal en        : std_logic;
+    signal byte_end  : std_logic;
+    signal rx_end    : std_logic;
+    signal tx_take   : std_logic;
+    signal sad_match : std_logic;
+    signal gc_match  : std_logic;
+    signal addr_hit  : std_logic;
+    signal wdg_fire  : std_logic;
+    signal rx_byte   : std_logic_vector(7 downto 0);
 
     -- Engine state
-    signal bit_cnt                         : natural range 0 to 8;
-    signal ack_phase                       : natural range 0 to 3;
-    signal shift, rx_data                  : std_logic_vector(7 downto 0);
-    signal tx_shift, tx_hold               : std_logic_vector(7 downto 0);
-    signal rx_accept, tx_loaded            : std_logic;
-    signal tx_host_nack, tx_e_level        : std_logic;
-    signal sda_drv, scl_hold, busy, tm     : std_logic;
+    signal bit_cnt      : natural range 0 to 8;
+    signal ack_phase    : natural range 0 to 3;
+    signal shift        : std_logic_vector(7 downto 0);
+    signal rx_data      : std_logic_vector(7 downto 0);
+    signal tx_shift     : std_logic_vector(7 downto 0);
+    signal tx_hold      : std_logic_vector(7 downto 0);
+    signal rx_accept    : std_logic;
+    signal tx_loaded    : std_logic;
+    signal tx_host_nack : std_logic;
+    signal tx_e_level   : std_logic;
+    signal sda_drv      : std_logic;
+    signal scl_hold     : std_logic;
+    signal busy         : std_logic;
+    signal tm           : std_logic;
 
     -- Status flags
-    signal amf, gcf, rxf, ovf, nackf       : std_logic;
-    signal stopf, rstartf, errf            : std_logic;
+    signal amf     : std_logic;
+    signal gcf     : std_logic;
+    signal rxf     : std_logic;
+    signal ovf     : std_logic;
+    signal nackf   : std_logic;
+    signal stopf   : std_logic;
+    signal rstartf : std_logic;
+    signal errf    : std_logic;
 
     -- Watchdog counters
-    signal wdg_pre                         : unsigned(7 downto 0);
-    signal wdg_cnt                         : unsigned(15 downto 0);
+    signal wdg_pre : unsigned(7 downto 0);
+    signal wdg_cnt : unsigned(15 downto 0);
 
 begin
 

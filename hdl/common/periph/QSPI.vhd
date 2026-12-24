@@ -106,42 +106,67 @@ architecture behavioral of QSPI is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s : reg_arr_t;
-    signal acc_s           : std_logic_vector(0 to NWORDS-1);
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
 
     -- Receive data and status flags
-    signal QSPIxRX, QSPIxRX_mem             : word;
-    signal evt_tgl, evt_tgl_d, sr_evt       : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
-    signal sr_clr, sr_new, sr_flags         : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+    signal QSPIxRX     : word;
+    signal QSPIxRX_mem : word;
+    signal evt_tgl     : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+    signal evt_tgl_d   : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+    signal sr_evt      : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+    signal sr_clr      : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+    signal sr_new      : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
+    signal sr_flags    : std_logic_vector(QSPITCIF_LSB downto QSPITXEIF_LSB);
 
     -- Launch and busy handshake
-    signal busy_q, launch_q, launch_done_q  : std_logic_vector(0 downto 0);
-    signal sr_busy, launch_tgl, launch_done : std_logic;
+    signal busy_q        : std_logic_vector(0 downto 0);
+    signal launch_q      : std_logic_vector(0 downto 0);
+    signal launch_done_q : std_logic_vector(0 downto 0);
+    signal sr_busy       : std_logic;
+    signal launch_tgl    : std_logic;
+    signal launch_done   : std_logic;
 
     -- Control register fields
-    signal q_en, q_cpol, q_cpha, q_tcie, q_rxfie : std_logic;
-    signal q_cmdw, q_adrw, q_datw, q_awid        : std_logic_vector(1 downto 0);
-    signal q_dummy                               : std_logic_vector(4 downto 0);
-    signal q_br                                  : std_logic_vector(7 downto 0);
+    signal q_en    : std_logic;
+    signal q_cpol  : std_logic;
+    signal q_cpha  : std_logic;
+    signal q_tcie  : std_logic;
+    signal q_rxfie : std_logic;
+    signal q_cmdw  : std_logic_vector(1 downto 0);
+    signal q_adrw  : std_logic_vector(1 downto 0);
+    signal q_datw  : std_logic_vector(1 downto 0);
+    signal q_awid  : std_logic_vector(1 downto 0);
+    signal q_dummy : std_logic_vector(4 downto 0);
+    signal q_br    : std_logic_vector(7 downto 0);
 
     -- Transaction status
-    signal busy, qspi_launch : std_logic;
+    signal busy        : std_logic;
+    signal qspi_launch : std_logic;
 
     -- Baud clock
-    signal en_clk_baud_src, clk_baud_src : std_logic;
-    signal en_clk_baud, clk_baud         : std_logic;
-    signal baud_counter                  : std_logic_vector(7 downto 0);
+    signal en_clk_baud_src : std_logic;
+    signal clk_baud_src    : std_logic;
+    signal en_clk_baud     : std_logic;
+    signal clk_baud        : std_logic;
+    signal baud_counter    : std_logic_vector(7 downto 0);
 
     -- Serial engine
-    signal sck             : std_logic;
-    signal edge_cnt        : natural range 0 to 64;
-    signal t_sreg, rx_sreg : word;
+    signal sck      : std_logic;
+    signal edge_cnt : natural range 0 to 64;
+    signal t_sreg   : word;
+    signal rx_sreg  : word;
 
     -- Settings latched for the current transaction
-    signal t_cmdw, t_adrw, t_datw, t_awid, t_dlen : std_logic_vector(1 downto 0);
-    signal t_dummy_val                            : natural range 0 to 31;
-    signal t_dir                                  : std_logic;
-    signal t_addr                                 : word;
+    signal t_cmdw      : std_logic_vector(1 downto 0);
+    signal t_adrw      : std_logic_vector(1 downto 0);
+    signal t_datw      : std_logic_vector(1 downto 0);
+    signal t_awid      : std_logic_vector(1 downto 0);
+    signal t_dlen      : std_logic_vector(1 downto 0);
+    signal t_dummy_val : natural range 0 to 31;
+    signal t_dir       : std_logic;
+    signal t_addr      : word;
 
 begin
 

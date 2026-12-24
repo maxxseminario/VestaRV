@@ -57,9 +57,10 @@ architecture sim of UART_tb is
     signal evt_rx : std_logic;
 
     -- Event monitor: pulse starts, high samples, and whether irq_rc was ever high
-    signal evt_rx_starts, evt_rx_highs : natural := 0;
-    signal evt_rx_prev   : std_logic := '0';
-    signal evt_mon_clear : std_logic := '0';
+    signal evt_rx_starts    : natural := 0;
+    signal evt_rx_highs     : natural := 0;
+    signal evt_rx_prev      : std_logic := '0';
+    signal evt_mon_clear    : std_logic := '0';
     signal irq_rc_seen_high : boolean := false;
 
     -- Pass and fail counts

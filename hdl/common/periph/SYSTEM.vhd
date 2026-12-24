@@ -72,51 +72,88 @@ architecture rtl of SYSTEM is
     signal SYS_WDT_VAL    : unsigned(23 downto 0);
 
     -- Clock control fields
-    signal smclk_off, clk_hfxt_off, clk_lfxt_off, dco0_on, dco1_on : std_logic;
-    signal smclk_sel, mclk_sel                                     : std_logic_vector(1 downto 0);
-    signal smclk_div, mclk_div                                     : std_logic_vector(2 downto 0);
+    signal smclk_off    : std_logic;
+    signal clk_hfxt_off : std_logic;
+    signal clk_lfxt_off : std_logic;
+    signal dco0_on      : std_logic;
+    signal dco1_on      : std_logic;
+    signal smclk_sel    : std_logic_vector(1 downto 0);
+    signal mclk_sel     : std_logic_vector(1 downto 0);
+    signal smclk_div    : std_logic_vector(2 downto 0);
+    signal mclk_div     : std_logic_vector(2 downto 0);
 
     -- Watchdog control fields and flags
-    signal wdt_en, wdt_ie, wdt_hwrst, wdt_rf, wdt_if               : std_logic;
-    signal wdt_cdiv                                                : std_logic_vector(3 downto 0);
+    signal wdt_en    : std_logic;
+    signal wdt_ie    : std_logic;
+    signal wdt_hwrst : std_logic;
+    signal wdt_rf    : std_logic;
+    signal wdt_if    : std_logic;
+    signal wdt_cdiv  : std_logic_vector(3 downto 0);
 
     -- Register file
-    signal regs_q, hw_rd_s, w1c_s : reg_arr_t;
-    signal acc_s, wr_str, wr_inh  : std_logic_vector(0 to NWORDS-1);
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal w1c_s   : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal wr_str  : std_logic_vector(0 to NWORDS-1);
+    signal wr_inh  : std_logic_vector(0 to NWORDS-1);
 
     -- Reset synchronizer
-    signal resetn_sync                                    : std_logic;
+    signal resetn_sync : std_logic;
 
     -- Clock tree
-    signal mclk_undiv, smclk_undiv, mclk, smclk           : std_logic;
-    signal mclk_divider, smclk_divider                    : unsigned(6 downto 0);
-    signal clk_dco0, clk_dco1, clk_lfxt, clk_hfxt         : std_logic;
+    signal mclk_undiv    : std_logic;
+    signal smclk_undiv   : std_logic;
+    signal mclk          : std_logic;
+    signal smclk         : std_logic;
+    signal mclk_divider  : unsigned(6 downto 0);
+    signal smclk_divider : unsigned(6 downto 0);
+    signal clk_dco0      : std_logic;
+    signal clk_dco1      : std_logic;
+    signal clk_lfxt      : std_logic;
+    signal clk_hfxt      : std_logic;
 
     -- Clock enables and requests
-    signal en_clk_lfxt, en_clk_hfxt, en_smclk             : std_logic_vector(0 downto 0);
-    signal tim_clk_req                                    : std_logic_vector(2 downto 0);
-    signal en_clk_lfxt_s, en_clk_hfxt_s, en_smclk_s       : std_logic_vector(0 downto 0);
-    signal en_clk_dco0, en_clk_dco1                       : std_logic;
+    signal en_clk_lfxt   : std_logic_vector(0 downto 0);
+    signal en_clk_hfxt   : std_logic_vector(0 downto 0);
+    signal en_smclk      : std_logic_vector(0 downto 0);
+    signal tim_clk_req   : std_logic_vector(2 downto 0);
+    signal en_clk_lfxt_s : std_logic_vector(0 downto 0);
+    signal en_clk_hfxt_s : std_logic_vector(0 downto 0);
+    signal en_smclk_s    : std_logic_vector(0 downto 0);
+    signal en_clk_dco0   : std_logic;
+    signal en_clk_dco1   : std_logic;
 
     -- Clock selections in use
-    signal sel_hfxt_as_mclk, sel_dco0_as_mclk             : std_logic;
-    signal sel_dco1_as_mclk                               : std_logic;
-    signal sel_hfxt_as_smclk, sel_lfxt_as_smclk           : std_logic;
-    signal sel_dco0_as_smclk, sel_dco1_as_smclk           : std_logic;
+    signal sel_hfxt_as_mclk  : std_logic;
+    signal sel_dco0_as_mclk  : std_logic;
+    signal sel_dco1_as_mclk  : std_logic;
+    signal sel_hfxt_as_smclk : std_logic;
+    signal sel_lfxt_as_smclk : std_logic;
+    signal sel_dco0_as_smclk : std_logic;
+    signal sel_dco1_as_smclk : std_logic;
 
     -- CRC
     signal crc_prev       : std_logic_vector(15 downto 0);
     signal first_crc_flag : std_logic;
 
     -- Watchdog
-    signal resetn_wdt, wdt_rst_cond, wdt_rst_req          : std_logic;
-    signal en_clk_wdt, clk_wdt                            : std_logic;
-    signal wdt_trigger, wdt_interrupt_ret                 : std_logic;
-    signal clr_wdt, clr_wdt_rf, clr_wdt_if                : std_logic;
+    signal resetn_wdt        : std_logic;
+    signal wdt_rst_cond      : std_logic;
+    signal wdt_rst_req       : std_logic;
+    signal en_clk_wdt        : std_logic;
+    signal clk_wdt           : std_logic;
+    signal wdt_trigger       : std_logic;
+    signal wdt_interrupt_ret : std_logic;
+    signal clr_wdt           : std_logic;
+    signal clr_wdt_rf        : std_logic;
+    signal clr_wdt_if        : std_logic;
 
     -- Watchdog register unlock
-    signal clk_unlock, unlock, unlocked                   : std_logic;
-    signal unlock_timer                                   : unsigned(5 downto 0);
+    signal clk_unlock   : std_logic;
+    signal unlock       : std_logic;
+    signal unlocked     : std_logic;
+    signal unlock_timer : unsigned(5 downto 0);
 
     -- These levels leave the clk_mem domain, where the held strobe alone could be a runt; two clk_mem stages widen
     -- each.
@@ -124,7 +161,9 @@ architecture rtl of SYSTEM is
     constant LVL_CLRWDT : natural := 1;
     constant LVL_WDTRF  : natural := 2;
     constant LVL_WDTIF  : natural := 3;
-    signal lvl_now, lvl_pipe0, lvl_pipe1 : std_logic_vector(3 downto 0);
+    signal lvl_now   : std_logic_vector(3 downto 0);
+    signal lvl_pipe0 : std_logic_vector(3 downto 0);
+    signal lvl_pipe1 : std_logic_vector(3 downto 0);
 
 begin
 

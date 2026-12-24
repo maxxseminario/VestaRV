@@ -85,7 +85,8 @@ end controller;
 
 architecture struct of controller is
     -- === Signal declarations ===
-    signal branch, brnch_cond_met : std_logic;
+    signal branch         : std_logic;
+    signal brnch_cond_met : std_logic;
 
 begin
 

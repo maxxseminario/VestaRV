@@ -53,23 +53,31 @@ architecture behavioral of irq_handler is
         RET_IN_SAVE,
         RET_AGAIN
     );
-    signal current_state, next_state : irq_state_type;
+    signal current_state : irq_state_type;
+    signal next_state    : irq_state_type;
 
     -- An IRQ index of NUM_IRQS means "none".
-    signal highest_priority_irq_comb, highest_priority_irq_reg : integer range 0 to NUM_IRQS;
-    signal latched_irq, outer_irq                              : integer range 0 to NUM_IRQS;
-    signal pending_irqs_comb, irqs_in_service : std_logic_vector(NUM_IRQS-1 downto 0);
-    signal irqs_interrupted                 : std_logic_vector(NUM_IRQS-1 downto 0);
-    signal irq_found, irq_found_reg         : std_logic;
-    signal context_saved, context_restored  : std_logic;
-    signal single_isr_active                : std_logic;
-    signal higher_priority_pending          : std_logic;
-    signal nested, jump_busy, ret_now       : std_logic;
+    signal highest_priority_irq_comb : integer range 0 to NUM_IRQS;
+    signal highest_priority_irq_reg  : integer range 0 to NUM_IRQS;
+    signal latched_irq               : integer range 0 to NUM_IRQS;
+    signal outer_irq                 : integer range 0 to NUM_IRQS;
+    signal pending_irqs_comb         : std_logic_vector(NUM_IRQS-1 downto 0);
+    signal irqs_in_service           : std_logic_vector(NUM_IRQS-1 downto 0);
+    signal irqs_interrupted          : std_logic_vector(NUM_IRQS-1 downto 0);
+    signal irq_found                 : std_logic;
+    signal irq_found_reg             : std_logic;
+    signal context_saved             : std_logic;
+    signal context_restored          : std_logic;
+    signal single_isr_active         : std_logic;
+    signal higher_priority_pending   : std_logic;
+    signal nested                    : std_logic;
+    signal jump_busy                 : std_logic;
+    signal ret_now                   : std_logic;
 
     -- === Functions ===
     -- Whether one source goes ahead of another
     function has_higher_priority(
-        irq_a,
+        irq_a   : integer;
         irq_b   : integer;
         pri_vec : std_logic_vector) return boolean is
     begin
@@ -84,7 +92,7 @@ architecture behavioral of irq_handler is
 
     -- The source that goes first, or NUM_IRQS
     function first_irq(
-        irqs,
+        irqs    : std_logic_vector;
         pri_vec : std_logic_vector) return integer is
         variable first : integer range 0 to NUM_IRQS;
     begin

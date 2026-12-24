@@ -38,28 +38,50 @@ architecture behavioral of PWM is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s : reg_arr_t;
-    signal acc_s           : std_logic_vector(0 to NWORDS-1);
-    signal sr_rd, cr, pol  : std_logic_vector(31 downto 0);
-    signal wr_stage        : std_logic;
+    signal regs_q   : reg_arr_t;
+    signal hw_rd_s  : reg_arr_t;
+    signal acc_s    : std_logic_vector(0 to NWORDS-1);
+    signal sr_rd    : std_logic_vector(31 downto 0);
+    signal cr       : std_logic_vector(31 downto 0);
+    signal pol      : std_logic_vector(31 downto 0);
+    signal wr_stage : std_logic;
 
     -- Staged settings and request toggles
-    signal stage_per, stage_dty0, stage_dty1                  : unsigned(15 downto 0);
-    signal upd_req_tgl, flt_req_tgl, clr_flt_tgl, clr_pev_tgl : std_logic;
+    signal stage_per   : unsigned(15 downto 0);
+    signal stage_dty0  : unsigned(15 downto 0);
+    signal stage_dty1  : unsigned(15 downto 0);
+    signal upd_req_tgl : std_logic;
+    signal flt_req_tgl : std_logic;
+    signal clr_flt_tgl : std_logic;
+    signal clr_pev_tgl : std_logic;
 
     -- Prescaler
-    signal psc_cnt, psc_top                              : unsigned(14 downto 0);
-    signal psc_tick, period_boundary                     : std_logic;
+    signal psc_cnt         : unsigned(14 downto 0);
+    signal psc_top         : unsigned(14 downto 0);
+    signal psc_tick        : std_logic;
+    signal period_boundary : std_logic;
 
     -- Period counter and active settings
-    signal pwm_cnt, per_active, dty0_active, dty1_active : unsigned(15 downto 0);
+    signal pwm_cnt     : unsigned(15 downto 0);
+    signal per_active  : unsigned(15 downto 0);
+    signal dty0_active : unsigned(15 downto 0);
+    signal dty1_active : unsigned(15 downto 0);
 
     -- Channel levels
-    signal raw0, raw1, disabled0, disabled1              : std_logic;
+    signal raw0      : std_logic;
+    signal raw1      : std_logic;
+    signal disabled0 : std_logic;
+    signal disabled1 : std_logic;
 
     -- Request edge detection and status flags
-    signal upd_req_prev, flt_req_prev, clr_flt_prev, clr_pev_prev : std_logic;
-    signal upd_pending, fltf_flag, pevf_flag, flt_set             : std_logic;
+    signal upd_req_prev : std_logic;
+    signal flt_req_prev : std_logic;
+    signal clr_flt_prev : std_logic;
+    signal clr_pev_prev : std_logic;
+    signal upd_pending  : std_logic;
+    signal fltf_flag    : std_logic;
+    signal pevf_flag    : std_logic;
+    signal flt_set      : std_logic;
 
 begin
 
@@ -196,7 +218,9 @@ begin
 
     -- Compares the next count, against the staged duty at a boundary, so a new duty starts with its period.
     compare_stage: process(resetn, clk)
-        variable next_cnt, d0, d1 : unsigned(15 downto 0);
+        variable next_cnt : unsigned(15 downto 0);
+        variable d0       : unsigned(15 downto 0);
+        variable d1       : unsigned(15 downto 0);
     begin
         if resetn = '0' then
             raw0 <= '0';

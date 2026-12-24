@@ -69,22 +69,39 @@ architecture behavioral of GPIO is
 
     -- === Signal declarations ===
     -- Port registers
-    signal PxOUT, PxDIR, PxSEL, PxREN : std_logic_vector(num_pins - 1 downto 0);
-    signal PxIES, PxIE, PxIF, PxTASK  : std_logic_vector(num_pins - 1 downto 0);
-    signal PxAFS                      : std_logic_vector(3 * num_pins - 1 downto 0);
+    signal PxOUT  : std_logic_vector(num_pins - 1 downto 0);
+    signal PxDIR  : std_logic_vector(num_pins - 1 downto 0);
+    signal PxSEL  : std_logic_vector(num_pins - 1 downto 0);
+    signal PxREN  : std_logic_vector(num_pins - 1 downto 0);
+    signal PxIES  : std_logic_vector(num_pins - 1 downto 0);
+    signal PxIE   : std_logic_vector(num_pins - 1 downto 0);
+    signal PxIF   : std_logic_vector(num_pins - 1 downto 0);
+    signal PxTASK : std_logic_vector(num_pins - 1 downto 0);
+    signal PxAFS  : std_logic_vector(3 * num_pins - 1 downto 0);
 
     -- Selected alternate function and pin edges
-    signal af_out, af_dir, af_ren : std_logic_vector(num_pins - 1 downto 0);
-    signal prt_in_s2, prt_in_prev : std_logic_vector(num_pins - 1 downto 0);
-    signal pin_edge, clr_if       : std_logic_vector(num_pins - 1 downto 0);
+    signal af_out      : std_logic_vector(num_pins - 1 downto 0);
+    signal af_dir      : std_logic_vector(num_pins - 1 downto 0);
+    signal af_ren      : std_logic_vector(num_pins - 1 downto 0);
+    signal prt_in_s2   : std_logic_vector(num_pins - 1 downto 0);
+    signal prt_in_prev : std_logic_vector(num_pins - 1 downto 0);
+    signal pin_edge    : std_logic_vector(num_pins - 1 downto 0);
+    signal clr_if      : std_logic_vector(num_pins - 1 downto 0);
 
     -- Register file
-    signal regs_q, hw_rd_s                         : reg_arr_t;
-    signal hw_we_s, hw_wdata_s, hw_set_s, hw_clr_s : reg_arr_t;
-    signal w1c_s, woset_s, wot_s                   : reg_arr_t;
+    signal regs_q     : reg_arr_t;
+    signal hw_rd_s    : reg_arr_t;
+    signal hw_we_s    : reg_arr_t;
+    signal hw_wdata_s : reg_arr_t;
+    signal hw_set_s   : reg_arr_t;
+    signal hw_clr_s   : reg_arr_t;
+    signal w1c_s      : reg_arr_t;
+    signal woset_s    : reg_arr_t;
+    signal wot_s      : reg_arr_t;
 
     -- Output changes asked for by tasks
-    signal task_set, task_clr                      : word;
+    signal task_set : word;
+    signal task_clr : word;
 
     -- === Reset values ===
     -- Puts the reset generics into the register table

@@ -55,21 +55,21 @@ package pwm_bfm_pkg is
 
     -- Control word
     function pwm_mk_cr(
-        pwmen,
-        ch0en,
-        ch1en,
-        pevie,
-        fltie,
-        flten,
+        pwmen   : std_logic;
+        ch0en   : std_logic;
+        ch1en   : std_logic;
+        pevie   : std_logic;
+        fltie   : std_logic;
+        flten   : std_logic;
         flttrig : std_logic;
         psc     : std_logic_vector(3 downto 0) := "0000")
         return std_logic_vector;
 
     -- Polarity word; a safe level is the output level itself
     function pwm_mk_pol(
-        pol0,
-        pol1,
-        safe0,
+        pol0  : std_logic;
+        pol1  : std_logic;
+        safe0 : std_logic;
         safe1 : std_logic) return std_logic_vector;
 
     -- Longest poll or wait
@@ -107,12 +107,12 @@ package body pwm_bfm_pkg is
 
     -- === Register word builders ===
     function pwm_mk_cr(
-        pwmen,
-        ch0en,
-        ch1en,
-        pevie,
-        fltie,
-        flten,
+        pwmen   : std_logic;
+        ch0en   : std_logic;
+        ch1en   : std_logic;
+        pevie   : std_logic;
+        fltie   : std_logic;
+        flten   : std_logic;
         flttrig : std_logic;
         psc     : std_logic_vector(3 downto 0) := "0000")
         return std_logic_vector is
@@ -131,9 +131,9 @@ package body pwm_bfm_pkg is
 
     -- Polarity word
     function pwm_mk_pol(
-        pol0,
-        pol1,
-        safe0,
+        pol0  : std_logic;
+        pol1  : std_logic;
+        safe0 : std_logic;
         safe1 : std_logic) return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin

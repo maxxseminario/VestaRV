@@ -79,7 +79,8 @@ architecture tb of fabric_formal_tb is
     signal ab_we    : std_logic_vector(N*4-1 downto 0) := (others => '0');
     signal ab_addr  : std_logic_vector(N*12-1 downto 0) := (others => '0');
     signal ab_wdata : std_logic_vector(N*32-1 downto 0) := (others => '0');
-    signal ab_gnt, ab_done : std_logic_vector(N-1 downto 0);
+    signal ab_gnt   : std_logic_vector(N-1 downto 0);
+    signal ab_done  : std_logic_vector(N-1 downto 0);
     signal ab_rdata : std_logic_vector(31 downto 0);
     signal ab_sen   : std_logic;
     signal ab_smst  : std_logic_vector(MW-1 downto 0);

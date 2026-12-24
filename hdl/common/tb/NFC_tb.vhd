@@ -77,7 +77,10 @@ architecture sim of NFC_tb is
     signal resetn : std_logic := '0';
 
     -- Interrupts
-    signal irq_field, irq_rxf, irq_txdone, irq_crcerr : std_logic;
+    signal irq_field  : std_logic;
+    signal irq_rxf    : std_logic;
+    signal irq_txdone : std_logic;
+    signal irq_crcerr : std_logic;
 
     -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
@@ -96,9 +99,11 @@ architecture sim of NFC_tb is
     signal evt_rxframe : std_logic;
 
     -- Counters of the event tap toggles
-    signal evt_field_flips, evt_rxf_flips : natural := 0;
-    signal evt_field_prev, evt_rxf_prev   : std_logic := '0';
-    signal evt_mon_clear                  : std_logic := '0';
+    signal evt_field_flips : natural := 0;
+    signal evt_rxf_flips   : natural := 0;
+    signal evt_field_prev  : std_logic := '0';
+    signal evt_rxf_prev    : std_logic := '0';
+    signal evt_mon_clear   : std_logic := '0';
 
     -- Reader model settings for one frame
     signal cfg_field          : std_logic := '0';
@@ -190,7 +195,8 @@ begin
 
     -- Counts the toggles on each event tap
     evt_mon_proc : process(clk)
-        variable f_lvl, r_lvl : std_logic;
+        variable f_lvl : std_logic;
+        variable r_lvl : std_logic;
     begin
         if rising_edge(clk) then
             f_lvl := to_X01(evt_field);
@@ -277,16 +283,20 @@ begin
     stim_proc : process
 
         -- Frame and payload data, with counters for the reads
-        variable rdw, rdw2 : std_logic_vector(31 downto 0);
-        variable t_start, t_clr, delay : time := 0 ns;
-        variable met                   : natural;
-        variable sr1                   : std_logic_vector(31 downto 0);
-        variable s1, s2                : positive := 7;
+        variable rdw     : std_logic_vector(31 downto 0);
+        variable rdw2    : std_logic_vector(31 downto 0);
+        variable t_start : time := 0 ns;
+        variable t_clr   : time := 0 ns;
+        variable delay   : time := 0 ns;
+        variable met     : natural;
+        variable sr1     : std_logic_vector(31 downto 0);
+        variable s1      : positive := 7;
+        variable s2      : positive := 7;
 
         -- === Helper procedures ===
         -- Random integer in a range
         impure function rnd(
-            lo,
+            lo : natural;
             hi : natural) return time is
             variable r : real;
         begin
@@ -294,29 +304,41 @@ begin
             return (lo + integer(r * real(hi - lo))) * 1 ns;
         end function;
 
-        variable done_ok : boolean;
-        variable fr      : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
-        variable crc     : std_logic_vector(15 downto 0);
-        variable payload : nfc_byte_array(0 to 15);
-        variable payload2 : nfc_byte_array(0 to 15);
-        variable wr_passes, na, nb : natural := 0;
-        variable txn_tgt : natural := 0;
-        variable neg_val : std_logic_vector(7 downto 0) := x"00";
-        variable fdt1, fdt2 : natural;
-        variable sr_reads, sr_bad, dbg_reads, dbg_bad  : natural := 0;
-        variable saw_ready, saw_active, saw_halt       : boolean := false;
-        variable rx_cnt, tx_cnt, rx_prev_c, tx_prev_c  : natural := 0;
-        variable rx_first, tx_first                    : natural := 0;
-        variable guard                                 : natural := 0;
-        variable win     : nfc_byte_array(0 to 15);
-        variable rxframe : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
-        variable stcode  : natural := 0;
+        variable done_ok    : boolean;
+        variable fr         : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
+        variable crc        : std_logic_vector(15 downto 0);
+        variable payload    : nfc_byte_array(0 to 15);
+        variable payload2   : nfc_byte_array(0 to 15);
+        variable wr_passes  : natural := 0;
+        variable na         : natural := 0;
+        variable nb         : natural := 0;
+        variable txn_tgt    : natural := 0;
+        variable neg_val    : std_logic_vector(7 downto 0) := x"00";
+        variable fdt1       : natural;
+        variable fdt2       : natural;
+        variable sr_reads   : natural := 0;
+        variable sr_bad     : natural := 0;
+        variable dbg_reads  : natural := 0;
+        variable dbg_bad    : natural := 0;
+        variable saw_ready  : boolean := false;
+        variable saw_active : boolean := false;
+        variable saw_halt   : boolean := false;
+        variable rx_cnt     : natural := 0;
+        variable tx_cnt     : natural := 0;
+        variable rx_prev_c  : natural := 0;
+        variable tx_prev_c  : natural := 0;
+        variable rx_first   : natural := 0;
+        variable tx_first   : natural := 0;
+        variable guard      : natural := 0;
+        variable win        : nfc_byte_array(0 to 15);
+        variable rxframe    : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
+        variable stcode     : natural := 0;
 
         -- Enables the peripheral with the given interrupt enables
         procedure prog_cr(
-            fie,
-            rie,
-            tie,
+            fie : std_logic;
+            rie : std_logic;
+            tie : std_logic;
             cie : std_logic) is
         begin
             bus_write(clk, pbus, SlotNFCxCR, nfc_mk_cr('1', '1', '1', fie, rie, tie, cie));
@@ -385,7 +407,7 @@ begin
         -- Sends one frame and clears its flags
         procedure send(
             b      : nfc_byte_array;
-            short,
+            short  : boolean;
             appcrc : boolean) is
         begin
             cfg_bytes(0 to b'length - 1) <= b;

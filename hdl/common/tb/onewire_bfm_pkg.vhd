@@ -84,10 +84,10 @@ package onewire_bfm_pkg is
 
     -- Control word
     function ow_mk_cr(
-        owen,
-        ods,
-        spuen,
-        tcie,
+        owen  : std_logic;
+        ods   : std_logic;
+        spuen : std_logic;
+        tcie  : std_logic;
         errie : std_logic)
         return std_logic_vector;
 
@@ -99,7 +99,7 @@ package onewire_bfm_pkg is
     -- '1' if a pulse is outside its window, or always with force_viol to test the check
     function ow_win_violation(
         low_dur     : time;
-        min_ticks,
+        min_ticks   : natural;
         max_ticks   : natural;
         tick_period : time;
         force_viol  : boolean)
@@ -140,10 +140,10 @@ package body onewire_bfm_pkg is
 
     -- Control word
     function ow_mk_cr(
-        owen,
-        ods,
-        spuen,
-        tcie,
+        owen  : std_logic;
+        ods   : std_logic;
+        spuen : std_logic;
+        tcie  : std_logic;
         errie : std_logic)
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
@@ -167,7 +167,7 @@ package body onewire_bfm_pkg is
     -- Pulse width check
     function ow_win_violation(
         low_dur     : time;
-        min_ticks,
+        min_ticks   : natural;
         max_ticks   : natural;
         tick_period : time;
         force_viol  : boolean)

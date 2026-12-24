@@ -31,20 +31,26 @@ architecture rtl of div is
     signal state : state_t;
 
     -- Operands of an unsigned divide
-    signal N_u, D_u   : unsigned(XLEN-1 downto 0);
+    signal N_u : unsigned(XLEN-1 downto 0);
+    signal D_u : unsigned(XLEN-1 downto 0);
     -- Magnitudes stay unsigned: abs(INT_MIN) is 2**31, which a signed compare reads as negative.
-    signal N_Abs, D_Abs           : unsigned(XLEN-1 downto 0);
+    signal N_Abs : unsigned(XLEN-1 downto 0);
+    signal D_Abs : unsigned(XLEN-1 downto 0);
 
     -- Partial quotients and remainders
-    signal Q, R                   : unsigned(XLEN-1 downto 0);
-    signal Q_unsigned, R_unsigned : unsigned(XLEN-1 downto 0);
+    signal Q          : unsigned(XLEN-1 downto 0);
+    signal R          : unsigned(XLEN-1 downto 0);
+    signal Q_unsigned : unsigned(XLEN-1 downto 0);
+    signal R_unsigned : unsigned(XLEN-1 downto 0);
 
     -- Progress, result signs and latched operands
-    signal cnt                    : integer range 0 to XLEN;
-    signal neg_result, neg_rem    : std_logic;
-    signal start_reg              : std_logic;
-    signal a_lat, b_lat           : std_logic_vector(XLEN-1 downto 0);
-    signal overflow               : boolean;
+    signal cnt        : integer range 0 to XLEN;
+    signal neg_result : std_logic;
+    signal neg_rem    : std_logic;
+    signal start_reg  : std_logic;
+    signal a_lat      : std_logic_vector(XLEN-1 downto 0);
+    signal b_lat      : std_logic_vector(XLEN-1 downto 0);
+    signal overflow   : boolean;
 
     -- === Constants ===
     -- Patterns of the special cases
@@ -61,11 +67,12 @@ begin
 
     -- Latches the operands, then resolves the quotient bit by bit
     process(clk, resetn)
-        variable rem_v, quo_v : unsigned(XLEN-1 downto 0);
+        variable rem_v : unsigned(XLEN-1 downto 0);
+        variable quo_v : unsigned(XLEN-1 downto 0);
 
         -- One restoring step: shift in a bit and subtract if it fits
         procedure step(
-            num,
+            num : in unsigned(XLEN-1 downto 0);
             den : in unsigned(XLEN-1 downto 0)) is
         begin
             rem_v := rem_v(XLEN-2 downto 0) & num(cnt);

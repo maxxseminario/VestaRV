@@ -58,50 +58,91 @@ architecture Behavioral of UART is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s, w1c_s : reg_arr_t;
-    signal acc_s, rd_str, wr_str  : std_logic_vector(0 to NWORDS-1);
-    signal cr, sr_rd              : std_logic_vector(31 downto 0);
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal w1c_s   : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal rd_str  : std_logic_vector(0 to NWORDS-1);
+    signal wr_str  : std_logic_vector(0 to NWORDS-1);
+    signal cr      : std_logic_vector(31 downto 0);
+    signal sr_rd   : std_logic_vector(31 downto 0);
 
     -- Register fields and data
-    signal UCR_EN, UCR_PEN, UCR_PSEL     : std_logic;
-    signal UART_BR                       : std_logic_vector(11 downto 0);
-    signal UART_TX, UART_RX, UART_RX_mem : std_logic_vector(7 downto 0);
+    signal UCR_EN      : std_logic;
+    signal UCR_PEN     : std_logic;
+    signal UCR_PSEL    : std_logic;
+    signal UART_BR     : std_logic_vector(11 downto 0);
+    signal UART_TX     : std_logic_vector(7 downto 0);
+    signal UART_RX     : std_logic_vector(7 downto 0);
+    signal UART_RX_mem : std_logic_vector(7 downto 0);
 
     -- Status flags and their clears
-    signal USR_RX_busy, USR_TX_busy                 : std_logic;
-    signal USR_FEF, USR_PEF, USR_OVF                : std_logic;
-    signal USR_RCIF, USR_UTEIF, USR_UTCIF           : std_logic;
-    signal clr_SR_RX, clr_UTEIF, clr_UTCIF, clr_URCIF : std_logic;
+    signal USR_RX_busy : std_logic;
+    signal USR_TX_busy : std_logic;
+    signal USR_FEF     : std_logic;
+    signal USR_PEF     : std_logic;
+    signal USR_OVF     : std_logic;
+    signal USR_RCIF    : std_logic;
+    signal USR_UTEIF   : std_logic;
+    signal USR_UTCIF   : std_logic;
+    signal clr_SR_RX   : std_logic;
+    signal clr_UTEIF   : std_logic;
+    signal clr_UTCIF   : std_logic;
+    signal clr_URCIF   : std_logic;
 
     -- Baud clocks
-    signal en_baud_clk_src, baud_clk_src : std_logic;
-    signal en_clk_baud, clk_baud         : std_logic;
-    signal en_clk_tx, clk_tx             : std_logic;
-    signal baud_cntr                     : std_logic_vector(11 downto 0);
+    signal en_baud_clk_src : std_logic;
+    signal baud_clk_src    : std_logic;
+    signal en_clk_baud     : std_logic;
+    signal clk_baud        : std_logic;
+    signal en_clk_tx       : std_logic;
+    signal clk_tx          : std_logic;
+    signal baud_cntr       : std_logic_vector(11 downto 0);
 
     -- Transmitter
-    signal tx_sr                               : std_logic_vector(8 downto 0);
-    signal tx_clk_cntr, tx_bit_cntr            : std_logic_vector(3 downto 0);
-    signal tx_in_progress, tx_parity, start_tx : std_logic;
+    signal tx_sr          : std_logic_vector(8 downto 0);
+    signal tx_clk_cntr    : std_logic_vector(3 downto 0);
+    signal tx_bit_cntr    : std_logic_vector(3 downto 0);
+    signal tx_in_progress : std_logic;
+    signal tx_parity      : std_logic;
+    signal start_tx       : std_logic;
 
     -- Receiver
-    signal rx_sr                                         : std_logic_vector(8 downto 0);
-    signal rx_clk_cntr, rx_bit_cntr                      : std_logic_vector(3 downto 0);
-    signal rx_in_progress, clr_rx_in_progress, rx_parity : std_logic;
-    signal ud_cntr, ud_cntr_next                         : std_logic_vector(5 downto 0);
+    signal rx_sr              : std_logic_vector(8 downto 0);
+    signal rx_clk_cntr        : std_logic_vector(3 downto 0);
+    signal rx_bit_cntr        : std_logic_vector(3 downto 0);
+    signal rx_in_progress     : std_logic;
+    signal clr_rx_in_progress : std_logic;
+    signal rx_parity          : std_logic;
+    signal ud_cntr            : std_logic_vector(5 downto 0);
+    signal ud_cntr_next       : std_logic_vector(5 downto 0);
 
     -- Event toggles and values from the serial side
-    signal tx_done_tgl, tx_empty_tgl, tx_start_ack_tgl : std_logic;
-    signal rx_done_tgl, fef_val, pef_val               : std_logic;
+    signal tx_done_tgl      : std_logic;
+    signal tx_empty_tgl     : std_logic;
+    signal tx_start_ack_tgl : std_logic;
+    signal rx_done_tgl      : std_logic;
+    signal fef_val          : std_logic;
+    signal pef_val          : std_logic;
 
     -- Synchronizers and edge detection
-    signal evt_sync_d, evt_sync_q                      : std_logic_vector(2 downto 0);
-    signal busy_sync_d, busy_sync_q                    : std_logic_vector(1 downto 0);
-    signal ack_sync_d, ack_sync_q                      : std_logic_vector(0 downto 0);
-    signal starttx_sync_d, starttx_sync_q              : std_logic_vector(0 downto 0);
-    signal tx_done_s2, tx_empty_s2, rx_done_s2         : std_logic;
-    signal tx_done_s3, tx_empty_s3, rx_done_s3         : std_logic;
-    signal tx_ack_s3, tx_sync_rstn, rx_new             : std_logic;
+    signal evt_sync_d     : std_logic_vector(2 downto 0);
+    signal evt_sync_q     : std_logic_vector(2 downto 0);
+    signal busy_sync_d    : std_logic_vector(1 downto 0);
+    signal busy_sync_q    : std_logic_vector(1 downto 0);
+    signal ack_sync_d     : std_logic_vector(0 downto 0);
+    signal ack_sync_q     : std_logic_vector(0 downto 0);
+    signal starttx_sync_d : std_logic_vector(0 downto 0);
+    signal starttx_sync_q : std_logic_vector(0 downto 0);
+    signal tx_done_s2     : std_logic;
+    signal tx_empty_s2    : std_logic;
+    signal rx_done_s2     : std_logic;
+    signal tx_done_s3     : std_logic;
+    signal tx_empty_s3    : std_logic;
+    signal rx_done_s3     : std_logic;
+    signal tx_ack_s3      : std_logic;
+    signal tx_sync_rstn   : std_logic;
+    signal rx_new         : std_logic;
 
 begin
 

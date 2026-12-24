@@ -338,8 +338,10 @@ begin
         variable cyc_max  : integer;
         variable n_bad    : integer;
         variable n_to     : integer;
-        variable i, k     : integer;
-        variable it0, it1 : integer;
+        variable i        : integer;
+        variable k        : integer;
+        variable it0      : integer;
+        variable it1      : integer;
         variable boot_ok  : boolean;
         variable saw_done : boolean;
         variable stable   : boolean;

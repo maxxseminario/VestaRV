@@ -117,83 +117,154 @@ architecture behavioral of I3C is
 
     -- === Signal declarations ===
     -- Register file
-    signal regs_q, hw_rd_s                                            : reg_arr_t;
-    signal acc_s, wrh_s                                               : std_logic_vector(0 to NWORDS-1);
-    signal cr_q, cmd_q, rx_rd, dat_rd, pid_rd, info_rd, ibi_rd : word;
+    signal regs_q  : reg_arr_t;
+    signal hw_rd_s : reg_arr_t;
+    signal acc_s   : std_logic_vector(0 to NWORDS-1);
+    signal wrh_s   : std_logic_vector(0 to NWORDS-1);
+    signal cr_q    : word;
+    signal cmd_q   : word;
+    signal rx_rd   : word;
+    signal dat_rd  : word;
+    signal pid_rd  : word;
+    signal info_rd : word;
+    signal ibi_rd  : word;
 
     -- Received byte, events and flags
-    signal I3CxRX, I3CxRX_mem                 : std_logic_vector(7 downto 0);
-    signal sr_clr                             : std_logic_vector(10 downto 0);
-    signal evt_tgl, evt_tgl_d, sr_evt, sr_new : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
-    signal sr_flags                           : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
-    signal sr_level, sr_level_q               : std_logic_vector(1 downto 0);
+    signal I3CxRX     : std_logic_vector(7 downto 0);
+    signal I3CxRX_mem : std_logic_vector(7 downto 0);
+    signal sr_clr     : std_logic_vector(10 downto 0);
+    signal evt_tgl    : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
+    signal evt_tgl_d  : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
+    signal sr_evt     : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
+    signal sr_new     : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
+    signal sr_flags   : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
+    signal sr_level   : std_logic_vector(1 downto 0);
+    signal sr_level_q : std_logic_vector(1 downto 0);
 
     -- Handshake between the framer and the register clock
     constant HS_RX   : natural := 0;
     constant HS_IBI  : natural := 1;
     constant HS_DAT  : natural := 2;
-    signal hs_req, hs_req_q   : std_logic_vector(2 downto 0);
-    signal hs_ack             : std_logic;
-    signal hs_ack_d, hs_ack_q : std_logic_vector(0 downto 0);
+    signal hs_req   : std_logic_vector(2 downto 0);
+    signal hs_req_q : std_logic_vector(2 downto 0);
+    signal hs_ack   : std_logic;
+    signal hs_ack_d : std_logic_vector(0 downto 0);
+    signal hs_ack_q : std_logic_vector(0 downto 0);
 
     -- Launch and transmit requests
-    signal launch_tgl, launch_done, i3c_launch : std_logic;
-    signal launch_pend, launch_run             : std_logic;
-    signal tx_tgl, tx_done, tx_arm             : std_logic;
-    signal req_d, req_q                        : std_logic_vector(1 downto 0);
-    signal ack_d, ack_q                        : std_logic_vector(1 downto 0);
-    signal launch_done_d, launch_done_q        : std_logic_vector(0 downto 0);
-    signal ibip_d, ibip_q                      : std_logic_vector(0 downto 0);
-    signal q_en, live, busy, ibip_flag         : std_logic;
+    signal launch_tgl    : std_logic;
+    signal launch_done   : std_logic;
+    signal i3c_launch    : std_logic;
+    signal launch_pend   : std_logic;
+    signal launch_run    : std_logic;
+    signal tx_tgl        : std_logic;
+    signal tx_done       : std_logic;
+    signal tx_arm        : std_logic;
+    signal req_d         : std_logic_vector(1 downto 0);
+    signal req_q         : std_logic_vector(1 downto 0);
+    signal ack_d         : std_logic_vector(1 downto 0);
+    signal ack_q         : std_logic_vector(1 downto 0);
+    signal launch_done_d : std_logic_vector(0 downto 0);
+    signal launch_done_q : std_logic_vector(0 downto 0);
+    signal ibip_d        : std_logic_vector(0 downto 0);
+    signal ibip_q        : std_logic_vector(0 downto 0);
+    signal q_en          : std_logic;
+    signal live          : std_logic;
+    signal busy          : std_logic;
+    signal ibip_flag     : std_logic;
 
     -- Baud clock
-    signal en_clk_baud_src, clk_baud_src, en_clk_baud, clk_baud, pp_rate : std_logic;
-    signal baud_counter, baud_reload                                     : std_logic_vector(7 downto 0);
+    signal en_clk_baud_src : std_logic;
+    signal clk_baud_src    : std_logic;
+    signal en_clk_baud     : std_logic;
+    signal clk_baud        : std_logic;
+    signal pp_rate         : std_logic;
+    signal baud_counter    : std_logic_vector(7 downto 0);
+    signal baud_reload     : std_logic_vector(7 downto 0);
 
     -- Bit and byte progress
-    signal sub                    : natural range 0 to 3;
-    signal bitno                  : natural range 0 to 7;
-    signal dbyte                  : natural range 0 to 255;
-    signal shift, rx_acc, tx_byte : std_logic_vector(7 downto 0);
-    signal ack_r, eod, wt_parity  : std_logic;
+    signal sub       : natural range 0 to 3;
+    signal bitno     : natural range 0 to 7;
+    signal dbyte     : natural range 0 to 255;
+    signal shift     : std_logic_vector(7 downto 0);
+    signal rx_acc    : std_logic_vector(7 downto 0);
+    signal tx_byte   : std_logic_vector(7 downto 0);
+    signal ack_r     : std_logic;
+    signal eod       : std_logic;
+    signal wt_parity : std_logic;
 
     -- Settings of the current transfer
-    signal t_addr                               : std_logic_vector(6 downto 0);
-    signal t_rnw, t_stopen, t_busmode, t_ppdata : std_logic;
-    signal t_ccc, t_cccdir, t_daarun, t_dasa    : std_logic;
-    signal t_dlen                               : natural range 0 to 255;
-    signal t_odbr, t_ppbr, t_cccop, hdr_byte    : std_logic_vector(7 downto 0);
-    signal in_ccc_hdr, last_byte, cmd_7e        : std_logic;
-    signal arb_lost                             : std_logic;
+    signal t_addr     : std_logic_vector(6 downto 0);
+    signal t_rnw      : std_logic;
+    signal t_stopen   : std_logic;
+    signal t_busmode  : std_logic;
+    signal t_ppdata   : std_logic;
+    signal t_ccc      : std_logic;
+    signal t_cccdir   : std_logic;
+    signal t_daarun   : std_logic;
+    signal t_dasa     : std_logic;
+    signal t_dlen     : natural range 0 to 255;
+    signal t_odbr     : std_logic_vector(7 downto 0);
+    signal t_ppbr     : std_logic_vector(7 downto 0);
+    signal t_cccop    : std_logic_vector(7 downto 0);
+    signal hdr_byte   : std_logic_vector(7 downto 0);
+    signal in_ccc_hdr : std_logic;
+    signal last_byte  : std_logic;
+    signal cmd_7e     : std_logic;
+    signal arb_lost   : std_logic;
 
     -- Pin drivers
-    signal sda_drv, sda_release, sda_pp, scl_r : std_logic;
+    signal sda_drv     : std_logic;
+    signal sda_release : std_logic;
+    signal sda_pp      : std_logic;
+    signal scl_r       : std_logic;
 
     -- Device table
-    signal dat_evalid, dat_dynvalid, dat_statvalid : std_logic_vector(0 to 3);
-    signal dat_dynaddr, dat_stataddr               : dat_addr_arr;
-    signal dat_pid                                 : dat_pid_arr;
-    signal dat_bcr, dat_dcr                        : dat_byte_arr;
-    signal dat_idx                                 : natural range 0 to 7;
+    signal dat_evalid    : std_logic_vector(0 to 3);
+    signal dat_dynvalid  : std_logic_vector(0 to 3);
+    signal dat_statvalid : std_logic_vector(0 to 3);
+    signal dat_dynaddr   : dat_addr_arr;
+    signal dat_stataddr  : dat_addr_arr;
+    signal dat_pid       : dat_pid_arr;
+    signal dat_bcr       : dat_byte_arr;
+    signal dat_dcr       : dat_byte_arr;
+    signal dat_idx       : natural range 0 to 7;
 
     -- Dynamic address assignment
     signal daa_bit     : natural range 0 to 63;
     signal daa_acc     : std_logic_vector(63 downto 0);
     signal daa_cap_idx : natural range 0 to 3;
 
-    signal daa_free_idx, dasa_idx, ibi_dat_idx       : natural range 0 to 3;
-    signal dasa_hit, ibi_hit                         : std_logic_vector(0 to 3);
-    signal daa_has_free, dasa_match, daa_addr_parity : std_logic;
-    signal daa_assign_addr                           : std_logic_vector(6 downto 0);
+    signal daa_free_idx    : natural range 0 to 3;
+    signal dasa_idx        : natural range 0 to 3;
+    signal ibi_dat_idx     : natural range 0 to 3;
+    signal dasa_hit        : std_logic_vector(0 to 3);
+    signal ibi_hit         : std_logic_vector(0 to 3);
+    signal daa_has_free    : std_logic;
+    signal dasa_match      : std_logic;
+    signal daa_addr_parity : std_logic;
+    signal daa_assign_addr : std_logic_vector(6 downto 0);
 
     -- Pin sampling and in-band interrupts
-    signal pin_sync_d, pin_sync_q             : std_logic_vector(1 downto 0);
-    signal sda_s, scl_s, sda_sd, scl_sd       : std_logic;
-    signal start_det, ibi_req_s2, clr_ibi_req : std_logic;
-    signal t_ibien, ibi_bcr2                  : std_logic;
-    signal ibi_acc, ibi_mdb_acc, ibi_mdb      : std_logic_vector(7 downto 0);
-    signal ibi_addr_cap, ibi_addr             : std_logic_vector(6 downto 0);
-    signal ibi_valid, ibi_hasdata, ibi_acked  : std_logic;
+    signal pin_sync_d   : std_logic_vector(1 downto 0);
+    signal pin_sync_q   : std_logic_vector(1 downto 0);
+    signal sda_s        : std_logic;
+    signal scl_s        : std_logic;
+    signal sda_sd       : std_logic;
+    signal scl_sd       : std_logic;
+    signal start_det    : std_logic;
+    signal ibi_req_s2   : std_logic;
+    signal clr_ibi_req  : std_logic;
+    signal t_ibien      : std_logic;
+    signal ibi_bcr2     : std_logic;
+    signal ibi_acc      : std_logic_vector(7 downto 0);
+    signal ibi_mdb_acc  : std_logic_vector(7 downto 0);
+    signal ibi_mdb      : std_logic_vector(7 downto 0);
+    signal ibi_addr_cap : std_logic_vector(6 downto 0);
+    signal ibi_addr     : std_logic_vector(6 downto 0);
+    signal ibi_valid    : std_logic;
+    signal ibi_hasdata  : std_logic;
+    signal ibi_acked    : std_logic;
 
 begin
 
@@ -759,7 +830,7 @@ begin
 
         -- Drives SDA, open-drain or push-pull
         procedure drive_sda(
-            d,
+            d  : std_logic;
             pp : std_logic) is
         begin
             sda_release <= '0';

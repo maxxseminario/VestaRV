@@ -25,10 +25,14 @@ architecture sim of ptx30w_model_tb is
 
     -- === Signal declarations ===
     -- Open-drain bus
-    signal sda, scl : std_logic;
-    signal m_sda_oe : std_logic := '0';
-    signal m_scl_oe : std_logic := '0';
-    signal d_sda_oe, d_scl_oe, d_sda_out, d_scl_out : std_logic;
+    signal sda       : std_logic;
+    signal scl       : std_logic;
+    signal m_sda_oe  : std_logic := '0';
+    signal m_scl_oe  : std_logic := '0';
+    signal d_sda_oe  : std_logic;
+    signal d_scl_oe  : std_logic;
+    signal d_sda_out : std_logic;
+    signal d_scl_out : std_logic;
 
     -- Device pins
     signal irq     : std_logic;

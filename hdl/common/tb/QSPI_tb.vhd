@@ -55,28 +55,37 @@ architecture sim of QSPI_tb is
     signal resetn : std_logic := '0';
 
     -- Interrupts
-    signal irq_tc, irq_rxf : std_logic;
+    signal irq_tc  : std_logic;
+    signal irq_rxf : std_logic;
 
     -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
     -- QSPI pads and the shared data lines
-    signal sck_out, sck_dir, cs_out, cs_dir : std_logic;
-    signal dut_io_out, dut_io_dir : std_logic_vector(3 downto 0);
-    signal io_bus : std_logic_vector(3 downto 0);
+    signal sck_out    : std_logic;
+    signal sck_dir    : std_logic;
+    signal cs_out     : std_logic;
+    signal cs_dir     : std_logic;
+    signal dut_io_out : std_logic_vector(3 downto 0);
+    signal dut_io_dir : std_logic_vector(3 downto 0);
+    signal io_bus     : std_logic_vector(3 downto 0);
 
     -- Flash model drive and settings
-    signal model_io_out, model_io_oe : std_logic_vector(3 downto 0);
+    signal model_io_out : std_logic_vector(3 downto 0);
+    signal model_io_oe  : std_logic_vector(3 downto 0);
     -- Same range as the model port, which strict VHDL requires
-    signal cfg_cmd_lanes, cfg_addr_lanes, cfg_data_lanes : natural range 1 to 4 := 1;
-    signal cfg_cmd_edges  : natural := 8;
-    signal cfg_addr_edges : natural := 0;
-    signal cfg_dummy_edges: natural := 0;
-    signal cfg_data_edges : natural := 0;
-    signal cfg_dir_read   : boolean := false;
-    signal cfg_read_seed  : std_logic_vector(7 downto 0) := x"A5";
-    signal cfg_cpol, cfg_cpha : std_logic := '0';
+    signal cfg_cmd_lanes   : natural range 1 to 4 := 1;
+    signal cfg_addr_lanes  : natural range 1 to 4 := 1;
+    signal cfg_data_lanes  : natural range 1 to 4 := 1;
+    signal cfg_cmd_edges   : natural := 8;
+    signal cfg_addr_edges  : natural := 0;
+    signal cfg_dummy_edges : natural := 0;
+    signal cfg_data_edges  : natural := 0;
+    signal cfg_dir_read    : boolean := false;
+    signal cfg_read_seed   : std_logic_vector(7 downto 0) := x"A5";
+    signal cfg_cpol        : std_logic := '0';
+    signal cfg_cpha        : std_logic := '0';
 
     -- What the flash model saw
     signal cs_fell       : time := 0 ns;
@@ -187,8 +196,8 @@ begin
         -- Counts a sweep check and prints only a failure
         procedure swept(
             ok   : boolean;
-            k,
-            i,
+            k    : integer;
+            i    : integer;
             d    : integer;
             what : string) is
         begin
@@ -222,21 +231,23 @@ begin
 
         -- Sets up the flash model and starts a transaction; always sets QSPIEN
         procedure qspi_launch(
-            cmdw,
-            adrw,
-            datw,
-            awid,
+            cmdw   : std_logic_vector(1 downto 0);
+            adrw   : std_logic_vector(1 downto 0);
+            datw   : std_logic_vector(1 downto 0);
+            awid   : std_logic_vector(1 downto 0);
             dlen   : std_logic_vector(1 downto 0);
-            dir,
-            cpol,
-            cpha,
-            tcie,
+            dir    : std_logic;
+            cpol   : std_logic;
+            cpha   : std_logic;
+            tcie   : std_logic;
             rxfie  : std_logic;
             dummy  : natural;
             opcode : std_logic_vector(7 downto 0);
             addr   : std_logic_vector(31 downto 0);
             txdata : std_logic_vector(31 downto 0)) is
-            variable cl, al, dl : natural;
+            variable cl : natural;
+            variable al : natural;
+            variable dl : natural;
         begin
             cl := qspi_width_lanes(cmdw);
             al := qspi_width_lanes(adrw);

@@ -95,39 +95,73 @@ architecture sim of tile_pmp_tb is
     signal locked  : boolean := false;
 
     -- Requests to the tile and progress of the run
-    signal line    : std_logic_vector(0 to 2) := "000";
-    signal haltreq, halted : std_logic := '0';
-    signal load    : natural := 0;
-    signal started : std_logic := '0';
-    signal visited, bus_fails, model_fails : natural := 0;
+    signal line        : std_logic_vector(0 to 2) := "000";
+    signal haltreq     : std_logic := '0';
+    signal halted      : std_logic := '0';
+    signal load        : natural := 0;
+    signal started     : std_logic := '0';
+    signal visited     : natural := 0;
+    signal bus_fails   : natural := 0;
+    signal model_fails : natural := 0;
 
     -- Shared bus
-    signal req, gnt, done, scfail, resv, lock : std_logic_vector(N-1 downto 0) := (others => '0');
-    signal we    : std_logic_vector(4*N-1 downto 0)  := (others => '0');
-    signal addr  : std_logic_vector(AW*N-1 downto 0) := (others => '0');
-    signal wdata : std_logic_vector(32*N-1 downto 0) := (others => '0');
-    signal lrsc  : std_logic_vector(2*N-1 downto 0)  := (others => '0');
-    signal rdata, s_wdata, s_rdata : word_t := (others => '0');
-    signal s_en, s_stall : std_logic;
-    signal s_we, s_we_ok : std_logic_vector(3 downto 0);
-    signal s_addr  : std_logic_vector(AW-1 downto 0);
-    signal s_owner : std_logic_vector(1 downto 0);
-    signal stall_n : natural := 0;
+    signal req        : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal gnt        : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal done       : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal scfail     : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal resv       : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal lock       : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal we         : std_logic_vector(4*N-1 downto 0)  := (others => '0');
+    signal addr       : std_logic_vector(AW*N-1 downto 0) := (others => '0');
+    signal wdata      : std_logic_vector(32*N-1 downto 0) := (others => '0');
+    signal lrsc       : std_logic_vector(2*N-1 downto 0)  := (others => '0');
+    signal rdata      : word_t := (others => '0');
+    signal s_wdata    : word_t := (others => '0');
+    signal s_rdata    : word_t := (others => '0');
+    signal s_en       : std_logic;
+    signal s_stall    : std_logic;
+    signal s_we       : std_logic_vector(3 downto 0);
+    signal s_we_ok    : std_logic_vector(3 downto 0);
+    signal s_addr     : std_logic_vector(AW-1 downto 0);
+    signal s_owner    : std_logic_vector(1 downto 0);
+    signal stall_n    : natural := 0;
     signal other_req  : std_logic_vector(N-1 downto 1) := (others => '0');
     signal other_addr : std_logic_vector(AW*N-1 downto AW) := (others => '0');
 
     -- Signals inside the core that the monitor looks at
-    signal core_resetn, core_en, dispatch, half_fetch, refused, in_trap, in_vector, in_mret, in_halt,
-           in_dret, debugging, priv_m, memory_op, data_op, data_deny, data_rd, data_wr, mprv : std_logic;
-    signal refused_at, pc, bus_addr, word32, word16, data_at_v : word_t;
-    signal cfg : std_logic_vector(127 downto 0);
-    signal addrs : std_logic_vector(479 downto 0);
-    signal mpp, prv : std_logic_vector(1 downto 0);
+    signal core_resetn : std_logic;
+    signal core_en     : std_logic;
+    signal dispatch    : std_logic;
+    signal half_fetch  : std_logic;
+    signal refused     : std_logic;
+    signal in_trap     : std_logic;
+    signal in_vector   : std_logic;
+    signal in_mret     : std_logic;
+    signal in_halt     : std_logic;
+    signal in_dret     : std_logic;
+    signal debugging   : std_logic;
+    signal priv_m      : std_logic;
+    signal memory_op   : std_logic;
+    signal data_op     : std_logic;
+    signal data_deny   : std_logic;
+    signal data_rd     : std_logic;
+    signal data_wr     : std_logic;
+    signal mprv        : std_logic;
+    signal refused_at  : word_t;
+    signal pc          : word_t;
+    signal bus_addr    : word_t;
+    signal word32      : word_t;
+    signal word16      : word_t;
+    signal data_at_v   : word_t;
+    signal cfg         : std_logic_vector(127 downto 0);
+    signal addrs       : std_logic_vector(479 downto 0);
+    signal mpp         : std_logic_vector(1 downto 0);
+    signal prv         : std_logic_vector(1 downto 0);
 
     -- === Helper functions ===
     -- Natural to vector
     function u(
-        v,
+        v : natural;
         w : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(v, w));
@@ -159,10 +193,12 @@ architecture sim of tile_pmp_tb is
         addrs : std_logic_vector(479 downto 0);
         a     : word_t;
         m     : boolean;
-        r,
-        w,
+        r     : std_logic;
+        w     : std_logic;
         x     : std_logic) return boolean is
-        variable word, first, size : unsigned(34 downto 0);
+        variable word  : unsigned(34 downto 0);
+        variable first : unsigned(34 downto 0);
+        variable size  : unsigned(34 downto 0);
         variable below : unsigned(34 downto 0) := (others => '0');
         variable top   : unsigned(34 downto 0);
         variable c     : byte_t;
@@ -328,7 +364,7 @@ begin
 
         -- Random integer in a range
         impure function rnd(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -385,7 +421,8 @@ begin
 
         -- Random address for a PMP entry, often at the edge of a region
         impure function rnd_addr(i : natural) return natural is
-            variable w, n : natural;
+            variable w : natural;
+            variable n : natural;
         begin
             case i is
                 when 0 to 2 =>
@@ -600,8 +637,9 @@ begin
 
     -- A bus request must hold still until it is released
     hold: process
-        variable was : std_logic := '0';
-        variable old, now_v : std_logic_vector(AW + 5 downto 0);
+        variable was   : std_logic := '0';
+        variable old   : std_logic_vector(AW + 5 downto 0);
+        variable now_v : std_logic_vector(AW + 5 downto 0);
     begin
         wait until rising_edge(clk);
         now_v := addr(AW-1 downto 0) & we(3 downto 0) & lrsc(1 downto 0);
@@ -618,20 +656,31 @@ begin
     monitor: process
 
         -- Privilege and debug mode in the model, now and after a return
-        variable m, next_m, wide : boolean := true;
-        variable d, next_d : boolean := false;
+        variable m      : boolean := true;
+        variable next_m : boolean := true;
+        variable wide   : boolean := true;
+        variable d      : boolean := false;
+        variable next_d : boolean := false;
         -- Debugger code: run against the PMP, and refused to others
-        variable exempted, barred : natural := 0;
+        variable exempted : natural := 0;
+        variable barred   : natural := 0;
         -- Debugger data: passed against the PMP, refused to its other code and to others
-        variable freed, held, kept_out : natural := 0;
-        variable plain, legal : boolean;
+        variable freed    : natural := 0;
+        variable held     : natural := 0;
+        variable kept_out : natural := 0;
+        variable plain    : boolean;
+        variable legal    : boolean;
         -- First clock of a state
         variable first_clk : boolean := true;
         variable last      : event_t := BOOT;
         variable seen      : counts_t := (others => 0);
-        variable ran_m, ran_u, denied : natural := 0;
-        variable second, target : word_t;
-        variable low, high : half_t;
+        variable ran_m     : natural := 0;
+        variable ran_u     : natural := 0;
+        variable denied    : natural := 0;
+        variable second    : word_t;
+        variable target    : word_t;
+        variable low       : half_t;
+        variable high      : half_t;
         variable fails     : natural := 0;
 
         -- Counts and reports a failed check
@@ -652,7 +701,7 @@ begin
         -- True if the word may run with this privilege
         impure function runs(
             a    : word_t;
-            as_m,
+            as_m : boolean;
             as_d : boolean) return boolean is
         begin
             return (as_d and of_debugger(a)) or allowed(cfg, addrs, a, as_m, '0', '0', '1');
@@ -776,19 +825,20 @@ begin
     -- === Test sequence ===
     -- Writes random programs and runs them
     main: process
-        variable s1    : positive := SEED;
-        variable s2    : positive := 90001;
-        variable code  : image_t;
-        variable pc    : natural;
-        variable n, k  : natural;
-        variable gap   : natural range 0 to 1;
+        variable s1   : positive := SEED;
+        variable s2   : positive := 90001;
+        variable code : image_t;
+        variable pc   : natural;
+        variable n    : natural;
+        variable k    : natural;
+        variable gap  : natural range 0 to 1;
         -- Kind of the next debugger access
         variable kind  : natural := SEED;
         variable stuck : natural := 0;
 
         -- Random integer in a range
         impure function rnd(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -811,24 +861,24 @@ begin
 
         -- Common instructions
         procedure itype(
-            imm,
-            rs1,
-            f3,
+            imm    : integer;
+            rs1    : integer;
+            f3     : integer;
             rd     : integer;
             opcode : natural := 16#13#) is
         begin
             op32(s(imm, 12) & u(rs1, 5) & u(f3, 3) & u(rd, 5) & u(opcode, 7));
         end procedure;
         procedure lw(
-            rd,
-            rs1,
+            rd  : integer;
+            rs1 : integer;
             imm : integer) is
         begin
             itype(imm, rs1, 2, rd, 16#03#);
         end procedure;
         procedure sw(
-            rs2,
-            rs1,
+            rs2 : integer;
+            rs1 : integer;
             imm : integer) is
             variable i : std_logic_vector(11 downto 0);
         begin
@@ -836,8 +886,8 @@ begin
             op32(i(11 downto 5) & u(rs2, 5) & u(rs1, 5) & "010" & i(4 downto 0) & u(16#23#, 7));
         end procedure;
         procedure branch(
-            f3,
-            rs1,
+            f3     : natural;
+            rs1    : natural;
             rs2    : natural;
             target : integer) is
             variable i : std_logic_vector(12 downto 0);
@@ -848,13 +898,13 @@ begin
 
         -- CSR write and read
         procedure csrw(
-            csr,
+            csr : natural;
             rs1 : natural) is
         begin
             op32(u(csr, 12) & u(rs1, 5) & "001" & "00000" & u(16#73#, 7));
         end procedure;
         procedure csrr(
-            rd,
+            rd  : natural;
             csr : natural) is
         begin
             op32(u(csr, 12) & "00000" & "010" & u(rd, 5) & u(16#73#, 7));
@@ -913,8 +963,8 @@ begin
 
         -- Loads a CSR from a bench register
         procedure load_csr(
-            csr,
-            reg,
+            csr : natural;
+            reg : natural;
             tmp : natural) is
         begin
             lw(tmp, 27, reg);

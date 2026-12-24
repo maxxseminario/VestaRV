@@ -28,8 +28,14 @@ begin
     -- One circuit per flag
     bits: for i in 0 to WIDTH - 1 generate
         -- Event counts on both sides, and the flag state
-        signal sent, sent_next, got, got_d, back : std_logic_vector(COUNT - 1 downto 0);
-        signal pend, news, held                  : std_logic;
+        signal sent      : std_logic_vector(COUNT - 1 downto 0);
+        signal sent_next : std_logic_vector(COUNT - 1 downto 0);
+        signal got       : std_logic_vector(COUNT - 1 downto 0);
+        signal got_d     : std_logic_vector(COUNT - 1 downto 0);
+        signal back      : std_logic_vector(COUNT - 1 downto 0);
+        signal pend      : std_logic;
+        signal news      : std_logic;
+        signal held      : std_logic;
     begin
         -- === Event side ===
         -- Johnson counter: one bit changes per event, and it repeats after 2 * COUNT events.

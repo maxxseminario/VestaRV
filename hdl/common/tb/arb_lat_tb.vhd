@@ -358,7 +358,7 @@ architecture sim of arb_lat_tb is
 
     -- Larger of two numbers
     function max2(
-        a,
+        a : natural;
         b : natural) return natural is
     begin
         if a > b then
@@ -394,14 +394,19 @@ architecture sim of arb_lat_tb is
     type slv2_arr  is array(0 to N-1) of std_logic_vector(1 downto 0);
 
     -- Signals at the masters
-    signal m_req, m_lock, m_busy       : std_logic_vector(N-1 downto 0);
-    signal m_gnt, m_done, m_scfail     : std_logic_vector(N-1 downto 0);
-    signal m_we    : slv4_arr;
-    signal m_addr  : slv12_arr;
-    signal m_wdata : slv32_arr;
-    signal m_lrsc  : slv2_arr;
-    signal m_rdata : std_logic_vector(DW-1 downto 0);
-    signal m_finished, m_err : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal m_req      : std_logic_vector(N-1 downto 0);
+    signal m_lock     : std_logic_vector(N-1 downto 0);
+    signal m_busy     : std_logic_vector(N-1 downto 0);
+    signal m_gnt      : std_logic_vector(N-1 downto 0);
+    signal m_done     : std_logic_vector(N-1 downto 0);
+    signal m_scfail   : std_logic_vector(N-1 downto 0);
+    signal m_we       : slv4_arr;
+    signal m_addr     : slv12_arr;
+    signal m_wdata    : slv32_arr;
+    signal m_lrsc     : slv2_arr;
+    signal m_rdata    : std_logic_vector(DW-1 downto 0);
+    signal m_finished : std_logic_vector(N-1 downto 0) := (others => '0');
+    signal m_err      : std_logic_vector(N-1 downto 0) := (others => '0');
 
     -- Master signals as flat vectors
     signal f_we    : std_logic_vector(N*4-1 downto 0);
@@ -412,10 +417,15 @@ architecture sim of arb_lat_tb is
     -- Pipes in each direction; one wide register keeps all signals at the same depth
     constant OBW : natural := N + N + N*2 + N*4 + N*AW + N*DW;
     constant IBW : natural := N + N + N + DW;
-    signal ob0, ob1, ob2 : std_logic_vector(OBW-1 downto 0) := (others => '0');
-    signal ib0, ib1, ib2 : std_logic_vector(IBW-1 downto 0) := (others => '0');
-    signal ob_t, ob_tm1  : std_logic_vector(OBW-1 downto 0);
-    signal ib_t          : std_logic_vector(IBW-1 downto 0);
+    signal ob0    : std_logic_vector(OBW-1 downto 0) := (others => '0');
+    signal ob1    : std_logic_vector(OBW-1 downto 0) := (others => '0');
+    signal ob2    : std_logic_vector(OBW-1 downto 0) := (others => '0');
+    signal ib0    : std_logic_vector(IBW-1 downto 0) := (others => '0');
+    signal ib1    : std_logic_vector(IBW-1 downto 0) := (others => '0');
+    signal ib2    : std_logic_vector(IBW-1 downto 0) := (others => '0');
+    signal ob_t   : std_logic_vector(OBW-1 downto 0);
+    signal ob_tm1 : std_logic_vector(OBW-1 downto 0);
+    signal ib_t   : std_logic_vector(IBW-1 downto 0);
 
     -- Positions in the outbound pipe
     constant OB_REQ  : natural := OBW - N;
@@ -432,13 +442,16 @@ architecture sim of arb_lat_tb is
     constant IB_RDA  : natural := 0;
 
     -- Signals at the arbiter
-    signal a_req, a_lock  : std_logic_vector(N-1 downto 0);
-    signal a_we           : std_logic_vector(N*4-1 downto 0);
-    signal a_addr         : std_logic_vector(N*AW-1 downto 0);
-    signal a_wdata        : std_logic_vector(N*DW-1 downto 0);
-    signal a_lrsc         : std_logic_vector(N*2-1 downto 0);
-    signal arb_gnt, arb_done, arb_scfail : std_logic_vector(N-1 downto 0);
-    signal arb_rdata      : std_logic_vector(DW-1 downto 0);
+    signal a_req      : std_logic_vector(N-1 downto 0);
+    signal a_lock     : std_logic_vector(N-1 downto 0);
+    signal a_we       : std_logic_vector(N*4-1 downto 0);
+    signal a_addr     : std_logic_vector(N*AW-1 downto 0);
+    signal a_wdata    : std_logic_vector(N*DW-1 downto 0);
+    signal a_lrsc     : std_logic_vector(N*2-1 downto 0);
+    signal arb_gnt    : std_logic_vector(N-1 downto 0);
+    signal arb_done   : std_logic_vector(N-1 downto 0);
+    signal arb_scfail : std_logic_vector(N-1 downto 0);
+    signal arb_rdata  : std_logic_vector(DW-1 downto 0);
 
     -- Arbiter to slave
     signal s_en      : std_logic;

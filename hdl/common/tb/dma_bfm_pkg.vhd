@@ -77,10 +77,10 @@ package dma_bfm_pkg is
     -- === Function and procedure declarations ===
     -- Channel setup word
     function dma_mk_cfg(
-        sinc,
+        sinc  : std_logic;
         dinc  : std_logic;
         trig  : std_logic_vector(3 downto 0);
-        prio,
+        prio  : std_logic;
         crcen : std_logic) return std_logic_vector;
 
     -- Control word, with one start and one abort bit per channel
@@ -88,7 +88,7 @@ package dma_bfm_pkg is
         dmaen      : std_logic;
         go_mask    : std_logic_vector(3 downto 0);
         abort_mask : std_logic_vector(3 downto 0);
-        doneie,
+        doneie     : std_logic;
         errie      : std_logic) return std_logic_vector;
 
     -- Byte address to word address
@@ -137,10 +137,10 @@ package body dma_bfm_pkg is
 
     -- Channel setup word
     function dma_mk_cfg(
-        sinc,
+        sinc  : std_logic;
         dinc  : std_logic;
         trig  : std_logic_vector(3 downto 0);
-        prio,
+        prio  : std_logic;
         crcen : std_logic) return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -157,7 +157,7 @@ package body dma_bfm_pkg is
         dmaen      : std_logic;
         go_mask    : std_logic_vector(3 downto 0);
         abort_mask : std_logic_vector(3 downto 0);
-        doneie,
+        doneie     : std_logic;
         errie      : std_logic) return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin

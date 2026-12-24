@@ -107,10 +107,12 @@ begin
     -- Sends one command and decodes the answer each time cfg_go rises
     reader : process
         -- Timing and coding state
-        variable etu_v, half_v, pause_v : natural;
+        variable etu_v    : natural;
+        variable half_v   : natural;
+        variable pause_v  : natural;
         variable prev_one : boolean;
         variable sent_v   : natural;
-        variable txn_v : natural := 0;
+        variable txn_v    : natural := 0;
 
         -- Wait n RF clocks
         procedure rf_ticks(n : natural) is
@@ -204,7 +206,8 @@ begin
         procedure decode_cell(
             kind   : out natural;
             bitval : out std_logic) is
-            variable e1, e2 : natural;
+            variable e1 : natural;
+            variable e2 : natural;
         begin
             count_edges(half_v, e1);
             count_edges(half_v, e2);

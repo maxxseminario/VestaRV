@@ -80,30 +80,37 @@ architecture sim of I2CTarget_tb is
     signal resetn : std_logic := '0';
 
     -- Interrupts
-    signal irq_ae, irq_data : std_logic;
+    signal irq_ae   : std_logic;
+    signal irq_data : std_logic;
 
     -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
     -- Pad drive enables of the target
-    signal dut_sda_dir, dut_scl_dir : std_logic;
+    signal dut_sda_dir : std_logic;
+    signal dut_scl_dir : std_logic;
 
     -- Event output
     signal evt_amf : std_logic;
 
     -- Event monitor: pulse starts and high cycles since the last clear
-    signal evt_amf_starts, evt_amf_highs : natural := 0;
-    signal evt_amf_prev                  : std_logic := '0';
-    signal evt_amf_mon_clear             : std_logic := '0';
+    signal evt_amf_starts    : natural := 0;
+    signal evt_amf_highs     : natural := 0;
+    signal evt_amf_prev      : std_logic := '0';
+    signal evt_amf_mon_clear : std_logic := '0';
 
     -- Open-drain drive of the host model
-    signal host_sda_out, host_sda_oe : std_logic;
-    signal host_scl_out, host_scl_oe : std_logic;
+    signal host_sda_out : std_logic;
+    signal host_sda_oe  : std_logic;
+    signal host_scl_out : std_logic;
+    signal host_scl_oe  : std_logic;
 
     -- Resolved bus lines and their clean copies
-    signal sda_bus, scl_bus         : std_logic;
-    signal sda_bus_x01, scl_bus_x01 : std_logic;
+    signal sda_bus     : std_logic;
+    signal scl_bus     : std_logic;
+    signal sda_bus_x01 : std_logic;
+    signal scl_bus_x01 : std_logic;
 
     -- Settings of one host transfer
     signal cfg_go       : std_logic := '0';
@@ -253,10 +260,10 @@ begin
 
         -- Write the control register
         procedure set_cr(
-            en,
-            gcen,
-            csen,
-            aeie,
+            en     : std_logic;
+            gcen   : std_logic;
+            csen   : std_logic;
+            aeie   : std_logic;
             dataie : std_logic;
             sad    : std_logic_vector(6 downto 0);
             sadm   : std_logic_vector(6 downto 0)) is
@@ -291,7 +298,7 @@ begin
         -- Start one host transfer without waiting for its end
         procedure launch(
             op      : natural;
-            sr,
+            sr      : boolean;
             stop    : boolean;
             addr    : std_logic_vector(6 downto 0);
             rnw     : std_logic;
@@ -826,37 +833,45 @@ architecture sim of I2CTarget_rand_tb is
     subtype byte is std_logic_vector(7 downto 0);
 
     -- Clock, register bus and I2C lines
-    signal clk, resetn        : std_logic := '0';
-    signal bus_s              : periph_bus_t := PERIPH_BUS_IDLE;
-    signal rdata              : word;
-    signal irq_ae, irq_data, evt_amf : std_logic;
-    signal sda_dir, scl_dir   : std_logic;
-    signal host_sda, host_scl : std_logic := '1';
-    signal sda, scl           : std_logic;
-    signal cycle              : natural := 0;
-    signal finished           : boolean := false;
+    signal clk      : std_logic := '0';
+    signal resetn   : std_logic := '0';
+    signal bus_s    : periph_bus_t := PERIPH_BUS_IDLE;
+    signal rdata    : word;
+    signal irq_ae   : std_logic;
+    signal irq_data : std_logic;
+    signal evt_amf  : std_logic;
+    signal sda_dir  : std_logic;
+    signal scl_dir  : std_logic;
+    signal host_sda : std_logic := '1';
+    signal host_scl : std_logic := '1';
+    signal sda      : std_logic;
+    signal scl      : std_logic;
+    signal cycle    : natural := 0;
+    signal finished : boolean := false;
 
     -- Settings the host asks the firmware to program
-    signal want_cr, want_wdg  : word := (others => '0');
-    signal cfg_req, cfg_ack   : boolean := false;
+    signal want_cr  : word := (others => '0');
+    signal want_wdg : word := (others => '0');
+    signal cfg_req  : boolean := false;
+    signal cfg_ack  : boolean := false;
 
     -- Longest pause between firmware accesses
-    signal fw_delay           : natural := 20;
+    signal fw_delay : natural := 20;
 
     -- Polite firmware only serves flags, lazy firmware lets the buffer overrun
-    signal fw_polite          : boolean := true;
-    signal fw_lazy            : boolean := false;
+    signal fw_polite : boolean := true;
+    signal fw_lazy   : boolean := false;
 
     -- Toggles near a bus edge to ask for a register access
-    signal poke               : boolean := false;
+    signal poke : boolean := false;
 
     -- Model state for the host checks
-    signal on_s               : std_logic := '0';
+    signal on_s : std_logic := '0';
 
     -- Counts each time the target joins or leaves a transfer
-    signal epoch              : natural := 0;
-    signal ack_s              : std_logic := '0';
-    signal tx_s               : byte := x"FF";
+    signal epoch : natural := 0;
+    signal ack_s : std_logic := '0';
+    signal tx_s  : byte := x"FF";
 
     -- Byte logs
     constant LOG_N : natural := 256;
@@ -940,35 +955,57 @@ begin
             TX
         );
         type pipe_t is array (2 downto 0) of word;
-        variable mode        : mode_t := OFF;
+        variable mode : mode_t := OFF;
 
         -- Clock rises in this nine-bit frame
-        variable pos         : natural := 0;
-        variable sh          : byte := x"00";
-        variable ack         : std_logic := '0';
+        variable pos : natural := 0;
+        variable sh  : byte := x"00";
+        variable ack : std_logic := '0';
 
         -- A byte is wanted, a byte is staged
-        variable load, hold  : std_logic := '0';
+        variable load : std_logic := '0';
+        variable hold : std_logic := '0';
 
         -- Stretching until the receive flag clears
-        variable rx_wait     : std_logic := '0';
-        variable hold_d, tx_d, rx_d : byte := x"00";
-        variable host_nack   : std_logic := '0';
-        variable sr, clr     : word := (others => '0');
-        variable cr, wdg     : word := (others => '0');
-        variable tx_reg      : byte := x"00";
-        variable clr_p       : pipe_t := (others => (others => '0'));
-        variable tx_p        : std_logic_vector(2 downto 0) := "000";
-        variable x_sda, x_scl, x_evt : std_logic := '0';
-        variable low_n       : natural := 0;
-        variable d1, d2, d3, c1, c2, c3 : std_logic := '1';
-        variable rise, fall, was_busy, was_on, was_rxf : std_logic;
-        variable match, gc   : boolean;
-        variable rd_chk      : boolean := false;
-        variable rd_exp      : word;
-        variable slot        : natural;
-        variable lost        : natural;
-        variable n_hit, n_ovf, n_rst, n_err, n_ff, n_str : natural := 0;
+        variable rx_wait   : std_logic := '0';
+        variable hold_d    : byte := x"00";
+        variable tx_d      : byte := x"00";
+        variable rx_d      : byte := x"00";
+        variable host_nack : std_logic := '0';
+        variable sr        : word := (others => '0');
+        variable clr       : word := (others => '0');
+        variable cr        : word := (others => '0');
+        variable wdg       : word := (others => '0');
+        variable tx_reg    : byte := x"00";
+        variable clr_p     : pipe_t := (others => (others => '0'));
+        variable tx_p      : std_logic_vector(2 downto 0) := "000";
+        variable x_sda     : std_logic := '0';
+        variable x_scl     : std_logic := '0';
+        variable x_evt     : std_logic := '0';
+        variable low_n     : natural := 0;
+        variable d1        : std_logic := '1';
+        variable d2        : std_logic := '1';
+        variable d3        : std_logic := '1';
+        variable c1        : std_logic := '1';
+        variable c2        : std_logic := '1';
+        variable c3        : std_logic := '1';
+        variable rise      : std_logic;
+        variable fall      : std_logic;
+        variable was_busy  : std_logic;
+        variable was_on    : std_logic;
+        variable was_rxf   : std_logic;
+        variable match     : boolean;
+        variable gc        : boolean;
+        variable rd_chk    : boolean := false;
+        variable rd_exp    : word;
+        variable slot      : natural;
+        variable lost      : natural;
+        variable n_hit     : natural := 0;
+        variable n_ovf     : natural := 0;
+        variable n_rst     : natural := 0;
+        variable n_err     : natural := 0;
+        variable n_ff      : natural := 0;
+        variable n_str     : natural := 0;
 
         -- Fail when a condition does not hold
         procedure chk(
@@ -1215,8 +1252,10 @@ begin
     -- === Firmware model ===
     -- Programs the target and serves its flags, with random disturbances
     firmware : process
-        variable s1, s2 : positive;
-        variable v, cr  : word := (others => '0');
+        variable s1     : positive;
+        variable s2     : positive;
+        variable v      : word := (others => '0');
+        variable cr     : word := (others => '0');
         variable n      : natural;
         variable strays : natural := 0;
         variable losses : natural := 0;
@@ -1224,7 +1263,7 @@ begin
 
         -- Random integer from lo to hi
         impure function ri(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -1380,8 +1419,9 @@ begin
     -- === Host model ===
     -- Drives the bus with random timing and checks what it reads back
     host : process
-        variable s1, s2 : positive;
-        variable half   : time;
+        variable s1   : positive;
+        variable s2   : positive;
+        variable half : time;
 
         -- Clock pulses left before the transfer is cut, negative for never
         variable cut    : integer;
@@ -1389,7 +1429,8 @@ begin
         variable target : byte;
 
         -- Data line and target state in the middle of the high phase
-        variable got, got_on : std_logic;
+        variable got    : std_logic;
+        variable got_on : std_logic;
 
         -- Target bytes seen so far
         variable last_t : natural := 0;
@@ -1400,7 +1441,7 @@ begin
 
         -- Random integer from lo to hi
         impure function ri(
-            lo,
+            lo : integer;
             hi : integer) return integer is
             variable r : real;
         begin
@@ -1433,7 +1474,7 @@ begin
 
         -- Pause for a random time, in hundredths of a cycle
         procedure clocks(
-            lo,
+            lo : natural;
             hi : natural) is
         begin
             pause(ri(lo, hi) * (PERIOD / 100));
