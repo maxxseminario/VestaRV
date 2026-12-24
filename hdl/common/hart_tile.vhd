@@ -466,7 +466,6 @@ begin
             write_data    => write_data,
             read_data     => read_data,
             mem_addr      => mem_addr,
-            addr_periph   => open,
             mab_out       => flash_mab,
             wen_fe        => wen_fe,
             GWEN          => GWEN,

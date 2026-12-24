@@ -25,7 +25,6 @@ entity adddec is
 
         -- Addresses and write enables to the memories
         mem_addr      : out std_logic_vector(11 downto 0);
-        addr_periph   : out std_logic_vector(7 downto 2);
         mab_out       : out std_logic_vector(31 downto 0);
         wen_fe        : out std_logic_vector(3 downto 0);
         GWEN          : out std_logic;
@@ -56,7 +55,6 @@ architecture Behavioral of adddec is
 
     -- Block that answers the read
     signal mem_sel_int        : std_logic_vector(2 downto 0);
-    signal mem_sel_periph_int : std_logic_vector(15 downto 0);
     signal mem_sel_flash_int  : std_logic;
 
     -- Read data path
@@ -102,17 +100,15 @@ begin
     process (clk, resetn)
     begin
         if resetn = '0' then
-            mem_en      <= (others => '1');
-            mab_out     <= (others => '0');
-            mem_addr    <= (others => '0');
-            addr_periph <= (others => '0');
-            wen_fe      <= (others => '1');
+            mem_en   <= (others => '1');
+            mab_out  <= (others => '0');
+            mem_addr <= (others => '0');
+            wen_fe   <= (others => '1');
         elsif falling_edge(clk) then
-            mem_en      <= mem_en_sig;
-            mab_out     <= data_addr;
-            mem_addr    <= data_addr(13 downto 2);
-            addr_periph <= data_addr(7 downto 2);
-            wen_fe      <= wen;
+            mem_en   <= mem_en_sig;
+            mab_out  <= data_addr;
+            mem_addr <= data_addr(13 downto 2);
+            wen_fe   <= wen;
         end if;
     end process;
 
@@ -120,13 +116,11 @@ begin
     process (clk, resetn)
     begin
         if resetn = '0' then
-            mem_sel_int        <= (others => '1');
-            mem_sel_periph_int <= (others => '1');
-            mem_sel_flash_int  <= '1';
-            flash_dout_reg     <= (others => '0');
+            mem_sel_int       <= (others => '1');
+            mem_sel_flash_int <= '1';
+            flash_dout_reg    <= (others => '0');
         elsif rising_edge(clk) then
-            mem_sel_int        <= mem_en_sig;
-            mem_sel_periph_int <= (others => '1');
+            mem_sel_int       <= mem_en_sig;
             if ENABLE_FLASH_EXTENDED_MEM then
                 mem_sel_flash_int <= mem_en_flash_sig;
                 flash_dout_reg    <= flash_dout;
