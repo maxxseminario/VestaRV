@@ -663,8 +663,8 @@ begin
 
         -- === Random groups: helpers ===
         -- Random numbers, and the case number that a failure prints
-        variable rand    : random_gen;
-        variable rcase   : natural := 0;
+        variable rand  : random_gen;
+        variable rcase : natural := 0;
 
         -- Bit-rate dividers to sweep
         type nat_arr is array (natural range <>) of natural;
@@ -677,17 +677,17 @@ begin
         constant INFO_B : std_logic_vector(31 downto 0) := x"4404B000";
 
         -- Bytes to write, and bytes that serve read
-        variable tx_b   : i3c_byte_array(0 to 15);
-        variable rx_b   : i3c_byte_array(0 to 15);
-        variable rx_n   : natural;
+        variable tx_b : i3c_byte_array(0 to 15);
+        variable rx_b : i3c_byte_array(0 to 15);
+        variable rx_n : natural;
         -- Every SR bit seen set during the transaction
         variable flags   : std_logic_vector(31 downto 0);
         variable ended   : boolean;
         variable stopped : boolean;
         -- Cycle of the launch
-        variable c0      : natural;
+        variable c0 : natural;
         -- Longest time from a launch to its end
-        variable worst   : time := 0 ns;
+        variable worst : time := 0 ns;
 
         -- Random byte
         impure function rbyte return std_logic_vector is
@@ -1629,7 +1629,7 @@ begin
             report "=== GROUP 17: byte handshakes against every divider ===";
             for k in 0 to 6 loop
                 for op in 0 to 3 loop
-                    rcase := 1000 * k + op;
+                    rcase    := 1000 * k + op;
                     q        := write_txn(DIVS_A(k));
                     q.n      := 3;
                     q.rnw    := std_logic(to_unsigned(op, 2)(0));
@@ -1639,8 +1639,7 @@ begin
                     end loop;
                     release_targets;
                     set_target(q.addr, legacy => q.legacy = '1', nread => 3, seed => rbyte);
-                    launch(q);
-                    serve(q);
+                    run_txn(q);
                     grade(q, 3, true);
                     quiet(q);
                     if not ended then
