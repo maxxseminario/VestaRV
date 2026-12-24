@@ -5,6 +5,7 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
+use work.periph_tb_pkg.all;
 use work.i3c_bfm_pkg.all;
 
 entity I3C_target_model is
@@ -67,19 +68,8 @@ end entity I3C_target_model;
 
 architecture behavioral of I3C_target_model is
 
-    -- === Constants and helper functions ===
     -- Length of the legacy clock stretch
     constant LEGACY_STRETCH_TIME : time := 200 ns;
-
-    -- Boolean as a bit
-    function to_sl(cond : boolean) return std_logic is
-    begin
-        if cond then
-            return '1';
-        else
-            return '0';
-        end if;
-    end function;
 
     -- === Normalized bus lines ===
     -- A change from a released to a driven high is not an edge here
@@ -114,8 +104,6 @@ begin
         variable rcount_v : natural := 0;
         variable txn_v    : natural := 0;
 
-        variable byte_v      : std_logic_vector(7 downto 0);
-        variable corrupted_v : std_logic_vector(7 downto 0);
         -- Expected parity, position in the frame and read data
         variable exp_t    : std_logic;
         variable g        : natural;
@@ -132,21 +120,34 @@ begin
         -- Address and parity sent by the controller
         variable daa_rx_addr : std_logic_vector(6 downto 0) := (others => '0');
         variable daa_rx_par  : std_logic := '0';
-        variable k           : natural;
-        variable par_v       : std_logic;
 
         -- IBI sent by this model; ibi_fall counts SCL falling edges since its START
         variable in_ibi      : boolean := false;
         variable ibi_fall    : natural := 0;
         variable ibi_acked_v : boolean := false;
         variable ibi_cnt     : natural := 0;
+
+        -- Drives SDA to one level
+        procedure drive_sda(level : std_logic) is
+        begin
+            sda_oe  <= '1';
+            sda_out <= level;
+        end procedure;
+
+        -- Lets go of both lines
+        procedure release_bus is
+        begin
+            sda_oe  <= '0';
+            sda_out <= '0';
+            scl_oe  <= '0';
+            scl_out <= '0';
+        end procedure;
     begin
         -- IBIs come first, so that the START of this model is not taken for a frame
         if cfg_abort = '1' then
             active := false;
             in_ibi := false;
-            sda_oe <= '0';
-            scl_oe <= '0';
+            release_bus;
             if cfg_forget = '1' then
                 assigned := false;
                 obs_daa_assigned <= '0';
@@ -165,34 +166,16 @@ begin
             wcount_v    := 0;
             rcount_v    := 0;
             -- START
-            sda_oe  <= '1';
-            sda_out <= '0';
-            scl_oe  <= '0';
+            drive_sda('0');
+            scl_oe <= '0';
         elsif in_ibi then
             if scl_x'event and scl_x = '0' then
                 -- Set up the next bit: address, read bit, acknowledge slot, then the data byte
-                if ibi_fall <= 6 then
-                    if daa_dynaddr(6 - ibi_fall) = '0' then
-                        sda_oe <= '1';
-                        sda_out <= '0';
-                    else
-                        sda_oe <= '0';
-                    end if;
-                elsif ibi_fall = 7 then
-                    sda_oe <= '0';
-                -- The controller drives this slot
-                elsif ibi_fall = 8 then
-                    sda_oe <= '0';
-                elsif ibi_fall >= 9 and ibi_fall <= 16 then
-                    if ibi_acked_v and cfg_ibi_has_data then
-                        sda_oe  <= '1';
-                        sda_out <= cfg_ibi_mdb(16 - ibi_fall);
-                    else
-                        sda_oe <= '0';
-                    end if;
-                -- Release the last slot
-                else
-                    sda_oe <= '0';
+                sda_oe <= '0';
+                if ibi_fall <= 6 and daa_dynaddr(6 - ibi_fall) = '0' then
+                    drive_sda('0');
+                elsif ibi_fall >= 9 and ibi_fall <= 16 and ibi_acked_v and cfg_ibi_has_data then
+                    drive_sda(cfg_ibi_mdb(16 - ibi_fall));
                 end if;
                 ibi_fall := ibi_fall + 1;
             elsif scl_x'event and scl_x = '1' then
@@ -215,10 +198,7 @@ begin
                 ibi_fall := 0;
                 ibi_cnt  := ibi_cnt + 1;
                 obs_ibi_count <= ibi_cnt;
-                sda_oe  <= '0';
-                sda_out <= '0';
-                scl_oe  <= '0';
-                scl_out <= '0';
+                release_bus;
             end if;
 
         -- START or STOP: SDA moves while SCL is high
@@ -239,10 +219,7 @@ begin
                 daa_rx_addr := (others => '0');
                 daa_id      := cfg_pid & cfg_bcr & cfg_dcr;
                 active   := true;
-                sda_oe  <= '0';
-                sda_out <= '0';
-                scl_oe  <= '0';
-                scl_out <= '0';
+                release_bus;
             else
                 -- STOP: show the results of the frame
                 if active then
@@ -257,10 +234,7 @@ begin
                     end if;
                 end if;
                 active := false;
-                sda_oe  <= '0';
-                sda_out <= '0';
-                scl_oe  <= '0';
-                scl_out <= '0';
+                release_bus;
             end if;
 
         -- SCL rises: sample
@@ -268,8 +242,7 @@ begin
             -- Assignment round: identity, then the new address, its parity and the acknowledge
             if edge >= 9 and edge <= 72 then
                 -- A lower identity won this bit, so back off for the rest of the round
-                k := edge - 9;
-                if (not daa_lost) and daa_id(63 - k) = '1' and sda_x = '0' then
+                if daa_id(72 - edge) = '1' and sda_x = '0' then
                     daa_lost := true;
                 end if;
             elsif edge >= 73 and edge <= 79 then
@@ -279,14 +252,11 @@ begin
             elsif edge = 81 then
                 -- The winner takes the address
                 if not daa_lost then
-                    par_v := not (daa_rx_addr(6) xor daa_rx_addr(5) xor daa_rx_addr(4) xor
-                                  daa_rx_addr(3) xor daa_rx_addr(2) xor daa_rx_addr(1) xor
-                                  daa_rx_addr(0));
                     assigned    := true;
                     daa_dynaddr := daa_rx_addr;
                     obs_daa_assigned  <= '1';
                     obs_daa_dynaddr   <= daa_rx_addr;
-                    obs_daa_parity_ok <= to_sl(daa_rx_par = par_v);
+                    obs_daa_parity_ok <= to_sl(daa_rx_par = i3c_parity('0' & daa_rx_addr));
                 end if;
             end if;
             edge := edge + 1;
@@ -297,167 +267,94 @@ begin
             bp := edge mod 9;
 
             if bp < 8 then
-                if g = 0 then
-                    shift := shift(6 downto 0) & sda_x;
-                elsif not is_read then
-                    shift := shift(6 downto 0) & sda_x;
-                end if;
                 -- The model drives read data itself
-            else
-                -- Acknowledge or parity slot
-                if g = 0 then
-                    null;
-                elsif not is_read then
-                    if not legacy_l then
-                        -- Write in I3C mode: check the parity bit
-                        byte_v := shift;
-                        if cfg_corrupt_wparity then
-                            corrupted_v := byte_v xor "00000001";
-                        else
-                            corrupted_v := byte_v;
-                        end if;
-                        exp_t := i3c_parity(corrupted_v);
-                        if wcount_v < I3C_MODEL_MAX_BYTES then
-                            wdata_v(wcount_v) := byte_v;
-                            wpok_v(wcount_v)  := to_sl(sda_x = exp_t);
-                        end if;
-                        wcount_v := wcount_v + 1;
-                    else
-                        -- Legacy write: no parity to check
-                        if wcount_v < I3C_MODEL_MAX_BYTES then
-                            wdata_v(wcount_v) := shift;
-                            wpok_v(wcount_v)  := '1';
-                        end if;
-                        wcount_v := wcount_v + 1;
-                    end if;
-                else
-                    -- Read: a legacy target sends until the controller refuses a byte
-                    if legacy_l and sda_x /= '0' then
-                        read_done := true;
-                    end if;
-                    rcount_v := rcount_v + 1;
+                if g = 0 or not is_read then
+                    shift := shift(6 downto 0) & sda_x;
                 end if;
+            elsif g > 0 and not is_read then
+                -- Byte written: keep it and check its parity, which legacy mode does not have
+                if wcount_v < I3C_MODEL_MAX_BYTES then
+                    exp_t := i3c_parity(shift);
+                    if cfg_corrupt_wparity then
+                        exp_t := not exp_t;
+                    end if;
+                    wdata_v(wcount_v) := shift;
+                    wpok_v(wcount_v)  := to_sl(legacy_l or sda_x = exp_t);
+                end if;
+                wcount_v := wcount_v + 1;
+            elsif g > 0 then
+                -- Byte read: a legacy target sends until the controller refuses a byte
+                if legacy_l and sda_x /= '0' then
+                    read_done := true;
+                end if;
+                rcount_v := rcount_v + 1;
             end if;
 
             edge := edge + 1;
 
-        -- SCL falls: set up the next bit
+        -- SCL falls: set up the next bit; SDA is released unless this target has to drive it
         elsif active and scl_x'event and scl_x = '0' then
             g  := edge / 9;
             bp := edge mod 9;
+            sda_oe <= '0';
 
             if read_done then
                 -- Released until the next START
-                sda_oe <= '0';
+                null;
+
             elsif daa_round and edge >= 9 then
                 -- Assignment round: send the identity until it loses, then acknowledge as winner
-                if edge <= 72 then
-                    k := edge - 9;
-                    if daa_lost then
-                        sda_oe <= '0';
-                    elsif daa_id(63 - k) = '0' then
-                        sda_oe <= '1';
-                        sda_out <= '0';
-                    else
-                        sda_oe <= '0';
-                    end if;
-                elsif edge <= 80 then
-                    sda_oe <= '0';
-                elsif edge = 81 then
-                    if not daa_lost then
-                        sda_oe <= '1';
-                        sda_out <= '0';
-                    else
-                        sda_oe <= '0';
-                    end if;
-                else
-                    sda_oe <= '0';
+                if not daa_lost and ((edge <= 72 and daa_id(72 - edge) = '0') or edge = 81) then
+                    drive_sda('0');
                 end if;
 
-            elsif g = 0 then
-                if bp = 8 then
-                    -- Answer to the address; the broadcast address only while not yet assigned
-                    is_read := (shift(0) = '1');
-                    addr_ok := (shift(7 downto 1) = cfg_target_addr) or
-                               (assigned and shift(7 downto 1) = daa_dynaddr);
-                    obs_addr <= shift(7 downto 1);
-                    obs_rnw  <= shift(0);
-                    if cfg_daa_enable and shift(7 downto 1) = "1111110" then
-                        obs_addr_acked <= to_sl(not assigned);
-                        if not assigned then
-                            sda_oe  <= '1';
-                            sda_out <= '0';
-                            -- A broadcast read starts an assignment round
-                            if is_read then
-                                daa_round := true;
-                                daa_lost  := false;
-                                daa_id    := cfg_pid & cfg_bcr & cfg_dcr;
-                            end if;
-                        else
-                            sda_oe <= '0';
+            elsif g = 0 and bp = 8 then
+                -- Answer to the address; the broadcast address only while not yet assigned
+                is_read := (shift(0) = '1');
+                addr_ok := (shift(7 downto 1) = cfg_target_addr) or
+                           (assigned and shift(7 downto 1) = daa_dynaddr);
+                obs_addr <= shift(7 downto 1);
+                obs_rnw  <= shift(0);
+                if cfg_daa_enable and shift(7 downto 1) = "1111110" then
+                    obs_addr_acked <= to_sl(not assigned);
+                    scl_oe         <= '0';
+                    if not assigned then
+                        drive_sda('0');
+                        -- A broadcast read starts an assignment round
+                        if is_read then
+                            daa_round := true;
+                            daa_lost  := false;
+                            daa_id    := cfg_pid & cfg_bcr & cfg_dcr;
                         end if;
+                    end if;
+                elsif addr_ok then
+                    obs_addr_acked <= '1';
+                    drive_sda('0');
+                    if legacy_l and cfg_legacy_stretch then
+                        -- Legacy clock stretch
+                        scl_oe  <= '1', '0' after LEGACY_STRETCH_TIME;
+                        scl_out <= '0';
+                    else
                         scl_oe <= '0';
-                    elsif addr_ok then
-                        obs_addr_acked <= '1';
-                        sda_oe  <= '1';
-                        sda_out <= '0';
-                        if legacy_l and cfg_legacy_stretch then
-                            -- Legacy clock stretch
-                            scl_oe  <= '1', '0' after LEGACY_STRETCH_TIME;
-                            scl_out <= '0';
-                        else
-                            scl_oe <= '0';
-                        end if;
-                    else
-                        obs_addr_acked <= '0';
-                        sda_oe <= '0';
                     end if;
                 else
-                    -- The controller drives the address
-                    sda_oe <= '0';
+                    obs_addr_acked <= '0';
                 end if;
 
-            else
-                -- Data bytes
+            elsif g > 0 and addr_ok and is_read then
+                -- Read data, and the end of the read after the last byte in I3C mode
                 byte_idx := g - 1;
-                if bp < 8 then
-                    if is_read then
-                        if addr_ok and (legacy_l or byte_idx < cfg_num_read_bytes) then
-                            pat := i3c_read_pattern(cfg_target_addr, cfg_read_seed, byte_idx);
-                            sda_oe  <= '1';
-                            sda_out <= pat(7 - bp);
-                        else
-                            sda_oe <= '0';
-                        end if;
-                    else
-                        sda_oe <= '0';
-                    end if;
-                else
-                    -- Acknowledge or parity slot
-                    if is_read then
-                        if legacy_l then
-                            -- The controller acknowledges in legacy mode
-                            sda_oe <= '0';
-                        else
-                            if addr_ok and byte_idx = cfg_num_read_bytes - 1 then
-                                sda_oe  <= '1';
-                                -- Ends the read after the last byte of the target
-                                sda_out <= '0';
-                                read_done := true;
-                            else
-                                sda_oe <= '0';
-                            end if;
-                        end if;
-                    else
-                        if legacy_l and addr_ok then
-                            sda_oe  <= '1';
-                            sda_out <= '0';
-                        else
-                            -- The controller drives the parity bit
-                            sda_oe <= '0';
-                        end if;
-                    end if;
+                if bp < 8 and (legacy_l or byte_idx < cfg_num_read_bytes) then
+                    pat := i3c_read_pattern(cfg_target_addr, cfg_read_seed, byte_idx);
+                    drive_sda(pat(7 - bp));
+                elsif bp = 8 and not legacy_l and byte_idx = cfg_num_read_bytes - 1 then
+                    drive_sda('0');
+                    read_done := true;
                 end if;
+
+            elsif g > 0 and addr_ok and legacy_l and bp = 8 then
+                -- Acknowledge of a legacy write
+                drive_sda('0');
             end if;
         end if;
     end process resp;
