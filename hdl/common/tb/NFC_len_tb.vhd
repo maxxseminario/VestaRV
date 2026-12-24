@@ -229,7 +229,8 @@ begin
                     want := b(i);
                 end if;
                 rd(SlotNFCxDATA);
-                check(rdw = x"000000" & want, msg & ": byte " & integer'image(i) & " reads " & to_hstring(rdw));
+                check(rdw = x"000000" & want,
+                      msg & ": byte " & integer'image(i) & " reads " & integer'image(to_integer(signed(rdw))));
             end loop;
         end procedure;
 
@@ -247,7 +248,8 @@ begin
             check(rdw(17) = parok, msg & ": PAROK " & std_logic'image(rdw(17)));
             check(rdw(7 downto 0) = b(0), msg & ": command byte");
             rd(SlotNFCxSR);
-            check(rdw(5 downto 2) = (not parok) & "001", msg & ": flags " & to_string(rdw(5 downto 2)));
+            check(rdw(5 downto 2) = (not parok) & "001",
+                  msg & ": flags " & integer'image(to_integer(unsigned(rdw(5 downto 2)))));
             check(rdw(SrBitBUSY) = '0', msg & ": BUSY stuck");
             check_window(n, msg);
         end procedure;
@@ -266,7 +268,7 @@ begin
                 check(reply(i) = b(i), msg & ": reply byte " & integer'image(i));
             end loop;
             rd(SlotNFCxSR);
-            check(rdw(5 downto 2) = "0011", msg & ": flags " & to_string(rdw(5 downto 2)));
+            check(rdw(5 downto 2) = "0011", msg & ": flags " & integer'image(to_integer(unsigned(rdw(5 downto 2)))));
         end procedure;
 
         -- Checks the tag state
