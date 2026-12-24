@@ -70,8 +70,8 @@ begin
                 q      => got
             );
 
-        -- got may skip counts. A mix of its old and new bits lasts one edge and lets at most one event through, for which
-        -- a skip has made room.
+        -- got may skip counts. A mix of its old and new bits lasts one edge and lets at most one event through, for
+        -- which a skip has made room.
         u_sync_got: entity work.sync
             generic map (WIDTH => COUNT)
             port map (
