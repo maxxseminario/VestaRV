@@ -758,8 +758,7 @@ begin
                 sda_oe <= '0';
             elsif g = 0 then
                 if bp = 8 then
-                    -- Address byte
-                    -- Compare the address in the acknowledge slot
+                    -- Compare the address byte in the acknowledge slot
                     is_read := (shift(0) = '1');
                     addr_ok := (shift(7 downto 1) = regs(RGO_I2CSLV*4 + 0)(6 downto 0));
                     obs_last_addr <= shift(7 downto 1);
