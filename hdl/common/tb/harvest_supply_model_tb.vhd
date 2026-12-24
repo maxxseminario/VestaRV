@@ -83,6 +83,18 @@ architecture tb of harvest_supply_model_tb is
     signal pg_b     : std_logic;
     signal pg_c     : std_logic;
 
+    -- Linear board: rail B from a linear regulator, and the chip enable
+    signal ln_en    : std_logic := '1';
+    signal ln_vin   : natural := 0;
+    signal ln_iin   : natural := 0;
+    signal ln_la    : natural := 0;
+    signal ln_lb    : natural := 0;
+    signal ln_vstor : natural;
+    signal ln_vout  : natural;
+    signal ln_vaux  : natural;
+    signal ln_chg   : std_logic;
+    signal ln_uv    : std_logic;
+
     -- Edge counters of the supervisor outputs and their enables
     signal ramp_arm : std_logic := '0';
     signal br_arm   : std_logic := '0';
@@ -237,6 +249,30 @@ begin
             vin_mv      => rp_vin,
             iin_ua      => rp_iin,
             vstor_mv    => rp_vstor
+        );
+
+    -- Linear board
+    u_linear : entity work.harvest_supply_model
+        generic map (
+            TICK_PERIOD => 10 us,
+            CAP_UF      => 100.0,
+            V_INIT_MV   => 2100,
+            VOUT_A_MV   => 1800,
+            VOUT_B_MV   => 1000,
+            AUX_IS_LDO  => true,
+            IQ_NA       => 0
+        )
+        port map (
+            enable      => ln_en,
+            vin_mv      => ln_vin,
+            iin_ua      => ln_iin,
+            load_ua     => ln_la,
+            load_aux_ua => ln_lb,
+            vstor_mv    => ln_vstor,
+            vout_mv     => ln_vout,
+            vout_aux_mv => ln_vaux,
+            charging    => ln_chg,
+            uv          => ln_uv
         );
 
     -- A: no hysteresis and no filter
@@ -643,6 +679,63 @@ begin
             br_iin <= 0;
         end procedure;
 
+        -- G-EN: a disabled chip neither charges nor supplies rail A
+        procedure test_enable is
+            constant VOUT_A_MV : natural := 1800;
+            variable v_hold : natural;
+        begin
+            report "G-EN: chip enable";
+            ln_vin <= 2000;
+            ln_iin <= 10000;
+            ln_la  <= 5000;
+            wait for 100 us;
+            sb.check_true("G-EN enabled: charging, rail A at " & n2s(ln_vout) & " mV",
+                          ln_chg = '1' and ln_vout = VOUT_A_MV);
+
+            -- With harvest and load still there, the storage voltage must not move
+            ln_en <= '0';
+            wait for 100 us;
+            sb.check_true("G-EN disabled: no charging, rail A at " & n2s(ln_vout) & " mV",
+                          ln_chg = '0' and ln_vout = 0);
+            v_hold := ln_vstor;
+            wait for 5 ms;
+            sb.check_true("G-EN disabled: storage held at " & n2s(ln_vstor) & " mV",
+                          ln_vstor = v_hold);
+
+            -- Enabled again
+            ln_en <= '1';
+            wait for 100 us;
+            sb.check_true("G-EN enabled again: rail A at " & n2s(ln_vout) & " mV",
+                          ln_chg = '1' and ln_vout = VOUT_A_MV);
+            ln_vin <= 0;
+            ln_iin <= 0;
+            ln_la  <= 0;
+            wait for 100 us;
+        end procedure;
+
+        -- G-LDO: a linear rail B takes its load current from storage until undervoltage
+        procedure test_linear_shed is
+            constant DROP_MV : natural := 50;
+            constant TOL_MV  : natural := 2;
+            variable v_hold : natural;
+        begin
+            report "G-LDO: load shed of a linear rail B";
+            v_hold := ln_vstor;
+            ln_lb  <= 5000;
+            wait for 1 ms;
+            sb.check_true("G-LDO storage falls by the load current, " & n2s(v_hold - ln_vstor) & " mV",
+                          abs (v_hold - ln_vstor - DROP_MV) <= TOL_MV);
+
+            -- The load is still requested, but nothing may be drawn
+            wait_level(ln_uv, '1', 20 ms, ok);
+            sb.check_true("G-LDO rail B is off at undervoltage", ok and ln_vaux = 0);
+            v_hold := ln_vstor;
+            wait for 5 ms;
+            sb.check_true("G-LDO storage held at " & n2s(ln_vstor) & " mV with the load requested",
+                          ln_vstor = v_hold);
+            ln_lb <= 0;
+        end procedure;
+
         -- G-NEG: negative control, which must fail
         procedure test_negative_control is
         begin
@@ -664,6 +757,8 @@ begin
         test_slow_ramp;
         test_overvoltage_release;
         test_load_shed;
+        test_enable;
+        test_linear_shed;
         test_negative_control;
 
         -- Only the negative control may fail
