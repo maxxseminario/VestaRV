@@ -894,6 +894,10 @@ begin
         procedure close_byte is
         begin
             bb := w(7 downto 0);
+            -- The first byte clears what the previous frame left
+            if nby = 0 then
+                rxbuf_mem <= (others => (others => '0'));
+            end if;
             if nby <= 8 then
                 wk := nby;
                 rxbuf_mem(wk) <= bb;
@@ -985,12 +989,13 @@ begin
             -- Result of the frame, short or standard
             if rx_close = '1' then
                 if nbits <= 8 then
-                    is_short <= '1';
-                    shortval <= w(6 downto 0);
-                    rx_cmd   <= '0' & w(6 downto 0);
-                    rx_len   <= x"00";
-                    rx_parok <= '1';
-                    rx_crcok <= '0';
+                    is_short  <= '1';
+                    shortval  <= w(6 downto 0);
+                    rx_cmd    <= '0' & w(6 downto 0);
+                    rx_len    <= x"00";
+                    rx_parok  <= '1';
+                    rx_crcok  <= '0';
+                    rxbuf_mem <= (others => (others => '0'));
                 else
                     is_short <= '0';
                     shortval <= (others => '0');

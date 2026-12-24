@@ -651,8 +651,8 @@ begin
                 rd(SlotNFCxDATA);
                 k := (k + 1) mod 64;
                 if k < fn and k <= 8 then
-                    check(rdw(7 downto 0) = fb(k), "receive window byte " & integer'image(k));
-                elsif k > 8 then
+                    check(rdw = x"000000" & fb(k), "receive window byte " & integer'image(k));
+                else
                     check(rdw = x"00000000", "receive window past the frame reads " & hex(rdw));
                 end if;
             end loop;

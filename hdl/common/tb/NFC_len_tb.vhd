@@ -44,8 +44,8 @@ architecture sim of NFC_len_tb is
         256
     );
 
-    -- Bytes of the receive window that each frame is checked against
-    constant WINDOW : positive := 9;
+    -- Bytes of a frame that the receive buffer keeps
+    constant STORED : positive := 9;
 
     -- Tag identity
     constant UID  : std_logic_vector(31 downto 0) := x"C4A35271";
@@ -207,7 +207,24 @@ begin
             wait for 20 * PERIOD;
         end procedure;
 
-        -- Checks the receive status, the flags and the stored bytes of a frame of n bytes
+        -- Checks the whole receive window: the stored bytes of a frame of n bytes, then zeros
+        procedure check_window(
+            n   : natural;
+            msg : string) is
+            variable want : std_logic_vector(7 downto 0);
+        begin
+            wr(SlotNFCxIDX, nfc_mk_idx(0, '1', '1'));
+            for i in 0 to 63 loop
+                want := x"00";
+                if i < minimum(n, STORED) then
+                    want := b(i);
+                end if;
+                rd(SlotNFCxDATA);
+                check(rdw = x"000000" & want, msg & ": byte " & integer'image(i) & " reads " & to_hstring(rdw));
+            end loop;
+        end procedure;
+
+        -- Checks the receive status, the flags and the receive window of a frame of n bytes
         procedure check_rx(
             n     : positive;
             crcok : std_logic;
@@ -223,11 +240,7 @@ begin
             rd(SlotNFCxSR);
             check(rdw(5 downto 2) = (not parok) & "001", msg & ": flags " & to_string(rdw(5 downto 2)));
             check(rdw(SrBitBUSY) = '0', msg & ": BUSY stuck");
-            wr(SlotNFCxIDX, nfc_mk_idx(0, '1', '1'));
-            for i in 0 to minimum(n, WINDOW) - 1 loop
-                rd(SlotNFCxDATA);
-                check(rdw(7 downto 0) = b(i), msg & ": byte " & integer'image(i) & " reads " & to_hstring(rdw(7 downto 0)));
-            end loop;
+            check_window(n, msg);
         end procedure;
 
         -- Checks a reply of n bytes against b
@@ -284,7 +297,8 @@ begin
         wait for 40 * PERIOD;
 
         -- === Receive ===
-        for l in LENS'range loop
+        -- Longest first, so that every frame could show bytes left by a longer one
+        for l in LENS'reverse_range loop
             -- Bytes that differ from frame to frame, the CRC last
             for i in b'range loop
                 b(i) := std_logic_vector(to_unsigned((16#A5# + 29 * i + 64 * l * minimum(i, 1)) mod 256, 8));
@@ -341,6 +355,7 @@ begin
         send(1, false, false, -1, true);
         b(0 to 1) := (ATQA(7 downto 0), ATQA(15 downto 8));
         check_reply(2, '0', "REQA");
+        check_window(0, "REQA");
 
         -- Rest of the identity, five bytes down to one
         for k in 0 to 4 loop
