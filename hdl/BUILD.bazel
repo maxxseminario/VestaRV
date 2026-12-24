@@ -31,6 +31,19 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The core's guide and the sources it describes, for //tools/python:check_core_readme_test.
+filegroup(
+    name = "core_readme_srcs",
+    srcs = ["common/vesta/README.md"] + glob(
+        [
+            "common/vesta/*.vhd",
+            "common/vesta/*.vhdl",
+        ],
+        allow_empty = True,
+    ),
+    visibility = ["//visibility:public"],
+)
+
 # The SystemRDL register descriptions (tools/rdl/README.md, hdl/common/regs/README.md).
 # They and the VHDL packages generated from them share one root, hdl/common/regs/.
 # .rdl carries no VHDL extension, so :vhdl_sources does not pick these up and no
