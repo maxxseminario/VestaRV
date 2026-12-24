@@ -1438,11 +1438,12 @@ ghdl_test(
             "//opensource_sim/mcu:rom_image_empty",
             "//opensource_sim/mcu:mem_macros_sim.vhd",
             "periph_tb_pkg.vhd",
+            "npu_bfm_pkg.vhd",
             "NPU_%s_tb.vhd" % mode,
         ],
         cwd_files = vectors,
         entity = "NPU_%s_tb" % mode,
-        pass_pattern = "NPU %s TB:  ALL CHECKS PASSED" % mode.upper(),
+        pass_pattern = "NPU %s TB: ALL CHECKS PASSED" % mode.upper(),
         sim_timeout_s = 280,
         tags = ["ghdl"],
     )
