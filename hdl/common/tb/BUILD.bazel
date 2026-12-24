@@ -92,6 +92,7 @@ ghdl_test(
     size = "medium",
     srcs = [
         ":fpu_rtl",
+        "periph_tb_pkg.vhd",
         "fpu_tb.vhd",
     ],
     entity = "fpu_tb",

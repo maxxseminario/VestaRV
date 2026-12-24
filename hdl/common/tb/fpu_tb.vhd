@@ -2,10 +2,11 @@
 -- Runs both FPUs on reference vectors from a file and checks results and flags
 -- Also checks the run time, the done pulse and that results are held
 
-library IEEE;
-use IEEE.STD_LOGIC_1164.all;
-use IEEE.NUMERIC_STD.all;
-use STD.TEXTIO.all;
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use std.textio.all;
+use work.periph_tb_pkg.all;
 
 entity fpu_tb is
     generic (
@@ -40,9 +41,11 @@ architecture tb of fpu_tb is
     signal fp_s_result : std_logic_vector(31 downto 0);
     signal fp_s_flags  : std_logic_vector(4 downto 0);
 
-    -- End-of-test flag and output-hold failures
-    signal sim_done : boolean := false;
+    -- Cycles in which done or the result broke the hold rule
     signal hold_fail : natural := 0;
+
+    -- Pass and fail counts
+    shared variable sb : scoreboard;
 
     -- === Tables for reports and timing ===
     -- Operation names, in the order of the vector file
@@ -57,89 +60,36 @@ architecture tb of fpu_tb is
         "FLE     ","FMIN    ","FMAX    ","FCLASS  ");
 
     -- Shortest and longest run of each operation
-    type int13  is array(0 to 12) of integer;
-    type bool13 is array(0 to 12) of boolean;
+    type int13 is array (0 to 12) of natural;
 
     -- === Text helpers ===
     -- One hex digit to integer
-    function hexc(c : character) return integer is
+    function digit(c : character) return natural is
     begin
         case c is
-            when '0' =>
-                return 0;
-            when '1' =>
-                return 1;
-            when '2' =>
-                return 2;
-            when '3' =>
-                return 3;
-            when '4' =>
-                return 4;
-            when '5' =>
-                return 5;
-            when '6' =>
-                return 6;
-            when '7' =>
-                return 7;
-            when '8' =>
-                return 8;
-            when '9' =>
-                return 9;
-            when 'A' | 'a' =>
-                return 10;
-            when 'B' | 'b' =>
-                return 11;
-            when 'C' | 'c' =>
-                return 12;
-            when 'D' | 'd' =>
-                return 13;
-            when 'E' | 'e' =>
-                return 14;
-            when 'F' | 'f' =>
-                return 15;
-            when others =>
-                return 0;
+            when '0' to '9' => return character'pos(c) - character'pos('0');
+            when 'A' to 'F' => return character'pos(c) - character'pos('A') + 10;
+            when 'a' to 'f' => return character'pos(c) - character'pos('a') + 10;
+            when others     => return 0;
         end case;
     end function;
 
-    -- Hex text to a 32-bit word
-    function hex8(s : string(1 to 8)) return std_logic_vector is
-        variable v : unsigned(31 downto 0) := (others => '0');
+    -- Reads one hex field and the space after it
+    procedure read_hex(
+        vec   : inout line;
+        value : out   std_logic_vector) is
+        variable n : unsigned(value'length - 1 downto 0) := (others => '0');
+        variable c : character;
     begin
-        for i in 1 to 8 loop
-            v := shift_left(v, 4) or to_unsigned(hexc(s(i)), 32);
+        for i in 1 to value'length / 4 loop
+            read(vec, c);
+            n := shift_left(n, 4) or to_unsigned(digit(c), n'length);
         end loop;
-        return std_logic_vector(v);
-    end function;
-
-    -- Hex text to a byte
-    function hex2(s : string(1 to 2)) return std_logic_vector is
-        variable v : unsigned(7 downto 0);
-    begin
-        v := to_unsigned(hexc(s(1)) * 16 + hexc(s(2)), 8);
-        return std_logic_vector(v);
-    end function;
-
-    -- Decimal text to integer
-    function dec2(s : string(1 to 2)) return integer is
-    begin
-        return hexc(s(1)) * 10 + hexc(s(2));
-    end function;
-
-    -- Vector to hex text
-    function hx(v : std_logic_vector) return string is
-        constant HD : string(1 to 16) := "0123456789ABCDEF";
-        constant ND : integer := (v'length + 3) / 4;
-        variable u : unsigned(ND*4-1 downto 0) := resize(unsigned(v), ND*4);
-        variable r : string(1 to ND);
-        variable nib : integer;
-    begin
-        for i in 1 to ND loop
-            nib := to_integer(u((ND-i)*4+3 downto (ND-i)*4));
-            r(i) := HD(nib+1);
-        end loop;
-        return r;
-    end function;
+        value := std_logic_vector(n);
+        if vec'length > 0 then
+            read(vec, c);
+        end if;
+    end procedure;
 
     -- === Component declarations ===
     component fpu is
@@ -174,41 +124,32 @@ begin
     -- Multi-cycle FPU
     dut_multi : fpu
         port map (
-            clk,
-            resetn,
-            fpu_start,
-            fp_op,
-            rm,
-            fp_a,
-            fp_b,
-            fp_c,
-            fpu_done,
-            fp_result,
-            fp_flags
+            clk       => clk,
+            resetn    => resetn,
+            fpu_start => fpu_start,
+            fp_op     => fp_op,
+            rm        => rm,
+            fp_a      => fp_a,
+            fp_b      => fp_b,
+            fp_c      => fp_c,
+            fpu_done  => fpu_done,
+            fp_result => fp_result,
+            fp_flags  => fp_flags
         );
 
     -- Combinational FPU
     dut_simple : fpu_simple
         port map (
-            fp_s_op,
-            fp_s_a,
-            fp_s_b,
-            fp_s_result,
-            fp_s_flags
+            fp_s_op     => fp_s_op,
+            fp_s_a      => fp_s_a,
+            fp_s_b      => fp_s_b,
+            fp_s_result => fp_s_result,
+            fp_s_flags  => fp_s_flags
         );
 
     -- === Clock and output check ===
-    -- Clock, stopped at the end
-    clkgen : process
-    begin
-        while not sim_done loop
-            clk <= '0';
-            wait for 5 ns;
-            clk <= '1';
-            wait for 5 ns;
-        end loop;
-        wait;
-    end process;
+    clock_gen(clk, 10 ns);
+    time_limit("FPU_TB", 100 ms);
 
     -- Done must be one pulse, and result and flags may change only with it
     hold_check : process(clk)
@@ -228,207 +169,168 @@ begin
     -- === Tests ===
     -- Reads the vector file and checks each line
     stim : process
-        file vf         : text;
+        file vectors     : text;
         variable fstatus : file_open_status;
-        variable L       : line;
-        variable kc      : character;
-        variable rc      : character;
-        variable sp      : character;
-        variable op2     : string(1 to 2);
-        variable fh      : string(1 to 2);
-        variable ah      : string(1 to 8);
-        variable bh      : string(1 to 8);
-        variable chs     : string(1 to 8);
-        variable rh      : string(1 to 8);
-        variable kind    : integer;
-        variable opv     : integer;
-        variable rmv     : integer;
-        variable av      : std_logic_vector(31 downto 0);
-        variable bv      : std_logic_vector(31 downto 0);
-        variable cv      : std_logic_vector(31 downto 0);
-        variable expv    : std_logic_vector(31 downto 0);
-        variable expf    : std_logic_vector(4 downto 0);
-        variable gotv    : std_logic_vector(31 downto 0);
-        variable gotf    : std_logic_vector(4 downto 0);
-        variable pulse   : boolean;
-        variable idle    : natural;
-        variable ntiny   : natural := 0;
-        variable cyc     : integer;
-        variable nvec    : integer := 0;
-        variable nfail   : integer := 0;
-        variable shown   : integer := 0;
-        variable cmin    : int13 := (others => 0);
-        variable cmax    : int13 := (others => 0);
-        variable cinit   : bool13 := (others => false);
-        variable ok      : boolean;
+
+        -- One vector: kind, operation, rounding, operands, expected result and flags
+        variable kind      : std_logic_vector(3 downto 0);
+        variable op        : natural;
+        variable rnd       : std_logic_vector(3 downto 0);
+        variable a         : std_logic_vector(31 downto 0);
+        variable b         : std_logic_vector(31 downto 0);
+        variable c         : std_logic_vector(31 downto 0);
+        variable exp       : std_logic_vector(31 downto 0);
+        variable exp_flags : std_logic_vector(7 downto 0);
+
+        -- Vectors read, vectors that differ, and those that round up to the smallest normal number
+        variable nvec  : natural := 0;
+        variable nfail : natural := 0;
+        variable ntiny : natural := 0;
+
+        -- Shortest and longest run of each operation, 0 until it has run
+        variable cmin : int13 := (others => 0);
+        variable cmax : int13 := (others => 0);
+
+        -- Reads the next line of the file
+        procedure read_vector is
+            variable vec : line;
+            variable bcd : std_logic_vector(7 downto 0);
+        begin
+            readline(vectors, vec);
+            read_hex(vec, kind);
+            read_hex(vec, bcd);
+            read_hex(vec, rnd);
+            read_hex(vec, a);
+            read_hex(vec, b);
+            read_hex(vec, c);
+            read_hex(vec, exp);
+            read_hex(vec, exp_flags);
+            deallocate(vec);
+            op   := 10 * to_integer(unsigned(bcd(7 downto 4))) + to_integer(unsigned(bcd(3 downto 0)));
+            nvec := nvec + 1;
+        end procedure;
+
+        -- Compares one result, and prints the first mismatches
+        procedure check_result(
+            name  : in string;
+            got   : in std_logic_vector(31 downto 0);
+            flags : in std_logic_vector(4 downto 0)) is
+        begin
+            if got /= exp or flags /= exp_flags(4 downto 0) then
+                nfail := nfail + 1;
+                if nfail <= MAX_SHOW then
+                    report "MISMATCH " & name & " rm=" & hex(rnd) & " a=" & hex(a) & " b=" & hex(b) & " c=" & hex(c)
+                         & " exp=" & hex(exp) & "/" & hex(exp_flags(4 downto 0))
+                         & " got=" & hex(got) & "/" & hex(flags) severity warning;
+                end if;
+            end if;
+        end procedure;
+
+        -- Combinational FPU
+        procedure test_simple is
+        begin
+            fp_s_op <= std_logic_vector(to_unsigned(op, 4));
+            fp_s_a  <= a;
+            fp_s_b  <= b;
+            wait for 2 ns;
+            check_result("simple " & SNAMES(op), fp_s_result, fp_s_flags);
+        end procedure;
+
+        -- Multi-cycle FPU: start it and change the inputs while it runs
+        procedure test_multi is
+            variable pulse     : boolean;
+            variable cyc       : natural := 0;
+            variable got       : std_logic_vector(31 downto 0);
+            variable got_flags : std_logic_vector(4 downto 0);
+        begin
+            pulse := nvec mod 3 = 0;
+            if exp(30 downto 0) = "0000000" & x"800000" and exp_flags(1) = '1' then
+                ntiny := ntiny + 1;
+            end if;
+            fp_op     <= std_logic_vector(to_unsigned(op, 4));
+            rm        <= rnd(2 downto 0);
+            fp_a      <= a;
+            fp_b      <= b;
+            fp_c      <= c;
+            fpu_start <= '1';
+            loop
+                wait_rising(clk);
+                cyc := cyc + 1;
+                if cyc = 1 then
+                    fp_a  <= not a;
+                    fp_b  <= not b;
+                    fp_c  <= not c;
+                    fp_op <= not fp_op;
+                    rm    <= not rm;
+                    if pulse then
+                        fpu_start <= '0';
+                    end if;
+                end if;
+                exit when fpu_done = '1';
+                assert cyc <= 400
+                    report "TIMEOUT multi " & MNAMES(op) & " (no done)"
+                    severity failure;
+            end loop;
+            got       := fp_result;
+            got_flags := fp_flags;
+            fpu_start <= '0';
+
+            -- A held start needs one low cycle; a pulsed one does not
+            if not pulse then
+                wait_rising(clk);
+            end if;
+            wait_rising(clk, (nvec / 3) mod 4);
+
+            -- Track the shortest and longest run
+            if cmin(op) = 0 or cyc < cmin(op) then
+                cmin(op) := cyc;
+            end if;
+            if cyc > cmax(op) then
+                cmax(op) := cyc;
+            end if;
+            check_result("multi " & MNAMES(op) & " cyc=" & integer'image(cyc), got, got_flags);
+        end procedure;
+
+        -- Prints and checks the run time of each operation
+        procedure check_latency is
+        begin
+            report "---- per-op done-latency (clk edges start->done) ----";
+            for i in cmin'range loop
+                if cmin(i) > 0 then
+                    report "  " & MNAMES(i) & " min=" & integer'image(cmin(i)) & " max=" & integer'image(cmax(i));
+                    sb.check(cmax(i) <= 80, "latency bound of " & MNAMES(i));
+                end if;
+            end loop;
+        end procedure;
     begin
-        file_open(fstatus, vf, VECFILE, READ_MODE);
-        if fstatus /= OPEN_OK then
-            report "FPU_TB: cannot open vector file '" & VECFILE & "'" severity failure;
-        end if;
+        file_open(fstatus, vectors, VECFILE, read_mode);
+        assert fstatus = open_ok
+            report "FPU_TB: cannot open vector file '" & VECFILE & "'"
+            severity failure;
 
         -- Reset, released away from a clock edge
         resetn <= '0';
         wait for 23 ns;
         resetn <= '1';
-        wait until rising_edge(clk);
+        wait_rising(clk);
 
-        -- One vector per line: kind, operation, rounding, operands, result, flags
-        while not endfile(vf) loop
-            readline(vf, L);
-            read(L, kc);
-            read(L, sp);
-            read(L, op2);
-            read(L, sp);
-            read(L, rc);
-            read(L, sp);
-            read(L, ah);
-            read(L, sp);
-            read(L, bh);
-            read(L, sp);
-            read(L, chs);
-            read(L, sp);
-            read(L, rh);
-            read(L, sp);
-            read(L, fh);
-
-            kind := hexc(kc);
-            opv  := dec2(op2);
-            rmv  := hexc(rc);
-            av   := hex8(ah);
-            bv   := hex8(bh);
-            cv   := hex8(chs);
-            expv := hex8(rh);
-            expf := hex2(fh)(4 downto 0);
-            nvec := nvec + 1;
-
-            -- Combinational FPU
-            if kind = 1 then
-                fp_s_op <= std_logic_vector(to_unsigned(opv, 4));
-                fp_s_a  <= av;
-                fp_s_b  <= bv;
-                wait for 2 ns;
-                gotv := fp_s_result;
-                gotf := fp_s_flags;
-                ok := (gotv = expv) and (gotf = expf);
-                if not ok then
-                    nfail := nfail + 1;
-                    if shown < MAX_SHOW then
-                        shown := shown + 1;
-                        report "MISMATCH simple " & SNAMES(opv) &
-                               " a=" & hx(av) & " b=" & hx(bv) &
-                               " exp=" & hx(expv) & "/" & hx(expf) &
-                               " got=" & hx(gotv) & "/" & hx(gotf) severity warning;
-                    end if;
-                end if;
-
-            -- Multi-cycle FPU: start it and change the inputs while it runs
+        while not endfile(vectors) loop
+            read_vector;
+            if kind = x"1" then
+                test_simple;
             else
-                pulse := nvec mod 3 = 0;
-                idle  := (nvec / 3) mod 4;
-                if expv(30 downto 0) = "0000000" & x"800000" and expf(1) = '1' then
-                    ntiny := ntiny + 1;
-                end if;
-                fp_op <= std_logic_vector(to_unsigned(opv, 4));
-                rm    <= std_logic_vector(to_unsigned(rmv, 3));
-                fp_a  <= av;
-                fp_b <= bv;
-                fp_c <= cv;
-                fpu_start <= '1';
-                cyc := 0;
-                loop
-                    wait until rising_edge(clk);
-                    cyc := cyc + 1;
-                    if cyc = 1 then
-                        fp_a <= not av;
-                        fp_b <= not bv;
-                        fp_c <= not cv;
-                        fp_op <= not fp_op;
-                        rm <= not rm;
-                        if pulse then
-                            fpu_start <= '0';
-                        end if;
-                    end if;
-                    exit when fpu_done = '1';
-                    if cyc > 400 then
-                        report "TIMEOUT multi " & MNAMES(opv) & " (no done)" severity failure;
-                        exit;
-                    end if;
-                end loop;
-                gotv := fp_result;
-                gotf := fp_flags;
-                fpu_start <= '0';
-
-                -- A held start needs one low cycle; a pulsed one does not
-                if not pulse then
-                    wait until rising_edge(clk);
-                end if;
-                for i in 1 to idle loop
-                    wait until rising_edge(clk);
-                end loop;
-
-                -- Track the shortest and longest run
-                if not cinit(opv) then
-                    cmin(opv) := cyc;
-                    cmax(opv) := cyc;
-                    cinit(opv) := true;
-                else
-                    if cyc < cmin(opv) then cmin(opv) := cyc; end if;
-                    if cyc > cmax(opv) then cmax(opv) := cyc; end if;
-                end if;
-
-                ok := (gotv = expv) and (gotf = expf);
-                if not ok then
-                    nfail := nfail + 1;
-                    if shown < MAX_SHOW then
-                        shown := shown + 1;
-                        report "MISMATCH multi " & MNAMES(opv) & " rm=" & integer'image(rmv) &
-                               " a=" & hx(av) & " b=" & hx(bv) & " c=" & hx(cv) &
-                               " exp=" & hx(expv) & "/" & hx(expf) &
-                               " got=" & hx(gotv) & "/" & hx(gotf) &
-                               " cyc=" & integer'image(cyc) severity warning;
-                    end if;
-                end if;
+                test_multi;
             end if;
         end loop;
-
-        file_close(vf);
-
-        -- Run time of each operation, with a limit
-        report "---- per-op done-latency (clk edges start->done) ----";
-        for i in 0 to 12 loop
-            if cinit(i) then
-                report "  " & MNAMES(i) & " min=" & integer'image(cmin(i)) &
-                       " max=" & integer'image(cmax(i));
-                if cmax(i) > 80 then
-                    report "  latency bound exceeded for " & MNAMES(i) severity warning;
-                    nfail := nfail + 1;
-                end if;
-            end if;
-        end loop;
-
-        -- Checks over the whole run
-        if hold_fail /= 0 then
-            report "  done or result not held, cycles=" & integer'image(hold_fail) severity warning;
-            nfail := nfail + 1;
-        end if;
-        if ntiny = 0 then
-            report "  no underflow-to-smallest-normal vector" severity warning;
-            nfail := nfail + 1;
-        end if;
+        check_latency;
 
         -- Verdict
-        report "FPU_TB: vectors=" & integer'image(nvec) &
-               " failures=" & integer'image(nfail);
-        if nfail = 0 then
-            report "ALL CHECKS PASSED";
-        else
-            report "CHECKS FAILED: " & integer'image(nfail) & " mismatches" severity warning;
-        end if;
-
-        sim_done <= true;
-        wait for 20 ns;
-        assert nfail = 0 report "fpu_tb FAILED" severity failure;
+        report "FPU_TB: vectors=" & integer'image(nvec) & " failures=" & integer'image(nfail);
+        sb.check(nvec > 0, "the vector file is not empty");
+        sb.check(nfail = 0, integer'image(nfail) & " vectors differ");
+        sb.check(hold_fail = 0, "done or result not held in " & integer'image(hold_fail) & " cycles");
+        sb.check(ntiny > 0, "a vector rounds up to the smallest normal number with underflow");
+        sb.finish("FPU_TB");
         wait;
     end process;
 
