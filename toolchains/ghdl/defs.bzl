@@ -206,7 +206,7 @@ GHDL={ghdl}
 LIBROOT={lib_root}
 WORK="${{TEST_TMPDIR:-/tmp}}/ghdl_work"
 rm -rf "$WORK"; mkdir -p "$WORK"
-
+{stage_cwd}
 # Analysis and run must share one --workdir, and the run has to happen from
 # the same directory the analysis ran in: GHDL stores the analysis directory
 # in the library index and the mcode backend re-reads the sources at run time.
@@ -247,6 +247,18 @@ fi
 {pass_check}
 echo "PASS {name}"
 exit 0
+"""
+
+# Mirrors the runfiles tree with links and enters the mirror, so that files can be added beside
+# the working directory and a bench can write there.
+_STAGE_CWD = """
+RUNFILES="$PWD"
+mkdir -p "$WORK/run/cwd"
+ln -s "$RUNFILES"/../* "$WORK/run/"
+ln -s "$RUNFILES"/* "$WORK/run/cwd/"
+cd "$WORK/run/cwd" || exit 1
+stage() {{ mkdir -p "$1" && ln -s "$RUNFILES/$2" "$1/" || exit 1; }}
+{links}
 """
 
 # A bench that states its verdict through pass_pattern rather than the exit
@@ -300,11 +312,20 @@ def _ghdl_test_impl(ctx):
             pattern = _quote(ctx.attr.pass_pattern),
         )
 
+    cwd_files = []
+    links = []
+    for target, dest in ctx.attr.cwd_files.items():
+        for f in target[DefaultInfo].files.to_list():
+            cwd_files.append(f)
+            links.append("stage %s %s" % (_quote(dest), _quote(f.short_path)))
+    stage_cwd = _STAGE_CWD.format(links = "\n".join(links)) if links else ""
+
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
     ctx.actions.write(
         output = script,
         is_executable = True,
         content = _TEST_TEMPLATE.format(
+            stage_cwd = stage_cwd,
             ghdl = _quote(ctx.executable.ghdl.short_path),
             lib_root = _quote(lib_root),
             std = ctx.attr.std,
@@ -321,7 +342,7 @@ def _ghdl_test_impl(ctx):
 
     runfiles = ctx.runfiles(
         files = [ctx.executable.ghdl] + srcs + lib_files + image_files +
-                ctx.files.data,
+                cwd_files + ctx.files.data,
     )
     runfiles = runfiles.merge(ctx.attr.ghdl[DefaultInfo].default_runfiles)
 
@@ -342,6 +363,12 @@ rather than to report.
 """,
     implementation = _ghdl_test_impl,
     attrs = {
+        "cwd_files": attr.label_keyed_string_dict(
+            allow_files = True,
+            doc = "Files to place in a directory relative to the simulation's " +
+                  "working directory, for a bench that opens them by a fixed " +
+                  "name: \".\" for \"x.txt\", \"../rcf\" for \"../rcf/x.rcf\".",
+        ),
         "data": attr.label_list(
             allow_files = True,
             doc = "Runtime files placed in the test's runfiles and NOT named " +
