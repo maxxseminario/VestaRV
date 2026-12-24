@@ -1252,33 +1252,46 @@ begin
             clear_flags(x"0000000E");
         end procedure;
 
-        -- Group 8: the SCL period follows the dividers
-        procedure test_bit_rate is
-            variable done_ok : boolean;
-            variable got_od  : boolean;
-            variable got_pp  : boolean;
-            variable t_od    : time;
-            variable t_pp    : time;
+        -- Measures one low phase of SCL in the header and one in the data of a write
+        procedure measure_bit_rates(
+            odbr : std_logic_vector(7 downto 0);
+            ppbr : std_logic_vector(7 downto 0);
+            got  : out boolean;
+            t_od : out time;
+            t_pp : out time) is
+            variable ok : boolean;
         begin
-            report "=== GROUP 8: ODBR/PPBR baud sanity ===";
             set_target;
             bus_write(clk, pbus, SlotI3CxTX, x"000000AA");
-            start(odbr => x"02", ppbr => x"20");
-            i3c_measure_low(scl_bus, 300 * PERIOD, got_od, t_od);
-            i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitBUSY, '0', done_ok);
+            start(odbr => odbr, ppbr => ppbr);
+            i3c_measure_low(scl_bus, 300 * PERIOD, got, t_od);
+            -- The running transfer keeps the dividers it was launched with
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(odbr => x"09", ppbr => x"09"));
+            for i in 2 to 12 loop
+                i3c_measure_low(scl_bus, 300 * PERIOD, ok, t_pp);
+                got := got and ok;
+            end loop;
+            expect_idle("GROUP8: BUSY cleared within bound");
             clear_flags(x"0000000E");
+        end procedure;
 
-            set_target;
-            bus_write(clk, pbus, SlotI3CxTX, x"000000BB");
-            start(odbr => x"20", ppbr => x"02");
-            i3c_measure_low(scl_bus, 300 * PERIOD, got_pp, t_pp);
-            i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitBUSY, '0', done_ok);
-            clear_flags(x"0000000E");
-
-            sb.check_true("GROUP8: both SCL half-periods measured", got_od and got_pp);
-            if got_od and got_pp then
-                sb.check_true("GROUP8: SCL half-period changes when ODBR/PPBR are swapped", t_od /= t_pp);
-            end if;
+        -- Group 8: the SCL period follows the dividers
+        procedure test_bit_rate is
+            variable got_a : boolean;
+            variable got_b : boolean;
+            variable od_a  : time;
+            variable od_b  : time;
+            variable pp_a  : time;
+            variable pp_b  : time;
+        begin
+            report "=== GROUP 8: ODBR/PPBR baud sanity ===";
+            measure_bit_rates(x"02", x"20", got_a, od_a, pp_a);
+            measure_bit_rates(x"20", x"02", got_b, od_b, pp_b);
+            sb.check_true("GROUP8: both SCL half-periods measured", got_a and got_b);
+            sb.check_true("GROUP8: SCL half-period changes when ODBR/PPBR are swapped", od_a /= od_b);
+            -- A low phase is two quarter bits of one divider step each
+            sb.check_true("GROUP8: header low phase follows ODBR", od_a = 6 * PERIOD and od_b = 66 * PERIOD);
+            sb.check_true("GROUP8: data low phase follows PPBR", pp_a = 66 * PERIOD and pp_b = 6 * PERIOD);
         end procedure;
 
         -- Group 9: launch guards
