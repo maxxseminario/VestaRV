@@ -52,5 +52,5 @@ All labels are in `//verification/cpi`. Images build on the pinned
 ## Limits
 
 Single hart, one-cycle memory, no bus back-pressure or arbiter contention; multi-hart
-CPI is unmeasured. AMO timing is not measured here (the TRM cites 5 cycles). `mm` is
+CPI is unmeasured. AMO timing is not measured here (the TRM gives 6 cycles on the TCM). `mm` is
 excluded (multicore `thread_entry`, no `main()`).
