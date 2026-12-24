@@ -106,7 +106,7 @@ shapes at once and are worth naming, because the next block with a hard word wil
 look like one of them. `NFCxSR` splits: eight independent flag and level bits on a
 `work.sync` `WIDTH = 8` chain, and `NFCSTATE` on the MCP row above, a SECOND
 handshake behind the `rf_clk` one R14b built, because the 4-bit ISO state is binary,
-gray coding is provably unavailable for it (see the comment at `state_mcp_src`) and
+gray coding is provably unavailable for it (see the header of `nfc_state_sync.vhd`) and
 no ratio of `ClkMem` to `clk` is guaranteed. `NFCxRXST` and the nine live receive
 bytes take the DATA row, published together on one `rf_clk` toggle when the receive
 group goes final. `NFCxDBG` takes the DATA row rather than a gray mirror even though

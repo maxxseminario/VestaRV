@@ -18,8 +18,7 @@ architecture sim of dbg_iface_tb is
     -- Debug entry inside the shared window, where the bench supplies instructions
     constant DBG_ENTRY_C : std_logic_vector(31 downto 0) := x"00000100";
 
-    -- Clocks to stay running, to enter halt, and to stay halted
-    -- Generous, as the time to halt is not specified
+    -- Clocks to stay running, to enter halt and to stay halted; generous, as no halt time is specified
     constant W_IDLE  : integer := 2000;
     constant W_ENTER : integer := 4000;
     constant W_HOLD  : integer := 4000;

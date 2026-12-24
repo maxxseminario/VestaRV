@@ -439,9 +439,7 @@ begin
             op(csrw(pc_csr, 19));
         end procedure;
 
-        -- Start code: registers, the copy in the TCM, interrupts, and the jump to the body
-        -- x8 loop count, x9 set by handlers, x10-x15 work, x16 shared and x17 TCM data
-        -- x24 halts taken, x25 interrupts taken, x27 bench registers
+        -- Start code: x8 loops, x9 set by handlers, x10-x17 work and data, x24 halts, x25 interrupts, x27 bench
         procedure write_start(
             legacy      : boolean;
             user        : boolean;
@@ -582,8 +580,7 @@ begin
             op(jump(0));
         end procedure;
 
-        -- Endless loop that only a handler can end
-        -- The kind selects the body: counting, memory, sleep, interrupt enables or ecall
+        -- Endless loop that only a handler can end: counting, memory, sleep, interrupt enables or ecall
         procedure endless_loop(
             kind   : natural;
             legacy : boolean) is

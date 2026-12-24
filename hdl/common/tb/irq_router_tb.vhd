@@ -196,8 +196,7 @@ begin
             sb.check(rd32 = SENTINEL, "second claim not sentinel");
         end procedure;
 
-        -- Complete: with the source still high, the interrupt returns
-        -- Completing the no-source value does nothing
+        -- Complete: a source still high interrupts again; completing the no-source value does nothing
         procedure test_complete is
         begin
             bus_write(W_CLAIM, 0, SENTINEL, "1111");

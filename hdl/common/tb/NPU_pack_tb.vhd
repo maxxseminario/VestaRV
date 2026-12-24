@@ -152,8 +152,7 @@ begin
             return integer'image(to_integer(signed(v)));
         end function;
 
-        -- Random operand, never near zero so that every weight affects its output
-        -- A shift register, because a multiply would overflow an integer
+        -- Random operand, far from zero so that every weight counts; shifts, as a multiply would overflow
         procedure rand_operand(result : out integer) is
             variable m : integer;
         begin
@@ -191,8 +190,7 @@ begin
                 done);
         end procedure;
 
-        -- Stores n operands twice in an open burst: one in each word, then two in each word
-        -- A spoil of 0 or more changes that operand in the packed copy only
+        -- Stores n operands one per word, then two per word; spoil changes that operand in the packed copy
         procedure store_operands(
             values : int_array;
             n      : natural;
@@ -218,8 +216,7 @@ begin
             end loop;
         end procedure;
 
-        -- Runs one case both ways and compares
-        -- The reference must not be all zero, so an idle NPU cannot pass
+        -- Runs one case both ways and compares; an all-zero reference fails, so an idle NPU cannot pass
         procedure run_case(
             case_name : string;
             ni_m1     : natural;
@@ -352,8 +349,7 @@ begin
                 cfg2 => x"00000006");
         end procedure;
 
-        -- The binary mode must ignore both packing bits
-        -- The last neuron matches no input bit, so reading a wrong word changes its decision
+        -- The binary mode must ignore both packing bits; the last neuron shows a read of a wrong word
         procedure test_xnor is
             constant INPUTS  : word_array := (x"A5A5F0F0", x"000000C3");
             constant WEIGHTS : word_array := (

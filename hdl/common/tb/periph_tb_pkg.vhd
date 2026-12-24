@@ -75,9 +75,7 @@ package periph_tb_pkg is
         -- Banner of the benches that do not call finish
         procedure report_summary(name : in string);
 
-        -- Prints the only verdict and stops the run
-        -- Passes if exactly expected_errors checks failed and at least one check ran
-        -- With expected_fail, the text of the first failed check must also start with it
+        -- Prints the verdict; a pass needs expected_errors failures, the first starting with expected_fail
         procedure finish(
             name            : in string;
             expected_errors : in natural := 0;
@@ -160,8 +158,7 @@ package periph_tb_pkg is
         slot             : in    natural;
         data             : out   std_logic_vector(31 downto 0));
 
-    -- Write held for several clocks
-    -- Needed when the flag is cleared in another clock domain
+    -- Write held for several clocks, for a flag that is cleared in another clock domain
     procedure bus_write_hold(
         signal clk : in    std_logic;
         signal b   : inout periph_bus_t;
@@ -414,8 +411,7 @@ package body periph_tb_pkg is
             return text = "" or (err > 0 and first.all'length >= text'length and first(1 to text'length) = text);
         end function;
 
-        -- Prints the verdict and stops
-        -- Runners search the log for both halves of the PASS line
+        -- Prints the verdict and stops; runners search the log for both halves of the PASS line
         procedure finish(
             name            : in string;
             expected_errors : in natural := 0;

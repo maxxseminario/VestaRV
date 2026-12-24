@@ -1,5 +1,5 @@
--- Runs the interrupt test of software/irqtest on the MCU, out of the boot ROM.
--- The program puts its verdict on port 4; no verdict in time is a failure.
+-- Runs the interrupt test of software/irqtest on the MCU, out of the boot ROM
+-- The program puts its verdict on port 4; no verdict in time is a failure
 
 library ieee;
 use ieee.std_logic_1164.all;

@@ -1,9 +1,6 @@
--- VestaRV: skeleton peripheral
--- The smallest block on the house register bus: one periph_regs instance carrying
--- skel_regs_pkg's tables, and a datapath that is one counter. GO arrives on wr_pulse, DONE is
--- a flop this file owns and clears on w1c_hit, BUSY is a live level read back through hw_rd.
--- clk_mem must free-run for a block that consumes wr_pulse with STROBE_HOLD false; where
--- clk_mem is gated by en_mem the hooks are acc_hit / wr_hit instead (hdl/common/regs/REGFILE.md).
+-- VestaRV: skeleton peripheral, the smallest block on the register bus
+-- One periph_regs instance with the tables of skel_regs_pkg, and one counter as the datapath
+-- wr_pulse needs a free-running clk_mem; if en_mem gates it, use acc_hit or wr_hit (see REGFILE.md)
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,27 +10,38 @@ use work.skel_regs_pkg.all;
 
 entity SKEL is
     port (
-        clk_mem     : in  std_logic;                      -- register-bus clock
-        resetn      : in  std_logic;                      -- asynchronous, active low
-        en_mem      : in  std_logic;                      -- select, active low
-        wen         : in  std_logic_vector(3 downto 0);   -- byte lanes, active low
-        addr_periph : in  std_logic_vector(7 downto 2);   -- word slot
+        -- Register bus: en_mem and wen are active low, and addr_periph is a word slot
+        clk_mem     : in  std_logic;
+        resetn      : in  std_logic;
+        en_mem      : in  std_logic;
+        wen         : in  std_logic_vector(3 downto 0);
+        addr_periph : in  std_logic_vector(7 downto 2);
         write_data  : in  std_logic_vector(31 downto 0);
         read_data   : out std_logic_vector(31 downto 0);
-        irq         : out std_logic                       -- DONE, unmasked
+
+        -- Interrupt: the DONE flag, unmasked
+        irq         : out std_logic
     );
 end SKEL;
 
 architecture rtl of SKEL is
 
     -- === Constants ===
-    constant PASS_CYCLES : natural := 4;   -- clk_mem edges one pass takes
+    -- Clock edges that one pass takes
+    constant PASS_CYCLES : natural := 4;
 
     -- === Signal declarations ===
-    signal regs_q  : reg_arr_t;   -- the stored words: SKELxCR.EN and SKELxDR
-    signal hw_rd_s : reg_arr_t;   -- read source for the bits this block owns
-    signal pulse_s : reg_arr_t;   -- PULSE bits written 1
-    signal w1c_s   : reg_arr_t;   -- W1C bits written 1
+    -- Stored registers: SKELxCR.EN and SKELxDR
+    signal regs_q  : reg_arr_t;
+
+    -- Read source for the bits that this block owns
+    signal hw_rd_s : reg_arr_t;
+
+    -- PULSE and W1C bits written with 1
+    signal pulse_s : reg_arr_t;
+    signal w1c_s   : reg_arr_t;
+
+    -- Control fields and state of the pass
     signal en_s    : std_logic;
     signal go_s    : std_logic;
     signal busy_q  : std_logic;
@@ -47,14 +55,13 @@ begin
     en_s <= regs_q(SLOT_CR)(EN_LSB);
     go_s <= pulse_s(SLOT_CR)(GO_LSB);
 
-    -- Neither SKELxSR bit is stored in periph_regs, so both are read through hw_rd.
+    -- This block owns both SKELxSR bits, so they are read through hw_rd
     hw_rd_s <= (
         SLOT_SR => (DONE_LSB => done_q, BUSY_LSB => busy_q, others => '0'),
         others  => (others => '0')
     );
 
-    -- One pass per GO. The software clear is applied before the hardware set, so a
-    -- completion coincident with a write-1-to-clear still leaves DONE set.
+    -- One pass per GO; the set comes after the clear, so a completion during a clear keeps DONE set
     pass_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then
@@ -106,9 +113,8 @@ begin
             rdata_out   => read_data,
             regs        => regs_q,
             hw_rd       => hw_rd_s,
-            -- Every other hook (acc_hit, rd_hit/wr_hit, the registered strobes,
-            -- woset_hit, wot_hit, rd_clr) is an unassociated output: this block
-            -- needs none of them. REGFILE.md's "Which hook" table says which to take.
+
+            -- Unused hooks stay open; the "Which hook" table in REGFILE.md says which one to take
             wr_pulse    => pulse_s,
             w1c_hit     => w1c_s
         );

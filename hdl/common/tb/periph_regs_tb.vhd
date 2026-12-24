@@ -20,8 +20,7 @@ architecture sim of periph_regs_tb is
 
     subtype tab_t is word_array(0 to NW-1);
 
-    -- One word for each kind of register: storage, flags, commands, read-consume,
-    -- hardware read, wide storage, and storage that takes only full-word writes
+    -- One word per register kind; W_VAL is a hardware read, W_PASS takes only full-word writes
     constant W_CTRL  : natural := 0;
     constant W_FLAGS : natural := 1;
     constant W_CMD   : natural := 2;

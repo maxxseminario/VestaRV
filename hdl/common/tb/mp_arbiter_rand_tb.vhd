@@ -46,8 +46,7 @@ architecture sim of mp_arbiter_rand_tb is
         LOCK_WR
     );
 
-    -- State of one master
-    -- cnt: cycles left; starts: accesses seen; passed: masters served while it waits
+    -- State of one master: cycles left, accesses seen, and the masters served while it waits
     type master_t is record
         st     : st_t;
         kind   : kind_t;

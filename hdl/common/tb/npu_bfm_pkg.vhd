@@ -155,9 +155,7 @@ package npu_bfm_pkg is
         addr            : in    natural;
         width           : in    natural := 32);
 
-    -- Compares the outputs with a file, one check each, in an open burst
-    -- corrupt is the index of an expected value to spoil, for the negative control
-    -- act_name is a file that receives the outputs
+    -- Compares the outputs with a file; corrupt spoils one expected value, act_name receives the outputs
     procedure check_outputs(
         variable sb     : inout scoreboard;
         signal sram_clk : in    std_logic;

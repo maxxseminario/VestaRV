@@ -568,7 +568,7 @@
         "clk_baud": {
           "main": true,
           "port": false,
-          "processes": 8,
+          "processes": 11,
           "sync": false
         },
         "clk_baud_src": {
@@ -593,7 +593,7 @@
             "ack_d"
           ],
           "depth": "2",
-          "line": 458,
+          "line": 478,
           "name": "u_sync_ack",
           "q": [
             "ack_q"
@@ -608,7 +608,7 @@
             "hs_ack_d"
           ],
           "depth": "2",
-          "line": 500,
+          "line": 520,
           "name": "u_sync_hs_ack",
           "q": [
             "hs_ack_q"
@@ -623,7 +623,7 @@
             "hs_req"
           ],
           "depth": "2",
-          "line": 486,
+          "line": 506,
           "name": "u_sync_hs_req",
           "q": [
             "hs_req_q"
@@ -638,7 +638,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 1302,
+          "line": 1244,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -653,7 +653,7 @@
             "ibip_d"
           ],
           "depth": "2",
-          "line": 714,
+          "line": 763,
           "name": "u_sync_ibip_flag",
           "q": [
             "ibip_q"
@@ -668,7 +668,7 @@
             "launch_done_d"
           ],
           "depth": "3",
-          "line": 472,
+          "line": 492,
           "name": "u_sync_launch_done",
           "q": [
             "launch_done_q"
@@ -683,7 +683,7 @@
             "req_d"
           ],
           "depth": "2",
-          "line": 440,
+          "line": 460,
           "name": "u_sync_req",
           "q": [
             "req_q"
@@ -698,7 +698,7 @@
             "sr_level"
           ],
           "depth": "2",
-          "line": 301,
+          "line": 321,
           "name": "u_sync_sr_level",
           "q": [
             "sr_level_q"
@@ -710,22 +710,10 @@
     },
     "hdl/common/periph/NFC.vhd": {
       "clocks": {
-        "clk": {
-          "main": false,
-          "port": true,
-          "processes": 3,
-          "sync": true
-        },
-        "clkmem": {
-          "main": false,
-          "port": true,
-          "processes": 3,
-          "sync": true
-        },
         "rf_clk": {
           "main": true,
           "port": true,
-          "processes": 12,
+          "processes": 7,
           "sync": true
         }
       },
@@ -733,165 +721,15 @@
       "syncs": [
         {
           "areset": "resetn",
-          "clk": "clk",
-          "d": [
-            "field_detect"
-          ],
-          "depth": "2",
-          "line": 691,
-          "name": "u_sync_field_detect",
-          "q": [
-            "field_s2"
-          ],
-          "rst_val": "",
-          "width": "1"
-        },
-        {
-          "areset": "resetn",
           "clk": "rf_clk",
           "d": [
             "pay_wr_tgl"
           ],
           "depth": "2",
-          "line": 835,
+          "line": 349,
           "name": "u_sync_pay_wr_tgl",
           "q": [
             "pay_wr_s2"
-          ],
-          "rst_val": "",
-          "width": "1"
-        },
-        {
-          "areset": "resetn",
-          "clk": "clk",
-          "d": [
-            "evt_lvl_d"
-          ],
-          "depth": "2",
-          "line": 706,
-          "name": "u_sync_rf_evt_lvl",
-          "q": [
-            "evt_lvl_q"
-          ],
-          "rst_val": "",
-          "width": "4"
-        },
-        {
-          "areset": "resetn",
-          "clk": "ClkMem",
-          "d": [
-            "pub_tgl_d"
-          ],
-          "depth": "2",
-          "line": 490,
-          "name": "u_sync_rf_pub",
-          "q": [
-            "pub_tgl_q"
-          ],
-          "rst_val": "",
-          "width": "2"
-        },
-        {
-          "areset": "rx_rstn",
-          "clk": "rf_clk",
-          "d": [
-            "rf_rx"
-          ],
-          "depth": "2",
-          "line": 870,
-          "name": "u_sync_rf_rx",
-          "q": [
-            "rx_s2"
-          ],
-          "rst_val": "\"1\"",
-          "width": "1"
-        },
-        {
-          "areset": "resetn",
-          "clk": "clk",
-          "d": [
-            "stat_lvl_d"
-          ],
-          "depth": "2",
-          "line": 721,
-          "name": "u_sync_rf_status",
-          "q": [
-            "stat_lvl_q"
-          ],
-          "rst_val": "",
-          "width": "2"
-        },
-        {
-          "areset": "resetn",
-          "clk": "ClkMem",
-          "d": [
-            "sr_level_d"
-          ],
-          "depth": "2",
-          "line": 475,
-          "name": "u_sync_sr_level",
-          "q": [
-            "sr_level_q"
-          ],
-          "rst_val": "",
-          "width": "3"
-        },
-        {
-          "areset": "resetn",
-          "clk": "rf_clk",
-          "d": [
-            "state_ack"
-          ],
-          "depth": "2",
-          "line": 765,
-          "name": "u_sync_state_ack",
-          "q": [
-            "state_ack_q"
-          ],
-          "rst_val": "",
-          "width": "1"
-        },
-        {
-          "areset": "resetn",
-          "clk": "clk",
-          "d": [
-            "state_mack"
-          ],
-          "depth": "2",
-          "line": 537,
-          "name": "u_sync_state_mack",
-          "q": [
-            "state_mack_q"
-          ],
-          "rst_val": "",
-          "width": "1"
-        },
-        {
-          "areset": "resetn",
-          "clk": "ClkMem",
-          "d": [
-            "state_mreq"
-          ],
-          "depth": "2",
-          "line": 525,
-          "name": "u_sync_state_mreq",
-          "q": [
-            "state_mreq_q"
-          ],
-          "rst_val": "",
-          "width": "1"
-        },
-        {
-          "areset": "resetn",
-          "clk": "clk",
-          "d": [
-            "state_req"
-          ],
-          "depth": "2",
-          "line": 753,
-          "name": "u_sync_state_req",
-          "q": [
-            "state_req_q"
           ],
           "rst_val": "",
           "width": "1"
@@ -1664,6 +1502,189 @@
           "width": "1"
         }
       ]
+    },
+    "hdl/common/periph/nfc_regs_block.vhd": {
+      "clocks": {
+        "clk": {
+          "main": false,
+          "port": true,
+          "processes": 1,
+          "sync": true
+        },
+        "clkmem": {
+          "main": true,
+          "port": true,
+          "processes": 2,
+          "sync": true
+        }
+      },
+      "main_clock": "clkmem",
+      "syncs": [
+        {
+          "areset": "resetn",
+          "clk": "clk",
+          "d": [
+            "field_detect"
+          ],
+          "depth": "2",
+          "line": 177,
+          "name": "u_sync_field_detect",
+          "q": [
+            "field_s2"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "resetn",
+          "clk": "clk",
+          "d": [
+            "rf_evt_lvl"
+          ],
+          "depth": "2",
+          "line": 190,
+          "name": "u_sync_rf_evt_lvl",
+          "q": [
+            "evt_lvl_q"
+          ],
+          "rst_val": "",
+          "width": "4"
+        },
+        {
+          "areset": "resetn",
+          "clk": "ClkMem",
+          "d": [
+            "pub_tgl_d"
+          ],
+          "depth": "2",
+          "line": 265,
+          "name": "u_sync_rf_pub",
+          "q": [
+            "pub_tgl_q"
+          ],
+          "rst_val": "",
+          "width": "2"
+        },
+        {
+          "areset": "resetn",
+          "clk": "clk",
+          "d": [
+            "stat_lvl_d"
+          ],
+          "depth": "2",
+          "line": 205,
+          "name": "u_sync_rf_status",
+          "q": [
+            "stat_lvl_q"
+          ],
+          "rst_val": "",
+          "width": "2"
+        },
+        {
+          "areset": "resetn",
+          "clk": "ClkMem",
+          "d": [
+            "sr_level_d"
+          ],
+          "depth": "2",
+          "line": 250,
+          "name": "u_sync_sr_level",
+          "q": [
+            "sr_level_q"
+          ],
+          "rst_val": "",
+          "width": "3"
+        }
+      ]
+    },
+    "hdl/common/periph/nfc_rx.vhd": {
+      "clocks": {
+        "rf_clk": {
+          "main": true,
+          "port": true,
+          "processes": 2,
+          "sync": true
+        }
+      },
+      "main_clock": "rf_clk",
+      "syncs": [
+        {
+          "areset": "rx_rstn",
+          "clk": "rf_clk",
+          "d": [
+            "rf_rx"
+          ],
+          "depth": "2",
+          "line": 87,
+          "name": "u_sync_rf_rx",
+          "q": [
+            "rx_s2"
+          ],
+          "rst_val": "\"1\"",
+          "width": "1"
+        }
+      ]
+    },
+    "hdl/common/periph/nfc_state_sync.vhd": {
+      "clocks": {
+        "dst_clk": {
+          "main": false,
+          "port": true,
+          "processes": 1,
+          "sync": true
+        },
+        "src_clk": {
+          "main": true,
+          "port": true,
+          "processes": 1,
+          "sync": true
+        }
+      },
+      "main_clock": "src_clk",
+      "syncs": [
+        {
+          "areset": "resetn",
+          "clk": "src_clk",
+          "d": [
+            "state_ack"
+          ],
+          "depth": "2",
+          "line": 46,
+          "name": "u_sync_state_ack",
+          "q": [
+            "state_ack_q"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "resetn",
+          "clk": "dst_clk",
+          "d": [
+            "state_req"
+          ],
+          "depth": "2",
+          "line": 34,
+          "name": "u_sync_state_req",
+          "q": [
+            "state_req_q"
+          ],
+          "rst_val": "",
+          "width": "1"
+        }
+      ]
+    },
+    "hdl/common/periph/nfc_tx.vhd": {
+      "clocks": {
+        "rf_clk": {
+          "main": true,
+          "port": true,
+          "processes": 2,
+          "sync": false
+        }
+      },
+      "main_clock": "rf_clk",
+      "syncs": []
     },
     "hdl/common/periph_regs.vhd": {
       "clocks": {

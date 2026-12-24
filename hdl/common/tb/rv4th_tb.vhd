@@ -145,8 +145,7 @@ architecture behavior of rv4th_tb is
 end component;
 
     -- === UART helper ===
-    -- Send a command one character at a time with a pause after each
-    -- Keep the pause: the monitor has no flow control and drops fast characters
+    -- Sends a command with a pause after each character, as the monitor drops fast characters
     procedure UartSendCmdPaced
     (
         constant baudratePeriod : in    time;

@@ -17,8 +17,7 @@ architecture sim of OneWire_tb is
     -- Clock and bus period
     constant PERIOD : time := 20 ns;
 
-    -- Clock divider: keep it small for speed but not 0
-    -- At 0 the input synchronizer is too slow for overdrive reads
+    -- Clock divider, small for speed; at 0 the input synchronizer is too slow for overdrive reads
     constant OW0DIV_VAL : natural := 3;
     constant TICKP      : time    := (OW0DIV_VAL + 1) * PERIOD;
 

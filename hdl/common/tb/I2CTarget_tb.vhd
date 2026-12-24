@@ -765,9 +765,7 @@ begin
 
 end architecture sim;
 
--- I2CTarget_rand_tb: random test against a reference model
--- A host with random timing and firmware on any cycle share the target
--- Every output and register read is checked each cycle
+-- I2CTarget_rand_tb: random host and firmware timing against a reference model, checked each cycle
 
 library ieee;
 use ieee.std_logic_1164.all;

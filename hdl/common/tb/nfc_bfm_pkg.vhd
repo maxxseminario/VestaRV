@@ -182,8 +182,7 @@ package nfc_bfm_pkg is
         signal b   : inout periph_bus_t;
         data       : in    nfc_byte_array);
 
-    -- Starts one frame of the reader model and returns at once
-    -- With partial above 0, only that many bits of the last byte are sent
+    -- Starts one reader frame and returns at once; partial above 0 is the bit count of the last byte
     procedure nfc_start(
         signal req : out nfc_request_t;
         signal go  : out std_logic;

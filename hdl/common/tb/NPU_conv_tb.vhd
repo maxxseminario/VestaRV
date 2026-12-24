@@ -192,8 +192,7 @@ begin
             mmr.cen <= '1';
         end procedure;
 
-        -- Runs one case from its files and compares every output
-        -- force_actf and exp_name replace the activation and the expected file
+        -- Runs one case from its files; force_actf and exp_name replace the activation and expected file
         procedure run_conv_case(
             case_name  : string;
             check_no_x : boolean := false;

@@ -7,6 +7,7 @@ use ieee.std_logic_1164.all;
 
 package uart_bfm_pkg is
 
+    -- === Frame procedures ===
     -- Receives one frame, with or without a parity bit
     procedure uart_capture_tx(
         constant bit_period : in  time;
@@ -16,8 +17,7 @@ package uart_bfm_pkg is
         parity_o            : out std_logic;
         stop_o              : out std_logic);
 
-    -- Sends one frame, aligned to a falling edge of clk; psel is 1 for odd parity
-    -- The last two parameters plant a parity error and a framing error
+    -- Sends one frame from a falling edge of clk; psel is 1 for odd parity, the last two plant errors
     procedure uart_drive_rx(
         constant bit_period : in  time;
         signal clk          : in  std_logic;
@@ -32,6 +32,7 @@ end package uart_bfm_pkg;
 
 package body uart_bfm_pkg is
 
+    -- === Frame procedures ===
     -- Samples each data bit in the middle of its bit time
     procedure uart_capture_tx(
         constant bit_period : in  time;
