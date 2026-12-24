@@ -228,6 +228,9 @@ architecture sim of I3C_tb is
 
 begin
 
+    -- Stops a run that hangs
+    time_limit("I3C_TB", 250 ms + STRESS_ITERS * 500 us);
+
     -- === Bus monitors and fault injection ===
     -- Cycle count and normalized bus lines
     cyc <= cyc + 1 when rising_edge(clk);
