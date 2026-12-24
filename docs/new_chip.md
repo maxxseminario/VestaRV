@@ -244,16 +244,17 @@ that instead of dropping it silently.
 ### 5. Write the bench
 
 `hdl/common/tb/<BLOCK>_tb.vhd`, on `work.periph_tb_pkg`: the `periph_bus_t`
-record and `PERIPH_BUS_IDLE`, the `bus_write` / `bus_read` / `bus_write_hold`
-BFM, and the `scoreboard` protected type. Declare the DUT as a `component` so the
-bench compiles standalone. End with exactly one deliberate negative control and a
-final banner, so a passing run reports exactly one failure and proves the
-scoreboard can fail at all.
+record and `PERIPH_BUS_IDLE`, the `bus_write` / `bus_write_lanes` / `bus_read` /
+`bus_write_hold` BFM, the `scoreboard` and `random_gen` protected types, and
+`clock_gen`, `reset_pulse` and `time_limit`. Declare the DUT as a `component` so the
+bench compiles standalone. End with exactly one deliberate negative control and
+`sb.finish("<BLOCK>_TB", expected_errors => 1)`, which prints the only verdict, so a
+passing run reports exactly one failure and proves the scoreboard can fail at all.
+`PWM_tb.vhd` is the example to follow.
 
-Two sharp edges. `periph_tb_pkg.bus_write` always drives all four lanes; a byte-lane
-case needs a local procedure that drives `wen` itself, which `SKEL_tb.vhd` carries.
-And `periph_tb_pkg.img` formats through `to_integer`, so an expected word with bit
-31 set aborts the run with `overflow detected` instead of reporting a mismatch.
+Two sharp edges. The lanes of `bus_write_lanes` are active low, like `wen`. And an
+undefined bit in the value under test fails `check_bit` and `check_slv` even when the
+expected value holds the same undefined bit.
 
 **The gate.** The bench is the oracle, and for a new block it is the only
 independent check that the description and the RTL say the same thing. If it does

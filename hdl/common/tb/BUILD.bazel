@@ -5,9 +5,25 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_set")
 
 package(default_visibility = ["//visibility:public"])
+
+# Fault modes of periph_tb_pkg_tb, and the text that the failed run must print
+_PKG_FAULTS = {
+    "bad_bit": "FAIL, 1 CHECKS FAILED",
+    "bad_word": "FAIL, 1 CHECKS FAILED",
+    "bad_condition": "FAIL, 1 CHECKS FAILED",
+    "bad_quiet": "FAIL, 1 CHECKS FAILED",
+    "x_bit": "FAIL, 1 CHECKS FAILED",
+    "x_word": "FAIL, 1 CHECKS FAILED",
+    "surplus": "FAIL, 2 CHECKS FAILED",
+    "not_planted": "FAIL, 0 CHECKS FAILED",
+    "no_check": "FAIL, 0 CHECKS FAILED of 0",
+    "no_finish": "the pass banner",
+    "hang": "TEST TIMED OUT",
+}
 
 filegroup(
     name = "tb_vhdl_sources",
@@ -112,6 +128,39 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# The shared testbench package. Mode pass and mode expected must pass; every other mode plants one fault.
+[ghdl_test(
+    name = "periph_tb_pkg_%s_tb" % mode,
+    size = "small",
+    srcs = [
+        "periph_tb_pkg.vhd",
+        "periph_tb_pkg_tb.vhd",
+    ],
+    entity = "periph_tb_pkg_tb",
+    generics = {"MODE": mode},
+    pass_pattern = "PERIPH_TB_PKG_TB PASS",
+    tags = ["ghdl"] + tags,
+) for mode, tags in [
+    ("pass", []),
+    ("expected", []),
+] + [(mode, ["manual"]) for mode in _PKG_FAULTS]]
+
+# Each planted fault must fail its run, for the stated reason.
+sh_test(
+    name = "periph_tb_pkg_fault_test",
+    size = "small",
+    srcs = ["must_fail_test.sh"],
+    args = [
+        arg
+        for mode, text in _PKG_FAULTS.items()
+        for arg in [
+            "$(rootpath :periph_tb_pkg_%s_tb)" % mode,
+            "'%s'" % text,
+        ]
+    ],
+    data = [":periph_tb_pkg_%s_tb" % mode for mode in _PKG_FAULTS],
+)
+
 # Unit benches ported from the untracked xcelium/mp_test runners to GHDL. A bench is ported
 # only when its entire source closure is tracked VHDL. dbg_iface is absent because it
 # instantiates ARM_IP_RAM, a vendor macro not in this repository. tcm_port lives at
@@ -174,6 +223,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":mp_arbiter_rtl",
+        "periph_tb_pkg.vhd",
         "mp_arbiter_tb.vhd",
     ],
     entity = "mp_arbiter_tb",
@@ -607,6 +657,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":irq_router_rtl",
+        "periph_tb_pkg.vhd",
         "irq_router_tb.vhd",
     ],
     entity = "irq_router_tb",

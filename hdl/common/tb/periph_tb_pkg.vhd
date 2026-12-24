@@ -1,21 +1,26 @@
--- VestaRV: peripheral bench support package
--- Text helpers, a scoreboard and a register bus driver for the peripheral benches
+-- VestaRV: shared testbench package
+-- Text, random numbers, checks, one final verdict, clocks, reset and a register bus driver
 -- The bus clock must run freely if the DUT synchronizes its reads
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
+use ieee.math_real.all;
+use std.textio.all;
 
 package periph_tb_pkg is
 
-    -- Decimal text, or X if a bit is undefined
-    -- Bit 31 must be 0, or the conversion stops the run
+    -- === Text and values ===
+    -- Decimal text, hex text above 31 bits, or X if a bit is undefined
     function img(v : std_logic_vector) return string;
 
     -- Hex text, bit text and OR of all bits, which some tools lack
     function hex(v : std_logic_vector) return string;
     function bin(v : std_logic_vector) return string;
     function any(v : std_logic_vector) return std_logic;
+
+    -- '1' for true
+    function to_sl(cond : boolean) return std_logic;
 
     -- One byte through the CRC, high bit first, with the polynomial of the SYSTEM block
     function crc16_byte(
@@ -24,8 +29,28 @@ package periph_tb_pkg is
         poly    : std_logic_vector(15 downto 0) := x"C857")
         return std_logic_vector;
 
-    -- Counts failed checks; each bench declares one as a shared variable
+    -- === Random numbers ===
+    -- Declare one in each process that draws, and call seed first
+    type random_gen is protected
+        procedure seed(
+            s1 : in positive;
+            s2 : in positive);
+
+        -- Real from 0 to 1, and integer from lo to hi with both ends included
+        impure function frac return real;
+        impure function int(
+            lo : integer;
+            hi : integer) return integer;
+
+        -- True in that many of 100 calls
+        impure function chance(percent : natural) return boolean;
+    end protected random_gen;
+
+    -- === Scoreboard ===
+    -- Counts checks; each bench declares one as a shared variable
     type scoreboard is protected
+
+        -- Checks that print a line each time; an undefined bit in got always fails
         procedure check_bit (
             tag : in string;
             got : in std_logic;
@@ -37,10 +62,59 @@ package periph_tb_pkg is
         procedure check_true(
             tag  : in string;
             cond : in boolean);
+
+        -- Check that prints only a failure, for loops and monitors
+        procedure check(
+            cond : in boolean;
+            msg  : in string);
+
+        -- Number of failed checks and of all checks
         impure function errors return natural;
+        impure function checks return natural;
+
+        -- Banner of the benches that do not call finish
         procedure report_summary(name : in string);
+
+        -- Prints the only verdict and stops the run
+        -- Passes if exactly expected_errors checks failed and at least one check ran
+        procedure finish(
+            name            : in string;
+            expected_errors : in natural := 0;
+            pass_text       : in string := "ALL CHECKS PASSED");
     end protected scoreboard;
 
+    -- === Clock, reset and time limit ===
+    -- Free-running clock, as a concurrent call; clk must start at '0' or '1'
+    procedure clock_gen(
+        signal clk : inout std_logic;
+        period     : in    time);
+
+    -- Fails a run that has not finished in time, as a concurrent call
+    procedure time_limit(
+        name  : in string;
+        limit : in time);
+
+    -- Active-low reset, released 1 ns off the clock edge
+    procedure reset_pulse(
+        signal resetn : out std_logic;
+        period        : in  time;
+        low_clocks    : in  natural := 6;
+        after_clocks  : in  natural := 4);
+
+    -- Wait for n edges
+    procedure wait_rising(
+        signal clk : in std_logic;
+        n          : in natural := 1);
+    procedure wait_falling(
+        signal clk : in std_logic;
+        n          : in natural := 1);
+
+    -- High for one clock, from falling edge to falling edge
+    procedure pulse_high(
+        signal clk : in  std_logic;
+        signal s   : out std_logic);
+
+    -- === Register bus ===
     -- Register bus driven by the bench; select and write enables are active low
     type periph_bus_t is record
         en_mem      : std_logic;
@@ -61,6 +135,14 @@ package periph_tb_pkg is
         signal clk : in    std_logic;
         signal b   : inout periph_bus_t;
         slot       : in    natural;
+        data       : in    std_logic_vector(31 downto 0));
+
+    -- Write chosen byte lanes; a lane is written where its bit is 0
+    procedure bus_write_lanes(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        slot       : in    natural;
+        lanes      : in    std_logic_vector(3 downto 0);
         data       : in    std_logic_vector(31 downto 0));
 
     -- Read one register; status bits can be a few clocks old
@@ -84,12 +166,17 @@ end package periph_tb_pkg;
 
 package body periph_tb_pkg is
 
-    -- === Formatting ===
+    -- === Text and values ===
     -- Decimal text
     function img(v : std_logic_vector) return string is
+        variable n : unsigned(v'length downto 0) := unsigned('0' & v);
     begin
-        if is_x(v) then return "X";
-        else return integer'image(to_integer(unsigned(v))); end if;
+        if is_x(v) then
+            return "X";
+        elsif shift_right(n, 31) /= 0 then
+            return "x" & hex(v);
+        end if;
+        return integer'image(to_integer(n));
     end function;
 
     -- Bits as hex text
@@ -131,7 +218,26 @@ package body periph_tb_pkg is
         return r;
     end function;
 
-    -- === CRC model ===
+    -- Boolean as a bit
+    function to_sl(cond : boolean) return std_logic is
+    begin
+        if cond then
+            return '1';
+        end if;
+        return '0';
+    end function;
+
+    -- True if a bit has no level; a released bus line is not an error
+    function undefined(v : std_logic_vector) return boolean is
+    begin
+        for i in v'range loop
+            if v(i) = 'U' or v(i) = 'X' or v(i) = 'W' or v(i) = '-' then
+                return true;
+            end if;
+        end loop;
+        return false;
+    end function;
+
     -- One byte through the CRC
     function crc16_byte(
         d       : std_logic_vector(7 downto 0);
@@ -148,21 +254,80 @@ package body periph_tb_pkg is
         return lfsr;
     end function;
 
+    -- === Random numbers ===
+    type random_gen is protected body
+
+        -- State of the generator
+        variable state1 : positive := 1;
+        variable state2 : positive := 1;
+
+        -- Sets the state
+        procedure seed(
+            s1 : in positive;
+            s2 : in positive) is
+        begin
+            state1 := s1;
+            state2 := s2;
+        end procedure;
+
+        -- Real from 0 to 1
+        impure function frac return real is
+            variable r : real;
+        begin
+            uniform(state1, state2, r);
+            return r;
+        end function;
+
+        -- Integer from lo to hi
+        impure function int(
+            lo : integer;
+            hi : integer) return integer is
+        begin
+            return lo + integer(floor(frac * real(hi - lo + 1)));
+        end function;
+
+        -- True in that many of 100 calls
+        impure function chance(percent : natural) return boolean is
+        begin
+            return int(1, 100) <= percent;
+        end function;
+
+    end protected body random_gen;
+
     -- === Scoreboard ===
     type scoreboard is protected body
 
-        -- Number of failed checks
-        variable err : natural := 0;
+        -- Number of checks and of failed checks
+        variable total : natural := 0;
+        variable err   : natural := 0;
+
+        -- Text of the first failed check, for the verdict
+        variable first : line;
+
+        -- Counts one check
+        procedure count(
+            ok  : in boolean;
+            tag : in string) is
+        begin
+            total := total + 1;
+            if not ok then
+                err := err + 1;
+                if err = 1 then
+                    write(first, tag);
+                end if;
+            end if;
+        end procedure;
 
         -- Compares one bit
         procedure check_bit(
             tag : in string;
             got : in std_logic;
             exp : in std_logic) is
+            constant ok : boolean := got = exp and not undefined((0 => got));
         begin
-            if got = exp then report "PASS: " & tag severity note;
+            count(ok, tag);
+            if ok then report "PASS: " & tag severity note;
             else
-                err := err + 1;
                 assert false report "FAIL: " & tag &
                     " (expected " & std_logic'image(exp) &
                     ", got " & std_logic'image(got) & ")" severity warning;
@@ -174,10 +339,11 @@ package body periph_tb_pkg is
             tag : in string;
             got : in std_logic_vector;
             exp : in std_logic_vector) is
+            constant ok : boolean := got = exp and not undefined(got);
         begin
-            if got = exp then report "PASS: " & tag severity note;
+            count(ok, tag);
+            if ok then report "PASS: " & tag severity note;
             else
-                err := err + 1;
                 assert false report "FAIL: " & tag &
                     " (expected " & img(exp) & ", got " & img(got) & ")"
                     severity warning;
@@ -189,11 +355,20 @@ package body periph_tb_pkg is
             tag  : in string;
             cond : in boolean) is
         begin
+            count(cond, tag);
             if cond then report "PASS: " & tag severity note;
             else
-                err := err + 1;
                 assert false report "FAIL: " & tag severity warning;
             end if;
+        end procedure;
+
+        -- Checks a condition without a line for a pass
+        procedure check(
+            cond : in boolean;
+            msg  : in string) is
+        begin
+            count(cond, msg);
+            assert cond report "FAIL: " & msg severity warning;
         end procedure;
 
         -- Number of failed checks
@@ -202,7 +377,13 @@ package body periph_tb_pkg is
             return err;
         end function;
 
-        -- Print the final verdict
+        -- Number of all checks
+        impure function checks return natural is
+        begin
+            return total;
+        end function;
+
+        -- Prints the banner
         procedure report_summary(name : in string) is
         begin
             if err = 0 then
@@ -220,22 +401,128 @@ package body periph_tb_pkg is
             end if;
         end procedure;
 
+        -- Prints the verdict and stops
+        -- Runners search the log for both halves of the PASS line
+        procedure finish(
+            name            : in string;
+            expected_errors : in natural := 0;
+            pass_text       : in string := "ALL CHECKS PASSED") is
+            variable text : line;
+        begin
+            if err = expected_errors and total > 0 then
+                write(text, name & " PASS");
+                if expected_errors = 1 then
+                    write(text, string'(" (1 expected negative-control failure)"));
+                elsif expected_errors > 1 then
+                    write(text, " (" & integer'image(expected_errors) & " expected negative-control failures)");
+                end if;
+                write(text, ", " & name & ": " & pass_text & " (" & integer'image(total) & " checks)");
+                report text.all severity note;
+                std.env.stop;
+            else
+                write(text, name & " FAIL, " & integer'image(err) & " CHECKS FAILED of " & integer'image(total));
+                write(text, ", " & integer'image(expected_errors) & " expected");
+                if err > 0 then
+                    write(text, ", first: " & first.all);
+                end if;
+                report text.all severity failure;
+            end if;
+        end procedure;
+
     end protected body scoreboard;
+
+    -- === Clock, reset and time limit ===
+    -- Free-running clock, with its edges in the same delta cycle as a concurrent assignment
+    procedure clock_gen(
+        signal clk : inout std_logic;
+        period     : in    time) is
+    begin
+        loop
+            clk <= not clk after period / 2;
+            wait on clk;
+        end loop;
+    end procedure;
+
+    -- Time limit of the run
+    procedure time_limit(
+        name  : in string;
+        limit : in time) is
+    begin
+        wait for limit;
+        report name & " FAIL, TEST TIMED OUT after " & integer'image(limit / 1 ns) & " ns" severity failure;
+    end procedure;
+
+    -- One reset
+    procedure reset_pulse(
+        signal resetn : out std_logic;
+        period        : in  time;
+        low_clocks    : in  natural := 6;
+        after_clocks  : in  natural := 4) is
+    begin
+        resetn <= '0';
+        wait for low_clocks * period;
+        wait for 1 ns;
+        resetn <= '1';
+        wait for after_clocks * period;
+    end procedure;
+
+    -- Rising edges
+    procedure wait_rising(
+        signal clk : in std_logic;
+        n          : in natural := 1) is
+    begin
+        for i in 1 to n loop
+            wait until rising_edge(clk);
+        end loop;
+    end procedure;
+
+    -- Falling edges
+    procedure wait_falling(
+        signal clk : in std_logic;
+        n          : in natural := 1) is
+    begin
+        for i in 1 to n loop
+            wait until falling_edge(clk);
+        end loop;
+    end procedure;
+
+    -- One pulse
+    procedure pulse_high(
+        signal clk : in  std_logic;
+        signal s   : out std_logic) is
+    begin
+        wait until clk = '0';
+        s <= '1';
+        wait until clk = '1';
+        wait until clk = '0';
+        s <= '0';
+    end procedure;
 
     -- === Register bus ===
     -- Wait on clock values, not edges: an edge wait can miss the first edge after a resume
 
-    -- One write
+    -- One write of a whole word
     procedure bus_write(
         signal clk : in    std_logic;
         signal b   : inout periph_bus_t;
         slot       : in    natural;
         data       : in    std_logic_vector(31 downto 0)) is
     begin
+        bus_write_lanes(clk, b, slot, "0000", data);
+    end procedure;
+
+    -- One write of chosen lanes
+    procedure bus_write_lanes(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        slot       : in    natural;
+        lanes      : in    std_logic_vector(3 downto 0);
+        data       : in    std_logic_vector(31 downto 0)) is
+    begin
         wait until clk = '0';
         b.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
         b.write_data  <= data;
-        b.wen         <= (others => '0');
+        b.wen         <= lanes;
         b.en_mem      <= '0';
         wait until clk = '1';
         wait until clk = '0';
