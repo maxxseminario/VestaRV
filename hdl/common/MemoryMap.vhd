@@ -444,7 +444,6 @@ package MemoryMap is
     constant picorv32_MASKED_IRQ                        : slv(31 downto 0)  := X"00000000";
     constant picorv32_LATCHED_IRQ                       : slv(31 downto 0)  := X"00000000";
     constant picorv32_PROGADDR_RESET                    : slv(31 downto 0)  := X"00000000";
-    constant picorv32_PROGADDR_IRQ                      : slv(31 downto 0)  := X"00009000";
     constant picorv32_PROGADDR_IVT                      : slv(31 downto 0)  := X"00008000";
     constant picorv32_STACKADDR                         : slv(31 downto 0)  := X"FFFFFFFF";
 
