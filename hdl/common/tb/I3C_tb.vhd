@@ -1701,7 +1701,7 @@ begin
             '0');
         i3c_w1c_clear(x"0000000E");
 
-        -- Group 8: the SCL period follows the dividers; prints a note when it cannot measure
+        -- Group 8: the SCL period follows the dividers
         report "=== GROUP 8: ODBR/PPBR baud sanity ===" severity note;
 
         i3c_cfg_model(
@@ -1756,12 +1756,10 @@ begin
         i3c_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         i3c_w1c_clear(x"0000000E");
 
+        sb.check_true("GROUP8: both SCL half-periods measured", got_od and got_pp);
         if got_od and got_pp then
             sb.check_true("GROUP8: SCL half-period changes when ODBR/PPBR are swapped",
                           t_od /= t_pp);
-        else
-            report "GROUP8: baud-sanity measurement inconclusive (bounded timeout -- " &
-                   "expected until a real DUT is connected)" severity note;
         end if;
 
         -- Group 9: launch guards

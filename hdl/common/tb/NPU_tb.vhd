@@ -65,12 +65,6 @@ architecture testbench of NPU_tb is
     signal MabMmrQ		: std_logic_vector(31 downto 0);
 
     -- SRAM port of the NPU
-    signal NpuSramA		: std_logic_vector(11 downto 0);
-    signal NpuSramD		: std_logic_vector(31 downto 0);
-    signal NpuSramCLK	: std_logic;
-    signal NpuSramCEN	: std_logic;
-    signal NpuSramGWEN	: std_logic;
-    signal NpuSramWEN	: std_logic_vector(3 downto 0);
     signal NpuSramQ		: std_logic_vector(31 downto 0);
 
     -- Status and think-done interrupt
@@ -100,16 +94,6 @@ architecture testbench of NPU_tb is
 							:= (others => MEM_DEASSERT);
     signal MabSramPGEN	: std_logic := '0';
     signal MabSramQ		: std_logic_vector(31 downto 0);
-
-    -- Leftover arbitrated SRAM signals
-    signal SramA		: std_logic_vector(11 downto 0);
-    signal SramD		: std_logic_vector(31 downto 0);
-    signal SramCLK		: std_logic;
-    signal SramCEN		: std_logic;
-    signal SramGWEN		: std_logic;
-    signal SramWEN		: std_logic_vector(3 downto 0);
-    signal SramQ		: std_logic_vector(31 downto 0);
-    signal SramClkEn	: std_logic;
 
 begin
     -- === Device under test ===
@@ -158,14 +142,6 @@ begin
     );
 
     -- === SRAM ===
-    -- Gated SRAM clock
-    SRAM_CLK_CG: entity work.ClkGate
-    port map(
-        ClkIn	=> Clk,
-        En		=> SramClkEn,
-        ClkOut	=> SramCLK
-    );
-
     -- Staging SRAM
     SRAM_INST: entity work.sram1p16k_hvt_pg
     port map(
@@ -180,9 +156,6 @@ begin
         PGEN	=> MabSramPGEN,
         RETN	=> '1'
     );
-
-    -- Clock enable of the SRAM
-    SramClkEn <= '1' when (SramCEN = MEM_ASSERT) else '0';
 
     -- Read data back to the MCU side
     MabSramQ <= NpuSramQ;

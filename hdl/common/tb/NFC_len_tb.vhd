@@ -133,7 +133,6 @@ begin
             cfg_corrupt_crc    => bad_crc,
             cfg_etu            => ETU,
             cfg_half           => ETU / 2,
-            cfg_subcdiv        => SUBC,
             obs_txn_count      => txn_count,
             obs_saw_response   => replied,
             obs_sof_ok         => sof_ok,

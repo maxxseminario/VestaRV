@@ -360,9 +360,11 @@ begin
         check(rd = x"0000001F", "7: PWRWAKE stored bits above 4:0");
         bus_write(PWRWAKE, x"00000000", "1111");
 
-        -- Unused words read zero
+        -- The task-wake mask is clear after reset
         bus_read(7, rd);
-        check(rd = x"00000000", "7: word 7 not 0");
+        check(rd = x"00000000", "7: task-wake mask not 0");
+
+        -- Unused words read zero
         bus_read(10, rd);
         check(rd = x"00000000", "7: word 10 not 0");
         bus_read(15, rd);

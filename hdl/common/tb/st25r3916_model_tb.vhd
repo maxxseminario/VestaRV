@@ -190,7 +190,6 @@ begin
             cfg_resp_parity    => true,
             cfg_etu            => 16,
             cfg_half           => 8,
-            cfg_subcdiv        => 2,
             cfg_pause          => 3,
 
             obs_busy         => r_busy,

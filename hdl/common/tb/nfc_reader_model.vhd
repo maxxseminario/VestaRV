@@ -44,7 +44,6 @@ entity nfc_reader_model is
         -- Bit timing in RF clocks
         cfg_etu            : in natural := 16;
         cfg_half           : in natural := 8;
-        cfg_subcdiv        : in natural := 2;
         cfg_pause          : in natural := 3;
 
         -- Results, held until the next start
@@ -108,7 +107,7 @@ begin
     -- Sends one command and decodes the answer each time cfg_go rises
     reader : process
         -- Timing and coding state
-        variable etu_v, half_v, pause_v, subc_v : natural;
+        variable etu_v, half_v, pause_v : natural;
         variable prev_one : boolean;
         variable sent_v   : natural;
         variable txn_v : natural := 0;
@@ -251,7 +250,6 @@ begin
             etu_v   := cfg_etu;
             half_v := cfg_half;
             pause_v := cfg_pause;
-            subc_v := cfg_subcdiv;
             prev_one := false;
             sent_v := 0;
             obs_saw_response <= '0';

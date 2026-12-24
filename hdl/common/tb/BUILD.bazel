@@ -778,7 +778,7 @@ vhdl_source_set(
 # EVFAB is analysed and elaborated by //opensource_sim/mcu:mcu_elaborate but is
 # instantiated in no tracked configuration, so its register file had no oracle
 # until this bench. Scope: the register file plus one path through
-# the crossbar; see the header of EVFAB_tb.vhd.
+# the crossbar.
 ghdl_test(
     name = "EVFAB_tb",
     size = "small",

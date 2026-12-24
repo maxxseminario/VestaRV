@@ -751,7 +751,6 @@ begin
             cfg_resp_parity    => cfg_resp_parity,
             cfg_etu            => C_ETU,
             cfg_half           => C_HALF,
-            cfg_subcdiv        => C_SUBCDIV,
             cfg_pause          => C_PAUSE,
             obs_busy           => obs_busy,
             obs_txn_count      => obs_txn_count,
