@@ -631,6 +631,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":pwr_ctrl_rtl",
+        "periph_tb_pkg.vhd",
         "pwr_ctrl_tb.vhd",
     ],
     entity = "pwr_ctrl_tb",
