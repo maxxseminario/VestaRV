@@ -110,6 +110,7 @@ architecture behavioral of NFC is
 
     -- Payload and receive buffers
     type mem64_t is array (0 to 63) of std_logic_vector(7 downto 0);
+    type rxwin_t is array (0 to 8) of std_logic_vector(7 downto 0);
 
     -- Source of the reply bytes
     type rsrc_t is (
@@ -185,7 +186,7 @@ architecture behavioral of NFC is
     signal payload_mem : mem64_t;
 
     -- Received frame and status for the registers
-    signal rxbuf_sh, rxbuf_mem                                        : mem64_t;
+    signal rxbuf_sh, rxbuf_mem                                        : rxwin_t;
     signal rxst_mem                                                   : std_logic_vector(17 downto 0);
     signal dbg_mem                                                    : std_logic_vector(31 downto 0);
     signal data_rd                                                    : std_logic_vector(7 downto 0);
@@ -512,8 +513,10 @@ begin
     begin
         if idx_sel = '0' then
             data_rd <= payload_mem(idx);
-        else
+        elsif idx <= 8 then
             data_rd <= rxbuf_sh(idx);
+        else
+            data_rd <= (others => '0');
         end if;
     end process;
 
@@ -864,7 +867,7 @@ begin
         resetn,
         nfcen_r2)
         variable w            : std_logic_vector(8 downto 0);
-        variable wn           : natural range 0 to 8;
+        variable wn, wk       : natural range 0 to 8;
         variable nbits        : natural range 0 to 9;
         variable nby          : natural range 0 to 255;
         variable bb, bm1, bm2 : std_logic_vector(7 downto 0);
@@ -891,8 +894,9 @@ begin
         procedure close_byte is
         begin
             bb := w(7 downto 0);
-            if nby <= 63 then
-                rxbuf_mem(nby) <= bb;
+            if nby <= 8 then
+                wk := nby;
+                rxbuf_mem(wk) <= bb;
             end if;
             if odd_parity(bb) /= w(8) then
                 par := '0';

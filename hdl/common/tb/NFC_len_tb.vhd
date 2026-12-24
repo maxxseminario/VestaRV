@@ -45,7 +45,7 @@ architecture sim of NFC_len_tb is
     );
 
     -- Bytes of the receive window that each frame is checked against
-    constant WINDOW : positive := 64;
+    constant WINDOW : positive := 9;
 
     -- Tag identity
     constant UID  : std_logic_vector(31 downto 0) := x"C4A35271";
