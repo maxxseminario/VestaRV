@@ -15,7 +15,7 @@ index 897e92f..fd553b6 100644
      -- Register addresses, with the special overrides
      rf_a1_addr <= zcm_rs_addr when zcm_rs_sel = '1' else instr(19 downto 15);
      rf_a2_addr <= instr(31 downto 27) when isa.zfinx and fp_fetch3 = '1' else
--                  instr(11 downto 7)  when cas_op = '1' and amo_phase = "110" else
+-                  instr(11 downto 7)  when cas_op = '1' and amo_phase(2 downto 1) = "11" else
 +                  instr(11 downto 7)  when cas_op = '1' and amo_phase = "010" else
                    instr(24 downto 20);
      rf_a3_addr <= zcm_rd_addr when zcm_rd_sel = '1' else instr(11 downto 7);
