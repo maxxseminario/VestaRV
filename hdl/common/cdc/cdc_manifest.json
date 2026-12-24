@@ -233,7 +233,7 @@
             "ab_slv"
           ],
           "depth": "2",
-          "line": 379,
+          "line": 383,
           "name": "u_sync_abort_tgl",
           "q": [
             "ab_sync_slv"
@@ -248,7 +248,7 @@
             "busy_slv"
           ],
           "depth": "2",
-          "line": 351,
+          "line": 355,
           "name": "u_sync_busy",
           "q": [
             "busy_sync_slv"
@@ -263,7 +263,7 @@
             "cd_slv"
           ],
           "depth": "2",
-          "line": 393,
+          "line": 397,
           "name": "u_sync_clr_done_tgl",
           "q": [
             "cd_sync_slv"
@@ -278,7 +278,7 @@
             "ce_slv"
           ],
           "depth": "2",
-          "line": 407,
+          "line": 411,
           "name": "u_sync_clr_err_tgl",
           "q": [
             "ce_sync_slv"
@@ -293,7 +293,7 @@
             "crc_wr_tgl"
           ],
           "depth": "2",
-          "line": 420,
+          "line": 424,
           "name": "u_sync_crc_wr_tgl",
           "q": [
             "crcw_c2"
@@ -308,7 +308,7 @@
             "go_slv"
           ],
           "depth": "2",
-          "line": 365,
+          "line": 369,
           "name": "u_sync_go_tgl",
           "q": [
             "go_sync_slv"
@@ -325,7 +325,7 @@
             "trig_nfc0_rxf"
           ],
           "depth": "2",
-          "line": 433,
+          "line": 437,
           "name": "u_sync_trig",
           "q": [
             "tu2",
@@ -921,7 +921,7 @@
         "clk": {
           "main": true,
           "port": true,
-          "processes": 3,
+          "processes": 4,
           "sync": true
         },
         "clkmem": {
@@ -940,7 +940,7 @@
             "busy"
           ],
           "depth": "2",
-          "line": 247,
+          "line": 248,
           "name": "u_sync_busy",
           "q": [
             "busy_c2"
@@ -955,7 +955,7 @@
             "OW_DQ_IN"
           ],
           "depth": "2",
-          "line": 275,
+          "line": 276,
           "name": "u_sync_ow_dq_in",
           "q": [
             "dq_s2"
@@ -970,7 +970,7 @@
             "req_tgl_d"
           ],
           "depth": "2",
-          "line": 262,
+          "line": 263,
           "name": "u_sync_req_tgl",
           "q": [
             "req_tgl_q"
@@ -1055,7 +1055,7 @@
             "busy"
           ],
           "depth": "2",
-          "line": 276,
+          "line": 275,
           "name": "u_sync_busy",
           "q": [
             "busy_q"
@@ -1070,7 +1070,7 @@
             "launch_tgl"
           ],
           "depth": "2",
-          "line": 263,
+          "line": 262,
           "name": "u_sync_launch",
           "q": [
             "launch_q"
@@ -1085,7 +1085,7 @@
             "launch_done"
           ],
           "depth": "3",
-          "line": 289,
+          "line": 288,
           "name": "u_sync_launch_done",
           "q": [
             "launch_done_q"
