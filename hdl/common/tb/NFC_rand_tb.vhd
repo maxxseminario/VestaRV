@@ -5,8 +5,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use ieee.math_real.all;
-use std.env.all;
 use work.periph_tb_pkg.all;
 use work.nfc_bfm_pkg.all;
 
@@ -83,6 +81,9 @@ architecture sim of NFC_rand_tb is
     signal busy_gaps : natural   := 0;
     signal evt_rx_n  : natural   := 0;
     signal dark_tx   : natural   := 0;
+
+    -- Pass and fail counts
+    shared variable sb : scoreboard;
 
 begin
 
@@ -223,13 +224,12 @@ begin
     -- === Test sequence ===
     -- Runs the random episodes and the model that predicts them
     stim : process
-        variable s1     : positive;
-        variable s2     : positive;
+        variable rand   : random_gen;
         variable ep     : natural := 0;
         variable stp    : natural := 0;
-        variable errs   : natural := 0;
         variable frames : natural := 0;
         variable rdw    : std_logic_vector(31 downto 0);
+        variable skip   : integer;
 
         -- The tag as software and the reader see it
         variable uid    : std_logic_vector(31 downto 0);
@@ -238,7 +238,6 @@ begin
         variable sak    : std_logic_vector(7 downto 0);
         variable fdt    : natural;
         variable mem    : nfc_byte_array(0 to 63);
-        variable mem2   : nfc_byte_array(0 to 63);
         variable st     : natural;
         variable flags  : std_logic_vector(5 downto 1);
         variable rxc    : natural;
@@ -250,38 +249,44 @@ begin
         variable ftail : natural;
         variable fpar  : integer;
         variable ex    : expect_t;
-        variable ex2   : expect_t;
+
+        -- Kinds of frame the reader sends
+        type cmd_t is (
+            REQA,
+            WUPA,
+            ANTI,
+            SEL,
+            RDBLK,
+            HLTA,
+            JUNK
+        );
+
+        -- What software does during a frame: nothing, a held status read, or random accesses
+        type traffic_t is (
+            QUIET,
+            HELD_READ,
+            ACCESSES
+        );
+
+        -- Ways to break an exchange
+        type disturb_t is (
+            FIELD_LOSS,
+            DISABLE,
+            HALT_CLEAR,
+            WINDOW_WRITE,
+            TALK_OVER,
+            DISARM
+        );
 
         -- === Helper procedures ===
-        -- Boolean to std_logic
-        function bool2sl(b : boolean) return std_logic is
-        begin
-            if b then
-                return '1';
-            end if;
-            return '0';
-        end function;
-
-        -- Random integer in a range
-        impure function rnd(
-            lo : integer;
-            hi : integer) return integer is
-            variable r : real;
-        begin
-            uniform(s1, s2, r);
-            return lo + integer(floor(r * real(hi - lo + 1)));
-        end function;
-
-        -- True with the given percentage
-        impure function chance(pct : natural) return boolean is
-        begin
-            return rnd(1, 100) <= pct;
-        end function;
-
-        -- Random byte
+        -- Random byte and random kind of frame
         impure function rbyte return std_logic_vector is
         begin
-            return std_logic_vector(to_unsigned(rnd(0, 255), 8));
+            return std_logic_vector(to_unsigned(rand.int(0, 255), 8));
+        end function;
+        impure function random_cmd return cmd_t is
+        begin
+            return cmd_t'val(rand.int(0, 6));
         end function;
 
         -- Bytes of the frame being sent, for messages
@@ -295,38 +300,39 @@ begin
                    & " bits of the last byte, parity error at " & integer'image(fpar);
         end function;
 
-        -- Counts a failure and prints how to reproduce it
+        -- Counts a check; a failure also prints how to reproduce it
         procedure check(
             ok  : boolean;
             msg : string) is
         begin
-            if not ok then
-                errs := errs + 1;
-                report "NFC_RAND_TB FAIL SEED=" & integer'image(SEED) & " episode " & integer'image(ep)
-                       & " step " & integer'image(stp) & ": " & msg & "; " & frame_img severity warning;
+            if ok then
+                sb.check(true, msg);
+            else
+                sb.check(false, "NFC_RAND_TB SEED=" & integer'image(SEED) & " episode " & integer'image(ep)
+                                & " step " & integer'image(stp) & ": " & msg & "; " & frame_img);
             end if;
         end procedure;
 
         -- Expected value of the debug register from the two frame counts
-        impure function dbg(
+        function dbg(
             tx : natural;
             rx : natural) return std_logic_vector is
         begin
             return std_logic_vector(to_unsigned(tx, 16) & to_unsigned(rx, 16));
         end function;
 
-        -- Waits a number of rf_clk ticks
-        procedure ticks(n : natural) is
-        begin
-            for i in 1 to n loop
-                wait until rising_edge(rf_clk);
-            end loop;
-        end procedure;
-
         -- Waits until any level or state change has reached the bus
         procedure settle is
         begin
             wait for 32 * (h_clk + h_mem + h_rf);
+        end procedure;
+
+        -- Waits until the frame has been sent
+        procedure await_sender is
+        begin
+            if snd_busy = '1' then
+                wait until snd_busy = '0';
+            end if;
         end procedure;
 
         -- Register write
@@ -378,7 +384,7 @@ begin
                 for j in 0 to 7 loop
                     put(fb(i)(j));
                 end loop;
-                put(nfc_parity(fb(i)) xor bool2sl(i = fpar));
+                put(nfc_parity(fb(i)) xor to_sl(i = fpar));
             end loop;
             for j in 0 to ftail - 1 loop
                 put(fb(fn)(j));
@@ -403,7 +409,7 @@ begin
             variable k : natural;
         begin
             if not good then
-                k    := rnd(0, 15);
+                k    := rand.int(0, 15);
                 c(k) := not c(k);
             end if;
             fb(fn)     := c(7 downto 0);
@@ -411,22 +417,62 @@ begin
             fn         := fn + 2;
         end procedure;
 
-        -- Kinds of frame the reader sends
-        type cmd_t is (
-            REQA,
-            WUPA,
-            ANTI,
-            SEL,
-            RDBLK,
-            HLTA,
-            JUNK
-        );
+        -- Anticollision with a random number of known bits
+        procedure mk_anticollision(pct_bad : natural) is
+            variable k : natural;
+        begin
+            k     := rand.int(0, 32);
+            fb(0) := x"93";
+            fb(1) := std_logic_vector(to_unsigned(2 + k / 8, 4) & to_unsigned(k mod 8, 4));
+            for i in 0 to 3 loop
+                fb(2 + i) := nfc_uid_byte(uid, i);
+            end loop;
+            fn    := 2 + k / 8;
+            ftail := k mod 8;
+            if rand.chance(pct_bad) and k > 0 then
+                k := rand.int(0, k - 1);
+                fb(2 + k / 8)(k mod 8) := not fb(2 + k / 8)(k mod 8);
+            elsif rand.chance(pct_bad) then
+                -- Sometimes shorter than its length field says
+                fn := rand.int(1, fn);
+            end if;
+        end procedure;
+
+        -- Select, sometimes with another identity
+        procedure mk_select(pct_bad : natural) is
+        begin
+            fb(0 to 6) := nfc_select(uid);
+            if rand.chance(pct_bad / 2) then
+                fb(rand.int(2, 5)) := rbyte;
+            end if;
+            fb(6) := nfc_bcc(fb(2), fb(3), fb(4), fb(5));
+            fn    := 7;
+            put_crc(not rand.chance(pct_bad));
+        end procedure;
+
+        -- Random bytes and bits, half of the time with a good CRC
+        procedure mk_junk is
+        begin
+            fn := rand.int(0, 6);
+            if rand.chance(25) then
+                fn := rand.int(7, 25);
+            end if;
+            for i in 0 to fn loop
+                fb(i) := rbyte;
+            end loop;
+            ftail := rand.int(0, 7);
+            if fn = 0 and ftail = 0 then
+                ftail := 1;
+            end if;
+            if fn >= 2 and rand.chance(50) then
+                put_crc(true);
+            end if;
+        end procedure;
 
         -- Builds a frame; pct_bad is the chance of damage
         procedure mk(
             c       : cmd_t;
             pct_bad : natural) is
-            variable k : natural;
         begin
             fb    := (others => (others => '0'));
             fn    := 0;
@@ -440,69 +486,29 @@ begin
                     ftail := 7;
                     fb(0) := x"52";
                 when ANTI =>
-                    k     := rnd(0, 32);
-                    fb(0) := x"93";
-                    fb(1) := std_logic_vector(to_unsigned(2 + k / 8, 4) & to_unsigned(k mod 8, 4));
-                    for i in 0 to 3 loop
-                        fb(2 + i) := uid(8 * i + 7 downto 8 * i);
-                    end loop;
-                    fn    := 2 + k / 8;
-                    ftail := k mod 8;
-                    if chance(pct_bad) and k > 0 then
-                        k := rnd(0, k - 1);
-                        fb(2 + k / 8)(k mod 8) := not fb(2 + k / 8)(k mod 8);
-                    elsif chance(pct_bad) then
-                        -- Sometimes shorter than its length field says
-                        fn := rnd(1, fn);
-                    end if;
+                    mk_anticollision(pct_bad);
                 when SEL =>
-                    fb(0) := x"93";
-                    fb(1) := x"70";
-                    for i in 0 to 3 loop
-                        fb(2 + i) := uid(8 * i + 7 downto 8 * i);
-                    end loop;
-                    if chance(pct_bad / 2) then
-                        fb(rnd(2, 5)) := rbyte;
-                    end if;
-                    fb(6) := nfc_bcc(fb(2), fb(3), fb(4), fb(5));
-                    fn    := 7;
-                    put_crc(not chance(pct_bad));
+                    mk_select(pct_bad);
                 when RDBLK =>
                     fb(0) := x"30";
                     fb(1) := rbyte;
                     fn    := 2;
-                    put_crc(not chance(pct_bad));
+                    put_crc(not rand.chance(pct_bad));
                 when HLTA =>
                     fb(0) := x"50";
                     fn    := 2;
-                    put_crc(not chance(pct_bad));
+                    put_crc(not rand.chance(pct_bad));
                 when JUNK =>
-                    fn    := rnd(0, 6);
-                    if chance(25) then
-                        fn := rnd(7, 25);
-                    end if;
-                    for i in 0 to fn loop
-                        fb(i) := rbyte;
-                    end loop;
-                    ftail := rnd(0, 7);
-                    if fn = 0 and ftail = 0 then
-                        ftail := 1;
-                    end if;
-                    if fn >= 2 and chance(50) then
-                        put_crc(true);
-                    end if;
+                    mk_junk;
             end case;
-            if fn > 0 and chance(pct_bad / 2) then
-                fpar := rnd(0, fn - 1);
+            if fn > 0 and rand.chance(pct_bad / 2) then
+                fpar := rand.int(0, fn - 1);
             end if;
         end procedure;
 
         -- Works out what the tag must do with the current frame
         procedure predict is
-            variable crcok : boolean;
-            variable hit   : boolean;
-            variable claim : natural;
-            variable k     : natural;
+            variable crcok : boolean := false;
             variable tail  : std_logic_vector(7 downto 0) := (others => '0');
             variable c     : std_logic_vector(15 downto 0);
             variable rb    : nfc_byte_array(0 to 31);
@@ -538,57 +544,36 @@ begin
                 rb(n)     := c(7 downto 0);
                 rb(n + 1) := c(15 downto 8);
             end procedure;
-        begin
-            ex := (
-                reply => false,
-                bits  => (others => '0'),
-                n     => 0,
-                state => st,
-                flags => "00010",
-                rxst  => (others => '0'),
-                pay   => false
-            );
-            for j in 0 to ftail - 1 loop
-                tail(j) := fb(fn)(j);
-            end loop;
 
-            if fn = 0 then
-                ex.rxst := "10" & x"00" & tail;
-                if tail = x"52" or (tail = x"26" and st /= StHALT) then
-                    if st /= StACTIVE then
-                        rb(0) := atqa(7 downto 0);
-                        rb(1) := atqa(15 downto 8);
-                        answer(0, 1, 0, StREADY);
-                    end if;
+            -- Short frames: REQA and WUPA
+            procedure predict_short is
+            begin
+                if (tail = x"52" or (tail = x"26" and st /= StHALT)) and st /= StACTIVE then
+                    rb(0) := atqa(7 downto 0);
+                    rb(1) := atqa(15 downto 8);
+                    answer(0, 1, 0, StREADY);
                 end if;
-                return;
-            end if;
-
-            -- CRC and parity of the received frame
-            crcok := false;
-            if fn >= 2 then
-                crcok := nfc_crc_a(fb, fn - 2) = fb(fn - 1) & fb(fn - 2);
-            end if;
-            ex.rxst := bool2sl(fpar < 0) & bool2sl(crcok) & std_logic_vector(to_unsigned(fn, 8)) & fb(0);
-            if fpar >= 0 then
-                ex.flags(SrBitPARERRF) := '1';
-                return;
-            end if;
+            end procedure;
 
             -- Select
-            if st = StREADY and fb(0) = x"93" and fn >= 2 and fb(1) = x"70" then
+            procedure predict_select is
+            begin
                 if not crcok then
                     ex.flags(SrBitCRCERRF) := '1';
-                elsif fn = 9 and fb(5) & fb(4) & fb(3) & fb(2) = uid and fb(6) = nfc_bcc(fb(2), fb(3), fb(4), fb(5)) then
+                elsif fn = 9 and fb(5) & fb(4) & fb(3) & fb(2) = uid
+                      and fb(6) = nfc_bcc(fb(2), fb(3), fb(4), fb(5)) then
                     rb(0) := sak;
                     add_crc(1);
                     answer(0, 2, 0, StACTIVE);
                 end if;
-            elsif st = StREADY and fb(0) = x"93" and fn >= 2 then
-                -- Anticollision
-                claim := to_integer(unsigned(fb(1)(7 downto 4)));
-                k     := to_integer(unsigned(fb(1)(3 downto 0)));
-                hit   := claim = fn and claim >= 2 and claim <= 6 and k <= 7;
+            end procedure;
+
+            -- Anticollision: a reply only if every known bit matches
+            procedure predict_anticollision is
+                variable claim : natural := to_integer(unsigned(fb(1)(7 downto 4)));
+                variable k     : natural := to_integer(unsigned(fb(1)(3 downto 0)));
+                variable hit   : boolean := claim = fn and claim >= 2 and claim <= 6 and k <= 7;
+            begin
                 for i in 0 to 3 loop
                     rb(i) := uid(8 * i + 7 downto 8 * i);
                     if hit and i < claim - 2 and fb(2 + i) /= rb(i) then
@@ -606,9 +591,12 @@ begin
                 if hit then
                     answer(claim - 2, 4, k, StREADY);
                 end if;
-            elsif st = StACTIVE and (fb(0) = x"30" or fb(0) = x"50") then
+            end procedure;
+
+            -- Read and halt
+            procedure predict_active is
+            begin
                 if not crcok then
-                    -- Read and halt
                     ex.flags(SrBitCRCERRF) := '1';
                 elsif fb(0) = x"30" then
                     for i in 0 to 15 loop
@@ -620,6 +608,46 @@ begin
                 elsif fb(1) = x"00" then
                     ex.state := StHALT;
                 end if;
+            end procedure;
+        begin
+            ex := (
+                reply => false,
+                bits  => (others => '0'),
+                n     => 0,
+                state => st,
+                flags => "00010",
+                rxst  => (others => '0'),
+                pay   => false
+            );
+            for j in 0 to ftail - 1 loop
+                tail(j) := fb(fn)(j);
+            end loop;
+
+            if fn = 0 then
+                ex.rxst := "10" & x"00" & tail;
+                predict_short;
+                return;
+            end if;
+
+            -- CRC and parity of the received frame
+            if fn >= 2 then
+                crcok := nfc_crc_a(fb, fn - 2) = fb(fn - 1) & fb(fn - 2);
+            end if;
+            ex.rxst := to_sl(fpar < 0) & to_sl(crcok) & std_logic_vector(to_unsigned(fn, 8)) & fb(0);
+            if fpar >= 0 then
+                ex.flags(SrBitPARERRF) := '1';
+                return;
+            end if;
+
+            -- Commands that count in the current state
+            if st = StREADY and fb(0) = x"93" and fn >= 2 then
+                if fb(1) = x"70" then
+                    predict_select;
+                else
+                    predict_anticollision;
+                end if;
+            elsif st = StACTIVE and (fb(0) = x"30" or fb(0) = x"50") then
+                predict_active;
             end if;
         end procedure;
 
@@ -641,7 +669,7 @@ begin
         -- Clears every event flag
         procedure clear_flags is
         begin
-            wr(SlotNFCxSR, x"0000003E");
+            wr(SlotNFCxSR, SR_ALL_FLAGS);
             flags := (others => '0');
         end procedure;
 
@@ -654,9 +682,9 @@ begin
             check(rdw(SrBitBUSY) = '0', msg & ": BUSY stuck");
             check(rdw(5 downto 1) = flags,
                   msg & ": flags " & bin(rdw(5 downto 1)) & ", expected " & bin(flags));
-            check(to_integer(unsigned(rdw(11 downto 8))) = st,
+            check(nfc_sr_state(rdw) = st,
                   msg & ": STATE " & hex(rdw(11 downto 8)) & ", expected " & integer'image(st));
-            check(rdw(SrBitHALTED) = bool2sl(st = StHALT), msg & ": HALTED");
+            check(rdw(SrBitHALTED) = to_sl(st = StHALT), msg & ": HALTED");
             irqs := (flags(5) or flags(4)) & flags(3 downto 1);
             check(irq = irqs, msg & ": interrupt lines " & bin(irq));
             rd(SlotNFCxDBG);
@@ -670,7 +698,7 @@ begin
         begin
             rd(SlotNFCxRXST);
             check(rdw(17 downto 0) = ex.rxst, "RXST " & hex(rdw) & ", expected " & hex(ex.rxst));
-            k := rnd(0, 63);
+            k := rand.int(0, 63);
             wr(SlotNFCxIDX, nfc_mk_idx(k, '1', '1'));
 
             -- The write is ignored, but the index moves
@@ -688,14 +716,15 @@ begin
 
         -- Random payload accesses through the index, which wraps at the end
         procedure window_op(writes : boolean) is
-            variable k : natural := rnd(0, 63);
+            variable k : natural;
         begin
-            if chance(30) then
-                k := rnd(60, 63);
+            k := rand.int(0, 63);
+            if rand.chance(30) then
+                k := rand.int(60, 63);
             end if;
             wr(SlotNFCxIDX, nfc_mk_idx(k, '1', '0'));
-            for i in 1 to rnd(1, 6) loop
-                if writes and chance(60) then
+            for i in 1 to rand.int(1, 6) loop
+                if writes and rand.chance(60) then
                     mem(k) := rbyte;
                     wr(SlotNFCxDATA, x"000000" & mem(k));
                 else
@@ -708,9 +737,83 @@ begin
             check(rdw = nfc_mk_idx(k, '1', '0'), "IDX after auto-increment");
         end procedure;
 
-        -- One undisturbed exchange; traffic is none, a held status read, or random accesses
+        -- Holds a status read, so that every clock shows BUSY
+        procedure hold_status_read is
+        begin
+            pbus <= (
+                en_mem      => '0',
+                wen         => "1111",
+                addr_periph => std_logic_vector(to_unsigned(SlotNFCxSR, 6)),
+                write_data  => (others => '0')
+            );
+            wait for 10 * (h_clk + h_mem + h_rf);
+            poll_on <= '1';
+        end procedure;
+
+        -- Random register accesses until the frame ends
+        procedure random_accesses(msg : string) is
+        begin
+            wait for 10 * (h_clk + h_mem + h_rf);
+            for i in 1 to rand.int(1, 8) loop
+                exit when snd_busy = '0';
+                case rand.int(0, 3) is
+                    when 0 =>
+                        window_op(not ex.pay);
+
+                    -- An identity written now belongs to the next frame
+                    when 1 =>
+                        uid_nx := rbyte & rbyte & rbyte & rbyte;
+                        wr(SlotNFCxUID, uid_nx);
+                    when 2 =>
+                        wr(SlotNFCxSR, x"00000000");
+                    when others =>
+                        rd(SlotNFCxSR);
+                        check(nfc_sr_state(rdw) = st, msg & ": STATE moved before the frame ended");
+                end case;
+                wait_rising(rf_clk, rand.int(0, 60));
+            end loop;
+        end procedure;
+
+        -- Waits for the reply that follows capture n0 and compares it with the model
+        procedure await_reply(
+            n0  : natural;
+            msg : string) is
+        begin
+            if cap_n = n0 then
+                if rf_tx_en /= '1' then
+                    wait until rf_tx_en = '1' for (sym_n * etu + fdt + 100) * 2 * h_rf;
+                end if;
+                if rf_tx_en = '1' then
+                    wait until rf_tx_en = '0' for 200 * etu * 2 * h_rf;
+                end if;
+                poll_on <= '0';
+                wait_rising(rf_clk);
+                wait until falling_edge(rf_clk);
+                wait for 0 ns;
+                wait for 0 ns;
+            end if;
+            check(cap_n = n0 + 1, msg & ": no complete reply");
+            if cap_n = n0 + 1 then
+                check(
+                    reply_is(ex),
+                    msg & ": wrong reply, " & integer'image(cap_ticks) & " ticks, expected "
+                        & integer'image((ex.n + 2) * etu));
+            end if;
+        end procedure;
+
+        -- Makes sure that no reply follows
+        procedure await_silence(
+            n0  : natural;
+            msg : string) is
+        begin
+            await_sender;
+            wait_rising(rf_clk, fdt + etu + 50);
+            check(cap_n = n0 and rf_tx_en = '0', msg & ": reply where none is due");
+        end procedure;
+
+        -- One undisturbed exchange
         procedure xact(
-            traffic : natural;
+            traffic : traffic_t;
             msg     : string) is
             variable n0 : natural;
             variable g0 : natural;
@@ -720,68 +823,17 @@ begin
             n0 := cap_n;
             g0 := busy_gaps;
             b0 := cap_bad;
-            launch(chance(50));
-            if traffic = 1 and ex.reply then
-                pbus <= (
-                    en_mem      => '0',
-                    wen         => "1111",
-                    addr_periph => std_logic_vector(to_unsigned(SlotNFCxSR, 6)),
-                    write_data  => (others => '0')
-                );
-                wait for 10 * (h_clk + h_mem + h_rf);
-                poll_on <= '1';
-            elsif traffic = 2 then
-                wait for 10 * (h_clk + h_mem + h_rf);
-                for i in 1 to rnd(1, 8) loop
-                    exit when snd_busy = '0';
-                    case rnd(0, 3) is
-                        when 0 =>
-                            window_op(not ex.pay);
-
-                        -- An identity written now belongs to the next frame
-                        when 1 =>
-                            uid_nx := rbyte & rbyte & rbyte & rbyte;
-                            wr(SlotNFCxUID, uid_nx);
-                        when 2 =>
-                            wr(SlotNFCxSR, x"00000000");
-                        when others =>
-                            rd(SlotNFCxSR);
-                            check(to_integer(unsigned(rdw(11 downto 8))) = st,
-                                  msg & ": STATE moved before the frame ended");
-                    end case;
-                    ticks(rnd(0, 60));
-                end loop;
+            launch(rand.chance(50));
+            if traffic = HELD_READ and ex.reply then
+                hold_status_read;
+            elsif traffic = ACCESSES then
+                random_accesses(msg);
             end if;
-
-            -- Wait for the reply, or make sure that there is none
             if ex.reply then
-                if cap_n = n0 then
-                    if rf_tx_en /= '1' then
-                        wait until rf_tx_en = '1' for (sym_n * etu + fdt + 100) * 2 * h_rf;
-                    end if;
-                    if rf_tx_en = '1' then
-                        wait until rf_tx_en = '0' for 200 * etu * 2 * h_rf;
-                    end if;
-                    poll_on <= '0';
-                    ticks(1);
-                    wait until falling_edge(rf_clk);
-                    wait for 0 ns;
-                    wait for 0 ns;
-                end if;
-                check(cap_n = n0 + 1, msg & ": no complete reply");
-                if cap_n = n0 + 1 then
-                    check(
-                        reply_is(ex),
-                        msg & ": wrong reply, " & integer'image(cap_ticks) & " ticks, expected "
-                            & integer'image((ex.n + 2) * etu));
-                end if;
+                await_reply(n0, msg);
                 txc := (txc + 1) mod 65536;
             else
-                if snd_busy = '1' then
-                    wait until snd_busy = '0';
-                end if;
-                ticks(fdt + etu + 50);
-                check(cap_n = n0 and rf_tx_en = '0', msg & ": reply where none is due");
+                await_silence(n0, msg);
             end if;
             poll_on <= '0';
             pbus    <= PERIPH_BUS_IDLE;
@@ -791,15 +843,7 @@ begin
             st    := ex.state;
             flags := flags or ex.flags;
             uid   := uid_nx;
-            ticks(2 * etu);
-        end procedure;
-
-        -- Changes the tag identity
-        procedure set_uid(v : std_logic_vector(31 downto 0)) is
-        begin
-            uid    := v;
-            uid_nx := v;
-            wr(SlotNFCxUID, v);
+            wait_rising(rf_clk, 2 * etu);
         end procedure;
 
         -- Takes the model state from the registers, with nothing in flight
@@ -807,7 +851,7 @@ begin
         begin
             rd(SlotNFCxSR);
             check(rdw(SrBitBUSY) = '0', msg & ": BUSY stuck");
-            st := to_integer(unsigned(rdw(11 downto 8)));
+            st := nfc_sr_state(rdw);
             check(st >= StIDLE and st <= StHALT, msg & ": STATE " & integer'image(st) & " with the field on");
             check(rdw(SrBitFIELDLIVE) = '1', msg & ": FIELDLIVE");
             rd(SlotNFCxDBG);
@@ -821,11 +865,9 @@ begin
             variable quiet : natural := 0;
             variable n     : natural := 0;
         begin
-            if snd_busy = '1' then
-                wait until snd_busy = '0';
-            end if;
+            await_sender;
             while quiet < fdt + 3 * etu + 60 and n < 800 * etu + 4 * fdt loop
-                ticks(1);
+                wait_rising(rf_clk);
                 n     := n + 1;
                 quiet := quiet + 1;
                 if rf_tx_en = '1' then
@@ -850,10 +892,10 @@ begin
         begin
             if st = StACTIVE then
                 mk(HLTA, 0);
-                xact(0, msg & ", HLTA");
+                xact(QUIET, msg & ", HLTA");
             end if;
             mk(WUPA, 0);
-            xact(1, msg & ", WUPA");
+            xact(HELD_READ, msg & ", WUPA");
             check_regs(msg);
         end procedure;
 
@@ -865,26 +907,34 @@ begin
             end if;
             if st = StACTIVE and s /= StACTIVE then
                 mk(HLTA, 0);
-                xact(0, "to HALT");
+                xact(QUIET, "to HALT");
                 if s = StHALT then
                     return;
                 end if;
             end if;
             if st /= StACTIVE and st /= StREADY then
                 mk(WUPA, 0);
-                xact(0, "to READY");
+                xact(QUIET, "to READY");
             end if;
             if s = StREADY then
                 return;
             end if;
             if st = StREADY then
                 mk(SEL, 0);
-                xact(0, "to ACTIVE");
+                xact(QUIET, "to ACTIVE");
             end if;
             if s = StHALT then
                 mk(HLTA, 0);
-                xact(0, "to HALT");
+                xact(QUIET, "to HALT");
             end if;
+        end procedure;
+
+        -- Wake-up in a new field, which must not get the reply of the last one
+        procedure wake_after_field_loss is
+        begin
+            mk(WUPA, 0);
+            xact(HELD_READ, "first frame after a field loss");
+            check_regs("first frame after a field loss");
         end procedure;
 
         -- Approximate ticks from the launch to the end of the frame
@@ -894,114 +944,128 @@ begin
         end function;
 
         -- === Disturbances ===
+        -- Waits for a random point of the exchange, most often near the end of the frame
+        procedure wait_random_point is
+            variable d : natural;
+        begin
+            if rand.chance(60) then
+                d := eoc_ticks - minimum(eoc_ticks, etu) + rand.int(0, etu + 20);
+            elsif ex.reply then
+                d := rand.int(0, eoc_ticks + fdt + (ex.n + 3) * etu + 40);
+            else
+                d := rand.int(0, eoc_ticks);
+            end if;
+            wait_rising(rf_clk, d);
+            wait for rand.int(0, 99) * (2 * h_rf / 100);
+        end procedure;
+
+        -- Field lost, sometimes only for a moment
+        procedure lose_field(len : natural) is
+        begin
+            field <= '0';
+            if rand.chance(70) then
+                snd_stop <= '1';
+            end if;
+            wait_rising(rf_clk, len);
+            if len >= 20 then
+                wait for 10 * (h_clk + h_rf);
+            end if;
+            field <= '1';
+            if len >= 20 and snd_stop = '1' then
+                wait for 10 * (h_clk + h_rf);
+                snd_stop <= '0';
+                settle;
+                resync_model("field loss");
+                wake_after_field_loss;
+            end if;
+        end procedure;
+
+        -- Disabled, then enabled again
+        procedure disable_for(len : natural) is
+        begin
+            cr('0', '1', '0');
+            wait_rising(rf_clk, len);
+            if len >= 20 then
+                settle;
+                check(rf_tx_en = '0', "transmitting while disabled");
+            end if;
+            cr('1', '1', '0');
+        end procedure;
+
+        -- A payload byte written during a read, which may answer with the old or the new block
+        procedure write_window_byte is
+            variable k : natural;
+        begin
+            k := (to_integer(unsigned(fb(1)(3 downto 0))) * 4 + rand.int(0, 15)) mod 64;
+            wr(SlotNFCxIDX, nfc_mk_idx(k, '0', '0'));
+            mem(k) := rbyte;
+            wr(SlotNFCxDATA, x"000000" & mem(k));
+            predict;
+        end procedure;
+
         -- Breaks an exchange at a random point and checks the recovery
         procedure disturb is
-            variable kind   : natural;
-            variable d      : natural;
+            variable kind   : disturb_t;
             variable len    : natural;
             variable n0     : natural;
-            variable k      : natural;
             variable halted : boolean;
+            variable ex_old : expect_t;
         begin
-            kind := rnd(0, 5);
-            mk(cmd_t'val(rnd(0, 6)), 10);
-            if kind = 2 then
+            kind := disturb_t'val(rand.int(0, 5));
+            mk(random_cmd, 10);
+            if kind = HALT_CLEAR then
                 goto_state(StHALT);
-                mk(cmd_t'val(rnd(0, 6)), 10);
-            elsif kind = 3 then
+                mk(random_cmd, 10);
+            elsif kind = WINDOW_WRITE then
                 goto_state(StACTIVE);
                 mk(RDBLK, 0);
             end if;
             halted := fn >= 2 and fb(0) = x"50";
             predict;
-            n0 := cap_n;
-            launch(chance(50));
-            if chance(60) then
-                d := eoc_ticks - minimum(eoc_ticks, etu) + rnd(0, etu + 20);
-            elsif ex.reply then
-                d := rnd(0, eoc_ticks + fdt + (ex.n + 3) * etu + 40);
-            else
-                d := rnd(0, eoc_ticks);
+            ex_old := ex;
+            n0     := cap_n;
+            launch(rand.chance(50));
+            wait_random_point;
+            len := rand.int(1, 12);
+            if rand.chance(50) then
+                len := rand.int(20, 300);
             end if;
-            ticks(d);
-            wait for rnd(0, 99) * (2 * h_rf / 100);
-            len := rnd(1, 12);
-            if chance(50) then
-                len := rnd(20, 300);
-            end if;
+
+            -- Break the exchange
             case kind is
-                -- Field lost, sometimes only for a moment
-                when 0 =>
-                    field <= '0';
-                    if chance(70) then
-                        snd_stop <= '1';
-                    end if;
-                    ticks(len);
-                    if len >= 20 then
-                        wait for 10 * (h_clk + h_rf);
-                    end if;
-                    field <= '1';
-                    if len >= 20 and snd_stop = '1' then
-                        wait for 10 * (h_clk + h_rf);
-                        snd_stop <= '0';
-                        settle;
-                        resync_model("field loss");
-                        mk(WUPA, 0);
-                        xact(1, "first frame after a field loss");
-                        check_regs("first frame after a field loss");
-                    end if;
-
-                -- Disabled, then enabled again
-                when 1 =>
-                    cr('0', '1', '0');
-                    ticks(len);
-                    if len >= 20 then
-                        settle;
-                        check(rf_tx_en = '0', "transmitting while disabled");
-                    end if;
-                    cr('1', '1', '0');
-
-                -- Halt clear against a frame
-                when 2 =>
+                when FIELD_LOSS =>
+                    lose_field(len);
+                when DISABLE =>
+                    disable_for(len);
+                when HALT_CLEAR =>
                     cr('1', '1', '1');
-
-                -- A payload byte written during a read
-                when 3 =>
-                    mem2 := mem;
-                    ex2  := ex;
-                    k    := (to_integer(unsigned(fb(1)(3 downto 0))) * 4 + rnd(0, 15)) mod 64;
-                    wr(SlotNFCxIDX, nfc_mk_idx(k, '0', '0'));
-                    mem(k) := rbyte;
-                    wr(SlotNFCxDATA, x"000000" & mem(k));
-                    predict;
-
-                -- The reader talks over the reply
-                when 4 =>
-                    if snd_busy = '1' then
-                        wait until snd_busy = '0';
-                    end if;
-                    mk(cmd_t'val(rnd(0, 6)), 10);
-                    launch(chance(50));
-
-                -- Disarmed for a moment
-                when others =>
+                when WINDOW_WRITE =>
+                    write_window_byte;
+                when TALK_OVER =>
+                    await_sender;
+                    mk(random_cmd, 10);
+                    launch(rand.chance(50));
+                when DISARM =>
                     cr('1', '0', '0');
-                    ticks(len);
+                    wait_rising(rf_clk, len);
                     cr('1', '1', '0');
             end case;
-            resync("disturbance " & integer'image(kind));
-            if kind = 1 then
+
+            -- Recover, with the effect of the disturbance checked on the way
+            resync("disturbance " & disturb_t'image(kind));
+            if kind = DISABLE then
                 republish;
             end if;
             snd_stop <= '0';
-            if kind = 2 then
+            if kind = HALT_CLEAR then
                 check(st /= StHALT or halted, "HALTCLR lost");
-            elsif kind = 3 and cap_n = n0 + 1 then
-                check(reply_is(ex) or reply_is(ex2), "READ reply is neither the old block nor the new one");
+            elsif kind = WINDOW_WRITE and cap_n = n0 + 1 then
+                check(reply_is(ex) or reply_is(ex_old), "READ reply is neither the old block nor the new one");
             end if;
-            recover("after disturbance " & integer'image(kind));
+            recover("after disturbance " & disturb_t'image(kind));
         end procedure;
 
+        -- === Delay sweeps ===
         -- Halt clear at every tick around the end of an unanswered frame
         procedure sweep_haltclr is
         begin
@@ -1010,7 +1074,7 @@ begin
                 goto_state(StHALT);
                 mk(REQA, 0);
                 launch(true);
-                ticks(eoc_ticks - etu + d);
+                wait_rising(rf_clk, eoc_ticks - etu + d);
                 cr('1', '1', '1');
                 resync("HALTCLR sweep");
                 check(st /= StHALT, "HALTCLR lost at offset " & integer'image(d));
@@ -1027,16 +1091,14 @@ begin
                 predict;
                 launch(true);
                 wait until rf_tx_en = '1' for 1 ms;
-                ticks(rnd(0, (ex.n + 2) * etu - 1));
+                wait_rising(rf_clk, rand.int(0, (ex.n + 2) * etu - 1));
                 field <= '0';
                 wait for 10 * (h_clk + h_rf);
                 field <= '1';
                 settle;
                 resync_model("field sweep");
                 check(st = StIDLE, "STATE after a field loss");
-                mk(WUPA, 0);
-                xact(1, "first frame after a field loss");
-                check_regs("first frame after a field loss");
+                wake_after_field_loss;
             end loop;
         end procedure;
 
@@ -1052,10 +1114,10 @@ begin
                 predict;
                 launch(true);
                 if d <= etu + 12 then
-                    ticks(eoc_ticks - etu + d);
+                    wait_rising(rf_clk, eoc_ticks - etu + d);
                 else
                     wait until rf_tx_en = '1' for 1 ms;
-                    ticks((ex.n + 2) * etu + d - etu - 18);
+                    wait_rising(rf_clk, (ex.n + 2) * etu + d - etu - 18);
                 end if;
                 cr('0', '1', '0');
                 settle;
@@ -1076,25 +1138,24 @@ begin
 
         -- Clears one flag while others arrive; only that flag may change
         procedure w1c_race is
-            variable k : natural := rnd(1, 5);
+            variable k : natural;
             variable m : std_logic_vector(31 downto 0) := (others => '0');
         begin
-            mk(cmd_t'val(rnd(0, 6)), 30);
+            k := rand.int(1, 5);
+            mk(random_cmd, 30);
             predict;
             m(k) := '1';
-            launch(chance(50));
-            ticks(eoc_ticks - etu + rnd(0, etu + 30));
+            launch(rand.chance(50));
+            wait_rising(rf_clk, eoc_ticks - etu + rand.int(0, etu + 30));
             wr(SlotNFCxSR, m);
-            if snd_busy = '1' then
-                wait until snd_busy = '0';
-            end if;
+            await_sender;
             if ex.reply then
                 wait until rf_tx_en = '1' for (fdt + 60) * 2 * h_rf;
                 if rf_tx_en = '1' then
                     wait until rf_tx_en = '0';
                 end if;
             end if;
-            ticks(fdt + 2 * etu);
+            wait_rising(rf_clk, fdt + 2 * etu);
             settle;
             rd(SlotNFCxSR);
             flags    := flags or ex.flags;
@@ -1109,123 +1170,142 @@ begin
             st := ex.state;
         end procedure;
 
-        variable e0  : natural;
-        variable fr0 : natural;
-    begin
-        -- === Tests ===
-        -- Seed the random generator
-        s1 := SEED;
-        s2 := 1 + (SEED * 7919) mod 2147480000;
-        for i in 1 to 10 loop
-            e0 := rnd(0, 1);
-        end loop;
+        -- Random frame, with everything that software can see of it checked
+        procedure random_frame is
+        begin
+            mk(random_cmd, 25);
+            xact(traffic_t'val(rand.int(0, 2)), "random frame");
+            check_regs("random frame");
+            check_rx;
+            if rand.chance(70) then
+                clear_flags;
+            end if;
+        end procedure;
 
-        -- One episode: random clocks, timing and tag identity
-        for e in 1 to EPISODES loop
-            ep     := e;
-            stp    := 0;
+        -- Frames back to back, with the registers checked at the end
+        procedure back_to_back is
+            variable events0 : natural;
+            variable frames0 : natural;
+        begin
+            settle;
+            events0 := evt_rx_n;
+            frames0 := frames;
+            for i in 1 to rand.int(2, 5) loop
+                mk(random_cmd, 10);
+                xact(QUIET, "back-to-back frame");
+            end loop;
+            check_regs("back-to-back frames");
+            check(evt_rx_n - events0 = frames - frames0, "evt_rxframe did not flip once per frame");
+        end procedure;
+
+        -- === Episodes ===
+        -- New clocks, line timing and tag identity
+        procedure start_episode is
+        begin
             resetn <= '0';
             field  <= '0';
-            h_rf   <= rnd(2000, 5000) * 10 ps;
-            h_clk  <= rnd(500, 4000) * 10 ps;
+            h_rf   <= rand.int(2000, 5000) * 10 ps;
+            h_clk  <= rand.int(500, 4000) * 10 ps;
             wait for 1 ps;
             h_mem  <= h_clk;
-            if chance(70) then
-                h_mem <= rnd(500, 6000) * 10 ps;
+            if rand.chance(70) then
+                h_mem <= rand.int(500, 6000) * 10 ps;
             end if;
-            etu   <= 2 * rnd(6, 12);
+            etu   <= 2 * rand.int(6, 12);
             wait for 0 ns;
-            pause <= rnd(2, etu / 2 - 3);
-            subc  <= rnd(1, 3);
+            pause <= rand.int(2, etu / 2 - 3);
+            subc  <= rand.int(1, 3);
             wait for 1 us;
             resetn <= '1';
             settle;
-            atqa := rbyte & rbyte;
-            sak  := rbyte;
-            fdt  := rnd(0, 40);
-            st   := StIDLE;
-            rxc  := 0;
-            txc  := 0;
-            set_uid(rbyte & rbyte & rbyte & rbyte);
-            wr(SlotNFCxCFG, nfc_mk_cfg(atqa, sak));
-            wr(SlotNFCxTIM, nfc_mk_tim(fdt, etu, subc));
-            wr(SlotNFCxIDX, nfc_mk_idx(0, '1', '0'));
-            for i in 0 to 63 loop
+
+            -- Identity and payload, in the model and in the registers
+            atqa   := rbyte & rbyte;
+            sak    := rbyte;
+            fdt    := rand.int(0, 40);
+            st     := StIDLE;
+            rxc    := 0;
+            txc    := 0;
+            uid    := rbyte & rbyte & rbyte & rbyte;
+            uid_nx := uid;
+            nfc_configure(ClkMem, pbus, uid, atqa, sak, fdt, etu, subc);
+            for i in mem'range loop
                 mem(i) := rbyte;
-                wr(SlotNFCxDATA, x"000000" & mem(i));
             end loop;
+            nfc_load_window(ClkMem, pbus, mem);
             cr('1', '1', '0');
             field <= '1';
             settle;
             flags := "00001";
             check_regs("field on");
             clear_flags;
+        end procedure;
 
-            -- Random steps within the episode
-            for s in 1 to STEPS loop
-                stp := s;
-                case rnd(0, 9) is
-                    -- Random frame
-                    when 0 to 4 =>
-                        mk(cmd_t'val(rnd(0, 6)), 25);
-                        xact(rnd(0, 2), "random frame");
-                        check_regs("random frame");
-                        check_rx;
-                        if chance(70) then
-                            clear_flags;
-                        end if;
+        -- One random step
+        procedure random_step is
+        begin
+            case rand.int(0, 9) is
+                when 0 to 4 =>
+                    random_frame;
+                when 5 =>
+                    back_to_back;
+                when 6 =>
+                    goto_state(rand.int(StREADY, StHALT));
+                    check_regs("state walk");
+                when 7 =>
+                    w1c_race;
+                    check_regs("W1C race");
+                    window_op(true);
+                when others =>
+                    disturb;
+            end case;
+        end procedure;
 
-                    -- Frames back to back, with the registers checked at the end
-                    when 5 =>
-                        settle;
-                        e0  := evt_rx_n;
-                        fr0 := frames;
-                        for i in 1 to rnd(2, 5) loop
-                            mk(cmd_t'val(rnd(0, 6)), 10);
-                            xact(0, "back-to-back frame");
-                        end loop;
-                        check_regs("back-to-back frames");
-                        check(evt_rx_n - e0 = frames - fr0, "evt_rxframe did not flip once per frame");
-
-                    -- Walk to a random state
-                    when 6 =>
-                        goto_state(rnd(StREADY, StHALT));
-                        check_regs("state walk");
-
-                    -- Clear race and payload access
-                    when 7 =>
-                        w1c_race;
-                        check_regs("W1C race");
-                        window_op(true);
-
-                    -- Disturbance
-                    when others =>
-                        disturb;
-                end case;
-                check(dark_tx = 0, "transmitting without a field for " & integer'image(dark_tx) & " ticks");
-                exit when errs > 0;
-            end loop;
-            exit when errs > 0;
-
-            -- One delay sweep, chosen by the episode
-            case e mod 4 is
+        -- One delay sweep, chosen by the episode
+        procedure delay_sweep is
+        begin
+            case ep mod 4 is
                 when 1      => sweep_haltclr;
                 when 2      => sweep_disable;
                 when 3      => sweep_field;
                 when others => null;
             end case;
+        end procedure;
+
+        -- No transmission without a field so far
+        procedure check_dark is
+        begin
             check(dark_tx = 0, "transmitting without a field for " & integer'image(dark_tx) & " ticks");
-            exit when errs > 0;
+        end procedure;
+
+    begin
+        -- === Tests ===
+        -- Seed the random generator and drop its first values
+        rand.seed(SEED, 1 + (SEED * 7919) mod 2147480000);
+        for i in 1 to 10 loop
+            skip := rand.int(0, 1);
+        end loop;
+
+        -- Stop at the first failure, because the model no longer matches after it
+        for e in 1 to EPISODES loop
+            ep  := e;
+            stp := 0;
+            start_episode;
+            for s in 1 to STEPS loop
+                stp := s;
+                random_step;
+                check_dark;
+                exit when sb.errors > 0;
+            end loop;
+            exit when sb.errors > 0;
+            delay_sweep;
+            check_dark;
+            exit when sb.errors > 0;
         end loop;
 
         -- Final verdict
-        if errs = 0 then
-            report "NFC_RAND_TB PASS SEED=" & integer'image(SEED) & ", " & integer'image(frames) & " frames"
-                severity note;
-        else
-            report "NFC_RAND_TB FAILED SEED=" & integer'image(SEED) severity error;
-        end if;
-        stop;
+        report "NFC_RAND_TB SEED=" & integer'image(SEED) & ", " & integer'image(frames) & " frames" severity note;
+        sb.finish("NFC_RAND_TB");
         wait;
     end process;
 
