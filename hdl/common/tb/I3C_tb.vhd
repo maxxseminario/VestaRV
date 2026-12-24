@@ -182,6 +182,7 @@ architecture sim of I3C_tb is
     signal f_edges     : natural := 0;
     signal dut_ibip    : std_logic;
     signal ibip_fell   : time    := 0 ns;
+    signal dev_unlisted: boolean := false;             -- device A has no table entry, so it is always refused
     signal tc_rose     : time    := 0 ns;
 
     -- Check counter shared by all groups
@@ -299,7 +300,7 @@ begin
                     dev_mdb(i)    <= std_logic_vector(unsigned(dev_mdb(i)) + 1);
                 else
                     dev_refused(i) <= dev_refused(i) + 1;
-                    dchk(dut_ibip = '1' or ibip_fell > t0, "refused although I3CIBIP is clear");
+                    dchk(dut_ibip = '1' or ibip_fell > t0 or (i = 0 and dev_unlisted), "refused although I3CIBIP is clear");
                 end if;
                 dchk(f_rises = want, "the IBI frame has " & integer'image(f_rises) & " SCL cycles, not " & integer'image(want));
                 dchk(f_edges = 2, "SDA moves with SCL high only at START and STOP");
@@ -1226,6 +1227,70 @@ begin
             rchk(dev_served = dev_req, "an IBI is accepted once");
             bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, d);
             rchk(d = x"00000000", "nothing is left, I3CxSR = " & hex(d));
+        end procedure;
+
+        -- Fill the device table: device A in entry 0, device B in entry 1, the rest empty
+        procedure list_devices(
+            a_valid,
+            a_data,
+            b_valid : std_logic) is
+        begin
+            prog_dat(0, a_valid, "0001000", a_valid, "0000000", '0');
+            bus_write(clk, pbus, SlotI3CxDATINFO, x"220" & '0' & a_data & "00" & x"A000");
+            prog_dat(1, b_valid, "0001100", b_valid, "0000000", '0');
+            bus_write(clk, pbus, SlotI3CxDATINFO, x"4404B000");
+            prog_dat(2, '0', "0000000", '0', "0000000", '0');
+            prog_dat(3, '0', "0000000", '0', "0000000", '0');
+        end procedure;
+
+        -- A private write that must work at the first try
+        procedure write_once(t : txn_t) is
+        begin
+            tx_b(0) := rbyte;
+            i3c_cfg_model(t.addr, false, false, 1, x"00", false);
+            launch(t);
+            serve(t);
+            grade(t, 1, true);
+            bus_write(clk, pbus, SlotI3CxSR, x"000001FE");
+        end procedure;
+
+        -- Device A raises one IBI, and everything that shows an accepted or a refused one is checked
+        procedure try_ibi(
+            t      : txn_t;
+            data   : boolean;
+            mdb    : std_logic_vector(7 downto 0);
+            listed : boolean) is
+            variable d      : std_logic_vector(31 downto 0);
+            variable want   : std_logic_vector(31 downto 0) := x"00000000";
+            variable before : natural;
+            variable rises  : natural := 10;
+        begin
+            if listed then
+                want := x"00020088";
+                if data then
+                    want  := x"0003" & mdb & x"88";
+                    rises := 19;
+                end if;
+            end if;
+            bus_write(clk, pbus, SlotI3CxCR, cr_of(t));
+            before         := a_obs_ibi_count;
+            a_ibi_has_data <= data;
+            ask_ibi(0, 0 ns, mdb);
+            for i in 1 to 2000 + 200 * slow(t) loop
+                ticks(1);
+                exit when a_obs_ibi_count /= before;
+            end loop;
+            rchk(a_obs_ibi_count = before + 1, "the IBI frame ends with a STOP");
+            ticks(8 * slow(t) + 20);
+            rchk((a_obs_ibi_acked = '1') = listed, "the table decides the ACK");
+            rchk(f_rises = rises, "the IBI frame has " & integer'image(f_rises) & " SCL cycles, not " & integer'image(rises));
+            rchk(sda_x = '1' and scl_x = '1' and not in_frame, "the bus is free after the IBI");
+            bus_read(clk, pbus, rdata_out, SlotI3CxSR, d);
+            rchk((d = x"00000200") = listed and (d = x"00000000") = not listed, "the flags after the IBI, I3CxSR = " & hex(d));
+            rchk((irq_ibi = '1') = listed, "the interrupt follows the ACK");
+            bus_read(clk, pbus, rdata_out, SlotI3CxIBI, d);
+            rchk(d = want, "I3CxIBI after the IBI, got " & hex(d) & " want " & hex(want));
+            bus_write(clk, pbus, SlotI3CxSR, x"00000200");
         end procedure;
 
         -- READBACK NOTE: a slot-5 write carries IDX and the entry's firmware fields, so re-selecting an entry rewrites its EVALID/DYNADDR/DYNVALID/STAT while leaving PID/BCR/DCR in slots 6/7 untouched.
@@ -2988,6 +3053,97 @@ begin
         mem_per <= 0 ns;
         dev_on  <= false;
         ticks(200);
+
+        report "=== GROUP 29: the device table decides who may interrupt, seed " & integer'image(STRESS_SEED) & " ===" severity note;
+        b_data <= true;
+        release_targets;
+        for k in 0 to 4 loop
+            q    := TXN0;
+            q.od := DIVS_A(k);
+            q.pp := q.od;
+            -- Listed, with and without a data byte
+            rcase := 1000 * k;
+            list_devices('1', '1', '1');
+            try_ibi(q, true, x"5C", true);
+            write_once(q);
+            try_ibi(q, true, x"DC", true);
+            write_once(q);
+            list_devices('1', '0', '1');
+            try_ibi(q, false, x"00", true);
+            write_once(q);
+            -- Refused: 0 another device is listed, 1 the table is empty, 2 only the valid bit of the address is clear
+            for table in 0 to 2 loop
+                for kind in 0 to 2 loop
+                    rcase := 1000 * k + 100 + 10 * table + kind;
+                    case table is
+                        when 0      => list_devices('0', '1', '1');
+                            prog_dat(0, '0', "0000000", '0', "0000000", '0');
+                        when 1      => list_devices('0', '0', '0');
+                            prog_dat(0, '0', "0000000", '0', "0000000", '0');
+                            prog_dat(1, '0', "0000000", '0', "0000000", '0');
+                        when others => list_devices('0', '1', '1');
+                            prog_dat(0, '1', "0001000", '0', "0001000", '1');
+                    end case;
+                    r_mdb := x"DC" when kind = 2 else x"5C";
+                    try_ibi(q, kind > 0, r_mdb, false);
+                    write_once(q);
+                    -- A listed device is served right after a refused one
+                    if table = 0 then
+                        try_ibi(q, kind > 0, r_mdb, false);
+                        dev_req(1) <= dev_req(1) + 1;
+                        r_mdb      := dev_mdb(1);
+                        await_flag(SrBitIBIP, "I3CIBIP of the listed device");
+                        bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
+                        rchk(rdw = x"0003" & r_mdb & x"8C", "the listed device is served, got " & hex(rdw));
+                        ticks(10 * slow(q) + 200);
+                        rchk(dev_served(1) = dev_req(1), "the listed device sees its ACK");
+                        bus_write(clk, pbus, SlotI3CxSR, x"00000200");
+                    end if;
+                end loop;
+            end loop;
+            -- SETDASA sets the valid bit of the address alone, and that is enough
+            rcase := 1000 * k + 200;
+            list_devices('1', '1', '1');
+            prog_dat(0, '0', "0001000", '1', "0000000", '0');
+            try_ibi(q, true, x"5C", true);
+            write_once(q);
+        end loop;
+
+        -- An unlisted device repeats its IBI for as long as it is refused, beside writes that must all work
+        for k in 0 to 2 loop
+            rcase := 9000 + k;
+            q      := TXN0;
+            q.addr := "0000100";
+            q.od   := DIVS_A(k);
+            q.pp   := q.od;
+            list_devices('0', '1', '1');
+            bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
+            a_ibi_has_data <= true;
+            dev_unlisted   <= true;
+            dev_on         <= true;
+            r_len          := dev_refused(0);
+            dev_req(0)     <= dev_req(0) + 1;
+            for i in 1 to 20 loop
+                ticks(rnd(0, 200 * slow(q)));
+                write_once(q);
+                rchk(flags(SrBitIBIP) = '0', "a refused IBI sets no flag");
+            end loop;
+            ticks(400 * slow(q));
+            rchk(dev_refused(0) >= r_len + 5, "the device is refused again and again, " & integer'image(dev_refused(0) - r_len) & " times");
+            rchk(dev_served(0) /= dev_req(0), "the device is still waiting");
+            -- Once listed, it is served
+            r_mdb := dev_mdb(0);
+            list_devices('1', '1', '1');
+            await_flag(SrBitIBIP, "I3CIBIP of the device that is now listed");
+            bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
+            rchk(rdw = x"0003" & r_mdb & x"88", "the waiting device is served, got " & hex(rdw));
+            ticks(10 * slow(q) + 200);
+            rchk(dev_served(0) = dev_req(0), "the waiting device sees its ACK");
+            bus_write(clk, pbus, SlotI3CxSR, x"00000200");
+            dev_on       <= false;
+            dev_unlisted <= false;
+            ticks(10);
+        end loop;
 
         report "I3C stress: seed " & integer'image(STRESS_SEED) & ", " & integer'image(rchecks) & " checks, "
                & integer'image(sb.errors) & " failed" severity note;
