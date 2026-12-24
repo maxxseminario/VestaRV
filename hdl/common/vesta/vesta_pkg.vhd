@@ -7,7 +7,6 @@ package vesta_pkg is
     -- === State type ===
     -- vesta_tracer mirrors this order positionally: append new states at the tail, never insert or reorder.
     type cpu_state is (
-        INITIALIZE,
         SLEEPING,
         EXECUTE,
         MEMORY_WAIT,

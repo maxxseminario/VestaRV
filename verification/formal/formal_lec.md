@@ -14,7 +14,7 @@ marked "simulation" is simulation, however exhaustive it sounds.
 | Any RTL-to-netlist equivalence, any block | **NOT PROVEN.** Conformal absent |
 | `P_RESV_GATED_IS_QUIET` is a tautology | Exhaustive: 512/512 assignments of its body hold. A fact about the property text, not the RTL |
 | F4b `FPU_DONE` clause reached and able to fire (K7 deferral 1) | Simulation: 4/4 witnesses, mutant fires. Knobs-on bare core |
-| S3 PERM assertions (K7 deferral 2) | Simulation: 21/23 rows witnessed and row-deletion killed; 2 INITIALIZE rows unreached (SN-1) |
+| S3 PERM assertions (K7 deferral 2) | Simulation: 21/23 rows witnessed and row-deletion killed; 2 INITIALIZE rows unreached (SN-1), since removed with that state |
 | 13 non-mutant-proven S4 properties | Simulation: 12 now seen failing; 1 cannot fail (tautology) |
 | Fabric contracts at N=5 and N=7 | Simulation: clean, witnesses complete, all mutants killed |
 | 11 fabric monitors, 6 PMP checks on random traffic | Simulation: zero violations, 2 seeds. Unvisited states unknown |
@@ -85,7 +85,7 @@ phases. P_NO_META_* can only ever be simulation: a two-valued engine has no 'X'.
 
 **S3 PERM.** 13 images, knobs-on core. 25/27 witnesses, 0 design-assertion fires,
 13/13 pass. Each of 21 reached rows, deleted, fires S3 PERM naming that state. Silent:
-W_RD_INITIALIZE, W_ST_INITIALIZE (SN-1). IRQ_SV and IRQ_REST need the runner's `--irq`
+W_RD_INITIALIZE, W_ST_INITIALIZE (SN-1; the state no longer exists). IRQ_SV and IRQ_REST need the runner's `--irq`
 bench, a scratch copy with one interrupt and an `iret` at IVT slot 0; without it
 22/27. Rows are parsed from `vesta.vhd`, and the runner refuses a row with no witness.
 

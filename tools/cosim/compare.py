@@ -37,7 +37,6 @@ FINDING_TAGS = (
     "TRAPSTORE",      # finding F8           -- TRAP_STATE can store forever
     "ADDRMISMATCH",   # A3 suppression whose address equality failed
     "LANEMISMATCH",   # data_addr(1:0) vs the lowest active wen lane
-    "INIT",           # R6 -- INITIALIZE actually executed
     "IRETPHANTOM",    # finding F9           -- every iret reads address 0
     "SLEEPEXIT",      # R5 -- a SLEEPING exit with no WFI dispatch
     "SCGHOST",        # A16 / finding T2     -- resv_unit suppressed an sc.w write

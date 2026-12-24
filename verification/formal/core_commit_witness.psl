@@ -29,7 +29,6 @@ vunit core_commit_witness (vesta(struct)) {
 
     -- S3 PERM, one witness per permitted row: intent high in that state.
     W_RD_EXECUTE : assert never {resetn = '1' and current_state = EXECUTE and ci_rd_commit = '1'};
-    W_RD_INITIALIZE : assert never {resetn = '1' and current_state = INITIALIZE and ci_rd_commit = '1'};
     W_RD_MEMORY_WAIT : assert never {resetn = '1' and current_state = MEMORY_WAIT and ci_rd_commit = '1'};
     W_RD_DIV_DONE : assert never {resetn = '1' and current_state = DIV_DONE and ci_rd_commit = '1'};
     W_RD_FPU_DONE : assert never {resetn = '1' and current_state = FPU_DONE and ci_rd_commit = '1'};
@@ -45,7 +44,6 @@ vunit core_commit_witness (vesta(struct)) {
     W_SP_IRQ_REST : assert never {resetn = '1' and current_state = IRQ_REST and ci_sp_commit = '1'};
     W_SP_ZCM_SP_COMMIT : assert never {resetn = '1' and current_state = ZCM_SP_COMMIT and ci_sp_commit = '1'};
     W_ST_EXECUTE : assert never {resetn = '1' and current_state = EXECUTE and ci_st_lanes /= "0000"};
-    W_ST_INITIALIZE : assert never {resetn = '1' and current_state = INITIALIZE and ci_st_lanes /= "0000"};
     W_ST_AMO_WRITE : assert never {resetn = '1' and current_state = AMO_WRITE and ci_st_lanes /= "0000"};
     W_ST_SC_CHECK : assert never {resetn = '1' and current_state = SC_CHECK and ci_st_lanes /= "0000"};
     W_ST_CBOZ_WRITE : assert never {resetn = '1' and current_state = CBOZ_WRITE and ci_st_lanes /= "0000"};

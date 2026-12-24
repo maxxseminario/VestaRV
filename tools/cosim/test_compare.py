@@ -540,12 +540,10 @@ def main():
                "# TRAPSTORE 00 0000bf63 00008690\n",
                "# ADDRMISMATCH 00 0000bf64 00008690 00008694\n",
                "# LANEMISMATCH 00 0000bf65 00008691 0\n",
-               "# INIT 00 00000001\n",
                "# IRETPHANTOM 00 0000bf66 00000000\n"] + RTL20, S,
            expect_in_stderr=["# CSRLEAK        2", "# SCFAILRD       1",
                              "# TRAPSTORE      1", "# ADDRMISMATCH   1",
-                             "# LANEMISMATCH   1", "# INIT           1",
-                             "# IRETPHANTOM    1"])
+                             "# LANEMISMATCH   1", "# IRETPHANTOM    1"])
     h.case("exit0 X records are dropped, never compared (§5)",
            0, [HEADER] + RTL20[:3] + ["X 00 0000bf60 wfi_enter\n",
                                       "X 00 0000bf61 wfi_wake\n"] + RTL20[3:],
