@@ -858,6 +858,19 @@ chip_artifact(
     target = ":chip_artifacts_castalia_bench",
 )
 
+# The RTL pair of //opensource_sim/castalia_bench
+chip_artifact(
+    name = "castalia_bench_mcu_vhd",
+    rel_path = "out/hdl/MCU.vhd",
+    target = ":chip_artifacts_castalia_bench",
+)
+
+chip_artifact(
+    name = "castalia_bench_memorymap_vhd",
+    rel_path = "out/hdl/MemoryMap.vhd",
+    target = ":chip_artifacts_castalia_bench",
+)
+
 # The register gates the tape-out family carries, handed the CastaliaB artifacts.
 # The peripheral set is identical to the tape-out configuration's, so these grade
 # the same register tree; what they add is that the ISA/privilege knobs do not

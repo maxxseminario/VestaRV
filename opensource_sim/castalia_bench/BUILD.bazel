@@ -1,0 +1,70 @@
+# The debug benches that drive ports of the chip which reach no pin. Only config/castalia_bench.json
+# has those ports, so the generated MCU.vhd and MemoryMap.vhd replace the tracked pair in the
+# shared analysis order, as in //opensource_sim/castalia_b.
+
+load("//opensource_sim/castalia_b:defs.bzl", "CASTALIA_B_HEAD", "CASTALIA_B_MID")
+load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_set")
+
+package(default_visibility = ["//visibility:public"])
+
+vhdl_source_set(
+    name = "head_srcs",
+    paths = CASTALIA_B_HEAD,
+    pool = ["//hdl:vhdl_sources"],
+)
+
+vhdl_source_set(
+    name = "mid_srcs",
+    paths = CASTALIA_B_MID,
+    pool = ["//hdl:vhdl_sources"],
+)
+
+[
+    vhdl_source_set(
+        name = bench + "_srcs",
+        paths = [
+            "hdl/common/tb/serial_flash.vhd",
+            "hdl/common/tb/%s.vhd" % bench,
+        ],
+        pool = ["//hdl:vhdl_sources"],
+    )
+    for bench in [
+        "dbg_dmi_tb",
+        "dbg_tap_tb",
+    ]
+]
+
+# The chip keeps its own clocks running after the last check, at 0.9 ms and 3.0 ms, so stop_time
+# ends the run. A run cut short prints no verdict and fails.
+[
+    ghdl_test(
+        name = bench,
+        size = "medium",
+        srcs = [
+            "//opensource_sim/mcu:rom_image_boot",
+            "//opensource_sim/mcu:mem_macros_sim.vhd",
+            ":head_srcs",
+            "//platform/common:castalia_bench_memorymap_vhd",
+            ":mid_srcs",
+            "//platform/common:castalia_bench_mcu_vhd",
+            "//opensource_sim/rv4th:pads_sim.vhd",
+            ":%s_srcs" % bench,
+        ],
+        cwd_files = {"//verification/isa:rv32ui-p-simple_flashed": "../rcf"},
+        data = ["//software/bootrom_mp:rom_rcf"],
+        entity = bench,
+        flags = [
+            "-fsynopsys",
+            "-frelaxed",
+        ],
+        generics = {"NHARTS_G": "5"},
+        pass_pattern = "ALL CHECKS PASSED",
+        sim_timeout_s = 280,
+        stop_time = stop_time,
+        tags = ["ghdl"],
+    )
+    for bench, stop_time in [
+        ("dbg_dmi_tb", "3ms"),
+        ("dbg_tap_tb", "8ms"),
+    ]
+]
