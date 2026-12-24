@@ -775,7 +775,8 @@ begin
 
     rx_done <= (rx_tgl_q(0) xor m_rx_prev) or (rx_tgl_q(1) xor s_rx_prev);
 
-    -- SPITCIF is set at the edge that loads SPIxRX_mem and wins over a clear, so a read clears only the frame it returns.
+    -- SPITCIF is set at the edge that loads SPIxRX_mem and wins over a clear, so a read clears only the frame it
+    -- returns.
     rx_cap_proc: process(clk_mem, resetn)
     begin
         if resetn = '0' then

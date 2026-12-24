@@ -431,8 +431,8 @@ begin
         );
 
     -- === Flags in the bus domain ===
-    -- The clears come first so a coincident set wins and no event is lost. clr_SR_RX comes one edge after the RX access,
-    -- so it must also spare a byte that arrived at the access itself (rx_new), which the access did not return.
+    -- The clears come first so a coincident set wins and no event is lost. clr_SR_RX comes one edge after the RX
+    -- access, so it must also spare a byte that arrived at the access itself (rx_new), which the access did not return.
     flags_cdc_proc: process(resetn, clk_mem)
     begin
         if resetn = '0' then
