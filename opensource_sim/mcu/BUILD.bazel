@@ -308,7 +308,11 @@ _TILE_DIVERT = {
 
 vhdl_source_set(
     name = "tile_divert_tb_srcs",
-    paths = ["hdl/common/tb/tile_divert_tb.vhd"],
+    paths = [
+        "hdl/common/tb/periph_tb_pkg.vhd",
+        "hdl/common/tb/prog_tb_pkg.vhd",
+        "hdl/common/tb/tile_divert_tb.vhd",
+    ],
     pool = ["//hdl:vhdl_sources"],
 )
 
