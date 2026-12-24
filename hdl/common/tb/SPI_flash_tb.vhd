@@ -183,6 +183,18 @@ begin
             RAM_FILE_PATH => "../rcf/spiflash_xiptest_a.rcf"
         );
 
+    -- Each flash command must be the 0Bh read; the model answers 03h in the same way
+    opcode_proc : process
+        variable opcode : std_logic_vector(7 downto 0);
+    begin
+        wait until falling_edge(cs_flash_out);
+        for i in 1 to 8 loop
+            wait until rising_edge(sck_out);
+            opcode := opcode(6 downto 0) & mosi_out;
+        end loop;
+        sb.check_slv("flash read opcode is 0Bh", opcode, x"0B");
+    end process;
+
     -- === Test sequence ===
     -- Wakes the flash, sets up the peripheral and reads the image back
     stim_proc : process
