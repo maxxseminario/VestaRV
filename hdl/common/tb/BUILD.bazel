@@ -238,6 +238,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":mp_arbiter_rtl",
+        "periph_tb_pkg.vhd",
         "mp_arbiter_rand_tb.vhd",
     ],
     entity = "mp_arbiter_rand_tb",
