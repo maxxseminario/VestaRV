@@ -164,6 +164,7 @@ architecture behavioral of I3C is
     signal t_dlen                               : natural range 0 to 255;
     signal t_odbr, t_ppbr, t_cccop, hdr_byte    : std_logic_vector(7 downto 0);
     signal in_ccc_hdr, last_byte, cmd_7e        : std_logic;
+    signal arb_lost                             : std_logic;
 
     -- Pin drivers
     signal sda_drv, sda_release, sda_pp, scl_r : std_logic;
@@ -546,6 +547,9 @@ begin
     hdr_byte  <= x"FC" when cmd_7e = '1' else cmd_q(I3CADDR_MSB downto I3CADDR_LSB) & cmd_q(I3CRNW_LSB);
     last_byte <= bool2sl(dbyte = t_dlen - 1);
 
+    -- Another device pulls SDA low while the header sends a one
+    arb_lost <= bool2sl(ph = P_ADDR and sub = 2 and shift(7) = '1' and SDA_IN = '0');
+
     -- the transfer's settings, frozen as it leaves P_IDLE; an in-band interrupt runs in I3C mode with open-drain data
     launch_proc: process(clk_baud)
     begin
@@ -662,7 +666,42 @@ begin
         end if;
     end process;
 
-    -- Runs the bus one quarter bit at a time
+    -- Splits each bit into quarter steps and drives SCL: low, high, high, low
+    bit_proc: process(
+        resetn,
+        clk_baud,
+        q_en)
+    begin
+        if resetn = '0' or q_en = '0' then
+            sub   <= 0;
+            scl_r <= '1';
+        elsif rising_edge(clk_baud) then
+            case ph is
+                when P_IDLE | P_DONE =>
+                    scl_r <= '1';
+                    sub   <= 0;
+
+                when P_START =>
+                    scl_r <= bool2sl(sub = 0);
+                    sub   <= (sub + 1) mod 2;
+
+                -- SCL stays low while the framer waits
+                when P_WLOAD | P_RWAIT | P_DAA_CAPTURE | P_IBI_CAP =>
+                    scl_r <= '0';
+                    sub   <= 0;
+
+                -- STOP ends with SCL high
+                when others =>
+                    scl_r <= bool2sl(sub = 1 or sub = 2 or (sub = 3 and ph = P_STOP));
+                    sub   <= (sub + 1) mod 4;
+                    if arb_lost = '1' then
+                        sub <= 0;
+                    end if;
+            end case;
+        end if;
+    end process;
+
+    -- Decides the next phase
     fsm_proc: process(
         resetn,
         clk_baud,
@@ -809,11 +848,9 @@ begin
     begin
         if resetn = '0' or q_en = '0' then
             ph          <= P_IDLE;
-            sub         <= 0;
             bitno       <= 0;
             dbyte       <= 0;
             daa_bit     <= 0;
-            scl_r       <= '1';
             sda_release <= '1';
             sda_pp      <= '0';
             sda_drv     <= '1';
@@ -829,21 +866,10 @@ begin
         elsif rising_edge(clk_baud) then
             clr_ibi_req <= '0';
 
-            -- every bit takes four quarter steps, SCL low, high, high, low; the phases in the first arm are not bits
-            case ph is
-                when P_IDLE | P_START | P_WLOAD | P_RWAIT | P_DONE | P_DAA_CAPTURE | P_IBI_CAP =>
-                    null;
-                when others =>
-                    scl_r <= bool2sl(sub = 1 or sub = 2);
-                    sub   <= (sub + 1) mod 4;
-            end case;
-
             case ph is
                 -- Wait for a launch or an in-band interrupt
                 when P_IDLE =>
                     release_sda;
-                    scl_r   <= '1';
-                    sub     <= 0;
                     pp_rate <= '0';
                     if i3c_launch = '1' then
                         busy        <= '1';
@@ -867,12 +893,8 @@ begin
                 when P_START =>
                     if sub = 0 then
                         drive_sda('0', '0');
-                        scl_r <= '1';
-                        sub   <= 1;
                     else
-                        scl_r <= '0';
-                        sub   <= 0;
-                        ph    <= P_ADDR;
+                        ph <= P_ADDR;
                     end if;
 
                 when P_SR =>
@@ -884,10 +906,9 @@ begin
                 -- Header byte, with arbitration check
                 when P_ADDR =>
                     shift_out('0', P_ACK);
-                    if sub = 2 and shift(7) = '1' and SDA_IN = '0' then
+                    if arb_lost = '1' then
                         raise(I3CARBLOST_LSB);
-                        sub <= 0;
-                        ph  <= P_DONE;
+                        ph <= P_DONE;
                     end if;
 
                 -- Acknowledge of the header
@@ -910,10 +931,8 @@ begin
                 -- Write: wait for a byte, send it, then parity or acknowledge
                 when P_WLOAD =>
                     release_sda;
-                    scl_r <= '0';
                     if tx_arm = '1' then
                         tx_done <= not tx_done;
-                        sub     <= 0;
                         tx_byte <= regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB);
                         send(regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB), P_WDATA);
                     end if;
@@ -974,9 +993,7 @@ begin
 
                 when P_RWAIT =>
                     release_sda;
-                    scl_r <= '0';
                     bitno <= 0;
-                    sub   <= 0;
                     handshake(HS_RX, P_RDATA);
 
                 -- STOP and return to idle
@@ -986,14 +1003,11 @@ begin
                     elsif sub = 2 then
                         sda_release <= '1';
                     elsif sub = 3 then
-                        scl_r <= '1';
-                        ph    <= P_DONE;
+                        ph <= P_DONE;
                     end if;
 
                 when P_DONE =>
                     release_sda;
-                    scl_r      <= '1';
-                    sub        <= 0;
                     busy       <= '0';
                     launch_run <= '0';
                     ph         <= P_IDLE;
