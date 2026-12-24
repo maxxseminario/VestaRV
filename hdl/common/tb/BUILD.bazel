@@ -635,6 +635,21 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# The same handler in the bare core, nested and not, with bus stalls and a sleeping main program. About 60 s.
+ghdl_test(
+    name = "vesta_nested_irq_tb",
+    size = "medium",
+    srcs = [
+        "//opensource_sim/isa:vesta_isa_srcs",
+        "periph_tb_pkg.vhd",
+        "vesta_nested_irq_tb.vhd",
+    ],
+    entity = "vesta_nested_irq_tb",
+    pass_pattern = "VESTA NESTED IRQ TB:  ALL CHECKS PASSED",
+    sim_timeout_s = 240,
+    tags = ["ghdl"],
+)
+
 # xcelium/mp_test/run_irq_sys.sh. The bench fixes NHARTS itself (a constant in
 # its architecture, not a generic), so there is nothing to override here.
 ghdl_test(

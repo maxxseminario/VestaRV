@@ -1,6 +1,5 @@
 -- VestaRV: interrupt handler testbench
 -- Checks priority, nesting and return handshakes against a small core model with random programs
--- Not covered: an iret that stalls, which isr_ret alone cannot tell from two irets
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -48,6 +47,8 @@ architecture sim of irq_handler_tb is
     signal irq_recursion_en : std_logic := '1';
     signal irq_active       : std_logic := '0';
     signal isr_ret          : std_logic := '0';
+    signal isr_ret_done     : std_logic := '0';
+    signal irq_nested       : std_logic := '0';
     signal irq_save         : std_logic := '0';
     signal irq_save_ack     : std_logic := '0';
     signal irq_restore      : std_logic := '0';
@@ -70,6 +71,7 @@ architecture sim of irq_handler_tb is
     signal top       : integer := N;
     signal n_entry   : natural := 0;
     signal n_iret    : natural := 0;
+    signal n_plain   : natural := 0;
     signal n_restore : natural := 0;
     signal n_jump    : natural := 0;
     signal entry_id  : integer := N;
@@ -111,6 +113,8 @@ begin
             irq_recursion_en => irq_recursion_en,
             irq_active       => irq_active,
             isr_ret          => isr_ret,
+            isr_ret_done     => isr_ret_done,
+            irq_nested       => irq_nested,
             irq_save         => irq_save,
             irq_save_ack     => irq_save_ack,
             irq_restore      => irq_restore,
@@ -141,6 +145,7 @@ begin
         variable done      : natural;
         variable req       : vec;
         variable late      : boolean;
+        variable go        : boolean;
 
         -- True with probability p
         impure function chance(p : real) return boolean is
@@ -184,10 +189,12 @@ begin
             done   := 0;
             seen   := (others => '0');
             waits  := (others => 0);
+            go     := true;
             irq             <= (others => '0');
             irq_save_ack    <= '0';
             irq_restore_ack <= '0';
             isr_ret         <= '0';
+            isr_ret_done    <= '0';
         elsif rising_edge(clk) then
             -- Requests: levels that the ISR clears on entry, or that go away by themselves
             req := irq or set_irq;
@@ -210,8 +217,8 @@ begin
                 jump_id <= (to_integer(unsigned(ivt_entry)) - IVT_BASE_ADDR) / 4;
             end if;
 
-            -- Any state may stall, but not an iret or the fence before it
-            if not chance(p_stall) or (instr = IRET and st /= IRQ_SV and st /= IRQ_JUMP) then
+            -- Any state may stall
+            if go then
                 irq_restore_ack <= irq_restore;
                 case st is
                     when EXECUTE =>
@@ -237,6 +244,12 @@ begin
                     when MEMORY_WAIT =>
                         st := IRQ_REST;
                     when IRQ_REST =>
+                        if irq_recursion_en = '0' then
+                            expect("no return is nested without recursion", irq_nested = '0');
+                            n_plain <= n_plain + 1;
+                        elsif irq_save = '0' then
+                            expect("irq_nested tells an inner return from the last", (irq_nested = '1') = (d > 1));
+                        end if;
                         d      := d - 1;
                         n_iret <= n_iret + 1;
                         draw;
@@ -296,7 +309,14 @@ begin
             end if;
 
             -- A return handshake belongs to an iret that has begun
-            expect("no return handshake without an iret", n_restore <= n_iret + 1);
+            expect("no return handshake without an iret", n_restore <= n_plain + 1);
+
+            -- The last clock of an iret, however long it took
+            go := not chance(p_stall);
+            isr_ret_done <= '0';
+            if st = IRQ_REST and go then
+                isr_ret_done <= '1';
+            end if;
 
             irq     <= req;
             state   <= st;
@@ -375,8 +395,9 @@ begin
                 exit when quiet;
             end loop;
             sb.check_true(tag & ": the handler is idle after the last return", quiet);
-            sb.check_true(tag & ": one return handshake for each ISR",
-                          n_restore = n_entry and n_iret = n_entry);
+            sb.check_true(tag & ": one iret for each ISR", n_iret = n_entry);
+            sb.check_true(tag & ": one return handshake for each ISR without recursion, none with it",
+                          n_restore = n_plain);
             sb.check_true(tag & ": one jump for each ISR", n_jump = n_entry and jump_id = entry_id);
             for i in vec'range loop
                 p_stall <= 0.0;

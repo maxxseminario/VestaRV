@@ -402,6 +402,7 @@ architecture struct of vesta is
     signal irq_restore     : std_logic;
     signal irq_restore_ack : std_logic;
     signal irq_active      : std_logic;
+    signal irq_nested      : std_logic;
     signal ivt_entry       : std_logic_vector(XLEN-1 downto 0);
     signal irq_en_eff      : std_logic_vector(NUM_IRQS-1 downto 0);
 
@@ -537,6 +538,7 @@ architecture struct of vesta is
     signal dec_squash        : std_logic;
     signal dec_dispatch      : std_logic;
     signal isr_ret_eff       : std_logic;
+    signal isr_ret_done      : std_logic;
     constant MTRAP_RSVD27   : std_logic_vector(26 downto 0) := (others => '0');
 
     -- Debug Mode
@@ -1514,7 +1516,8 @@ begin
             when IRQ_SV =>
                 step_to(IRQ_JUMP);
             when IRQ_REST =>
-                if sleep_cpu = '1' then step_to(SLEEPING); end if;
+                -- Only the outermost return may go back to sleep
+                if sleep_cpu = '1' and irq_nested = '0' then step_to(SLEEPING); end if;
                 may_divert := true;
             when TRAP_STATE =>
                 if dbg_halt_take = '1' then
@@ -1645,6 +1648,7 @@ begin
     -- Divider, interrupt handshake and trap flag
     div_start    <= '1' when current_state = DIV_WAIT and alu_done = '0' else '0';
     irq_save_ack <= '1' when current_state = IRQ_JUMP else '0';
+    isr_ret_done <= '1' when current_state = IRQ_REST and en_clk_cpu = '1' else '0';
     trap_flag    <= '1' when current_state = TRAP_STATE else '0';
 
     -- Checks that no state commits what it may not
@@ -1841,6 +1845,8 @@ begin
             irq_recursion_en => irq_recursion_en,
             irq_active       => irq_active,
             isr_ret          => isr_ret_eff,
+            isr_ret_done     => isr_ret_done,
+            irq_nested       => irq_nested,
             irq_save         => irq_save,
             irq_save_ack     => irq_save_ack,
             irq_restore      => irq_restore,
