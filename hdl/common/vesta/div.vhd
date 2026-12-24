@@ -66,7 +66,7 @@ begin
     rdy <= '1' when resetn = '0' or state = IDLE or state = COMPLETED else '0';
 
     -- Latches the operands, then resolves the quotient bit by bit
-    process(clk, resetn)
+    divide_proc: process(clk, resetn)
         variable rem_v : unsigned(XLEN-1 downto 0);
         variable quo_v : unsigned(XLEN-1 downto 0);
 

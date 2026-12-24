@@ -810,7 +810,8 @@ begin
                 -- A module reset drops the command (busy_r = 0); its result must not surface later.
                 if busy_r = '1' and s_state = S_POLL and m_ack = '1' and m_rd_r = u32(TOK_HALTED) then
                     cmderr_r <= ERR_EXCEPT;
-                elsif busy_r = '1' and timed_out = '1' and (s_state = S_POLL or (s_state = S_WAITH and waith_go = '1')) then
+                elsif busy_r = '1' and timed_out = '1' and
+                      (s_state = S_POLL or (s_state = S_WAITH and waith_go = '1')) then
                     cmderr_r <= ERR_OTHER;
                 end if;
 

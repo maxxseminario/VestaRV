@@ -140,7 +140,7 @@ architecture rtl of alu_zkn is
 begin
     -- === Operation select ===
     -- AES round step, or one of the SHA functions
-    process(
+    zkn_proc: process(
         a,
         b,
         bs,

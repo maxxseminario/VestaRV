@@ -1,6 +1,6 @@
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -1032,8 +1032,7 @@ begin
+@@ -1067,8 +1067,7 @@ begin
      d_fault <= pmp_d_deny or mis_d_fault;
  
      -- The privilege the fetched instruction will run with.
@@ -9,4 +9,4 @@
 +    pmp_f_priv  <= dret_priv_m when current_state = DBG_RET else
                     '1' when current_state = DBG_SV else
                     trap_priv_mode;
-     -- In debug mode the PMP cannot refuse the Debug Module's code: the entry page, 64 words, and the program buffer with
+     -- In debug mode the PMP cannot refuse the Debug Module's code: the entry page, 64 words, and the program buffer

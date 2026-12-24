@@ -15,7 +15,7 @@ architecture behavioral of ClkGate is
     signal ClkSync : std_logic;
 begin
     -- Latches the enable while the clock is low
-    process (ClkIn, En)
+    en_latch_proc: process (ClkIn, En)
     begin
         if ClkIn = '0' then
             ClkSync <= En;

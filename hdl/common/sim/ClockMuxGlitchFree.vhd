@@ -17,7 +17,7 @@ architecture behavioral of DFFSQ is
     signal Q_internal : std_logic := '1';
 begin
     -- Flop with asynchronous set
-    process (SN, CK)
+    set_flop_proc: process (SN, CK)
     begin
         if SN = '0' then
             Q_internal <= '1';
@@ -45,7 +45,7 @@ architecture behavioral of DFFRPQ is
     signal Q_internal : std_logic := '0';
 begin
     -- Flop with asynchronous reset
-    process (R, CK)
+    reset_flop_proc: process (R, CK)
     begin
         if R = '1' then
             Q_internal <= '0';
@@ -73,7 +73,7 @@ architecture behavioral of PREICG is
     signal ClkSync : std_logic := '0';
 begin
     -- Enable latch with test override
-    process (
+    en_latch_proc: process (
         SE,
         CK,
         E)
@@ -162,7 +162,7 @@ begin
     Opened <= EnQQ and EnQQQ;
 
     -- A clock may open only while no other is busy
-    process (ClkSel, Busy)
+    open_proc: process (ClkSel, Busy)
         variable temp : std_logic;
     begin
         for i in 0 to CLK_COUNT-1 loop
@@ -177,7 +177,7 @@ begin
     end process;
 
     -- One-hot clock select
-    process (Sel)
+    select_proc: process (Sel)
     begin
         ClkSel <= (others => '0');
         ClkSel(to_integer(unsigned(Sel))) <= '1';

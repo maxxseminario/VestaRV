@@ -115,7 +115,7 @@ end process read_file;
 
 	-- === Serial port ===
 	-- Samples MOSI on the rising clock edge and drives MISO on the falling edge
-	process(CSb, SPCLK)
+	serial_proc: process(CSb, SPCLK)
 
 		-- Address on the bus, and its position in the memory
 		variable Address : std_logic_vector(23 downto 0) := (others=>'0');
@@ -228,7 +228,7 @@ end process read_file;
 	MISO <= TXSr(7);
 
 	-- Reads work only after the wake-up time
-	process
+	ready_proc: process
 	begin
 		ReadyBit <= '0';
 		wait until PowerOn = true;

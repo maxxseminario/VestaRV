@@ -194,7 +194,7 @@ begin
 
     -- === Test sequence ===
     -- Tries every encoding on all decoders
-    process
+    main_proc: process
         variable c               : std_logic_vector(15 downto 0);
         variable row             : row_t;
         variable class_here      : class_t;

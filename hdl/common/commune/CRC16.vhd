@@ -17,7 +17,7 @@ end CRC16;
 architecture behavioral of CRC16 is
 begin
     -- CRC step for one byte
-    process (CrcOld, DataIn)
+    crc_step_proc: process (CrcOld, DataIn)
         variable LFSR : std_logic_vector(15 downto 0);
     begin
         LFSR := (CrcOld(15 downto 8) xor DataIn) & CrcOld(7 downto 0);

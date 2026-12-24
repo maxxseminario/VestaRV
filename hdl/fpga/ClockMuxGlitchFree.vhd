@@ -52,7 +52,7 @@ begin
     SelReq <= OneHot(to_integer(unsigned(Sel)), CLK_COUNT) when to_integer(unsigned(Sel)) < CLK_COUNT else SelReset;
 
     -- Registers the select
-    process (resetn, RefClk)
+    select_proc: process (resetn, RefClk)
     begin
         if resetn = '0' then
             SelQ  <= SelReset;

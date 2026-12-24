@@ -1,7 +1,7 @@
 -- JTAG TAP and Debug Transport Module: one DR scan of dmi becomes one DMI transaction in the mclk domain.
 -- dmistat is sticky for both BUSY and FAILED, and a dmi update is ignored until dmireset clears it.
--- dmireset leaves a running transaction alone; dmihardreset and trstn drop its result, but dmi reads busy until it ends.
--- trstn resets the whole TCK side; resetn resets the mclk side, and a transaction it ends reads failed.
+-- dmireset leaves a running transaction alone; dmihardreset and trstn drop its result, but dmi reads busy until it
+-- ends. trstn resets the whole TCK side; resetn resets the mclk side, and a transaction it ends reads failed.
 -- With ENABLE_DEBUG false every output is tied off.
 
 library ieee;

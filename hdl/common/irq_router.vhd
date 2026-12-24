@@ -155,7 +155,8 @@ begin
 
     -- Checks the sources with their own wires
     assert CLINT_SIP < NUM_SRCS and CLINT_TIP < NUM_SRCS and CLINT_SIP /= CLINT_TIP
-        report "irq_router: CLINT_SIP/CLINT_TIP must be distinct source IDs below NUM_SRCS, associated from MemoryMap's IRQB_CLINT_MSIP/IRQB_CLINT_MTIP"
+        report "irq_router: CLINT_SIP/CLINT_TIP must be distinct source IDs below NUM_SRCS, " &
+               "associated from MemoryMap's IRQB_CLINT_MSIP/IRQB_CLINT_MTIP"
         severity failure;
 
     -- === Interrupt lines ===

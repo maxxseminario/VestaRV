@@ -1051,8 +1051,8 @@ begin
                       '0';
     pmp_d_wr     <= '1' when pmp_d_st_class = '1' or (current_state = EXECUTE and lr_op = '1') else '0';
     pmp_d_active <= pmp_d_rd or pmp_d_wr;
-    -- In debug mode the PMP cannot refuse a plain load or store in the Debug Module's memory: its data words, 0x100 bytes,
-    -- and the entry page behind them.
+    -- In debug mode the PMP cannot refuse a plain load or store in the Debug Module's memory: its data words, 0x100
+    -- bytes, and the entry page behind them.
     dbg_area_access <= '1' when ENABLE_PMP and ENABLE_DEBUG and debug_mode = '1' and current_state = EXECUTE and
                                 amo_op = '0' and sc_op = '0' and lr_op = '0' and
                                 (mem_addr(31 downto 7) = DBG_PROGBUF or
@@ -1071,8 +1071,8 @@ begin
                    dret_priv_m when current_state = DBG_RET else
                    '1' when current_state = DBG_SV else
                    trap_priv_mode;
-    -- In debug mode the PMP cannot refuse the Debug Module's code: the entry page, 64 words, and the program buffer with
-    -- its two stubs, words 1 to 17 of the 128 bytes that start 0x100 below it (see debug_module.vhd).
+    -- In debug mode the PMP cannot refuse the Debug Module's code: the entry page, 64 words, and the program buffer
+    -- with its two stubs, words 1 to 17 of the 128 bytes that start 0x100 below it (see debug_module.vhd).
     dbg_code_fetch <= '1' when ENABLE_PMP and ENABLE_DEBUG and
                                (current_state = DBG_SV or (debug_mode = '1' and current_state /= DBG_RET)) and
                                (fetch_addr(31 downto 7) = DEBUG_ENTRY_ADDR(31 downto 7) or
@@ -1351,7 +1351,7 @@ begin
 
     -- === Sleep and wait ===
     -- Sleep request, set and cleared by the custom instructions
-    process(clk, resetn)
+    sleep_proc: process(clk, resetn)
     begin
         if resetn = '0' then
             sleep_cpu <= '0';

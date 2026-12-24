@@ -88,7 +88,7 @@ begin
         severity failure;
 
     -- Runs one transaction at a time
-    process (clk, resetn)
+    arb_proc: process (clk, resetn)
         variable winner : integer;
         variable idx    : natural;
     begin

@@ -554,7 +554,8 @@ begin
     -- Launch: a bad descriptor is rejected, and a GO to a busy channel is ignored.
     go_req <= go_pulse or task_go_eff;
     launch: for ch in 0 to 3 generate
-        refuse(ch) <= go_req(ch) when len_reg(ch) = X"00000000" or bad_addr(src_reg(ch)) or bad_addr(dst_reg(ch)) else '0';
+        refuse(ch) <= go_req(ch) when len_reg(ch) = X"00000000" or bad_addr(src_reg(ch)) or bad_addr(dst_reg(ch)) else
+                      '0';
         start(ch)  <= go_req(ch) and not refuse(ch) and not busy(ch);
     end generate;
 

@@ -1,5 +1,6 @@
 -- VestaRV: compressed-instruction decoder
--- Expands a 16-bit RVC, Zcb, Zimop, Zcmp or Zcmt encoding into its 32-bit equivalent; reserved ones become an illegal instruction.
+-- Expands a 16-bit RVC, Zcb, Zimop, Zcmp or Zcmt encoding into its 32-bit equivalent; reserved ones become an illegal
+-- instruction.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;

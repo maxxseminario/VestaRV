@@ -67,7 +67,7 @@ begin
     Q <= mem(conv_integer(AdrLat));
 
     -- Byte writes and address register
-    process (CLK)
+    write_proc: process (CLK)
     begin
         if rising_edge(CLK) then
             if CEN = '0' then

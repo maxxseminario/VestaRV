@@ -85,7 +85,7 @@ architecture bfm of arb_lat_master is
     constant MTX_ADDR  : std_logic_vector(11 downto 0) := x"C00";
 begin
     -- Runs all passes
-    process
+    main_proc: process
         -- Reference data and scratch variables
         type model_t is array(0 to 15) of std_logic_vector(31 downto 0);
         variable model    : model_t;

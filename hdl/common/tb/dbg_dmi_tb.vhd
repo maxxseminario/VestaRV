@@ -199,7 +199,7 @@ begin
     prt6_in <= (others => '0');
 
     -- The boot ends when the flash model goes back to sleep
-    process(resetn, flash_awake)
+    boot_done_proc: process(resetn, flash_awake)
     begin
         if resetn = '0' then
             boot_done_flag <= '0';

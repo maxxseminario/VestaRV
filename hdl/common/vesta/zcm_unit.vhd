@@ -156,7 +156,8 @@ begin
     zcm_reg_idx    <= zcm_reg_at(zcm_idx);
 
     -- Memory, final stack and jump-table addresses
-    zcm_high_addr <= std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32)) when zcm_is_popfam = '1' else
+    zcm_high_addr <= std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32))
+                         when zcm_is_popfam = '1' else
                      zcm_sp0;
     zcm_mem_addr  <= std_logic_vector(unsigned(zcm_high_addr) - to_unsigned(4 * (zcm_nregs_val - zcm_idx), 32));
     zcm_final_sp  <= std_logic_vector(unsigned(zcm_sp0) - to_unsigned(zcm_stackadj_val, 32)) when zcm_is_push = '1' else

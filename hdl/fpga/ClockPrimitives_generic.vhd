@@ -8,7 +8,7 @@ architecture inferred of ClkBufEn is
     signal EnReg : std_logic := '0';
 begin
     -- Latches the enable while the clock is low
-    process (ClkIn, En)
+    en_latch_proc: process (ClkIn, En)
     begin
         if ClkIn = '0' then
             EnReg <= En;

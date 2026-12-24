@@ -1,8 +1,8 @@
--- Write-one-to-clear status flags: events from clk, clears and flags in ClkMem. An event that meets a clear wins, and one
--- event sets its flag once. With clk slower than ClkMem every event sets its flag within the synchronizer delay, if the
--- events of a flag are at least 4 - COUNT clk edges apart. With a faster clk, events merge while their flag is not yet
--- visible, and an event that finds 2 * COUNT - 1 others unconfirmed waits for a later clk edge: that is the only case in
--- which a clk that stops makes a flag late.
+-- Write-one-to-clear status flags: events from clk, clears and flags in ClkMem. An event that meets a clear wins, and
+-- one event sets its flag once. With clk slower than ClkMem every event sets its flag within the synchronizer delay, if
+-- the events of a flag are at least 4 - COUNT clk edges apart. With a faster clk, events merge while their flag is not
+-- yet visible, and an event that finds 2 * COUNT - 1 others unconfirmed waits for a later clk edge: that is the only
+-- case in which a clk that stops makes a flag late.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -70,8 +70,8 @@ begin
                 q      => got
             );
 
-        -- got may skip counts. A mix of its old and new bits lasts one edge and lets at most one event through, for which a
-        -- skip has made room.
+        -- got may skip counts. A mix of its old and new bits lasts one edge and lets at most one event through, for
+        -- which a skip has made room.
         u_sync_got: entity work.sync
             generic map (WIDTH => COUNT)
             port map (

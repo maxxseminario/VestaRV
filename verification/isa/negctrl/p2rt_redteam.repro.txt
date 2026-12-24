@@ -1,7 +1,7 @@
 VestaRV: P2 RED TEAM, seeded-bug negative controls
 
-FIVE committed seeds, two new ON-only attack tests.  All five are RTL-ONLY (no
-image rebuild between clean/seeded/reverted) and all five are caught by a
+FOUR committed seeds, two new ON-only attack tests.  All four are RTL-ONLY (no
+image rebuild between clean/seeded/reverted) and all four are caught by a
 BOUNDED compare-and-branch into RVTEST_FAIL at a NAMED CHECK id — never a
 watchdog hang.  The failing check id is left in t4 (x29) and a0 = 0xDEADBEEF.
 
@@ -13,8 +13,6 @@ watchdog hang.  The failing check id is left in t4 (x29) and a0 = 0xDEADBEEF.
                                                        (the NON-maindec half)
   p2rt_mppush_seed.patch            privrt2       22   csr_unit trap-entry
                                                        privilege PUSH (MPP<=priv)
-  p2rt_ucnttm_seed.patch            privrt2       71   maindec mcounteren.TM term
-                                                       (OBSOLETE, see (4))
   p2rt_wfiudeny_seed.patch          privrt2       78   maindec WFI TW qualifier,
                                                        PERMISSIVE direction
 
@@ -81,15 +79,7 @@ U-MODE interrupt, the U code executes a machine-CSR read (`csrr mstatus`) that
 MUST still trap.  Seeded, the read succeeds (we are in M), the trap count does
 not advance, and the bounded `bne s3, t3` fires.
 
-(4) p2rt_ucnttm_seed.patch — hdl/common/vesta/maindec.vhd   [OBSOLETE]
-It no longer applies: commit b2098192 made time/timeh illegal in every build,
-so there is no mcounteren.TM term left to drop.  Kept for the record.
-The mcounteren.TM term is dropped from `ucnt_denied`, so U-mode reads of
-time/timeh are permitted unconditionally.  privrt2 PHASE D2 runs U with
-mcounteren = 0x04 (IR only) after a phase where TM WAS set, so `time` must
-flip from readable to trapping.  Seeded, it stays readable and CHECK 71 fires.
-
-(5) p2rt_wfiudeny_seed.patch — hdl/common/vesta/maindec.vhd
+(4) p2rt_wfiudeny_seed.patch — hdl/common/vesta/maindec.vhd
 The SYSTEM PRIV WFI arm's `u_gate = '1' and status_tw = '1'` becomes
 `u_gate = '1'`: WFI is denied in U-mode even with mstatus.TW = 0.  This is the
 PERMISSIVE direction of the TW rule — the P2 agent's p2_twignore seed only
@@ -116,9 +106,6 @@ Proven results (ON build, CORE_ENABLE_TRAPCSR = CORE_ENABLE_UMODE = true)
   reverted                      -> TEST PASSED
   + p2rt_mppush_seed.patch      -> TEST FAILED - ../rcf/xxrv32ua-p-privrt2.rcf
                                    (t4 = 22, a0 = 0xDEADBEEF)
-  reverted                      -> TEST PASSED
-  + p2rt_ucnttm_seed.patch      -> TEST FAILED - ../rcf/xxrv32ua-p-privrt2.rcf
-                                   (t4 = 71, a0 = 0xDEADBEEF)
   reverted                      -> TEST PASSED
   + p2rt_wfiudeny_seed.patch    -> TEST FAILED - ../rcf/xxrv32ua-p-privrt2.rcf
                                    (t4 = 78, a0 = 0xDEADBEEF)
@@ -150,7 +137,7 @@ EXPLICIT-APPEND dispatch (both -D flags appended to RISCV_GCC_OPTS).
   # (never pipe xrun_batch through `head` — SIGPIPE leaves a STALE xrun.log)
 
   # 3. For EACH seed: apply, re-run (RTL-only seed, no image rebuild), revert,
-  #    re-run.  privrt1 catches sleepentry/csrentry; privrt2 the other three.
+  #    re-run.  privrt1 catches sleepentry/csrentry; privrt2 the other two.
   for s in p2rt_sleepentry p2rt_csrentry; do
     cd ~/vestarv && git apply verification/isa/negctrl/${s}_seed.patch
     cd xcelium/riscv_test/behavioral_mp && ./xrun_batch.sh xxrv32ua-p-privrt1
@@ -160,7 +147,7 @@ EXPLICIT-APPEND dispatch (both -D flags appended to RISCV_GCC_OPTS).
     grep -E "TEST PASSED|TEST FAILED" xrun.log        # expect: TEST PASSED
     cd ~/vestarv
   done
-  # ... and the same loop over p2rt_mppush / p2rt_ucnttm / p2rt_wfiudeny
+  # ... and the same loop over p2rt_mppush / p2rt_wfiudeny
   #     against xxrv32ua-p-privrt2.
 
   # To read the failing CHECK id (t4/x29) and a0 straight out of the sim:

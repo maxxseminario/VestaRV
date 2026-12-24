@@ -148,7 +148,7 @@ begin
 
     -- === Test sequence ===
     -- Prints whether each instruction is accepted
-    process
+    main_proc: process
         variable l        : line;
         variable accepted : boolean;
     begin

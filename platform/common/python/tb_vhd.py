@@ -187,9 +187,11 @@ def generateRiscvTbVhd(nHarts, templatePath, outPath, withHeader=True, geo=None)
         raise Exception('tb_vhd: marker set mismatch. missing=' + str(expected - seen)
                         + ' extra=' + str(seen - expected))
     text = re.sub(r'\n{3,}', '\n\n', '\n'.join(out))
-    argus = isArgusFamily(nHarts, (geo or {}).get('chipNameConfigured'))
+    if not isArgusFamily(nHarts, (geo or {}).get('chipNameConfigured')):
+        text = text.replace('    process(resetn, flash_awake)', '    boot_done_proc: process(resetn, flash_awake)')
+        text = oneNamePerLine(addComments(onePerLine(text), TB_SECTIONS, TB_COMMENTS))
     with open(outPath, 'w', newline='\n') as f:
-        f.write(text if argus else oneNamePerLine(addComments(onePerLine(text), TB_SECTIONS, TB_COMMENTS)))
+        f.write(text)
 
 
 if __name__ == '__main__':
