@@ -699,7 +699,10 @@ begin
         begin
             report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
             bus_read(clk, pbus, rdata_out, RTC_SLOT_SEC, secw);
-            sb.check_slv("NEGATIVE CONTROL: wrong expected SEC (must FAIL)", secw, std_logic_vector(unsigned(secw) + 1));
+            sb.check_slv(
+                "NEGATIVE CONTROL: wrong expected SEC (must FAIL)",
+                secw,
+                std_logic_vector(unsigned(secw) + 1));
         end procedure;
 
     begin

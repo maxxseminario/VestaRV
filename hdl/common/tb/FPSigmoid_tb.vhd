@@ -56,7 +56,8 @@ begin
             wait for 10 ns;
             got := to_integer(signed(Y));
             sb.check(got = exp,
-                     "X = " & integer'image(x_val) & ": expected " & integer'image(exp) & ", got " & integer'image(got));
+                     "X = " & integer'image(x_val) & ": expected " & integer'image(exp)
+                     & ", got " & integer'image(got));
         end loop;
 
         -- Verdict
