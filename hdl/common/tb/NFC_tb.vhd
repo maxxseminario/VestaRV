@@ -707,13 +707,8 @@ begin
             send((x"93", x"20"));
             fdt2 := rsp.fdt_ticks;
             w1c(x"0000000C");
-            if rsp.seen = '1' and fdt1 > 0 then
-                sb.check_true("GROUP8: larger programmed FDT -> larger response offset",
-                              fdt2 > fdt1);
-            else
-                report "GROUP8: FDT measurement inconclusive (bounded timeout -- " &
-                       "expected until a real DUT is connected)" severity note;
-            end if;
+            sb.check_true("GROUP8: larger programmed FDT -> larger response offset",
+                          rsp.seen = '1' and fdt1 > 0 and fdt2 > fdt1);
             wr(SlotNFCxTIM, nfc_mk_tim(C_FDT, C_ETU, C_SUBCDIV));
         end procedure;
 
