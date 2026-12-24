@@ -709,6 +709,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":clint_rtl",
+        "periph_tb_pkg.vhd",
         "irq_sys_tb.vhd",
     ],
     entity = "irq_sys_tb",
