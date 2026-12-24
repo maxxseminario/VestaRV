@@ -161,14 +161,11 @@ ghdl_library(
 # and its top bit lost its load, and the thing that eventually reported the dead
 # bit was tile LVS ("Top Cell Has Extra Pins"), not a test.
 #
-# hdl/common/tb/BUILD.bazel hosts the sibling unit benches and says the runners
-# for tcm_port and dbg_iface are "deliberately absent, because those benches
-# instantiate ARM_IP_RAM, a vendor macro that is not in this repository". That
-# was true and is no longer: mem_macros_sim.vhd in THIS package is the tracked
-# stand-in for exactly that macro, which is why the bench lives here rather than
-# beside its siblings. It binds hart_tile alone and carries its own shared-bus
-# BFM and program image, so this package's source list plus that model is its
-# whole closure.
+# hdl/common/tb/BUILD.bazel hosts the sibling unit benches. This one is here
+# because mem_macros_sim.vhd in this package is the tracked stand-in for the
+# vendor RAM macro that hart_tile instantiates. It binds hart_tile alone and
+# carries its own shared-bus BFM and program image, so this package's source
+# list plus that model is its whole closure.
 #
 # The bench ends in `wait` and never stops the simulation, so stop_time is
 # mandatory. It reaches its verdict at 279 us of simulated time; 400 us is the
@@ -367,6 +364,32 @@ ghdl_test(
     ],
     pass_pattern = "ALL CHECKS PASSED",
     sim_timeout_s = 240,
+    tags = ["ghdl"],
+)
+
+# The debug ports of the tile: halt on request, halt on reset, and the ports left open.
+vhdl_source_set(
+    name = "dbg_iface_tb_srcs",
+    paths = ["hdl/common/tb/dbg_iface_tb.vhd"],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+ghdl_test(
+    name = "dbg_iface_tb",
+    size = "small",
+    srcs = [
+        ":rom_image_empty",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        ":dbg_iface_tb_srcs",
+    ],
+    entity = "dbg_iface_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 90,
     tags = ["ghdl"],
 )
 
