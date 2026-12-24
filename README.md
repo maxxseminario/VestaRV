@@ -18,11 +18,11 @@ VestaRV is a 32-bit RISC-V processor core written in VHDL from the official
 instruction-set specification, deriving from no existing implementation. The
 repository around it is a chip generator: one configuration file fixes the hart
 count, the ISA and the peripheral set, and one build emits that chip's RTL, C
-headers, linker scripts, pad ring and Technical Reference Manual together. 346
+headers, linker scripts, pad ring and Technical Reference Manual together. About 400
 Bazel tests hold every configuration to its sources, from register-description
 versus RTL comparisons through a license-free GHDL regression of the core.
 
-> **[Technical Reference Manual - Castalia, revised September 12, 2026](implementations/asic/castalia/docs/TRM.pdf)** (315 pages, build `a4fafc19`)  
+> **[Technical Reference Manual - Castalia, revised December 24, 2026](implementations/asic/castalia/docs/TRM.pdf)** (411 pages, build `6322df35`)  
 > Register reference, system architecture, debug/JTAG chapter, analog front-end
 > chapter and programming guide for the five-hart chip, generated from the chip
 > configuration by [`platform/common`](platform/common/README.md).  
