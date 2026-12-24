@@ -1,9 +1,14 @@
-# Castalia testbench
+# Castalia
 
-Castalia's RTL is the default configuration of [`hdl/common/`](../common/README.md);
-`hdl/common/MCU.vhd` and `MemoryMap.vhd` are the only copies the flows compile.
-This directory holds only `tb/riscv_tb.vhd`, the five-hart ISA-regression testbench,
-byte-identical to `hdl/common/tb/riscv_tb.vhd` (graded by
-`//platform/common:check_castalia_riscv_tb_vhd_test`). Regenerate with
-`tools/bin/bazel run //:generate` or, hermetically,
-`tools/bin/bazel build //platform/common:chip_artifacts_castalia`.
+The generated RTL of Castalia, the default chip: its top level `MCU.vhd`, its memory
+map `MemoryMap.vhd` and the five-hart ISA-regression testbench `tb/riscv_tb.vhd`.
+The blocks they use are in [`hdl/common/`](../common/README.md).
+
+`hdl/common/` holds the same three files as the example configuration, and those are the
+copies the build and simulation flows compile. Compile one set, never both.
+
+Never edit these files by hand. Regenerate with `tools/bin/bazel run //:generate` or,
+hermetically, `tools/bin/bazel build //platform/common:chip_artifacts_castalia`, then
+update both directories. `check_castalia_mcu_vhd_test`, `check_castalia_memorymap_vhd_test`
+and `check_castalia_riscv_tb_vhd_test` in `//platform/common` fail if a copy here differs
+from the generator output.

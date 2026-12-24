@@ -7,7 +7,7 @@ frozen.
 |---|---|
 | [`common/`](common/README.md) | Live shared multi-core RTL: core, peripherals, generated `MCU.vhd` / `MemoryMap.vhd`, unit benches |
 | [`common/cdc/`](common/cdc/README.md) | CDC manifest gate and Genus waiver list |
-| [`castalia/`](castalia/README.md) | Castalia ISA-regression testbench only |
+| [`castalia/`](castalia/README.md) | Castalia: generated `MCU.vhd` / `MemoryMap.vhd` and the ISA-regression testbench |
 | `argus/` | Frozen 18-hart Argus snapshot |
 | [`myshkin/`](myshkin/README.md) | Frozen single-core tape-out snapshot |
 | [`fpga/`](fpga/README.md) | Synthesizable FPGA stand-ins for ASIC cells |

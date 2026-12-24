@@ -404,6 +404,44 @@ py_test(
     main = "check_runner.py",
 )
 
+# The top level and memory map kept with Castalia equal the generated ones too.
+py_test(
+    name = "check_castalia_mcu_vhd_test",
+    size = "small",
+    srcs = [CHECK_RUNNER],
+    args = [
+        "--script=platform/common/python/check_mcu_vhd.py",
+        "--",
+        "$(rootpath :castalia_mcu_vhd)",
+        "hdl/castalia/MCU.vhd",
+    ],
+    data = [
+        ":castalia_mcu_vhd",
+        "//hdl:vhdl_sources",
+        "//platform/common/python:check_mcu_vhd.py",
+    ],
+    main = "check_runner.py",
+)
+
+# Same byte comparison for the memory map package.
+py_test(
+    name = "check_castalia_memorymap_vhd_test",
+    size = "small",
+    srcs = [CHECK_RUNNER],
+    args = [
+        "--script=platform/common/python/check_mcu_vhd.py",
+        "--",
+        "$(rootpath :castalia_memorymap_vhd)",
+        "hdl/castalia/MemoryMap.vhd",
+    ],
+    data = [
+        ":castalia_memorymap_vhd",
+        "//hdl:vhdl_sources",
+        "//platform/common/python:check_mcu_vhd.py",
+    ],
+    main = "check_runner.py",
+)
+
 # The emitted C header must still be #include-able. RISCV_CC is absolutized
 # because check_memorymap_h.py rejects a relative compiler path that is not on
 # PATH, and the hermetic gcc is a runfiles-relative path.

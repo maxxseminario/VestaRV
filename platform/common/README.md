@@ -68,6 +68,7 @@ regression.
 | Test (`//platform/common:` unless noted) | Proves |
 |---|---|
 | `check_mcu_vhd_test`, `check_memorymap_vhd_test` | Generated `MCU.vhd` / `MemoryMap.vhd` equal the tracked `hdl/common/` files |
+| `check_castalia_mcu_vhd_test`, `check_castalia_memorymap_vhd_test` | The same for the copies in `hdl/castalia/` |
 | `check_riscv_tb_vhd_test`, `check_castalia_riscv_tb_vhd_test` | Generated `riscv_tb.vhd` equals the tracked copies in `hdl/common/tb/` and `hdl/castalia/tb/` |
 | `check_memorymap_h_test` | `MemoryMap.h` compiles with the hermetic riscv-gcc |
 | `check_intro_names_test` | Every register/field named in the intro chapters exists |
