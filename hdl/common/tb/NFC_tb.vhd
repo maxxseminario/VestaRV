@@ -131,7 +131,7 @@ begin
     time_limit("NFC_TB", 100 ms);
 
     -- Event levels inside the peripheral
-    evt_lvl <= << signal dut.evt_lvl_q : std_logic_vector(3 downto 0) >>;
+    evt_lvl <= << signal dut.u_regs_block.evt_lvl_q : std_logic_vector(3 downto 0) >>;
 
     -- Notes the time of each flag event
     evt_time_mon : process(clk, evt_field)
@@ -156,7 +156,7 @@ begin
         variable prev : std_logic_vector(3 downto 0) := (others => '0');
     begin
         if rising_edge(clk) and st_mon_en = '1' then
-            v := to_X01(<< signal dut.state_s2 : std_logic_vector(3 downto 0) >>);
+            v := to_X01(<< signal dut.u_regs_block.state_s2 : std_logic_vector(3 downto 0) >>);
             st_samples <= st_samples + 1;
             if v /= prev then
                 st_changes <= st_changes + 1;

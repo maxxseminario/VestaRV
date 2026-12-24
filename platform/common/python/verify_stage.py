@@ -44,7 +44,7 @@ REGS_PACKAGES = (
     ('npu_regs_pkg.vhd', 'periph/NPU.vhd'),
     ('qspi_regs_pkg.vhd', 'periph/QSPI.vhd'),
     ('i3c_regs_pkg.vhd', 'periph/I3C.vhd'),
-    ('nfc_regs_pkg.vhd', 'periph/NFC.vhd'),
+    ('nfc_regs_pkg.vhd', 'periph/nfc_regs_block.vhd'),
     ('rtc_regs_pkg.vhd', 'periph/RTC.vhd'),
     ('pwm_regs_pkg.vhd', 'periph/PWM.vhd'),
     ('onewire_regs_pkg.vhd', 'periph/OneWire.vhd'),

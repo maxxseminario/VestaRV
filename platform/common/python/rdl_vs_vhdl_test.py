@@ -613,7 +613,7 @@ GENERIC_BLOCKS = {
     # returns comes from one of the two 64-byte windows, which stay in the
     # peripheral. The index auto-increment is a hardware write to NFCxIDX.NFCIDX,
     # which is why nfc.rdl gives that field hw = rw.
-    'nfc': dict(vhdl='NFC.vhd', regfile='nfc_regs_pkg',
+    'nfc': dict(vhdl='nfc_regs_block.vhd', regfile='nfc_regs_pkg',
                 require=[r'u_regs\s*:\s*entity work\.periph_regs',
                          r'STROBE_HOLD\s*=>\s*true',
                          r'RDTHRU\s*=>\s*"0000000100"',

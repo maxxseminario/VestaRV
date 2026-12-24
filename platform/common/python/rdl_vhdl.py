@@ -244,7 +244,7 @@ RTL_PACKAGES = (
         'file': 'hdl/common/regs/vhdl/nfc_regs_pkg.vhd',
         'source': 'nfc.rdl',
         'top': 'nfc',
-        'rtl': 'hdl/common/periph/NFC.vhd',
+        'rtl': 'hdl/common/periph/nfc_regs_block.vhd',
         'periph': 'nfc',
         'migrated': True,
     },
@@ -445,7 +445,7 @@ _DECODE = {
     # local SLOT_<key>, the key being the register name without the template prefix
     'qspi': {'rtl': 'QSPI.vhd', 'style': 'strip', 'strip': 'QSPIx', 'prefix': 'SLOT_'},
     'i3c': {'rtl': 'I3C.vhd', 'style': 'strip', 'strip': 'I3Cx', 'prefix': 'SLOT_'},
-    'nfc': {'rtl': 'NFC.vhd', 'style': 'strip', 'strip': 'NFCx', 'prefix': 'SLOT_'},
+    'nfc': {'rtl': 'nfc_regs_block.vhd', 'style': 'strip', 'strip': 'NFCx', 'prefix': 'SLOT_'},
     'rtc': {'rtl': 'RTC.vhd', 'style': 'strip', 'strip': 'RTCx', 'prefix': 'SLOT_'},
     'pwm': {'rtl': 'PWM.vhd', 'style': 'strip', 'strip': 'PWMx', 'prefix': 'SLOT_'},
     'onewire': {'rtl': 'OneWire.vhd', 'style': 'strip', 'strip': 'OWx', 'prefix': 'SLOT_'},
