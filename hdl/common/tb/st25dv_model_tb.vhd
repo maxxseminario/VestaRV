@@ -853,6 +853,91 @@ begin
             check_user(16#0100#, x"5A", "G-EE/POR: user EEPROM is nonvolatile across POR");
         end procedure;
 
+        -- Mailbox with a message waiting: neither side may overwrite it
+        procedure test_mailbox_pending is
+            constant CTRL_RF_WAITS   : std_logic_vector(7 downto 0) := x"85";
+            constant CTRL_RF_TAKEN   : std_logic_vector(7 downto 0) := x"81";
+            constant CTRL_HOST_WAITS : std_logic_vector(7 downto 0) := x"43";
+            constant RF_MSG          : byte_arr(0 to 3) := (x"60", x"61", x"62", x"63");
+            constant HOST_MSG        : byte_arr(0 to 1) := (x"D0", x"D1");
+            constant REFUSED_MSG     : byte_arr(0 to 1) := (x"EE", x"EF");
+
+            -- An RF reader tries to leave a message
+            procedure rf_put(
+                len  : in natural;
+                seed : in std_logic_vector(7 downto 0)) is
+            begin
+                rf_put_len  <= len;
+                rf_put_seed <= seed;
+                wait for 1 us;
+                rf_put_msg <= '1';
+                wait for 1 us;
+                rf_put_msg <= '0';
+            end procedure;
+        begin
+            report "=== GROUP G-PEND: mailbox with a message waiting ===" severity note;
+            write_byte(DS_UW, 16#2006#, x"01");
+            rf_put(RF_MSG'length, RF_MSG(0));
+            check_user(16#2006#, CTRL_RF_WAITS, "G-PEND 1: an RF message is waiting");
+            check_user(16#2005#, x"20", "G-PEND 2: IT_STS_Dyn reports RF_PUT_MSG");
+
+            -- Every data byte of an I2C message is refused, and nothing changes
+            mem_write(DS_UW, 16#2008#, REFUSED_MSG, REFUSED_MSG'length, okv, nk);
+            sb.check_true("G-PEND 3: I2C mailbox write over an RF message is NACKed",
+                          (not okv) and nk = REFUSED_MSG'length);
+            check_user(16#2006#, CTRL_RF_WAITS, "G-PEND 4: the RF message still waits");
+            check_user(16#2007#, x"03", "G-PEND 5: message length unchanged");
+
+            -- Reading only a part of the message does not free the mailbox
+            mem_read(DS_UW, DS_UR, 16#2008#, 2, rd, okv);
+            check_user(16#2006#, CTRL_RF_WAITS, "G-PEND 6: a partial read keeps the message");
+            mem_read(DS_UW, DS_UR, 16#2008#, RF_MSG'length, rd, okv);
+            for i in RF_MSG'range loop
+                sb.check_slv("G-PEND 7: RF message byte " & integer'image(i), rd(i), RF_MSG(i));
+            end loop;
+            check_user(16#2006#, CTRL_RF_TAKEN, "G-PEND 8: reading the last byte frees the mailbox");
+
+            -- The free mailbox takes an I2C message
+            mem_write(DS_UW, 16#2008#, HOST_MSG, HOST_MSG'length, okv, nk);
+            sb.check_true("G-PEND 9: I2C write to the free mailbox is ACKed", okv);
+
+            -- An RF message is refused while the I2C message waits
+            rf_put(RF_MSG'length, RF_MSG(0));
+            check_user(16#2005#, x"00", "G-PEND 10: no RF_PUT_MSG for the refused RF message");
+            check_user(16#2007#, x"01", "G-PEND 11: I2C message length unchanged");
+            mem_read(DS_UW, DS_UR, 16#2008#, HOST_MSG'length, rd, okv);
+            for i in HOST_MSG'range loop
+                sb.check_slv("G-PEND 12: I2C message byte " & integer'image(i), rd(i), HOST_MSG(i));
+            end loop;
+            check_user(16#2006#, CTRL_HOST_WAITS, "G-PEND 13: an I2C read keeps the I2C message");
+        end procedure;
+
+        -- An RF read counts only while an I2C message is waiting
+        procedure test_rf_get_empty is
+            constant CTRL_HOST_TAKEN : std_logic_vector(7 downto 0) := x"41";
+
+            -- An RF reader reads the mailbox, then the interrupt pulse ends
+            procedure rf_get is
+            begin
+                gpo_mon_reset;
+                rf_get_msg <= '1';
+                wait for 1 us;
+                rf_get_msg <= '0';
+                wait for 300 us;
+            end procedure;
+        begin
+            report "=== GROUP G-GET: RF read with and without a message ===" severity note;
+            rf_get;
+            sb.check_true("G-GET 1: one GPO pulse for the RF read of the message", gpo_falls = 1);
+            check_user(16#2005#, x"40", "G-GET 2: IT_STS_Dyn reports RF_GET_MSG");
+
+            -- The message is gone, so a second read changes nothing
+            rf_get;
+            sb.check_true("G-GET 3: no GPO pulse without a message", gpo_falls = 0);
+            check_user(16#2005#, x"00", "G-GET 4: no RF_GET_MSG without a message");
+            check_user(16#2006#, CTRL_HOST_TAKEN, "G-GET 5: MB_CTRL_Dyn unchanged");
+        end procedure;
+
         -- Negative control: this one check must fail
         procedure test_negative_control is
         begin
@@ -878,6 +963,8 @@ begin
         test_gpo_field;
         test_gpo_write;
         test_harvesting;
+        test_mailbox_pending;
+        test_rf_get_empty;
         test_negative_control;
 
         -- Only the negative control may fail
