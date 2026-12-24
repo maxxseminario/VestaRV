@@ -29,6 +29,17 @@ architecture sim of ntag5_model_tb is
     -- An address that the tag must ignore
     constant BAD_ADDR : std_logic_vector(6 downto 0) := "0101010";
 
+    -- First and last block of each reserved range of the configuration memory
+    type blk_arr is array (natural range <>) of natural;
+    constant RESERVED_BLOCKS : blk_arr := (
+        16#100A#, 16#100B#, 16#100F#, 16#1018#, 16#101F#, 16#1040#,
+        16#1044#, 16#1059#, 16#1069#, 16#109A#, 16#109F#);
+
+    -- Configuration blocks that a reset copies into the registers, with the bytes of each
+    constant RELOAD_CFG   : natural := 16#1038#;
+    constant RELOAD_REG   : natural := 16#10A2#;
+    constant RELOAD_BYTES : blk_arr := (3, 3, 4, 4, 3);
+
     -- === Signal declarations ===
     -- Resolved open-drain lines
     signal sda : std_logic;
@@ -151,6 +162,12 @@ begin
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
+        -- Test value of one configuration byte, different for every byte
+        function reload_byte(k : natural; i : natural) return std_logic_vector is
+        begin
+            return std_logic_vector(to_unsigned(16 * (k + 1) + i + 1, 8));
+        end function;
+
         -- Write one memory block
         procedure wr_block(
             blk : in  natural;
@@ -171,10 +188,27 @@ begin
             i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         end procedure;
 
+        -- Set the address pointer and leave out the STOP
+        procedure set_pointer(blk : in natural) is
+        begin
+            i2c_start(m_sda_oe, m_scl_oe, TQ_FAST);
+            i2c_wbyte(m_sda_oe, m_scl_oe, sda, TQ_FAST, NTAG5_ADDR & '0', aack);
+            for i in 0 to 1 loop
+                i2c_wbyte(m_sda_oe, m_scl_oe, sda, TQ_FAST, block_addr(blk)(i), aack);
+            end loop;
+        end procedure;
+
         -- Set the harvesting configuration and wait until it is stored
         procedure set_harvesting(cfg : in std_logic_vector(7 downto 0)) is
         begin
             wr_block(16#103D#, cfg, x"00", x"00", x"00", aack, ni);
+            wait for T_PROG_WAIT;
+        end procedure;
+
+        -- Set the event configuration, with harvesting on, and wait until it is stored
+        procedure set_event_config(cfg : in std_logic_vector(7 downto 0)) is
+        begin
+            wr_block(16#103D#, x"41", x"00", cfg, x"00", aack, ni);
             wait for T_PROG_WAIT;
         end procedure;
 
@@ -190,6 +224,13 @@ begin
             send(block_addr(blk) & std_logic_vector(to_unsigned(rega, 8)) & mask & dat, aa, nn);
         end procedure;
 
+        -- System reset, which refuses its last byte
+        procedure system_reset is
+        begin
+            wr_reg(16#10AA#, 0, x"FF", x"E7", aack, ni);
+            wait for 5 us;
+        end procedure;
+
         -- Read one register
         procedure rd_reg(
             blk  : in  natural;
@@ -202,6 +243,15 @@ begin
             send(block_addr(blk) & std_logic_vector(to_unsigned(rega, 8)), aa, nn);
             i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 1, aa, d);
             val := d(0);
+        end procedure;
+
+        -- The reader reads the memory
+        procedure pulse_reader_read is
+        begin
+            rf_read_sram <= '1';
+            wait for 1 us;
+            rf_read_sram <= '0';
+            wait for 1 us;
         end procedure;
 
         -- State after reset
@@ -279,6 +329,11 @@ begin
             -- The counter block cannot be read over I2C
             read_block(16#01FF#);
             sb.check_slv("G-MEM: counter block reads FFh from I2C", rd4(0), x"FF");
+
+            -- A read after a repeated START keeps the address pointer
+            set_pointer(16#0010#);
+            i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
+            sb.check_slv("G-MEM: read after a repeated START", rd4(0), x"A1");
         end procedure;
 
         -- Registers
@@ -305,12 +360,49 @@ begin
             wait for 2 us;
             rd_reg(16#10A0#, 0, rv);
             sb.check_bit("G-REG: STATUS0 NFC_FIELD_OK = 1 (field present)", rv(0), '1');
+            rd_reg(16#10A0#, 1, rv);
+            sb.check_slv("G-REG: STATUS1 boot flags with field", rv, x"C0");
+            rf_field <= '0';
+            wait for 2 us;
+            rd_reg(16#10A0#, 1, rv);
+            sb.check_slv("G-REG: STATUS1 boot flags without field", rv, x"80");
+            rf_field <= '1';
+            wait for 2 us;
+
+            -- I2C can set and clear the flags of the synchronization block
+            wr_reg(16#10A0#, 0, x"18", x"18", aack, ni);
+            rd_reg(16#10A0#, 0, rv);
+            sb.check_slv("G-REG: STATUS0 synchronization flags set", rv, x"1B");
+            wr_reg(16#10A0#, 0, x"18", x"00", aack, ni);
+            rd_reg(16#10A0#, 0, rv);
+            sb.check_slv("G-REG: STATUS0 synchronization flags cleared", rv, x"03");
+
+            -- The slave address and the reserved event bits are read only
+            wr_reg(16#10A9#, 0, x"FF", '0' & BAD_ADDR, aack, ni);
+            rd_reg(16#10A9#, 0, rv);
+            sb.check_slv("G-REG: slave address is read only", rv, '0' & NTAG5_ADDR);
+            wr_reg(16#10A8#, 0, x"FF", x"F0", aack, ni);
+            rd_reg(16#10A8#, 0, rv);
+            sb.check_slv("G-REG: reserved event bits stay 0", rv, x"00");
+
+            -- The soft reset bit clears itself
+            wr_reg(16#10A9#, 1, x"08", x"08", aack, ni);
+            rd_reg(16#10A9#, 1, rv);
+            sb.check_slv("G-REG: soft reset bit self-cleared", rv, x"00");
+
+            -- A register frame takes one data byte
+            send(block_addr(16#10A2#) & x"00" & x"00" & x"00" & x"00", aack, ni);
+            sb.check_true("G-REG: extra register byte NACKed", ni = 5);
         end procedure;
 
         -- Energy harvesting: voltage and current settings
         procedure test_harvesting is
         begin
             report "=== G-EH: energy-harvesting decode ===" severity note;
+
+            -- The load check passes in a strong field
+            rd_reg(16#10A7#, 0, rv);
+            sb.check_bit("G-EH: EH_LOAD_OK = 1 in a strong field", rv(7), '1');
 
             -- Lowest settings, field strong enough
             wr_block(16#103D#, x"01", x"00", x"00", x"00", aack, ni);
@@ -325,10 +417,21 @@ begin
             rf_power_ok <= '0';
             wait for 2 us;
             sb.check_bit("G-EH: VOUT off when field too weak", eh_vout_on, '0');
+            rd_reg(16#10A7#, 0, rv);
+            sb.check_bit("G-EH: EH_LOAD_OK = 0 in a weak field", rv(7), '0');
 
             -- With the power check disabled the output is always on
             set_harvesting(x"09");
             sb.check_bit("G-EH: DISABLE_POWER_CHECK forces VOUT on", eh_vout_on, '1');
+
+            -- Even then the output needs a field
+            rf_field <= '0';
+            wait for 2 us;
+            sb.check_bit("G-EH: VOUT off without a field", eh_vout_on, '0');
+            sb.check_bit("G-EH: EH_ENABLE kept without a field", eh_enabled, '1');
+            rf_field <= '1';
+            wait for 2 us;
+            sb.check_bit("G-EH: VOUT back with the field", eh_vout_on, '1');
             rf_power_ok <= '1';
             wait for 2 us;
 
@@ -356,6 +459,8 @@ begin
             -- 1.4 mA, harvesting off
             set_harvesting(x"20");
             sb.check_slv("G-EH: >1.4 mA", nat16(eh_iout_ua), nat16(1400));
+            sb.check_slv("G-EH: 1.8 V after the RFU code", nat16(eh_vout_mv), nat16(1800));
+            sb.check_bit("G-EH: RFU voltage flag cleared", eh_vout_rfu_v, '0');
             sb.check_bit("G-EH: EH_ENABLE cleared", eh_enabled, '0');
             sb.check_bit("G-EH: VOUT off when EH disabled", eh_vout_on, '0');
 
@@ -399,6 +504,16 @@ begin
             rd_reg(16#10AB#, 0, rv);
             sb.check_bit("G-ED: ED_INTR_CLEAR bit self-cleared", rv(0), '0');
 
+            -- The same event through the configuration memory
+            set_event_config(x"00");
+            sb.check_bit("G-ED: other ED_CONFIG code raises no event", ed_n, 'H');
+            set_event_config(x"0D");
+            sb.check_bit("G-ED: software interrupt through ED_CONFIG", ed_n, '0');
+            wr_reg(16#10AB#, 0, x"01", x"01", aack, ni);
+            wait for 2 us;
+            sb.check_bit("G-ED: ED_INTR_CLEAR released the ED_CONFIG event", ed_n, 'H');
+            set_event_config(x"00");
+
             -- Source off for the next groups
             wr_reg(16#10A8#, 0, x"0F", x"00", aack, ni);
             wait for 2 us;
@@ -413,6 +528,13 @@ begin
             -- Not readable before the reset
             read_block(16#2000#);
             sb.check_slv("G-PT: SRAM reads FFh while SRAM_ENABLE=0", rd4(0), x"FF");
+            wr_block(16#2000#, x"99", x"99", x"99", x"99", aack, ni);
+            sb.check_true("G-PT: disabled SRAM NACKs the 1st data byte", ni = 2);
+
+            -- The enable bit cannot be set in the register
+            wr_reg(16#10A1#, 1, x"02", x"02", aack, ni);
+            rd_reg(16#10A1#, 1, rv);
+            sb.check_bit("G-PT: SRAM_ENABLE is read only in the register", rv(1), '0');
 
             -- Turn on the memory in pass-through mode
             wr_block(16#1037#, x"08", x"0A", x"0F", x"00", aack, ni);
@@ -498,6 +620,66 @@ begin
             wait for 2 us;
         end procedure;
 
+        -- Transfer from I2C to a reader
+        procedure test_pass_through_to_reader is
+        begin
+            report "=== G-PTR: SRAM pass-through to the reader ===" severity note;
+            wr_reg(16#10A1#, 1, x"01", x"00", aack, ni);
+            wr_reg(16#10A8#, 0, x"0F", x"03", aack, ni);
+            wait for 2 us;
+            sb.check_bit("G-PTR: PT direction set to I2C->NFC", obs_pt_dir, '0');
+
+            -- One frame can fill several blocks
+            send(block_addr(16#2010#) & x"51" & x"52" & x"53" & x"54"
+                 & x"61" & x"62" & x"63" & x"64", aack, ni);
+            sb.check_true("G-PTR: write of two SRAM blocks ACKed", ni = -1);
+            read_block(16#2010#);
+            sb.check_slv("G-PTR: first block of the frame", rd4(0), x"51");
+            read_block(16#2011#);
+            sb.check_slv("G-PTR: second block of the frame", rd4(0), x"61");
+            sb.check_bit("G-PTR: not ready before the last block", obs_sram_data_ready, '0');
+
+            -- Writing the last block hands the buffer to the reader
+            wr_block(16#203F#, x"71", x"72", x"73", x"74", aack, ni);
+            wait for 2 us;
+            sb.check_bit("G-PTR: ready after the last block", obs_sram_data_ready, '1');
+            sb.check_bit("G-PTR: ED released until the reader is done", ed_n, 'H');
+
+            -- The event pin tells the host that the reader is done
+            pulse_reader_read;
+            sb.check_bit("G-PTR: not ready after the reader read", obs_sram_data_ready, '0');
+            sb.check_bit("G-PTR: ED asserted after the reader read", ed_n, '0');
+            wr_block(16#203F#, x"71", x"72", x"73", x"74", aack, ni);
+            wait for 2 us;
+            sb.check_bit("G-PTR: ED released by the next write", ed_n, 'H');
+
+            -- Losing the field drops the event for good
+            pulse_reader_read;
+            rf_field <= '0';
+            wait for 2 us;
+            rf_field <= '1';
+            wait for 2 us;
+            sb.check_bit("G-PTR: ED event lost with the field", ed_n, 'H');
+
+            -- A short reader write leaves the rest of the memory and is not signalled
+            rf_data     <= x"A0";
+            rf_sram_len <= 16;
+            wait for 1 us;
+            rf_write_sram <= '1';
+            wait for 1 us;
+            rf_write_sram <= '0';
+            wait for 1 us;
+            read_block(16#2003#);
+            sb.check_slv("G-PTR: last byte of a short reader write", rd4(3), x"AF");
+            read_block(16#2004#);
+            sb.check_slv("G-PTR: byte after a short reader write", rd4(0), x"40");
+            sb.check_bit("G-PTR: no ready in this direction", obs_sram_data_ready, '0');
+
+            -- Event source off again
+            wr_reg(16#10A8#, 0, x"0F", x"00", aack, ni);
+            wait for 2 us;
+        end procedure;
+
         -- Write protection
         procedure test_write_protection is
         begin
@@ -516,6 +698,8 @@ begin
             -- A locked block refuses the last data byte
             wr_block(16#0002#, x"D1", x"D2", x"D3", x"D4", aack, ni);
             sb.check_true("G-LOCK: locked block NACKs on the 4th data byte", ni = 5);
+            rd_reg(16#10A0#, 0, rv);
+            sb.check_bit("G-LOCK: refused write sets the write error", rv(6), '1');
             wait for T_PROG_WAIT;
             read_block(16#0002#);
             sb.check_slv("G-LOCK: locked block content unchanged (C1h)", rd4(0), x"C1");
@@ -545,6 +729,67 @@ begin
                 '0');
         end procedure;
 
+        -- Lock bits outside the first byte, one for each four blocks
+        procedure test_lock_map is
+        begin
+            report "=== G-LMAP: lock bit map ===" severity note;
+            wr_block(16#108A#, x"00", x"02", x"00", x"00", aack, ni);
+            wait for T_PROG_WAIT;
+            wr_block(16#108B#, x"00", x"01", x"00", x"00", aack, ni);
+            wait for T_PROG_WAIT;
+            wr_block(16#1091#, x"01", x"00", x"00", x"00", aack, ni);
+            wait for T_PROG_WAIT;
+
+            -- The blocks of these bits are locked
+            wr_block(16#0024#, x"D1", x"D2", x"D3", x"D4", aack, ni);
+            sb.check_true("G-LMAP: block 0024h locked", ni = 5);
+            wr_block(16#0060#, x"D1", x"D2", x"D3", x"D4", aack, ni);
+            sb.check_true("G-LMAP: block 0060h locked", ni = 5);
+            wr_block(16#01C3#, x"D1", x"D2", x"D3", x"D4", aack, ni);
+            sb.check_true("G-LMAP: block 01C3h locked", ni = 5);
+
+            -- Their neighbours are not
+            wr_block(16#0023#, x"D1", x"D2", x"D3", x"D4", aack, ni);
+            sb.check_true("G-LMAP: block 0023h writable", ni = -1);
+            wait for T_PROG_WAIT;
+            wr_block(16#0064#, x"D1", x"D2", x"D3", x"D4", aack, ni);
+            sb.check_true("G-LMAP: block 0064h writable", ni = -1);
+            wait for T_PROG_WAIT;
+
+            -- None of the lock bits can be cleared
+            wr_block(16#108A#, x"00", x"00", x"00", x"00", aack, ni);
+            wait for T_PROG_WAIT;
+            read_block(16#108A#);
+            sb.check_slv("G-LMAP: second lock byte is OTP", rd4(1), x"02");
+            wr_block(16#1091#, x"00", x"00", x"00", x"00", aack, ni);
+            wait for T_PROG_WAIT;
+            read_block(16#1091#);
+            sb.check_slv("G-LMAP: last lock block is OTP", rd4(0), x"01");
+        end procedure;
+
+        -- Reserved configuration blocks refuse a write and read as zero
+        procedure test_reserved_blocks is
+        begin
+            report "=== G-RFU: reserved configuration blocks ===" severity note;
+            system_reset;
+            rd_reg(16#10A0#, 0, rv);
+            sb.check_bit("G-RFU: no write error after a reset", rv(6), '0');
+
+            for i in RESERVED_BLOCKS'range loop
+                wr_block(RESERVED_BLOCKS(i), x"A5", x"A5", x"A5", x"A5", aack, ni);
+                sb.check_true("G-RFU: " & hex(nat16(RESERVED_BLOCKS(i)))
+                              & " NACKs the 4th data byte", ni = 5);
+                sb.check_bit("G-RFU: no programming cycle", obs_eep_busy, '0');
+                wait for T_PROG_WAIT;
+                read_block(RESERVED_BLOCKS(i));
+                sb.check_slv("G-RFU: reserved block still reads 00h",
+                             rd4(0) or rd4(1) or rd4(2) or rd4(3), x"00");
+            end loop;
+
+            rd_reg(16#10A0#, 0, rv);
+            sb.check_bit("G-RFU: refused write sets the write error", rv(6), '1');
+        end procedure;
+
         -- Error cases
         procedure test_errors is
         begin
@@ -571,6 +816,15 @@ begin
             send(block_addr(16#10A2#) & x"00", aack, ni);
             sb.check_true("G-ERR: register access during EEP cycle still ACKs",
                           ni = -1);
+            rd_reg(16#10A0#, 0, rv);
+            sb.check_bit("G-ERR: STATUS0 shows the EEP cycle", rv(7), '1');
+            wait for T_PROG_WAIT;
+            rd_reg(16#10A0#, 0, rv);
+            sb.check_bit("G-ERR: STATUS0 clear after the EEP cycle", rv(7), '0');
+
+            -- A frame writes one block only
+            send(block_addr(16#0016#) & x"66" & x"66" & x"66" & x"66" & x"66", aack, ni);
+            sb.check_true("G-ERR: 5th EEPROM data byte NACKed", ni = 6);
             wait for T_PROG_WAIT;
 
             -- The RF side can turn I2C off
@@ -578,10 +832,64 @@ begin
             wait for 2 us;
             send(block_addr(16#0000#), aack, ni);
             sb.check_true("G-ERR: DISABLE_I2C NACKs on BL_AD0", ni = 1);
+            send(block_addr(16#10A0#), aack, ni);
+            sb.check_true("G-ERR: DISABLE_I2C also refuses registers", ni = 1);
             rf_disable_i2c <= '0';
             wait for 2 us;
             send(block_addr(16#0000#), aack, ni);
             sb.check_true("G-ERR: access restored when DISABLE_I2C clears", ni = -1);
+        end procedure;
+
+        -- A reset loads the configuration into the registers
+        procedure test_reload is
+        begin
+            report "=== G-RST: registers loaded by a reset ===" severity note;
+            for k in RELOAD_BYTES'range loop
+                wr_block(RELOAD_CFG + k, reload_byte(k, 0), reload_byte(k, 1),
+                         reload_byte(k, 2), reload_byte(k, 3), aack, ni);
+                wait for T_PROG_WAIT;
+            end loop;
+            wr_block(16#103E#, '0' & NTAG5_ADDR, x"04", x"00", x"00", aack, ni);
+            wait for T_PROG_WAIT;
+            set_event_config(x"01");
+
+            -- Nothing changes before the reset
+            rd_reg(RELOAD_REG, 0, rv);
+            sb.check_slv("G-RST: register unchanged before the reset", rv, x"00");
+            sb.check_bit("G-RST: ED source unchanged before the reset", ed_n, 'H');
+
+            -- All settings are in the registers afterwards
+            system_reset;
+            for k in RELOAD_BYTES'range loop
+                for i in 0 to RELOAD_BYTES(k) - 1 loop
+                    rd_reg(RELOAD_REG + k, i, rv);
+                    sb.check_slv("G-RST: register " & hex(nat16(RELOAD_REG + k))
+                                 & " byte " & integer'image(i), rv, reload_byte(k, i));
+                end loop;
+            end loop;
+            sb.check_bit("G-RST: ED source loaded, field present", ed_n, '0');
+
+            -- I2C can write every bit of these registers
+            for k in RELOAD_BYTES'range loop
+                for i in 0 to RELOAD_BYTES(k) - 1 loop
+                    wr_reg(RELOAD_REG + k, i, x"FF", not reload_byte(k, i), aack, ni);
+                    rd_reg(RELOAD_REG + k, i, rv);
+                    sb.check_slv("G-RST: write of register " & hex(nat16(RELOAD_REG + k))
+                                 & " byte " & integer'image(i), rv, not reload_byte(k, i));
+                end loop;
+            end loop;
+
+            -- With this slave setting a repeated START drops the address pointer
+            rd_reg(16#10A9#, 1, rv);
+            sb.check_slv("G-RST: slave configuration loaded", rv, x"04");
+            set_pointer(16#0010#);
+            i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
+            sb.check_slv("G-RST: pointer dropped by a repeated START", rd4(0), x"FF");
+
+            -- A reset also clears a pending software event
+            set_event_config(x"0D");
+            system_reset;
+            sb.check_bit("G-RST: software event cleared by the reset", ed_n, 'H');
         end procedure;
 
         -- A round trip in standard mode
@@ -629,8 +937,12 @@ begin
         test_event_pin;
         test_pass_through_setup;
         test_pass_through;
+        test_pass_through_to_reader;
         test_write_protection;
+        test_lock_map;
+        test_reserved_blocks;
         test_errors;
+        test_reload;
         test_standard_mode;
         test_negative_control;
 
