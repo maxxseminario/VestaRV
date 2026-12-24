@@ -352,7 +352,10 @@ ghdl_test(
 # The debug ports of the tile: halt on request, halt on reset, and the ports left open.
 vhdl_source_set(
     name = "dbg_iface_tb_srcs",
-    paths = ["hdl/common/tb/dbg_iface_tb.vhd"],
+    paths = [
+        "hdl/common/tb/periph_tb_pkg.vhd",
+        "hdl/common/tb/dbg_iface_tb.vhd",
+    ],
     pool = ["//hdl:vhdl_sources"],
 )
 
