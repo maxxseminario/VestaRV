@@ -25,7 +25,7 @@ architecture behavior of asic_default_boot_tb is
 
     -- UART timing
     constant baudratePeriodROM : time := (1 sec) / 115200;
-    constant StringTotalLength	: natural := 500;
+    constant StringTotalLength : natural := 500;
 
     -- === Signal declarations ===
     -- Crystal clocks
@@ -73,64 +73,64 @@ architecture behavior of asic_default_boot_tb is
     signal prt6_ren : std_logic_vector(7 downto 0);
 
     -- Text received from the UART
-    signal TXing		: std_logic := '0';
-    signal TXStr		: string(1 to StringTotalLength) := (others => nul);
+    signal TXing : std_logic := '0';
+    signal TXStr : string(1 to StringTotalLength) := (others => nul);
 
     -- Set when the boot message is right
-    signal AllTestsPassed	: boolean := true;
+    signal AllTestsPassed : boolean := true;
 
     -- Flash and boot pins
-    signal CS_FLASH		: std_logic;
-    signal MISO0		: std_logic := '0';
-    signal MOSI0		: std_logic;
-    signal SCK0			: std_logic;
-    signal TRAP			: std_logic;
-    signal BOOT			: std_logic := '0';
+    signal CS_FLASH : std_logic;
+    signal MISO0    : std_logic := '0';
+    signal MOSI0    : std_logic;
+    signal SCK0     : std_logic;
+    signal TRAP     : std_logic;
+    signal BOOT     : std_logic := '0';
 
     -- UART lines of the monitor
-    signal TX0			: std_logic;
-    signal RX0			: std_logic := '1';
+    signal TX0 : std_logic;
+    signal RX0 : std_logic := '1';
 
     -- === Component declaration ===
     component MCU
         port (
 
             -- Reset pad
-            resetn_in	: in	std_logic;
-            resetn_out	: out	std_logic;
-            resetn_dir	: out	std_logic;
-            resetn_ren	: out	std_logic;
+            resetn_in  : in  std_logic;
+            resetn_out : out std_logic;
+            resetn_dir : out std_logic;
+            resetn_ren : out std_logic;
 
             -- GPIO ports
-            prt1_in		    : in	std_logic_vector(7 downto 0);
-            prt1_out		: out	std_logic_vector(7 downto 0);
-            prt1_dir		: out	std_logic_vector(7 downto 0);
-            prt1_ren		: out	std_logic_vector(7 downto 0);
+            prt1_in  : in  std_logic_vector(7 downto 0);
+            prt1_out : out std_logic_vector(7 downto 0);
+            prt1_dir : out std_logic_vector(7 downto 0);
+            prt1_ren : out std_logic_vector(7 downto 0);
 
-            prt2_in		    : in	std_logic_vector(7 downto 0);
-            prt2_out		: out	std_logic_vector(7 downto 0);
-            prt2_dir		: out	std_logic_vector(7 downto 0);
-            prt2_ren		: out	std_logic_vector(7 downto 0);
+            prt2_in  : in  std_logic_vector(7 downto 0);
+            prt2_out : out std_logic_vector(7 downto 0);
+            prt2_dir : out std_logic_vector(7 downto 0);
+            prt2_ren : out std_logic_vector(7 downto 0);
 
-            prt3_in		    : in	std_logic_vector(7 downto 0);
-            prt3_out		: out	std_logic_vector(7 downto 0);
-            prt3_dir		: out	std_logic_vector(7 downto 0);
-            prt3_ren		: out	std_logic_vector(7 downto 0);
+            prt3_in  : in  std_logic_vector(7 downto 0);
+            prt3_out : out std_logic_vector(7 downto 0);
+            prt3_dir : out std_logic_vector(7 downto 0);
+            prt3_ren : out std_logic_vector(7 downto 0);
 
-            prt4_in		    : in	std_logic_vector(7 downto 0);
-            prt4_out		: out	std_logic_vector(7 downto 0);
-            prt4_dir		: out	std_logic_vector(7 downto 0);
-            prt4_ren		: out	std_logic_vector(7 downto 0);
+            prt4_in  : in  std_logic_vector(7 downto 0);
+            prt4_out : out std_logic_vector(7 downto 0);
+            prt4_dir : out std_logic_vector(7 downto 0);
+            prt4_ren : out std_logic_vector(7 downto 0);
 
-            prt5_in		    : in	std_logic_vector(7 downto 0);
-            prt5_out		: out	std_logic_vector(7 downto 0);
-            prt5_dir		: out	std_logic_vector(7 downto 0);
-            prt5_ren		: out	std_logic_vector(7 downto 0);
+            prt5_in  : in  std_logic_vector(7 downto 0);
+            prt5_out : out std_logic_vector(7 downto 0);
+            prt5_dir : out std_logic_vector(7 downto 0);
+            prt5_ren : out std_logic_vector(7 downto 0);
 
-            prt6_in		    : in	std_logic_vector(7 downto 0);
-            prt6_out		: out	std_logic_vector(7 downto 0);
-            prt6_dir		: out	std_logic_vector(7 downto 0);
-            prt6_ren		: out	std_logic_vector(7 downto 0)
+            prt6_in  : in  std_logic_vector(7 downto 0);
+            prt6_out : out std_logic_vector(7 downto 0);
+            prt6_dir : out std_logic_vector(7 downto 0);
+            prt6_ren : out std_logic_vector(7 downto 0)
         );
     end component;
 
@@ -225,40 +225,40 @@ begin
     dut: MCU
     port map (
         -- Reset pad
-        resetn_in	=> resetn_in,
-        resetn_out	=> resetn_out,
-        resetn_dir	=> resetn_dir,
-        resetn_ren	=> resetn_ren,
+        resetn_in  => resetn_in,
+        resetn_out => resetn_out,
+        resetn_dir => resetn_dir,
+        resetn_ren => resetn_ren,
 
-        prt1_in		=> prt1_in,
-        prt1_out	=> prt1_out,
-        prt1_dir	=> prt1_dir,
-        prt1_ren	=> prt1_ren,
+        prt1_in  => prt1_in,
+        prt1_out => prt1_out,
+        prt1_dir => prt1_dir,
+        prt1_ren => prt1_ren,
 
-        prt2_in		=> prt2_in,
-        prt2_out	=> prt2_out,
-        prt2_dir	=> prt2_dir,
-        prt2_ren	=> prt2_ren,
+        prt2_in  => prt2_in,
+        prt2_out => prt2_out,
+        prt2_dir => prt2_dir,
+        prt2_ren => prt2_ren,
 
-        prt3_in		=> prt3_in,
-        prt3_out	=> prt3_out,
-        prt3_dir	=> prt3_dir,
-        prt3_ren	=> prt3_ren,
+        prt3_in  => prt3_in,
+        prt3_out => prt3_out,
+        prt3_dir => prt3_dir,
+        prt3_ren => prt3_ren,
 
-        prt4_in		=> prt4_in,
-        prt4_out	=> prt4_out,
-        prt4_dir	=> prt4_dir,
-        prt4_ren	=> prt4_ren,
+        prt4_in  => prt4_in,
+        prt4_out => prt4_out,
+        prt4_dir => prt4_dir,
+        prt4_ren => prt4_ren,
 
-        prt5_in		=> prt5_in,
-        prt5_out	=> prt5_out,
-        prt5_dir	=> prt5_dir,
-        prt5_ren	=> prt5_ren,
+        prt5_in  => prt5_in,
+        prt5_out => prt5_out,
+        prt5_dir => prt5_dir,
+        prt5_ren => prt5_ren,
 
-        prt6_in		=> prt6_in,
-        prt6_out	=> prt6_out,
-        prt6_dir	=> prt6_dir,
-        prt6_ren	=> prt6_ren
+        prt6_in  => prt6_in,
+        prt6_out => prt6_out,
+        prt6_dir => prt6_dir,
+        prt6_ren => prt6_ren
     );
 
     -- Ports without pads are held low
@@ -269,22 +269,22 @@ begin
     -- Reset pad
     reset_pad: entity work.PDUW16SDGZ_G
     port map (
-        I	=> resetn_out,
-        OEN	=> resetn_dir,
-        REN	=> resetn_ren,
-        PAD	=> resetn_pad,
-        C	=> resetn_in
+        I   => resetn_out,
+        OEN => resetn_dir,
+        REN => resetn_ren,
+        PAD => resetn_pad,
+        C   => resetn_in
     );
 
     -- Port 1 pads
     pad_prt1_gen: for i in 7 downto 0 generate
         pad_p1: entity work.PDUW16SDGZ_G
         port map (
-            I	=> prt1_out(i),
-            OEN	=> prt1_dir(i),
-            REN	=> prt1_ren(i),
-            PAD	=> prt1(i),
-            C	=> prt1_in(i)
+            I   => prt1_out(i),
+            OEN => prt1_dir(i),
+            REN => prt1_ren(i),
+            PAD => prt1(i),
+            C   => prt1_in(i)
         );
     end generate;
 
@@ -292,11 +292,11 @@ begin
     pad_prt2_gen: for i in 7 downto 0 generate
         pad_p2: entity work.PDUW16SDGZ_G
         port map (
-            I	=> prt2_out(i),
-            OEN	=> prt2_dir(i),
-            REN	=> prt2_ren(i),
-            PAD	=> prt2(i),
-            C	=> prt2_in(i)
+            I   => prt2_out(i),
+            OEN => prt2_dir(i),
+            REN => prt2_ren(i),
+            PAD => prt2(i),
+            C   => prt2_in(i)
         );
     end generate;
 
@@ -304,11 +304,11 @@ begin
     pad_prt3_gen: for i in 7 downto 0 generate
         pad_p3: entity work.PDUW16SDGZ_G
         port map (
-            I	=> prt3_out(i),
-            OEN	=> prt3_dir(i),
-            REN	=> prt3_ren(i),
-            PAD	=> prt3(i),
-            C	=> prt3_in(i)
+            I   => prt3_out(i),
+            OEN => prt3_dir(i),
+            REN => prt3_ren(i),
+            PAD => prt3(i),
+            C   => prt3_in(i)
         );
     end generate;
 
@@ -316,11 +316,11 @@ begin
     pad_prt4_gen: for i in 7 downto 0 generate
         pad_p4: entity work.PDUW16SDGZ_G
         port map (
-            I	=> prt4_out(i),
-            OEN	=> prt4_dir(i),
-            REN	=> prt4_ren(i),
-            PAD	=> prt4(i),
-            C	=> prt4_in(i)
+            I   => prt4_out(i),
+            OEN => prt4_dir(i),
+            REN => prt4_ren(i),
+            PAD => prt4(i),
+            C   => prt4_in(i)
         );
     end generate;
 
