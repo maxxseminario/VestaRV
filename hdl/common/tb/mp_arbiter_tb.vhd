@@ -195,6 +195,7 @@ library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
+use work.periph_tb_pkg.all;
 
 -- === Testbench ===
 entity mp_arbiter_tb is
@@ -211,10 +212,9 @@ architecture sim of mp_arbiter_tb is
     constant CLK_PERIOD : time := 10 ns;
 
     -- === Signal declarations ===
-    -- Clock, reset and run control
-    signal clk        : std_logic := '0';
-    signal resetn     : std_logic := '0';
-    signal stop_clock : boolean   := false;
+    -- Clock and reset
+    signal clk    : std_logic := '0';
+    signal resetn : std_logic := '0';
 
     -- Master signals
     type slv12_arr is array(0 to N-1) of std_logic_vector(AW-1 downto 0);
@@ -244,10 +244,6 @@ architecture sim of mp_arbiter_tb is
     signal s_wdata : std_logic_vector(DW-1 downto 0);
     signal s_rdata : std_logic_vector(DW-1 downto 0);
 
-    -- Error flags: two grants, and a foreign access inside a locked update
-    signal mutex_err : std_logic := '0';
-    signal cs_err    : std_logic := '0';
-
     -- Stall generator; sp_arm stalls the next transaction
     signal s_stall   : std_logic;
     signal sp_arm    : std_logic := '0';
@@ -267,15 +263,11 @@ architecture sim of mp_arbiter_tb is
     -- Latency results: counts, then latency and stalled cycles of each round
     signal n_txn      : integer := 0;
     signal n_unstall  : integer := 0;
-    signal lat_bad    : integer := 0;
     signal n_stalled  : integer := 0;
     signal stall_lat1 : integer := 0;
     signal stall_cyc1 : integer := 0;
     signal stall_lat2 : integer := 0;
     signal stall_cyc2 : integer := 0;
-
-    -- A transaction finished during a stall
-    signal foreign_done_err : std_logic := '0';
 
     -- Locked updates of each master, and the address of the counter
     constant N_RMW   : natural := 8;
@@ -284,6 +276,9 @@ architecture sim of mp_arbiter_tb is
     -- Shared memory
     type ram_t is array(0 to 2**AW-1) of std_logic_vector(DW-1 downto 0);
     signal shram : ram_t := (others => (others => '0'));
+
+    -- Pass and fail counts
+    shared variable sb : scoreboard;
 
     -- === Component declaration ===
     -- Keep s_stall listed: the entity has a default, so without it the stall goes untested
@@ -315,9 +310,10 @@ architecture sim of mp_arbiter_tb is
 
 begin
 
-    -- === Clock and reset ===
-    clk <= not clk after CLK_PERIOD/2 when not stop_clock else '0';
+    -- === Clock, reset and time limit ===
+    clock_gen(clk, CLK_PERIOD);
     resetn <= '0', '1' after 3*CLK_PERIOD;
+    time_limit("MP_ARBITER_TB", 200 us);
 
     -- === Masters ===
     -- Flat buses from the master signals
@@ -417,11 +413,9 @@ begin
         variable sc     : integer := 0;
     begin
         if rising_edge(clk) then
-            if s_stall = '1' and m_done /= (m_done'range => '0') then
-                foreign_done_err <= '1';
-                report "S2 VIOLATED: a transaction completed while s_stall was high"
-                    severity error;
-            end if;
+            sb.check(
+                s_stall = '0' or m_done = (m_done'range => '0'),
+                "S2: no transaction completes while s_stall is high");
             if (not active) and s_en = '1' then
                 active := true;
                 n := 0;
@@ -435,12 +429,9 @@ begin
                     n_txn <= n_txn + 1;
                     if sc = 0 then
                         n_unstall <= n_unstall + 1;
-                        if n /= BASE_LAT then
-                            lat_bad <= lat_bad + 1;
-                            report "S0 VIOLATED: unstalled transaction latency " &
-                                   integer'image(n) & " (expected " &
-                                   integer'image(BASE_LAT) & ")" severity error;
-                        end if;
+                        sb.check(
+                            n = BASE_LAT,
+                            "S0: unstalled latency " & integer'image(n) & ", expected " & integer'image(BASE_LAT));
                     else
                         n_stalled <= n_stalled + 1;
                         if sp_phase = 1 then
@@ -485,11 +476,7 @@ begin
             for i in 0 to N-1 loop
                 if m_gnt(i) = '1' then cnt := cnt + 1; end if;
             end loop;
-            if cnt > 1 then
-                mutex_err <= '1';
-                report "MUTUAL EXCLUSION VIOLATED: " & integer'image(cnt) &
-                       " grants asserted simultaneously" severity error;
-            end if;
+            sb.check(cnt <= 1, "mutual exclusion: " & integer'image(cnt) & " grants at once");
         end if;
     end process;
 
@@ -501,15 +488,13 @@ begin
         if rising_edge(clk) then
             for i in 0 to N-1 loop
                 if m_done(i) = '1' then
-                    if cs_active and i /= cs_owner then
-                        cs_err <= '1';
-                        report "GRANT-LOCK VIOLATED: master " & integer'image(i) &
-                               " completed a txn inside master " &
-                               integer'image(cs_owner) & "'s locked RMW pair"
-                            severity error;
-                    elsif cs_active and i = cs_owner then
-                        -- The write ends the locked update
-                        cs_active := false;
+                    if cs_active then
+                        -- The write of the owner ends the locked update
+                        sb.check(
+                            i = cs_owner,
+                            "grant lock: master " & integer'image(i) &
+                            " completed inside the locked update of master " & integer'image(cs_owner));
+                        cs_active := i /= cs_owner;
                     elsif m_lock(i) = '1' and m_we(i) = "0000" then
                         -- The locked read starts it
                         cs_active := true;
@@ -523,7 +508,48 @@ begin
     -- === Final checks ===
     -- Runs the stall rounds, waits for the masters and prints the verdict
     report_proc: process
-        variable txn0 : integer;
+
+        -- Stalls one transaction in each round and waits until all masters are served
+        procedure stall_rounds is
+            variable txn0 : integer;
+        begin
+            for p in 1 to 2 loop
+                txn0 := n_txn;
+                sp_phase <= p;
+                for t in 0 to 2000 loop
+                    wait until rising_edge(clk);
+                    exit when n_txn >= txn0 + N;
+                end loop;
+                sb.check_true("stall round " & integer'image(p) & ": every master is served", n_txn >= txn0 + N);
+                wait for 10*CLK_PERIOD;
+            end loop;
+            sp_phase <= 0;
+        end procedure;
+
+        -- A stall delays done by exactly its length, also the shortest one
+        procedure check_stalls is
+        begin
+            sb.check_true("S1: the long stall lasts its set length", stall_cyc1 = SP_LEN_LONG);
+            sb.check_true("S1: the long stall adds exactly its length", stall_lat1 = BASE_LAT + SP_LEN_LONG);
+            sb.check_true("S3: the short stall lasts its set length", stall_cyc2 = SP_LEN_SHORT);
+            sb.check_true("S3: the short stall adds exactly its length", stall_lat2 = BASE_LAT + SP_LEN_SHORT);
+            sb.check_true("one transaction is stalled in each round", n_stalled = 2);
+            report "mp_arbiter_tb: " & integer'image(n_txn) & " transactions, " &
+                integer'image(n_unstall) & " without a stall, latency " &
+                integer'image(stall_lat1) & " and " & integer'image(stall_lat2) & " with one" severity note;
+        end procedure;
+
+        -- No locked update was lost, no master saw wrong data, and enough transactions were timed
+        procedure check_results is
+        begin
+            sb.check_slv(
+                "the shared counter holds every locked update",
+                shram(CTR_ADDR_I),
+                conv_std_logic_vector(N*N_RMW, 32));
+            sb.check_true("S0: at least 40 transactions without a stall were timed", n_unstall >= 40);
+            sb.check_slv("no master read wrong data", m_err, (m_err'range => '0'));
+        end procedure;
+
     begin
         wait until resetn = '1';
 
@@ -532,105 +558,21 @@ begin
             wait until rising_edge(clk);
             exit when m_ready = (m_ready'range => '1');
         end loop;
-        if m_ready /= (m_ready'range => '1') then
-            report "WATCHDOG: masters never reached the stall pass" severity failure;
-        end if;
+        sb.check_true("all masters reach the stall rounds", m_ready = (m_ready'range => '1'));
 
-        -- One round for each stall length
-        for p in 1 to 2 loop
-            txn0 := n_txn;
-            sp_phase <= p;
-            for t in 0 to 2000 loop
-                wait until rising_edge(clk);
-                exit when n_txn >= txn0 + N;
-            end loop;
-            if n_txn < txn0 + N then
-                report "STALL PASS WATCHDOG: only " & integer'image(n_txn - txn0) &
-                       " of " & integer'image(N) & " masters completed in phase " &
-                       integer'image(p) & " -- s_stall did not release"
-                    severity failure;
-            end if;
-            wait for 10*CLK_PERIOD;
-        end loop;
-        sp_phase <= 0;
+        stall_rounds;
+        check_stalls;
 
-        -- The long stall delays done by exactly its length
-        if not (stall_cyc1 = SP_LEN_LONG and stall_lat1 = BASE_LAT + SP_LEN_LONG) then
-            report "S1 FAILED: stalled transaction latency " &
-                   integer'image(stall_lat1) & " with " &
-                   integer'image(stall_cyc1) & " stalled cycles (expected " &
-                   integer'image(BASE_LAT + SP_LEN_LONG) & " / " &
-                   integer'image(SP_LEN_LONG) & ")" severity failure;
-        end if;
-
-        -- So does the shortest stall
-        if not (stall_cyc2 = SP_LEN_SHORT and stall_lat2 = BASE_LAT + SP_LEN_SHORT) then
-            report "S3 FAILED: aborted-stall transaction latency " &
-                   integer'image(stall_lat2) & " with " &
-                   integer'image(stall_cyc2) & " stalled cycles (expected " &
-                   integer'image(BASE_LAT + SP_LEN_SHORT) & " / " &
-                   integer'image(SP_LEN_SHORT) & ")" severity failure;
-        end if;
-
-        -- One stall in each round, and nothing finished during it
-        if n_stalled /= 2 then
-            report "STALL PASS: " & integer'image(n_stalled) &
-                   " transactions were stalled, expected exactly 2" severity failure;
-        end if;
-        if foreign_done_err /= '0' then
-            report "S2 FAILED: a transaction completed while s_stall was high"
-                severity failure;
-        end if;
-        report "mp_arbiter_tb: s_stall pass -- " & integer'image(n_txn) &
-               " transactions timed, " & integer'image(n_unstall) &
-               " unstalled (all at latency " & integer'image(BASE_LAT) &
-               ", lat_bad=" & integer'image(lat_bad) & "), 2 stalled: " &
-               integer'image(stall_lat1) & " mclk for a " &
-               integer'image(SP_LEN_LONG) & "-cycle stall and " &
-               integer'image(stall_lat2) & " mclk for a " &
-               integer'image(SP_LEN_SHORT) & "-cycle stall" severity note;
-
-        -- Wait for all masters, with a limit
+        -- Wait until all masters have finished
         for t in 0 to 5000 loop
             wait until rising_edge(clk);
             exit when m_finished = (m_finished'range => '1');
         end loop;
-
-        if m_finished /= (m_finished'range => '1') then
-            report "WATCHDOG: not all masters finished (possible starvation/deadlock)"
-                severity failure;
-        end if;
-
+        sb.check_true("all masters finish", m_finished = (m_finished'range => '1'));
         wait for 5*CLK_PERIOD;
 
-        -- No update of the shared counter was lost
-        if shram(CTR_ADDR_I) /= conv_std_logic_vector(N*N_RMW, 32) then
-            report "GRANT-LOCK COUNTER MISMATCH: expected " &
-                   integer'image(N*N_RMW) & " got " &
-                   integer'image(conv_integer(shram(CTR_ADDR_I)(30 downto 0)))
-                severity failure;
-        end if;
-
-        -- Transactions without a stall all take the base latency, and enough were timed
-        if lat_bad /= 0 then
-            report "S0 FAILED: " & integer'image(lat_bad) &
-                   " unstalled transactions did not take " &
-                   integer'image(BASE_LAT) & " mclk" severity failure;
-        end if;
-        if n_unstall < 40 then
-            report "S0 VACUOUS: only " & integer'image(n_unstall) &
-                   " unstalled transactions were timed" severity failure;
-        end if;
-
-        -- Verdict
-        if (m_err = (m_err'range => '0')) and (mutex_err = '0')
-           and (cs_err = '0') and (foreign_done_err = '0') and (lat_bad = 0) then
-            report "ALL CHECKS PASSED" severity note;
-        else
-            report "CHECKS FAILED (m_err, mutex_err or cs_err set)" severity failure;
-        end if;
-
-        stop_clock <= true;
+        check_results;
+        sb.finish("MP_ARBITER_TB");
         wait;
     end process;
 
