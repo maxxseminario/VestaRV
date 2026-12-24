@@ -150,7 +150,7 @@ begin
             bus_write(4*3 + (NUM_EN_WORDS-1), 0, x"FFFFFFFF", "1111");
             bus_read(4*3 + (NUM_EN_WORDS-1), 0, rd32);
             if TOP_LIVE < 32 then
-                sb.check(conv_integer(rd32(31 downto TOP_LIVE)) = 0, "top EN word dead bits not masked (storage)");
+                sb.check(any(rd32(31 downto TOP_LIVE)) = '0', "top EN word dead bits not masked (storage)");
             end if;
             if NUM_EN_WORDS < 4 then
                 bus_read(4*3 + 3, 0, rd32);

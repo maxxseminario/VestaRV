@@ -1,7 +1,10 @@
 -- VestaRV: FPGA bring-up bench through the generated board top level (fpga_top.vhd)
--- The board view of :fpga_flash_boot: the flash model on p0_0..p0_3, BOOT (p0_7) high, 24 MHz on clk_hfxt, and the verdict on pass_led, the pin a board puts an LED on.
--- Every pin carries a weak pull-down, so a pin fpga_top fails to drive or release reads 'L' rather than a value the bench supplies.
--- Fails on the TRAP pin (p0_6), or on a UART start bit on TX0 (p1_4): TX idles high from reset, and only the ROM's Forth monitor transmits.
+-- The board view of :fpga_flash_boot: the flash model on p0_0 to p0_3, BOOT (p0_7) high, 24 MHz on clk_hfxt, and the
+-- verdict on pass_led, the pin a board puts an LED on.
+-- Every pin carries a weak pull-down, so a pin that fpga_top fails to drive or release reads 'L' rather than a value
+-- the bench supplies.
+-- Fails on the TRAP pin (p0_6), or on a UART start bit on TX0 (p1_4): TX idles high from reset, and only the Forth
+-- monitor of the ROM transmits.
 library ieee;
 use ieee.std_logic_1164.all;
 

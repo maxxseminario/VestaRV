@@ -155,10 +155,11 @@ begin
 
             -- Drop writes outside the memory, which would otherwise wrap into the image
             if in_ram(data_addr) then
-                if wen(0) = '0' then ram(idx)(7 downto 0)   <= write_data(7 downto 0);   end if;
-                if wen(1) = '0' then ram(idx)(15 downto 8)  <= write_data(15 downto 8);  end if;
-                if wen(2) = '0' then ram(idx)(23 downto 16) <= write_data(23 downto 16); end if;
-                if wen(3) = '0' then ram(idx)(31 downto 24) <= write_data(31 downto 24); end if;
+                for b in 0 to 3 loop
+                    if wen(b) = '0' then
+                        ram(idx)(8*b+7 downto 8*b) <= write_data(8*b+7 downto 8*b);
+                    end if;
+                end loop;
             end if;
             rdata <= ram(idx);
 
@@ -234,7 +235,23 @@ begin
         variable ins_total   : natural := 0;
         variable cyc_kernel  : natural := 0;
         variable ins_kernel  : natural := 0;
-        variable ln          : line;
+
+        -- Prints the result and ends the run
+        procedure end_run(
+            status : string;
+            code   : integer) is
+            variable ln : line;
+        begin
+            write(ln, string'("CPIRESULT ") & TEST_NAME & " status=" & status
+                      & " cyc_total=" & integer'image(cyc_total)
+                      & " ins_total=" & integer'image(ins_total)
+                      & " cyc_kernel=" & integer'image(cyc_kernel)
+                      & " ins_kernel=" & integer'image(ins_kernel));
+            writeline(output, ln);
+            running <= false;
+            wait for CLK_PERIOD_NS;
+            finish(code);
+        end procedure;
     begin
         wait until resetn = '1';
         loop
@@ -256,44 +273,11 @@ begin
 
             -- End of the program, by pass, fail or cycle limit
             if a0 = x"CAFEBABE" then
-                write(
-                    ln,
-                    string'("CPIRESULT ") & TEST_NAME
-                        & " status=PASS"
-                        & " cyc_total=" & integer'image(cyc_total)
-                        & " ins_total=" & integer'image(ins_total)
-                        & " cyc_kernel=" & integer'image(cyc_kernel)
-                        & " ins_kernel=" & integer'image(ins_kernel));
-                writeline(output, ln);
-                running <= false;
-                wait for CLK_PERIOD_NS;
-                finish(0);
+                end_run("PASS", 0);
             elsif a0 = x"DEADBEEF" then
-                write(
-                    ln,
-                    string'("CPIRESULT ") & TEST_NAME
-                        & " status=FAIL"
-                        & " cyc_total=" & integer'image(cyc_total)
-                        & " ins_total=" & integer'image(ins_total)
-                        & " cyc_kernel=" & integer'image(cyc_kernel)
-                        & " ins_kernel=" & integer'image(ins_kernel));
-                writeline(output, ln);
-                running <= false;
-                wait for CLK_PERIOD_NS;
-                finish(1);
+                end_run("FAIL", 1);
             elsif cyc_total >= WATCHDOG_CYCLES then
-                write(
-                    ln,
-                    string'("CPIRESULT ") & TEST_NAME
-                        & " status=TIMEOUT"
-                        & " cyc_total=" & integer'image(cyc_total)
-                        & " ins_total=" & integer'image(ins_total)
-                        & " cyc_kernel=" & integer'image(cyc_kernel)
-                        & " ins_kernel=" & integer'image(ins_kernel));
-                writeline(output, ln);
-                running <= false;
-                wait for CLK_PERIOD_NS;
-                finish(1);
+                end_run("TIMEOUT", 1);
             end if;
         end loop;
     end process;

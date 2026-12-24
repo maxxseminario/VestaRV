@@ -210,7 +210,7 @@ begin
                     wrong := 0;
                     for n in trap'range loop
                         legal_here := (any_of and ("1" & std_logic_vector(to_unsigned(n, 8)))) /= "000000000";
-                        if (trap(n) = '0') /= legal_here then
+                        if trap(n) /= bool2sl(not legal_here) then
                             if wrong = 0 then first := n; end if;
                             wrong := wrong + 1;
                         end if;

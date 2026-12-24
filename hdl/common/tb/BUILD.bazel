@@ -237,6 +237,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":mp_arbiter_rtl",
+        "periph_tb_pkg.vhd",
         "mp_arbiter_rand_tb.vhd",
     ],
     entity = "mp_arbiter_rand_tb",
@@ -254,6 +255,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":pmp_unit_rtl",
+        "periph_tb_pkg.vhd",
         "pmp_unit_tb.vhd",
     ],
     entity = "pmp_unit_tb",
@@ -697,10 +699,11 @@ ghdl_test(
     srcs = [
         "//opensource_sim/isa:vesta_isa_srcs",
         "periph_tb_pkg.vhd",
+        "prog_tb_pkg.vhd",
         "vesta_nested_irq_tb.vhd",
     ],
     entity = "vesta_nested_irq_tb",
-    pass_pattern = "VESTA NESTED IRQ TB:  ALL CHECKS PASSED",
+    pass_pattern = "VESTA_NESTED_IRQ_TB: ALL CHECKS PASSED",
     sim_timeout_s = 240,
     tags = ["ghdl"],
 )
@@ -712,6 +715,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":clint_rtl",
+        "periph_tb_pkg.vhd",
         "irq_sys_tb.vhd",
     ],
     entity = "irq_sys_tb",
