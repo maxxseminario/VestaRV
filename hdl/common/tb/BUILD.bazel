@@ -276,6 +276,8 @@ ghdl_test(
     size = "medium",
     srcs = [
         ":debug_module_rtl",
+        "periph_tb_pkg.vhd",
+        "dbg_bfm_pkg.vhd",
         "dbg_module_tb.vhd",
     ],
     entity = "dbg_module_tb",
@@ -287,7 +289,7 @@ ghdl_test(
 # The JTAG debug transport bench: TAP state-machine scans on tck, tms and tdi (IDCODE,
 # dtmcs, BYPASS, the 41-bit dmi DR) against a bench-written DMI slave model, with tck and
 # mclk at an incommensurate ratio, 37 ns against 10 ns, so the four-phase toggle handshake is
-# not exercised at one fixed edge phase. 104 checks in one run.
+# not exercised at one fixed edge phase.
 # Seen-to-fail record, measured by mutating the DUT in a scratch copy:
 #   * rsp_tgl held instead of toggled in M_RSP: 35 checks fail, from E1 on.
 #   * the request-side synchroniser bypassed (req_s2 driven from req_tgl): D10 and J3b fail
@@ -303,6 +305,8 @@ ghdl_test(
     size = "medium",
     srcs = [
         ":jtag_dtm_rtl",
+        "periph_tb_pkg.vhd",
+        "dbg_bfm_pkg.vhd",
         "jtag_dtm_tb.vhd",
     ],
     entity = "jtag_dtm_tb",
@@ -328,6 +332,8 @@ ghdl_test(
     size = "medium",
     srcs = [
         ":jtag_dtm_rtl",
+        "periph_tb_pkg.vhd",
+        "dbg_bfm_pkg.vhd",
         "jtag_dtm_tb.vhd",
     ],
     entity = "jtag_dtm_tb",
