@@ -5,6 +5,7 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "check_core_readme.py",
     "check_doc_links.py",
     "check_entity_defaults.py",
     "check_tile_boundary_generics.py",
@@ -51,6 +52,19 @@ py_test(
         "//docs:pages",
     ],
     main = "check_doc_links.py",
+)
+
+# The guide to the core
+
+# PROVES that hdl/common/vesta/README.md still describes the core: its state table names every
+# value of cpu_state and no other, and its reading order names every VHDL file there and no other.
+py_test(
+    name = "check_core_readme_test",
+    size = "small",
+    srcs = ["check_core_readme.py"],
+    args = ["hdl/common/vesta"],
+    data = ["//hdl:core_readme_srcs"],
+    main = "check_core_readme.py",
 )
 
 # The entity-default axis scanner
