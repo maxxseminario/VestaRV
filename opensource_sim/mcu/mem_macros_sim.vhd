@@ -56,8 +56,10 @@ begin
         if InitFile /= "" then
             file_open(open_status, image_file, InitFile, READ_MODE);
             assert open_status = OPEN_OK
-                report "mem_macro_sim: cannot open code file """ & InitFile & """ (" & FILE_OPEN_STATUS'image(open_status) & ")."
-                     & " A hermetic run reaches its image through runfiles; check the data dependency on the image target."
+                report "mem_macro_sim: cannot open code file """ & InitFile & """ (" &
+                       FILE_OPEN_STATUS'image(open_status) & ")." &
+                       " A hermetic run reaches its image through runfiles; check the data dependency on the image " &
+                       "target."
                 severity failure;
 
             -- Reads one word per line
