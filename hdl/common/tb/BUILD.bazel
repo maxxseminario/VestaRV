@@ -276,6 +276,8 @@ ghdl_test(
     size = "medium",
     srcs = [
         ":debug_module_rtl",
+        "periph_tb_pkg.vhd",
+        "dbg_bfm_pkg.vhd",
         "dbg_module_tb.vhd",
     ],
     entity = "dbg_module_tb",
