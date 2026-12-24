@@ -59,7 +59,7 @@ begin
     Q <= mem(conv_integer(AdrLat));
 
     -- Address register
-    process (CLK)
+    addr_proc: process (CLK)
     begin
         if rising_edge(CLK) then
             if CEN = '0' then

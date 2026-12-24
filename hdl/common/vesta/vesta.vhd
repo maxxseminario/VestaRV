@@ -1351,7 +1351,7 @@ begin
 
     -- === Sleep and wait ===
     -- Sleep request, set and cleared by the custom instructions
-    process(clk, resetn)
+    sleep_proc: process(clk, resetn)
     begin
         if resetn = '0' then
             sleep_cpu <= '0';

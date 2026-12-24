@@ -45,7 +45,7 @@ begin
         );
 
     -- Enable register and divider count
-    process (
+    div_count_proc: process (
         resetn,
         EnClk,
         Clk,

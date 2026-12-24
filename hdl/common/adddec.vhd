@@ -81,7 +81,7 @@ begin
     end generate;
 
     -- Private TCM enable, active low
-    process (
+    ram_en_proc: process (
         data_addr,
         is_flash_access,
         tcm_upper_zero)
@@ -97,7 +97,7 @@ begin
 
     -- === Access registers ===
     -- These registers need their reset: an X here reaches the RAM pins through the clock gates and corrupts the arrays.
-    process (clk, resetn)
+    access_proc: process (clk, resetn)
     begin
         if resetn = '0' then
             mem_en   <= (others => '1');
@@ -113,7 +113,7 @@ begin
     end process;
 
     -- Remembers which memory answers the read
-    process (clk, resetn)
+    read_sel_proc: process (clk, resetn)
     begin
         if resetn = '0' then
             mem_sel_int       <= (others => '1');

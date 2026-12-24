@@ -257,7 +257,7 @@ begin
                 else '1';
 
     -- Boot ends when the flash goes to sleep
-    process(resetn, flash_awake)
+    boot_done_proc: process(resetn, flash_awake)
     begin
         if resetn = '0' then
             boot_done_flag <= '0';

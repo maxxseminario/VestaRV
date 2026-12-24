@@ -21,7 +21,7 @@ begin
     resetn   <= '1' after 20 us;
 
     -- Port 1 carries both clocks
-    process(all)
+    pins_proc: process(all)
     begin
         prt1_in <= (others => '0');
         prt1_in(pnum_gpio0_hfxt) <= clk_hfxt;
@@ -42,7 +42,7 @@ begin
         );
 
     -- Verdict and watchdog
-    process
+    verdict_proc: process
     begin
         wait until resetn = '1';
         wait until verdict = x"5A" or verdict(7) = '1' for 5 ms;

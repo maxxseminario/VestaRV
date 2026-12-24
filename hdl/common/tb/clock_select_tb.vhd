@@ -81,7 +81,7 @@ begin
     -- === Clock sources ===
     -- HFXT and LFXT always run
     xtal: for i in 0 to 1 generate
-        process begin
+        xtal_proc: process begin
             wait for half(i);
             osc(i) <= not osc(i) and not dead(i);
         end process;
@@ -89,7 +89,7 @@ begin
 
     -- A DCO starts some time after its enable and stops at the end of a low phase
     dco: for i in 2 to 3 generate
-        process begin
+        dco_proc: process begin
             if dco_en(i) /= '1' or dead(i) = '1' then
                 wait until dco_en(i) = '1' and dead(i) = '0';
                 wait for 7 * half(i);
@@ -183,7 +183,7 @@ begin
 
     -- Counts edges and short phases on each clock
     watch: for i in 0 to 5 generate
-        process (mon(i))
+        watch_proc: process (mon(i))
             variable last : time := 0 ns;
         begin
             if rising_edge(mon(i)) then
@@ -208,7 +208,7 @@ begin
 
     -- An enable that moves while its clock is low can race the next rising edge
     enables: for i in 0 to 2 generate
-        process (gate_en(i)) begin
+        enable_proc: process (gate_en(i)) begin
             if armed and gate_ck(i) = '0' then
                 loose(i) <= loose(i) + 1;
             end if;

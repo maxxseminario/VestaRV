@@ -223,7 +223,7 @@ TB_COMMENTS = [
 	(r'a0 <=', 'Register a0 of each hart, read inside the chip'),
 	(r'prt5_in <=', 'Ports 5 and 6 read back their own outputs in the wgpio test'),
 	(r'cs_flash <=', 'Selects the flash during boot and in the flash test'),
-	(r'process\(resetn, flash_awake\)', 'Boot ends when the flash goes to sleep'),
+	(r'boot_done_proc: ', 'Boot ends when the flash goes to sleep'),
 	(r'spi_slave_flash: ', 'Serial flash with the test program'),
 	(r'reset_pad: ', 'Reset pad'),
 	(r'pad_prt(\d)_gen: ', r'Port \1 pads'),

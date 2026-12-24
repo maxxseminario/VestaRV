@@ -355,7 +355,7 @@ begin
     start_go <= start_tx and start_q(0);
 
     -- Shifts frames out on MOSI and in from MISO
-    process(
+    master_shift_proc: process(
         resetn,
         clk_baud,
         spi_en,
@@ -471,7 +471,7 @@ begin
     sck_trail <= not sck_slave and sck_slave_d;
 
     -- Shifts data out on MISO
-    process(
+    slave_tx_proc: process(
         resetn,
         spi_mode,
         spi_en,
@@ -489,7 +489,7 @@ begin
     end process;
 
     -- Transmit-empty flag of the slave
-    process(
+    slave_teif_proc: process(
         clk,
         resetn,
         clr_spi_teif,
@@ -506,7 +506,7 @@ begin
     end process;
 
     -- Shifts data in from MOSI and counts bits
-    process(
+    slave_rx_proc: process(
         resetn,
         spi_en,
         spi_mode,
@@ -565,7 +565,7 @@ begin
         ClearFlashActive_s2 <= cfa_sync_q(0);
 
         -- Turns the read-done level into a pulse
-        process(mclk, resetn)
+        flash_done_proc: process(mclk, resetn)
         begin
             if resetn = '0' then
                 ClearFlashActive_s3    <= '0';
@@ -580,7 +580,7 @@ begin
         ClearFlashActive <= ClearFlashActive_pulse;
 
         -- Marks a flash read in progress
-        process(
+        flash_active_proc: process(
             resetn,
             spi_en,
             spi_fen,
@@ -607,7 +607,7 @@ begin
             );
 
         -- Sends the read command and address, then reads words
-        process(
+        flash_fsm_proc: process(
             resetn,
             spi_en,
             spi_fen,

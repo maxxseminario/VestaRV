@@ -24,7 +24,7 @@ architecture rtl of fpu_simple is
 begin
     -- === Operation ===
     -- Examines the operands and selects the result
-    process(
+    simple_op_proc: process(
         fp_s_op,
         fp_s_a,
         fp_s_b)

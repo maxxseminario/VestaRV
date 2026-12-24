@@ -47,7 +47,7 @@ architecture behav of resv_unit is
 begin
     -- === Current access ===
     -- Index of the granted master
-    process (gnt)
+    cur_proc: process (gnt)
         variable idx : natural range 0 to N-1;
     begin
         idx := 0;

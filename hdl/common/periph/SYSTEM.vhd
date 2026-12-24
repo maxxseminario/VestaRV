@@ -333,7 +333,7 @@ begin
         );
 
     -- Keeps the control register writable for a short time
-    process(
+    unlock_timer_proc: process(
         resetn_sys,
         clk_unlock,
         unlock)

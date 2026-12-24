@@ -20,7 +20,7 @@ end entity alu_mul;
 architecture rtl of alu_mul is
 begin
     -- Low or high half of the product, for each signedness
-    process(
+    mul_proc: process(
         a,
         b,
         op)
@@ -82,7 +82,7 @@ begin
     enabled <= AMO when op(6 downto 2) = "00101" else ZBB;
 
     -- Signed and unsigned minimum and maximum
-    process(
+    minmax_proc: process(
         a,
         b,
         op,
@@ -178,7 +178,7 @@ architecture rtl of alu_bitmanip is
     end function;
 begin
     -- Selects the bit-manipulation operation
-    process(
+    bitmanip_proc: process(
         a,
         b,
         op)
@@ -231,7 +231,7 @@ end entity alu_zbb_zbkb;
 architecture rtl of alu_zbb_zbkb is
 begin
     -- Selects the logic, rotate or byte-reverse operation
-    process(
+    logic_rotate_proc: process(
         a,
         b,
         op)
@@ -272,7 +272,7 @@ end entity alu_zbkb;
 architecture rtl of alu_zbkb is
 begin
     -- Selects the pack, bit-reverse or zip operation
-    process(
+    pack_proc: process(
         a,
         b,
         op)
@@ -343,7 +343,7 @@ architecture rtl of alu_clmul is
     end function;
 begin
     -- Low, high or reversed part of the product
-    process(
+    clmul_proc: process(
         a,
         b,
         op)
@@ -385,7 +385,7 @@ end entity alu_zbkx;
 architecture rtl of alu_zbkx is
 begin
     -- Each byte or nibble of b picks the lane of a to copy
-    process(
+    xperm_proc: process(
         a,
         b,
         op)

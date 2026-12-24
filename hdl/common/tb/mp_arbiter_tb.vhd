@@ -57,7 +57,7 @@ architecture bfm of mp_master is
     constant CTR_ADDR : std_logic_vector(11 downto 0) := x"F00";
 begin
     -- Runs all passes
-    process
+    main_proc: process
         variable rd       : std_logic_vector(31 downto 0);
         variable expected : std_logic_vector(31 downto 0);
         variable lane     : natural;

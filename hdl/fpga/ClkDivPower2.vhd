@@ -33,7 +33,7 @@ begin
     GateEn <= En and Tick;
 
     -- Counts input clocks while enabled
-    process (
+    div_count_proc: process (
         resetn,
         En,
         ClkIn)

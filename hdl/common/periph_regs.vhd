@@ -310,7 +310,7 @@ begin
     store: for i in 0 to NWORDS-1 generate
         bits: for b in 0 to 31 generate
             held: if IMPL_N(i)(b) = '1' generate
-                process (ClkMem, resetn)
+                store_proc: process (ClkMem, resetn)
                 begin
                     if resetn = '0' then
                         stored(i)(b) <= RST_EFF(i)(b);
@@ -356,7 +356,7 @@ begin
     -- Remembers which bits were written as one
     act: for b in 0 to 31 generate
         live: if ACT_ANY(b) = '1' generate
-            process (ClkMem, strobe_clr)
+            sw1_proc: process (ClkMem, strobe_clr)
             begin
                 if strobe_clr = '1' then
                     sw1_q(b) <= '0';

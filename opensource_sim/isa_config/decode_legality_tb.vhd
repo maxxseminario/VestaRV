@@ -175,7 +175,7 @@ begin
 
     -- === Test sequence ===
     -- Tries every encoding on all decoders
-    process
+    main_proc: process
         variable any_of          : set_t;
         variable legal_here      : boolean;
         variable wrong           : natural := 0;
