@@ -66,9 +66,11 @@ architecture tb of harvest_supply_model_tb is
     signal br_vin   : natural := 0;
     signal br_iin   : natural := 0;
     signal br_la    : natural := 0;
+    signal br_lb    : natural := 0;
     signal br_vstor : natural;
     signal br_okmv  : natural;
     signal br_vout  : natural;
+    signal br_vaux  : natural;
     signal br_ok    : std_logic;
     signal br_uv    : std_logic;
     signal br_pgood : std_logic;
@@ -198,8 +200,10 @@ begin
             vin_mv      => br_vin,
             iin_ua      => br_iin,
             load_ua     => br_la,
+            load_aux_ua => br_lb,
             vstor_mv    => br_vstor,
             vout_mv     => br_vout,
+            vout_aux_mv => br_vaux,
             vbat_ok     => br_ok,
             vbat_ok_mv  => br_okmv,
             uv          => br_uv
@@ -287,6 +291,7 @@ begin
     -- Runs every test group in order
     stim : process
         variable ok : boolean;
+
         -- Wait for a level, with a limit
         procedure wait_level(
             signal s : in  std_logic;
@@ -561,6 +566,83 @@ begin
                           pg_a = '1' and pg_b = '1' and pg_c = '1');
         end procedure;
 
+        -- G-OV: overvoltage stops the charger until the voltage has fallen by the hysteresis
+        procedure test_overvoltage_release is
+            constant OV_SET_MV     : natural := 4200;
+            constant OV_RELEASE_MV : natural := 4176;
+            constant MID_BAND_MV   : natural := 4188;
+            constant TOL_MV        : natural := 2;
+        begin
+            report "G-OV: overvoltage hysteresis";
+
+            -- A small load lets the full storage fall and rise in turn
+            cd_la <= 100;
+            wait_level(cd_ov, '0', 20 ms, ok);
+            wait_level(cd_ov, '1', 20 ms, ok);
+            sb.check_true("G-OV overvoltage asserts at " & n2s(cd_vstor) & " mV",
+                          ok and abs (cd_vstor - OV_SET_MV) <= TOL_MV);
+
+            -- Falling inside the band, the charger stays off
+            wait until cd_vstor <= MID_BAND_MV for 20 ms;
+            sb.check_true("G-OV charger still off on the way down at " & n2s(cd_vstor) & " mV",
+                          cd_ov = '1' and cd_chg = '0' and abs (cd_vstor - MID_BAND_MV) <= TOL_MV);
+
+            -- The charger starts again at the release threshold
+            wait_level(cd_ov, '0', 20 ms, ok);
+            sb.check_true("G-OV overvoltage releases at " & n2s(cd_vstor) & " mV",
+                          ok and abs (cd_vstor - OV_RELEASE_MV) <= TOL_MV);
+            sb.check_true("G-OV charger resumes at the release", cd_chg = '1');
+
+            -- Rising inside the band, the charger stays on
+            wait until cd_vstor >= MID_BAND_MV for 20 ms;
+            sb.check_true("G-OV charger still on on the way up at " & n2s(cd_vstor) & " mV",
+                          cd_ov = '0' and cd_chg = '1' and abs (cd_vstor - MID_BAND_MV) <= TOL_MV);
+            cd_la <= 0;
+        end procedure;
+
+        -- G-SHED: undervoltage removes the load of rail B too, until the voltage has recovered
+        procedure test_load_shed is
+            constant UV_SET_MV     : natural := 1950;
+            constant UV_RELEASE_MV : natural := 1965;
+            constant MID_BAND_MV   : natural := 1957;
+            constant VOUT_B_MV     : natural := 1000;
+            constant TOL_MV        : natural := 2;
+            variable v_hold : natural;
+        begin
+            report "G-SHED: load shed of both rails";
+            br_lb <= 10000;
+            wait for 100 us;
+            sb.check_true("G-SHED rail B is up under load, " & n2s(br_vaux) & " mV",
+                          br_uv = '0' and br_vaux = VOUT_B_MV);
+
+            -- Both rails go off at the threshold, and the storage voltage stops falling
+            wait_level(br_uv, '1', 40 ms, ok);
+            sb.check_true("G-SHED undervoltage asserts at " & n2s(br_vstor) & " mV",
+                          ok and abs (br_vstor - UV_SET_MV) <= TOL_MV);
+            sb.check_true("G-SHED both rails are off", br_vout = 0 and br_vaux = 0);
+            v_hold := br_vstor;
+            wait for 5 ms;
+            sb.check_true("G-SHED storage held at " & n2s(br_vstor) & " mV with the load requested",
+                          br_vstor = v_hold);
+
+            -- Rising inside the hysteresis band, the rails stay off
+            br_vin <= 2000;
+            br_iin <= 10000;
+            wait until br_vstor >= MID_BAND_MV for 20 ms;
+            sb.check_true("G-SHED rails still off on the way up at " & n2s(br_vstor) & " mV",
+                          br_uv = '1' and br_vout = 0 and br_vaux = 0
+                          and abs (br_vstor - MID_BAND_MV) <= TOL_MV);
+
+            -- Rail B returns at the release threshold
+            wait_level(br_uv, '0', 20 ms, ok);
+            sb.check_true("G-SHED undervoltage releases at " & n2s(br_vstor) & " mV",
+                          ok and abs (br_vstor - UV_RELEASE_MV) <= TOL_MV);
+            sb.check_true("G-SHED rail B is back, " & n2s(br_vaux) & " mV", br_vaux = VOUT_B_MV);
+            br_lb  <= 0;
+            br_vin <= 0;
+            br_iin <= 0;
+        end procedure;
+
         -- G-NEG: negative control, which must fail
         procedure test_negative_control is
         begin
@@ -580,6 +662,8 @@ begin
         test_brownout;
         test_undervoltage;
         test_slow_ramp;
+        test_overvoltage_release;
+        test_load_shed;
         test_negative_control;
 
         -- Only the negative control may fail

@@ -381,7 +381,6 @@ end architecture behavioral;
 
 -- === Supply supervisor ===
 -- Turns a rail voltage into a power-good signal, with hysteresis, delays and input noise
--- Without hysteresis it behaves like a plain input, the worst case for a slow ramp
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
