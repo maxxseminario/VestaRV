@@ -1,0 +1,88 @@
+# VestaRV: a program linked with the generated files of each chip, entered by the real boot ROM
+# :entry_*_test compare its start with the jump in the ROM. //opensource_sim/mcu:mcu_flash_boot runs it.
+
+load("@rules_python//python:defs.bzl", "py_test")
+load("//toolchains/riscv:defs.bzl", "rv32_firmware")
+
+package(default_visibility = ["//visibility:public"])
+
+# Name of the program: chip that it is linked for
+_PROGRAMS = {
+    "boot": "castalia",
+    "boot_castalia_b": "castalia_b",
+    "boot_asic_default": "asic_default",
+    "boot_fpga_default": "fpga_default",
+}
+
+[rv32_firmware(
+    name = name,
+    srcs = [
+        "//software/commune:src/start.S",
+        "src/main.c",
+        "//toolchains/riscv:app_base.S",
+    ],
+    hdrs = [
+        "//platform/common:%s_memorymap_h" % chip,
+        "//software/commune:chip_headers",
+    ],
+    copts = [
+        "-O2",
+        "-Wall",
+        "-Werror",
+        "-ffreestanding",
+        "-D__nostdlib__",
+    ],
+    emit_hex = False,
+    # serial_flash.vhd takes a path of exactly 29 characters: software/boottest/xxxboot.rcf
+    flash = name == "boot",
+    flash_basename_len = 11,
+    includes = [
+        "$$(dirname $(execpath //platform/common:%s_memorymap_h))" % chip,
+        "software/commune/include",
+    ],
+    ld_script = "//tools/build:linker-scripts/MCU.ld",
+    ld_srcs = [
+        "//platform/common:%s_memory_x" % chip,
+        "//platform/common:%s_periph_x" % chip,
+    ],
+    link_flags = [
+        "{march}",
+        "{mabi}",
+        "-nostartfiles",
+        "-nostdlib",
+        "-L$$(dirname $(execpath //platform/common:%s_memory_x))" % chip,
+        "-T{ld_script}",
+        "-Wl,-Map={map}",
+        "-Wl,--section-start=.app_base=0x8000",
+    ],
+    mabi = "ilp32",
+    march = "rv32iac_zicsr_zmmul",
+    pad_bytes = 0x2000,
+) for name, chip in _PROGRAMS.items()]
+
+[py_test(
+    name = "entry_%s_test" % chip,
+    size = "small",
+    srcs = ["entry_test.py"],
+    args = [
+        "--rom-source=$(rootpath //software/bootrom_mp:src/start.S)",
+        "--rom-header=$(rootpath //software/commune:include/myshkin_s.h)",
+        "--rom-dump=$(rootpath //software/bootrom_mp:flashboot.dump)",
+        "--elf=$(rootpath :%s.elf)" % name,
+        "--memory-x=$(rootpath //platform/common:%s_memory_x)" % chip,
+        "--periph-x=$(rootpath //platform/common:%s_periph_x)" % chip,
+        "--periph-s=$(rootpath //platform/common:%s_periph_s)" % chip,
+        "--memorymap-h=$(rootpath //platform/common:%s_memorymap_h)" % chip,
+    ],
+    data = [
+        ":%s.elf" % name,
+        "//platform/common:%s_memory_x" % chip,
+        "//platform/common:%s_memorymap_h" % chip,
+        "//platform/common:%s_periph_s" % chip,
+        "//platform/common:%s_periph_x" % chip,
+        "//software/bootrom_mp:flashboot.dump",
+        "//software/bootrom_mp:src/start.S",
+        "//software/commune:include/myshkin_s.h",
+    ],
+    main = "entry_test.py",
+) for name, chip in _PROGRAMS.items()]

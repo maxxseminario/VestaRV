@@ -192,6 +192,7 @@ class ChipGenerator():
 		MASKED_IRQ:int,
 		PROGADDR_IRQ:int,
 		lastRamMemorySlotSize:int=None,
+		ramProgramStartAddress:int=None,	# None starts the program right after the interrupt vector table
 		numHarts:int=1,
 		ENABLE_ATOMICS:bool=True,
 		ENABLE_BITMANIP:bool=True,
@@ -442,6 +443,10 @@ class ChipGenerator():
 		self.VectorsEndAddress = self.VectorsStartAddress + self.VectorsSize - 1
 
 		self.RamProgramStartAddress = self.VectorsEndAddress + 1
+		if ramProgramStartAddress is not None:
+			if ramProgramStartAddress < self.RamProgramStartAddress or ramProgramStartAddress > self.RamEndAddress or (ramProgramStartAddress % 4) != 0:
+				raise Exception('ramProgramStartAddress must be in RAM after the interrupt vector table and must be divisible by 4')
+			self.RamProgramStartAddress = ramProgramStartAddress
 		
 		self.ProgramCounterInit = self.RomStartAddress
 
@@ -1702,8 +1707,8 @@ class ChipGenerator():
 		t.AddBlankLine()
 
 		# Add the RAM memory
-		t.AddRow(['RAM (rwx)', ': ORIGIN = ' + self.fmthex(self.RamProgramStartAddress, 5) + ', LENGTH = ' + self.fmthex(self.RamSize - self.VectorsSize, 5), '/* END = ' + self.fmthex(self.RamEndAddress, 5) + ', SIZE = ' + str(self.RamSize - self.VectorsSize) + ' bytes */'], prefixTabs=1)
-		ramNotMuxedLength = self.RamSize - self.VectorsSize
+		t.AddRow(['RAM (rwx)', ': ORIGIN = ' + self.fmthex(self.RamProgramStartAddress, 5) + ', LENGTH = ' + self.fmthex(self.RamEndAddress + 1 - self.RamProgramStartAddress, 5), '/* END = ' + self.fmthex(self.RamEndAddress, 5) + ', SIZE = ' + str(self.RamEndAddress + 1 - self.RamProgramStartAddress) + ' bytes */'], prefixTabs=1)
+		ramNotMuxedLength = self.RamEndAddress + 1 - self.RamProgramStartAddress
 		if len(self.RamMemorySlotsMuxed) > 0:
 			ramNotMuxedLength = self.RamMemorySlotSize * min(self.RamMemorySlotsMuxed) - self.RamProgramStartAddress
 		t.AddRow(['RAM_NOT_MUXED (rwx)', ': ORIGIN = ' + self.fmthex(self.RamProgramStartAddress, 5) + ', LENGTH = ' + self.fmthex(ramNotMuxedLength, 5), '/* END = ' + self.fmthex(self.RamProgramStartAddress + ramNotMuxedLength - 1, 5) + ', SIZE = ' + str(ramNotMuxedLength) + ' bytes */'], prefixTabs=1)
@@ -1729,7 +1734,7 @@ class ChipGenerator():
 				# This SRAM cell contains the interrupt vector table
 				if self.VectorsStartAddress != slotStartAddress:
 					raise Exception('The start address of the SRAM cell that contains the interrupt vector table must equal the address of the interrupt vector table')
-				t.AddRow(['SRAM' + self.fmtint(slot, minDigits=2) + ' (rwx)', ': ORIGIN = ' + self.fmthex(slotStartAddress + self.VectorsSize, 5) + ', LENGTH = ' + self.fmthex(thisSlotSize - self.VectorsSize, 5), '/* END = ' + self.fmthex(slotEndAddress, 5) + ', SIZE = ' + str(thisSlotSize - self.VectorsSize) + ' bytes */'], prefixTabs=1)
+				t.AddRow(['SRAM' + self.fmtint(slot, minDigits=2) + ' (rwx)', ': ORIGIN = ' + self.fmthex(self.RamProgramStartAddress, 5) + ', LENGTH = ' + self.fmthex(slotEndAddress + 1 - self.RamProgramStartAddress, 5), '/* END = ' + self.fmthex(slotEndAddress, 5) + ', SIZE = ' + str(slotEndAddress + 1 - self.RamProgramStartAddress) + ' bytes */'], prefixTabs=1)
 			else:
 				# This SRAM cell does not contain the interrupt vector table
 				t.AddRow(['SRAM' + self.fmtint(slot, minDigits=2) + ' (rwx)', ': ORIGIN = ' + self.fmthex(slotStartAddress, 5) + ', LENGTH = ' + self.fmthex(thisSlotSize, 5), '/* END = ' + self.fmthex(slotEndAddress, 5) + ', SIZE = ' + str(thisSlotSize // 1024) + ' KiB */'], prefixTabs=1)
@@ -1780,7 +1785,9 @@ class ChipGenerator():
 		t.AddRow(['__RamStartAddress', '= ' + self.fmthex(self.RamStartAddress) + ';'])
 		t.AddRow(['__RamSize', '= ' + self.fmthex(self.RamSize) + ';'])
 		t.AddRow(['__RamProgramStartAddress', '= ' + self.fmthex(self.RamProgramStartAddress) + ';'])
-		t.AddRow(['__InterruptHandlerAddress', '= ' + self.fmthex(self.PROGADDR_IRQ) + ';'])
+		# Only the frozen Argus file still has this symbol, which nothing uses
+		if isArgusFamily(self.NumHarts, self.AsicName):
+			t.AddRow(['__InterruptHandlerAddress', '= ' + self.fmthex(self.PROGADDR_IRQ) + ';'])
 		t.AddRow(['__ProgramCounterInit', '= ' + self.fmthex(self.ProgramCounterInit) + ';'])
 		t.AddRow(['__StackPointerInit', '= ' + self.fmthex(self.StackPointerInit) + ';'])
 		

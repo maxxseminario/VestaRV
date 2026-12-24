@@ -89,6 +89,7 @@ jobs:
             //opensource_sim/isa_config:all \
             //opensource_sim/mcu:mcu_elaborate \
             //opensource_sim/mcu:mcu_irq_c \
+            //opensource_sim/mcu:mcu_flash_boot \
             //opensource_sim/mcu:tile_pmp \
             //opensource_sim/mcu:tile_pmp_no_ahead \
             //opensource_sim/mcu:tile_divert_shared \

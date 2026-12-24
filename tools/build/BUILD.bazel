@@ -26,16 +26,16 @@ py_binary(
 # together.
 #
 # THE .x AND .txt FILES HERE ARE THE LINK ENVIRONMENT THE MASK PLATE WAS COMPILED
-# FROM, and they are a verbatim copy of //platform/common:castalia_linker_scripts,
-# so the recorded divergence is empty. The two sets are allowed to diverge again
-# when the chip map moves; :rom_plate_link_env_test is what makes that visible.
+# FROM. They start RAM at 0x81F0, which only places the ROM's own variables, while
+# //platform/common:castalia_linker_scripts starts a program at 0x8200, where the ROM
+# jumps. Copying the generated files here would change the ROM image.
+# :rom_plate_link_env_test records the difference and fails when it changes.
 # The boot image md5 is pinned in software/bootrom_mp/rom_rcf.md5
 # (4da20230b968877b0e351e4be3b425a8); the physical rom2k_hvt_pg plate is FOUR cuts
 # behind them and stays stale until signoff_mp recompiles it.
 # Y45 (2026-10-17, O18; rebased 2026-11-28) re-cut both sides together: memory.x's SHARED_RAM length
 # 0x10000 -> 0xC000 and RAM_SIZE in software/commune/include/myshkin_s.h
-# 0x18000 -> 0x14000, so the frozen copy here and the chip generator's output are
-# still IDENTICAL on memory.x and the recorded divergence is unchanged.
+# 0x18000 -> 0x14000.
 #
 # A stale script here is not a packaging problem. While memory.x described a
 # 16 KiB TCM against a real 8 KiB one, rv4th.c linked 0x5D70 bytes of .noinit

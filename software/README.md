@@ -59,6 +59,7 @@ Then copy [`blinky/BUILD.bazel`](blinky/BUILD.bazel) (a `myshkin_app` from
 |---|---|
 | `bootrom_mp/` | mask boot ROM (`rom_rcf`) |
 | `bootrom/` | boot ROM with Forth interpreter |
+| `boottest/` | program linked with the generated files; checks that it starts where the boot ROM jumps |
 | `dbg_trampoline/` | debug-module trampoline |
 | `commune/` | shared headers (`include/`) and library code (`src/`) |
 
