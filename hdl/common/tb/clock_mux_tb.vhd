@@ -1,9 +1,11 @@
 -- VestaRV: capture-race testbench of the glitch-free clock mux
 -- Moves the select just as one slice captures, swept over delta cycles as gate delays
 -- Two slices must never be open at once, and the selected one must open
+-- A new slice must also wait while the clock of the open one stands still
 
 library ieee;
 use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 use work.periph_tb_pkg.all;
 
 entity clock_mux_tb is
@@ -50,6 +52,7 @@ begin
     stim: process
         variable both    : natural := 0;
         variable stopped : natural := 0;
+        variable early   : natural := 0;
         variable open1   : boolean;
         variable open2   : boolean;
 
@@ -121,8 +124,38 @@ begin
             end loop;
         end loop;
 
+        -- The old clock stops, the select moves, and the new slice must wait for the old one
+        for old in 0 to 2 loop
+            for next_i in 0 to 2 loop
+                next when next_i = old;
+                sel <= std_logic_vector(to_unsigned(old, 2));
+                for round in 1 to 6 loop
+                    for i in 0 to 2 loop
+                        pulse(i, open1);
+                    end loop;
+                end loop;
+                sel <= std_logic_vector(to_unsigned(next_i, 2));
+                for i in 1 to 6 loop
+                    pulse(next_i, open1);
+                    if open1 then
+                        early := early + 1;
+                    end if;
+                end loop;
+
+                -- The old clock runs again and closes its slice
+                for i in 1 to 6 loop
+                    pulse(old, open1);
+                    pulse(next_i, open2);
+                end loop;
+                if not open2 or open1 then
+                    stopped := stopped + 1;
+                end if;
+            end loop;
+        end loop;
+
         -- Verdict
         sb.check(both = 0, integer'image(both) & " times two slices were open");
+        sb.check(early = 0, integer'image(early) & " times a slice opened before the old one closed");
         sb.check(stopped = 0, integer'image(stopped) & " times the selected slice was not the open one");
         sb.finish("CLOCK_MUX_TB");
         wait;
