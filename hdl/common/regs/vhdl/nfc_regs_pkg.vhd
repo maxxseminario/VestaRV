@@ -182,7 +182,7 @@ package nfc_regs_pkg is
     constant NFCRXFRAMECNT_RESET      : std_logic_vector(15 downto 0) := "0000000000000000";
 
     -- === Decoded names ===
-    -- Word offsets under the names NFC.vhd decodes
+    -- Word offsets under the names nfc_regs_block.vhd decodes
     constant SLOT_CR                  : natural := 0;
     constant SLOT_SR                  : natural := 1;
     constant SLOT_UID                 : natural := 2;
