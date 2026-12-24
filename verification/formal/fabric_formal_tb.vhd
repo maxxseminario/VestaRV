@@ -166,6 +166,57 @@ begin
 
         -- Waits for one clock edge
         procedure tick is begin wait until rising_edge(clk); end procedure;
+
+        -- Claims mutex 0; owner is the expected answer, zero if the mutex is free
+        procedure claim(
+            master : natural;
+            owner  : natural) is
+        begin
+            mx_master    <= mid(master);
+            mx_we        <= "0000";
+            mx_en        <= '1';
+            mx_exp       <= std_logic_vector(to_unsigned(owner, 32));
+            mx_exp_valid <= '1';
+            if owner /= 0 then
+                mx_claim_held <= '1';
+            end if;
+            tick;
+            mx_en <= '0';
+            tick;
+            mx_exp_valid  <= '0';
+            mx_claim_held <= '0';
+            tick;
+        end procedure;
+
+        -- Releases mutex 0
+        procedure free_mutex(master : natural) is
+        begin
+            mx_master <= mid(master);
+            mx_we     <= "1111";
+            mx_wdata  <= (others => '0');
+            mx_en     <= '1';
+            tick;
+            mx_en <= '0';
+            tick;
+        end procedure;
+
+        -- One access to the reserved address
+        procedure access_reserved(
+            master : natural;
+            lr_sc  : std_logic_vector(N*2-1 downto 0);
+            lanes  : std_logic_vector(3 downto 0)) is
+        begin
+            rv_addr <= x"20";
+            rv_gnt  <= oh(master);
+            rv_lrsc <= lr_sc;
+            rv_sen  <= '1';
+            rv_we   <= lanes;
+            tick;
+            rv_sen  <= '0';
+            rv_we   <= "0000";
+            rv_gnt  <= (others => '0');
+            rv_lrsc <= (others => '0');
+        end procedure;
     begin
         -- Reset
         resetn <= '0';
@@ -174,104 +225,28 @@ begin
         resetn <= '1';
         tick;
 
-        -- Mutex: a claim of a free mutex returns zero
+        -- Mutex: a claim of a held mutex returns the holder and does not move the ownership
         mx_addr <= "0000";
-        mx_master <= mid(1);
-        mx_we <= "0000";
-        mx_en <= '1';
-        mx_exp <= (others => '0');
-        mx_exp_valid <= '1';
-        mx_claim_held <= '0';
-        tick;
-        mx_en <= '0';
-        tick;
-        mx_exp_valid <= '0';
-        tick;
-
-        -- A claim of a held mutex returns the holder and does not move the ownership
-        mx_master <= mid(2);
-        mx_we <= "0000";
-        mx_en <= '1';
-        mx_exp <= x"00000002";
-        mx_exp_valid <= '1';
-        mx_claim_held <= '1';
-        tick;
-        mx_en <= '0';
-        tick;
-        mx_exp_valid <= '0';
-        mx_claim_held <= '0';
-        tick;
-
-        -- A second claim still returns the first holder
-        mx_master <= mid(2);
-        mx_we <= "0000";
-        mx_en <= '1';
-        mx_exp <= x"00000002";
-        mx_exp_valid <= '1';
-        mx_claim_held <= '1';
-        tick;
-        mx_en <= '0';
-        tick;
-        mx_exp_valid <= '0';
-        mx_claim_held <= '0';
-        tick;
+        claim(master => 1, owner => 0);
+        claim(master => 2, owner => 2);
+        claim(master => 2, owner => 2);
 
         -- After a release the next claim sees a free mutex
-        mx_master <= mid(1);
-        mx_we <= "1111";
-        mx_wdata <= (others => '0');
-        mx_en <= '1';
-        tick;
-        mx_en <= '0';
-        tick;
-        mx_master <= mid(3);
-        mx_we <= "0000";
-        mx_en <= '1';
-        mx_exp <= (others => '0');
-        mx_exp_valid <= '1';
-        tick;
-        mx_en <= '0';
-        tick;
-        mx_exp_valid <= '0';
-        tick;
+        free_mutex(1);
+        claim(master => 3, owner => 0);
 
         -- Reservation: master 0 reserves an address
-        rv_addr <= x"20";
-        rv_gnt <= oh(0);
-        rv_lrsc <= lr0("01");
-        rv_sen <= '1';
-        rv_we <= "0000";
-        tick;
-        rv_sen <= '0';
-        rv_lrsc <= (others => '0');
-        rv_gnt <= (others => '0');
+        access_reserved(0, lr0("01"), "0000");
         tick;
 
         -- Master 1 writes the same address, which breaks the reservation
-        rv_addr <= x"20";
-        rv_gnt <= oh(1);
-        rv_lrsc <= (others => '0');
-        rv_sen <= '1';
-        rv_we <= "1111";
-        tick;
+        access_reserved(1, lr0("00"), "1111");
         foreign_write_done <= '1';
-        rv_sen <= '0';
-        rv_we <= "0000";
-        rv_gnt <= (others => '0');
         tick;
         tick;
 
         -- The store-conditional of master 0 must now fail
-        rv_addr <= x"20";
-        rv_gnt <= oh(0);
-        rv_lrsc <= lr0("10");
-        rv_sen <= '1';
-        rv_we <= "1111";
-        tick;
-        rv_sen <= '0';
-        rv_we <= "0000";
-        rv_gnt <= (others => '0');
-        rv_lrsc <= (others=>'0');
+        access_reserved(0, lr0("10"), "1111");
         tick;
         tick;
 
