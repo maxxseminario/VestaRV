@@ -75,6 +75,10 @@ package dma_bfm_pkg is
     constant DMA_QSPI_SR_OTHER : std_logic_vector(7 downto 0) := x"0B";
 
     -- === Function and procedure declarations ===
+    -- Register word, and a natural as one
+    subtype word is std_logic_vector(31 downto 0);
+    function w32(n : natural) return word;
+
     -- Channel setup word
     function dma_mk_cfg(
         sinc  : std_logic;
@@ -97,9 +101,9 @@ package dma_bfm_pkg is
     -- Byte address to memory model index
     function dma_word_idx(byte_addr : natural) return natural;
 
-    -- Add one word to the CRC, low byte first; start from all ones
+    -- Adds one word to the CRC, low byte first; start from all ones
     function dma_crc_word(
-        word : std_logic_vector(31 downto 0);
+        data : word;
         acc  : std_logic_vector(15 downto 0))
         return std_logic_vector;
 
@@ -113,20 +117,17 @@ package dma_bfm_pkg is
         signal read_data : in    std_logic_vector(31 downto 0);
         done_ok          : out   boolean);
 
-    -- Wait until one status bit has the expected value
-    procedure dma_wait_flag(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        bit_idx          : in    natural;
-        exp_val          : in    std_logic;
-        done_ok          : out   boolean);
-
 end package dma_bfm_pkg;
 
 package body dma_bfm_pkg is
 
     -- === Package body ===
+    -- Natural to a 32-bit word
+    function w32(n : natural) return word is
+    begin
+        return std_logic_vector(to_unsigned(n, 32));
+    end function;
+
     -- Channel blocks follow the two common registers
     function dma_ch_slot(
         ch    : natural;
@@ -185,15 +186,15 @@ package body dma_bfm_pkg is
 
     -- One word through the CRC
     function dma_crc_word(
-        word : std_logic_vector(31 downto 0);
+        data : word;
         acc  : std_logic_vector(15 downto 0))
         return std_logic_vector is
         variable c : std_logic_vector(15 downto 0);
     begin
-        c := crc16_byte(word(7  downto 0),  acc);
-        c := crc16_byte(word(15 downto 8),  c);
-        c := crc16_byte(word(23 downto 16), c);
-        c := crc16_byte(word(31 downto 24), c);
+        c := crc16_byte(data(7  downto 0),  acc);
+        c := crc16_byte(data(15 downto 8),  c);
+        c := crc16_byte(data(23 downto 16), c);
+        c := crc16_byte(data(31 downto 24), c);
         return c;
     end function;
 
@@ -210,29 +211,6 @@ package body dma_bfm_pkg is
         loop
             bus_read(clk, b, read_data, DMA_SLOT_SR, s);
             if to_X01(s(DMA_SR_BUSY)) = '0' then
-                done_ok := true;
-                exit;
-            end if;
-            guard := guard + 1;
-            exit when guard > DMA_POLL_GUARD;
-        end loop;
-    end procedure;
-
-    -- Wait for one status bit
-    procedure dma_wait_flag(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        bit_idx          : in    natural;
-        exp_val          : in    std_logic;
-        done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
-    begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, DMA_SLOT_SR, s);
-            if to_X01(s(bit_idx)) = exp_val then
                 done_ok := true;
                 exit;
             end if;
