@@ -104,6 +104,16 @@ COMMENTS = [
 
 	# Bus
 	(r'irq_comb <=', 'Every interrupt source at its vector number'),
+	(r'IRQB_SYS_WDT +=>', 'Watchdog, port 1, SPI and UART0'),
+	(r'IRQB_TIM0_CAP0 +=>', 'Timers'),
+	(r'IRQB_GPIO1_B0 +=>', 'Ports 2 to 4'),
+	(r'IRQB_UART1_RC +=>', 'UART1'),
+	(r'IRQB_QSPI0_TC +=>', 'QSPI'),
+	(r'IRQB_I2C0_STR +=>', 'I2C'),
+	(r'IRQB_I3C0_TC +=>', 'I3C'),
+	(r'IRQB_NFC0_FIELD *=>', 'NFC'),
+	(r'IRQB_GPIO([45])_B0 +=>', lambda m: 'Port %d' % (int(m.group(1)) + 1)),
+	(r'IRQB_RTC0 +=>', 'Other peripherals'),
 	(r'hart0: ', 'Hart 0'),
 	(r'mp_arb0: ', 'Gives the shared bus to one master at a time'),
 	(r'resv0: ', 'Tracks load-reserved and store-conditional'),

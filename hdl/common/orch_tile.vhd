@@ -106,6 +106,8 @@ begin
         generic map (
             PC_RST_VAL        => PC_RST_VAL,
             SH_AW             => SH_AW,
+
+            -- Instruction set options
             ENABLE_MUL        => ENABLE_MUL,
             ENABLE_DIV        => ENABLE_DIV,
             ENABLE_ATOMICS    => ENABLE_ATOMICS,
@@ -132,6 +134,8 @@ begin
             ENABLE_UMODE      => ENABLE_UMODE,
             ENABLE_PMP        => ENABLE_PMP,
             PMP_ENTRIES       => PMP_ENTRIES,
+
+            -- Debug options
             ENABLE_DEBUG      => ENABLE_DEBUG,
             DEBUG_ENTRY_ADDR  => DEBUG_ENTRY_ADDR
         )
@@ -140,16 +144,24 @@ begin
             resetn           => resetn,
             sleep            => sleep,
             hart_id          => hart_id,
+
+            -- Interrupt levels
             msip_in          => msip_in,
             mtip_in          => mtip_in,
             meip_in          => meip_in,
+
+            -- Debug halt control
             dbg_haltreq      => dbg_haltreq,
             dbg_resethaltreq => dbg_resethaltreq,
             dbg_halted       => dbg_halted,
+
+            -- Extended flash
             flash_mem_en     => flash_mem_en,
             flash_clk_mem    => flash_clk_mem,
             flash_mab        => flash_mab,
             flash_dout       => flash_dout,
+
+            -- Shared-window master
             sh_req           => sh_req,
             sh_we            => sh_we,
             sh_addr          => sh_addr,
@@ -161,14 +173,22 @@ begin
             sh_scfail        => sh_scfail,
             sh_resv_valid    => sh_resv_valid,
             sh_lock          => sh_lock,
+
+            -- TCM power pins
             tcm_pgen         => tcm_pgen,
             tcm_retn         => tcm_retn,
+
+            -- Second TCM port, read only
             tcm_ext_req      => tcm_ext_req,
             tcm_ext_addr     => tcm_ext_addr,
             tcm_ext_rdata    => tcm_ext_rdata,
             tcm_ext_done     => tcm_ext_done,
+
+            -- Power domain controls
             pd_sleep         => pd_sleep,
             pd_iso_en        => pd_iso_en,
+
+            -- Trap flag and register a0
             trap_flag        => trap_flag,
             a0               => a0
         );

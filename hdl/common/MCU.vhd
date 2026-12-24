@@ -2166,6 +2166,7 @@ begin
     -- === Interrupts ===
     -- Every interrupt source at its vector number
     irq_comb <= (
+        -- Watchdog, port 1, SPI and UART0
         IRQB_SYS_WDT    => irq_sys_wdt,
         IRQB_GPIO0_B0   => irq_gpio0(0),
         IRQB_GPIO0_B1   => irq_gpio0(1),
@@ -2182,6 +2183,8 @@ begin
         IRQB_UART0_RC   => irq_uart0_rc,
         IRQB_UART0_TE   => irq_uart0_te,
         IRQB_UART0_TC   => irq_uart0_tc,
+
+        -- Timers
         IRQB_TIM0_CAP0  => irq_tim0_cap0,
         IRQB_TIM0_CAP1  => irq_tim0_cap1,
         IRQB_TIM0_OVF   => irq_tim0_ovf,
@@ -2194,6 +2197,8 @@ begin
         IRQB_TIM1_CMP0  => irq_tim1_cmp0,
         IRQB_TIM1_CMP1  => irq_tim1_cmp1,
         IRQB_TIM1_CMP2  => irq_tim1_cmp2,
+
+        -- Ports 2 to 4
         IRQB_GPIO1_B0   => irq_gpio1(0),
         IRQB_GPIO1_B1   => irq_gpio1(1),
         IRQB_GPIO1_B2   => irq_gpio1(2),
@@ -2218,11 +2223,17 @@ begin
         IRQB_GPIO3_B5   => irq_gpio3(5),
         IRQB_GPIO3_B6   => irq_gpio3(6),
         IRQB_GPIO3_B7   => irq_gpio3(7),
+
+        -- UART1
         IRQB_UART1_RC   => irq_uart1_rc,
         IRQB_UART1_TE   => irq_uart1_te,
         IRQB_UART1_TC   => irq_uart1_tc,
+
+        -- QSPI
         IRQB_QSPI0_TC   => irq_qspi0_tc,
         IRQB_QSPI0_RXF  => irq_qspi0_rxf,
+
+        -- I2C
         IRQB_I2C0_STR   => irq_i2c0_str,
         IRQB_I2C0_spr   => irq_i2c0_spr,
         IRQB_I2C0_msts  => irq_i2c0_msts,
@@ -2249,6 +2260,8 @@ begin
         IRQB_I2C1_sovf  => irq_i2c1_sovf,
         IRQB_I2C1_snr   => irq_i2c1_snr,
         IRQB_I2C1_sxc   => irq_i2c1_sxc,
+
+        -- I3C
         IRQB_I3C0_TC    => irq_i3c0_tc,
         IRQB_I3C0_RXF   => irq_i3c0_rxf,
         IRQB_I3C0_TXE   => irq_i3c0_txe,
@@ -2257,10 +2270,14 @@ begin
         IRQB_I3C0_ARB   => irq_i3c0_arb,
         IRQB_I3C0_DAA   => irq_i3c0_daa,
         IRQB_I3C0_IBI   => irq_i3c0_ibi,
+
+        -- NFC
         IRQB_NFC0_FIELD => irq_nfc0_field,
         IRQB_NFC0_RXF   => irq_nfc0_rxf,
         IRQB_NFC0_TXDONE=> irq_nfc0_txdone,
         IRQB_NFC0_CRCERR=> irq_nfc0_crcerr,
+
+        -- Port 5
         IRQB_GPIO4_B0   => irq_gpio4(0),
         IRQB_GPIO4_B1   => irq_gpio4(1),
         IRQB_GPIO4_B2   => irq_gpio4(2),
@@ -2269,6 +2286,8 @@ begin
         IRQB_GPIO4_B5   => irq_gpio4(5),
         IRQB_GPIO4_B6   => irq_gpio4(6),
         IRQB_GPIO4_B7   => irq_gpio4(7),
+
+        -- Port 6
         IRQB_GPIO5_B0   => irq_gpio5(0),
         IRQB_GPIO5_B1   => irq_gpio5(1),
         IRQB_GPIO5_B2   => irq_gpio5(2),
@@ -2277,6 +2296,8 @@ begin
         IRQB_GPIO5_B5   => irq_gpio5(5),
         IRQB_GPIO5_B6   => irq_gpio5(6),
         IRQB_GPIO5_B7   => irq_gpio5(7),
+
+        -- Other peripherals
         IRQB_RTC0       => irq_rtc0,
         IRQB_PWM0_FAULT => irq_pwm0_fault,
         IRQB_PWM0_EVT   => irq_pwm0_evt,
