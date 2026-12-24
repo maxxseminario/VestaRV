@@ -47,6 +47,30 @@ vhdl_source_set(
     pool = ["//hdl:vhdl_sources"],
 )
 
+vhdl_source_set(
+    name = "rvc_srcs",
+    paths = [
+        "hdl/common/constants.vhd",
+        "hdl/common/vesta/c_dec.vhd",
+        "hdl/common/vesta/maindec.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# Every compressed encoding against a table from the specification, for all 128 feature sets.
+ghdl_test(
+    name = "rvc_legality_test",
+    size = "large",
+    srcs = [
+        ":rvc_srcs",
+        "rvc_legality_tb.vhd",
+    ],
+    entity = "rvc_legality_tb",
+    pass_pattern = "traps exactly when it is reserved or custom",
+    sim_timeout_s = 600,
+    tags = ["ghdl"],
+)
+
 # Every OP and OP-IMM encoding against a table from the specifications, for all 256 feature sets.
 ghdl_test(
     name = "decode_legality_test",

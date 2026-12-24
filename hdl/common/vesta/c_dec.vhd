@@ -1,5 +1,5 @@
 -- VestaRV: compressed-instruction decoder
--- Expands a 16-bit RVC, Zcb, Zimop, Zcmp or Zcmt encoding into its 32-bit equivalent; reserved ones become all zeros.
+-- Expands a 16-bit RVC, Zcb, Zimop, Zcmp or Zcmt encoding into its 32-bit equivalent; reserved ones become an illegal instruction.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -122,7 +122,10 @@ architecture rtl of c_dec is
             case c(4 downto 2) is
                 when "000"  => return i_type(x"0FF", rs1_p, AND_FN3, rs1_p, I_ARITH_OPCODE);
                 when "001"  => return i_type(SEXT_B_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
-                when "010"  => return r_type(ZEXT_FN7, X0, rs1_p, "100", rs1_p);
+                when "010"  =>
+                    if isa.bitmanip then
+                        return r_type(ZEXT_FN7, X0, rs1_p, "100", rs1_p);
+                    end if;
                 when "011"  => return i_type(SEXT_H_IMM12, rs1_p, "001", rs1_p, I_ARITH_OPCODE);
                 when "101"  => return i_type(x"FFF", rs1_p, XOR_FN3, rs1_p, I_ARITH_OPCODE);
                 when others => null;
@@ -134,9 +137,12 @@ architecture rtl of c_dec is
     -- Zcmp push, pop and register-pair moves
     function zcmp_expand(c : std_logic_vector(15 downto 0)) return std_logic_vector is
     begin
-        if c(12 downto 10) = "011" and c(9 downto 7) /= c(4 downto 2) then
+        if c(12 downto 10) = "011" then
             case c(6 downto 5) is
-                when "01"   => return zcm(ZCM_SUB_MVSA01, c);
+                when "01"   =>
+                    if c(9 downto 7) /= c(4 downto 2) then
+                        return zcm(ZCM_SUB_MVSA01, c);
+                    end if;
                 when "11"   => return zcm(ZCM_SUB_MVA01S, c);
                 when others => null;
             end case;
@@ -211,15 +217,16 @@ begin
                     end if;
                 elsif unsigned(imm_ci) /= 0 then
                     dec := (31 downto 17 => c(12)) & c(6 downto 2) & rd & U_LUI_OPCODE;
-                elsif isa.zimop and c(7) = '1' then
+                elsif isa.zimop and c(11) = '0' and c(7) = '1' then
                     dec := x"00000013";
                 end if;
             when "01100" =>
+                -- Shifts keep shamt[5], which the main decoder traps
                 case c(11 downto 10) is
                     when "00" =>
-                        dec := i_type(BASE_FN7 & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
+                        dec := i_type(BASE_FN7(6 downto 1) & c(12) & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
                     when "01" =>
-                        dec := i_type(ALT_FN7 & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
+                        dec := i_type(ALT_FN7(6 downto 1) & c(12) & rs2, rs1_p, SRL_FN3, rs1_p, I_ARITH_OPCODE);
                     when "10" =>
                         dec := i_type(imm_ci, rs1_p, AND_FN3, rs1_p, I_ARITH_OPCODE);
                     when others =>
@@ -247,7 +254,7 @@ begin
 
             -- Quadrant 2: shift, stack loads and stores, moves and register jumps
             when "10000" =>
-                dec := i_type(BASE_FN7 & rs2, rd, SLL_FN3, rd, I_ARITH_OPCODE);
+                dec := i_type(BASE_FN7(6 downto 1) & c(12) & rs2, rd, SLL_FN3, rd, I_ARITH_OPCODE);
             when "10010" =>
                 if rd /= X0 then
                     dec := i_type("0000" & c(3 downto 2) & c(12) & c(6 downto 4) & "00", SP, "010", rd, I_LOAD_OPCODE);
