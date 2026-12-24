@@ -4166,7 +4166,7 @@ class LatexUserGuide():
 	_ARB_STALL_REQSEEN = 1        # the cycle the pick runs on
 	_ARB_STALL_DONE = 11          # the done(0) pulse
 	# An unstalled transaction is three mclk from an observed req to done —
-	# mp_arbiter_tb.vhd:308-311 (BASE_LAT) and the handshake figure above.
+	# BASE_LAT in mp_arbiter_tb.vhd and the handshake figure above.
 	_ARB_BASE_LATENCY = 3
 	# hart_tile.vhd:1082-1086: six mclk from the requester's own drive edge to
 	# the edge it samples tcm_ext_done on.
@@ -4320,7 +4320,7 @@ class LatexUserGuide():
 		#   (b) the spans drawn add up to the two latencies the RTL states in
 		#       words — six mclk of tcm_ext_req (hart_tile.vhd:1082-1086) and
 		#       an unstalled walk lengthened by exactly the stall
-		#       (mp_arbiter_tb.vhd's S1 property, :33-35).
+		#       (the S1 property of mp_arbiter_tb.vhd).
 		drawn = re.findall(r'D\{\\texttt\{(0x[0-9A-F]+)\}\}', rows[5][0])
 		if len(drawn) != 1 or int(drawn[0], 16) != windows[h]:
 			raise Exception('ArbiterStallDiagram: the drawn s_addr %s is not hart %d\'s '
