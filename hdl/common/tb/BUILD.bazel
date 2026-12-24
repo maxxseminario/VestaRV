@@ -256,6 +256,7 @@ ghdl_test(
     size = "small",
     srcs = [
         ":pmp_unit_rtl",
+        "periph_tb_pkg.vhd",
         "pmp_unit_tb.vhd",
     ],
     entity = "pmp_unit_tb",
