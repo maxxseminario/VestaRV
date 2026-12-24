@@ -96,7 +96,6 @@ package ptx30w_pkg is
 
 end package ptx30w_pkg;
 
-
 package body ptx30w_pkg is
 
     -- CRC of a frame
@@ -197,7 +196,6 @@ package body ptx30w_pkg is
     end function;
 
 end package body ptx30w_pkg;
-
 
 -- === Model ===
 
@@ -309,7 +307,6 @@ entity ptx30w_model is
         obs_msg_out    : out natural := 0
     );
 end entity ptx30w_model;
-
 
 architecture behavioral of ptx30w_model is
 
@@ -446,7 +443,6 @@ begin
         end if;
     end process gpo_proc;
 
-
     -- === Power and charger model ===
     -- One step of the battery, rails and charger at each tick
     pwr : process
@@ -514,25 +510,10 @@ begin
             return (real(mv) - real(G_VBAT_EMPTY_MV))
                    / real(G_VBAT_FULL_MV - G_VBAT_EMPTY_MV);
         end function;
-    begin
-        -- Starting charge
-        soc  := soc_of_v(G_VBAT_INIT_MV);
-        if soc < 0.0 then soc := 0.0; end if;
-        if soc > 1.0 then soc := 1.0; end if;
 
-        loop
-            wait for G_PWR_TICK;
-
-            -- Host reset
-            if s_rst_tog /= rst_tog_l then
-                rst_tog_l := s_rst_tog;
-                bc        := PTX_BC_DISABLED;
-                i_cv_ua   := 0.0;
-                err       := PTX_ERR_NONE;
-                started   := false;
-            end if;
-
-            -- Battery temperature with hysteresis; the sense voltage falls as it gets hotter
+        -- Battery temperature with hysteresis; the sense voltage falls as it gets hotter
+        procedure update_temperature is
+        begin
             if ntc_mv >= 1785 then
                 ecold := true;
             elsif ntc_mv <  1717 then
@@ -564,8 +545,11 @@ begin
             -- Too hot: no power from the field
             if tj_degc >= 120 then overtemp := true;
             elsif tj_degc < 100 then overtemp := false; end if;
+        end procedure;
 
-            -- Shipping mode: entered by the host or a long press, left by the field or a long press
+        -- Shipping mode: entered by the host or a long press, left by the field or a long press
+        procedure update_shipping is
+        begin
             if to_X01(sm_n) = '0' then
                 if sm_ticks < SM_TICKS_REQ then sm_ticks := sm_ticks + 1; end if;
                 if sm_ticks >= SM_TICKS_REQ and sm_armed then
@@ -578,8 +562,11 @@ begin
             end if;
             if s_ship_req = '1' then ship := '1'; end if;
             if rf_field_present and not overtemp then ship := '0'; end if;
+        end procedure;
 
-            -- Charger settings
+        -- Charger settings, changed when the battery is cold or hot
+        procedure update_settings is
+        begin
             ichg_ua  := ptx_ichg_ua(s_ichg_code);
             iterm_ua := ptx_iterm_ua(s_iterm_code);
             limth    := ptx_limth_mv(s_limth_code);
@@ -597,8 +584,11 @@ begin
                 vterm := ptx_vterm_mv(s_vterm_code);
                 pct   := 100;
             end if;
+        end procedure;
 
-            -- Error status by priority, cleared when read
+        -- Error status by priority, cleared when read
+        procedure update_error is
+        begin
             if s_err_ack /= err_ack_l then
                 err_ack_l := s_err_ack;
                 err := PTX_ERR_NONE;
@@ -610,8 +600,11 @@ begin
             elsif overtemp then
                 err := PTX_ERR_ICTEMP;
             end if;
+        end procedure;
 
-            -- The field feeds the host first; the battery gets the rest or fills the gap
+        -- The field feeds the host first; the battery gets the rest or fills the gap
+        procedure split_power is
+        begin
             i_load := (vddc_load_ma + vdmcu_load_ma) * 1000;
 
             if rf_field_present and not overtemp then
@@ -651,8 +644,11 @@ begin
                     vddc := (vddc_tgt * i_avail) / i_load;
                 end if;
             end if;
+        end procedure;
 
-            -- Charger phases: trickle, constant current, constant voltage, done
+        -- Charger phases: trickle, constant current, constant voltage, done
+        procedure step_charger is
+        begin
             if s_bc_enable = '0' or (not rf_field_present) or overtemp
                or ship = '1' or pct = 0 or ecold or ehot
                or ((not bat_connected) and s_batoff_en = '0') then
@@ -715,8 +711,11 @@ begin
             else
                 i_chg := i_target;
             end if;
+        end procedure;
 
-            -- Battery charge
+        -- Battery charge and voltage
+        procedure update_battery is
+        begin
             if bc = PTX_BC_CVM or bc = PTX_BC_DONE then
                 -- Hold the termination voltage, which the linear model would pass
                 if i_out = 0 then
@@ -734,8 +733,11 @@ begin
             else
                 vbat := 0;
             end if;
+        end procedure;
 
-            -- Brownout with hysteresis; the I2C side does not answer during one
+        -- Brownout with hysteresis, and the MCU supply
+        procedure update_rails is
+        begin
             if vddc < G_VDDC_BOD_SET_MV then
                 bod := '1';
             elsif vddc >= G_VDDC_BOD_RST_MV then
@@ -765,8 +767,11 @@ begin
                 vdmcu := vdmcu_t;
                 good  := '1';
             end if;
+        end procedure;
 
-            -- Link state: 0 no field, 1 field, 3 charging has started
+        -- Link state: 0 no field, 1 field, 3 charging has started
+        procedure update_link is
+        begin
             if not rf_field_present then
                 wlcp    := 0;
                 started := false;
@@ -775,8 +780,11 @@ begin
             else
                 wlcp := 1;
             end if;
+        end procedure;
 
-            -- Results
+        -- Results
+        procedure publish is
+        begin
             s_vbat_mv   <= vbat;
             s_vddc_mv   <= vddc;
             s_bc_status <= bc;
@@ -794,9 +802,38 @@ begin
             charge_state <= bc;
             ntc_state    <= ntc;
             error_state  <= err;
+        end procedure;
+
+    begin
+        -- Starting charge
+        soc  := soc_of_v(G_VBAT_INIT_MV);
+        if soc < 0.0 then soc := 0.0; end if;
+        if soc > 1.0 then soc := 1.0; end if;
+
+        loop
+            wait for G_PWR_TICK;
+
+            -- Host reset
+            if s_rst_tog /= rst_tog_l then
+                rst_tog_l := s_rst_tog;
+                bc        := PTX_BC_DISABLED;
+                i_cv_ua   := 0.0;
+                err       := PTX_ERR_NONE;
+                started   := false;
+            end if;
+
+            update_temperature;
+            update_shipping;
+            update_settings;
+            update_error;
+            split_power;
+            step_charger;
+            update_battery;
+            update_rails;
+            update_link;
+            publish;
         end loop;
     end process pwr;
-
 
     -- === Host interface ===
     -- I2C target, host frames and messages
@@ -816,10 +853,6 @@ begin
         variable rd_bytes : natural := 0;
         -- After the last read byte the model must release SDA, or the STOP is lost
         variable read_done : boolean := false;
-        variable g         : natural;
-        variable bp        : natural;
-        variable bidx      : natural;
-        variable bitv      : std_logic;
 
         -- Wake-up window
         variable wake_deadline : time    := 0 ns;
@@ -856,9 +889,9 @@ begin
 
         -- Device state
         variable oem_done : boolean := false;
-        variable n        : natural := 0;
-        -- Copy that starts at index 0, because a slice would keep its own range
-        variable nsc_tmp  : ptx_msg_t := (others => (others => '0'));
+
+        -- First payload byte of a host frame
+        constant P0 : natural := 3;
 
         -- Empties the output message
         procedure out_clear is
@@ -958,142 +991,290 @@ begin
             tx_len := tx_ptr;
         end procedure;
 
+        -- Offers a reply that holds only an opcode and an error code
+        procedure nsc_reply(
+            op : std_logic_vector(7 downto 0);
+            ec : std_logic_vector(7 downto 0)) is
+        begin
+            out_clear;
+            out_put(op);
+            out_put(ec);
+            out_commit;
+        end procedure;
+
+        -- Data for the poller; the buffer stays full until the poller reads it
+        procedure nsc_data(
+            d  : ptx_byte_array;
+            dn : natural) is
+            variable dlen : natural;
+        begin
+            dlen := to_integer(unsigned(d(0)(5 downto 0)));
+            if dlen = 0 then
+                return;
+            end if;
+            if dlen > dn - 1 then dlen := dn - 1; end if;
+            lis_buf := (others => (others => '0'));
+            lis_buf(0) := std_logic_vector(to_unsigned(16#80# + dlen, 8));
+            for i in 1 to dlen loop
+                lis_buf(i) := d(i);
+            end loop;
+            lis_len   := dlen;
+            lis_valid := true;
+        end procedure;
+
+        -- Factory settings, accepted only once
+        procedure nsc_config(
+            d  : ptx_byte_array;
+            dn : natural) is
+        begin
+            if oem_done then
+                nsc_reply(PTX_NSC_CONFIG, PTX_EC_CMD);
+                return;
+            end if;
+            oem_done := true;
+            -- Settings that the model uses; the rest have no effect
+            if dn > 3  then s_vdbat_off_h <= to_integer(unsigned(d(3))); end if;
+            if dn > 10 then s_bc_enable   <= d(10)(0); end if;
+            if dn > 11 then s_voff_cold   <= to_integer(unsigned(d(11)(2 downto 0))); end if;
+            if dn > 12 then s_voff_hot    <= to_integer(unsigned(d(12)(2 downto 0))); end if;
+            if dn > 13 then s_pct_cold    <= to_integer(unsigned(d(13)(2 downto 0))); end if;
+            if dn > 14 then s_pct_hot     <= to_integer(unsigned(d(14)(2 downto 0))); end if;
+            if dn > 15 then s_iterm_code  <= to_integer(unsigned(d(15)(5 downto 0))); end if;
+            if dn > 16 then
+                s_vtrk_code  <= to_integer(unsigned(d(16)(7 downto 5)));
+                s_vterm_code <= to_integer(unsigned(d(16)(4 downto 0)));
+            end if;
+            if dn > 17 then s_vrchg_code  <= to_integer(unsigned(d(17)(3 downto 0))); end if;
+            if dn > 18 then s_ichg_code   <= to_integer(unsigned(d(18)(6 downto 0))); end if;
+            if dn > 21 then s_vdmcu_mode  <= d(21)(1 downto 0); end if;
+            if dn > 23 then s_gpo1_cfg    <= to_integer(unsigned(d(23)(3 downto 0))); end if;
+            if dn > 24 then s_gpo0_cfg    <= to_integer(unsigned(d(24)(3 downto 0))); end if;
+            if dn > 25 then s_vddc_th_low <= to_integer(unsigned(d(25))); end if;
+            nsc_reply(PTX_NSC_CONFIG, PTX_EC_NONE);
+        end procedure;
+
+        -- Pairs of parameter and value, ended by 0
+        procedure nsc_set_param(
+            d  : ptx_byte_array;
+            dn : natural) is
+            variable ec  : std_logic_vector(7 downto 0) := PTX_EC_NONE;
+            variable idx : natural := 1;
+            variable id  : natural;
+            variable val : std_logic_vector(7 downto 0);
+        begin
+            while idx < dn loop
+                id := to_integer(unsigned(d(idx)));
+                exit when id = 0;
+                if idx + 1 >= dn then
+                    ec := PTX_EC_PARAM;
+                    exit;
+                end if;
+                val := d(idx + 1);
+                case id is
+                    when PTX_ID_ICHG     => s_ichg_code  <= to_integer(unsigned(val(6 downto 0)));
+                    when PTX_ID_VTERM    => s_vterm_code <= to_integer(unsigned(val(4 downto 0)));
+                    when PTX_ID_VTRK     => s_vtrk_code  <= to_integer(unsigned(val(7 downto 5)));
+                    when PTX_ID_VRCHG    => s_vrchg_code <= to_integer(unsigned(val(3 downto 0)));
+                    when PTX_ID_BC_EN    => s_bc_enable  <= val(0);
+                    -- Accepted without effect
+                    when PTX_ID_HOST_WPT => null;
+                    when PTX_ID_SHIP     => s_ship_req   <= val(0);
+                    when PTX_ID_WPT_REQ  => null;
+                    when PTX_ID_DETUNE   => null;
+                    when PTX_ID_NFC_EN   => null;
+                    when PTX_ID_LIM_TH   => s_limth_code <= to_integer(unsigned(val(3 downto 0)));
+                    when PTX_ID_NDEF     =>
+                        -- A length byte and that many payload bytes
+                        idx := idx + to_integer(unsigned(val));
+                    when others          => ec := PTX_EC_PARAM;
+                end case;
+                exit when ec /= PTX_EC_NONE;
+                idx := idx + 2;
+            end loop;
+            nsc_reply(PTX_NSC_SET_PARAM, ec);
+        end procedure;
+
+        -- Reads all eight status parameters in order, which clears the error status
+        procedure nsc_get_param is
+        begin
+            out_clear;
+            out_put(PTX_NSC_GET_PARAM);
+            out_put(PTX_EC_NONE);
+            out_put("0000000" & s_bc_enable);
+            out_put("0000000" & to_sl(rf_field_present));
+            out_put(u8(s_err_stat));
+            out_put(u8(s_bc_status));
+            out_put(u8(adc_code(s_vbat_mv)));
+            out_put(u8(adc_code(s_vddc_mv)));
+            out_put(u8(s_ntc_stat));
+            out_put(u8(s_wlcp));
+            out_commit;
+            s_err_ack <= not s_err_ack;
+        end procedure;
+
         -- Carries out one message from the host
         procedure nsc_handle(
             d  : ptx_byte_array;
             dn : natural) is
-            variable op   : std_logic_vector(7 downto 0);
-            variable ec   : std_logic_vector(7 downto 0);
-            variable idx  : natural;
-            variable id   : natural;
-            variable val  : std_logic_vector(7 downto 0);
-            variable dlen : natural;
         begin
-            if dn = 0 then return; end if;
-            op := d(0);
-
-            if op(7 downto 6) = "10" then
-                -- Data for the poller; the buffer stays full until the poller reads it
-                dlen := to_integer(unsigned(op(5 downto 0)));
-                if dlen = 0 then
-                    return;
-                end if;
-                if dlen > dn - 1 then dlen := dn - 1; end if;
-                lis_buf := (others => (others => '0'));
-                lis_buf(0) := std_logic_vector(to_unsigned(16#80# + dlen, 8));
-                for i in 0 to dlen - 1 loop
-                    lis_buf(i + 1) := d(i + 1);
-                end loop;
-                lis_len   := dlen;
-                lis_valid := true;
+            if dn = 0 then
                 return;
-
-            elsif op = PTX_NSC_CONFIG then
-                -- Factory settings, accepted only once
-                if oem_done then
-                    ec := PTX_EC_CMD;
-                else
-                    ec := PTX_EC_NONE;
-                    oem_done := true;
-                    -- Settings that the model uses; the rest have no effect
-                    if dn > 3  then s_vdbat_off_h <= to_integer(unsigned(d(3))); end if;
-                    if dn > 10 then s_bc_enable   <= d(10)(0); end if;
-                    if dn > 11 then s_voff_cold   <= to_integer(unsigned(d(11)(2 downto 0))); end if;
-                    if dn > 12 then s_voff_hot    <= to_integer(unsigned(d(12)(2 downto 0))); end if;
-                    if dn > 13 then s_pct_cold    <= to_integer(unsigned(d(13)(2 downto 0))); end if;
-                    if dn > 14 then s_pct_hot     <= to_integer(unsigned(d(14)(2 downto 0))); end if;
-                    if dn > 15 then s_iterm_code  <= to_integer(unsigned(d(15)(5 downto 0))); end if;
-                    if dn > 16 then
-                        s_vtrk_code  <= to_integer(unsigned(d(16)(7 downto 5)));
-                        s_vterm_code <= to_integer(unsigned(d(16)(4 downto 0)));
-                    end if;
-                    if dn > 17 then s_vrchg_code  <= to_integer(unsigned(d(17)(3 downto 0))); end if;
-                    if dn > 18 then s_ichg_code   <= to_integer(unsigned(d(18)(6 downto 0))); end if;
-                    if dn > 21 then s_vdmcu_mode  <= d(21)(1 downto 0); end if;
-                    if dn > 23 then s_gpo1_cfg    <= to_integer(unsigned(d(23)(3 downto 0))); end if;
-                    if dn > 24 then s_gpo0_cfg    <= to_integer(unsigned(d(24)(3 downto 0))); end if;
-                    if dn > 25 then s_vddc_th_low <= to_integer(unsigned(d(25))); end if;
-                end if;
-                out_clear;
-                out_put(PTX_NSC_CONFIG);
-                out_put(ec);
-                out_commit;
-
-            elsif op = PTX_NSC_SET_PARAM then
-                -- Pairs of parameter and value, ended by 0
-                ec  := PTX_EC_NONE;
-                idx := 1;
-                while idx < dn loop
-                    id := to_integer(unsigned(d(idx)));
-                    exit when id = 0;
-                    if idx + 1 >= dn then
-                        ec := PTX_EC_PARAM;
-                        exit;
-                    end if;
-                    val := d(idx + 1);
-                    case id is
-                        when PTX_ID_ICHG     => s_ichg_code  <= to_integer(unsigned(val(6 downto 0)));
-                        when PTX_ID_VTERM    => s_vterm_code <= to_integer(unsigned(val(4 downto 0)));
-                        when PTX_ID_VTRK     => s_vtrk_code  <= to_integer(unsigned(val(7 downto 5)));
-                        when PTX_ID_VRCHG    => s_vrchg_code <= to_integer(unsigned(val(3 downto 0)));
-                        when PTX_ID_BC_EN    => s_bc_enable  <= val(0);
-                        -- Accepted without effect
-                        when PTX_ID_HOST_WPT => null;
-                        when PTX_ID_SHIP     => s_ship_req   <= val(0);
-                        when PTX_ID_WPT_REQ  => null;
-                        when PTX_ID_DETUNE   => null;
-                        when PTX_ID_NFC_EN   => null;
-                        when PTX_ID_LIM_TH   => s_limth_code <= to_integer(unsigned(val(3 downto 0)));
-                        when PTX_ID_NDEF     =>
-                            -- A length byte and that many payload bytes
-                            idx := idx + to_integer(unsigned(val));
-                        when others          => ec := PTX_EC_PARAM;
-                    end case;
-                    exit when ec /= PTX_EC_NONE;
-                    idx := idx + 2;
-                end loop;
-                out_clear;
-                out_put(PTX_NSC_SET_PARAM);
-                out_put(ec);
-                out_commit;
-
-            elsif op = PTX_NSC_GET_PARAM then
-                -- Reads all eight status parameters in order
-                out_clear;
-                out_put(PTX_NSC_GET_PARAM);
-                out_put(PTX_EC_NONE);
-                out_put("0000000" & s_bc_enable);
-                out_put("0000000" & to_sl(rf_field_present));
-                out_put(u8(s_err_stat));
-                out_put(u8(s_bc_status));
-                out_put(u8(adc_code(s_vbat_mv)));
-                out_put(u8(adc_code(s_vddc_mv)));
-                out_put(u8(s_ntc_stat));
-                out_put(u8(s_wlcp));
-                out_commit;
-                -- Reading clears the error status
-                s_err_ack <= not s_err_ack;
-
-            else
-                -- Unknown opcode
-                out_clear;
-                out_put(op);
-                out_put(PTX_EC_CMD);
-                out_commit;
             end if;
+            if d(0)(7 downto 6) = "10" then
+                nsc_data(d, dn);
+            elsif d(0) = PTX_NSC_CONFIG then
+                nsc_config(d, dn);
+            elsif d(0) = PTX_NSC_SET_PARAM then
+                nsc_set_param(d, dn);
+            elsif d(0) = PTX_NSC_GET_PARAM then
+                nsc_get_param;
+            else
+                nsc_reply(d(0), PTX_EC_CMD);
+            end if;
+        end procedure;
+
+        -- Counts a frame that was carried out
+        procedure accept_frame is
+        begin
+            last_nak := PTX_NAK_NONE;
+            frames   := frames + 1;
+        end procedure;
+
+        -- Acknowledge frame, if the host asked for one
+        procedure resp_ack(op : natural) is
+        begin
+            if rx_buf(2)(2) = '1' then
+                resp_begin(op, true);
+                resp_put(x"00");
+                resp_end;
+            end if;
+        end procedure;
+
+        -- Reset; the acknowledge is staged before the state is cleared
+        procedure cmd_reset(plen : natural) is
+        begin
+            if plen /= 1 or rx_buf(P0) /= x"01" then
+                last_nak := PTX_NAK_PARAM;
+                return;
+            end if;
+            accept_frame;
+            resp_ack(PTX_OP_RST);
+            out_valid := false;
+            out_len   := 0;
+            pol_len   := 0;
+            pol_ptr   := 0;
+            ack_pend  := false;
+            lis_valid := false;
+            lis_len   := 0;
+            s_ship_req <= '0';
+            s_rst_tog  <= not s_rst_tog;
+        end procedure;
+
+        -- Read status, cut or padded to the length asked for
+        procedure cmd_status(plen : natural) is
+            variable np     : natural;
+            variable status : ptx_byte_array(0 to 255) := (others => (others => '0'));
+        begin
+            if plen /= 1 then
+                last_nak := PTX_NAK_LEN;
+                return;
+            end if;
+            np := to_integer(unsigned(rx_buf(P0)));
+            if np = 0 then
+                last_nak := PTX_NAK_PARAM;
+                return;
+            end if;
+            -- Error code of the previous command
+            status(0) := last_nak;
+            status(1) := G_HW_VERSION;
+            status(2) := G_FW_VERSION(15 downto 8);
+            status(3) := G_FW_VERSION(7 downto 0);
+            for i in 0 to 15 loop
+                status(4 + i) := std_logic_vector(unsigned(G_DIE_INFO_SEED) + to_unsigned(i, 8));
+            end loop;
+            status(20)(0) := to_sl(G_OEM_VALID);
+            resp_begin(PTX_OP_RSS, false);
+            for i in 0 to np - 1 loop
+                resp_put(status(i));
+            end loop;
+            resp_end;
+            accept_frame;
+        end procedure;
+
+        -- Write message: buffer address, then data
+        procedure cmd_write_message(plen : natural) is
+            -- Copy that starts at index 0, because a slice would keep its own range
+            variable msg : ptx_msg_t := (others => (others => '0'));
+        begin
+            if plen < 1 then
+                last_nak := PTX_NAK_LEN;
+                return;
+            end if;
+            if rx_buf(P0) /= x"00" then
+                last_nak := PTX_NAK_PARAM;
+                return;
+            end if;
+            if plen - 1 > PTX_MSG_MAX then
+                last_nak := PTX_NAK_LEN;
+                return;
+            end if;
+            for i in 0 to plen - 2 loop
+                msg(i) := rx_buf(P0 + 1 + i);
+            end loop;
+            -- A data message is refused while the last one is unread
+            if lis_valid and msg(0)(7 downto 6) = "10" and msg(0)(5 downto 0) /= "000000" then
+                last_nak := PTX_NAK_FULL;
+                return;
+            end if;
+            accept_frame;
+            resp_ack(PTX_OP_WMSG);
+            nsc_handle(msg, plen - 1);
+        end procedure;
+
+        -- Read message length, 0 when nothing waits
+        procedure cmd_message_length(plen : natural) is
+            variable len : natural := 0;
+        begin
+            if plen /= 0 then
+                last_nak := PTX_NAK_LEN;
+                return;
+            end if;
+            if out_valid then len := out_len; end if;
+            resp_begin(PTX_OP_RML, false);
+            resp_put(u8(len / 256));
+            resp_put(u8(len mod 256));
+            resp_end;
+            accept_frame;
+        end procedure;
+
+        -- Read message, padded with zeros
+        procedure cmd_read_message(plen : natural) is
+            variable np : natural;
+        begin
+            if plen /= 2 then
+                last_nak := PTX_NAK_LEN;
+                return;
+            end if;
+            np := to_integer(unsigned(rx_buf(P0))) * 256 + to_integer(unsigned(rx_buf(P0 + 1)));
+            -- A length of 0 asks for the whole message
+            if np = 0 then np := out_len; end if;
+            resp_begin(PTX_OP_RMSG, false);
+            for i in 0 to np - 1 loop
+                if out_valid and i < out_len then resp_put(out_buf(i));
+                else                              resp_put(x"00");
+                end if;
+            end loop;
+            resp_end;
+            -- Only a full read retires the message
+            pend_consume := out_valid and (np >= out_len);
+            accept_frame;
         end procedure;
 
         -- Checks and runs one host frame: length, control byte, payload and optional CRC
         procedure process_frame is
-            variable lenf   : natural;
-            variable opcode : natural;
-            variable np     : natural;
-            variable fcb    : std_logic_vector(7 downto 0);
-            variable rak    : boolean;
-            variable plen   : natural;
-            variable p0     : natural;
-            variable rxc    : std_logic_vector(15 downto 0);
-            variable status : ptx_byte_array(0 to PTX_RSS_LEN - 1);
+            variable lenf : natural;
+            variable plen : natural;
+            variable rxc  : std_logic_vector(15 downto 0);
         begin
             tx_len       := 0;
             pend_consume := false;
@@ -1110,13 +1291,8 @@ begin
                 return;
             end if;
 
-            fcb    := rx_buf(2);
-            crc_en := (fcb(1) = '1');
-            rak    := (fcb(2) = '1');
-            opcode := to_integer(unsigned(fcb(7 downto 4)));
+            crc_en := (rx_buf(2)(1) = '1');
             plen   := lenf - 1;
-            p0     := 3;
-
             if crc_en then
                 if plen < 2 then
                     last_nak := PTX_NAK_LEN;
@@ -1136,176 +1312,33 @@ begin
                 end if;
             end if;
 
-            case opcode is
-                -- Reset
-                when PTX_OP_RST =>
-                    if plen /= 1 or rx_buf(p0) /= x"01" then
-                        last_nak := PTX_NAK_PARAM;
-                        return;
-                    end if;
-                    last_nak := PTX_NAK_NONE;
-                    frames   := frames + 1;
-                    if rak then
-                        resp_begin(PTX_OP_RST, true);
-                        resp_put(x"00");
-                        resp_end;
-                    end if;
-                    -- The acknowledge is already staged, so the state can be cleared
-                    out_valid := false;
-                    out_len := 0;
-                    pol_len := 0;
-                    pol_ptr := 0;
-                    ack_pend := false;
-                    lis_valid := false;
-                    lis_len := 0;
-                    s_ship_req <= '0';
-                    s_rst_tog  <= not s_rst_tog;
-
-                -- Read status, cut or padded to the length asked for
-                when PTX_OP_RSS =>
-                    if plen /= 1 then
-                        last_nak := PTX_NAK_LEN;
-                        return;
-                    end if;
-                    np := to_integer(unsigned(rx_buf(p0)));
-                    if np = 0 then
-                        last_nak := PTX_NAK_PARAM;
-                        return;
-                    end if;
-                    -- Error code of the previous command
-                    status(0) := last_nak;
-                    status(1) := G_HW_VERSION;
-                    status(2) := G_FW_VERSION(15 downto 8);
-                    status(3) := G_FW_VERSION(7 downto 0);
-                    for i in 0 to 15 loop
-                        status(4 + i) := std_logic_vector(
-                            unsigned(G_DIE_INFO_SEED) + to_unsigned(i, 8));
-                    end loop;
-                    if G_OEM_VALID then
-                        status(20) := x"01";
-                    else
-                        status(20) := x"00";
-                    end if;
-                    resp_begin(PTX_OP_RSS, false);
-                    for i in 0 to np - 1 loop
-                        if i < PTX_RSS_LEN then resp_put(status(i));
-                        else                    resp_put(x"00");
-                        end if;
-                    end loop;
-                    resp_end;
-                    last_nak := PTX_NAK_NONE;
-                    frames   := frames + 1;
-
-                -- Write message: buffer address, then data
-                when PTX_OP_WMSG =>
-                    if plen < 1 then
-                        last_nak := PTX_NAK_LEN;
-                        return;
-                    end if;
-                    if rx_buf(p0) /= x"00" then
-                        last_nak := PTX_NAK_PARAM;
-                        return;
-                    end if;
-                    n := plen - 1;
-                    if n > PTX_MSG_MAX then
-                        last_nak := PTX_NAK_LEN;
-                        return;
-                    end if;
-                    -- A data message is refused while the last one is unread
-                    if n >= 1 and lis_valid then
-                        if rx_buf(p0 + 1)(7 downto 6) = "10"
-                           and rx_buf(p0 + 1)(5 downto 0) /= "000000" then
-                            last_nak := PTX_NAK_FULL;
-                            return;
-                        end if;
-                    end if;
-                    last_nak := PTX_NAK_NONE;
-                    frames   := frames + 1;
-                    if rak then
-                        resp_begin(PTX_OP_WMSG, true);
-                        resp_put(x"00");
-                        resp_end;
-                    end if;
-                    nsc_tmp := (others => (others => '0'));
-                    for i in 0 to n - 1 loop
-                        nsc_tmp(i) := rx_buf(p0 + 1 + i);
-                    end loop;
-                    nsc_handle(nsc_tmp, n);
-
-                -- Read message length, 0 when nothing waits
-                when PTX_OP_RML =>
-                    if plen /= 0 then
-                        last_nak := PTX_NAK_LEN;
-                        return;
-                    end if;
-                    resp_begin(PTX_OP_RML, false);
-                    if out_valid then
-                        resp_put(u8(out_len / 256));
-                        resp_put(u8(out_len mod 256));
-                    else
-                        resp_put(x"00");
-                        resp_put(x"00");
-                    end if;
-                    resp_end;
-                    last_nak := PTX_NAK_NONE;
-                    frames   := frames + 1;
-
-                -- Read message, padded with zeros
-                when PTX_OP_RMSG =>
-                    if plen /= 2 then
-                        last_nak := PTX_NAK_LEN;
-                        return;
-                    end if;
-                    np := to_integer(unsigned(rx_buf(p0))) * 256
-                          + to_integer(unsigned(rx_buf(p0 + 1)));
-                    -- A length of 0 asks for the whole message
-                    if np = 0 then np := out_len; end if;
-                    resp_begin(PTX_OP_RMSG, false);
-                    for i in 0 to np - 1 loop
-                        if out_valid and i < out_len then resp_put(out_buf(i));
-                        else                              resp_put(x"00");
-                        end if;
-                    end loop;
-                    resp_end;
-                    -- Only a full read retires the message
-                    pend_consume := out_valid and (np >= out_len);
-                    last_nak := PTX_NAK_NONE;
-                    frames   := frames + 1;
-
-                when others =>
-                    -- Unknown opcode
-                    last_nak := PTX_NAK_CMD;
+            case to_integer(unsigned(rx_buf(2)(7 downto 4))) is
+                when PTX_OP_RST  => cmd_reset(plen);
+                when PTX_OP_RSS  => cmd_status(plen);
+                when PTX_OP_WMSG => cmd_write_message(plen);
+                when PTX_OP_RML  => cmd_message_length(plen);
+                when PTX_OP_RMSG => cmd_read_message(plen);
+                when others      => last_nak := PTX_NAK_CMD;
             end case;
         end procedure;
 
-        -- Runs the frame at the end of a write
-        procedure end_write_phase is
+        -- Ends the I2C phase before a START or STOP: runs a written frame, or retires a read message
+        procedure end_phase is
         begin
-            if rx_len > 0 then
-                process_frame;
-                obs_frames   <= frames;
-                obs_last_nak <= last_nak;
+            if active and is_read then
+                if pend_consume and rd_bytes >= tx_len then
+                    retire_out_msg;
+                    obs_msg_out <= msg_out;
+                end if;
+                pend_consume := false;
+            elsif active then
+                if rx_len > 0 then
+                    process_frame;
+                    obs_frames   <= frames;
+                    obs_last_nak <= last_nak;
+                end if;
+                rx_len := 0;
             end if;
-            rx_len := 0;
-        end procedure;
-
-        -- Retires the message after a full read
-        procedure end_read_phase is
-        begin
-            if pend_consume and rd_bytes >= tx_len then
-                retire_out_msg;
-                obs_msg_out <= msg_out;
-            end if;
-            pend_consume := false;
-        end procedure;
-
-        -- Shows the data channel on the observation ports
-        procedure publish_tdc is
-        begin
-            obs_lis_valid <= to_sl(lis_valid);
-            obs_lis_len   <= lis_len;
-            obs_lis_data  <= lis_buf;
-            obs_lis_msgs  <= lis_msgs;
         end procedure;
 
         -- True when the I2C side can answer
@@ -1318,23 +1351,20 @@ begin
             return now < wake_deadline;
         end function;
 
-    begin
-        -- === Poller side ===
         -- The poller wrote a message
-        if tdc_pol_go'event and to_X01(tdc_pol_go) = '1' and pol_go_l = '0' then
-            pol_go_l := '1';
-            pol_msg  := tdc_pol_data;
-            pol_len  := tdc_pol_len;
-            pol_ptr  := 0;
+        procedure poller_write is
+        begin
+            pol_msg := tdc_pol_data;
+            pol_len := tdc_pol_len;
+            pol_ptr := 0;
             if pol_len > 0 and not out_valid then
                 stage_pol_chunk;
             end if;
-        elsif tdc_pol_go'event and to_X01(tdc_pol_go) = '0' then
-            pol_go_l := '0';
+        end procedure;
 
         -- The poller read the buffer: free it and tell the host
-        elsif tdc_lis_rd_go'event and to_X01(tdc_lis_rd_go) = '1' and lis_rd_l = '0' then
-            lis_rd_l := '1';
+        procedure poller_read is
+        begin
             if lis_valid then
                 lis_valid  := false;
                 lis_buf(0) := lis_buf(0) and x"7F";
@@ -1348,125 +1378,104 @@ begin
                     out_commit;
                 end if;
             end if;
-            publish_tdc;
+        end procedure;
+
+        -- START
+        procedure i2c_start is
+        begin
+            active    := true;
+            edge      := 0;
+            shift     := (others => '0');
+            is_read   := false;
+            addr_ok   := false;
+            rd_bytes  := 0;
+            read_done := false;
+        end procedure;
+
+        -- SCL rises: sample
+        procedure sample_bit is
+        begin
+            if edge mod 9 < 8 then
+                if edge < 9 or not is_read then
+                    shift := shift(6 downto 0) & to_X01(sda_in);
+                end if;
+            elsif edge > 9 and is_read then
+                -- Acknowledge from the master; a refusal ends the read
+                rd_bytes := rd_bytes + 1;
+                if to_X01(sda_in) = '1' then
+                    read_done := true;
+                end if;
+            elsif edge > 9 and addr_ok and rx_len < PTX_FRAME_MAX then
+                rx_buf(rx_len) := shift;
+                rx_len := rx_len + 1;
+            end if;
+            edge := edge + 1;
+        end procedure;
+
+        -- Address byte; even a refused transfer wakes the device for a while
+        procedure take_address is
+        begin
+            is_read := (shift(0) = '1');
+            addr_ok := (shift(7 downto 1) = G_I2C_ADDR) and awake;
+            if shift(7 downto 1) = G_I2C_ADDR then
+                wake_deadline := now + G_WAKE_HOLD;
+                if not addr_ok then
+                    nack_cnt := nack_cnt + 1;
+                    obs_addr_nack <= nack_cnt;
+                end if;
+            end if;
+            sda_oe <= to_sl(addr_ok);
+        end procedure;
+
+        -- SCL falls: drive the next bit
+        procedure drive_bit is
+            constant BYTE_NO : natural := edge / 9;
+            constant BIT_NO  : natural := edge mod 9;
+        begin
+            sda_oe <= '0';
+            if read_done then
+                null;
+            elsif BYTE_NO = 0 then
+                if BIT_NO = 8 then
+                    take_address;
+                end if;
+            elsif is_read then
+                -- Past the end of the response the model sends ones
+                if addr_ok and BIT_NO < 8 and BYTE_NO <= tx_len then
+                    sda_oe <= to_sl(tx_buf(BYTE_NO - 1)(7 - BIT_NO) = '0');
+                end if;
+            elsif BIT_NO = 8 then
+                sda_oe <= to_sl(addr_ok);
+            end if;
+        end procedure;
+
+    begin
+        -- Poller side
+        if tdc_pol_go'event and to_X01(tdc_pol_go) = '1' and pol_go_l = '0' then
+            pol_go_l := '1';
+            poller_write;
+        elsif tdc_pol_go'event and to_X01(tdc_pol_go) = '0' then
+            pol_go_l := '0';
+        elsif tdc_lis_rd_go'event and to_X01(tdc_lis_rd_go) = '1' and lis_rd_l = '0' then
+            lis_rd_l := '1';
+            poller_read;
         elsif tdc_lis_rd_go'event and to_X01(tdc_lis_rd_go) = '0' then
             lis_rd_l := '0';
 
         -- START or STOP: SDA moves while SCL is high
         elsif sda_in'event and to_X01(scl) = '1' then
+            end_phase;
+            sda_oe <= '0';
+            active := false;
             if to_X01(sda_in) = '0' then
-                -- START ends the phase before it
-                if active then
-                    if is_read then
-                        end_read_phase;
-                    else
-                        end_write_phase;
-                    end if;
-                end if;
-                active    := true;
-                edge      := 0;
-                shift     := (others => '0');
-                is_read   := false;
-                addr_ok   := false;
-                rd_bytes  := 0;
-                read_done := false;
-                sda_oe    <= '0';
-            else
-                -- STOP
-                if active then
-                    if is_read then
-                        end_read_phase;
-                    else
-                        end_write_phase;
-                    end if;
-                end if;
-                active := false;
-                sda_oe <= '0';
+                i2c_start;
             end if;
 
-        -- SCL rises: sample
+        -- Clock edges
         elsif active and scl'event and to_X01(scl) = '1' then
-            g  := edge / 9;
-            bp := edge mod 9;
-            if bp < 8 then
-                if g = 0 or not is_read then
-                    shift := shift(6 downto 0) & to_X01(sda_in);
-                end if;
-            else
-                if g = 0 then
-                    null;
-                elsif not is_read then
-                    if addr_ok and rx_len < PTX_FRAME_MAX then
-                        rx_buf(rx_len) := shift;
-                        rx_len := rx_len + 1;
-                    end if;
-                else
-                    -- Acknowledge from the master; a refusal ends the read
-                    rd_bytes := rd_bytes + 1;
-                    if to_X01(sda_in) = '1' then
-                        read_done := true;
-                    end if;
-                end if;
-            end if;
-            edge := edge + 1;
-
-        -- SCL falls: drive the next bit
+            sample_bit;
         elsif active and scl'event and to_X01(scl) = '0' then
-            g  := edge / 9;
-            bp := edge mod 9;
-
-            if read_done then
-                sda_oe <= '0';
-
-            elsif g = 0 then
-                if bp = 8 then
-                    -- Own address?
-                    is_read := (shift(0) = '1');
-                    addr_ok := (shift(7 downto 1) = G_I2C_ADDR) and awake;
-                    if shift(7 downto 1) = G_I2C_ADDR then
-                        -- Even a refused transfer wakes the device for a while
-                        wake_deadline := now + G_WAKE_HOLD;
-                        if not addr_ok then
-                            nack_cnt := nack_cnt + 1;
-                            obs_addr_nack <= nack_cnt;
-                        end if;
-                    end if;
-                    if addr_ok then
-                        sda_oe <= '1';
-                        if is_read then rd_bytes := 0; end if;
-                    else
-                        sda_oe <= '0';
-                    end if;
-                else
-                    -- The master drives the address
-                    sda_oe <= '0';
-                end if;
-
-            else
-                bidx := g - 1;
-                if bp < 8 then
-                    if is_read and addr_ok then
-                        -- Past the end of the response the model sends ones
-                        if bidx < tx_len then bitv := tx_buf(bidx)(7 - bp);
-                        else                  bitv := '1';
-                        end if;
-                        if bitv = '0' then sda_oe <= '1';
-                        else               sda_oe <= '0';
-                        end if;
-                    else
-                        sda_oe <= '0';
-                    end if;
-                else
-                    -- Acknowledge each byte that the master writes
-                    if is_read then
-                        sda_oe <= '0';
-                    elsif addr_ok then
-                        sda_oe <= '1';
-                    else
-                        sda_oe <= '0';
-                    end if;
-                end if;
-            end if;
+            drive_bit;
         end if;
 
         -- The interrupt stays high while a message waits
