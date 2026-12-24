@@ -691,7 +691,7 @@ begin
         end if;
     end process;
 
-    -- Notes which master broke a reservation, to see whether the DMA ever does
+    -- Checks each store-conditional, and notes whether the DMA ever breaks a reservation
     lrsc_kill_chk: process(clk, resetn)
         type killer_arr is array(0 to NB-1) of integer range -1 to N-1;
         variable resv_open : std_logic_vector(NB-1 downto 0);
@@ -709,6 +709,13 @@ begin
                 m         := conv_integer(s_master);
                 tag       := a_lrsc((m+1)*2-1 downto m*2);
                 committed := (s_we_g /= "0000");
+
+                -- A store-conditional writes only while its reservation holds
+                if tag = "10" and m < NB then
+                    sb.check(
+                        committed = (resv_open(m) = '1'),
+                        "LR/SC: master " & integer'image(m) & " store-conditional against its reservation");
+                end if;
                 if tag = "01" then
                     -- Load-reserved
                     if m < NB then
