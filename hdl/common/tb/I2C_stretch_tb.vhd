@@ -5,8 +5,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use std.env.all;
-use work.constants.all;
 use work.MemoryMap.all;
 use work.periph_tb_pkg.all;
 
@@ -88,9 +86,11 @@ architecture sim of I2C_stretch_tb is
 
 begin
 
-    -- === Clock, bus and device under test ===
-    -- Clock and open-drain bus
-    smclk  <= not smclk after PERIOD / 2;
+    -- === Clock, time limit, bus and device under test ===
+    clock_gen(smclk, PERIOD);
+    time_limit("I2C_STRETCH_TB", 100 ms);
+
+    -- Open-drain bus
     SDA_IN <= '0' when SDA_DIR = '1' or slv_sda_low = '1' or rival_sda_low = '1' else '1';
     SCL_IN <= '0' when SCL_DIR = '1' or slv_scl_low = '1' or rival_scl_low = '1' else '1';
 
@@ -309,19 +309,14 @@ begin
     end process;
 
     -- === Tests ===
-    -- Ends a run that hangs
-    watchdog_proc : process
-    begin
-        wait for 100 ms;
-        report "I2C STRETCH TB: watchdog expired" severity failure;
-    end process;
-
     -- Runs every test case
     stim_proc : process
         variable rdw  : std_logic_vector(31 downto 0);
-        variable div  : natural;
         variable held : natural;
-        variable hold : time;
+
+        -- Clock divider, and the length of one master clock period
+        variable div  : natural;
+        variable tick : time;
 
         -- Holds in tenths of a master clock period
         type int_arr is array (natural range <>) of positive;
@@ -337,9 +332,7 @@ begin
                 bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, r);
                 exit when r(flag) = '1';
             end loop;
-            if r(flag) /= '1' then
-                sb.check_true(tag & ": I2CxSR bit " & integer'image(flag) & " is set in time", false);
-            end if;
+            sb.check(r(flag) = '1', tag & ": I2CxSR bit " & integer'image(flag) & " is set in time");
             r       := (others => '0');
             r(flag) := '1';
             bus_write(smclk, pbus, RegSlotI2CxSR, r);
@@ -403,7 +396,6 @@ begin
             tag    : in string;
             starts : in natural;
             bytes  : in natural) is
-            constant TICK : time := PERIOD * 2 ** div;
         begin
             command(I2CMSP_LSB);
             wait_flag(tag, I2CMSPS_LSB);
@@ -412,15 +404,15 @@ begin
             sb.check_true(tag & ": STOP count " & integer'image(n_stop), n_stop = 1);
             sb.check_true(tag & ": byte count " & integer'image(n_byte), n_byte = bytes);
             sb.check_true(tag & ": clock count " & integer'image(n_clk), n_clk = 9 * bytes + starts);
-            sb.check_true(tag & ": shortest SCL high " & time'image(min_high), min_high >= TICK);
-            sb.check_true(tag & ": shortest START hold " & time'image(min_hold), min_hold >= TICK);
+            sb.check_true(tag & ": shortest SCL high " & time'image(min_high), min_high >= tick);
+            sb.check_true(tag & ": shortest START hold " & time'image(min_hold), min_hold >= tick);
             sb.check_true(tag & ": START flags " & integer'image(n_msts), n_msts = starts);
             sb.check_true(tag & ": STOP flags " & integer'image(n_msps), n_msps = 1);
             sb.check_true(tag & ": early flags " & integer'image(n_early), n_early = 0);
             if hold_byte = NEVER then
-                sb.check_true(tag & ": START and STOP setup " & time'image(min_setup), min_setup = TICK);
-            elsif hold_time > TICK then
-                sb.check_true(tag & ": START and STOP setup " & time'image(min_setup), min_setup >= TICK);
+                sb.check_true(tag & ": START and STOP setup " & time'image(min_setup), min_setup = tick);
+            elsif hold_time > tick then
+                sb.check_true(tag & ": START and STOP setup " & time'image(min_setup), min_setup >= tick);
             end if;
             sb.check_true(tag & ": bus is free", SDA_IN = '1' and SCL_IN = '1');
         end procedure;
@@ -456,7 +448,7 @@ begin
             end if;
             check_nack(TAG, '0');
             for i in 1 to n loop
-                sb.check_bit(TAG & ": acknowledge " & integer'image(i), slv_ack(i), bool2sl(i = n));
+                sb.check_bit(TAG & ": acknowledge " & integer'image(i), slv_ack(i), to_sl(i = n));
             end loop;
         end procedure;
 
@@ -546,41 +538,48 @@ begin
             nack_byte <= n;
             open_bus(TAG, NEVER, 8, 0 ns);
             send(TAG, ADDR & '0');
-            check_nack(TAG, bool2sl(n = 0));
+            check_nack(TAG, to_sl(n = 0));
             for i in 1 to n loop
                 send(TAG, WR_DATA(i));
-                check_nack(TAG, bool2sl(i = n));
+                check_nack(TAG, to_sl(i = n));
             end loop;
             close_bus(TAG, 1, n + 1);
             check_nack(TAG, '0');
             nack_byte <= NEVER;
         end procedure;
-    begin
-        -- All cases at two clock dividers
-        for d in 0 to 1 loop
-            div  := 1 + 2 * d;
-            held := n_hold;
 
-            -- No hold
+        -- No hold
+        procedure test_no_hold is
+        begin
+            held := n_hold;
             read_case(1, END_STOP, NEVER, 8, 0 ns);
             read_case(4, END_STOP, NEVER, 8, 0 ns);
             read_case(2, END_RESTART, NEVER, 8, 0 ns);
             write_case(3, NEVER, 8, 0 ns);
             sb.check_true("no hold was made", n_hold = held);
+        end procedure;
 
-            -- A NACK from the slave
+        -- A NACK from the slave
+        procedure test_slave_nack is
+        begin
             nack_case(0);
             nack_case(2);
+        end procedure;
 
-            -- Hold in the address acknowledge, in the data bits and in the write acknowledge
+        -- Hold in the address acknowledge, in the data bits and in the write acknowledge
+        procedure test_hold_in_byte is
+        begin
             read_case(2, END_STOP, 0, 8, 7130 ns);
             for b in 0 to 7 loop
                 read_case(2, END_STOP, 1, b, 7130 ns);
             end loop;
             write_case(2, EVERY, 3, 7130 ns);
             write_case(2, EVERY, 8, 7130 ns);
+        end procedure;
 
-            -- Hold in the acknowledge that the master sends
+        -- Hold in the acknowledge that the master sends
+        procedure test_hold_in_master_ack is
+        begin
             for i in 1 to 4 loop
                 read_case(1, END_STOP, 1, 8, i * 1730 ns);
                 read_case(1, END_RESTART, 1, 8, i * 1730 ns);
@@ -588,11 +587,15 @@ begin
                 read_case(4, END_STOP, EVERY, 8, i * 1730 ns);
                 read_case(3, END_RESTART, EVERY, 8, i * 1730 ns);
             end loop;
+        end procedure;
 
-            -- Hold after an acknowledge, before a STOP or repeated START
+        -- Hold after an acknowledge, before a STOP or repeated START
+        procedure test_hold_after_ack is
+            variable hold : time;
+        begin
             write_read_case(1, NEVER, 0 ns);
-            for i in 0 to 5 loop
-                hold := PERIOD * 2 ** div * HOLDS(i) / 10;
+            for i in HOLDS'range loop
+                hold := tick * HOLDS(i) / 10;
                 write_case(1, 2, 0, hold);
                 write_case(3, 4, 0, hold);
                 write_read_case(1, 2, hold);
@@ -603,18 +606,35 @@ begin
                 read_case(3, END_RESTART, 4, 0, hold);
             end loop;
             sb.check_true("holds were made", n_hold > held);
+        end procedure;
 
-            -- A second master wins the first, a middle or the last bit
+        -- A second master wins the first, a middle or the last bit
+        procedure test_arbitration is
+            variable phase : time;
+        begin
             for i in 1 to 4 loop
-                rival_case(x"FE", x"7E", PERIOD * 2 ** div * i * 7 / 10 + 230 ns);
-                rival_case(x"FE", x"EE", PERIOD * 2 ** div * i * 7 / 10 + 230 ns);
-                rival_case(x"85", x"84", PERIOD * 2 ** div * i * 7 / 10 + 230 ns);
+                phase := tick * i * 7 / 10 + 230 ns;
+                rival_case(x"FE", x"7E", phase);
+                rival_case(x"FE", x"EE", phase);
+                rival_case(x"85", x"84", phase);
             end loop;
+        end procedure;
+
+    begin
+        -- All cases at two clock dividers
+        for d in 0 to 1 loop
+            div  := 1 + 2 * d;
+            tick := PERIOD * 2 ** div;
+            test_no_hold;
+            test_slave_nack;
+            test_hold_in_byte;
+            test_hold_in_master_ack;
+            test_hold_after_ack;
+            test_arbitration;
         end loop;
 
         -- Verdict
-        sb.report_summary("I2C STRETCH TB");
-        stop;
+        sb.finish("I2C_STRETCH_TB");
         wait;
     end process;
 

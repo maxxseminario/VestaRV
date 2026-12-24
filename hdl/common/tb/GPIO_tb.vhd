@@ -5,7 +5,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use std.env.all;
 use work.periph_tb_pkg.all;
 use work.MemoryMap.all;
 
@@ -102,17 +101,14 @@ architecture sim of GPIO_tb is
     signal task_outset  : std_logic := '0';
     signal task_outclr  : std_logic := '0';
 
-    -- End-of-test flag
-    signal tb_done : boolean := false;
-
     -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
-    -- === Clocks ===
-    -- Clocks
-    clk     <= not clk after PERIOD / 2;
+    -- === Clocks and time limit ===
+    clock_gen(clk, PERIOD);
+    time_limit("GPIO_TB", 20 ms);
     clk_mem <= clk;
 
     -- === Device under test ===
@@ -155,47 +151,18 @@ begin
         );
 
     -- === Tests ===
-    -- Stops the bench with a failure if the test sequence hangs
-    watchdog : process
-    begin
-        wait for 20 ms;
-        if not tb_done then
-            report LF & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF &
-                "    !!   GPIO_TB FAIL (WATCHDOG TIMEOUT -- stimulus never finished)" & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF
-                severity warning;
-            stop;
-        end if;
-        wait;
-    end process;
-
     -- Runs every test group in order
     stim_proc : process
         variable rdw : std_logic_vector(31 downto 0);
 
-        -- Applies reset
-        procedure reset_pulse is
+        -- Resets the peripheral with an idle bus and low pins
+        procedure reset_bus is
         begin
-            resetn      <= '0';
             pbus        <= PERIPH_BUS_IDLE;
             task_outset <= '0';
             task_outclr <= '0';
             prt_in      <= (others => '0');
-            wait for 6 * PERIOD;
-            wait for 1 ns;
-            resetn <= '1';
-            wait for 4 * PERIOD;
-        end procedure;
-
-        -- Pulses one task for one clock
-        procedure pulse1(signal sig : out std_logic) is
-        begin
-            wait until clk = '0';
-            sig <= '1';
-            wait until clk = '1';
-            wait until clk = '0';
-            sig <= '0';
+            reset_pulse(resetn, PERIOD);
         end procedure;
 
         -- Pulses both tasks on the same clock edge
@@ -231,23 +198,6 @@ begin
             task_outclr <= '0';
         end procedure;
 
-        -- Writes chosen byte lanes, where bus_write always drives all of them
-        procedure bus_write_lanes(
-            slot  : in natural;
-            lanes : in std_logic_vector(3 downto 0);
-            data  : in std_logic_vector(31 downto 0)) is
-        begin
-            wait until clk = '0';
-            pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
-            pbus.write_data  <= data;
-            pbus.wen         <= lanes;
-            pbus.en_mem      <= '0';
-            wait until clk = '1';
-            wait until clk = '0';
-            pbus.en_mem <= '1';
-            pbus.wen    <= (others => '1');
-        end procedure;
-
         -- Drives the port and waits for the capture
         procedure pin_level(v : in std_logic_vector(NUM_PINS - 1 downto 0)) is
         begin
@@ -271,355 +221,384 @@ begin
             clear_if(x"000000FF");
         end procedure;
 
+        -- Group G1: PxOUT, PxDIR and PxIN
+        procedure test_out_dir_in is
+        begin
+            report "=== GROUP G1: PxOUT / PxDIR / PxIN regression ===" severity note;
+            bus_write(clk, pbus, RegSlotPxOUT, x"000000A5");
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv("G1a: PxOUT write/readback (0xA5)", rdw(7 downto 0), x"A5");
+            sb.check_slv("G1a: PxOUT_out mirrors PxOUT", PxOUT_out, x"A5");
+
+            bus_write(clk, pbus, RegSlotPxDIR, x"000000C3");
+            bus_read(clk, pbus, read_data, RegSlotPxDIR, rdw);
+            sb.check_slv("G1b: PxDIR write/readback (0xC3)", rdw(7 downto 0), x"C3");
+            sb.check_slv("G1b: PxDIR_out mirrors PxDIR", PxDIR_out, x"C3");
+
+            prt_in <= x"96";
+            wait for 2 * PERIOD;
+            bus_read(clk, pbus, read_data, RegSlotPxIN, rdw);
+            sb.check_slv("G1c: PxIN input-latch read (0x96)", rdw(7 downto 0), x"96");
+            prt_in <= (others => '0');
+            bus_write(clk, pbus, RegSlotPxOUT, x"00000000");
+            wait for 2 * PERIOD;
+        end procedure;
+
+        -- Group G2: PxTASK register, one bit at a time
+        procedure test_task_register is
+        begin
+            report "=== GROUP G2: PxTASK register (RW walking-1) ===" severity note;
+            bus_read(clk, pbus, read_data, RegSlotPxTASK, rdw);
+            sb.check_slv("G2a: PxTASK resets to 0", rdw(7 downto 0), x"00");
+
+            for i in 0 to NUM_PINS - 1 loop
+                bus_write(
+                    clk,
+                    pbus,
+                    RegSlotPxTASK,
+                    std_logic_vector(to_unsigned(2 ** i, 32)));
+                bus_read(clk, pbus, read_data, RegSlotPxTASK, rdw);
+                sb.check_slv("G2b: PxTASK walking-1 bit " & integer'image(i),
+                             rdw(7 downto 0),
+                             std_logic_vector(to_unsigned(2 ** i, 8)));
+            end loop;
+            bus_write(clk, pbus, RegSlotPxTASK, x"00000000");
+        end procedure;
+
+        -- Group G3: the tasks set and clear only the PxTASK pins
+        procedure test_tasks is
+        begin
+            report "=== GROUP G3: task_outset / task_outclr basic ===" severity note;
+            bus_write(clk, pbus, RegSlotPxOUT, x"000000B0");
+            bus_write(clk, pbus, RegSlotPxTASK, x"0000000F");
+
+            pulse_high(clk, task_outset);
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv(
+                "G3a: task_outset sets PxOUT(3:0), leaves 7:4 (0xBF)",
+                rdw(7 downto 0),
+                x"BF");
+
+            pulse_high(clk, task_outclr);
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv(
+                "G3b: task_outclr clears PxOUT(3:0), leaves 7:4 (0xB0)",
+                rdw(7 downto 0),
+                x"B0");
+        end procedure;
+
+        -- Group G4: clear wins over set in the same cycle
+        procedure test_both_tasks is
+        begin
+            report "=== GROUP G4: same-cycle set+clr -- CLR wins ===" severity note;
+            bus_write(clk, pbus, RegSlotPxOUT, x"000000BF");
+            pulse_both_tasks;
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv(
+                "G4: coincident set+clr -> PxOUT(3:0) cleared, 7:4 untouched (0xB0)",
+                rdw(7 downto 0),
+                x"B0");
+        end procedure;
+
+        -- Group G5: a task wins its pins over a CPU write in the same cycle
+        procedure test_task_against_write is
+        begin
+            report "=== GROUP G5: coincident CPU write + task pulse ===" severity note;
+            bus_write(clk, pbus, RegSlotPxOUT, x"00000000");
+
+            -- Write with a set task
+            coincident_out_write_task(x"00000050", '1', '0');
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv(
+                "G5a: coincident write(0x50)+task_outset -> 0x5F (task wins the set)",
+                rdw(7 downto 0),
+                x"5F");
+
+            -- Write with a clear task
+            coincident_out_write_task(x"000000FF", '0', '1');
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv(
+                "G5b: coincident write(0xFF)+task_outclr -> 0xF0 (task wins the clear)",
+                rdw(7 downto 0),
+                x"F0");
+
+            bus_write(clk, pbus, RegSlotPxTASK, x"00000000");
+            bus_write(clk, pbus, RegSlotPxOUT,  x"00000000");
+        end procedure;
+
+        -- Group G6: event tap, which follows the pins and PxIES
+        procedure test_event_tap is
+        begin
+            report "=== GROUP G6: evt_edge_raw (pre-mask edge-select tap) ===" severity note;
+            bus_write(clk, pbus, RegSlotPxIES, x"00000000");
+            prt_in <= x"A5";
+            wait for 2 * PERIOD;
+            sb.check_slv(
+                "G6a: evt_edge_raw = prt_in xor PxIES (A5 xor 00 = A5)",
+                evt_edge_raw,
+                x"A5");
+
+            bus_write(clk, pbus, RegSlotPxIES, x"000000FF");
+            wait for 2 * PERIOD;
+            sb.check_slv(
+                "G6b: evt_edge_raw follows a PxIES change (A5 xor FF = 5A)",
+                evt_edge_raw,
+                x"5A");
+
+            prt_in <= x"3C";
+            wait for 2 * PERIOD;
+            sb.check_slv(
+                "G6c: evt_edge_raw follows a prt_in change (3C xor FF = C3)",
+                evt_edge_raw,
+                x"C3");
+
+            -- The interrupt enable has no effect on the tap
+            bus_write(clk, pbus, RegSlotPxIE, x"00000000");
+            wait for 2 * PERIOD;
+            sb.check_slv(
+                "G6d: evt_edge_raw unaffected by PxIE=0x00 (masked)",
+                evt_edge_raw,
+                x"C3");
+            bus_write(clk, pbus, RegSlotPxIE, x"000000FF");
+            wait for 2 * PERIOD;
+            sb.check_slv(
+                "G6e: evt_edge_raw unaffected by PxIE=0xFF (enabled) -- pre-mask by construction",
+                evt_edge_raw,
+                x"C3");
+
+            bus_write(clk, pbus, RegSlotPxIE,  x"00000000");
+            bus_write(clk, pbus, RegSlotPxIES, x"00000000");
+            prt_in <= (others => '0');
+            wait for 2 * PERIOD;
+        end procedure;
+
+        -- Group G7: set, clear and toggle words of PxOUT
+        procedure test_out_aliases is
+        begin
+            report "=== GROUP G7: PxOUT aliases, PxSEL/PxREN/PxAFS, PxIF ===" severity note;
+            bus_write(clk, pbus, RegSlotPxOUT, x"00000000");
+
+            -- Set word
+            bus_write(clk, pbus, RegSlotPxOUTS, x"0000000F");
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv("G7a: PxOUTS sets the bits a 1 was written to", rdw(7 downto 0), x"0F");
+            bus_write(clk, pbus, RegSlotPxOUTS, x"00000000");
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv("G7a: a 0 written to PxOUTS is a no-op", rdw(7 downto 0), x"0F");
+            bus_read(clk, pbus, read_data, RegSlotPxOUTS, rdw);
+            sb.check_slv("G7a: PxOUTS reads PxOUT", rdw(7 downto 0), x"0F");
+
+            -- Clear word, which reads inverted
+            bus_write(clk, pbus, RegSlotPxOUTC, x"00000003");
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv("G7b: PxOUTC clears the bits a 1 was written to", rdw(7 downto 0), x"0C");
+            bus_read(clk, pbus, read_data, RegSlotPxOUTC, rdw);
+            sb.check_slv("G7b: PxOUTC reads PxOUT INVERTED", rdw(7 downto 0), x"F3");
+
+            -- Toggle word
+            bus_write(clk, pbus, RegSlotPxOUTT, x"000000FF");
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv(
+                "G7c: PxOUTT toggles every bit a 1 was written to",
+                rdw(7 downto 0),
+                x"F3");
+            bus_write(clk, pbus, RegSlotPxOUTT, x"00000000");
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv("G7c: a 0 written to PxOUTT is a no-op", rdw(7 downto 0), x"F3");
+            bus_read(clk, pbus, read_data, RegSlotPxOUTT, rdw);
+            sb.check_slv("G7c: PxOUTT reads PxOUT", rdw(7 downto 0), x"F3");
+            sb.check_slv("G7c: PxOUT_out follows the alias writes", PxOUT_out, x"F3");
+            bus_write(clk, pbus, RegSlotPxOUT, x"00000000");
+        end procedure;
+
+        -- Group G7: select, resistor and alternate-function registers
+        procedure test_select_registers is
+        begin
+            bus_write(clk, pbus, RegSlotPxSEL, x"0000005A");
+            bus_read(clk, pbus, read_data, RegSlotPxSEL, rdw);
+            sb.check_slv("G7d: PxSEL write/readback", rdw(7 downto 0), x"5A");
+            sb.check_slv("G7d: PxSEL_out mirrors PxSEL", PxSEL_out, x"5A");
+            bus_write(clk, pbus, RegSlotPxSEL, x"00000000");
+            bus_write(clk, pbus, RegSlotPxREN, x"000000C3");
+            bus_read(clk, pbus, read_data, RegSlotPxREN, rdw);
+            sb.check_slv("G7d: PxREN write/readback", rdw(7 downto 0), x"C3");
+            sb.check_slv("G7d: PxREN_out mirrors PxREN", PxREN_out, x"C3");
+            bus_write(clk, pbus, RegSlotPxREN, x"00000000");
+
+            -- PxAFS holds three bits for each pin, in a nibble
+            bus_write(clk, pbus, RegSlotPxAFS, x"FFFFFFFF");
+            bus_read(clk, pbus, read_data, RegSlotPxAFS, rdw);
+            sb.check_slv("G7e: PxAFS drops nibble bit 3 on every pin", rdw, x"77777777");
+            sb.check_slv(
+                "G7e: PxAFS_out is the 3-bit-per-pin packing",
+                PxAFS_out,
+                (23 downto 0 => '1'));
+            bus_write(clk, pbus, RegSlotPxAFS, x"00000000");
+            bus_write_lanes(clk, pbus, RegSlotPxAFS, "1110", x"FFFFFFFF");
+            bus_read(clk, pbus, read_data, RegSlotPxAFS, rdw);
+            sb.check_slv("G7e: PxAFS lane 0 alone moves pins 0 and 1", rdw, x"00000077");
+            bus_write_lanes(clk, pbus, RegSlotPxAFS, "0111", x"FFFFFFFF");
+            bus_read(clk, pbus, read_data, RegSlotPxAFS, rdw);
+            sb.check_slv("G7e: PxAFS lane 3 alone moves pins 6 and 7", rdw, x"77000077");
+            bus_write(clk, pbus, RegSlotPxAFS, x"00000000");
+        end procedure;
+
+        -- Group G7: a pin edge sets the flag of an enabled pin, and a written 1 clears it
+        procedure test_flags is
+        begin
+            prt_in <= (others => '0');
+            bus_write(clk, pbus, RegSlotPxIES, x"00000000");
+            bus_write(clk, pbus, RegSlotPxIE,  x"00000005");
+            wait for 2 * PERIOD;
+            prt_in <= x"0F";
+            wait for 4 * PERIOD;
+            bus_read(clk, pbus, read_data, RegSlotPxIF, rdw);
+            sb.check_slv("G7f: PxIF sets only on the ENABLED pins", rdw(7 downto 0), x"05");
+            sb.check_slv("G7f: irq is PxIF itself", irq, x"05");
+            bus_write(clk, pbus, RegSlotPxIF, x"00000001");
+            bus_read(clk, pbus, read_data, RegSlotPxIF, rdw);
+            sb.check_slv(
+                "G7f: a written 1 retires that flag and leaves the others",
+                rdw(7 downto 0),
+                x"04");
+            bus_write(clk, pbus, RegSlotPxIF, x"000000FF");
+            bus_read(clk, pbus, read_data, RegSlotPxIF, rdw);
+            sb.check_slv("G7f: the rest retire too", rdw(7 downto 0), x"00");
+            bus_write(clk, pbus, RegSlotPxIE, x"00000000");
+            prt_in <= (others => '0');
+            wait for 2 * PERIOD;
+
+            -- An unmapped slot reads zero
+            bus_write(clk, pbus, 13, x"FFFFFFFF");
+            bus_read(clk, pbus, read_data, 13, rdw);
+            sb.check_slv("G7g: an unmapped slot reads 0 and ignores writes", rdw, x"00000000");
+        end procedure;
+
+        -- Group G8: interrupt flags for both edges, the mask and the clear
+        procedure test_edge_capture is
+        begin
+            report "=== GROUP G8: PxIF edge capture, both polarities ===" severity note;
+
+            -- Rising edges
+            set_edge_select(x"00000000");
+            pin_level(x"00");
+            clear_if(x"000000FF");
+            bus_write(clk, pbus, RegSlotPxIE, x"000000FF");
+
+            pin_level(x"01");
+            sb.check_slv("G8a: PxIES=0, a rising edge on pin 0 sets PxIF(0)", irq, x"01");
+
+            clear_if(x"000000FF");
+            sb.check_slv("G8a: a written 1 retires the flag", irq, x"00");
+
+            pin_level(x"00");
+            sb.check_slv("G8b: PxIES=0, a falling edge sets nothing", irq, x"00");
+
+            pin_level(x"01");
+            sb.check_slv(
+                "G8c: a second rising edge after the clear sets the flag again",
+                irq,
+                x"01");
+            clear_if(x"000000FF");
+
+            -- Falling edges
+            set_edge_select(x"000000FF");
+            bus_write(clk, pbus, RegSlotPxIE, x"000000FF");
+            pin_level(x"00");
+            clear_if(x"000000FF");
+            pin_level(x"01");
+            sb.check_slv("G8d: PxIES=1, a rising edge sets nothing", irq, x"00");
+            pin_level(x"00");
+            sb.check_slv("G8d: PxIES=1, the falling edge sets PxIF(0)", irq, x"01");
+            clear_if(x"000000FF");
+
+            -- Interrupt mask
+            set_edge_select(x"00000000");
+            pin_level(x"00");
+            clear_if(x"000000FF");
+            bus_write(clk, pbus, RegSlotPxIE, x"0000000A");
+            pin_level(x"0F");
+            sb.check_slv("G8e: PxIE masks the capture, only pins 1 and 3 flag", irq, x"0A");
+            clear_if(x"00000002");
+            sb.check_slv("G8e: the W1C retires only the bit written", irq, x"08");
+            clear_if(x"000000FF");
+            sb.check_slv("G8e: the rest retire", irq, x"00");
+
+            bus_write(clk, pbus, RegSlotPxIE, x"00000000");
+            pin_level(x"00");
+            clear_if(x"000000FF");
+        end procedure;
+
+        -- Group G9: glitch rejection and fixed delay of the synchronous capture
+        procedure test_capture_timing is
+        begin
+            report "=== GROUP G9: synchronous capture (glitch reject, fixed latency) ===" severity note;
+            set_edge_select(x"00000000");
+            bus_write(clk, pbus, RegSlotPxIE, x"000000FF");
+
+            -- G9a: a glitch between two clock edges sets no flag
+            wait until rising_edge(clk);
+            wait for 1 ns;
+            prt_in(0) <= '1';
+            wait for PERIOD / 2;
+            prt_in(0) <= '0';
+            wait for 4 * PERIOD;
+            sb.check_slv("G9a: a half-clock glitch sets no flag", irq, x"00");
+
+            -- G9b: the flag comes three clock edges after the pin edge
+            wait until rising_edge(clk);
+            wait for 1 ns;
+            prt_in(0) <= '1';
+            wait until rising_edge(clk);
+            wait for 1 ns;
+            sb.check_bit("G9b: no flag 1 clk after the pin edge", irq(0), '0');
+            wait until rising_edge(clk);
+            wait for 1 ns;
+            sb.check_bit("G9b: no flag 2 clk after the pin edge", irq(0), '0');
+            wait until rising_edge(clk);
+            wait for 1 ns;
+            sb.check_bit("G9b: the flag is set 3 clk after the pin edge", irq(0), '1');
+
+            bus_write(clk, pbus, RegSlotPxIE, x"00000000");
+            pin_level(x"00");
+            clear_if(x"000000FF");
+        end procedure;
+
+        -- Group G-NEG: negative control, one check that must fail
+        procedure negative_control is
+        begin
+            report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
+            bus_write(clk, pbus, RegSlotPxOUT,  x"00000000");
+            bus_write(clk, pbus, RegSlotPxTASK, x"0000000F");
+            pulse_high(clk, task_outset);
+            bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
+            sb.check_slv(
+                "NEGATIVE CONTROL: wrong expected PxOUT after task_outset (must FAIL)",
+                rdw(7 downto 0),
+                x"00");
+        end procedure;
+
     begin
         -- Reset
-        reset_pulse;
+        reset_bus;
 
-        -- GROUP G1: PxOUT, PxDIR and PxIN
-        report "=== GROUP G1: PxOUT / PxDIR / PxIN regression ===" severity note;
-        bus_write(clk, pbus, RegSlotPxOUT, x"000000A5");
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G1a: PxOUT write/readback (0xA5)", rdw(7 downto 0), x"A5");
-        sb.check_slv("G1a: PxOUT_out mirrors PxOUT", PxOUT_out, x"A5");
-
-        bus_write(clk, pbus, RegSlotPxDIR, x"000000C3");
-        bus_read(clk, pbus, read_data, RegSlotPxDIR, rdw);
-        sb.check_slv("G1b: PxDIR write/readback (0xC3)", rdw(7 downto 0), x"C3");
-        sb.check_slv("G1b: PxDIR_out mirrors PxDIR", PxDIR_out, x"C3");
-
-        prt_in <= x"96";
-        wait for 2 * PERIOD;
-        bus_read(clk, pbus, read_data, RegSlotPxIN, rdw);
-        sb.check_slv("G1c: PxIN input-latch read (0x96)", rdw(7 downto 0), x"96");
-        prt_in <= (others => '0');
-        bus_write(clk, pbus, RegSlotPxOUT, x"00000000");
-        wait for 2 * PERIOD;
-
-        -- GROUP G2: PxTASK register, one bit at a time
-        report "=== GROUP G2: PxTASK register (RW walking-1) ===" severity note;
-        bus_read(clk, pbus, read_data, RegSlotPxTASK, rdw);
-        sb.check_slv("G2a: PxTASK resets to 0", rdw(7 downto 0), x"00");
-
-        for i in 0 to NUM_PINS - 1 loop
-            bus_write(
-                clk,
-                pbus,
-                RegSlotPxTASK,
-                std_logic_vector(to_unsigned(2 ** i, 32)));
-            bus_read(clk, pbus, read_data, RegSlotPxTASK, rdw);
-            sb.check_slv("G2b: PxTASK walking-1 bit " & integer'image(i),
-                         rdw(7 downto 0),
-                         std_logic_vector(to_unsigned(2 ** i, 8)));
-        end loop;
-        bus_write(clk, pbus, RegSlotPxTASK, x"00000000");
-
-        -- GROUP G3: the tasks set and clear only the PxTASK pins
-        report "=== GROUP G3: task_outset / task_outclr basic ===" severity note;
-        bus_write(clk, pbus, RegSlotPxOUT, x"000000B0");
-        bus_write(clk, pbus, RegSlotPxTASK, x"0000000F");
-
-        pulse1(task_outset);
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv(
-            "G3a: task_outset sets PxOUT(3:0), leaves 7:4 (0xBF)",
-            rdw(7 downto 0),
-            x"BF");
-
-        pulse1(task_outclr);
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv(
-            "G3b: task_outclr clears PxOUT(3:0), leaves 7:4 (0xB0)",
-            rdw(7 downto 0),
-            x"B0");
-
-        -- GROUP G4: clear wins over set in the same cycle
-        report "=== GROUP G4: same-cycle set+clr -- CLR wins ===" severity note;
-        bus_write(clk, pbus, RegSlotPxOUT, x"000000BF");
-        pulse_both_tasks;
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv(
-            "G4: coincident set+clr -> PxOUT(3:0) cleared, 7:4 untouched (0xB0)",
-            rdw(7 downto 0),
-            x"B0");
-
-        -- GROUP G5: a task wins its pins over a CPU write in the same cycle
-        report "=== GROUP G5: coincident CPU write + task pulse ===" severity note;
-        bus_write(clk, pbus, RegSlotPxOUT, x"00000000");
-
-        -- Write with a set task
-        coincident_out_write_task(x"00000050", '1', '0');
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv(
-            "G5a: coincident write(0x50)+task_outset -> 0x5F (task wins the set)",
-            rdw(7 downto 0),
-            x"5F");
-
-        -- Write with a clear task
-        coincident_out_write_task(x"000000FF", '0', '1');
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv(
-            "G5b: coincident write(0xFF)+task_outclr -> 0xF0 (task wins the clear)",
-            rdw(7 downto 0),
-            x"F0");
-
-        bus_write(clk, pbus, RegSlotPxTASK, x"00000000");
-        bus_write(clk, pbus, RegSlotPxOUT,  x"00000000");
-
-        -- GROUP G6: event tap, which follows the pins and PxIES
-        report "=== GROUP G6: evt_edge_raw (pre-mask edge-select tap) ===" severity note;
-        bus_write(clk, pbus, RegSlotPxIES, x"00000000");
-        prt_in <= x"A5";
-        wait for 2 * PERIOD;
-        sb.check_slv(
-            "G6a: evt_edge_raw = prt_in xor PxIES (A5 xor 00 = A5)",
-            evt_edge_raw,
-            x"A5");
-
-        bus_write(clk, pbus, RegSlotPxIES, x"000000FF");
-        wait for 2 * PERIOD;
-        sb.check_slv(
-            "G6b: evt_edge_raw follows a PxIES change (A5 xor FF = 5A)",
-            evt_edge_raw,
-            x"5A");
-
-        prt_in <= x"3C";
-        wait for 2 * PERIOD;
-        sb.check_slv(
-            "G6c: evt_edge_raw follows a prt_in change (3C xor FF = C3)",
-            evt_edge_raw,
-            x"C3");
-
-        -- The interrupt enable has no effect on the tap
-        bus_write(clk, pbus, RegSlotPxIE, x"00000000");
-        wait for 2 * PERIOD;
-        sb.check_slv(
-            "G6d: evt_edge_raw unaffected by PxIE=0x00 (masked)",
-            evt_edge_raw,
-            x"C3");
-        bus_write(clk, pbus, RegSlotPxIE, x"000000FF");
-        wait for 2 * PERIOD;
-        sb.check_slv(
-            "G6e: evt_edge_raw unaffected by PxIE=0xFF (enabled) -- pre-mask by construction",
-            evt_edge_raw,
-            x"C3");
-
-        bus_write(clk, pbus, RegSlotPxIE,  x"00000000");
-        bus_write(clk, pbus, RegSlotPxIES, x"00000000");
-        prt_in <= (others => '0');
-        wait for 2 * PERIOD;
-
-        -- GROUP G7: set, clear and toggle words of PxOUT, other registers and PxIF
-        report "=== GROUP G7: PxOUT aliases, PxSEL/PxREN/PxAFS, PxIF ===" severity note;
-
-        bus_write(clk, pbus, RegSlotPxOUT, x"00000000");
-
-        -- Set word
-        bus_write(clk, pbus, RegSlotPxOUTS, x"0000000F");
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G7a: PxOUTS sets the bits a 1 was written to", rdw(7 downto 0), x"0F");
-        bus_write(clk, pbus, RegSlotPxOUTS, x"00000000");
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G7a: a 0 written to PxOUTS is a no-op", rdw(7 downto 0), x"0F");
-        bus_read(clk, pbus, read_data, RegSlotPxOUTS, rdw);
-        sb.check_slv("G7a: PxOUTS reads PxOUT", rdw(7 downto 0), x"0F");
-
-        -- Clear word, which reads inverted
-        bus_write(clk, pbus, RegSlotPxOUTC, x"00000003");
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G7b: PxOUTC clears the bits a 1 was written to", rdw(7 downto 0), x"0C");
-        bus_read(clk, pbus, read_data, RegSlotPxOUTC, rdw);
-        sb.check_slv("G7b: PxOUTC reads PxOUT INVERTED", rdw(7 downto 0), x"F3");
-
-        -- Toggle word
-        bus_write(clk, pbus, RegSlotPxOUTT, x"000000FF");
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv(
-            "G7c: PxOUTT toggles every bit a 1 was written to",
-            rdw(7 downto 0),
-            x"F3");
-        bus_write(clk, pbus, RegSlotPxOUTT, x"00000000");
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv("G7c: a 0 written to PxOUTT is a no-op", rdw(7 downto 0), x"F3");
-        bus_read(clk, pbus, read_data, RegSlotPxOUTT, rdw);
-        sb.check_slv("G7c: PxOUTT reads PxOUT", rdw(7 downto 0), x"F3");
-        sb.check_slv("G7c: PxOUT_out follows the alias writes", PxOUT_out, x"F3");
-        bus_write(clk, pbus, RegSlotPxOUT, x"00000000");
-
-        -- Select and resistor registers
-        bus_write(clk, pbus, RegSlotPxSEL, x"0000005A");
-        bus_read(clk, pbus, read_data, RegSlotPxSEL, rdw);
-        sb.check_slv("G7d: PxSEL write/readback", rdw(7 downto 0), x"5A");
-        sb.check_slv("G7d: PxSEL_out mirrors PxSEL", PxSEL_out, x"5A");
-        bus_write(clk, pbus, RegSlotPxSEL, x"00000000");
-        bus_write(clk, pbus, RegSlotPxREN, x"000000C3");
-        bus_read(clk, pbus, read_data, RegSlotPxREN, rdw);
-        sb.check_slv("G7d: PxREN write/readback", rdw(7 downto 0), x"C3");
-        sb.check_slv("G7d: PxREN_out mirrors PxREN", PxREN_out, x"C3");
-        bus_write(clk, pbus, RegSlotPxREN, x"00000000");
-
-        -- PxAFS holds three bits for each pin, in a nibble
-        bus_write(clk, pbus, RegSlotPxAFS, x"FFFFFFFF");
-        bus_read(clk, pbus, read_data, RegSlotPxAFS, rdw);
-        sb.check_slv("G7e: PxAFS drops nibble bit 3 on every pin", rdw, x"77777777");
-        sb.check_slv(
-            "G7e: PxAFS_out is the 3-bit-per-pin packing",
-            PxAFS_out,
-            (23 downto 0 => '1'));
-        bus_write(clk, pbus, RegSlotPxAFS, x"00000000");
-        bus_write_lanes(RegSlotPxAFS, "1110", x"FFFFFFFF");
-        bus_read(clk, pbus, read_data, RegSlotPxAFS, rdw);
-        sb.check_slv("G7e: PxAFS lane 0 alone moves pins 0 and 1", rdw, x"00000077");
-        bus_write_lanes(RegSlotPxAFS, "0111", x"FFFFFFFF");
-        bus_read(clk, pbus, read_data, RegSlotPxAFS, rdw);
-        sb.check_slv("G7e: PxAFS lane 3 alone moves pins 6 and 7", rdw, x"77000077");
-        bus_write(clk, pbus, RegSlotPxAFS, x"00000000");
-
-        -- A pin edge sets the flag of an enabled pin, and a written 1 clears it
-        prt_in <= (others => '0');
-        bus_write(clk, pbus, RegSlotPxIES, x"00000000");
-        bus_write(clk, pbus, RegSlotPxIE,  x"00000005");
-        wait for 2 * PERIOD;
-        prt_in <= x"0F";
-        wait for 4 * PERIOD;
-        bus_read(clk, pbus, read_data, RegSlotPxIF, rdw);
-        sb.check_slv("G7f: PxIF sets only on the ENABLED pins", rdw(7 downto 0), x"05");
-        sb.check_slv("G7f: irq is PxIF itself", irq, x"05");
-        bus_write(clk, pbus, RegSlotPxIF, x"00000001");
-        bus_read(clk, pbus, read_data, RegSlotPxIF, rdw);
-        sb.check_slv(
-            "G7f: a written 1 retires that flag and leaves the others",
-            rdw(7 downto 0),
-            x"04");
-        bus_write(clk, pbus, RegSlotPxIF, x"000000FF");
-        bus_read(clk, pbus, read_data, RegSlotPxIF, rdw);
-        sb.check_slv("G7f: the rest retire too", rdw(7 downto 0), x"00");
-        bus_write(clk, pbus, RegSlotPxIE, x"00000000");
-        prt_in <= (others => '0');
-        wait for 2 * PERIOD;
-
-        -- An unmapped slot reads zero
-        bus_write(clk, pbus, 13, x"FFFFFFFF");
-        bus_read(clk, pbus, read_data, 13, rdw);
-        sb.check_slv("G7g: an unmapped slot reads 0 and ignores writes", rdw, x"00000000");
-
-        -- GROUP G8: interrupt flags for both edges, the mask and the clear
-        report "=== GROUP G8: PxIF edge capture, both polarities ===" severity note;
-
-        -- Rising edges
-        set_edge_select(x"00000000");
-        pin_level(x"00");
-        clear_if(x"000000FF");
-        bus_write(clk, pbus, RegSlotPxIE, x"000000FF");
-
-        pin_level(x"01");
-        sb.check_slv("G8a: PxIES=0, a rising edge on pin 0 sets PxIF(0)", irq, x"01");
-
-        clear_if(x"000000FF");
-        sb.check_slv("G8a: a written 1 retires the flag", irq, x"00");
-
-        pin_level(x"00");
-        sb.check_slv("G8b: PxIES=0, a falling edge sets nothing", irq, x"00");
-
-        pin_level(x"01");
-        sb.check_slv(
-            "G8c: a second rising edge after the clear sets the flag again",
-            irq,
-            x"01");
-        clear_if(x"000000FF");
-
-        -- Falling edges
-        set_edge_select(x"000000FF");
-        bus_write(clk, pbus, RegSlotPxIE, x"000000FF");
-        pin_level(x"00");
-        clear_if(x"000000FF");
-        pin_level(x"01");
-        sb.check_slv("G8d: PxIES=1, a rising edge sets nothing", irq, x"00");
-        pin_level(x"00");
-        sb.check_slv("G8d: PxIES=1, the falling edge sets PxIF(0)", irq, x"01");
-        clear_if(x"000000FF");
-
-        -- Interrupt mask
-        set_edge_select(x"00000000");
-        pin_level(x"00");
-        clear_if(x"000000FF");
-        bus_write(clk, pbus, RegSlotPxIE, x"0000000A");
-        pin_level(x"0F");
-        sb.check_slv("G8e: PxIE masks the capture, only pins 1 and 3 flag", irq, x"0A");
-        clear_if(x"00000002");
-        sb.check_slv("G8e: the W1C retires only the bit written", irq, x"08");
-        clear_if(x"000000FF");
-        sb.check_slv("G8e: the rest retire", irq, x"00");
-
-        bus_write(clk, pbus, RegSlotPxIE, x"00000000");
-        pin_level(x"00");
-        clear_if(x"000000FF");
-
-        -- GROUP G9: glitch rejection and fixed delay of the synchronous capture
-        report "=== GROUP G9: synchronous capture (glitch reject, fixed latency) ===" severity note;
-
-        set_edge_select(x"00000000");
-        bus_write(clk, pbus, RegSlotPxIE, x"000000FF");
-
-        -- G9a: a glitch between two clock edges sets no flag
-        wait until rising_edge(clk);
-        wait for 1 ns;
-        prt_in(0) <= '1';
-        wait for PERIOD / 2;
-        prt_in(0) <= '0';
-        wait for 4 * PERIOD;
-        sb.check_slv("G9a: a half-clock glitch sets no flag", irq, x"00");
-
-        -- G9b: the flag comes three clock edges after the pin edge
-        wait until rising_edge(clk);
-        wait for 1 ns;
-        prt_in(0) <= '1';
-        wait until rising_edge(clk);
-        wait for 1 ns;
-        sb.check_bit("G9b: no flag 1 clk after the pin edge", irq(0), '0');
-        wait until rising_edge(clk);
-        wait for 1 ns;
-        sb.check_bit("G9b: no flag 2 clk after the pin edge", irq(0), '0');
-        wait until rising_edge(clk);
-        wait for 1 ns;
-        sb.check_bit("G9b: the flag is set 3 clk after the pin edge", irq(0), '1');
-
-        bus_write(clk, pbus, RegSlotPxIE, x"00000000");
-        pin_level(x"00");
-        clear_if(x"000000FF");
-
-        -- Negative control: this check must fail, to prove that the scoreboard can
-        report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
-        bus_write(clk, pbus, RegSlotPxOUT,  x"00000000");
-        bus_write(clk, pbus, RegSlotPxTASK, x"0000000F");
-        pulse1(task_outset);
-        bus_read(clk, pbus, read_data, RegSlotPxOUT, rdw);
-        sb.check_slv(
-            "NEGATIVE CONTROL: wrong expected PxOUT after task_outset (must FAIL)",
-            rdw(7 downto 0),
-            x"00");
+        -- Tests; most need the state that the one before leaves
+        test_out_dir_in;
+        test_task_register;
+        test_tasks;
+        test_both_tasks;
+        test_task_against_write;
+        test_event_tap;
+        test_out_aliases;
+        test_select_registers;
+        test_flags;
+        test_edge_capture;
+        test_capture_timing;
+        negative_control;
 
         -- Verdict: exactly one error, from the negative control
         wait for 1 us;
-        sb.report_summary("GPIO TB");
-
-        if sb.errors = 1 then
-            report LF & LF &
-                "    ##################################################" & LF &
-                "    ##   GPIO_TB PASS (1 expected negative-control failure)" & LF &
-                "    ##   GPIO TB:  ALL CHECKS PASSED" & LF &
-                "    ##################################################" & LF
-                severity note;
-        else
-            report LF & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF &
-                "    !!   GPIO_TB FAIL (expected exactly 1 failure [negative control], got " &
-                integer'image(sb.errors) & ")" & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF
-                severity warning;
-        end if;
-
-        tb_done <= true;
-        stop;
+        sb.finish("GPIO_TB", expected_errors => 1);
         wait;
     end process stim_proc;
 

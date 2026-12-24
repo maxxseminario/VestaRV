@@ -974,7 +974,7 @@ ghdl_test(
         "I2C_stretch_tb.vhd",
     ],
     entity = "I2C_stretch_tb",
-    pass_pattern = "I2C STRETCH TB:  ALL CHECKS PASSED",
+    pass_pattern = "I2C_STRETCH_TB: ALL CHECKS PASSED",
     sim_timeout_s = 120,
     tags = ["ghdl"],
 )

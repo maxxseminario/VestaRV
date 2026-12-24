@@ -76,6 +76,40 @@ package onewire_bfm_pkg is
     -- Longest status poll
     constant OW_POLL_GUARD : natural := 6000;
 
+    -- === Model settings ===
+    -- Settings of the next operation, taken by the model at a rising edge of arm
+    type ow_target_cfg_t is record
+        op         : std_logic_vector(2 downto 0);
+        ods        : std_logic;
+        present    : boolean;
+        stuck_low  : boolean;
+        rd_pattern : std_logic_vector(7 downto 0);
+        corrupt    : boolean;
+        arm        : std_logic;
+    end record;
+
+    constant OW_TARGET_CFG_IDLE : ow_target_cfg_t := (
+        op         => OW_OP_RESET,
+        ods        => '0',
+        present    => true,
+        stuck_low  => false,
+        rd_pattern => x"A5",
+        corrupt    => false,
+        arm        => '0'
+    );
+
+    -- Sets up the model for one operation
+    -- stuck holds the line low like a short, and corrupt marks each pulse as wrong
+    procedure ow_arm(
+        signal cfg : inout ow_target_cfg_t;
+        op         : in    std_logic_vector(2 downto 0);
+        ods        : in    std_logic                    := '0';
+        present    : in    boolean                      := true;
+        stuck      : in    boolean                      := false;
+        pattern    : in    std_logic_vector(7 downto 0) := x"00";
+        corrupt    : in    boolean                      := false);
+
+    -- === Register words and polls ===
     -- Command word
     function ow_mk_cmd(
         op     : std_logic_vector(2 downto 0);
@@ -110,15 +144,6 @@ package onewire_bfm_pkg is
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
         signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean);
-
-    -- Polls one status bit until it has the expected value
-    procedure ow_wait_flag(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        bit_idx          : in    natural;
-        exp_val          : in    std_logic;
         done_ok          : out   boolean);
 
 end package onewire_bfm_pkg;
@@ -185,6 +210,32 @@ package body onewire_bfm_pkg is
         end if;
     end function;
 
+    -- === Model settings ===
+    procedure ow_arm(
+        signal cfg : inout ow_target_cfg_t;
+        op         : in    std_logic_vector(2 downto 0);
+        ods        : in    std_logic                    := '0';
+        present    : in    boolean                      := true;
+        stuck      : in    boolean                      := false;
+        pattern    : in    std_logic_vector(7 downto 0) := x"00";
+        corrupt    : in    boolean                      := false) is
+    begin
+        cfg <= (
+            op         => op,
+            ods        => ods,
+            present    => present,
+            stuck_low  => stuck,
+            rd_pattern => pattern,
+            corrupt    => corrupt,
+            arm        => '0'
+        );
+        wait for 2 ns;
+        cfg.arm <= '1';
+        wait for 2 ns;
+        cfg.arm <= '0';
+        wait for 2 ns;
+    end procedure;
+
     -- === Status polls ===
     procedure ow_wait_busy_clear(
         signal clk       : in    std_logic;
@@ -206,29 +257,6 @@ package body onewire_bfm_pkg is
         loop
             bus_read(clk, b, read_data, OW_SLOT_SR, s);
             if to_X01(s(OW_SR_BUSY)) = '0' then
-                done_ok := true;
-                exit;
-            end if;
-            guard := guard + 1;
-            exit when guard > OW_POLL_GUARD;
-        end loop;
-    end procedure;
-
-    -- Waits for one status flag
-    procedure ow_wait_flag(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        bit_idx          : in    natural;
-        exp_val          : in    std_logic;
-        done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
-    begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, OW_SLOT_SR, s);
-            if to_X01(s(bit_idx)) = exp_val then
                 done_ok := true;
                 exit;
             end if;

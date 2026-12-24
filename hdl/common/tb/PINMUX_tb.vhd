@@ -5,7 +5,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use std.env.all;
 use work.periph_tb_pkg.all;
 
 entity PINMUX_tb is
@@ -126,17 +125,14 @@ architecture sim of PINMUX_tb is
     signal slot_in     : std_logic_vector(NPADS * MAXMENU - 1 downto 0);
     signal PMXSEL      : std_logic_vector(4 * NPADS - 1 downto 0);
 
-    -- Tells the watchdog that the tests are done
-    signal tb_done : boolean := false;
-
     -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
-    -- === Clocks ===
-    -- Clocks
-    clk     <= not clk after PERIOD / 2;
+    -- === Clocks and time limit ===
+    clock_gen(clk, PERIOD);
+    time_limit("PINMUX_TB", 20 ms);
     clk_mem <= clk;
 
     -- === Device under test ===
@@ -174,53 +170,20 @@ begin
         );
 
     -- === Test sequence ===
-    -- Ends a run that hangs, with a warning so that the runner can tell it from a failed check
-    watchdog : process
-    begin
-        wait for 20 ms;
-        if not tb_done then
-            report "PINMUX_TB FAIL (WATCHDOG TIMEOUT -- stimulus never finished)"
-                severity warning;
-            stop;
-        end if;
-        wait;
-    end process watchdog;
-
     -- Runs every test group in order
     stim_proc : process
 
         variable rdw : std_logic_vector(31 downto 0);
 
-        -- Applies reset
-        procedure reset_pulse is
+        -- Resets the peripheral with an idle bus and low inputs
+        procedure reset_bus is
         begin
-            resetn   <= '0';
             pbus     <= PERIPH_BUS_IDLE;
             pmx_in   <= (others => '0');
             slot_out <= (others => '0');
             slot_oen <= (others => '0');
             slot_ren <= (others => '0');
-            wait for 6 * PERIOD;
-            wait for 1 ns;
-            resetn <= '1';
-            wait for 4 * PERIOD;
-        end procedure;
-
-        -- Writes chosen byte lanes, where bus_write always drives all of them
-        procedure bus_write_lanes(
-            slot  : in natural;
-            lanes : in std_logic_vector(3 downto 0);
-            data  : in std_logic_vector(31 downto 0)) is
-        begin
-            wait until clk = '0';
-            pbus.addr_periph <= std_logic_vector(to_unsigned(slot, 6));
-            pbus.write_data  <= data;
-            pbus.wen         <= lanes;
-            pbus.en_mem      <= '0';
-            wait until clk = '1';
-            wait until clk = '0';
-            pbus.en_mem <= '1';
-            pbus.wen    <= (others => '1');
+            reset_pulse(resetn, PERIOD);
         end procedure;
 
         -- Selects a function for one pad and clears the other pads of that word
@@ -249,282 +212,304 @@ begin
             wait for 2 * PERIOD;
         end procedure;
 
+        -- Group G1: after reset no pad drives or pulls
+        procedure test_reset_values is
+        begin
+            report "=== GROUP G1: RESET DEFAULT IS HIGH-Z ===" severity note;
+            reset_bus;
+
+            sb.check_slv("G1 PMXSEL all zero at reset", PMXSEL, (PMXSEL'range => '0'));
+            sb.check_slv("G1 pmx_oen deasserted at reset", pmx_oen, (pmx_oen'range => '0'));
+            sb.check_slv("G1 pmx_out low at reset", pmx_out, (pmx_out'range => '0'));
+            sb.check_slv("G1 pmx_ren off at reset", pmx_ren, (pmx_ren'range => '0'));
+
+            -- A zero select ignores every function
+            slot_out <= (others => '1');
+            slot_oen <= (others => '1');
+            slot_ren <= (others => '1');
+            wait for 4 * PERIOD;
+            sb.check_slv(
+                "G1 pmx_oen still deasserted with every slot driving",
+                pmx_oen,
+                (pmx_oen'range => '0'));
+            sb.check_slv(
+                "G1 pmx_ren still off with every slot asking",
+                pmx_ren,
+                (pmx_ren'range => '0'));
+            slot_out <= (others => '0');
+            slot_oen <= (others => '0');
+            slot_ren <= (others => '0');
+            wait for 2 * PERIOD;
+        end procedure;
+
+        -- Group G2: capability register
+        procedure test_capability is
+        begin
+            report "=== GROUP G2: PMXCAP ===" severity note;
+            bus_read(clk, pbus, read_data, W_CAP, rdw);
+            sb.check_slv(
+                "G2 PMXCAP.PMXNPADS reads the pad count",
+                rdw(7 downto 0),
+                std_logic_vector(to_unsigned(NPADS, 8)));
+            sb.check_slv(
+                "G2 PMXCAP.PMXMENU reads the menu depth",
+                rdw(11 downto 8),
+                std_logic_vector(to_unsigned(MAXMENU, 4)));
+            sb.check_slv(
+                "G2 PMXCAP.PMXREV reads 1",
+                rdw(15 downto 12),
+                x"1");
+            sb.check_slv("G2 PMXCAP reserved bits read 0", rdw(31 downto 16), x"0000");
+
+            -- The capability register ignores writes
+            bus_write(clk, pbus, W_CAP, x"FFFFFFFF");
+            bus_read(clk, pbus, read_data, W_CAP, rdw);
+            sb.check_slv("G2 PMXCAP ignores a write",
+                         rdw(15 downto 0),
+                         x"1" & std_logic_vector(to_unsigned(MAXMENU, 4))
+                              & std_logic_vector(to_unsigned(NPADS, 8)));
+        end procedure;
+
+        -- Group G3: push-pull function
+        procedure test_push_pull is
+        begin
+            report "=== GROUP G3: PUSH-PULL FUNCTION (SLOT 1) ===" severity note;
+            drive_slot(0, 0, '1', '1', '0');
+            set_sel(0, 1);
+            sb.check_bit("G3 pad 0 drives high", pmx_out(0), '1');
+            sb.check_bit("G3 pad 0 output enabled", pmx_oen(0), '1');
+            sb.check_bit("G3 pad 0 pull stays off", pmx_ren(0), '0');
+            drive_slot(0, 0, '0', '1', '0');
+            sb.check_bit("G3 pad 0 follows the function low", pmx_out(0), '0');
+            sb.check_bit("G3 pad 0 still enabled", pmx_oen(0), '1');
+
+            -- The function's own enable releases the pad
+            drive_slot(0, 0, '1', '0', '0');
+            sb.check_bit(
+                "G3 pad 0 released when the function deasserts its enable",
+                pmx_oen(0),
+                '0');
+
+            -- The next pad does not change
+            sb.check_bit("G3 pad 1 untouched", pmx_oen(1), '0');
+
+            -- Only the selected slot sees the pad, the others see their idle level
+            pmx_in(0) <= '1';
+            wait for 2 * PERIOD;
+            sb.check_bit("G3 slot 1 of pad 0 sees the pad high", slot_in(sb_idx(0, 0)), '1');
+            pmx_in(0) <= '0';
+            wait for 2 * PERIOD;
+            sb.check_bit("G3 slot 1 of pad 0 sees the pad low", slot_in(sb_idx(0, 0)), '0');
+            sb.check_bit(
+                "G3 unselected idle-high slot 2 of pad 0 reads 1",
+                slot_in(sb_idx(1, 0)),
+                '1');
+            sb.check_bit(
+                "G3 unselected idle-low slot 4 of pad 0 reads 0",
+                slot_in(sb_idx(3, 0)),
+                '0');
+        end procedure;
+
+        -- Group G4: input-only function, which never drives the pad
+        procedure test_input_only is
+        begin
+            report "=== GROUP G4: INPUT-ONLY FUNCTION (SLOT 2) ===" severity note;
+            drive_slot(0, 1, '1', '1', '0');
+            set_sel(0, 2);
+            sb.check_bit("G4 pad 0 never drives on an input-only slot", pmx_oen(0), '0');
+            sb.check_bit("G4 pad 0 output held low", pmx_out(0), '0');
+            pmx_in(0) <= '1';
+            wait for 2 * PERIOD;
+            sb.check_bit("G4 slot 2 of pad 0 receives the pad", slot_in(sb_idx(1, 0)), '1');
+            sb.check_bit("G4 slot 1 of pad 0 is back to its idle 0", slot_in(sb_idx(0, 0)), '0');
+
+            -- The slot can still ask for the pull resistor
+            drive_slot(0, 1, '1', '1', '1');
+            sb.check_bit("G4 input-only slot can still ask for the pull", pmx_ren(0), '1');
+            drive_slot(0, 1, '1', '1', '0');
+            pmx_in(0) <= '0';
+            wait for 2 * PERIOD;
+        end procedure;
+
+        -- Group G5: open-drain function, which only drives low
+        procedure test_open_drain is
+        begin
+            report "=== GROUP G5: OPEN-DRAIN FUNCTION (SLOT 3) ===" severity note;
+            drive_slot(0, 2, '1', '0', '0');
+            set_sel(0, 3);
+            sb.check_bit("G5 pad 0 released on a function 1", pmx_oen(0), '0');
+            sb.check_bit("G5 pad 0 pull enabled by policy", pmx_ren(0), '1');
+            drive_slot(0, 2, '0', '0', '0');
+            sb.check_bit("G5 pad 0 driven on a function 0", pmx_oen(0), '1');
+            sb.check_bit("G5 pad 0 drives a low and never a high", pmx_out(0), '0');
+
+            -- The function's own enable is ignored
+            drive_slot(0, 2, '0', '1', '0');
+            sb.check_bit("G5 open drain ignores the function enable", pmx_oen(0), '1');
+            drive_slot(0, 2, '1', '1', '0');
+            sb.check_bit("G5 open drain still releases on a 1", pmx_oen(0), '0');
+        end procedure;
+
+        -- Group G6: select codes beyond the pad's menu are refused
+        procedure test_refused_codes is
+        begin
+            report "=== GROUP G6: REFUSED SELECT CODES ===" severity note;
+            drive_slot(1, 2, '0', '1', '1');
+            drive_slot(1, 3, '1', '1', '1');
+
+            -- Codes 3 and 4 are past the menu of pad 1
+            set_sel(1, 3);
+            bus_read(clk, pbus, read_data, W_CFG0, rdw);
+            sb.check_slv("G6 a refused code still reads back", rdw(7 downto 4), x"3");
+            sb.check_bit("G6 pad 1 stays high-Z on a code past its menu", pmx_oen(1), '0');
+            sb.check_bit("G6 pad 1 pull stays off on a refused code", pmx_ren(1), '0');
+            sb.check_bit(
+                "G6 slot 3 of pad 1 sees its idle, not the pad",
+                slot_in(sb_idx(2, 1)),
+                '1');
+            set_sel(1, 4);
+            sb.check_bit("G6 pad 1 stays high-Z at code 4 too", pmx_oen(1), '0');
+
+            -- Code 2 is the last one of pad 1
+            drive_slot(1, 1, '0', '0', '1');
+            set_sel(1, 2);
+            sb.check_bit(
+                "G6 pad 1 accepts the last code of its menu",
+                pmx_ren(1),
+                '1');
+            set_sel(1, 0);
+            sb.check_bit("G6 code 0 disables pad 1 again", pmx_ren(1), '0');
+
+            -- Pad 2 has one code only
+            drive_slot(2, 0, '1', '1', '0');
+            drive_slot(2, 1, '1', '1', '1');
+            set_sel(2, 1);
+            sb.check_bit("G6 pad 2 accepts its only code", pmx_oen(2), '1');
+            set_sel(2, 2);
+            sb.check_bit("G6 pad 2 refuses code 2", pmx_oen(2), '0');
+            set_sel(2, 0);
+        end procedure;
+
+        -- Group G7: packing of the select fields and the byte lanes
+        procedure test_select_packing is
+        begin
+            report "=== GROUP G7: NIBBLE PACKING AND BYTE LANES ===" severity note;
+            bus_write(clk, pbus, W_CFG0, x"12341234");
+            wait for 2 * PERIOD;
+            bus_read(clk, pbus, read_data, W_CFG0, rdw);
+            sb.check_slv("G7 PMXCFG0 holds every nibble", rdw, x"12341234");
+            sb.check_slv(
+                "G7 pad 0 nibble is the low nibble of PMXCFG0",
+                PMXSEL(3 downto 0),
+                x"4");
+            sb.check_slv(
+                "G7 pad 7 nibble is the top nibble of PMXCFG0",
+                PMXSEL((4 * 7) + 3 downto 4 * 7),
+                x"1");
+
+            -- One byte lane holds two pads
+            bus_write_lanes(clk, pbus, W_CFG0, "1101", x"0000AA00");
+            wait for 2 * PERIOD;
+            bus_read(clk, pbus, read_data, W_CFG0, rdw);
+            sb.check_slv(
+                "G7 a lane write reconfigures exactly two pads",
+                rdw,
+                x"1234AA34");
+
+            -- Pad 11 is the last field of the second word
+            bus_write(clk, pbus, W_CFG1, x"0000F000");
+            wait for 2 * PERIOD;
+            sb.check_slv(
+                "G7 pad 11 is nibble 3 of PMXCFG1",
+                PMXSEL((4 * 11) + 3 downto 4 * 11),
+                x"F");
+            sb.check_bit("G7 pad 11 is high-Z on the reserved code 15", pmx_oen(11), '0');
+            drive_slot(11, 0, '1', '1', '0');
+            bus_write(clk, pbus, W_CFG1, x"00001000");
+            wait for 2 * PERIOD;
+            sb.check_bit("G7 pad 11 takes slot 1 of its own menu", pmx_oen(11), '1');
+            sb.check_bit("G7 pad 11 drives the level slot 1 asked for", pmx_out(11), '1');
+
+            -- Clear both select words
+            bus_write(clk, pbus, W_CFG0, x"00000000");
+            bus_write(clk, pbus, W_CFG1, x"00000000");
+            wait for 2 * PERIOD;
+        end procedure;
+
+        -- Group G8: pad levels read through PMXIN
+        procedure test_pad_input is
+        begin
+            report "=== GROUP G8: PMXIN ===" severity note;
+            pmx_in <= "101010101010";
+            wait for 6 * PERIOD;
+            bus_read(clk, pbus, read_data, W_IN0, rdw);
+            sb.check_slv(
+                "G8 PMXIN0 reads the pad levels",
+                rdw(NPADS - 1 downto 0),
+                "101010101010");
+            sb.check_slv(
+                "G8 PMXIN0 bits above the pad count read 0",
+                rdw(31 downto NPADS),
+                (31 downto NPADS => '0'));
+
+            -- The pads can be read while they are disabled
+            sb.check_slv(
+                "G8 every pad is disabled while PMXIN reads them",
+                PMXSEL,
+                (PMXSEL'range => '0'));
+            pmx_in <= (others => '0');
+            wait for 6 * PERIOD;
+            bus_read(clk, pbus, read_data, W_IN0, rdw);
+            sb.check_slv("G8 PMXIN0 follows the pads back down", rdw, x"00000000");
+
+            -- PMXIN ignores writes
+            bus_write(clk, pbus, W_IN0, x"FFFFFFFF");
+            bus_read(clk, pbus, read_data, W_IN0, rdw);
+            sb.check_slv("G8 PMXIN0 ignores a write", rdw, x"00000000");
+        end procedure;
+
+        -- Group G9: a second reset releases every pad
+        procedure test_second_reset is
+        begin
+            report "=== GROUP G9: RESET RETURNS EVERY PAD TO HIGH-Z ===" severity note;
+            drive_slot(5, 0, '1', '1', '1');
+            set_sel(5, 1);
+            sb.check_bit("G9 pad 5 is driving before the reset", pmx_oen(5), '1');
+            reset_bus;
+            sb.check_slv("G9 PMXSEL back to zero", PMXSEL, (PMXSEL'range => '0'));
+            sb.check_slv("G9 every pad high-Z again", pmx_oen, (pmx_oen'range => '0'));
+            bus_read(clk, pbus, read_data, W_CFG0, rdw);
+            sb.check_slv("G9 PMXCFG0 reads 0 after the reset", rdw, x"00000000");
+        end procedure;
+
+        -- Group G-NEG: negative control, one check that must fail
+        procedure negative_control is
+        begin
+            report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
+            drive_slot(3, 0, '1', '1', '0');
+            set_sel(3, 1);
+            sb.check_bit(
+                "NEGATIVE CONTROL: wrong expected pmx_oen on a driving pad (must FAIL)",
+                pmx_oen(3),
+                '0');
+        end procedure;
+
     begin
-
-        -- GROUP G1: after reset no pad drives or pulls
-        report "=== GROUP G1: RESET DEFAULT IS HIGH-Z ===" severity note;
-        reset_pulse;
-
-        sb.check_slv("G1 PMXSEL all zero at reset", PMXSEL, (PMXSEL'range => '0'));
-        sb.check_slv("G1 pmx_oen deasserted at reset", pmx_oen, (pmx_oen'range => '0'));
-        sb.check_slv("G1 pmx_out low at reset", pmx_out, (pmx_out'range => '0'));
-        sb.check_slv("G1 pmx_ren off at reset", pmx_ren, (pmx_ren'range => '0'));
-
-        -- A zero select ignores every function
-        slot_out <= (others => '1');
-        slot_oen <= (others => '1');
-        slot_ren <= (others => '1');
-        wait for 4 * PERIOD;
-        sb.check_slv(
-            "G1 pmx_oen still deasserted with every slot driving",
-            pmx_oen,
-            (pmx_oen'range => '0'));
-        sb.check_slv(
-            "G1 pmx_ren still off with every slot asking",
-            pmx_ren,
-            (pmx_ren'range => '0'));
-        slot_out <= (others => '0');
-        slot_oen <= (others => '0');
-        slot_ren <= (others => '0');
-        wait for 2 * PERIOD;
-
-        -- GROUP G2: capability register
-        report "=== GROUP G2: PMXCAP ===" severity note;
-        bus_read(clk, pbus, read_data, W_CAP, rdw);
-        sb.check_slv(
-            "G2 PMXCAP.PMXNPADS reads the pad count",
-            rdw(7 downto 0),
-            std_logic_vector(to_unsigned(NPADS, 8)));
-        sb.check_slv(
-            "G2 PMXCAP.PMXMENU reads the menu depth",
-            rdw(11 downto 8),
-            std_logic_vector(to_unsigned(MAXMENU, 4)));
-        sb.check_slv(
-            "G2 PMXCAP.PMXREV reads 1",
-            rdw(15 downto 12),
-            x"1");
-        sb.check_slv("G2 PMXCAP reserved bits read 0", rdw(31 downto 16), x"0000");
-
-        -- The capability register ignores writes
-        bus_write(clk, pbus, W_CAP, x"FFFFFFFF");
-        bus_read(clk, pbus, read_data, W_CAP, rdw);
-        sb.check_slv("G2 PMXCAP ignores a write",
-                     rdw(15 downto 0),
-                     x"1" & std_logic_vector(to_unsigned(MAXMENU, 4))
-                          & std_logic_vector(to_unsigned(NPADS, 8)));
-
-        -- GROUP G3: push-pull function
-        report "=== GROUP G3: PUSH-PULL FUNCTION (SLOT 1) ===" severity note;
-        drive_slot(0, 0, '1', '1', '0');
-        set_sel(0, 1);
-        sb.check_bit("G3 pad 0 drives high", pmx_out(0), '1');
-        sb.check_bit("G3 pad 0 output enabled", pmx_oen(0), '1');
-        sb.check_bit("G3 pad 0 pull stays off", pmx_ren(0), '0');
-        drive_slot(0, 0, '0', '1', '0');
-        sb.check_bit("G3 pad 0 follows the function low", pmx_out(0), '0');
-        sb.check_bit("G3 pad 0 still enabled", pmx_oen(0), '1');
-
-        -- The function's own enable releases the pad
-        drive_slot(0, 0, '1', '0', '0');
-        sb.check_bit(
-            "G3 pad 0 released when the function deasserts its enable",
-            pmx_oen(0),
-            '0');
-
-        -- The next pad does not change
-        sb.check_bit("G3 pad 1 untouched", pmx_oen(1), '0');
-
-        -- Only the selected slot sees the pad, the others see their idle level
-        pmx_in(0) <= '1';
-        wait for 2 * PERIOD;
-        sb.check_bit("G3 slot 1 of pad 0 sees the pad high", slot_in(sb_idx(0, 0)), '1');
-        pmx_in(0) <= '0';
-        wait for 2 * PERIOD;
-        sb.check_bit("G3 slot 1 of pad 0 sees the pad low", slot_in(sb_idx(0, 0)), '0');
-        sb.check_bit(
-            "G3 unselected idle-high slot 2 of pad 0 reads 1",
-            slot_in(sb_idx(1, 0)),
-            '1');
-        sb.check_bit(
-            "G3 unselected idle-low slot 4 of pad 0 reads 0",
-            slot_in(sb_idx(3, 0)),
-            '0');
-
-        -- GROUP G4: input-only function, which never drives the pad
-        report "=== GROUP G4: INPUT-ONLY FUNCTION (SLOT 2) ===" severity note;
-        drive_slot(0, 1, '1', '1', '0');
-        set_sel(0, 2);
-        sb.check_bit("G4 pad 0 never drives on an input-only slot", pmx_oen(0), '0');
-        sb.check_bit("G4 pad 0 output held low", pmx_out(0), '0');
-        pmx_in(0) <= '1';
-        wait for 2 * PERIOD;
-        sb.check_bit("G4 slot 2 of pad 0 receives the pad", slot_in(sb_idx(1, 0)), '1');
-        sb.check_bit("G4 slot 1 of pad 0 is back to its idle 0", slot_in(sb_idx(0, 0)), '0');
-
-        -- The slot can still ask for the pull resistor
-        drive_slot(0, 1, '1', '1', '1');
-        sb.check_bit("G4 input-only slot can still ask for the pull", pmx_ren(0), '1');
-        drive_slot(0, 1, '1', '1', '0');
-        pmx_in(0) <= '0';
-        wait for 2 * PERIOD;
-
-        -- GROUP G5: open-drain function, which only drives low
-        report "=== GROUP G5: OPEN-DRAIN FUNCTION (SLOT 3) ===" severity note;
-        drive_slot(0, 2, '1', '0', '0');
-        set_sel(0, 3);
-        sb.check_bit("G5 pad 0 released on a function 1", pmx_oen(0), '0');
-        sb.check_bit("G5 pad 0 pull enabled by policy", pmx_ren(0), '1');
-        drive_slot(0, 2, '0', '0', '0');
-        sb.check_bit("G5 pad 0 driven on a function 0", pmx_oen(0), '1');
-        sb.check_bit("G5 pad 0 drives a low and never a high", pmx_out(0), '0');
-
-        -- The function's own enable is ignored
-        drive_slot(0, 2, '0', '1', '0');
-        sb.check_bit("G5 open drain ignores the function enable", pmx_oen(0), '1');
-        drive_slot(0, 2, '1', '1', '0');
-        sb.check_bit("G5 open drain still releases on a 1", pmx_oen(0), '0');
-
-        -- GROUP G6: select codes beyond the pad's menu are refused
-        report "=== GROUP G6: REFUSED SELECT CODES ===" severity note;
-        drive_slot(1, 2, '0', '1', '1');
-        drive_slot(1, 3, '1', '1', '1');
-
-        -- Codes 3 and 4 are past the menu of pad 1
-        set_sel(1, 3);
-        bus_read(clk, pbus, read_data, W_CFG0, rdw);
-        sb.check_slv("G6 a refused code still reads back", rdw(7 downto 4), x"3");
-        sb.check_bit("G6 pad 1 stays high-Z on a code past its menu", pmx_oen(1), '0');
-        sb.check_bit("G6 pad 1 pull stays off on a refused code", pmx_ren(1), '0');
-        sb.check_bit(
-            "G6 slot 3 of pad 1 sees its idle, not the pad",
-            slot_in(sb_idx(2, 1)),
-            '1');
-        set_sel(1, 4);
-        sb.check_bit("G6 pad 1 stays high-Z at code 4 too", pmx_oen(1), '0');
-
-        -- Code 2 is the last one of pad 1
-        drive_slot(1, 1, '0', '0', '1');
-        set_sel(1, 2);
-        sb.check_bit(
-            "G6 pad 1 accepts the last code of its menu",
-            pmx_ren(1),
-            '1');
-        set_sel(1, 0);
-        sb.check_bit("G6 code 0 disables pad 1 again", pmx_ren(1), '0');
-
-        -- Pad 2 has one code only
-        drive_slot(2, 0, '1', '1', '0');
-        drive_slot(2, 1, '1', '1', '1');
-        set_sel(2, 1);
-        sb.check_bit("G6 pad 2 accepts its only code", pmx_oen(2), '1');
-        set_sel(2, 2);
-        sb.check_bit("G6 pad 2 refuses code 2", pmx_oen(2), '0');
-        set_sel(2, 0);
-
-        -- GROUP G7: packing of the select fields and the byte lanes
-        report "=== GROUP G7: NIBBLE PACKING AND BYTE LANES ===" severity note;
-        bus_write(clk, pbus, W_CFG0, x"12341234");
-        wait for 2 * PERIOD;
-        bus_read(clk, pbus, read_data, W_CFG0, rdw);
-        sb.check_slv("G7 PMXCFG0 holds every nibble", rdw, x"12341234");
-        sb.check_slv(
-            "G7 pad 0 nibble is the low nibble of PMXCFG0",
-            PMXSEL(3 downto 0),
-            x"4");
-        sb.check_slv(
-            "G7 pad 7 nibble is the top nibble of PMXCFG0",
-            PMXSEL((4 * 7) + 3 downto 4 * 7),
-            x"1");
-
-        -- One byte lane holds two pads
-        bus_write_lanes(W_CFG0, "1101", x"0000AA00");
-        wait for 2 * PERIOD;
-        bus_read(clk, pbus, read_data, W_CFG0, rdw);
-        sb.check_slv(
-            "G7 a lane write reconfigures exactly two pads",
-            rdw,
-            x"1234AA34");
-
-        -- Pad 11 is the last field of the second word
-        bus_write(clk, pbus, W_CFG1, x"0000F000");
-        wait for 2 * PERIOD;
-        sb.check_slv(
-            "G7 pad 11 is nibble 3 of PMXCFG1",
-            PMXSEL((4 * 11) + 3 downto 4 * 11),
-            x"F");
-        sb.check_bit("G7 pad 11 is high-Z on the reserved code 15", pmx_oen(11), '0');
-        drive_slot(11, 0, '1', '1', '0');
-        bus_write(clk, pbus, W_CFG1, x"00001000");
-        wait for 2 * PERIOD;
-        sb.check_bit("G7 pad 11 takes slot 1 of its own menu", pmx_oen(11), '1');
-        sb.check_bit("G7 pad 11 drives the level slot 1 asked for", pmx_out(11), '1');
-
-        -- Clear both select words
-        bus_write(clk, pbus, W_CFG0, x"00000000");
-        bus_write(clk, pbus, W_CFG1, x"00000000");
-        wait for 2 * PERIOD;
-
-        -- GROUP G8: pad levels read through PMXIN
-        report "=== GROUP G8: PMXIN ===" severity note;
-        pmx_in <= "101010101010";
-        wait for 6 * PERIOD;
-        bus_read(clk, pbus, read_data, W_IN0, rdw);
-        sb.check_slv(
-            "G8 PMXIN0 reads the pad levels",
-            rdw(NPADS - 1 downto 0),
-            "101010101010");
-        sb.check_slv(
-            "G8 PMXIN0 bits above the pad count read 0",
-            rdw(31 downto NPADS),
-            (31 downto NPADS => '0'));
-
-        -- The pads can be read while they are disabled
-        sb.check_slv(
-            "G8 every pad is disabled while PMXIN reads them",
-            PMXSEL,
-            (PMXSEL'range => '0'));
-        pmx_in <= (others => '0');
-        wait for 6 * PERIOD;
-        bus_read(clk, pbus, read_data, W_IN0, rdw);
-        sb.check_slv("G8 PMXIN0 follows the pads back down", rdw, x"00000000");
-
-        -- PMXIN ignores writes
-        bus_write(clk, pbus, W_IN0, x"FFFFFFFF");
-        bus_read(clk, pbus, read_data, W_IN0, rdw);
-        sb.check_slv("G8 PMXIN0 ignores a write", rdw, x"00000000");
-
-        -- GROUP G9: a second reset releases every pad
-        report "=== GROUP G9: RESET RETURNS EVERY PAD TO HIGH-Z ===" severity note;
-        drive_slot(5, 0, '1', '1', '1');
-        set_sel(5, 1);
-        sb.check_bit("G9 pad 5 is driving before the reset", pmx_oen(5), '1');
-        reset_pulse;
-        sb.check_slv("G9 PMXSEL back to zero", PMXSEL, (PMXSEL'range => '0'));
-        sb.check_slv("G9 every pad high-Z again", pmx_oen, (pmx_oen'range => '0'));
-        bus_read(clk, pbus, read_data, W_CFG0, rdw);
-        sb.check_slv("G9 PMXCFG0 reads 0 after the reset", rdw, x"00000000");
-
-        -- Negative control: this check must fail, to prove that the scoreboard can
-        report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
-        drive_slot(3, 0, '1', '1', '0');
-        set_sel(3, 1);
-        sb.check_bit(
-            "NEGATIVE CONTROL: wrong expected pmx_oen on a driving pad (must FAIL)",
-            pmx_oen(3),
-            '0');
+        -- Tests; the first one starts with a reset
+        test_reset_values;
+        test_capability;
+        test_push_pull;
+        test_input_only;
+        test_open_drain;
+        test_refused_codes;
+        test_select_packing;
+        test_pad_input;
+        test_second_reset;
+        negative_control;
 
         -- Verdict: exactly one error, from the negative control
         wait for 1 us;
-        sb.report_summary("PINMUX TB");
-
-        if sb.errors = 1 then
-            report LF & LF &
-                "    ##################################################" & LF &
-                "    ##   PINMUX_TB PASS (1 expected negative-control failure)" & LF &
-                "    ##   PINMUX TB:  ALL CHECKS PASSED" & LF &
-                "    ##################################################" & LF
-                severity note;
-        else
-            report LF & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF &
-                "    !!   PINMUX_TB FAIL (expected exactly 1 failure [negative control], got " &
-                integer'image(sb.errors) & ")" & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF
-                severity warning;
-        end if;
-
-        tb_done <= true;
-        stop;
+        sb.finish("PINMUX_TB", expected_errors => 1);
         wait;
     end process stim_proc;
 

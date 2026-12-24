@@ -44,6 +44,14 @@ package i2c_bfm_pkg is
         ack           : out   std_logic;
         T             : in    time);
 
+    -- One byte and its acknowledge
+    procedure i2c_write_byte(
+        signal m      : inout i2c_master_t;
+        signal sda_in : in    std_logic;
+        d             : in    std_logic_vector(7 downto 0);
+        ack           : out   std_logic;
+        T             : in    time);
+
     -- Versions that wait while the slave stretches the clock
     procedure i2c_wait_scl(signal scl_in : in std_logic);
     procedure i2c_bit_st  (
@@ -166,6 +174,18 @@ package body i2c_bfm_pkg is
         ack := sda_in;
         m.scl_low <= '1';
         wait for T;
+    end procedure;
+
+    -- One byte and its acknowledge
+    procedure i2c_write_byte(
+        signal m      : inout i2c_master_t;
+        signal sda_in : in    std_logic;
+        d             : in    std_logic_vector(7 downto 0);
+        ack           : out   std_logic;
+        T             : in    time) is
+    begin
+        i2c_byte(m, d, T);
+        i2c_get_ack(m, sda_in, ack, T);
     end procedure;
 
     -- Waits until SCL is really high

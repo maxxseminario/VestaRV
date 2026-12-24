@@ -1,6 +1,6 @@
 -- VestaRV: model of a 1-Wire target
 -- Measures the low pulses of the master, answers them and never drives a high
--- Its settings are taken at a rising edge of cfg_arm, just before each operation
+-- Its settings are taken at a rising edge of cfg.arm, just before each operation
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -16,20 +16,11 @@ entity OneWire_target_model is
         dq_out : out std_logic := '0';
         dq_oe  : out std_logic := '0';
 
-        -- Settings of the next operation
-        cfg_op             : in std_logic_vector(2 downto 0) := OW_OP_RESET;
-        cfg_ods            : in std_logic                    := '0';
-        cfg_present        : in boolean                       := true;
-        -- Hold the line low after a reset, to look like a short
-        cfg_stuck_low      : in boolean                       := false;
-        -- Byte to send, lowest bit first, and the tick length of the bench
-        cfg_rd_pattern     : in std_logic_vector(7 downto 0)  := x"A5";
-        cfg_tick_period    : in time                          := 20 ns;
-        -- Marks each pulse as wrong, to test the check itself
-        cfg_corrupt_window : in boolean                       := false;
-        cfg_arm            : in std_logic                     := '0';
+        -- Settings of the next operation, and the tick length of the bench
+        cfg             : in ow_target_cfg_t := OW_TARGET_CFG_IDLE;
+        cfg_tick_period : in time            := 20 ns;
 
-        -- Received bits, and pulses outside their window
+        -- Received bits, and pulses outside their window since the last arm
         obs_wbyte     : out std_logic_vector(7 downto 0) := (others => '0');
         obs_wbits     : out natural                       := 0;
         obs_viol_rstl : out std_logic                     := '0';
@@ -55,7 +46,7 @@ begin
 
     -- === Target response ===
     -- Follows the arm strobe and the drive enable of the master
-    resp : process (mon_dir, cfg_arm)
+    resp_proc : process (mon_dir, cfg.arm)
         variable mode     : natural := M_IDLE;
         variable nbits    : natural := 0;
         variable bit_idx  : natural := 0;
@@ -78,8 +69,8 @@ begin
         variable sdelay : time;
     begin
         -- Arm: take the settings and release the line
-        if cfg_arm'event and to_X01(cfg_arm) = '1' then
-            case cfg_op is
+        if cfg.arm'event and to_X01(cfg.arm) = '1' then
+            case cfg.op is
                 when OW_OP_RESET  =>
                     mode := M_RESET;
                     nbits := 1;
@@ -101,11 +92,11 @@ begin
             end case;
             bit_idx    := 0;
             wbyte      := (others => '0');
-            ods_v      := cfg_ods;
-            present_v  := cfg_present;
-            stuck_v    := cfg_stuck_low;
-            pattern_v  := cfg_rd_pattern;
-            corrupt_v  := cfg_corrupt_window;
+            ods_v      := cfg.ods;
+            present_v  := cfg.present;
+            stuck_v    := cfg.stuck_low;
+            pattern_v  := cfg.rd_pattern;
+            corrupt_v  := cfg.corrupt;
             tickp      := cfg_tick_period;
             obs_wbyte     <= (others => '0');
             obs_wbits     <= 0;
@@ -162,14 +153,14 @@ begin
                     if low_dur <= thresh then
                         bitv := '1';
                         if ods_v = '0' then
-                            obs_viol_w1l <= ow_win_violation(
+                            obs_viol_w1l <= obs_viol_w1l or ow_win_violation(
                                 low_dur,
                                 OW_T_W1L_STD_MIN,
                                 OW_T_W1L_STD_MAX,
                                 tickp,
                                 corrupt_v);
                         else
-                            obs_viol_w1l <= ow_win_violation(
+                            obs_viol_w1l <= obs_viol_w1l or ow_win_violation(
                                 low_dur,
                                 OW_T_W1L_OD_MIN,
                                 OW_T_W1L_OD_MAX,
@@ -179,14 +170,14 @@ begin
                     else
                         bitv := '0';
                         if ods_v = '0' then
-                            obs_viol_w0l <= ow_win_violation(
+                            obs_viol_w0l <= obs_viol_w0l or ow_win_violation(
                                 low_dur,
                                 OW_T_W0L_STD_MIN,
                                 OW_T_W0L_STD_MAX,
                                 tickp,
                                 corrupt_v);
                         else
-                            obs_viol_w0l <= ow_win_violation(
+                            obs_viol_w0l <= obs_viol_w0l or ow_win_violation(
                                 low_dur,
                                 OW_T_W0L_OD_MIN,
                                 OW_T_W0L_OD_MAX,
@@ -206,14 +197,14 @@ begin
                 -- Read: hold the line low to send a 0
                 when M_READ =>
                     if ods_v = '0' then
-                        obs_viol_rl <= ow_win_violation(
+                        obs_viol_rl <= obs_viol_rl or ow_win_violation(
                             low_dur,
                             OW_T_RL_STD_MIN,
                             OW_T_RL_STD_MAX,
                             tickp,
                             corrupt_v);
                     else
-                        obs_viol_rl <= ow_win_violation(
+                        obs_viol_rl <= obs_viol_rl or ow_win_violation(
                             low_dur,
                             OW_T_RL_OD_MIN,
                             OW_T_RL_OD_MAX,
@@ -236,6 +227,6 @@ begin
 
             end case;
         end if;
-    end process resp;
+    end process resp_proc;
 
 end architecture behavioral;
