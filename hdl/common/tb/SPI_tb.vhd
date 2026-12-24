@@ -109,17 +109,7 @@ begin
 
     -- Register-bus clock
     clk_mem <= smclk when mem_per = 0 ns else clk_mem_alt;
-
-    -- Bus clock with its own period, used by the clock sweeps
-    alt_clk_proc : process
-    begin
-        wait until mem_per /= 0 ns;
-        while mem_per /= 0 ns loop
-            clk_mem_alt <= not clk_mem_alt;
-            wait for mem_per / 2;
-        end loop;
-        clk_mem_alt <= '0';
-    end process alt_clk_proc;
+    clock_gen_adjustable(clk_mem_alt, mem_per);
 
     -- Counts the edges of the SCK output
     sck_edges <= sck_edges + 1 when sck_out'event;
@@ -878,6 +868,63 @@ begin
             cs_in <= '1';
         end procedure;
 
+        -- Checks one word that the slave exchanged in group 17
+        procedure check_polarity_word(
+            p    : in natural;
+            w    : in natural;
+            miso : in std_logic_vector(31 downto 0);
+            sent : in std_logic_vector(31 downto 0)) is
+            constant TAG : string := "GROUP17 CPOL " & integer'image(p) & " word " & integer'image(w);
+        begin
+            sb.check_slv(TAG & ": MISO carries the transmit word", miso, sent);
+            bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
+            sb.check_bit(TAG & ": TCIF set at the end of the word", rdw(1), '1');
+            bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
+            sb.check_slv(TAG & ": slave received the word", rdw, SLAVE_WORDS(w));
+        end procedure;
+
+        -- Group 17: slave with both idle levels of SCK; a slave supports only CPHA = 1
+        procedure test_slave_clock_polarity is
+            constant TX_WORD   : std_logic_vector(31 downto 0) := x"5AC33C5A";
+            constant CPHA_BIT  : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(2 ** SPICPHA_LSB, 32));
+            constant CPOL_BIT  : std_logic_vector(31 downto 0) := std_logic_vector(to_unsigned(2 ** SPICPOL_LSB, 32));
+            variable cpol      : std_logic;
+            variable cr        : std_logic_vector(31 downto 0);
+            variable miso_bit  : std_logic;
+            variable miso_seen : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 17: slave with CPOL 0 and 1, CPHA 1 ===" severity note;
+            for p in 0 to 1 loop
+                -- Bring SCK to its idle level, then select the slave with 32-bit words
+                cpol     := '0' when p = 0 else '1';
+                cr       := x"00040088" or CPHA_BIT;
+                if cpol = '1' then
+                    cr := cr or CPOL_BIT;
+                end if;
+                spie.sck <= cpol;
+                wait for 8 * PERIOD;
+                bus_write(smclk, pbus, RegSlotSPIxCR, cr);
+                bus_write(smclk, pbus, RegSlotSPIxSR, x"00000003");
+                bus_write(smclk, pbus, RegSlotSPIxTX, TX_WORD);
+                cs_in <= '0';
+                wait for 8 * PERIOD;
+
+                -- Two words, so that the bit count must also come back to its start
+                for w in SLAVE_WORDS'range loop
+                    for b in 0 to 31 loop
+                        spi_ext_cpha1_bit(spie, cpol, SLAVE_WORDS(w)(b), SCK_ASY, miso_out, miso_bit);
+                        miso_seen(b) := miso_bit;
+                    end loop;
+                    wait for 8 * PERIOD;
+                    check_polarity_word(p, w, miso_seen, TX_WORD);
+                end loop;
+                cs_in <= '1';
+                wait for 8 * PERIOD;
+            end loop;
+            bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
+            spie <= SPI_EXT_MASTER_IDLE;
+        end procedure;
+
     begin
         -- Reset
         pbus  <= PERIPH_BUS_IDLE;
@@ -911,6 +958,7 @@ begin
         mem_per <= 0 ns;
         mloop   <= '0';
         wait for 10 * PERIOD;
+        test_slave_clock_polarity;
 
         -- Final verdict
         wait for 1 us;

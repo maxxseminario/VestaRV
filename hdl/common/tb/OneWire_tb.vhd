@@ -430,6 +430,7 @@ begin
             -- Completion interrupt only
             ow_set_cr(owen => '1', tcie => '1');
             ow_run(OW_OP_RESET);
+            sb.check_true("G7: BUSY clears (TCIE leg)", ok);
             wait for 2 * PERIOD;
             sb.check_bit("G7: irq_ow asserts (TCIF & TCIE)", to_X01(irq_ow), '1');
             ow_w1c(x"00000002");
@@ -439,6 +440,7 @@ begin
             -- Error interrupt only
             ow_set_cr(owen => '1', errie => '1');
             ow_run(OW_OP_RESET, present => false);
+            sb.check_true("G7: BUSY clears (ERRIE leg)", ok);
             wait for 2 * PERIOD;
             sb.check_bit("G7: irq_ow asserts (NOPRES & ERRIE)", to_X01(irq_ow), '1');
             ow_w1c(x"0000000A");
@@ -448,6 +450,7 @@ begin
             -- Both pending: the interrupt drops only when both flags are clear
             ow_set_cr(owen => '1', tcie => '1', errie => '1');
             ow_run(OW_OP_RESET, present => false);
+            sb.check_true("G7: BUSY clears (both enabled)", ok);
             wait for 2 * PERIOD;
             sb.check_bit("G7: irq_ow high with TCIF and NOPRES both pending", to_X01(irq_ow), '1');
             ow_w1c(x"00000002");
@@ -460,6 +463,7 @@ begin
             -- Flags pending but both interrupts disabled
             ow_set_cr(owen => '1');
             ow_run(OW_OP_RESET, present => false);
+            sb.check_true("G7: BUSY clears (both disabled)", ok);
             bus_read(clk, pbus, rdata_out, OW_SLOT_SR, rdw);
             sb.check_bit("G7: TCIF pending under IE=0", to_X01(rdw(OW_SR_TCIF)), '1');
             sb.check_bit("G7: NOPRES pending under IE=0", to_X01(rdw(OW_SR_NOPRES)), '1');
@@ -477,6 +481,7 @@ begin
             report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
             ow_set_cr(owen => '1');
             ow_run(OW_OP_RESET);
+            sb.check_true("G-NEG: BUSY clears", ok);
             bus_read(clk, pbus, rdata_out, OW_SLOT_SR, rdw);
             sb.check_bit(
                 "NEGATIVE CONTROL: wrong expected PRES polarity (must FAIL)",
@@ -505,7 +510,7 @@ begin
 
         -- Verdict: exactly one error, from the negative control
         wait for 1 us;
-        sb.finish("ONEWIRE_TB", expected_errors => 1);
+        sb.finish("ONEWIRE_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process stim_proc;
 

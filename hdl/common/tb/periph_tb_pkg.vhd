@@ -77,10 +77,12 @@ package periph_tb_pkg is
 
         -- Prints the only verdict and stops the run
         -- Passes if exactly expected_errors checks failed and at least one check ran
+        -- With expected_fail, the text of the first failed check must also start with it
         procedure finish(
             name            : in string;
             expected_errors : in natural := 0;
-            pass_text       : in string := "ALL CHECKS PASSED");
+            pass_text       : in string := "ALL CHECKS PASSED";
+            expected_fail   : in string := "");
     end protected scoreboard;
 
     -- === Clock, reset and time limit ===
@@ -88,6 +90,11 @@ package periph_tb_pkg is
     procedure clock_gen(
         signal clk : inout std_logic;
         period     : in    time);
+
+    -- Clock whose period the bench can change, as a concurrent call; it rests at '0' while the period is 0
+    procedure clock_gen_adjustable(
+        signal clk    : inout std_logic;
+        signal period : in    time);
 
     -- Fails a run that has not finished in time, as a concurrent call
     procedure time_limit(
@@ -401,15 +408,22 @@ package body periph_tb_pkg is
             end if;
         end procedure;
 
+        -- True if the first failed check starts with the text
+        impure function first_starts_with(text : string) return boolean is
+        begin
+            return text = "" or (err > 0 and first.all'length >= text'length and first(1 to text'length) = text);
+        end function;
+
         -- Prints the verdict and stops
         -- Runners search the log for both halves of the PASS line
         procedure finish(
             name            : in string;
             expected_errors : in natural := 0;
-            pass_text       : in string := "ALL CHECKS PASSED") is
+            pass_text       : in string := "ALL CHECKS PASSED";
+            expected_fail   : in string := "") is
             variable text : line;
         begin
-            if err = expected_errors and total > 0 then
+            if err = expected_errors and total > 0 and first_starts_with(expected_fail) then
                 write(text, name & " PASS");
                 if expected_errors = 1 then
                     write(text, string'(" (1 expected negative-control failure)"));
@@ -424,6 +438,9 @@ package body periph_tb_pkg is
                 write(text, ", " & integer'image(expected_errors) & " expected");
                 if err > 0 then
                     write(text, ", first: " & first.all);
+                end if;
+                if not first_starts_with(expected_fail) then
+                    write(text, ", missing: " & expected_fail);
                 end if;
                 report text.all severity failure;
             end if;
@@ -440,6 +457,21 @@ package body periph_tb_pkg is
         loop
             clk <= not clk after period / 2;
             wait on clk;
+        end loop;
+    end procedure;
+
+    -- Clock that stops at '0' when its period becomes 0
+    procedure clock_gen_adjustable(
+        signal clk    : inout std_logic;
+        signal period : in    time) is
+    begin
+        loop
+            wait until period /= 0 ns;
+            while period /= 0 ns loop
+                clk <= not clk;
+                wait for period / 2;
+            end loop;
+            clk <= '0';
         end loop;
     end procedure;
 

@@ -32,6 +32,16 @@ package spi_bfm_pkg is
         signal miso : in    std_logic;
         q           : out   std_logic);
 
+    -- Exchanges one bit as a master with CPHA = 1 and either idle level of SCK
+    -- MOSI changes at the leading edge, and MISO is sampled at the trailing edge
+    procedure spi_ext_cpha1_bit(
+        signal e    : inout spi_ext_master_t;
+        cpol        : in    std_logic;
+        b           : in    std_logic;
+        half        : in    time;
+        signal miso : in    std_logic;
+        q           : out   std_logic);
+
     -- Sends one byte, lowest bit first
     procedure spi_ext_send_byte(
         signal e : inout spi_ext_master_t;
@@ -70,6 +80,23 @@ package body spi_bfm_pkg is
         wait for half;
         q     := miso;
         e.sck <= '0';
+        wait for half;
+    end procedure;
+
+    -- Exchanges one bit with CPHA = 1
+    procedure spi_ext_cpha1_bit(
+        signal e    : inout spi_ext_master_t;
+        cpol        : in    std_logic;
+        b           : in    std_logic;
+        half        : in    time;
+        signal miso : in    std_logic;
+        q           : out   std_logic) is
+    begin
+        e.sck  <= not cpol;
+        e.mosi <= b;
+        wait for half;
+        q     := miso;
+        e.sck <= cpol;
         wait for half;
     end procedure;
 

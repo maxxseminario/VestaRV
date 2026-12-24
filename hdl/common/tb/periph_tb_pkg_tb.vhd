@@ -158,6 +158,8 @@ begin
             std.env.stop;
         elsif MODE = "hang" then
             wait;
+        elsif MODE = "replaced" then
+            sb.check_true("other failure in place of the planted one", false);
         elsif MODE = "expected" or MODE = "surplus" then
             sb.check_true("planted failure that is expected", false);
         end if;
@@ -166,7 +168,9 @@ begin
         end if;
 
         -- Verdict
-        if MODE = "expected" or MODE = "surplus" or MODE = "not_planted" then
+        if MODE = "expected" or MODE = "replaced" then
+            sb.finish("PERIPH_TB_PKG_TB", expected_errors => 1, expected_fail => "planted failure");
+        elsif MODE = "surplus" or MODE = "not_planted" then
             sb.finish("PERIPH_TB_PKG_TB", expected_errors => 1);
         else
             sb.finish("PERIPH_TB_PKG_TB");

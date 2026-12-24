@@ -94,17 +94,7 @@ begin
     -- Clock that the bench can stop, and the bus clock, which never stops, as on the chip
     clk    <= not clk after PERIOD / 2 when clk = '1' or clk_on;
     ClkMem <= clk when mem_per = 0 ns else clk_mem_alt;
-
-    -- Bus clock with its own period, used by the clock sweeps
-    alt_clk_proc : process
-    begin
-        wait until mem_per /= 0 ns;
-        while mem_per /= 0 ns loop
-            clk_mem_alt <= not clk_mem_alt;
-            wait for mem_per / 2;
-        end loop;
-        clk_mem_alt <= '0';
-    end process alt_clk_proc;
+    clock_gen_adjustable(clk_mem_alt, mem_per);
 
     -- Each data line: driven by the QSPI, else by the flash model, else released
     io_res : for i in 0 to 3 generate
@@ -811,7 +801,7 @@ begin
 
         -- Verdict: exactly one error, from the negative control
         wait for 1 us;
-        sb.finish("QSPI_TB", expected_errors => 1);
+        sb.finish("QSPI_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process stim_proc;
 

@@ -20,6 +20,7 @@ _PKG_FAULTS = {
     "x_word": "FAIL, 1 CHECKS FAILED",
     "surplus": "FAIL, 2 CHECKS FAILED",
     "not_planted": "FAIL, 0 CHECKS FAILED",
+    "replaced": "other failure in place of the planted one, missing: planted failure",
     "no_check": "FAIL, 0 CHECKS FAILED of 0",
     "no_finish": "the pass banner",
     "hang": "TEST TIMED OUT",
@@ -993,18 +994,9 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
-# TIMER_tb and GPIO_tb carry a DELIBERATE negative control as their last check
-# (in TIMER_tb.vhd and GPIO_tb.vhd), so a passing run ends with the
-# scoreboard reporting exactly one failure. Both benches grade that themselves
-# -- `if sb.errors = 1` -- and print a banner naming the count.
-#
-# pass_pattern is therefore that banner, NOT "ALL CHECKS PASSED": the benches
-# print the generic banner inside the same guarded report, so grepping for it
-# alone would pass, but it would no longer be the criterion the bench states.
-# Grepping the count makes a second, unintended failure red -- which grepping
-# "ALL CHECKS PASSED" would also do here, and which grepping the absence of
-# "CHECK(S) FAILED" would NOT, because the scoreboard summary prints that line
-# on every passing run.
+# The last check of these three benches is a negative control that must fail.
+# The bench prints the banner in pass_pattern only when exactly one check failed,
+# so a second failure, or a control that passes, turns the test red.
 ghdl_test(
     name = "TIMER_tb",
     size = "small",
@@ -1055,9 +1047,7 @@ ghdl_test(
 # Each was run GREEN against the UNMIGRATED RTL before its block was rewritten,
 # so the oracle is not hollow.
 #
-# TRNG_tb and I2CTarget_tb each end with a deliberate negative control, so a
-# passing run reports exactly one failure and the pass_pattern is that bench's
-# own banner rather than "ALL CHECKS PASSED"; PWM_tb and OneWire_tb have none.
+# Each ends with a negative control, as in the block above.
 ghdl_test(
     name = "TRNG_tb",
     size = "small",

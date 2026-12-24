@@ -1,5 +1,6 @@
 -- Self-checking test of the I2C peripheral as slave and as master
 -- The bus is a real open-drain wired-AND of the peripheral and the bench masters
+-- I2C_stretch_tb covers what needs an answering slave: SCL held low, both acknowledge directions, and arbitration
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -149,17 +150,7 @@ begin
 
     -- The bus clock must run freely: status and data cross into it
     ClkMem  <= smclk when mem_per = 0 ns else clk_mem_alt;
-
-    -- Other bus clock
-    alt_clk_proc : process
-    begin
-        wait until mem_per /= 0 ns;
-        while mem_per /= 0 ns loop
-            clk_mem_alt <= not clk_mem_alt;
-            wait for mem_per / 2;
-        end loop;
-        clk_mem_alt <= '0';
-    end process alt_clk_proc;
+    clock_gen_adjustable(clk_mem_alt, mem_per);
 
     -- Open-drain bus with pull-ups
     SDA_IN <= '0' when (SDA_DIR = '1' or i2cm.sda_low = '1' or i2cb.sda_low = '1') else '1';

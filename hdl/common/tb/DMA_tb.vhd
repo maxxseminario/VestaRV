@@ -1587,7 +1587,7 @@ begin
         -- One failure is expected
         test_negative_control;
         wait for 1 us;
-        sb.finish("DMA_TB", expected_errors => 1);
+        sb.finish("DMA_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process stim_proc;
 
@@ -2659,6 +2659,17 @@ begin
         for op in 1 to NOPS loop
             if op mod 200 = 1 then new_timing; end if;
             random_op;
+        end loop;
+
+        drain;
+
+        -- Absent channels must ignore a descriptor and a launch
+        for ch in NCH to 3 loop
+            wr(dma_ch_slot(ch, 0), w32(16#10000# + ch * 16#2000#));
+            wr(dma_ch_slot(ch, 1), w32(16#11000# + ch * 16#2000#));
+            wr(dma_ch_slot(ch, 2), w32(1));
+            wr(dma_ch_slot(ch, 3), x"000000C3");
+            cmd(one(ch), "0000");
         end loop;
 
         drain;

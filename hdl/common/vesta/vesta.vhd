@@ -1719,7 +1719,7 @@ begin
                         and is_fp_multicycle = '0' and is_fp_fma = '0')
                 report "F4 ASSERT: reg_write_dp asserted in FPU_DONE for a non-multicycle-FP encoding"
                 severity error;
-            assert not (current_state = EXECUTE and fetch_bubble = '0' and instr_is_32 = '0'
+            assert not (dec_dispatch = '1' and instr_is_32 = '0'
                         and (lr_op = '1' or sc_op = '1' or amo_op = '1' or cboz_op = '1'
                              or fence_op = '1' or wfi_op = '1' or wrs_op = '1'
                              or is_fp_singlecycle = '1' or is_fp_multicycle = '1'
