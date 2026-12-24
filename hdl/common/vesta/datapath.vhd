@@ -128,6 +128,8 @@ architecture struct of datapath is
     signal Result             : std_logic_vector(XLEN-1 downto 0);
     signal PC_targetbase      : std_logic_vector(XLEN-1 downto 0);
     signal pc_target_sum      : std_logic_vector(XLEN-1 downto 0);
+    signal br_a               : std_logic_vector(XLEN-1 downto 0);
+    signal br_b               : std_logic_vector(XLEN-1 downto 0);
 
     -- AMO staging registers
     signal amo_addr_reg       : std_logic_vector(XLEN-1 downto 0);
@@ -240,6 +242,12 @@ begin
     mem_addr <= amo_addr_reg when amo_phase(2 downto 1) = "01" else
                 std_logic_vector(unsigned(src_a) + unsigned(imm_ext));
 
+    -- Branch compare, straight from the registers; inverted sign bits make the unsigned compare a signed one
+    br_a <= (src_a(XLEN-1) xor not funct3(1)) & src_a(XLEN-2 downto 0);
+    br_b <= (write_data_reg_val(XLEN-1) xor not funct3(1)) & write_data_reg_val(XLEN-2 downto 0);
+    Zero <= bool2sl(src_a = write_data_reg_val) when funct3(2) = '0' else
+            not bool2sl(unsigned(br_a) < unsigned(br_b));
+
     -- CSR operand: the immediate field or rs1
     csr_wdata <= (XLEN-1 downto 5 => '0') & instr(19 downto 15) when csr_valid = '1' and funct3(2) = '1' else src_a;
 
@@ -294,8 +302,7 @@ begin
             div_dispatch    => div_dispatch,
             ALU_result      => ALU_result,
             ALU_result_base => ALU_result_base,
-            alu_done        => alu_done,
-            Zero            => Zero
+            alu_done        => alu_done
         );
 
     -- === Writeback and memory data ===

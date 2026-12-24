@@ -1,5 +1,5 @@
 -- VestaRV: branch-condition evaluator
--- The ALU subtracts for beq/bne and runs slt/sltu for the rest, so every condition is Zero or its inverse.
+-- Zero means equal for beq/bne and not less than for the rest, so every condition is Zero or its inverse.
 library ieee;
 use ieee.std_logic_1164.all;
 

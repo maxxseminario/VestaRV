@@ -21,8 +21,7 @@ entity alu is
         div_dispatch    : in  std_logic;
         ALU_result      : out std_logic_vector(XLEN-1 downto 0);
         ALU_result_base : out std_logic_vector(XLEN-1 downto 0);
-        alu_done        : out std_logic;
-        Zero            : out std_logic);
+        alu_done        : out std_logic);
 end entity alu;
 
 architecture behav of alu is
@@ -35,8 +34,6 @@ architecture behav of alu is
         ALU_DIV_WAIT,
         ALU_DIV_DONE
     );
-
-    constant ALU_ZERO_X : xword := (others => '0');
 
     -- === Signal declarations ===
     -- Combined results and divide control
@@ -267,7 +264,7 @@ begin
     end generate;
 
     -- === Result selection ===
-    -- The product joins only at ALU_result: its carry chain does not fit the half-cycle address and Zero paths.
+    -- The product joins only at ALU_result.
     ResultSignal <= base_res or div_res or minmax_res or zicond_res or bitmanip_res or
                     zbb_zbkb_res or zbkb_res or clmul_res or zbkx_res or zkn_res when resetn /= '0' else
                     (others => '0');
@@ -276,7 +273,4 @@ begin
     -- Full result, and a copy without the product
     ALU_result      <= ResultSignal or MulSignal;
     ALU_result_base <= ResultSignal;
-
-    -- Zero flag for branches
-    checkZero: Zero <= '1' when ResultSignal = ALU_ZERO_X else '0';
 end architecture behav;
