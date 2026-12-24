@@ -20,6 +20,7 @@ _PKG_FAULTS = {
     "x_word": "FAIL, 1 CHECKS FAILED",
     "surplus": "FAIL, 2 CHECKS FAILED",
     "not_planted": "FAIL, 0 CHECKS FAILED",
+    "replaced": "other failure in place of the planted one, missing: planted failure",
     "no_check": "FAIL, 0 CHECKS FAILED of 0",
     "no_finish": "the pass banner",
     "hang": "TEST TIMED OUT",

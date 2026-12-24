@@ -811,7 +811,7 @@ begin
 
         -- Verdict: exactly one error, from the negative control
         wait for 1 us;
-        sb.finish("QSPI_TB", expected_errors => 1);
+        sb.finish("QSPI_TB", expected_errors => 1, expected_fail => "NEGATIVE CONTROL");
         wait;
     end process stim_proc;
 
