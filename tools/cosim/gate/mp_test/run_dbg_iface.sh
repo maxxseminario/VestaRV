@@ -66,6 +66,7 @@ xrun -V200X -q \
     "$HDL/sim/ARM_IP_RAM.vhd" \
     "$HDL/adddec.vhd" \
     "$HDL/hart_tile.vhd" \
+    "$HDL/tb/periph_tb_pkg.vhd" \
     "$HDL/tb/dbg_iface_tb.vhd" \
     > "$LOG" 2>&1
 rc=$?
