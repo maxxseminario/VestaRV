@@ -566,9 +566,9 @@
           "sync": true
         },
         "clk_baud": {
-          "main": false,
+          "main": true,
           "port": false,
-          "processes": 4,
+          "processes": 8,
           "sync": false
         },
         "clk_baud_src": {
@@ -578,13 +578,13 @@
           "sync": false
         },
         "clkmem": {
-          "main": true,
+          "main": false,
           "port": true,
           "processes": 5,
           "sync": true
         }
       },
-      "main_clock": "clkmem",
+      "main_clock": "clk_baud",
       "syncs": [
         {
           "areset": "resetn",
@@ -593,7 +593,7 @@
             "ack_d"
           ],
           "depth": "2",
-          "line": 386,
+          "line": 387,
           "name": "u_sync_ack",
           "q": [
             "ack_q"
@@ -608,7 +608,7 @@
             "hs_ack_d"
           ],
           "depth": "2",
-          "line": 428,
+          "line": 429,
           "name": "u_sync_hs_ack",
           "q": [
             "hs_ack_q"
@@ -623,7 +623,7 @@
             "hs_req"
           ],
           "depth": "2",
-          "line": 414,
+          "line": 415,
           "name": "u_sync_hs_req",
           "q": [
             "hs_req_q"
@@ -638,7 +638,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 1163,
+          "line": 1202,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -653,7 +653,7 @@
             "ibip_d"
           ],
           "depth": "2",
-          "line": 596,
+          "line": 643,
           "name": "u_sync_ibip_flag",
           "q": [
             "ibip_q"
@@ -668,7 +668,7 @@
             "launch_done_d"
           ],
           "depth": "3",
-          "line": 400,
+          "line": 401,
           "name": "u_sync_launch_done",
           "q": [
             "launch_done_q"
@@ -683,7 +683,7 @@
             "req_d"
           ],
           "depth": "2",
-          "line": 368,
+          "line": 369,
           "name": "u_sync_req",
           "q": [
             "req_q"
@@ -698,7 +698,7 @@
             "sr_level"
           ],
           "depth": "2",
-          "line": 229,
+          "line": 230,
           "name": "u_sync_sr_level",
           "q": [
             "sr_level_q"
