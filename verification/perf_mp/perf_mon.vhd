@@ -1,16 +1,6 @@
--- verification/perf_mp: non-intrusive measurement monitor for the multi-hart Castalia behavioral sim.
--- Compiled -V200X; Xcelium 20.09 accepts external names but not as alias targets, hence the copy signals; it reads RTL signals and, when STALL_D > 0, forces mp_arbiter's slave-stall
--- input to inject a KNOWN test-side delay (the negative control). No RTL file is edited.
---
--- All sampling is on the FALLING edge of mclk, so every signal has settled for the cycle opened by the last rising edge
--- and delta-races between the gated clocks and this process cannot matter. "cycle n" = the n-th mclk cycle since time 0.
---
--- Output file perf_mon.log, one record per line:
---   W <cyc> <master> <byteaddr-hex> <data-hex>                    store to the print window [PRINT_LO, PRINT_HI)
---   S <hart> <txn> <wait_sum> <wait_max>                          per-hart arbiter stats since last dump (req rise -> done)
---   L <hart> <t_level> <t_entry> <t_isr> <pc_at_level-hex> <src>  one interrupt
--- Interrupt record: t_level = first cycle the level is high at the hart's port (clint_msip/clint_mtip/meip, the tile
--- boundary), t_entry = first cycle of the entry state (hpm_ev_trap), t_isr = cycle the instruction at ISR_ADDR retires.
+-- Measurement monitor of the multi-hart simulation; writes perf_mon.log, one record a line:
+-- W cycle master address data; S hart transactions wait_sum wait_max;
+-- L hart t_level t_entry t_isr pc_at_level source
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -19,10 +9,12 @@ use std.textio.all;
 entity perf_mon is
     generic (
         ISR_ADDR : std_logic_vector(31 downto 0) := x"00009100";
-        STALL_D  : natural := 0;                         -- extra LATCH cycles per shared-RAM transaction (negative control)
+
+        -- Extra cycles per shared-RAM access, the negative control
+        STALL_D  : natural := 0;
         LOGNAME  : string := "perf_mon.log";
-        -- Print window, byte addresses, no defaults: layout.py derives them from the generated memory map (the top of
-        -- the shared bulk RAM) and build.sh elaborates perf_top with them. A store to PRINT_HI-4 dumps the arbiter stats.
+
+        -- Print window in bytes; a store to its last word dumps the arbiter statistics
         PRINT_LO : natural;
         PRINT_HI : natural
     );
@@ -30,13 +22,13 @@ end entity;
 
 architecture sim of perf_mon is
     -- === Constants ===
-    -- Hart count and print window
+    -- Hart count
     constant NH : natural := 5;
-    constant PW_LO : natural := PRINT_LO / 4;          -- sh_addr is the word address
+
+    -- Print window as word addresses
+    constant PW_LO : natural := PRINT_LO / 4;
     constant PW_HI : natural := PRINT_HI / 4;
     type slv32_arr is array (0 to NH-1) of std_logic_vector(31 downto 0);
-
-
 
     -- === Signal declarations ===
     -- Shared bus and arbiter
@@ -101,7 +93,7 @@ architecture sim of perf_mon is
     end function;
 begin
     -- === Copies of the chip signals ===
-    -- Shared bus and arbiter
+    -- Shared bus and arbiter; copied because external names cannot be alias targets
     mclk <= << signal .perf_top.uut.dut.mclk : std_logic >>;
     sh_en <= << signal .perf_top.uut.dut.sh_en : std_logic >>;
     sh_addr <= << signal .perf_top.uut.dut.sh_addr : std_logic_vector(15 downto 0) >>;
@@ -160,6 +152,7 @@ begin
     begin
         file_open(logf, LOGNAME, write_mode);
         loop
+            -- Sample on the falling edge, when every signal has settled
             wait until falling_edge(mclk);
             cyc := cyc + 1;
 
@@ -172,13 +165,13 @@ begin
                 pc4
             );
             rt := rt4 & rt3 & rt2 & rt1 & rt0;
-            -- Heartbeat: retires per hart, so a long run is told from a hang by the subject's own progress, not by time.
+
+            -- Heartbeat: instructions retired by each hart
             for h in 0 to NH-1 loop
                 if rt(h) = '1' then ret(h) := ret(h) + 1; end if;
             end loop;
             if cyc mod 4000000 = 0 then
-                -- Open/append/close each time: xmsim buffers its log and TEXTIO files for tens of minutes, and a buffered
-                -- heartbeat is indistinguishable from a hang.
+                -- Reopened each time, so the text is not held in a buffer
                 file_open(hbf, "heartbeat.log", append_mode);
                 write(l, cyc);
                 write(l, string'(" "));
@@ -191,8 +184,7 @@ begin
             end if;
             tr := tr4 & tr3 & tr2 & tr1 & tr0;
 
-            -- Negative control: hold the arbiter in LATCH for STALL_D extra rising edges on each shared-RAM access.
-            -- sh_addr word index 0x4000-0x7FFF = bytes 0x10000-0x1FFFF, the shared bulk RAM page set (banks + unmapped tail).
+            -- Negative control: stall the arbiter on each access to the shared bulk RAM
             if STALL_D > 0 then
                 if sh_en = '1' and sh_addr(15 downto 14) = "01" then
                     stall_left := STALL_D;
@@ -209,7 +201,7 @@ begin
                 end if;
             end if;
 
-            -- print window [PRINT_LO, PRINT_HI) = words [PW_LO, PW_HI)
+            -- Store to the print window
             if sh_en = '1' and sh_we /= "0000" and not is_x(sh_addr)
                and to_integer(unsigned(sh_addr)) >= PW_LO and to_integer(unsigned(sh_addr)) < PW_HI then
                 write(l, string'("W "));
@@ -221,7 +213,8 @@ begin
                 write(l, string'(" "));
                 write(l, hex(sh_wdata));
                 writeline(logf, l);
-                -- last word of the window (PRINT_HI-4): dump and clear the arbiter stats
+
+                -- The last word dumps and clears the arbiter statistics
                 if to_integer(unsigned(sh_addr)) = PW_HI - 1 then
                     for h in 0 to NH-1 loop
                         write(l, string'("S "));
@@ -241,7 +234,7 @@ begin
             end if;
 
             for h in 0 to NH-1 loop
-                -- arbiter wait per transaction: cycles req is high up to and including done
+                -- Arbiter wait: cycles from request up to and including done
                 if arb_req(h) = '1' and req_d(h) = '0' and inreq(h) = '0' then
                     inreq(h) := '1';
                     wcur(h) := 0;
@@ -257,7 +250,8 @@ begin
                 end if;
 
                 req_d(h) := arb_req(h);
-                -- interrupt latency
+
+                -- Interrupt latency
                 lvl(h) := c_msip(h) or c_mtip(h) or c_meip(h);
                 if lvl(h) = '1' and lvl_d(h) = '0' and open_i(h) = '0' then
                     open_i(h) := '1';
@@ -269,13 +263,16 @@ begin
                     else src(h+1) := 'e'; end if;
                 end if;
                 lvl_d(h) := lvl(h);
-                -- A level that drops with no retire at ISR_ADDR was not ours (the boot ROM's msip ignite): forget it.
+
+                -- A level that drops before the handler runs is not a measured interrupt
                 if lvl(h) = '0' then open_i(h) := '0'; end if;
                 if open_i(h) = '1' then
                     if tr(h) = '1' and seen_ent(h) = '0' then
                         seen_ent(h) := '1';
                         t_ent(h) := cyc;
                     end if;
+
+                    -- The handler's instruction retires: write the record
                     if rt(h) = '1' and pcs(h) = ISR_ADDR then
                         write(l, string'("L "));
                         write(l, h);

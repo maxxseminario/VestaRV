@@ -1,9 +1,6 @@
 -- VestaRV: JTAG TAP testbench
--- JTAG TAP bench, shifting IR/DR on the TAP pins and grading the answers.
--- It names the five JTAG and the eight raw dmi_* formals of entity MCU, so a missing or renamed port is an elaboration error, not a runtime timeout.
--- Phase 1 drives the TAP with the chip held in system reset: the TAP is not in the resetn domain, which is what makes halt-on-reset reachable.
--- Run: tools/cosim/gate/mp_test/run_dbg_tap.sh [<rcf-basename>]; NHARTS_G=18 selects the 18-hart shape.
--- PASS iff the log prints "ALL CHECKS PASSED" and contains no "CHECK FAILED"; a failed check is a warning so the run continues.
+-- Checks the TAP of the whole chip, first during system reset and then after boot
+-- The ports are connected by name, so a missing debug port stops elaboration
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -16,9 +13,10 @@ use work.MemoryMap.all;
 
 entity dbg_tap_tb is
     generic (
-        -- Any real image: this bench asserts nothing about what hart 0 runs.
+        -- Any boot image, as the checks do not depend on the program
         TEST_FILE : string(1 to 29) := "../rcf/xxxrv32ui-p-simple.rcf";
-        -- The hart count also selects the expected IDCODE, so one file grades Castalia (4) and Argus (18).
+
+        -- Number of harts, which also selects the expected IDCODE
         NHARTS_G  : integer := 4
     );
 end entity;
@@ -26,43 +24,44 @@ end entity;
 architecture sim of dbg_tap_tb is
 
     -- === Constants ===
-    constant clk_hfxt_delay  : time := (0.5 sec) / 24000000;   -- 24 MHz
-    constant clk_lfxt_delay  : time := (0.5 sec) / 32768;      -- 32.768 kHz
+    -- Clock periods
+    constant clk_hfxt_delay  : time := (0.5 sec) / 24000000;
+    constant clk_lfxt_delay  : time := (0.5 sec) / 32768;
     constant clk_hfxt_period : time := clk_hfxt_delay * 2;
     constant clk_lfxt_period : time := clk_lfxt_delay * 2;
 
-    -- TCK runs at about 7.1 MHz against mclk's 24 MHz; no check depends on the ratio.
+    -- TCK timing, independent of the system clock
     constant tck_setup : time := 20 ns;
     constant tck_half  : time := 60 ns;
 
-    -- DM register DMI word addresses.
+    -- Debug module register addresses
     constant A_DATA0      : integer := 16#04#;
     constant A_DMCONTROL  : integer := 16#10#;
     constant A_DMSTATUS   : integer := 16#11#;
     constant A_HARTINFO   : integer := 16#12#;
     constant A_UNIMPL     : integer := 16#1A#;
 
-    -- IR opcodes and DR lengths.
+    -- Instruction codes and length of the DMI register
     constant IR_IDCODE : std_logic_vector(4 downto 0) := "00001";
     constant IR_DTMCS  : std_logic_vector(4 downto 0) := "10000";
     constant IR_DMI    : std_logic_vector(4 downto 0) := "10001";
     constant IR_BYPASS : std_logic_vector(4 downto 0) := "11111";
-    constant DR_DMI_LEN : integer := 41;   -- abits 7 + 34
+    constant DR_DMI_LEN : integer := 41;
 
-    -- IDCODEs: version 1, partnum 0xCA57 / 0xA265, manufid 0x777, LSB 1.
+    -- Expected IDCODE of each chip
     constant IDCODE_CASTALIA : std_logic_vector(31 downto 0) := x"1CA57EEF";
     constant IDCODE_ARGUS    : std_logic_vector(31 downto 0) := x"1A265EEF";
 
-    -- DMI request ops and response codes.
+    -- DMI request opcodes and response codes
     constant OP_READ  : std_logic_vector(1 downto 0) := "01";
     constant OP_WRITE : std_logic_vector(1 downto 0) := "10";
     constant RSP_SUCCESS : std_logic_vector(1 downto 0) := "00";
     constant RSP_FAILED  : std_logic_vector(1 downto 0) := "10";
 
-    -- Every wait is bounded: a bench that can hang produces no evidence and burns a licence seat.
-    constant W_XACT   : integer := 400;   -- mclk cycles per raw DMI phase
-    constant N_IDLE   : integer := 16;    -- TCK cycles parked in Run-Test/Idle
-    constant N_RETRY  : integer := 8;     -- TAP DMI attempts before giving up
+    -- Limits on every wait
+    constant W_XACT   : integer := 400;
+    constant N_IDLE   : integer := 16;
+    constant N_RETRY  : integer := 8;
 
     -- === Signal declarations ===
     -- Clocks, reset and check counts
@@ -74,7 +73,7 @@ architecture sim of dbg_tap_tb is
     signal checks  : integer := 0;
     signal dmi_dead : boolean := false;
 
-    -- The raw DMI port, named here on purpose.
+    -- Raw DMI port
     signal dmi_req_valid : std_logic := '0';
     signal dmi_req_op    : std_logic_vector(1 downto 0) := "00";
     signal dmi_req_addr  : std_logic_vector(6 downto 0) := (others => '0');
@@ -84,14 +83,14 @@ architecture sim of dbg_tap_tb is
     signal dmi_rsp_data  : std_logic_vector(31 downto 0);
     signal dmi_rsp_op    : std_logic_vector(1 downto 0);
 
-    -- The JTAG port; trstn starts low, the fail-safe inert-TAP condition, and this bench plugs the debugger in later.
+    -- JTAG pins, with the TAP in reset at first
     signal tck   : std_logic := '0';
     signal tms   : std_logic := '1';
     signal tdi   : std_logic := '0';
     signal trstn : std_logic := '0';
     signal tdo   : std_logic;
 
-    -- Pads and chip plumbing, reduced to what is needed to boot.
+    -- Pads needed for booting
     signal resetn_pad : std_logic;
     signal resetn_in, resetn_out, resetn_dir, resetn_ren : std_logic;
     signal prt1 : std_logic_vector(7 downto 0);
@@ -130,7 +129,7 @@ architecture sim of dbg_tap_tb is
 begin
 
     -- === Clocks, pads and flash ===
-    -- Free-running 24 MHz system clock; it stops once the check sequence is done.
+    -- System clock
     ProcClkHFXT: process
     begin
         if done then wait; end if;
@@ -140,7 +139,7 @@ begin
         wait for clk_hfxt_period / 2;
     end process;
 
-    -- Free-running 32.768 kHz slow clock, driven onto the LFXT pad.
+    -- Slow clock
     ProcClkLFXT: process
     begin
         if done then wait; end if;
@@ -150,6 +149,7 @@ begin
         wait for clk_lfxt_period / 2;
     end process;
 
+    -- Reset pin
     resetn_pad <= resetn;
 
     -- Pads for the reset pin and GPIO port 1
@@ -179,13 +179,14 @@ begin
     prt1(pnum_gpio0_miso) <= spi_miso when flash_awake = '1' else 'Z';
     prt1(7)               <= '1' when boot_done_flag = '0' else 'Z';
 
+    -- Unused ports
     prt2_in <= (others => '0');
     prt3_in <= (others => '0');
     prt4_in <= (others => '0');
     prt5_in <= (others => '0');
     prt6_in <= (others => '0');
 
-    -- boot_done_flag latches when the flash goes back to sleep: the SPI boot copy is over.
+    -- Set when the boot copy from flash ends
     process(resetn, flash_awake)
     begin
         if resetn = '0' then
@@ -198,7 +199,7 @@ begin
     -- The flash is selected only while booting
     cs_flash <= prt1(pnum_gpio0_cs_flash) when boot_done_flag = '0' else '1';
 
-    -- Sticky evidence that the flash was ever driven, i.e. that hart 0 really booted.
+    -- Remembers that the flash was used, which shows that the chip booted
     boot_watch: process(mclk)
     begin
         if rising_edge(mclk) then
@@ -206,7 +207,7 @@ begin
         end if;
     end process;
 
-    -- 60 ms backstop: log a failed check and abort if the sequence never finishes.
+    -- Ends a run that hangs
     watchdog: process
     begin
         wait for 60 ms;
@@ -236,7 +237,7 @@ begin
         );
 
     -- === Device under test ===
-    -- The DUT is bound as an entity, not a component, so the JTAG and DMI formals are named and a missing one is an elaboration error.
+    -- Chip
     dut: entity work.MCU
         port map (
             resetn_in     => resetn_in,
@@ -283,7 +284,7 @@ begin
         );
 
     -- === Tests ===
-    -- The check sequence.
+    -- Runs every check in order
     stim: process
 
         variable idcode_exp : std_logic_vector(31 downto 0);
@@ -295,7 +296,7 @@ begin
         variable ok   : boolean;
         variable i    : integer;
 
-        -- Record one check: a note on pass, a warning on fail, never an error, so the run continues.
+        -- Counts and reports one check
         procedure chk(
             cond : boolean;
             msg  : string) is
@@ -310,8 +311,7 @@ begin
             wait for 0 ns;
         end procedure;
 
-        -- One TCK cycle: TCK is low on entry and on exit, TDO settled and readable on exit.
-        -- TMS/TDI are presented a setup window before the rising edge; driving TMS and TCK in one delta races the DUT edge process.
+        -- One TCK cycle, with the inputs set before the rising edge and TDO valid at the end
         procedure tck_cycle(
             tms_v : std_logic;
             tdi_v : std_logic) is
@@ -325,43 +325,47 @@ begin
             wait for tck_half;
         end procedure;
 
-        -- TMS high x5 reaches Test-Logic-Reset from any of the 16 states.
+        -- Goes to Run-Test/Idle from any state
         procedure tap_tlr is
         begin
             for k in 0 to 4 loop tck_cycle('1', '0'); end loop;
-            tck_cycle('0', '0');          -- one more cycle lands in Run-Test/Idle
+            tck_cycle('0', '0');
         end procedure;
 
-        -- Park in Run-Test/Idle for n TCK cycles.
+        -- Waits in Run-Test/Idle
         procedure tap_idle(n : integer) is
         begin
             for k in 1 to n loop tck_cycle('0', '0'); end loop;
         end procedure;
 
-        -- Load IR from Run-Test/Idle, ending back in Run-Test/Idle.
+        -- Loads the instruction register, from and to Run-Test/Idle
         procedure scan_ir(v : std_logic_vector(4 downto 0)) is
         begin
-            tck_cycle('1', '0');          -- Select-DR
-            tck_cycle('1', '0');          -- Select-IR
-            tck_cycle('0', '0');          -- Capture-IR
-            tck_cycle('0', '0');          -- Shift-IR
+            -- Select-DR, Select-IR, Capture-IR, Shift-IR
+            tck_cycle('1', '0');
+            tck_cycle('1', '0');
+            tck_cycle('0', '0');
+            tck_cycle('0', '0');
             for k in 0 to 3 loop tck_cycle('0', v(k)); end loop;
-            tck_cycle('1', v(4));         -- last bit, leaves for Exit1-IR
-            tck_cycle('1', '0');          -- Update-IR
-            tck_cycle('0', '0');          -- Run-Test/Idle
+            tck_cycle('1', v(4));
+
+            -- Update-IR, Run-Test/Idle
+            tck_cycle('1', '0');
+            tck_cycle('0', '0');
         end procedure;
 
-        -- Shift a 32-bit DR from Run-Test/Idle, ending back in Run-Test/Idle.
-        -- LSB-first, and TDO is sampled BEFORE each cycle.
+        -- Shifts a 32-bit register, lowest bit first, reading TDO before each cycle
         procedure scan_dr32(
             vout : std_logic_vector(31 downto 0);
             vin  : out std_logic_vector(31 downto 0)) is
             variable c : std_logic_vector(31 downto 0);
         begin
             c := (others => '0');
-            tck_cycle('1', '0');          -- Select-DR
-            tck_cycle('0', '0');          -- Capture-DR
-            tck_cycle('0', '0');          -- Shift-DR
+
+            -- Select-DR, Capture-DR, Shift-DR
+            tck_cycle('1', '0');
+            tck_cycle('0', '0');
+            tck_cycle('0', '0');
             for k in 0 to 31 loop
                 c(k) := tdo;
                 if k = 31 then
@@ -370,12 +374,14 @@ begin
                     tck_cycle('0', vout(k));
                 end if;
             end loop;
-            tck_cycle('1', '0');          -- Update-DR
-            tck_cycle('0', '0');          -- Run-Test/Idle
+
+            -- Update-DR, Run-Test/Idle
+            tck_cycle('1', '0');
+            tck_cycle('0', '0');
             vin := c;
         end procedure;
 
-        -- Same scan as scan_dr32 for the 41-bit DMI DR.
+        -- Same for the 41-bit DMI register
         procedure scan_dr41(
             vout : std_logic_vector(40 downto 0);
             vin  : out std_logic_vector(40 downto 0)) is
@@ -398,7 +404,7 @@ begin
             vin := c;
         end procedure;
 
-        -- Build a 41-bit dmi DR word: op[1:0], data[33:2], address[40:34].
+        -- Builds a DMI word from opcode, data and address
         function dmi_word(
             op  : std_logic_vector(1 downto 0);
             dat : std_logic_vector(31 downto 0);
@@ -412,7 +418,7 @@ begin
             return w;
         end function;
 
-        -- One logical DMI transaction over the TAP: arm, dwell, NOP-capture, retry through dmireset on busy, bounded by N_RETRY.
+        -- One DMI access through the TAP, repeated a limited number of times while busy
         procedure tap_dmi(
             op     : std_logic_vector(1 downto 0);
             adr    : integer;
@@ -426,7 +432,8 @@ begin
             variable finished : boolean;
             variable taken : boolean := false;
         begin
-            rop_o := "01";                -- 01 is reserved: "never answered"
+            -- Reserved code, kept if no answer comes
+            rop_o := "01";
             rdat_o := (others => '0');
             finished := false;
             attempt := 0;
@@ -440,17 +447,17 @@ begin
                 tap_idle(N_IDLE);
                 scan_dr41(dmi_word("00", (others => '0'), 0), cap);
                 if cap(1 downto 0) = "11" then
-                    -- Busy: clear the sticky flag and look again; only a refused request is presented again.
+                    -- Busy: clear the error, and send the request again only if it was refused
                     scan_ir(IR_DTMCS);
                     dc := (others => '0');
-                    dc(16) := '1';                 -- dmireset
+                    dc(16) := '1';
                     scan_dr32(dc, junk);
                 else
                     rop_o := cap(1 downto 0);
                     rdat_o := cap(33 downto 2);
                     finished := true;
                     if cap(1 downto 0) = RSP_FAILED then
-                        -- FAILED is sticky too: clear it so the next transaction starts clean.
+                        -- Failed: clear the error for the next access
                         scan_ir(IR_DTMCS);
                         dc := (others => '0');
                         dc(16) := '1';
@@ -460,7 +467,7 @@ begin
             end loop;
         end procedure;
 
-        -- One raw DMI transaction on the direct dmi_* port, so this bench can also assert the OR-merge at run time.
+        -- One access on the raw DMI port
         procedure raw_dmi(
             op     : std_logic_vector(1 downto 0);
             adr    : integer;
@@ -479,7 +486,8 @@ begin
             dmi_req_valid <= '1';
             got := false;
             n := 0;
-            -- Request phase: hold valid until the DM accepts, bounded by W_XACT.
+
+            -- Wait until the request is accepted
             while (not got) and (n < W_XACT) loop
                 wait until rising_edge(mclk);
                 n := n + 1;
@@ -488,13 +496,14 @@ begin
             dmi_req_valid <= '0';
             dmi_req_op <= "00";
             if not got then
-                -- Never handshook: mark the raw port dead so later calls return at once.
+                -- Without an answer, skip all later raw accesses
                 dmi_dead <= true;
                 return;
             end if;
             got := false;
             n := 0;
-            -- Response phase: wait for dmi_rsp_valid, bounded by W_XACT.
+
+            -- Wait for the response
             while (not got) and (n < W_XACT) loop
                 wait until rising_edge(mclk);
                 n := n + 1;
@@ -507,31 +516,29 @@ begin
         end procedure;
 
     begin
-        -- The hart count picks the chip, and the chip picks the expected IDCODE.
+        -- Expected IDCODE
         if NHARTS_G = 18 then
             idcode_exp := IDCODE_ARGUS;
         else
             idcode_exp := IDCODE_CASTALIA;
         end if;
 
-        -- Phase 1: resetn has never been released, so mclk runs while the design stays in reset.
-        -- The TAP must answer anyway; a TAP that only works after boot puts halt-on-reset out of a debugger's reach.
+        -- Phase 1: the TAP works while the chip is in system reset
         wait for 20 * clk_hfxt_period;
         trstn <= '0';
         wait for 10 * clk_hfxt_period;
-        trstn <= '1';                      -- plug the debugger in
+        trstn <= '1';
         wait for 10 * clk_hfxt_period;
 
         -- IDCODE is selected after reset
         tap_tlr;
 
-        scan_dr32(x"00000000", dr32);      -- IR reset value is IDCODE
+        scan_dr32(x"00000000", dr32);
         chk(dr32 = idcode_exp,
             "J1: IDCODE reads correctly WITH THE CHIP HELD IN SYSTEM RESET "
           & "(the TAP is not in the resetn domain -- d3_cdc_spec 3)");
         chk(dr32(0) = '1', "J2: IDCODE bit 0 = 1 (1149.1 mandatory)");
         chk(dr32(31 downto 28) = "0001", "J3a: IDCODE version = 1");
-        -- manufid 0x777 in 11 bits is "11101110111"; transcribe it carefully, a mirrored literal still assembles.
         chk(dr32(11 downto 1) = "11101110111",
             "J3b: IDCODE manufid = 0x777 (R-DD4(1))");
         if NHARTS_G = 18 then
@@ -547,16 +554,18 @@ begin
         chk(dr32(9 downto 4) = "000111", "J4b: dtmcs.abits = 7, still in system reset");
         chk(dr32(11 downto 10) = "00", "J4c: dtmcs.dmistat = 0 at rest");
 
-        -- Phase 2: release reset, boot, and use the TAP for real.
-        -- A long release to boot the chip, then a short pulse the TAP must survive.
+        -- Phase 2: release reset and boot
         resetn <= '0';
         wait for 40 * clk_hfxt_period;
         resetn <= '1';
         wait for 200 * clk_hfxt_period;
+
+        -- Short reset pulse, which must not disturb the TAP
         resetn <= '0';
         wait for 4 * clk_hfxt_period;
         resetn <= '1';
 
+        -- Wait for the boot
         i := 0;
         while (not boot_seen) and (i < 400) loop
             wait for 50 us;
@@ -574,7 +583,8 @@ begin
             "J5b: IDCODE still reads correctly AFTER the system reset pulses -- "
           & "system resetn did not disturb the TAP");
 
-        wait for 2 ms;                     -- let the tiles park
+        -- Let the tiles park
+        wait for 2 ms;
 
         -- DMI reads through the TAP
         tap_dmi(OP_READ, A_DMSTATUS, x"00000000", rop, rdat);
@@ -585,10 +595,8 @@ begin
           & "DM expects them (d2_spec 3; Spike's 2 is the deviation)");
 
         tap_dmi(OP_READ, A_HARTINFO, x"00000000", rop, rdat);
-        -- hartinfo is THE NULL CLAIM, all four fields zero: dataaddr is 12 bits and
-        -- sign-extended, so publishing DATA0_ADDR = 0x10680 would resolve to 0x680
-        -- inside the read-only boot ROM. Asserting the whole word is zero also covers
-        -- nscratch, dataaccess and datasize.
+
+        -- The data register address does not fit hartinfo, so every field must read zero
         chk(rop = RSP_SUCCESS and rdat = x"00000000",
             "J7: hartinfo is the null claim -- all four fields zero over the TAP");
 
@@ -597,7 +605,7 @@ begin
             "J8: an unimplemented DMI address returns FAILED over the TAP "
           & "(the same question dbg_conf's K11 asks over the raw port)");
 
-        -- Phase 3: the OR-merge at run time, driving the DM through the raw dmi_* port while the DTM sits idle beside it.
+        -- Phase 3: the raw DMI port also works, with the TAP idle
         raw_dmi(OP_READ, A_DMSTATUS, x"00000000", rop, rdat);
         chk((not dmi_dead) and rop = RSP_SUCCESS and rdat(3 downto 0) = "0011",
             "J9: the RAW dmi_* port ALSO reaches the DM with the DTM present "

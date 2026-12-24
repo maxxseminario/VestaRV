@@ -1,9 +1,6 @@
--- VestaRV: I3C bench support package
--- Bench helpers for the I3C peripheral testbench and its target-responder model.
--- Slot numbers and field packers are LOCAL to this bench; MemoryMap.vhd carries no I3C constants.
--- Word slots: 0 I3CxCR, 1 I3CxCMD, 2 I3CxTX, 3 I3CxRX, 4 I3CxSR, 5 I3CxDAT, 6 I3CxDATPID, 7 I3CxDATINFO, 8 I3CxIBI, 9 reserved.
--- i3c_parity() and i3c_read_pattern() are the T-bit and read-data reference formulas, shared by the target model that drives them and the tb that expects them.
--- The shared pattern formula is not independently derived, so the tb also checks at least one hand-computed literal.
+-- VestaRV: I3C testbench support package
+-- Register map, reference formulas and polling procedures for the I3C testbench
+-- The target model uses the same formulas, so the bench must also check a fixed value
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,19 +10,18 @@ use work.periph_tb_pkg.all;
 package i3c_bfm_pkg is
 
     -- === Register map ===
-    -- ---- Register word-slot map -------------------------------------------
+    -- Register word slots; slot 9 is reserved and reads zero
     constant SlotI3CxCR      : natural := 0;
     constant SlotI3CxCMD     : natural := 1;
     constant SlotI3CxTX      : natural := 2;
     constant SlotI3CxRX      : natural := 3;
     constant SlotI3CxSR      : natural := 4;
-    constant SlotI3CxDAT     : natural := 5;   -- Unused by this bench.
-    constant SlotI3CxDATPID  : natural := 6;   -- Unused by this bench.
-    constant SlotI3CxDATINFO : natural := 7;   -- Unused by this bench.
-    constant SlotI3CxIBI     : natural := 8;   -- Unused by this bench.
-    -- Slot 9 is reserved and reads 0.
+    constant SlotI3CxDAT     : natural := 5;
+    constant SlotI3CxDATPID  : natural := 6;
+    constant SlotI3CxDATINFO : natural := 7;
+    constant SlotI3CxIBI     : natural := 8;
 
-    -- ---- I3CxSR bit positions ----------------------------------------------
+    -- I3CxSR bit positions
     constant SrBitBUSY    : natural := 0;
     constant SrBitTCIF    : natural := 1;
     constant SrBitRXFULL  : natural := 2;
@@ -39,26 +35,22 @@ package i3c_bfm_pkg is
     constant SrBitIBIWON  : natural := 10;
 
     -- === Target model types ===
-    -- ---- Target-model observation array ------------------------------------
-    -- Bounded byte array for one transaction's captured or streamed bytes; this bench never programs DLEN above a handful.
+    -- Bytes that the target model holds for one transaction
     constant I3C_MODEL_MAX_BYTES : natural := 16;
     type i3c_byte_array is array (natural range <>) of std_logic_vector(7 downto 0);
 
     -- === Function and procedure declarations ===
-    -- The write T bit is the odd parity of the byte, NOT(xor-reduce(data)), so {data,T} carries an odd number of ones.
-    -- The target model self-checks received bytes with it and mis-derives it deliberately when cfg_corrupt_wparity injects a fault.
+    -- Odd parity of a byte, sent as the T bit of a write
     function i3c_parity(data : std_logic_vector(7 downto 0)) return std_logic;
 
-    -- Deterministic read-data reference for I3C private reads, which carry no memory address, so the target's 7-bit address is the only identity available.
-    -- Byte i, counting from the first byte the target drives, is seed xor (zero-extended target_addr + i).
+    -- Data byte that the target returns: seed xor (target address + byte index)
     function i3c_read_pattern(
         target_addr : std_logic_vector(6 downto 0);
         seed        : std_logic_vector(7 downto 0);
         byte_idx    : natural)
         return std_logic_vector;
 
-    -- Build a full 32-bit I3CxCR word: EN bit 0, BUSMODE bit 1, SDAPP bit 2, IBIEN bit 3, ODBR bits 15:8, PPBR bits 23:16, TCIE bit 24, ERRIE bit 25, DAAIE bit 26, IBIIE bit 27, RXFIE bit 28, TXEIE bit 29.
-    -- Bit 4 (HDR and hot-join) and bits 7:5 are reserved and stay 0.
+    -- Builds an I3CxCR word; reserved bits stay zero
     function i3c_mk_cr(
         i3cen,
         busmode,
@@ -74,8 +66,7 @@ package i3c_bfm_pkg is
         ppbr  : std_logic_vector(7 downto 0))
         return std_logic_vector;
 
-    -- Build a full 32-bit I3CxCMD word: ADDR bits 6:0, RNW bit 7, SR bit 8, STOPEN bit 9, CCC bit 10, CCCDIR bit 11, DAARUN bit 12, DASA bit 13, DLEN bits 23:16, CCCOP bits 31:24.
-    -- Writing this word on lane 0 LAUNCHES the transaction; the write is ignored when I3CEN=0 or BUSY=1.
+    -- Builds an I3CxCMD word; writing it starts the transaction
     function i3c_mk_cmd(
         addr : std_logic_vector(6 downto 0);
         rnw,
@@ -89,21 +80,21 @@ package i3c_bfm_pkg is
         ccop : std_logic_vector(7 downto 0) := (others => '0'))
         return std_logic_vector;
 
-    -- Bounded poll of I3CxSR.BUSY (bit 0); done_ok is false if the guard count expires first.
+    -- Waits until BUSY is low, for a limited time; done_ok is false on a timeout
     procedure i3c_wait_busy_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
         signal read_data : in    std_logic_vector(31 downto 0);
         done_ok          : out   boolean);
 
-    -- Bounded poll of I3CxSR.BUSY until it reads '1': catch the IBI service window rising before waiting for it to clear, else the poll can see BUSY=0 before it ever rose.
+    -- Waits until BUSY is high; use it first when the bus starts an IBI by itself
     procedure i3c_wait_busy_set(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
         signal read_data : in    std_logic_vector(31 downto 0);
         done_ok          : out   boolean);
 
-    -- Bounded poll of a single I3CxSR bit until it reads '1', e.g. TXEIF to feed the next TX byte or RXFULL to drain the next RX byte.
+    -- Waits until one status bit is set
     procedure i3c_wait_sr_bit_set(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -113,20 +104,20 @@ package i3c_bfm_pkg is
 
 end package i3c_bfm_pkg;
 
-
 package body i3c_bfm_pkg is
 
     -- === Package body ===
+    -- Odd parity of a byte
     function i3c_parity(data : std_logic_vector(7 downto 0)) return std_logic is
         variable p : std_logic := '0';
     begin
-        -- XOR-reduce the byte, then invert, which gives odd parity.
         for i in data'range loop
             p := p xor data(i);
         end loop;
         return not p;
     end function;
 
+    -- Data byte that the target returns
     function i3c_read_pattern(
         target_addr : std_logic_vector(6 downto 0);
         seed        : std_logic_vector(7 downto 0);
@@ -134,11 +125,11 @@ package body i3c_bfm_pkg is
         return std_logic_vector is
         variable addr8 : unsigned(7 downto 0);
     begin
-        -- Zero-extend the 7-bit target address to 8 bits, add the byte index, then xor in the seed.
         addr8 := unsigned('0' & target_addr);
         return seed xor std_logic_vector(addr8 + byte_idx);
     end function;
 
+    -- Builds an I3CxCR word
     function i3c_mk_cr(
         i3cen,
         busmode,
@@ -170,6 +161,7 @@ package body i3c_bfm_pkg is
         return v;
     end function;
 
+    -- Builds an I3CxCMD word
     function i3c_mk_cmd(
         addr : std_logic_vector(6 downto 0);
         rnw,
@@ -197,6 +189,7 @@ package body i3c_bfm_pkg is
         return v;
     end function;
 
+    -- Waits until BUSY is low
     procedure i3c_wait_busy_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -213,10 +206,13 @@ package body i3c_bfm_pkg is
                 exit;
             end if;
             guard := guard + 1;
-            exit when guard > 4000;   -- Sized for ENTDAA frames, whose multi-round 64-bit arbitration runs far longer than a plain SDR byte.
+
+            -- Long enough for address assignment, which takes far longer than one byte
+            exit when guard > 4000;
         end loop;
     end procedure;
 
+    -- Waits until one status bit is set
     procedure i3c_wait_sr_bit_set(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -234,10 +230,11 @@ package body i3c_bfm_pkg is
                 exit;
             end if;
             guard := guard + 1;
-            exit when guard > 4000;   -- Same bound as the BUSY poll above.
+            exit when guard > 4000;
         end loop;
     end procedure;
 
+    -- Waits until BUSY is high
     procedure i3c_wait_busy_set(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -254,7 +251,7 @@ package body i3c_bfm_pkg is
                 exit;
             end if;
             guard := guard + 1;
-            exit when guard > 4000;   -- Same bound as the BUSY poll above.
+            exit when guard > 4000;
         end loop;
     end procedure;
 

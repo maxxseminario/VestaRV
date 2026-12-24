@@ -1,48 +1,48 @@
--- VestaRV: shared-bus arbiter testbench
--- Four master BFMs hammer one shared single-port RAM concurrently, each writing and reading back a known pattern over its own disjoint address range.
--- Checks mutual exclusion (at most one gnt per clock), data integrity, liveness under round-robin (watchdog on any starvation), grant-locking (lock-held read-modify-write pairs on a COMMON counter, whose final value must be exactly N*N_RMW), and the slave-side s_stall handshake.
--- Stall properties: S0 every unstalled transaction takes exactly BASE_LAT, S1 a stall of SP_LEN cycles delays done by SP_LEN with correct rdata, S2 no other master completes during a stall, S3 a 1-cycle stall released mid-transaction still completes.
--- BFMs hold req THROUGH the done cycle and drop it one clock later like a hart tile's sh_acked flop, so wait-for-release masking of a stale req is exercised on every transaction.
--- PASS banner: "ALL CHECKS PASSED", grepped by the runner.
+-- Tests the shared-bus arbiter with four masters that share one memory
+-- Covers data integrity, locked updates, starvation and slave stalls
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
 
--- === Master model ===
--- Master BFM: drives one master port of the arbiter through a write pass then a read-back pass, flagging any mismatch on `err`.
+-- === Bus master ===
+-- Keeps its request through done and drops it one clock later, like a hart tile
 entity mp_master is
     generic (
         INDEX : natural := 0;
-        NTX   : natural := 4;    -- transactions (addresses) per phase
-        N_RMW : natural := 8     -- grant-locked RMW pairs on the common counter
+
+        -- Accesses in each pass, and locked updates of the shared counter
+        NTX   : natural := 4;
+        N_RMW : natural := 8
     );
     port (
         -- Clock and reset
         clk      : in  std_logic;
         resetn   : in  std_logic;
-        -- arbiter master interface (we = 4 active-high byte-lane strobes)
+
+        -- Arbiter port; we has one strobe for each byte lane
         req      : out std_logic;
         we       : out std_logic_vector(3 downto 0);
         addr     : out std_logic_vector(11 downto 0);
         wdata    : out std_logic_vector(31 downto 0);
-        lock     : out std_logic;   -- grant-lock, the core's amo_lock
+        lock     : out std_logic;
         gnt      : in  std_logic;
         done     : in  std_logic;
         rdata    : in  std_logic_vector(31 downto 0);
-        -- STALL PASS handshake: the master parks on `ready` when its own passes are done, then serves one read per `sp_phase` step.
-        -- That keeps all four requesting SIMULTANEOUSLY when the top asserts s_stall, so queueing behind a stalled transaction is a real property and not a solo run.
+
+        -- Stall rounds: ready means waiting for the next round
         sp_phase : in  integer;
         ready    : out std_logic;
-        -- status
+
+        -- Status
         finished : out std_logic;
         err      : out std_logic
     );
 end entity;
 
 architecture bfm of mp_master is
-    -- Disjoint address per (master,k), with a distinct data pattern per (master,k).
+    -- Private address and data pattern of each word
     function addr_for(k : natural) return std_logic_vector is
     begin
         return conv_std_logic_vector(INDEX*16 + k, 12);
@@ -52,15 +52,17 @@ architecture bfm of mp_master is
         return x"A5" & conv_std_logic_vector(INDEX, 8)
                      & conv_std_logic_vector(k, 8) & x"C3";
     end function;
-    -- COMMON counter word for the grant-locked RMW pass, outside every master's private 0..N*16-1 range.
+
+    -- Shared counter, outside the private ranges
     constant CTR_ADDR : std_logic_vector(11 downto 0) := x"F00";
 begin
+    -- Runs all passes
     process
         variable rd       : std_logic_vector(31 downto 0);
         variable expected : std_logic_vector(31 downto 0);
         variable lane     : natural;
     begin
-        -- Idle outputs until reset is released
+        -- Idle until reset ends
         req <= '0';
         we <= (others => '0');
         addr <= (others => '0');
@@ -72,29 +74,30 @@ begin
         wait until resetn = '1';
         wait until rising_edge(clk);
 
-        -- Tile-accurate req timing in every pass: req is dropped one clock AFTER the done cycle, like a hart tile's sh_acked flop.
-        -- The arbiter's next pick edge therefore sees the served master's req stale-high and must mask it on EVERY transaction.
-
-        -- WRITE pass (full word: all four lane strobes)
+        -- Write the private words
         for k in 0 to NTX-1 loop
             req <= '1';
             we <= "1111";
             addr <= addr_for(k);
             wdata <= data_for(k);
-            wait until done = '1';           -- transaction complete
-            wait until rising_edge(clk);      -- hold req through the done cycle
+            wait until done = '1';
+
+            -- Hold the request through the done cycle
+            wait until rising_edge(clk);
             req <= '0';
             we <= (others => '0');
-            wait until rising_edge(clk);      -- re-request 2 cycles after done
+            wait until rising_edge(clk);
         end loop;
 
-        -- READ-BACK pass
+        -- Read them back
         for k in 0 to NTX-1 loop
             req <= '1';
             we <= (others => '0');
             addr <= addr_for(k);
             wait until done = '1';
-            rd := rdata;                      -- valid on the done cycle
+
+            -- The data is valid only in the done cycle
+            rd := rdata;
             if rd /= data_for(k) then
                 err <= '1';
                 report "mp_master " & integer'image(INDEX) &
@@ -105,7 +108,7 @@ begin
             wait until rising_edge(clk);
         end loop;
 
-        -- BYTE-LANE pass: overwrite ONE byte of word 0 with 0xEE and check the merged word, since the other lanes must be untouched.
+        -- Write one byte lane of word 0
         lane := INDEX mod 4;
         req <= '1';
         addr <= addr_for(0);
@@ -118,6 +121,7 @@ begin
         we <= (others => '0');
         wait until rising_edge(clk);
 
+        -- The other lanes must not change
         expected := data_for(0);
         expected((lane+1)*8-1 downto lane*8) := x"EE";
         req <= '1';
@@ -135,36 +139,34 @@ begin
         req <= '0';
         wait until rising_edge(clk);
 
-        -- GRANT-LOCKED RMW pass: N_RMW lock-held read, increment and write pairs on the COMMON counter, mimicking the core's AMO flow.
-        -- lock rises with the read request, the write follows 2 idle cycles after the read's ack, lock drops after the write completes; any lost update here means broken locking.
+        -- Locked updates of the shared counter; the lock stays from the read to the write
         for k in 0 to N_RMW-1 loop
             lock <= '1';
             req <= '1';
             we <= (others => '0');
             addr <= CTR_ADDR;
             wait until done = '1';
-            rd := rdata;                      -- counter old value
-            wait until rising_edge(clk);      -- stale req through the done cycle
+            rd := rdata;
+            wait until rising_edge(clk);
             req <= '0';
-            wait until rising_edge(clk);      -- AMO_WRITEBACK
-            wait until rising_edge(clk);      -- AMO_COMPUTE
+            wait until rising_edge(clk);
+            wait until rising_edge(clk);
             req <= '1';
             we <= "1111";
             addr <= CTR_ADDR;
-            wdata <= rd + 1;                  -- read-modify-write
+            wdata <= rd + 1;
             wait until done = '1';
             wait until rising_edge(clk);
             req <= '0';
             we <= (others => '0');
-            lock <= '0';                      -- AMO_COMPLETE
+            lock <= '0';
             wait until rising_edge(clk);
         end loop;
 
-        -- STALL PASS: two synchronised rounds; in each, all four masters read their own word 0 at once and the top stalls whichever transaction the arbiter picks first.
-        -- The data check reuses the `expected` word from the byte-lane pass, so a stalled transaction completing with a fabricated word fails here.
+        -- Stall rounds: all masters read at once while the bench stalls one of them
         ready <= '1';
         for p in 1 to 2 loop
-            -- Poll, never `wait until sp_phase = p`: a master arriving after the phase has stepped would wait forever for an event that is already gone.
+            -- Test the level, as an event on sp_phase could be missed
             while sp_phase < p loop
                 wait until rising_edge(clk);
             end loop;
@@ -189,24 +191,21 @@ begin
     end process;
 end architecture;
 
-
--- Testbench top
-
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.STD_LOGIC_ARITH.ALL;
 use IEEE.STD_LOGIC_UNSIGNED.ALL;
 
--- === Testbench top ===
+-- === Testbench ===
 entity mp_arbiter_tb is
 end entity;
 
 architecture sim of mp_arbiter_tb is
 
     -- === Constants ===
+    -- Number of masters, bus widths, accesses in each pass and clock period
     constant N   : natural := 4;
-    constant AW  : natural := 12;  -- BFM-internal width; the MCU runs a wider SH_AW.
-                                   -- The protocol properties proven here (wait-for-release masking, LOCKED pairs, LR/SC ordering) are ADDRESS-WIDTH-INDEPENDENT, and the arbiter and resv_unit are generic.
+    constant AW  : natural := 12;
     constant DW  : natural := 32;
     constant NTX : natural := 4;
     constant CLK_PERIOD : time := 10 ns;
@@ -217,68 +216,74 @@ architecture sim of mp_arbiter_tb is
     signal resetn     : std_logic := '0';
     signal stop_clock : boolean   := false;
 
-    -- Master side of the arbiter: per-master arrays, one driver each, so no bus conflict.
+    -- Master signals
     type slv12_arr is array(0 to N-1) of std_logic_vector(AW-1 downto 0);
     type slv32_arr is array(0 to N-1) of std_logic_vector(DW-1 downto 0);
     type slv4_arr  is array(0 to N-1) of std_logic_vector(3 downto 0);
     signal m_req, m_gnt, m_done : std_logic_vector(N-1 downto 0);
-    signal m_lock  : std_logic_vector(N-1 downto 0);   -- grant-lock
+    signal m_lock  : std_logic_vector(N-1 downto 0);
     signal m_we    : slv4_arr;
     signal m_addr  : slv12_arr;
     signal m_wdata : slv32_arr;
     signal m_finished, m_err : std_logic_vector(N-1 downto 0) := (others => '0');
     signal m_ready : std_logic_vector(N-1 downto 0) := (others => '0');
 
-    -- flattened buses to the arbiter
+    -- Master signals as flat buses
     signal f_we    : std_logic_vector(N*4-1 downto 0);
     signal f_addr  : std_logic_vector(N*AW-1 downto 0);
     signal f_wdata : std_logic_vector(N*DW-1 downto 0);
     signal a_rdata : std_logic_vector(DW-1 downto 0);
 
-    -- Slave side of the arbiter, going to the shared RAM.
+    -- Arbiter to memory
     signal s_en    : std_logic;
     signal s_we    : std_logic_vector(3 downto 0);
     signal s_addr  : std_logic_vector(AW-1 downto 0);
     signal s_wdata : std_logic_vector(DW-1 downto 0);
     signal s_rdata : std_logic_vector(DW-1 downto 0);
 
+    -- Error flags: two grants, and a foreign access inside a locked update
     signal mutex_err : std_logic := '0';
-    signal cs_err    : std_logic := '0';   -- foreign txn inside a locked RMW pair
+    signal cs_err    : std_logic := '0';
 
-    -- the s_stall apparatus
+    -- Stall generator; sp_arm stalls the next transaction
     signal s_stall   : std_logic;
-    signal sp_arm    : std_logic := '0';   -- stall the NEXT transaction
-    signal sp_launch : std_logic;          -- combinational, with the s_en strobe
+    signal sp_arm    : std_logic := '0';
+    signal sp_launch : std_logic;
     signal sp_busy   : std_logic;
     signal sp_cnt    : integer := 0;
-    signal sp_load   : integer := 0;       -- SP_LEN for the armed stall
-    signal sp_phase  : integer := 0;       -- 0 idle, 1 = S1/S2 round, 2 = S3 round
+    signal sp_load   : integer := 0;
+    signal sp_phase  : integer := 0;
 
-    constant SP_LEN_LONG  : integer := 12; -- S1/S2: longer than the 6-mclk TCM read
-    constant SP_LEN_SHORT : integer := 1;  -- S3: the abort shape, shortest legal
+    -- Stall length in each round: long, and the shortest possible
+    constant SP_LEN_LONG  : integer := 12;
+    constant SP_LEN_SHORT : integer := 1;
 
-    -- Latency is counted in edges at which the monitor OBSERVED, from s_en high to done high.
-    -- An unstalled transaction is 3 in those units: s_en presented in IDLE, then LATCH, then DATA/done, each seen one edge after it is driven.
+    -- Clock edges from s_en to done without a stall, as the monitor counts them
     constant BASE_LAT : integer := 3;
-    signal n_txn      : integer := 0;   -- transactions the monitor timed
-    signal n_unstall  : integer := 0;   -- of which unstalled
-    signal lat_bad    : integer := 0;   -- unstalled transactions NOT at BASE_LAT
+
+    -- Latency results: counts, then latency and stalled cycles of each round
+    signal n_txn      : integer := 0;
+    signal n_unstall  : integer := 0;
+    signal lat_bad    : integer := 0;
     signal n_stalled  : integer := 0;
-    signal stall_lat1 : integer := 0;   -- observed latency of the S1 stall
-    signal stall_cyc1 : integer := 0;   -- and how many cycles that stall lasted
-    signal stall_lat2 : integer := 0;   -- observed latency of the S3 stall
-    signal stall_cyc2 : integer := 0;   -- and how many cycles that stall lasted
-    signal foreign_done_err : std_logic := '0';   -- a done while s_stall was up
+    signal stall_lat1 : integer := 0;
+    signal stall_cyc1 : integer := 0;
+    signal stall_lat2 : integer := 0;
+    signal stall_cyc2 : integer := 0;
 
-    -- === Shared memory and the arbiter component ===
-    constant N_RMW   : natural := 8;       -- locked RMW pairs per master
-    constant CTR_ADDR_I : natural := 16#F00#;  -- the common counter word
+    -- A transaction finished during a stall
+    signal foreign_done_err : std_logic := '0';
 
-    -- shared single-port RAM (1-cycle registered read latency, active-high en)
+    -- Locked updates of each master, and the address of the counter
+    constant N_RMW   : natural := 8;
+    constant CTR_ADDR_I : natural := 16#F00#;
+
+    -- Shared memory
     type ram_t is array(0 to 2**AW-1) of std_logic_vector(DW-1 downto 0);
     signal shram : ram_t := (others => (others => '0'));
 
-    -- s_stall is named explicitly: it defaults to '0' on the entity, so a declaration that omits it still binds and elaborates, leaving the port untested.
+    -- === Component declaration ===
+    -- Keep s_stall listed: the entity has a default, so without it the stall goes untested
     component mp_arbiter
         generic (
             N          : natural;
@@ -308,19 +313,18 @@ architecture sim of mp_arbiter_tb is
 begin
 
     -- === Clock and reset ===
-    -- clock / reset
     clk <= not clk after CLK_PERIOD/2 when not stop_clock else '0';
     resetn <= '0', '1' after 3*CLK_PERIOD;
 
     -- === Masters ===
-    -- flatten per-master arrays into the arbiter's buses
+    -- Flat buses from the master signals
     gen_flat: for i in 0 to N-1 generate
         f_we((i+1)*4-1 downto i*4)      <= m_we(i);
         f_addr((i+1)*AW-1 downto i*AW)  <= m_addr(i);
         f_wdata((i+1)*DW-1 downto i*DW) <= m_wdata(i);
     end generate;
 
-    -- master BFMs (4 concurrent contenders)
+    -- Four masters that compete for the bus
     gen_masters: for i in 0 to N-1 generate
         mst: entity work.mp_master
             generic map (
@@ -347,7 +351,7 @@ begin
     end generate;
 
     -- === Device under test ===
-    -- DUT
+    -- Arbiter
     dut: mp_arbiter
         generic map (
             N          => N,
@@ -374,14 +378,12 @@ begin
         );
 
     -- === Slave stall and latency monitor ===
-    -- THE STALL GENERATOR, same shape as the real aperture sequencer: s_stall is `launch or busy`, combinational on the enable strobe.
-    -- It MUST be combinational: the arbiter samples s_stall at the edge that would otherwise take it from LATCH to DATA, so a purely registered stall arrives one cycle too late and is a silent no-op.
+    -- The stall must be combinational on s_en, or it comes one clock too late
     sp_launch <= s_en and sp_arm;
     sp_busy   <= '1' when sp_cnt /= 0 else '0';
     s_stall   <= sp_launch or sp_busy;
 
-    -- sp_arm and sp_load are owned HERE (one driver) and armed by the phase stepping.
-    -- The arm is a one-shot: exactly one transaction per phase is stalled, so everything else in the run stays on the identity path.
+    -- Stalls one transaction in each round
     stall_gen: process(clk)
         variable ph_prev : integer := 0;
     begin
@@ -389,11 +391,9 @@ begin
             if sp_phase /= ph_prev then
                 ph_prev := sp_phase;
                 if sp_phase = 1 then
-                    -- S1/S2 round: a long stall, so the other masters queue behind it.
                     sp_arm  <= '1';
                     sp_load <= SP_LEN_LONG;
                 elsif sp_phase = 2 then
-                    -- S3 round: the abort shape, the shortest legal stall.
                     sp_arm  <= '1';
                     sp_load <= SP_LEN_SHORT;
                 end if;
@@ -407,8 +407,7 @@ begin
         end if;
     end process;
 
-    -- THE LATENCY MONITOR: times every arbiter transaction from the edge s_en is observed to the edge done is observed, counting how many of those edges had s_stall up.
-    -- Invariants: an unstalled transaction always takes BASE_LAT, a stalled one takes BASE_LAT plus the cycles stalled, and no master may complete while s_stall is up.
+    -- Times each transaction; a stall must add exactly its own length
     lat_mon: process(clk)
         variable active : boolean := false;
         variable n      : integer := 0;
@@ -454,8 +453,8 @@ begin
         end if;
     end process;
 
-    -- === Shared RAM slave ===
-    -- Shared single-port RAM slave: matches the arbiter's 1-cycle-latency model, with per-byte-lane writes.
+    -- === Shared memory ===
+    -- Memory with byte lanes and a registered read
     slave: process(clk)
         variable merged : std_logic_vector(DW-1 downto 0);
     begin
@@ -468,13 +467,13 @@ begin
                     end if;
                 end loop;
                 shram(conv_integer(s_addr)) <= merged;
-                s_rdata <= merged;   -- read returns stored (merged) word
+                s_rdata <= merged;
             end if;
         end if;
     end process;
 
     -- === Checkers ===
-    -- mutual-exclusion checker: never more than one grant asserted
+    -- Never more than one grant
     mutex_chk: process(clk)
         variable cnt : natural;
     begin
@@ -491,8 +490,7 @@ begin
         end if;
     end process;
 
-    -- Critical-section checker: from a lock-holder's READ done to its WRITE done, NO other master may complete a transaction.
-    -- m_we is held through the done cycle by the BFM, so it classifies the transaction type.
+    -- No other master may finish between the read and the write of a locked update
     cs_chk: process(clk)
         variable cs_active : boolean := false;
         variable cs_owner  : natural range 0 to N-1 := 0;
@@ -507,9 +505,11 @@ begin
                                integer'image(cs_owner) & "'s locked RMW pair"
                             severity error;
                     elsif cs_active and i = cs_owner then
-                        cs_active := false;          -- the pair's write landed
+                        -- The write ends the locked update
+                        cs_active := false;
                     elsif m_lock(i) = '1' and m_we(i) = "0000" then
-                        cs_active := true;           -- locked read opens the CS
+                        -- The locked read starts it
+                        cs_active := true;
                         cs_owner  := i;
                     end if;
                 end if;
@@ -518,13 +518,13 @@ begin
     end process;
 
     -- === Final checks ===
-    -- scoreboard / banner
+    -- Runs the stall rounds, waits for the masters and prints the verdict
     report_proc: process
         variable txn0 : integer;
     begin
         wait until resetn = '1';
 
-        -- STALL PASS, run BEFORE the finish watchdog: the masters park on `ready` and only set `finished` once both stall rounds are through them.
+        -- Wait until all masters are ready for the stall rounds
         for t in 0 to 5000 loop
             wait until rising_edge(clk);
             exit when m_ready = (m_ready'range => '1');
@@ -533,6 +533,7 @@ begin
             report "WATCHDOG: masters never reached the stall pass" severity failure;
         end if;
 
+        -- One round for each stall length
         for p in 1 to 2 loop
             txn0 := n_txn;
             sp_phase <= p;
@@ -550,7 +551,7 @@ begin
         end loop;
         sp_phase <= 0;
 
-        -- S1: the long stall.  Delayed done, by exactly the stall length.
+        -- The long stall delays done by exactly its length
         if not (stall_cyc1 = SP_LEN_LONG and stall_lat1 = BASE_LAT + SP_LEN_LONG) then
             report "S1 FAILED: stalled transaction latency " &
                    integer'image(stall_lat1) & " with " &
@@ -558,7 +559,8 @@ begin
                    integer'image(BASE_LAT + SP_LEN_LONG) & " / " &
                    integer'image(SP_LEN_LONG) & ")" severity failure;
         end if;
-        -- S3: the abort shape, a stall released after the shortest possible time, by the requester rather than by a completion.
+
+        -- So does the shortest stall
         if not (stall_cyc2 = SP_LEN_SHORT and stall_lat2 = BASE_LAT + SP_LEN_SHORT) then
             report "S3 FAILED: aborted-stall transaction latency " &
                    integer'image(stall_lat2) & " with " &
@@ -566,6 +568,8 @@ begin
                    integer'image(BASE_LAT + SP_LEN_SHORT) & " / " &
                    integer'image(SP_LEN_SHORT) & ")" severity failure;
         end if;
+
+        -- One stall in each round, and nothing finished during it
         if n_stalled /= 2 then
             report "STALL PASS: " & integer'image(n_stalled) &
                    " transactions were stalled, expected exactly 2" severity failure;
@@ -583,7 +587,7 @@ begin
                integer'image(stall_lat2) & " mclk for a " &
                integer'image(SP_LEN_SHORT) & "-cycle stall" severity note;
 
-        -- Wait for all masters to finish, with a starvation/deadlock watchdog.
+        -- Wait for all masters, with a limit
         for t in 0 to 5000 loop
             wait until rising_edge(clk);
             exit when m_finished = (m_finished'range => '1');
@@ -596,7 +600,7 @@ begin
 
         wait for 5*CLK_PERIOD;
 
-        -- The grant-locked RMW pass must have lost NO updates: the common counter is exactly N*N_RMW, or some pair was interleaved.
+        -- No update of the shared counter was lost
         if shram(CTR_ADDR_I) /= conv_std_logic_vector(N*N_RMW, 32) then
             report "GRANT-LOCK COUNTER MISMATCH: expected " &
                    integer'image(N*N_RMW) & " got " &
@@ -604,7 +608,7 @@ begin
                 severity failure;
         end if;
 
-        -- S0 identity regression: every transaction not deliberately stalled took exactly BASE_LAT, so s_stall = '0' costs nothing, measured rather than inferred from the port default.
+        -- Transactions without a stall all take the base latency, and enough were timed
         if lat_bad /= 0 then
             report "S0 FAILED: " & integer'image(lat_bad) &
                    " unstalled transactions did not take " &
@@ -615,6 +619,7 @@ begin
                    " unstalled transactions were timed" severity failure;
         end if;
 
+        -- Verdict
         if (m_err = (m_err'range => '0')) and (mutex_err = '0')
            and (cs_err = '0') and (foreign_done_err = '0') and (lat_bad = 0) then
             report "ALL CHECKS PASSED" severity note;

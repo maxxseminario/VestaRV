@@ -1,6 +1,5 @@
--- VestaRV: constrained-random traffic through fabric_fv, under GHDL.
--- SIMULATION. It exists so the harness Jasper will read has been executed: a false assumption or a wrong monitor shows here instead of as a spurious counterexample on day one.
--- Every master obeys the contract fabric_fv states, and otherwise does as it likes: lock raised early or dropped mid-window, SCs that race, claims on held mutexes, stale req, slave stalls.
+-- VestaRV: random traffic through fabric_fv
+-- Checks in simulation that the formal harness has sound assumptions and monitors
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -18,7 +17,7 @@ end entity;
 
 architecture tb of fabric_fv_tb is
     -- === Constants and signals ===
-    -- Address width
+    -- Address width, clock and reset
     constant AW : natural := 12;
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
@@ -31,8 +30,10 @@ architecture tb of fabric_fv_tb is
     signal wdata  : std_logic_vector(N*32-1 downto 0) := (others => '0');
     signal lr_sc  : std_logic_vector(N*2-1 downto 0) := (others => '0');
 
-    -- Shared bus side and random stall control
+    -- Shared bus side
     signal stall  : std_logic := '0';
+
+    -- The one master allowed to start; N or above means all of them
     signal quiet  : natural := N;
     signal rdata  : std_logic_vector(31 downto 0) := (others => '0');
 
@@ -40,7 +41,6 @@ architecture tb of fabric_fv_tb is
     signal asm_ok : std_logic;
     signal viol   : std_logic_vector(10 downto 0);
     signal cov    : std_logic_vector(7 downto 0);
-    -- Random traffic saturates the bus, and a saturated bus hides every lone-master shape: the last master's stale pick needs all others idle. quiet names the one master still allowed to start; N or above means all of them.
 begin
     clk <= not clk after 5 ns when not stop else '0';
 
@@ -89,11 +89,12 @@ begin
         begin
             wait until resetn = '1';
             loop
-                -- Idle a random time. Inputs change just after the edge, like a registered master.
+                -- Idle for a random time, then change inputs just after the edge
                 for k in 1 to rnd(6) loop wait until rising_edge(clk); end loop;
                 while quiet < N and quiet /= i loop wait until rising_edge(clk); end loop;
                 wait for 1 ns;
-                -- A small address pool, so reservations and mutexes actually collide.
+
+                -- Few addresses, so that masters collide
                 a := rnd(4);
                 if rnd(3) = 0 then a := a + 2**(AW-1); end if;
                 kd := rnd(8);
@@ -118,7 +119,8 @@ begin
                         lr_sc(i*2+1 downto i*2) <= "00";
                         we(i*4+3 downto i*4) <= "0000";
                 end case;
-                -- Lock is free of the master contract: often raised before the grant, sometimes dropped at any moment.
+
+                -- Lock may rise before the grant and drop at any time
                 if rnd(3) = 0 then lock(i) <= '1'; end if;
                 req(i) <= '1';
                 loop
@@ -128,14 +130,15 @@ begin
                     if rnd(16) = 0 then lock(i) <= not lock(i); end if;
                 end loop;
                 wait for 1 ns;
-                -- Stale req, as a registered tile boundary produces, then an observed-low gap.
+
+                -- Hold the request a little too long, then release it
                 for k in 1 to rnd(4) loop
                     wait until rising_edge(clk);
                     wait for 1 ns;
                 end loop;
                 req(i) <= '0';
                 if rnd(2) = 0 then
-                    -- Follow-up write of a locked pair, or the valve: no write, lock simply drops.
+                    -- Sometimes follow with the write of a locked pair
                     if lock(i) = '1' and rnd(3) /= 0 then
                         wait until rising_edge(clk);
                         wait for 1 ns;
@@ -171,7 +174,7 @@ begin
         stall <= '1' when r < 0.05 else '0';
         tick := tick + 1;
         if tick mod 256 = 0 then
-            -- Half the time everyone runs; otherwise one master has the bus to itself.
+            -- Half of the time one master has the bus to itself
             uniform(s1, s2, r);
             quiet <= integer(floor(r * real(2 * N)));
         end if;

@@ -1,5 +1,5 @@
 -- VestaRV: testbench definitions package
--- Shared definitions and helper functions for the RISC-V testbenches.
+-- Test name checks and the pass banner for the RISC-V testbenches
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -11,12 +11,7 @@ use std.textio.all;
 
 package tb_defs is
 
-
-    
-
-
-
-    -- Substring probes over the test-file name, plus the pass banner and a file-existence check.
+    -- Checks on the test file name, and the pass banner
     function contains_gpio1(s : string) return boolean;
     function contains_gpio2(s : string) return boolean;
     function contains_wgpio(s : string) return boolean;
@@ -30,20 +25,18 @@ package tb_defs is
     procedure check_file_exists(
         constant filename : in  string;
         variable exists   : out boolean);
-    
+
 end package tb_defs;
 
 package body tb_defs is
 
-    -- Peripheral detection functions: the TB uses them to pick the external MCU routing for the test being run.
-
     -- === Test name checks ===
+    -- True for the SPI flash tests
     function contains_spifem(s : string) return boolean is
         constant substr : string := "SPIFM";
         variable found : boolean := false;
         begin
             for i in s'range loop
-                -- Check if there are enough characters left for substr
                 if i + substr'length - 1 <= s'high then
                     if s(i to i+substr'length-1) = substr then
                         found := true;
@@ -53,7 +46,7 @@ package body tb_defs is
             end loop;
             return found;
     end function;      
-    
+
     -- True for the wake-on-GPIO tests
     function contains_wgpio(s : string) return boolean is
         constant substr : string := "wgpio";
@@ -74,7 +67,6 @@ package body tb_defs is
         variable found : boolean := false;
         begin
             for i in s'range loop
-                -- Check if there are enough characters left for substr
                 if i + substr'length - 1 <= s'high then
                     if s(i to i+substr'length-1) = substr then
                         found := true;
@@ -84,14 +76,13 @@ package body tb_defs is
             end loop;
             return found;
     end function;   
-    
+
     -- True for the GPIO2 tests
     function contains_gpio2(s : string) return boolean is
         constant substr : string := "GPIO2";
         variable found : boolean := false;
         begin
             for i in s'range loop
-                -- Check if there are enough characters left for substr
                 if i + substr'length - 1 <= s'high then
                     if s(i to i+substr'length-1) = substr then
                         found := true;
@@ -101,14 +92,13 @@ package body tb_defs is
             end loop;
             return found;
     end function;   
-    
+
     -- True for the SPI tests
     function contains_spi(s : string) return boolean is
         constant substr : string := "SPI";
         variable found : boolean := false;
         begin
             for i in s'range loop
-                -- Check if there are enough characters left for substr
                 if i + substr'length - 1 <= s'high then
                     if s(i to i+substr'length-1) = substr then
                         found := true;
@@ -125,7 +115,6 @@ package body tb_defs is
         variable found : boolean := false;
         begin
             for i in s'range loop
-                -- Check if there are enough characters left for substr
                 if i + substr'length - 1 <= s'high then
                     if s(i to i+substr'length-1) = substr then
                         found := true;
@@ -142,7 +131,6 @@ package body tb_defs is
         variable found : boolean := false;
         begin
             for i in s'range loop
-                -- Check if there are enough characters left for substr
                 if i + substr'length - 1 <= s'high then
                     if s(i to i+substr'length-1) = substr then
                         found := true;
@@ -153,9 +141,8 @@ package body tb_defs is
             return found;
     end function; 
 
-
     -- === File check and pass banner ===
-    -- Probe for a file by opening it read-only, then closing it again if the open succeeded.
+    -- True if the file can be opened
     procedure check_file_exists(
         constant filename : in  string;
         variable exists   : out boolean) is
@@ -171,9 +158,7 @@ package body tb_defs is
             end if;
     end procedure;
 
-
-    
-    -- Banner printed once when a whole run passes.
+    -- Banner printed when all tests pass
     function get_pass_logo return string is
     begin
         return LF & 
@@ -188,11 +173,3 @@ package body tb_defs is
     end function;
 
 end package body tb_defs;
-
-
-
-
-
-
-
-

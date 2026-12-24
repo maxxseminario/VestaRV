@@ -1,10 +1,6 @@
 -- VestaRV: FPU testbench
--- self-checking unit testbench driving fpu.vhd (multi-cycle) and fpu_simple.vhd (combinational) against the single-precision reference vectors from fpu_vec_gen.c.
--- Reads VECFILE (default fpu_vectors.txt) and checks BOTH result and flags on EVERY vector.
--- It also verifies per-op done latency, that fpu_done lasts one cycle, and that the result holds until the next done.
--- Start timing varies per vector: start held or pulsed, zero to three idle cycles, operands scrambled during the run.
--- Failures are bounded and named in a mismatch report, and the per-vector done watchdog means it never hangs.
--- The runner script greps the pass banner "ALL CHECKS PASSED"; compile is -V200X, so no VHDL-2008.
+-- Runs both FPUs on reference vectors from a file and checks results and flags
+-- Also checks the run time, the done pulse and that results are held
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.all;
@@ -14,7 +10,9 @@ use STD.TEXTIO.all;
 entity fpu_tb is
     generic (
         VECFILE  : string  := "fpu_vectors.txt";
-        MAX_SHOW : integer := 50           -- Cap on mismatch lines printed
+
+        -- Limit on printed mismatches
+        MAX_SHOW : integer := 50
     );
 end entity;
 
@@ -24,7 +22,7 @@ architecture tb of fpu_tb is
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
 
-    -- multi-cycle FPU
+    -- Multi-cycle FPU
     signal fpu_start : std_logic := '0';
     signal fp_op     : std_logic_vector(3 downto 0) := (others => '0');
     signal rm        : std_logic_vector(2 downto 0) := (others => '0');
@@ -33,7 +31,7 @@ architecture tb of fpu_tb is
     signal fp_result : std_logic_vector(31 downto 0);
     signal fp_flags  : std_logic_vector(4 downto 0);
 
-    -- combinational FPU
+    -- Combinational FPU
     signal fp_s_op   : std_logic_vector(3 downto 0) := (others => '0');
     signal fp_s_a, fp_s_b : std_logic_vector(31 downto 0) := (others => '0');
     signal fp_s_result : std_logic_vector(31 downto 0);
@@ -44,7 +42,7 @@ architecture tb of fpu_tb is
     signal hold_fail : natural := 0;
 
     -- === Tables for reports and timing ===
-    -- Op names for reports, indexed by the vector file's op field
+    -- Operation names, in the order of the vector file
     type name_arr is array(0 to 12) of string(1 to 10);
     constant MNAMES : name_arr := (
         "FADD      ","FSUB      ","FMUL      ","FDIV      ","FSQRT     ",
@@ -55,12 +53,12 @@ architecture tb of fpu_tb is
         "FSGNJ   ","FSGNJN  ","FSGNJX  ","FEQ     ","FLT     ",
         "FLE     ","FMIN    ","FMAX    ","FCLASS  ");
 
-    -- Per-op cycle-count bookkeeping, one entry per multi-cycle op
+    -- Shortest and longest run of each operation
     type int13  is array(0 to 12) of integer;
     type bool13 is array(0 to 12) of boolean;
 
     -- === Text helpers ===
-    -- Text helpers for parsing the vector file and formatting reports
+    -- One hex digit to integer
     function hexc(c : character) return integer is
     begin
         case c is
@@ -122,7 +120,7 @@ architecture tb of fpu_tb is
     -- Decimal text to integer
     function dec2(s : string(1 to 2)) return integer is
     begin
-        return hexc(s(1)) * 10 + hexc(s(2));   -- These fields are decimal 00 to 12
+        return hexc(s(1)) * 10 + hexc(s(2));
     end function;
 
     -- Vector to hex text
@@ -197,7 +195,7 @@ begin
         );
 
     -- === Clock and output check ===
-    -- 100 MHz free-running clock, stopped when the stimulus process finishes
+    -- Clock, stopped at the end
     clkgen : process
     begin
         while not sim_done loop
@@ -209,7 +207,7 @@ begin
         wait;
     end process;
 
-    -- fpu_done is a single pulse, and result and flags change only with it
+    -- Done must be one pulse, and result and flags may change only with it
     hold_check : process(clk)
         variable last_done : std_logic := '0';
         variable last      : std_logic_vector(36 downto 0) := (others => '0');
@@ -225,7 +223,7 @@ begin
     end process;
 
     -- === Tests ===
-    -- Read the vector file line by line and check each vector against the matching DUT
+    -- Reads the vector file and checks each line
     stim : process
         file vf         : text;
         variable fstatus: file_open_status;
@@ -253,13 +251,13 @@ begin
             report "FPU_TB: cannot open vector file '" & VECFILE & "'" severity failure;
         end if;
 
-        -- Release reset asynchronously to the clock edge, then sync up
+        -- Reset, released away from a clock edge
         resetn <= '0';
         wait for 23 ns;
         resetn <= '1';
         wait until rising_edge(clk);
 
-        -- One vector per line: kind, op, rounding mode, a, b, c, expected result, expected flags
+        -- One vector per line: kind, operation, rounding, operands, result, flags
         while not endfile(vf) loop
             readline(vf, L);
             read(L, kc);
@@ -288,9 +286,8 @@ begin
             expf := hex2(fh)(4 downto 0);
             nvec := nvec + 1;
 
-            -- kind 1 is a fpu_simple vector: apply the operands and sample after settling
+            -- Combinational FPU
             if kind = 1 then
-                -- combinational
                 fp_s_op <= std_logic_vector(to_unsigned(opv, 4));
                 fp_s_a  <= av;
                 fp_s_b  <= bv;
@@ -309,7 +306,7 @@ begin
                     end if;
                 end if;
 
-            -- Otherwise it is a multi-cycle vector: start it, scramble the inputs, count edges to done
+            -- Multi-cycle FPU: start it and change the inputs while it runs
             else
                 pulse := nvec mod 3 = 0;
                 idle  := (nvec / 3) mod 4;
@@ -345,7 +342,8 @@ begin
                 gotv := fp_result;
                 gotf := fp_flags;
                 fpu_start <= '0';
-                -- A held start needs one low cycle; after a pulse the next one may start at once
+
+                -- A held start needs one low cycle; a pulsed one does not
                 if not pulse then
                     wait until rising_edge(clk);
                 end if;
@@ -353,7 +351,7 @@ begin
                     wait until rising_edge(clk);
                 end loop;
 
-                -- Track the min and max done latency seen for this op
+                -- Track the shortest and longest run
                 if not cinit(opv) then
                     cmin(opv) := cyc;
                     cmax(opv) := cyc;
@@ -380,7 +378,7 @@ begin
 
         file_close(vf);
 
-        -- Per-op done-latency table, plus the 80-edge bound check
+        -- Run time of each operation, with a limit
         report "---- per-op done-latency (clk edges start->done) ----";
         for i in 0 to 12 loop
             if cinit(i) then
@@ -393,7 +391,7 @@ begin
             end if;
         end loop;
 
-        -- Whole-run checks
+        -- Checks over the whole run
         if hold_fail /= 0 then
             report "  done or result not held, cycles=" & integer'image(hold_fail) severity warning;
             nfail := nfail + 1;
@@ -403,7 +401,7 @@ begin
             nfail := nfail + 1;
         end if;
 
-        -- Final tally and PASS banner
+        -- Verdict
         report "FPU_TB: vectors=" & integer'image(nvec) &
                " failures=" & integer'image(nfail);
         if nfail = 0 then

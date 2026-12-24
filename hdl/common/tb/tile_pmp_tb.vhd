@@ -1,13 +1,6 @@
--- VestaRV: PMP and privilege checks of the instruction fetch, on a hart_tile behind the real arbiter
--- Random PMP settings, privilege changes (mret, dret with a new prv, traps, halts, single steps), MPRV, interrupts and
--- bus stalls. A model written from the privileged specification judges every fetch and every data access:
---   an instruction that runs is allowed for the hart's privilege and is the one stored at its pc;
---   a fetch that faults is forbidden, so no legal one is refused;
---   an address put on the bus for a fetch is allowed for the privilege it will run with, or is the parking address 0;
---   a request on the tile boundary never changes before it is released.
--- In debug mode the code of the debugger, and nothing else, can be fetched whatever the PMP says, and its area read and
--- written by plain loads and stores. Entries 0 to 2, often locked, begin and end in and around that area; returns, dret
--- and the accesses of the debugger and of the trap handler also lead there.
+-- VestaRV: PMP and privilege checks on a tile behind the shared-memory arbiter
+-- Runs random programs, PMP settings, traps, debug halts and bus stalls
+-- A model of the privileged specification judges every fetch and data access
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -17,9 +10,11 @@ entity tile_pmp_tb is
     generic (
         SEED     : positive := 1;
         IF_AHEAD : boolean  := true;
-        RUNS     : natural  := 24;       -- resets, each with a new program
-        VISITS   : positive := 20;       -- of the trap handler per run
-        NO_DRETM : boolean  := false     -- withholds DRET_M: the run must then fail
+        -- Resets, each with a new program, and trap handler visits in each
+        RUNS     : natural  := 24;
+        VISITS   : positive := 20;
+        -- Withholds one kind of event, so that the run must fail
+        NO_DRETM : boolean  := false
     );
 end entity;
 
@@ -27,8 +22,9 @@ architecture sim of tile_pmp_tb is
     -- === Constants and types ===
     -- Shared address width, bus masters and PMP entries
     constant AW : natural := 15;
-    constant N  : natural := 4;          -- masters: the tile and three sources of contention
-    constant ENTRIES : natural := 11;    -- PMP entries in use
+    -- Bus masters: the tile and three others
+    constant N  : natural := 4;
+    constant ENTRIES : natural := 11;
 
     -- Words, program images and address lists
     subtype word_t is std_logic_vector(31 downto 0);
@@ -38,32 +34,39 @@ architecture sim of tile_pmp_tb is
     type image_t is array (0 to 2047) of half_t;
     type starts_t is array (0 to 255) of natural;
 
-    -- Program map, in bytes; the TCM holds a copy of the handler and the field at the same offsets.
+    -- Program map in bytes; the TCM holds a copy of the handler and the field
     constant HANDLER_AT : natural := 16#200#;
-    constant AREA_AT    : natural := 16#480#;    -- the debugger's memory, up to the end of its page
-    constant BUFFER_AT  : natural := 16#484#;    -- the program buffer, 17 words
+    -- Memory of the debugger, with its program buffer and entry page
+    constant AREA_AT    : natural := 16#480#;
+    constant BUFFER_AT  : natural := 16#484#;
     constant BUFFER_END : natural := BUFFER_AT + 17 * 4;
-    constant DEBUG_AT   : natural := 16#580#;    -- the debug entry page, 64 words
+    constant DEBUG_AT   : natural := 16#580#;
     constant DEBUG_END  : natural := DEBUG_AT + 64 * 4;
-    constant FIELD_AT   : natural := 16#800#;    -- the code that traps, halts and interrupts land in
+    -- Code that traps, halts and interrupts land in
+    constant FIELD_AT   : natural := 16#800#;
     constant FIELD_LEN  : natural := 16#100#;
     constant TCM        : natural := 16#8000#;
-    constant DATA_AT    : natural := 16#2000#;   -- and at 0x9400 in the TCM
+    -- Shared data; the TCM has its own data area
+    constant DATA_AT    : natural := 16#2000#;
     constant IO         : natural := 16#10000#;
 
-    -- Bench registers: each read returns a new random value.
+    -- Bench registers: each read returns a new random value
     constant R_CFG     : natural := 16#00#;
     constant R_ADDR    : natural := 16#80#;
     constant R_MEPC    : natural := 16#40#;
     constant R_MSTATUS : natural := 16#44#;
     constant R_POINTER : natural := 16#48#;
     constant R_DCSR    : natural := 16#4C#;
-    constant R_DPC     : natural := 16#50#;      -- a write tells the bench where the hart halted
-    constant R_CAUSE   : natural := 16#54#;      -- a write drops the interrupt lines
+    -- A write tells the bench where the hart halted
+    constant R_DPC     : natural := 16#50#;
+    -- A write drops the interrupt lines
+    constant R_CAUSE   : natural := 16#54#;
     constant R_START   : natural := 16#58#;
-    constant R_LOCK    : natural := 16#5C#;      -- a cfg word that locks entry 6 without permissions
-    constant R_PEEK    : natural := 16#60#;      -- an address for the debugger to read or write
-    constant R_LEAP    : natural := 16#64#;      -- and one to go on at, sometimes just outside its code
+    -- Setting that locks an entry without permissions
+    constant R_LOCK    : natural := 16#5C#;
+    -- Address for the debugger to access, and one for it to go on at
+    constant R_PEEK    : natural := 16#60#;
+    constant R_LEAP    : natural := 16#64#;
 
     -- Changes of privilege or debug mode that the monitor counts
     type event_t is (
@@ -85,9 +88,11 @@ architecture sim of tile_pmp_tb is
     signal image   : image_t := (others => x"0001");
     signal starts  : starts_t;
     signal n_starts : natural := 1;
-    signal borders  : starts_t;             -- instructions in and around the debugger's code
+    -- Instructions in and around the code of the debugger
+    signal borders  : starts_t;
     signal n_borders : natural := 1;
-    signal locked  : boolean := false;      -- this run locks the entries of the handlers
+    -- This run locks the entries of the handlers
+    signal locked  : boolean := false;
 
     -- Requests to the tile and progress of the run
     signal line    : std_logic_vector(0 to 2) := "000";
@@ -111,7 +116,7 @@ architecture sim of tile_pmp_tb is
     signal other_req  : std_logic_vector(N-1 downto 1) := (others => '0');
     signal other_addr : std_logic_vector(AW*N-1 downto AW) := (others => '0');
 
-    -- Inside the core: what the monitor looks at.
+    -- Signals inside the core that the monitor looks at
     signal core_resetn, core_en, dispatch, half_fetch, refused, in_trap, in_vector, in_mret, in_halt,
            in_dret, debugging, priv_m, memory_op, data_op, data_deny, data_rd, data_wr, mprv : std_logic;
     signal refused_at, pc, bus_addr, word32, word16, data_at_v : word_t;
@@ -148,12 +153,12 @@ architecture sim of tile_pmp_tb is
         return "0x" & t;
     end function;
 
-    -- The PMP rules on whole byte ranges: the lowest-numbered entry that covers the word decides.
+    -- PMP rules: the lowest-numbered entry that covers the word decides
     function allowed(
         cfg   : std_logic_vector(127 downto 0);
         addrs : std_logic_vector(479 downto 0);
         a     : word_t;
-        m     : boolean;  -- M-mode
+        m     : boolean;
         r,
         w,
         x     : std_logic) return boolean is
@@ -316,8 +321,10 @@ begin
         variable s2      : positive := 7;
         variable busy    : boolean := false;
         variable halt_pc : word_t := (others => '0');
-        variable peeks   : natural := 0;               -- in this halt; after 12 they are harmless
-        variable edge    : natural := TCM;             -- where some PMP entry begins or ends
+        -- Debugger accesses in this halt; late ones are harmless
+        variable peeks   : natural := 0;
+        -- Where some PMP entry begins or ends
+        variable edge    : natural := TCM;
 
         -- Random integer in a range
         impure function rnd(
@@ -338,8 +345,7 @@ begin
             return '0';
         end function;
 
-        -- Entries 0 to 2 cover the debugger's code, 3 to 5 hide the handlers and the bench registers from U-mode, or
-        -- lock them open.
+        -- Random setting: low entries cover the debugger, the next ones guard the handlers
         impure function rnd_cfg(i : natural) return byte_t is
             variable x : byte_t;
         begin
@@ -349,7 +355,8 @@ begin
             if i < 3 then
                 x := one_in(3) & "00" & u(rnd(0, 3), 2) & one_in(4) & u(rnd(0, 3), 2);
                 if i = 0 and x(4 downto 3) = "01" then
-                    x(4 downto 3) := "10";                      -- a range from 0 would cover the trap handler
+                    -- A range from 0 would cover the trap handler
+                    x(4 downto 3) := "10";
                 end if;
                 return x;
             end if;
@@ -361,7 +368,8 @@ begin
                 return x;
             end if;
             if i = ENTRIES - 1 and rnd(0, 2) > 0 then
-                return x"1F";                                  -- the rest of the memory is open
+                -- The rest of the memory is open
+                return x"1F";
             end if;
             if rnd(0, 1) = 0 then
                 return x"00";
@@ -370,7 +378,8 @@ begin
             if i > 6 then
                 x(7) := one_in(8);
             end if;
-            x(2) := x(2) or x(0);                               -- executable more often than not
+            -- Executable more often than not
+            x(2) := x(2) or x(0);
             return x;
         end function;
 
@@ -608,13 +617,16 @@ begin
     -- Checks each fetch and data access against the PMP model
     monitor: process
 
-        variable m, next_m, wide : boolean := true;    -- the model's privilege, now and after a return
-        variable d, next_d : boolean := false;         -- and debug mode
-        variable exempted, barred : natural := 0;      -- the debugger's code: ran against the PMP, refused to others
-        variable freed, held, kept_out : natural := 0; -- data in its area: passed against the PMP; refused to its other
-                                                       -- instructions; refused to others
+        -- Privilege and debug mode in the model, now and after a return
+        variable m, next_m, wide : boolean := true;
+        variable d, next_d : boolean := false;
+        -- Debugger code: run against the PMP, and refused to others
+        variable exempted, barred : natural := 0;
+        -- Debugger data: passed against the PMP, refused to its other code and to others
+        variable freed, held, kept_out : natural := 0;
         variable plain, legal : boolean;
-        variable first_clk : boolean := true;          -- of a state
+        -- First clock of a state
+        variable first_clk : boolean := true;
         variable last      : event_t := BOOT;
         variable seen      : counts_t := (others => 0);
         variable ran_m, ran_u, denied : natural := 0;
@@ -679,7 +691,7 @@ begin
             seen(BOOT) := seen(BOOT) + 1;
             first_clk := true;
         else
-            -- Each clk: what the bus carries, stalled or not. Trap entry fetches one word that nobody runs.
+            -- Check each bus access; a trap entry fetches one word that is never run
             if first_clk then
                 next_m := m;
                 next_d := (d or in_halt = '1') and in_dret = '0';
@@ -770,7 +782,8 @@ begin
         variable pc    : natural;
         variable n, k  : natural;
         variable gap   : natural range 0 to 1;
-        variable kind  : natural := SEED;            -- of the next access of the debugger
+        -- Kind of the next debugger access
+        variable kind  : natural := SEED;
         variable stuck : natural := 0;
 
         -- Random integer in a range
@@ -783,7 +796,8 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
-        ---- a small assembler ----
+        -- === Assembler ===
+        -- Append one instruction
         procedure op16(i : half_t) is
         begin
             code(pc / 2) := i;
@@ -867,26 +881,32 @@ begin
             borders(k) <= a;
             k := k + 1;
         end procedure;
-        -- An access of the debugger at x30, of each kind in turn.
+        -- Debugger access at the address in x30, of each kind in turn
         procedure touch is
             constant ALT : natural := rnd(0, 1);
         begin
             kind := kind + 1;
             case kind mod 12 is
-                when 0 | 1  => itype(0, 30, 2, 31, 16#03#);                       -- lw
-                when 2      => itype(2 * rnd(0, 1), 30, 1, 31, 16#03#);           -- lh
-                when 3      => itype(rnd(0, 3), 30, 4, 31, 16#03#);               -- lbu
+                -- Loads
+                when 0 | 1  => itype(0, 30, 2, 31, 16#03#);
+                when 2      => itype(2 * rnd(0, 1), 30, 1, 31, 16#03#);
+                when 3      => itype(rnd(0, 3), 30, 4, 31, 16#03#);
+                -- Stores
                 when 4 | 5  => sw(31, 30, 0);
-                when 6      => op32("0000000" & u(31, 5) & u(30, 5) & "000" & u(rnd(0, 3), 5) & u(16#23#, 7));   -- sb
-                when 7      => op32("0001000" & "00000" & u(30, 5) & "010" & u(31, 5) & u(16#2F#, 7));       -- lr.w
-                when 8      => op32("0001100" & u(31, 5) & u(30, 5) & "010" & u(31, 5) & u(16#2F#, 7));      -- sc.w
+                when 6      => op32("0000000" & u(31, 5) & u(30, 5) & "000" & u(rnd(0, 3), 5) & u(16#23#, 7));
+                -- lr.w and sc.w
+                when 7      => op32("0001000" & "00000" & u(30, 5) & "010" & u(31, 5) & u(16#2F#, 7));
+                when 8      => op32("0001100" & u(31, 5) & u(30, 5) & "010" & u(31, 5) & u(16#2F#, 7));
+                -- amoadd.w or amoswap.w
                 when 9      => itype(0, 30 * ALT, 0, 31);
                                op32("0000" & u(ALT, 1) & "00" & u(31, 5) & u(30, 5) & "010" & u(31, 5) &
-                                    u(16#2F#, 7));                                -- amoadd.w, amoswap.w
-                when 10     => itype(4, 30, 2, 0, 16#0F#);                        -- cbo.zero
+                                    u(16#2F#, 7));
+                -- cbo.zero
+                when 10     => itype(4, 30, 2, 0, 16#0F#);
                 when others =>
+                    -- cm.push or cm.pop
                     itype(0, 30, 0, 2);
-                    op16("101110" & u(ALT, 1) & "0" & u(rnd(4, 6), 4) & "0010");    -- cm.push, cm.pop
+                    op16("101110" & u(ALT, 1) & "0" & u(rnd(4, 6), 4) & "0010");
                     op16(x"0001");
             end case;
         end procedure;
@@ -901,7 +921,8 @@ begin
             csrw(csr, tmp);
         end procedure;
 
-        -- x10-x15 work, x16 x17 data in shared memory and TCM, x18 x19 a cfg word and an address for the field,
+        -- Program: start code, debug handler, trap handler and field
+        -- x10-x15 work, x16 x17 data, x18 x19 PMP values for the field
         -- x27 bench registers, x28 x29 trap handler, x30 x31 debug handler
         procedure program is
             variable loop_at : natural;
@@ -931,19 +952,20 @@ begin
             end loop;
 
             -- Set up traps and interrupts
-            csrw(16#7C0#, 0);                        -- mtrapctl: standard traps
+            -- Standard traps, their handler and the enabled lines
+            csrw(16#7C0#, 0);
             li(20, HANDLER_AT + TCM * rnd(0, 1));
-            csrw(16#305#, 20);                       -- mtvec
+            csrw(16#305#, 20);
             li(20, 16#888#);
-            csrw(16#304#, 20);                       -- mie
-            li(24, FIELD_AT + FIELD_LEN - 8);        -- an ecall
+            csrw(16#304#, 20);
+            -- First return address: an ecall
+            li(24, FIELD_AT + FIELD_LEN - 8);
             csrw(16#341#, 24);
             sw(0, 27, R_START);
             op32(x"00000073");
             assert pc <= HANDLER_AT severity failure;
 
-            -- The debug handler: from the entry page to the program buffer and back, with dret in the last words of the
-            -- page. With gap = 1 an instruction of somebody else begins or ends in the first and last word.
+            -- Debug handler; with gap set, foreign code touches its first and last word
             k   := 0;
             gap := rnd(0, 1);
             for i in 0 to 2 loop
@@ -970,7 +992,8 @@ begin
                 border(DEBUG_END);
             end if;
             n_borders <= k;
-            for a in 0 to 1 loop                     -- stop whoever runs on behind the code
+            -- Stop whoever runs on behind the code
+            for a in 0 to 1 loop
                 pc := BUFFER_END + 16#10# + a * (DEBUG_END - BUFFER_END);
                 op32(x"00000073");
             end loop;
@@ -994,26 +1017,31 @@ begin
             load_csr(16#7B0#, R_DCSR, 31);
             jump(DEBUG_END - 4 - 4 * gap);
             pc := DEBUG_END - 4 - 4 * gap;
-            op32(x"7B200073");                       -- dret
+            -- dret
+            op32(x"7B200073");
 
             -- Trap handler: draw new settings and return somewhere random
             pc := HANDLER_AT;
-            csrw(16#341#, 24);                       -- a stray mret must not lead into the middle of this handler
+            -- A stray mret must not lead into the middle of this handler
+            csrw(16#341#, 24);
             csrr(29, 16#342#);
             sw(29, 27, R_CAUSE);
             for i in 0 to ENTRIES - 1 loop
                 load_csr(16#3B0# + i, R_ADDR + 4 * i, 28);
             end loop;
             load_csr(16#3A0#, R_CFG, 28);
-            lw(18, 27, R_LOCK);                      -- before entries 8 to 10 can lock: the field code may run next
+            -- Read these before more entries can lock, because the field may run next
+            lw(18, 27, R_LOCK);
             lw(19, 27, R_ADDR + 4 * 6);
             load_csr(16#3A1#, R_CFG + 4, 28);
             load_csr(16#3A2#, R_CFG + 8, 28);
             load_csr(16#341#, R_MEPC, 28);
             lw(29, 27, R_POINTER);
             load_csr(16#300#, R_MSTATUS, 28);
-            lw(28, 29, 0);                           -- MPRV decides whose access this is
-            op32(x"30200073");                       -- mret
+            -- MPRV decides whose access this is
+            lw(28, 29, 0);
+            -- mret
+            op32(x"30200073");
             assert pc <= HANDLER_AT + FIELD_LEN severity failure;
 
             -- Field of random instructions
@@ -1023,15 +1051,18 @@ begin
                 starts(n) <= pc;
                 n := n + 1;
                 case rnd(0, 23) is
-                    when 0 to 8   => op16("000" & "0" & u(rnd(10, 15), 5) & u(rnd(0, 31), 5) & "01");   -- c.addi
-                    when 9 to 13  => itype(rnd(0, 2047), rnd(10, 15), 0, rnd(10, 15));                  -- addi
+                    -- c.addi and addi
+                    when 0 to 8   => op16("000" & "0" & u(rnd(10, 15), 5) & u(rnd(0, 31), 5) & "01");
+                    when 9 to 13  => itype(rnd(0, 2047), rnd(10, 15), 0, rnd(10, 15));
                     when 14 | 15  => lw(rnd(10, 15), rnd(16, 17), 4 * rnd(0, 63));
                     when 16       => sw(rnd(10, 15), rnd(16, 17), 4 * rnd(0, 63));
                     when 17       => branch(rnd(4, 7), rnd(10, 15), rnd(10, 15), pc + 4);
-                    when 18       => op32(x"00000073");                                                 -- ecall
-                    when 19       => op32(x"00100073");                                                 -- ebreak
-                    when 20       => op32(x"0000000F");                                                 -- fence
-                    when 21       => op32(x"30200073");                                                 -- mret
+                    -- ecall, ebreak, fence and mret
+                    when 18       => op32(x"00000073");
+                    when 19       => op32(x"00100073");
+                    when 20       => op32(x"0000000F");
+                    when 21       => op32(x"30200073");
+                    -- PMP writes
                     when 22       => csrw(16#3A1#, 18);
                     when others   => csrw(16#3B6#, 19);
                 end case;

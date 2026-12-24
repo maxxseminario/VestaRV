@@ -1,8 +1,6 @@
 -- VestaRV: clock-select testbench
--- SYSTEM and two TIMERs wired as in the MCU, driven by register writes only while every clock ratio and phase is swept.
--- Three properties are graded: no clock output has a high or low phase shorter than half the period of the fastest
--- source, no source-gate enable moves while its clock is low, and every clock output runs again once software has put
--- its selection back.
+-- Switches the clocks of SYSTEM and two timers at random periods, phases and spacing
+-- No clock may show a short phase or stay stopped, and no gate enable may move at a low clock
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -14,7 +12,7 @@ use work.periph_tb_pkg.all;
 
 entity clock_select_tb is
     generic (
-        -- 5 is the random walk, the others are directed
+        -- Test group, number of episodes and random seed; group 5 mixes everything at random
         GROUP_SEL : natural := 5;
         EPISODES  : natural := 200;
         SEED      : positive := 1
@@ -39,7 +37,8 @@ architecture sim of clock_select_tb is
 
     -- === Signal declarations ===
     type time_arr is array (natural range <>) of time;
-    -- Half periods in the order HFXT, LFXT, DCO0, DCO1.
+
+    -- Half periods and levels of HFXT, LFXT, DCO0 and DCO1; a dead source does not run
     signal half   : time_arr(0 to 3) := (20 ns, 503 ns, 13 ns, 31 ns);
     signal osc    : std_logic_vector(0 to 3) := "0000";
     signal dead   : std_logic_vector(0 to 3) := "0000";
@@ -57,16 +56,16 @@ architecture sim of clock_select_tb is
     type bus_arr is array (0 to 2) of periph_bus_t;
     signal pbus  : bus_arr := (others => PERIPH_BUS_IDLE);
 
-    -- 0 MCLK, 1 SMCLK, 2 LFXT, 3 HFXT, 4 and 5 the timer clocks
+    -- Watched clocks: MCLK, SMCLK, LFXT, HFXT and the two timer clocks
     signal mon    : std_logic_vector(0 to 5);
     signal armed  : boolean := false;
 
-    -- Edge and short-phase counts per clock
+    -- Edges and short phases of each clock, and the shortest legal phase
     type cnt_arr is array (0 to 5) of natural;
     signal edges, shorts : cnt_arr := (others => 0);
     signal tmin   : time := 0 ns;
 
-    -- The gate enables, HFXT, LFXT and SMCLK
+    -- Gate enables and gated clocks of HFXT, LFXT and SMCLK, with the count of bad moves
     signal gate_en, gate_ck : std_logic_vector(0 to 2);
     type nat3 is array (0 to 2) of natural;
     signal loose            : nat3 := (others => 0);
@@ -74,7 +73,7 @@ architecture sim of clock_select_tb is
 begin
 
     -- === Clock sources ===
-    -- HFXT and LFXT always run. A DCO starts after its enable and stops at the end of a low phase.
+    -- HFXT and LFXT always run
     xtal: for i in 0 to 1 generate
         process begin
             wait for half(i);
@@ -82,6 +81,7 @@ begin
         end process;
     end generate;
 
+    -- A DCO starts some time after its enable and stops at the end of a low phase
     dco: for i in 2 to 3 generate
         process begin
             if dco_en(i) /= '1' or dead(i) = '1' then
@@ -96,7 +96,7 @@ begin
     end generate;
 
     -- === Devices under test ===
-    -- The clock and reset block
+    -- Clock and reset block
     sys: entity work.SYSTEM
         port map (
             clk_lfxt_in  => osc(1),
@@ -194,13 +194,13 @@ begin
         end process;
     end generate;
 
-    -- Source-gate enables and the clocks they gate
+    -- Gate enables and the clocks they gate
     gate_en <= <<signal .clock_select_tb.sys.cg_clk_hfxt.En : std_logic>>
              & <<signal .clock_select_tb.sys.cg_clk_lfxt.En : std_logic>>
              & <<signal .clock_select_tb.sys.cg_smclk.En : std_logic>>;
     gate_ck <= osc(0) & osc(1) & <<signal .clock_select_tb.sys.cg_smclk.ClkIn : std_logic>>;
 
-    -- A gate enable that moves while its clock is low can race the next rising edge.
+    -- An enable that moves while its clock is low can race the next rising edge
     enables: for i in 0 to 2 generate
         process (gate_en(i)) begin
             if armed and gate_ck(i) = '0' then
@@ -229,7 +229,7 @@ begin
             return integer(floor(r * real(n)));
         end function;
 
-        -- One register write, on the MCLK it is clocked by, followed by gap idle MCLK cycles.
+        -- Writes one register, then waits gap MCLK cycles; a stopped MCLK does not hang it
         procedure wr(
             dev,
             slot,
@@ -293,7 +293,7 @@ begin
             end if;
         end procedure;
 
-        -- All sources on, everything on HFXT through SMCLK: every clock must run.
+        -- Selects HFXT everywhere with all sources on, after which every clock must run
         procedure recover(tag : string) is
         begin
             wr(0, SLOT_CLK_CR, 0);
@@ -313,7 +313,7 @@ begin
             start;
             case GROUP_SEL is
                 when 0 =>
-                    -- SMCLK select, taken back after 4 to 200 MCLK cycles
+                    -- SMCLK select, taken back after a random time
                     src := 1 + rnd(3);
                     wr(0, SLOT_CLK_CR, src * SMCLK_LF, 4 + rnd(2 ** (1 + rnd(8))));
                     wr(0, SLOT_CLK_CR, 0);
@@ -321,7 +321,7 @@ begin
                     recover("SMCLK select taken back");
 
                 when 1 =>
-                    -- the same with the slow source switched off, then on
+                    -- The same with the slow source switched off, then on
                     wr(0, SLOT_CLK_CR, LFXTOFF);
                     wait for 4 * slow;
                     wr(0, SLOT_CLK_CR, LFXTOFF + SMCLK_LF, 4 + rnd(2 ** (1 + rnd(8))));
@@ -332,7 +332,7 @@ begin
                     recover("source on after a select taken back");
 
                 when 2 =>
-                    -- timer select, taken back
+                    -- Timer select, taken back
                     src := 1 + rnd(3);
                     wr(1, SLOT_TIM_CR, TEN + src * SSEL, 4 + rnd(2 ** (1 + rnd(8))));
                     wr(1, SLOT_TIM_CR, TEN);
@@ -348,7 +348,7 @@ begin
                     recover("MCLK select taken back");
 
                 when 4 =>
-                    -- a timer's source is switched off under it, then the timer moves away
+                    -- The source of a timer is switched off, then the timer moves away
                     src := 2 + rnd(2);
                     cr  := LFXTOFF;
                     if src = 3 then
@@ -366,7 +366,7 @@ begin
                     recover("timer source off");
 
                 when 6 =>
-                    -- both dividers, any value to any value at any spacing
+                    -- Both dividers, any change at any spacing
                     for k in 1 to 2 + rnd(6) loop
                         wr(0, SLOT_DIV_CR, rnd(4) + 8 * rnd(4), 4 + rnd(2 ** (1 + rnd(6))));
                     end loop;
@@ -374,7 +374,7 @@ begin
                     recover("divider changes");
 
                 when 7 =>
-                    -- SMCLK switched off, a timer moved off it
+                    -- SMCLK switched off, then a timer moves away from it
                     wr(0, SLOT_CLK_CR, SMCLKOFF);
                     wait for 1 us;
                     wr(1, SLOT_TIM_CR, TEN + SSEL * (1 + rnd(3)));
@@ -383,7 +383,7 @@ begin
                     recover("SMCLK off");
 
                 when 8 =>
-                    -- LFXT or a DCO is missing: selecting it and coming back must not lock anything
+                    -- Selecting a missing source and coming back must not stop the other clocks
                     src       := 1 + rnd(3);
                     dead(src) <= '1';
                     wait for 2 us;
@@ -394,7 +394,7 @@ begin
                         wr(0, SLOT_CLK_CR, 0);
                         wr(2, SLOT_TIM_CR, TEN + SSEL);
                     else
-                        -- the watchdog has to bring the block back by itself
+                        -- The watchdog must bring the block back by itself
                         wr(0, SLOT_WDT_PASS, to_integer(unsigned(WDT_UNLCK_PASSWD)));
                         wr(0, SLOT_WDT_CR, 128 + 16, 0);
                         wait until resetn = '0' for 100 us;
@@ -418,14 +418,16 @@ begin
                     dead <= "0000";
 
                 when others =>
-                    -- any mix of selects, dividers and on or off bits, at any spacing
+                    -- Any mix of selects, dividers and switched-off sources, at any spacing
                     for k in 1 to 6 + rnd(10) loop
                         if rnd(5) = 0 then
                             wr(0, SLOT_DIV_CR, rnd(4) + 8 * rnd(4));
                         elsif rnd(2) = 0 then
                             cr := rnd(16) + LFXTOFF * rnd(16) + SMCLKOFF * (rnd(3) / 2);
+
+                            -- MCLK from LFXT is legal but slow, so use it rarely
                             if (cr / 4) mod 4 = 1 and cr mod 4 = 1 and rnd(4) > 0 then
-                                cr := cr - 1;     -- MCLK from LFXT is legal but slow: keep it rare
+                                cr := cr - 1;
                             end if;
                             wr(0, SLOT_CLK_CR, cr);
                         else

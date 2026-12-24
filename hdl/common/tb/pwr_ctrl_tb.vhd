@@ -1,8 +1,5 @@
 -- VestaRV: power controller testbench
--- Unit proof for the per-tile MTCMOS sequencers plus the PGOOD/field boot gate and strap self-arm.
--- It drives the arbiter slave port directly (en is a one-cycle strobe, we the active-high lane vector, addr a word offset, the registered read valid the cycle after the strobe) and the three async pad inputs pgood_pad, strap_pad and field_detect, which are 2-FF synchronized inside the DUT.
--- Self-checking: every check reports and keeps going, and the bench ends with ALL TESTS PASSED or TB FAILED.
--- Two shapes matter: the small-delay sweep (T_SEQ=2, T_RAIL=8, STRAP_SETTLE=8) that keeps the sim short, and the SHIPPED shape NHARTS=5, T_SEQ=4, T_RAIL=256 that MCU.vhd instantiates. The poll guard scales with the generics so both hold.
+-- Checks the power sequence of each tile, the boot gate, the strap input and the task wake
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -41,33 +38,33 @@ architecture tb of pwr_ctrl_tb is
     signal pd_rstn   : std_logic_vector(NHARTS-1 downto 1);
 
     -- Pad inputs and the gated reset output
-    signal pgood_pad    : std_logic := '1';   -- default tie for the unused-feature config
+    signal pgood_pad    : std_logic := '1';
     signal strap_pad    : std_logic := '0';
     signal field_detect : std_logic := '0';
     signal pgood_rstn   : std_logic;
 
-    -- Event-fabric task-wake tap: a one-mclk pulse, inert by default like the DUT port default.
+    -- Task wake pulse
     signal task_wake : std_logic := '0';
 
-    -- End of test flag and failure count
-    signal done  : boolean := false;   -- stops the clock once the verdict is printed
-    signal fails : integer := 0;       -- failed-check tally driving the verdict
+    -- End-of-test flag and failure count
+    signal done  : boolean := false;
+    signal fails : integer := 0;
 
-    -- Register word offsets, mirroring the DUT map.
+    -- Register word offsets, which must match the power controller
     constant PWRCR    : natural := 0;
     constant PWRSR0   : natural := 1;
     constant PWRWAKE  : natural := 5;
     constant PWRSTS   : natural := 6;
     constant TASKWKM  : natural := 7;
 
-    -- PWRWAKE bit masks (boot-gate arm and release-source enables).
+    -- PWRWAKE bits: arm the gate, choose what releases it
     constant GATE_EN    : std_logic_vector(31 downto 0) := x"00000001";
     constant RLS_PGOOD  : std_logic_vector(31 downto 0) := x"00000002";
     constant RLS_FIELD  : std_logic_vector(31 downto 0) := x"00000004";
     constant SW_RELEASE : std_logic_vector(31 downto 0) := x"00000008";
     constant REHOLD     : std_logic_vector(31 downto 0) := x"00000010";
 
-    -- PWRSTS bit indices
+    -- Bit numbers in PWRSTS
     constant B_PGOOD_LIVE  : natural := 0;
     constant B_FIELD_LIVE  : natural := 1;
     constant B_STRAP       : natural := 2;
@@ -75,27 +72,20 @@ architecture tb of pwr_ctrl_tb is
     constant B_BOOT_HOLD   : natural := 4;
     constant B_RLS_LATCHED : natural := 5;
 
-    -- PWRSR per-tile state nibbles.
+    -- Tile states in PWRSR
     constant N_ON  : std_logic_vector(3 downto 0) := x"0";
     constant N_OFF : std_logic_vector(3 downto 0) := x"3";
 
-    -- Number of live PWRSR words: 8 tile nibbles per 32-bit word.
+    -- Number of PWRSR words in use, with eight tiles in each
     constant NSRW : natural := (NHARTS + 7) / 8;
 
-    -- Poll budget for poll_nibble, in bus reads.
-    -- Each read is 3 mclk cycles, and the slowest transition polled for is the
-    -- wake path S_OFF -> S_RAIL (T_RAIL cycles) -> S_UNISO (T_SEQ cycles) ->
-    -- S_ON, so the guard MUST scale with the generics. It was a fixed 61 reads
-    -- = 183 cycles, which covers T_RAIL=8 but not the shipped T_RAIL=256
-    -- (MCU.vhd:3030 instantiates NHARTS=5, T_SEQ=4, T_RAIL=256): at that shape
-    -- the wake landed outside the window and 12 checks failed for want of
-    -- budget, with the RTL correct. The 192-cycle term is slack for the
-    -- register-strobe and synchronizer latency around each transition.
+    -- Limit on polling, which must grow with the wake delays of the controller
     constant POLL_CYCLES : natural := T_RAIL + 4 * T_SEQ + 192;
     constant POLL_READS  : natural := (POLL_CYCLES + 2) / 3;
 
 begin
 
+    -- Clock
     clk <= not clk after CLK_PERIOD / 2 when not done else '0';
 
     -- === Device under test ===
@@ -137,7 +127,7 @@ begin
             end loop;
         end procedure;
 
-        -- One-cycle strobe; the registered read is sampled the cycle after it.
+        -- Reads a register, with the data valid in the cycle after the strobe
         procedure bus_read(
             waddr      : natural;
             variable v : out std_logic_vector(31 downto 0)) is
@@ -152,7 +142,7 @@ begin
             v := rdata;
         end procedure;
 
-        -- One-cycle write strobe with an explicit byte-lane mask.
+        -- Writes chosen byte lanes of a register
         procedure bus_write(
             waddr : natural;
             v     : std_logic_vector(31 downto 0);
@@ -169,7 +159,7 @@ begin
             wait until rising_edge(clk);
         end procedure;
 
-        -- One-mclk task_wake pulse, using the bus_write idiom: asserted after one clock edge, sampled by the DUT at the next, then deasserted.
+        -- Pulses the task wake for one clock
         procedure pulse_task_wake is
         begin
             wait until rising_edge(clk);
@@ -179,7 +169,7 @@ begin
             wait until rising_edge(clk);
         end procedure;
 
-        -- Record a failed expectation and keep going, so one run reports every defect.
+        -- Counts and reports a failed check without stopping
         procedure check(
             cond : boolean;
             msg  : string) is
@@ -187,12 +177,11 @@ begin
             if not cond then
                 fails <= fails + 1;
                 report "CHECK FAILED: " & msg severity error;
-                wait for 0 ns;  -- let the fails increment land
+                wait for 0 ns;
             end if;
         end procedure;
 
-        -- Pulse reset; the caller must already have set the pad inputs.
-        -- It waits past the strap-settle window, so the boot gate has resolved by the time it returns.
+        -- Resets with the pads already set, and waits until the strap has been sampled
         procedure do_reset is
         begin
             resetn <= '0';
@@ -203,7 +192,7 @@ begin
             tick(STRAP_SETTLE + 6);
         end procedure;
 
-        -- Poll PWRSR until that hart's nibble reaches the target, giving up after POLL_READS reads (a bound that scales with T_RAIL and T_SEQ).
+        -- Polls a tile until it reaches a state, up to the limit
         procedure poll_nibble(
             hart        : natural;
             target      : std_logic_vector(3 downto 0);
@@ -232,13 +221,13 @@ begin
         variable exp : std_logic_vector(31 downto 0);
     begin
         -- === Tests ===
-        -- Initial pad ties for case 1, the unused-feature config.
+        -- Pads for the case without a boot gate
         pgood_pad    <= '1';
         strap_pad    <= '0';
         field_detect <= '0';
         do_reset;
 
-        -- 1. backward-compat: reset is a no-op, PWRCR gates and wakes
+        -- 1: without a boot gate, and a tile switched off and on
         check(pgood_rstn = '1', "1: pgood_rstn not released after reset");
         bus_read(PWRCR, rd);
         check(rd = x"00000000", "1: PWRCR not 0 at reset");
@@ -250,14 +239,15 @@ begin
         check(rd(B_STRAP_VALID) = '1', "1: STRAP_VALID not set after settle");
         check(rd(B_BOOT_HOLD)   = '0', "1: BOOT_HOLD set with no arm");
 
-        -- Gate tile 1 and check the OFF-state controls.
+        -- Switch tile 1 off
         bus_write(PWRCR, x"00000002", "1111");
         poll_nibble(1, N_OFF, ok);
         check(ok, "1: tile 1 did not reach OFF");
         check(pd_iso_en(1) = '1', "1: pd_iso_en(1) not asserted in OFF");
         check(pd_sleep(1)  = '1', "1: pd_sleep(1) not asserted in OFF");
         check(pd_rstn(1)   = '0', "1: pd_rstn(1) not held in OFF");
-        -- Wake tile 1 again and check every control is released.
+
+        -- Switch it on again
         bus_write(PWRCR, x"00000000", "1111");
         poll_nibble(1, N_ON, ok);
         check(ok, "1: tile 1 did not wake to ON");
@@ -265,7 +255,7 @@ begin
         check(pd_sleep(1)  = '0', "1: pd_sleep(1) not released");
         check(pd_rstn(1)   = '1', "1: pd_rstn(1) not released");
 
-        -- 2. strap sample, latch-once
+        -- 2: the strap is sampled once after reset and holds the boot
         strap_pad    <= '1';
         pgood_pad    <= '0';
         field_detect <= '0';
@@ -275,35 +265,36 @@ begin
         check(rd(B_STRAP_VALID) = '1', "2: STRAP_VALID not set");
         check(rd(B_BOOT_HOLD)   = '1', "2: BOOT_HOLD not set (self-arm)");
         check(pgood_rstn = '0', "2: pgood_rstn not held (self-arm on !PGOOD)");
-        -- One-shot: dropping the pad must not clear the latched strap.
+
+        -- A later change of the pad has no effect
         strap_pad <= '0';
         tick(6);
         bus_read(PWRSTS, rd);
         check(rd(B_STRAP)     = '1', "2: STRAP cleared on pad drop (not one-shot)");
         check(rd(B_BOOT_HOLD) = '1', "2: BOOT_HOLD released without PGOOD");
 
-        -- 3. self-arm release + brownout re-hold
-        pgood_pad <= '1';          -- PGOOD arrives, so the self-armed gate should release
+        -- 3: power good releases the gate, and a brownout closes it again
+        pgood_pad <= '1';
         tick(6);
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD) = '0', "3: BOOT_HOLD not released on PGOOD");
         check(pgood_rstn = '1', "3: pgood_rstn not released on PGOOD");
-        pgood_pad <= '0';          -- brownout: the strap ORs REHOLD, so the gate must come back
+        pgood_pad <= '0';
         tick(6);
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD) = '1', "3: BOOT_HOLD did not re-hold on brownout");
         check(pgood_rstn = '0', "3: pgood_rstn not re-held on brownout");
-        pgood_pad <= '1';          -- recovery
+        pgood_pad <= '1';
         tick(6);
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD) = '0', "3: BOOT_HOLD not released on PGOOD return");
 
-        -- 4. software-arm path (no strap)
+        -- 4: gate armed by software, which a brownout does not close again
         strap_pad    <= '0';
         pgood_pad    <= '0';
         field_detect <= '0';
         do_reset;
-        bus_write(PWRWAKE, GATE_EN or RLS_PGOOD, "1111");   -- arm the gate and wait on PGOOD
+        bus_write(PWRWAKE, GATE_EN or RLS_PGOOD, "1111");
         tick(2);
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD)   = '1', "4: BOOT_HOLD not set on SW arm");
@@ -313,36 +304,37 @@ begin
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD)   = '0', "4: BOOT_HOLD not released on PGOOD");
         check(rd(B_RLS_LATCHED) = '1', "4: RLS_LATCHED not set after release");
-        pgood_pad <= '0';          -- drop PGOOD; with REHOLD=0 the release is a one-shot and stays released
+        pgood_pad <= '0';
         tick(6);
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD)   = '0', "4: one-shot re-held on PGOOD drop");
         check(rd(B_RLS_LATCHED) = '1', "4: RLS_LATCHED lost after drop");
 
-        -- 5. negctrl: disabled source does not release
+        -- 5: a source that is not enabled does not release the gate
         strap_pad    <= '0';
         pgood_pad    <= '0';
         field_detect <= '0';
         do_reset;
-        bus_write(PWRWAKE, GATE_EN or RLS_PGOOD, "1111");   -- RLS_FIELD deliberately NOT set
-        field_detect <= '1';                                -- assert the disabled source
+        bus_write(PWRWAKE, GATE_EN or RLS_PGOOD, "1111");
+        field_detect <= '1';
         tick(10);
         bus_read(PWRSTS, rd);
         check(rd(B_FIELD_LIVE) = '1', "5: FIELD_LIVE not synced");
         check(rd(B_BOOT_HOLD)  = '1', "5: disabled field released the gate");
-        -- Now enable RLS_FIELD: the same held field level must release the gate.
+
+        -- Once enabled, the same input releases it
         bus_write(PWRWAKE, GATE_EN or RLS_PGOOD or RLS_FIELD, "1111");
         tick(4);
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD) = '0', "5: enabled field did not release");
 
-        -- 6. negctrl: armed gate with no release source holds
+        -- 6: with no source enabled, only the software release opens the gate
         strap_pad    <= '0';
         pgood_pad    <= '0';
         field_detect <= '0';
         do_reset;
-        bus_write(PWRWAKE, GATE_EN, "1111");                -- arm with no release source enabled
-        pgood_pad    <= '1';                                -- drive both live inputs high
+        bus_write(PWRWAKE, GATE_EN, "1111");
+        pgood_pad    <= '1';
         field_detect <= '1';
         tick(18);
         bus_read(PWRSTS, rd);
@@ -350,48 +342,52 @@ begin
         check(rd(B_FIELD_LIVE) = '1', "6: FIELD_LIVE not high");
         check(rd(B_BOOT_HOLD)  = '1', "6: gate released with no enabled source");
         check(pgood_rstn = '0', "6: pgood_rstn released with no enabled source");
-        bus_write(PWRWAKE, GATE_EN or SW_RELEASE, "1111");  -- forced proceed, the software override
+        bus_write(PWRWAKE, GATE_EN or SW_RELEASE, "1111");
         tick(4);
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD) = '0', "6: SW_RELEASE did not release");
         check(pgood_rstn = '1', "6: pgood_rstn not released by SW_RELEASE");
 
-        -- 7. PWRWAKE readback + reserved words
+        -- 7: PWRWAKE readback and unused words
         strap_pad <= '0';
         pgood_pad <= '1';
         do_reset;
-        bus_write(PWRWAKE, x"0000001F", "1111");            -- all five live bits
+        bus_write(PWRWAKE, x"0000001F", "1111");
         bus_read(PWRWAKE, rd);
         check(rd = x"0000001F", "7: PWRWAKE 5-bit readback wrong");
-        bus_write(PWRWAKE, x"FFFFFFFF", "1111");            -- upper bits must not stick
+        bus_write(PWRWAKE, x"FFFFFFFF", "1111");
         bus_read(PWRWAKE, rd);
         check(rd = x"0000001F", "7: PWRWAKE stored bits above 4:0");
-        bus_write(PWRWAKE, x"00000000", "1111");            -- disarm again to leave a clean state
-        -- Reserved words 7 to 15 must read 0.
+        bus_write(PWRWAKE, x"00000000", "1111");
+
+        -- Unused words read zero
         bus_read(7, rd);
         check(rd = x"00000000", "7: word 7 not 0");
         bus_read(10, rd);
         check(rd = x"00000000", "7: word 10 not 0");
         bus_read(15, rd);
         check(rd = x"00000000", "7: word 15 not 0");
-        -- A PWRSR word above the live array reads 0; the guard keeps the probe below PWRWAKE.
+
+        -- So does a status word above the last tile
         if NSRW + 1 < PWRWAKE then
             bus_read(NSRW + 1, rd);
             check(rd = x"00000000", "7: PWRSR word above NSRW not 0");
         end if;
 
-        -- 8. boot-gate / tile-FSM independence
+        -- 8: the boot gate and the tile sequence do not affect each other
         strap_pad    <= '0';
         pgood_pad    <= '1';
         field_detect <= '0';
         do_reset;
-        -- Arm AND immediately release through SW_RELEASE, a one-shot.
+
+        -- Arm and release the gate in one write
         bus_write(PWRWAKE, GATE_EN or SW_RELEASE, "1111");
         tick(4);
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD)   = '0', "8: boot gate not released");
         check(rd(B_RLS_LATCHED) = '1', "8: boot gate release not latched");
-        -- With the boot gate settled, the tile sequencer must still work.
+
+        -- Switch tile 1 off and on
         bus_write(PWRCR, x"00000002", "1111");
         poll_nibble(1, N_OFF, ok);
         check(ok, "8: tile 1 did not gate while boot gate released");
@@ -400,18 +396,19 @@ begin
         poll_nibble(1, N_ON, ok);
         check(ok, "8: tile 1 did not wake while boot gate released");
         check(pd_rstn(1) = '1', "8: pd_rstn(1) not released after wake (indep)");
-        -- The boot gate must be untouched by that tile activity.
+
+        -- The gate has not changed
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD) = '0', "8: tile activity disturbed the boot gate");
 
-        -- 9. task-wake tap
+        -- 9: task wake
         strap_pad    <= '0';
         pgood_pad    <= '1';
         field_detect <= '0';
         task_wake    <= '0';
         do_reset;
 
-        -- --- 9a. W_TASKWKM RW readback: reset 0, walking-1, with bit 0 and out-of-range bits read-only 0.
+        -- 9a: the wake mask holds one bit for each tile
         bus_read(TASKWKM, rd);
         check(rd = x"00000000", "9a: TASKWKM not 0 at reset");
         for h in 1 to NHARTS-1 loop
@@ -421,31 +418,34 @@ begin
             bus_read(TASKWKM, rd);
             check(rd = wv, "9a: TASKWKM walking-1 bit " & integer'image(h) & " readback wrong");
         end loop;
-        -- Bit 0 is hart 0, always-on, so it has no storage and reads back 0.
+
+        -- Bit 0 stands for hart 0, which is always on
         bus_write(TASKWKM, x"00000001", "1111");
         bus_read(TASKWKM, rd);
         check(rd = x"00000000", "9a: TASKWKM bit 0 not RO 0");
-        -- The out-of-range bit just above NHARTS-1 has no storage either, so it reads back 0.
+
+        -- The bit above the last tile does not exist
         wv := (others => '0');
         wv(NHARTS) := '1';
         bus_write(TASKWKM, wv, "1111");
         bus_read(TASKWKM, rd);
         check(rd = x"00000000", "9a: TASKWKM out-of-range bit not RO 0");
-        -- All-ones write: only bits NHARTS-1 down to 1 stick.
+
+        -- All ones leaves only the tile bits set
         bus_write(TASKWKM, x"FFFFFFFF", "1111");
         exp := (others => '0');
         exp(NHARTS-1 downto 1) := (others => '1');
         bus_read(TASKWKM, rd);
         check(rd = exp, "9a: TASKWKM all-ones write did not mask to NHARTS-1:1");
-        bus_write(TASKWKM, x"00000000", "1111");   -- clean up
+        bus_write(TASKWKM, x"00000000", "1111");
 
-        -- --- 9b. Task-wake basics: gate tile 1, mask tile 1, and a pulse must wake it.
-        bus_write(PWRCR, x"00000002", "1111");      -- gate tile 1
+        -- 9b: a pulse wakes a tile in the mask
+        bus_write(PWRCR, x"00000002", "1111");
         poll_nibble(1, N_OFF, ok);
         check(ok, "9b: tile 1 did not reach OFF before task-wake");
         wv := (others => '0');
         wv(1) := '1';
-        bus_write(TASKWKM, wv, "1111");             -- the mask selects tile 1
+        bus_write(TASKWKM, wv, "1111");
         pulse_task_wake;
         bus_read(PWRCR, rd);
         check(rd(1) = '0', "9b: task_wake did not clear gate_req(1)");
@@ -454,30 +454,31 @@ begin
         check(pd_iso_en(1) = '0', "9b: pd_iso_en(1) not released after task-wake");
         check(pd_sleep(1)  = '0', "9b: pd_sleep(1) not released after task-wake");
         check(pd_rstn(1)   = '1', "9b: pd_rstn(1) not released after task-wake");
-        bus_write(TASKWKM, x"00000000", "1111");    -- clean up
+        bus_write(TASKWKM, x"00000000", "1111");
 
-        -- --- 9c. With mask=0 a pulse must change nothing.
-        bus_write(PWRCR, x"00000002", "1111");      -- gate tile 1 again
+        -- 9c: with an empty mask a pulse does nothing
+        bus_write(PWRCR, x"00000002", "1111");
         poll_nibble(1, N_OFF, ok);
         check(ok, "9c: tile 1 did not reach OFF before mask=0 pulse");
-        pulse_task_wake;                            -- task_wkm is still all zeros
+        pulse_task_wake;
         tick(4);
         bus_read(PWRCR, rd);
         check(rd(1) = '1', "9c: mask=0 task_wake cleared gate_req(1)");
         bus_read(PWRSR0, sr);
         check(sr(4*1+3 downto 4*1) = N_OFF, "9c: mask=0 task_wake moved tile 1 out of OFF");
-        -- Wake tile 1 the ordinary way again, ready for the next check.
+
+        -- Wake tile 1 through the register
         bus_write(PWRCR, x"00000000", "1111");
         poll_nibble(1, N_ON, ok);
         check(ok, "9c: tile 1 did not wake via PWRCR after mask=0 pulse check");
 
-        -- --- 9d. Selectivity: two tiles gated, and the mask selects only tile 1.
-        bus_write(PWRCR, x"00000006", "1111");      -- gate tiles 1 and 2
+        -- 9d: a pulse wakes only the tile in the mask
+        bus_write(PWRCR, x"00000006", "1111");
         poll_nibble(1, N_OFF, ok);
         poll_nibble(2, N_OFF, ok2);
         check(ok  and ok2, "9d: tiles 1/2 did not both reach OFF");
         wv := (others => '0');
-        wv(1) := '1';                                -- mask covers tile 1 only
+        wv(1) := '1';
         bus_write(TASKWKM, wv, "1111");
         pulse_task_wake;
         bus_read(PWRCR, rd);
@@ -489,12 +490,11 @@ begin
         check(sr(4*2+3 downto 4*2) = N_OFF, "9d: unmasked tile 2 left OFF");
         check(pd_rstn(2) = '0', "9d: unmasked tile 2 pd_rstn disturbed");
         bus_write(TASKWKM, x"00000000", "1111");
-        bus_write(PWRCR, x"00000000", "1111");       -- cleanup: wake tile 2 as well
+        bus_write(PWRCR, x"00000000", "1111");
         poll_nibble(2, N_ON, ok2);
         check(ok2, "9d: tile 2 did not wake on cleanup");
 
-        -- --- 9e. Merge and precedence when a PWRCR write and a task_wake pulse land in the same cycle, with both tiles ON and task_wkm selecting tile 1.
-        -- The CPU asks to gate tiles 1 and 2: the masked bit (tile 1) must end 0 because the task wins, while the unmasked bit (tile 2) takes the CPU value of 1.
+        -- 9e: a pulse in the same cycle as a register write wins for the tiles in the mask
         wv := (others => '0');
         wv(1) := '1';
         bus_write(TASKWKM, wv, "1111");
@@ -502,9 +502,9 @@ begin
         en    <= '1';
         we    <= "1111";
         addr  <= conv_std_logic_vector(PWRCR, 4);
-        wdata <= x"00000006";                        -- the CPU asks to gate tiles 1 and 2
-        task_wake <= '1';                             -- coincident task pulse
-        wait until rising_edge(clk);                  -- the DUT samples both on this edge
+        wdata <= x"00000006";
+        task_wake <= '1';
+        wait until rising_edge(clk);
         en        <= '0';
         we        <= "0000";
         task_wake <= '0';
@@ -517,20 +517,20 @@ begin
         bus_read(PWRSR0, sr);
         check(sr(4*1+3 downto 4*1) = N_ON, "9e: masked tile 1 was gated despite task_wake clearing its bit");
         bus_write(TASKWKM, x"00000000", "1111");
-        bus_write(PWRCR, x"00000000", "1111");        -- cleanup: wake tile 2
+        bus_write(PWRCR, x"00000000", "1111");
         poll_nibble(2, N_ON, ok2);
         check(ok2, "9e: tile 2 did not wake on cleanup");
 
-        -- --- 9f. Boot-gate isolation: task_wake pulses in the normal-on state must not perturb pgood_rstn or PWRSTS, i.e. rls_latch and boot_hold.
+        -- 9f: pulses do not disturb the boot gate
         strap_pad    <= '0';
         pgood_pad    <= '1';
         field_detect <= '0';
-        do_reset;                                     -- normal-on state, with the gate released
+        do_reset;
         bus_read(PWRSTS, rd);
         check(pgood_rstn      = '1', "9f: pgood_rstn not released before task_wake probing");
         check(rd(B_BOOT_HOLD) = '0', "9f: BOOT_HOLD set before task_wake probing");
         wv := (others => '0');
-        wv(NHARTS-1 downto 1) := (others => '1');      -- mask covers every tile
+        wv(NHARTS-1 downto 1) := (others => '1');
         bus_write(TASKWKM, wv, "1111");
         pulse_task_wake;
         pulse_task_wake;
@@ -540,21 +540,15 @@ begin
         bus_read(PWRSTS, rd);
         check(rd(B_BOOT_HOLD)   = '0', "9f: BOOT_HOLD disturbed by task_wake pulses");
         check(rd(B_RLS_LATCHED) = '0', "9f: RLS_LATCHED disturbed by task_wake pulses");
-        bus_write(TASKWKM, x"00000000", "1111");       -- clean up
+        bus_write(TASKWKM, x"00000000", "1111");
 
-        -- 10. PWRCR readback and the byte-lane qualifier
-        -- Section 9a proves TASKWKM; PWRCR is the same field and had no readback
-        -- case at all. The lane cases are the other half of "every write in this
-        -- block is byte-lane-0 qualified, so software uses full-word stores":
-        -- a write that lane 0 does not carry is DROPPED whatever the other lanes
-        -- say, and a lane-0-only write lands the WHOLE gate mask even where it
-        -- spans lanes (argus, 18 harts).
+        -- 10: PWRCR readback and byte lanes
         strap_pad    <= '0';
         pgood_pad    <= '1';
         field_detect <= '0';
         do_reset;
 
-        -- --- 10a. PWRCR RW readback: reset 0, bit 0 and the out-of-range bit read-only 0.
+        -- 10a: only the tile bits can be set
         bus_read(PWRCR, rd);
         check(rd = x"00000000", "10a: PWRCR not 0 at reset");
         bus_write(PWRCR, x"00000001", "1111");
@@ -570,13 +564,13 @@ begin
         exp(NHARTS-1 downto 1) := (others => '1');
         bus_read(PWRCR, rd);
         check(rd = exp, "10a: PWRCR all-ones write did not mask to NHARTS-1:1");
-        bus_write(PWRCR, x"00000000", "1111");         -- wake everything again
+        bus_write(PWRCR, x"00000000", "1111");
         for h in 1 to NHARTS-1 loop
             poll_nibble(h, N_ON, ok);
             check(ok, "10a: tile did not wake after the all-ones probe");
         end loop;
 
-        -- --- 10b. A write without lane 0 is dropped, on all three written words.
+        -- 10b: a write without lane 0 is ignored, and lane 0 alone writes the whole word
         bus_write(PWRWAKE, x"0000001F", "1111");
         bus_write(PWRWAKE, x"00000000", "1110");
         bus_read(PWRWAKE, rd);
@@ -589,7 +583,7 @@ begin
         bus_read(TASKWKM, rd);
         check(rd = wv, "10b: TASKWKM took a write lane 0 did not carry");
         bus_write(TASKWKM, x"00000000", "1111");
-        bus_write(PWRCR, wv, "0001");                  -- lane 0 alone is a full-field write
+        bus_write(PWRCR, wv, "0001");
         bus_read(PWRCR, rd);
         check(rd = wv, "10b: PWRCR did not take a lane-0-only write");
         bus_write(PWRCR, x"00000000", "1110");
@@ -599,9 +593,7 @@ begin
         poll_nibble(1, N_ON, ok);
         check(ok, "10b: tile 1 did not wake on cleanup");
 
-        -- --- 10c. A lane-0-only write reaches the gate bits ABOVE lane 0, which
-        -- is the case the lane merge would get wrong and only a chip with more
-        -- than nine harts can see.
+        -- 10c: with many harts, lane 0 also writes the bits above it
         if NHARTS > 9 then
             exp := (others => '0');
             exp(NHARTS-1 downto 8) := (others => '1');
@@ -615,7 +607,7 @@ begin
             end loop;
         end if;
 
-        -- verdict
+        -- Verdict
         tick(2);
         if fails = 0 then
             report "ALL TESTS PASSED" severity note;

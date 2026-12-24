@@ -1,7 +1,5 @@
--- VestaRV: interrupt router testbench
--- unit proof for the PLIC-lite irq_router: routing rows, registered meip reduction, CLAIM and COMPLETE semantics, status words and the WDT hooks.
--- It drives the slave port with the arbiter's bus contract: en is a one-cycle strobe, we is active-high lanes, master is the granted index, and the registered read is valid the cycle after the strobe; the arbiter serializes whole transactions, so back-to-back strobes with different master values ARE the "simultaneous claim" case.
--- Self-checking, printing ALL CHECKS PASSED or CHECKS FAILED, over: reset no-op, row R/W with lane merge and top-EN-word masking, dead rows, a routed level raising meip only on routed harts, exactly-once multi-hart claim with the 0xFFFFFFFF sentinel, complete re-pending a still-high level and owner-unqualified recovery, lowest-ID priority, the PEND and INSVC status words including the word-3 pair 519 and 523, CLINT sources 83 and 84 never reaching meip, and the WDT reduction plus its one-cycle COMPLETE(0) pulse.
+-- Tests the interrupt router: routing, claim and complete, status words and watchdog outputs
+-- Each access is a one-cycle strobe; the read data is valid one clock later
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -19,13 +17,14 @@ end entity;
 architecture tb of irq_router_tb is
 
     -- === Constants and signals ===
-    constant CLK_PERIOD : time := 40 ns;   -- About 24 MHz, matching mclk.
+    -- Clock period
+    constant CLK_PERIOD : time := 40 ns;
 
     -- Clock and reset
     signal clk    : std_logic := '0';
     signal resetn : std_logic := '0';
 
-    -- Router slave port
+    -- Register port; master is the hart that makes the access
     signal en     : std_logic := '0';
     signal we     : std_logic_vector(3 downto 0) := (others => '0');
     signal addr   : std_logic_vector(9 downto 0) := (others => '0');
@@ -33,29 +32,30 @@ architecture tb of irq_router_tb is
     signal rdata  : std_logic_vector(31 downto 0);
     signal master : std_logic_vector(MW-1 downto 0) := (others => '0');
 
-    -- Interrupt sources and the per-hart interrupt outputs
+    -- Interrupt sources, and the interrupt output for each hart
     signal irq_in : std_logic_vector(NUM_SRCS-1 downto 0) := (others => '0');
     signal meip   : std_logic_vector(NHARTS-1 downto 0);
 
-    -- Watchdog routing outputs
+    -- Watchdog outputs
     signal wdt_routed   : std_logic;
     signal wdt_complete : std_logic;
 
-    -- End-of-test flag
+    -- Stops the clock at the end
     signal done : boolean := false;
 
-    -- Claim word address and the no-source value
+    -- Claim register, and the value it gives when nothing is pending
     constant W_CLAIM : natural := 512;
     constant SENTINEL : std_logic_vector(31 downto 0) := (others => '1');
 
-    -- NUM_SRCS-generic shape facts, mirroring the DUT's own constants.
+    -- Enable words in each row, and the number of used bits in the last one
     constant NUM_EN_WORDS : natural := (NUM_SRCS + 31) / 32;
     constant TOP_LIVE     : natural := NUM_SRCS - 32*(NUM_EN_WORDS-1);
-    -- Word-3 probe source: the top source, used only when NUM_SRCS is over 96.
+
+    -- The last source, for the test of the fourth status word
     constant SRC_X : natural := NUM_SRCS - 1;
     constant BX    : natural := SRC_X mod 32;
 
-    -- Failed check count
+    -- Failed checks
     signal fails : integer := 0;
 
 begin
@@ -64,6 +64,7 @@ begin
     clk <= not clk after CLK_PERIOD / 2 when not done else '0';
 
     -- === Device under test ===
+    -- Interrupt router
     dut: entity work.irq_router
         generic map (
             NHARTS   => NHARTS,
@@ -86,12 +87,12 @@ begin
         );
 
     -- === Tests ===
-    -- Single stimulus thread: walks the numbered checks in order and tallies failures.
+    -- Runs all checks in order
     stim: process
         variable rd : std_logic_vector(31 downto 0);
         variable saw_pulse : boolean;
 
-        -- Advance n rising clock edges.
+        -- Waits n clocks
         procedure tick(n : natural) is
         begin
             for i in 1 to n loop
@@ -99,7 +100,7 @@ begin
             end loop;
         end procedure;
 
-        -- Read: a one-cycle strobe, with the registered result sampled the cycle after it.
+        -- Reads a register as hart mst
         procedure bus_read(
             waddr      : natural;
             mst        : natural;
@@ -116,7 +117,7 @@ begin
             v := rdata;
         end procedure;
 
-        -- Write: same one-cycle strobe, with the byte lanes carried in we.
+        -- Writes byte lanes of a register as hart mst
         procedure bus_write(
             waddr : natural;
             mst   : natural;
@@ -135,7 +136,7 @@ begin
             wait until rising_edge(clk);
         end procedure;
 
-        -- Scoreboard: report and tally a failed condition, leave a passing one silent.
+        -- Counts and reports a failed check
         procedure check(
             cond : boolean;
             msg  : string) is
@@ -143,32 +144,36 @@ begin
             if not cond then
                 fails <= fails + 1;
                 report "CHECK FAILED: " & msg severity error;
-                wait for 0 ns;  -- Let the fails increment land before the next check reads it.
+
+                -- Let the count update before the next check
+                wait for 0 ns;
             end if;
         end procedure;
 
+        -- Scratch variables
         variable rd32 : std_logic_vector(31 downto 0);
         variable enx  : std_logic_vector(31 downto 0);
     begin
-        -- Reset the DUT, then let it settle before the first access.
+        -- Reset
         resetn <= '0';
         tick(4);
         resetn <= '1';
         tick(2);
 
-        -- 1. Reset state: every row reads 0 and no meip is asserted. -----------
+        -- 1. After reset all rows are zero and no interrupt is active
         check(meip = conv_std_logic_vector(0, NHARTS), "reset: meip not all-0");
         bus_read(0, 0, rd32);
         check(rd32 = x"00000000", "reset: H0ENL not 0");
 
-        -- 2. Row read/write, lane merge, top-EN-word masking and the reserved word.
-        bus_write(4*3 + 0, 0, x"DEADBEEF", "1111");           -- H3ENL
+        -- 2. Rows: write and read, byte lanes, unused bits and reserved word
+        bus_write(4*3 + 0, 0, x"DEADBEEF", "1111");
         bus_read(4*3 + 0, 1, rd32);
         check(rd32 = x"DEADBEEF", "H3ENL readback");
-        bus_write(4*3 + 0, 0, x"115500AA", "0011");           -- Lane-merge the low half only.
+        bus_write(4*3 + 0, 0, x"115500AA", "0011");
         bus_read(4*3 + 0, 0, rd32);
         check(rd32 = x"DEAD00AA", "H3ENL lane merge");
-        -- Top enable word: only the low TOP_LIVE bits are live, and the rest are masked in storage.
+
+        -- Unused bits of the last enable word stay zero
         bus_write(4*3 + (NUM_EN_WORDS-1), 0, x"FFFFFFFF", "1111");
         bus_read(4*3 + (NUM_EN_WORDS-1), 0, rd32);
         if TOP_LIVE < 32 then
@@ -179,48 +184,57 @@ begin
             bus_read(4*3 + 3, 0, rd32);
             check(rd32 = x"00000000", "reserved row word not 0");
         end if;
-        bus_write(4*3 + 0, 0, x"00000000", "1111");           -- Clean up row 3.
+
+        -- Clear row 3
+        bus_write(4*3 + 0, 0, x"00000000", "1111");
         bus_write(4*3 + (NUM_EN_WORDS-1), 0, x"00000000", "1111");
 
-        -- 3. Dead row at index NHARTS, which is out of range in every shape. ---
+        -- 3. A row past the last hart reads zero
         bus_write(4*NHARTS + 0, 0, x"FFFFFFFF", "1111");
         bus_read(4*NHARTS + 0, 0, rd32);
         check(rd32 = x"00000000", "dead row not 0");
 
-        -- 4. A routed level raises meip on that hart and no other. ------------
-        bus_write(4*1 + 0, 0, x"00000020", "1111");           -- H1ENL: source 5.
+        -- 4. A routed source interrupts its hart only
+        bus_write(4*1 + 0, 0, x"00000020", "1111");
         irq_in(5) <= '1';
         tick(3);
         check(meip(1) = '1', "meip(1) did not rise");
         check(meip(0) = '0' and meip(2) = '0' and meip(3) = '0',
               "unrouted meip rose");
 
-        -- 5. Multi-hart routing, then exactly-once claim. ---------------------
-        bus_write(4*2 + 0, 0, x"00000020", "1111");           -- H2ENL: source 5 as well.
+        -- 5. A source routed to two harts can be claimed only once
+        bus_write(4*2 + 0, 0, x"00000020", "1111");
         tick(3);
         check(meip(2) = '1', "meip(2) did not rise (multi-route)");
-        bus_read(W_CLAIM, 2, rd32);                            -- Hart 2 claims.
+        bus_read(W_CLAIM, 2, rd32);
         check(rd32 = x"00000005", "claim(hart2) /= 5");
         tick(2);
         check(meip(1) = '0' and meip(2) = '0',
               "in_service did not mask meip on all harts");
-        bus_read(W_CLAIM, 1, rd32);                            -- Hart 1 finds nothing left.
+
+        -- The second hart finds nothing
+        bus_read(W_CLAIM, 1, rd32);
         check(rd32 = SENTINEL, "second claim not sentinel");
 
-        -- 6. Complete: re-pends while the level is high, is owner-unqualified, and treats the sentinel as a no-op.
-        bus_write(W_CLAIM, 0, SENTINEL, "1111");               -- Completing the sentinel must do nothing.
+        -- 6. Complete: with the source still high, the interrupt returns
+        -- Completing the no-source value does nothing
+        bus_write(W_CLAIM, 0, SENTINEL, "1111");
         tick(2);
         check(meip(1) = '0', "sentinel complete had an effect");
-        bus_write(W_CLAIM, 1, x"00000005", "1111");            -- Hart 1 completes hart 2's claim.
+
+        -- Any hart may complete the claim
+        bus_write(W_CLAIM, 1, x"00000005", "1111");
         tick(3);
         check(meip(1) = '1' and meip(2) = '1',
               "re-pend after complete-with-level-high failed");
-        irq_in(5) <= '0';                                      -- The ISR has cleared the source level.
+
+        -- With the source low, the interrupt stays away
+        irq_in(5) <= '0';
         tick(3);
         check(meip(1) = '0' and meip(2) = '0', "meip stuck after level drop");
 
-        -- 7. Lowest-ID priority among pending sources. -------------------------
-        bus_write(4*0 + 0, 0, x"00000408", "1111");            -- H0ENL: sources 3 and 10.
+        -- 7. The lowest pending source is claimed first
+        bus_write(4*0 + 0, 0, x"00000408", "1111");
         irq_in(3)  <= '1';
         irq_in(10) <= '1';
         tick(3);
@@ -230,10 +244,10 @@ begin
         bus_read(W_CLAIM, 0, rd32);
         check(rd32 = x"0000000A", "priority: second claim /= 10");
 
-        -- 8. Status words: PENDL tracks the levels, INSVCL the claims. ----------
-        bus_read(516, 0, rd32);                                 -- PENDL
+        -- 8. Status words: pending and in service
+        bus_read(516, 0, rd32);
         check(rd32(3) = '1' and rd32(10) = '1', "PENDL levels wrong");
-        bus_read(520, 0, rd32);                                 -- INSVCL
+        bus_read(520, 0, rd32);
         check(rd32(3) = '1' and rd32(10) = '1', "INSVCL flags wrong");
         irq_in(3)  <= '0';
         irq_in(10) <= '0';
@@ -241,16 +255,16 @@ begin
         bus_write(W_CLAIM, 0, x"0000000A", "1111");
         bus_read(520, 0, rd32);
         check(rd32 = x"00000000", "INSVCL not cleared after completes");
-        bus_write(4*0 + 0, 0, x"00000000", "1111");             -- Clean row 0.
+        bus_write(4*0 + 0, 0, x"00000000", "1111");
 
-        -- 8b. PENDX and INSVCX, words 519 and 523. ----------------------------
+        -- 8b. Fourth status word, with the last source
         if NUM_SRCS > 96 then
-            -- Full walk of a word-3 source, SRC_X = NUM_SRCS-1, on hart 0.
+            -- Route the source to hart 0
             bus_read(519, 0, rd32);
             check(rd32 = x"00000000", "PENDX not 0 while idle");
             enx := (others => '0');
             enx(BX) := '1';
-            bus_write(4*0 + 3, 0, enx, "1111");                 -- H0ENX: route SRC_X to hart 0.
+            bus_write(4*0 + 3, 0, enx, "1111");
             irq_in(SRC_X) <= '1';
             tick(3);
             check(meip(0) = '1', "meip(0) did not rise for word-3 source");
@@ -258,27 +272,29 @@ begin
             check(rd32(BX) = '1', "PENDX bit not set");
             bus_read(523, 0, rd32);
             check(rd32 = x"00000000", "INSVCX set before claim");
+
+            -- Claim, then complete with the source low
             bus_read(W_CLAIM, 0, rd32);
             check(rd32 = conv_std_logic_vector(SRC_X, 32), "claim /= word-3 source");
             bus_read(523, 0, rd32);
             check(rd32(BX) = '1', "INSVCX bit not set after claim");
-            irq_in(SRC_X) <= '0';                               -- The ISR clears the source level.
+            irq_in(SRC_X) <= '0';
             bus_write(W_CLAIM, 0, conv_std_logic_vector(SRC_X, 32), "1111");
             bus_read(523, 0, rd32);
             check(rd32 = x"00000000", "INSVCX not cleared after complete");
             bus_read(519, 0, rd32);
             check(rd32 = x"00000000", "PENDX not 0 after level drop");
-            bus_write(4*0 + 3, 0, x"00000000", "1111");         -- Clean H0ENX.
+            bus_write(4*0 + 3, 0, x"00000000", "1111");
         else
-            -- Additive safety: a 3-EN-word shape must read both X words as 0.
+            -- With fewer sources both words read zero
             bus_read(519, 0, rd32);
             check(rd32 = x"00000000", "PENDX not 0 at NUM_SRCS <= 96");
             bus_read(523, 0, rd32);
             check(rd32 = x"00000000", "INSVCX not 0 at NUM_SRCS <= 96");
         end if;
 
-        -- 9. CLINT sources never reach meip, even when routed. ------------------
-        bus_write(4*1 + 2, 0, x"00180000", "1111");             -- H1ENU bits 19 and 20, i.e. sources 83 and 84.
+        -- 9. The two CLINT sources never interrupt through the router
+        bus_write(4*1 + 2, 0, x"00180000", "1111");
         irq_in(83) <= '1';
         irq_in(84) <= '1';
         tick(3);
@@ -287,9 +303,9 @@ begin
         irq_in(84) <= '0';
         bus_write(4*1 + 2, 0, x"00000000", "1111");
 
-        -- 10. WDT hooks: the wdt_routed reduction and the COMPLETE(0) pulse. -----
+        -- 10. Watchdog outputs: routed flag, and a pulse on complete
         check(wdt_routed = '0', "wdt_routed high with source 0 unrouted");
-        bus_write(4*2 + 0, 0, x"00000001", "1111");             -- H2ENL: source 0, the WDT.
+        bus_write(4*2 + 0, 0, x"00000001", "1111");
         tick(1);
         check(wdt_routed = '1', "wdt_routed did not rise");
         irq_in(0) <= '1';
@@ -298,7 +314,8 @@ begin
         bus_read(W_CLAIM, 2, rd32);
         check(rd32 = x"00000000", "WDT claim /= 0");
         irq_in(0) <= '0';
-        -- A COMPLETE of source 0 must pulse wdt_complete for exactly one cycle, so the write is driven inline and the pulse width is watched.
+
+        -- Completing source 0 must give a pulse of exactly one clock
         saw_pulse := false;
         wait until rising_edge(clk);
         en     <= '1';
@@ -319,11 +336,13 @@ begin
             end if;
         end loop;
         check(saw_pulse, "no wdt_complete pulse on COMPLETE(0)");
+
+        -- The routed flag falls with the enable bit
         bus_write(4*2 + 0, 0, x"00000000", "1111");
         tick(1);
         check(wdt_routed = '0', "wdt_routed did not fall");
 
-        -- Verdict: report the tally and stop the clock. -------------------------
+        -- Verdict
         tick(2);
         if fails = 0 then
             report "ALL CHECKS PASSED" severity note;

@@ -1,9 +1,6 @@
--- VestaRV: EVFAB bench support package
--- Bench-support helpers for the EVFAB0 event/trigger fabric testbench (tb/EVFAB_tb.vhd).
--- The slot/CR/SR/CAP/CHnCFG field positions below are LOCAL to this bench and are NOT shared MemoryMap.vhd constants; EVFAB0 lives at 0x6B00 and MemoryMap.vhd carries no EVFAB0 slot constants.
--- Besides bus plumbing and bounded polls, this package holds a TB SHADOW MODEL of the whole matrix (event front-end including GPIO0, crossbar, output register, OVR, stickies), built ONLY from what the TB commands and drives and NEVER from a DUT-internal signal.
--- SHADOW-MODEL TIMING CONTRACT: call evfab_shadow_tick EXACTLY ONCE PER clk PERIOD, right after the rising edge, passing the ev_in/gpio0_evin/task_busy values the TB holds into the DUT for THAT SAME period.
--- It therefore carries one extra lag register per T/L/GPIO bit (`raw_prev`) than the DUT's real 3-flop chain; that lag is an artifact of this call convention, NOT a claim about silicon flop count.
+-- VestaRV: helpers and shadow model for the event fabric testbench
+-- The shadow model works only from what the bench drives, never from inside the design
+-- Call evfab_shadow_tick once a clock, after the rising edge, with the inputs held then
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,84 +10,85 @@ use work.periph_tb_pkg.all;
 package evfab_bfm_pkg is
 
     -- === Register map ===
-    -- Register word-slot map, base 0x6B00.
-    constant EVFAB_SLOT_CR       : natural := 0;   -- rw:  CR.EN
-    constant EVFAB_SLOT_SR       : natural := 1;   -- ro:  FIREDIF/OVRIF
-    constant EVFAB_SLOT_IE       : natural := 2;   -- reserved, r0/wI
-    constant EVFAB_SLOT_CAP      : natural := 3;   -- ro:  NCH/NEV/NTASK/VER
-    constant EVFAB_SLOT_CHEN     : natural := 4;   -- rw:  channel enables
-    constant EVFAB_SLOT_CHENSET  : natural := 5;   -- w1s/r
-    constant EVFAB_SLOT_CHENCLR  : natural := 6;   -- w1c/r
-    constant EVFAB_SLOT_CHTRIG   : natural := 7;   -- w1-inject, reads 0
-    constant EVFAB_SLOT_FIRED    : natural := 8;   -- W1C sticky
-    constant EVFAB_SLOT_OVR      : natural := 9;   -- W1C sticky
-    constant EVFAB_SLOT_EVSTAT   : natural := 10;  -- W1C sticky, ungated
-    constant EVFAB_SLOT_EVTRIG   : natural := 11;  -- w1-inject, reads 0
-    constant EVFAB_SLOT_RSVD12   : natural := 12;  -- reserved r0 (TKSTAT)
-    constant EVFAB_SLOT_RSVD13   : natural := 13;  -- reserved r0 (FIREDIE)
-    constant EVFAB_SLOT_RSVD14   : natural := 14;  -- reserved r0 (OVRIE)
-    constant EVFAB_SLOT_GPIOMASK : natural := 15;  -- rw:  EVGPIOMASK[7:0]
-    constant EVFAB_SLOT_CH0CFG   : natural := 16;  -- CHnCFG = 16+n, n=0..15
-    -- CHnCFG REGISTER ARRAY size: 16 addresses independent of the LIVE N_CH count, and slots for n >= N_CH read 0 and ignore writes.
+    -- Register slots
+    constant EVFAB_SLOT_CR       : natural := 0;
+    constant EVFAB_SLOT_SR       : natural := 1;
+    constant EVFAB_SLOT_IE       : natural := 2;
+    constant EVFAB_SLOT_CAP      : natural := 3;
+    constant EVFAB_SLOT_CHEN     : natural := 4;
+    constant EVFAB_SLOT_CHENSET  : natural := 5;
+    constant EVFAB_SLOT_CHENCLR  : natural := 6;
+    -- Writes that start a channel, and flags cleared by writing ones
+    constant EVFAB_SLOT_CHTRIG   : natural := 7;
+    constant EVFAB_SLOT_FIRED    : natural := 8;
+    constant EVFAB_SLOT_OVR      : natural := 9;
+    constant EVFAB_SLOT_EVSTAT   : natural := 10;
+    constant EVFAB_SLOT_EVTRIG   : natural := 11;
+    -- Reserved, read 0
+    constant EVFAB_SLOT_RSVD12   : natural := 12;
+    constant EVFAB_SLOT_RSVD13   : natural := 13;
+    constant EVFAB_SLOT_RSVD14   : natural := 14;
+    constant EVFAB_SLOT_GPIOMASK : natural := 15;
+    constant EVFAB_SLOT_CH0CFG   : natural := 16;
+    -- Channel slots in the map; those without a channel read 0
     constant EVFAB_CHCFG_SLOTS   : natural := 16;
 
-    -- Convenience: the CHnCFG slot for channel n.
+    -- Slot of a channel setting
     function evfab_slot_ch(n : natural) return natural;
 
-    -- EVFCR bit positions (slot 0).
+    -- Control bit
     constant EVFAB_CR_EN : natural := 0;
 
-    -- EVFSR bit positions (slot 1).
+    -- Status bits
     constant EVFAB_SR_FIREDIF : natural := 0;
     constant EVFAB_SR_OVRIF   : natural := 1;
 
-    -- EVFCAP field positions (slot 3).
-    constant EVFAB_CAP_NCH_LO   : natural := 0;   -- [7:0]
-    constant EVFAB_CAP_NEV_LO   : natural := 8;   -- [15:8]
-    constant EVFAB_CAP_NTASK_LO : natural := 16;  -- [23:16]
-    constant EVFAB_CAP_VER_LO   : natural := 24;  -- [31:24]
+    -- Lowest bits of the capability fields
+    constant EVFAB_CAP_NCH_LO   : natural := 0;
+    constant EVFAB_CAP_NEV_LO   : natural := 8;
+    constant EVFAB_CAP_NTASK_LO : natural := 16;
+    constant EVFAB_CAP_VER_LO   : natural := 24;
 
-    -- EVFCHnCFG field positions (slots 16+n).
-    constant EVFAB_CHCFG_EVSEL_LO   : natural := 0;   -- [4:0]
-    constant EVFAB_CHCFG_TASKSEL_LO : natural := 8;   -- [11:8]
-    constant EVFAB_CHCFG_ENR        : natural := 31;  -- ro mirror of CHEN(n)
+    -- Bits of a channel setting; the enable bit is a read-only copy
+    constant EVFAB_CHCFG_EVSEL_LO   : natural := 0;
+    constant EVFAB_CHCFG_TASKSEL_LO : natural := 8;
+    constant EVFAB_CHCFG_ENR        : natural := 31;
 
     -- === Fabric shape ===
-    -- Live line counts (v1 defaults).
+    -- Channels, events and tasks
     constant EVFAB_N_CH        : natural := 8;
     constant EVFAB_N_EV        : natural := 16;
     constant EVFAB_N_TASK      : natural := 10;
     constant EVFAB_EV_GPIO_IDX : natural := 15;
     constant EVFAB_VER         : natural := 1;
 
-    -- EVFCAP read-only constant at v1 defaults: VER=01, NTASK=0A, NEV=10, NCH=08.
+    -- Expected capability word
     constant EVFAB_CAP_EXPECT : std_logic_vector(31 downto 0) := x"010A1008";
 
-    -- EV_MODE_* generic defaults: TGL = EV4/5/6/8/9, LVL = EV13.
+    -- Events that signal by toggle, and by level
     constant EVFAB_MODE_TGL : std_logic_vector(31 downto 0) := x"00000370";
     constant EVFAB_MODE_LVL : std_logic_vector(31 downto 0) := x"00002000";
 
-    -- Tell whether an event line is a toggle or a level line
+    -- Whether an event line is a toggle or a level line
     function evfab_ev_is_tgl(e : natural) return boolean;
     function evfab_ev_is_lvl(e : natural) return boolean;
 
     -- === Bus helpers ===
-    -- Guard bound for register-bit polls: ~20000 bus_read-class iterations trips far inside the 100 ms tb watchdog.
+    -- Longest register poll
     constant EVFAB_POLL_GUARD : natural := 20000;
-    -- Guard bound for direct task_pulse-signal polls, counted in clk edges.
+    -- Longest wait for a task pulse, in clocks
     constant EVFAB_PULSE_GUARD : natural := 4096;
 
-    -- Build an EVFCHnCFG write word (EVSEL[4:0], TASKSEL[11:8]), leaving reserved bits and ENR at 0.
-    -- ENR is read-only and a write to it is ignored by the DUT.
+    -- Channel setting word
     function evfab_mk_cfg(
         evsel   : natural range 0 to 31;
         tasksel : natural range 0 to 15)
         return std_logic_vector;
 
-    -- Action-visibility settle: 4 clk, one above the 3-clk contract, between an action write (CHTRIG/EVTRIG/W1C) and the read that checks it.
+    -- Waits until the effect of a write can be read
     procedure evfab_settle(signal clk : in std_logic);
 
-    -- Bounded poll of one bit of a given register slot until it reads exp_val.
+    -- Polls one register bit until it has the expected value
     procedure evfab_wait_reg_bit(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -100,8 +98,7 @@ package evfab_bfm_pkg is
         exp_val          : in    std_logic;
         done_ok          : out   boolean);
 
-    -- Bounded direct wait on a task_pulse bit, which is a DUT port signal and not a register.
-    -- It counts clk edges taken so callers can assert exact latency: 1 clk for P mode, 3 for T/L.
+    -- Waits for a task pulse and counts the clocks it took
     procedure evfab_wait_task_pulse(
         signal clk : in  std_logic;
         signal tp  : in  std_logic_vector;
@@ -111,11 +108,8 @@ package evfab_bfm_pkg is
         done_ok    : out boolean);
 
     -- === Shadow model ===
-    -- TB SHADOW MODEL: it mirrors the event and GPIO0 front ends, the crossbar plus output register and the stickies, purely from TB-commanded config and TB-driven stimulus.
-    -- See the file header for the call-timing contract.
 
-    -- One event or GPIO bit's front-end state.
-    -- `raw_prev` is a TB bookkeeping lag stage (see the header's timing-contract note); s1/s2/prv mirror the DUT's uniform 3-flop chain.
+    -- Input stage of one event; raw_prev is a lag of the call rule, not a real flop
     type evfab_fe_t is record
         raw_prev : std_logic;
         s1       : std_logic;
@@ -132,7 +126,7 @@ package evfab_bfm_pkg is
     type evfab_ev_fe_arr_t is array (0 to EVFAB_N_EV - 1) of evfab_fe_t;
     type evfab_gp_fe_arr_t is array (0 to 7) of evfab_fe_t;
 
-    -- One channel's live config: the CHnCFG EVSEL/TASKSEL fields.
+    -- Setting of one channel
     type evfab_ch_cfg_t is record
         evsel   : natural range 0 to 31;
         tasksel : natural range 0 to 15;
@@ -145,10 +139,10 @@ package evfab_bfm_pkg is
     );
     type evfab_ch_cfg_arr_t is array (0 to EVFAB_N_CH - 1) of evfab_ch_cfg_t;
 
-    -- Per-task same-cycle firing-collision counts, the OVR merge term.
+    -- Channels that hit each task in the same clock
     type evfab_taskcnt_arr_t is array (0 to EVFAB_N_TASK - 1) of natural;
 
-    -- The whole shadow state: commanded config plus the modelled front-end and sticky state.
+    -- Settings, input stages and sticky flags of the whole fabric
     type evfab_shadow_t is record
         cr_en     : std_logic;
         chen      : std_logic_vector(EVFAB_N_CH - 1 downto 0);
@@ -159,7 +153,8 @@ package evfab_bfm_pkg is
         fired     : std_logic_vector(EVFAB_N_CH - 1 downto 0);
         ovr       : std_logic_vector(EVFAB_N_CH - 1 downto 0);
         evstat    : std_logic_vector(EVFAB_N_EV - 1 downto 0);
-        pend_task : std_logic_vector(EVFAB_N_TASK - 1 downto 0);  -- Output register
+        -- Output register
+        pend_task : std_logic_vector(EVFAB_N_TASK - 1 downto 0);
     end record;
 
     -- Shadow counterparts of reset and the register writes
@@ -183,8 +178,7 @@ package evfab_bfm_pkg is
         variable sh : inout evfab_shadow_t;
         val         : in    std_logic_vector(7 downto 0));
 
-    -- ONE call per clk period (see the header's timing contract).
-    -- It returns the task_pulse vector expected to be observed on the DUT for THIS period, and folds this period's traffic into the running FIRED/OVR/EVSTAT sticky shadows (set wins, no clears modeled; see the header).
+    -- One clock: returns the expected task pulses and updates the sticky flags
     procedure evfab_shadow_tick(
         variable sh    : inout evfab_shadow_t;
         ev_in          : in    std_logic_vector(EVFAB_N_EV - 1 downto 0);
@@ -252,7 +246,7 @@ package body evfab_bfm_pkg is
                 exit;
             end if;
             guard := guard + 1;
-            exit when guard > EVFAB_POLL_GUARD;   -- Bounded, so the poll never hangs.
+            exit when guard > EVFAB_POLL_GUARD;
         end loop;
     end procedure;
 
@@ -276,9 +270,7 @@ package body evfab_bfm_pkg is
         end loop;
     end procedure;
 
-    -- TB shadow model bodies.
-
-    -- Put the shadow back into its reset state: no config, no stickies, cleared front ends.
+    -- Reset state of the shadow model
     procedure evfab_shadow_reset(variable sh : inout evfab_shadow_t) is
     begin
         sh.cr_en     := '0';
@@ -346,7 +338,7 @@ package body evfab_bfm_pkg is
         variable ovr_this  : std_logic_vector(EVFAB_N_CH - 1 downto 0) := (others => '0');
         variable ns1, ns2, nprv : std_logic;
     begin
-        -- Uniform event front-end mirror; see the header's timing contract for why `raw_prev` exists.
+        -- Input stages of the events
         for e in 0 to EVFAB_N_EV - 1 loop
             ns1  := sh.ev_fe(e).raw_prev;
             ns2  := sh.ev_fe(e).s1;
@@ -356,7 +348,8 @@ package body evfab_bfm_pkg is
             elsif evfab_ev_is_lvl(e) then
                 ev_front(e) := ns2 and (not nprv);
             else
-                ev_front(e) := ev_in(e);   -- P mode: pass-through, no flop.
+                -- Pulse events pass straight through
+                ev_front(e) := ev_in(e);
             end if;
             sh.ev_fe(e).s1       := ns1;
             sh.ev_fe(e).s2       := ns2;
@@ -364,7 +357,7 @@ package body evfab_bfm_pkg is
             sh.ev_fe(e).raw_prev := ev_in(e);
         end loop;
 
-        -- GPIO0 front-end mirror: the 8-bit edge path is AND-masked then OR-reduced into event 15, overriding the per-event select at that index.
+        -- GPIO edges, masked and joined into the last event
         gp15 := '0';
         for g in 0 to 7 loop
             ns1  := sh.gp_fe(g).raw_prev;
@@ -379,7 +372,7 @@ package body evfab_bfm_pkg is
         end loop;
         ev_front(EVFAB_EV_GPIO_IDX) := gp15;
 
-        -- Crossbar mirror: the one-hot EVSEL match behind the channel-arm gate.
+        -- Channels whose event fired
         for n in 0 to EVFAB_N_CH - 1 loop
             ev_hit := '0';
             for e in 0 to EVFAB_N_EV - 1 loop
@@ -390,7 +383,7 @@ package body evfab_bfm_pkg is
             ch_fire(n) := (sh.cr_en and sh.chen(n)) and ev_hit;
         end loop;
 
-        -- Per-task OR-reduce and the same-cycle collision counts for OVR.
+        -- Tasks hit, and how many channels hit each
         for t in 0 to EVFAB_N_TASK - 1 loop
             cnt(t) := 0;
             for n in 0 to EVFAB_N_CH - 1 loop
@@ -405,8 +398,7 @@ package body evfab_bfm_pkg is
             end if;
         end loop;
 
-        -- OVR set term: consumer busy OR a same-cycle same-task merge.
-        -- A reserved TASKSEL >= N_TASK never contributes.
+        -- Overrun: the task is busy, or two channels hit it at once
         for n in 0 to EVFAB_N_CH - 1 loop
             if ch_fire(n) = '1' and sh.cfg(n).tasksel < EVFAB_N_TASK then
                 if task_busy(sh.cfg(n).tasksel) = '1' or cnt(sh.cfg(n).tasksel) >= 2 then
@@ -415,11 +407,11 @@ package body evfab_bfm_pkg is
             end if;
         end loop;
 
-        -- Output register: this call emits the PREVIOUS call's task_hit, and this call's own task_hit becomes visible on the next call.
+        -- Output register: a hit shows at the next call
         task_pulse_exp := sh.pend_task;
         sh.pend_task    := task_hit;
 
-        -- Stickies: set wins and no clears are modeled here, since the bench exercises W1C directly against the real DUT.
+        -- Sticky flags; clearing them is checked on the design itself
         sh.fired  := sh.fired or ch_fire;
         sh.ovr    := sh.ovr or ovr_this;
         sh.evstat := sh.evstat or ev_front;

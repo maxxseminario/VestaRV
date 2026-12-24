@@ -1,9 +1,6 @@
--- VestaRV: NFC random testbench
--- Seeded random reader frames, register traffic, disturbances and one-rf_clk delay sweeps; every episode draws its own
--- clock ratios, protocol timing and tag identity.
--- A tag model predicts each undisturbed exchange bit for bit. A disturbed one has to end, leave BUSY low and be followed
--- by a normal exchange.
--- Every failure prints SEED, episode and step: rerun with -gSEED to reproduce it.
+-- Random test of the NFC peripheral: reader frames, register traffic and disturbances
+-- A tag model predicts each undisturbed exchange; after a disturbance the tag must recover
+-- A failure prints the seed, episode and step that reproduce it
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -32,7 +29,7 @@ architecture sim of NFC_rand_tb is
     );
     type sym_vec is array (natural range <>) of sym_t;
 
-    -- What one frame must cause: the reply bits, the next STATE and the NFCxSR event flags.
+    -- Expected effect of one frame: reply bits, next state and event flags
     type expect_t is record
         reply : boolean;
         bits  : std_logic_vector(0 to 191);
@@ -44,7 +41,7 @@ architecture sim of NFC_rand_tb is
     end record;
 
     -- === Signal declarations ===
-    -- Device under test
+    -- Clocks and pins of the device under test
     signal h_clk, h_mem, h_rf       : time      := 20 ns;
     signal clk, ClkMem, rf_clk      : std_logic := '0';
     signal resetn, field            : std_logic := '0';
@@ -80,6 +77,7 @@ architecture sim of NFC_rand_tb is
 begin
 
     -- === Clocks ===
+    -- Free-running clocks, with a random ratio in each episode
     clk    <= not clk after h_clk;
     ClkMem <= not ClkMem after h_mem;
     rf_clk <= not rf_clk after h_rf;
@@ -111,7 +109,7 @@ begin
         );
 
     -- === Reader and monitors ===
-    -- Plays syms as a modified-Miller pause envelope.
+    -- Plays the symbols as pauses of the carrier
     sender : process
     begin
         rf_rx    <= '1';
@@ -132,7 +130,7 @@ begin
         end loop;
     end process;
 
-    -- Records one bit per half symbol of every reply and checks the subcarrier on each tick.
+    -- Records each half bit of a reply and checks the subcarrier
     capture : process (rf_clk)
         variable t, h, ph : natural := 0;
         variable mods     : std_logic_vector(0 to 511) := (others => '0');
@@ -185,7 +183,7 @@ begin
         end if;
     end process;
 
-    -- A tag without a field cannot modulate: counts rf_clk ticks of transmission once the loss has crossed.
+    -- Counts transmission without a field, once the loss has crossed the clocks
     dark_mon : process (
         rf_clk,
         clk,
@@ -218,7 +216,7 @@ begin
         variable frames   : natural := 0;
         variable rdw      : std_logic_vector(31 downto 0);
 
-        -- the tag as software and the reader see it
+        -- The tag as software and the reader see it
         variable uid, uid_nx : std_logic_vector(31 downto 0);
         variable atqa        : std_logic_vector(15 downto 0);
         variable sak         : std_logic_vector(7 downto 0);
@@ -228,13 +226,14 @@ begin
         variable flags       : std_logic_vector(5 downto 1);
         variable rxc, txc    : natural;
 
-        -- the frame being sent
+        -- The frame being sent
         variable fb          : nfc_byte_array(0 to 39);
         variable fn, ftail   : natural;
         variable fpar        : integer;
         variable ex, ex2     : expect_t;
 
         -- === Helper procedures ===
+        -- Boolean to std_logic
         function bool2sl(b : boolean) return std_logic is
         begin
             if b then
@@ -288,7 +287,7 @@ begin
             end if;
         end procedure;
 
-        -- Frame and settings text for messages
+        -- Expected value of the debug register from the two frame counts
         impure function dbg(
             tx,
             rx : natural) return std_logic_vector is
@@ -304,7 +303,7 @@ begin
             end loop;
         end procedure;
 
-        -- Long enough for any level or STATE handshake to reach the bus.
+        -- Waits until any level or state change has reached the bus
         procedure settle is
         begin
             wait for 32 * (h_clk + h_mem + h_rf);
@@ -339,6 +338,8 @@ begin
         procedure launch(eoc_iso : boolean) is
             variable n    : natural := 1;
             variable last : std_logic := '0';
+
+            -- Appends one bit in the line code
             procedure put(b : std_logic) is
             begin
                 if b = '1' then
@@ -362,8 +363,8 @@ begin
             for j in 0 to ftail - 1 loop
                 put(fb(fn)(j));
             end loop;
-            -- ISO 14443-2 ends a frame with a logic 0 and then no pause; the plain form just stops. A lone byte always
-            -- ends the ISO way: the plain form closes byte 0 on the edge that already samples it as the command.
+
+            -- ISO end of frame is a zero, the plain form just stops; a lone byte needs the ISO form
             if eoc_iso or (fn = 1 and ftail = 0) then
                 put('0');
             end if;
@@ -401,7 +402,7 @@ begin
             JUNK
         );
 
-        -- pct_bad: how often a frame is damaged (CRC, parity, length or a wrong UID).
+        -- Builds a frame; pct_bad is the chance of damage
         procedure mk(
             c       : cmd_t;
             pct_bad : natural) is
@@ -431,7 +432,8 @@ begin
                         k := rnd(0, k - 1);
                         fb(2 + k / 8)(k mod 8) := not fb(2 + k / 8)(k mod 8);
                     elsif chance(pct_bad) then
-                        fn := rnd(1, fn);              -- shorter than its own NVB says
+                        -- Sometimes shorter than its length field says
+                        fn := rnd(1, fn);
                     end if;
                 when SEL =>
                     fb(0) := x"93";
@@ -483,7 +485,7 @@ begin
             variable c          : std_logic_vector(15 downto 0);
             variable rb         : nfc_byte_array(0 to 31);
 
-            -- the reply is bytes first to last of rb, the first one from bit split on and then without parity
+            -- Adds the reply from byte first to last; bit split starts the first byte
             procedure answer(
                 first,
                 last,
@@ -551,7 +553,7 @@ begin
                 return;
             end if;
 
-            -- Select, anticollision, then read and halt commands
+            -- Select
             if st = StREADY and fb(0) = x"93" and fn >= 2 and fb(1) = x"70" then
                 if not crcok then
                     ex.flags(SrBitCRCERRF) := '1';
@@ -561,6 +563,7 @@ begin
                     answer(0, 2, 0, StACTIVE);
                 end if;
             elsif st = StREADY and fb(0) = x"93" and fn >= 2 then
+                -- Anticollision
                 claim := to_integer(unsigned(fb(1)(7 downto 4)));
                 k     := to_integer(unsigned(fb(1)(3 downto 0)));
                 hit   := claim = fn and claim >= 2 and claim <= 6 and k <= 7;
@@ -583,6 +586,7 @@ begin
                 end if;
             elsif st = StACTIVE and (fb(0) = x"30" or fb(0) = x"50") then
                 if not crcok then
+                    -- Read and halt
                     ex.flags(SrBitCRCERRF) := '1';
                 elsif fb(0) = x"30" then
                     for i in 0 to 15 loop
@@ -619,7 +623,7 @@ begin
             flags := (others => '0');
         end procedure;
 
-        -- The registers against the model, with nothing in flight.
+        -- Compares the registers with the model, with nothing in flight
         procedure check_regs(msg : string) is
             variable irqs : std_logic_vector(4 downto 1);
         begin
@@ -638,7 +642,7 @@ begin
                   msg & ": DBG " & hex(rdw) & ", expected " & hex(dbg(txc, rxc)));
         end procedure;
 
-        -- The received frame as firmware reads it.
+        -- Checks the received frame as software reads it
         procedure check_rx is
             variable k : natural;
         begin
@@ -646,7 +650,9 @@ begin
             check(rdw(17 downto 0) = ex.rxst, "RXST " & hex(rdw) & ", expected " & hex(ex.rxst));
             k := rnd(0, 63);
             wr(SlotNFCxIDX, nfc_mk_idx(k, '1', '1'));
-            wr(SlotNFCxDATA, x"000000FF");             -- ignored, but the index moves
+
+            -- The write is ignored, but the index moves
+            wr(SlotNFCxDATA, x"000000FF");
             for i in 1 to 4 loop
                 rd(SlotNFCxDATA);
                 k := (k + 1) mod 64;
@@ -658,7 +664,7 @@ begin
             end loop;
         end procedure;
 
-        -- Payload window traffic through the index, checked against mem; wrap at 63 included.
+        -- Random payload accesses through the index, which wraps at the end
         procedure window_op(writes : boolean) is
             variable k : natural := rnd(0, 63);
         begin
@@ -680,7 +686,7 @@ begin
             check(rdw = nfc_mk_idx(k, '1', '0'), "IDX after auto-increment");
         end procedure;
 
-        -- One undisturbed exchange. traffic: 0 none, 1 hold a status read and watch BUSY, 2 random register accesses.
+        -- One undisturbed exchange; traffic is none, a held status read, or random accesses
         procedure xact(
             traffic : natural;
             msg     : string) is
@@ -707,7 +713,9 @@ begin
                     case rnd(0, 3) is
                         when 0 =>
                             window_op(not ex.pay);
-                        when 1 =>                      -- identity written now belongs to the next frame
+
+                        -- An identity written now belongs to the next frame
+                        when 1 =>
                             uid_nx := rbyte & rbyte & rbyte & rbyte;
                             wr(SlotNFCxUID, uid_nx);
                         when 2 =>
@@ -720,6 +728,8 @@ begin
                     ticks(rnd(0, 60));
                 end loop;
             end if;
+
+            -- Wait for the reply, or make sure that there is none
             if ex.reply then
                 if cap_n = n0 then
                     if rf_tx_en /= '1' then
@@ -768,7 +778,7 @@ begin
             wr(SlotNFCxUID, v);
         end procedure;
 
-        -- Take the model from the registers, with nothing in flight.
+        -- Takes the model state from the registers, with nothing in flight
         procedure resync_model(msg : string) is
         begin
             rd(SlotNFCxSR);
@@ -782,7 +792,7 @@ begin
             clear_flags;
         end procedure;
 
-        -- Wait for the end of whatever a disturbance left behind.
+        -- Waits for the end of whatever a disturbance left behind
         procedure resync(msg : string) is
             variable quiet, n : natural := 0;
         begin
@@ -802,8 +812,7 @@ begin
             resync_model(msg);
         end procedure;
 
-        -- A disable that lands on the publication of a frame leaves the pre-disable words in NFCxDBG and NFCxRXST
-        -- until the next frame, so send one before the counters are taken.
+        -- Sends a frame, as a disable can leave old values in the debug and receive registers
         procedure republish is
         begin
             mk(WUPA, 0);
@@ -811,7 +820,7 @@ begin
             resync("frame after a disable");
         end procedure;
 
-        -- A normal wake-up from any state.
+        -- A normal wake-up from any state
         procedure recover(msg : string) is
         begin
             if st = StACTIVE then
@@ -853,7 +862,7 @@ begin
             end if;
         end procedure;
 
-        -- Ticks from launch to the decision, give or take the synchronizers.
+        -- Approximate ticks from the launch to the end of the frame
         impure function eoc_ticks return natural is
         begin
             return sym_n * etu;
@@ -892,7 +901,8 @@ begin
                 len := rnd(20, 300);
             end if;
             case kind is
-                when 0 =>                              -- field lost, sometimes only for a moment
+                -- Field lost, sometimes only for a moment
+                when 0 =>
                     field <= '0';
                     if chance(70) then
                         snd_stop <= '1';
@@ -911,7 +921,9 @@ begin
                         xact(1, "first frame after a field loss");
                         check_regs("first frame after a field loss");
                     end if;
-                when 1 =>                              -- disabled, then enabled again
+
+                -- Disabled, then enabled again
+                when 1 =>
                     cr('0', '1', '0');
                     ticks(len);
                     if len >= 20 then
@@ -919,9 +931,13 @@ begin
                         check(rf_tx_en = '0', "transmitting while disabled");
                     end if;
                     cr('1', '1', '0');
-                when 2 =>                              -- HALTCLR against a frame
+
+                -- Halt clear against a frame
+                when 2 =>
                     cr('1', '1', '1');
-                when 3 =>                              -- one payload byte written during a READ
+
+                -- A payload byte written during a read
+                when 3 =>
                     mem2 := mem;
                     ex2  := ex;
                     k    := (to_integer(unsigned(fb(1)(3 downto 0))) * 4 + rnd(0, 15)) mod 64;
@@ -929,13 +945,17 @@ begin
                     mem(k) := rbyte;
                     wr(SlotNFCxDATA, x"000000" & mem(k));
                     predict;
-                when 4 =>                              -- reader talks over the reply
+
+                -- The reader talks over the reply
+                when 4 =>
                     if snd_busy = '1' then
                         wait until snd_busy = '0';
                     end if;
                     mk(cmd_t'val(rnd(0, 6)), 10);
                     launch(chance(50));
-                when others =>                         -- disarmed for a moment
+
+                -- Disarmed for a moment
+                when others =>
                     cr('1', '0', '0');
                     ticks(len);
                     cr('1', '1', '0');
@@ -953,7 +973,7 @@ begin
             recover("after disturbance " & integer'image(kind));
         end procedure;
 
-        -- HALTCLR on every rf_clk around the decision on an unanswered frame.
+        -- Halt clear at every tick around the end of an unanswered frame
         procedure sweep_haltclr is
         begin
             for d in 0 to etu + 12 loop
@@ -968,7 +988,7 @@ begin
             end loop;
         end procedure;
 
-        -- The field lost at a random tick of a READ reply and back at once: the next frame gets its own reply.
+        -- Field lost in a read reply and back at once; the next frame gets its own reply
         procedure sweep_field is
         begin
             for d in 0 to 7 loop
@@ -991,7 +1011,7 @@ begin
             end loop;
         end procedure;
 
-        -- NFCEN cleared on every rf_clk around the end of a frame and of its reply.
+        -- Disable at every tick around the end of a frame and of its reply
         procedure sweep_disable is
             variable old_rxst : std_logic_vector(17 downto 0);
         begin
@@ -1025,7 +1045,7 @@ begin
             end loop;
         end procedure;
 
-        -- W1C of one flag while the others arrive: only the written bit may be affected.
+        -- Clears one flag while others arrive; only that flag may change
         procedure w1c_race is
             variable k : natural := rnd(1, 5);
             variable m : std_logic_vector(31 downto 0) := (others => '0');
@@ -1115,6 +1135,7 @@ begin
             for s in 1 to STEPS loop
                 stp := s;
                 case rnd(0, 9) is
+                    -- Random frame
                     when 0 to 4 =>
                         mk(cmd_t'val(rnd(0, 6)), 25);
                         xact(rnd(0, 2), "random frame");
@@ -1123,7 +1144,9 @@ begin
                         if chance(70) then
                             clear_flags;
                         end if;
-                    when 5 =>                          -- back to back, registers checked only at the end
+
+                    -- Frames back to back, with the registers checked at the end
+                    when 5 =>
                         settle;
                         e0  := evt_rx_n;
                         fr0 := frames;
@@ -1133,13 +1156,19 @@ begin
                         end loop;
                         check_regs("back-to-back frames");
                         check(evt_rx_n - e0 = frames - fr0, "evt_rxframe did not flip once per frame");
+
+                    -- Walk to a random state
                     when 6 =>
                         goto_state(rnd(StREADY, StHALT));
                         check_regs("state walk");
+
+                    -- Clear race and payload access
                     when 7 =>
                         w1c_race;
                         check_regs("W1C race");
                         window_op(true);
+
+                    -- Disturbance
                     when others =>
                         disturb;
                 end case;
@@ -1147,6 +1176,8 @@ begin
                 exit when errs > 0;
             end loop;
             exit when errs > 0;
+
+            -- One delay sweep, chosen by the episode
             case e mod 4 is
                 when 1      => sweep_haltclr;
                 when 2      => sweep_disable;

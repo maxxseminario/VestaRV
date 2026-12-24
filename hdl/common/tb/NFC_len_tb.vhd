@@ -1,6 +1,6 @@
 -- VestaRV: NFC frame length testbench
--- Reader frames of one byte up to the longest ISO 14443-3 frame, each sent intact, with a bad CRC and with a parity error
--- in several bytes, then every reply length the tag can send.
+-- Reader frames of every length class, intact and with CRC or parity errors,
+-- then every reply length the tag can send
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -207,7 +207,7 @@ begin
             wait for 20 * PERIOD;
         end procedure;
 
-        -- Checks the whole receive window: the stored bytes of a frame of n bytes, then zeros
+        -- Checks the stored bytes of a frame, then zeros to the end of the window
         procedure check_window(
             n   : natural;
             msg : string) is
@@ -224,7 +224,7 @@ begin
             end loop;
         end procedure;
 
-        -- Checks the receive status, the flags and the receive window of a frame of n bytes
+        -- Checks status, flags and receive window after a frame of n bytes
         procedure check_rx(
             n     : positive;
             crcok : std_logic;
@@ -297,7 +297,7 @@ begin
         wait for 40 * PERIOD;
 
         -- === Receive ===
-        -- Longest first, so that every frame could show bytes left by a longer one
+        -- Longest first, so that bytes left by a longer frame would show
         for l in LENS'reverse_range loop
             -- Bytes that differ from frame to frame, the CRC last
             for i in b'range loop

@@ -1,9 +1,6 @@
 -- VestaRV: harvested field-power board testbench
--- Board-level bench for the harvested field-power / NFC path: field on, NTAG 5 harvests, the supercap charges, PGOOD (pin 69, P6.7) releases the boot gate, the chip cold-boots the harvested ROM path and serves an NFC Type-2 READ, then field off, re-hold, field back, cold re-boot.
--- DUT is the full-peripheral-configuration MCU booting from the real shared ROM image; no firmware is downloaded on the harvested path, only the bootrom's harvested branch runs.
--- Every check is EXTERNALLY OBSERVABLE (package pins, board-model ports, tb edge counters), except those on hart 0's a0, which is read inside the DUT.
--- The bench does NOT claim NFC service is lost during brownout: the boot gate folds only the hart resets and VDD collapse is not modelled, so the re-hold is proven by the cold-re-boot PWRSTS payload delta instead.
--- NEGCTRL true selects the disarmed-board negative control; a bare boolean generic override is silently ignored by xmelab (EVBBOL warning only), so the literal must be QUOTED in the -generic argument.
+-- A field charges the board, the chip boots from ROM and answers a reader
+-- Then the field goes away, the chip is held, and it boots again
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -15,11 +12,10 @@ use work.tb_defs.all;
 
 entity board_harvest_tb is
     generic (
-        -- 29-char fixed-width TEST_FILE as in riscv_tb; only the NEGCTRL SPI-boot leg consumes it.
+        -- Flash image, used only by the negative control
         TEST_FILE : string(1 to 29) := "../rcf/xxxxrv32ui-p-shpwr.rcf";
 
-        -- false = the full harvested run, true = the disarmed-board negative control.
-        -- Must be overridden with a QUOTED literal or xmelab silently ignores it.
+        -- True runs the board without harvesting; quote the value on the simulator command line
         NEGCTRL : boolean := false
     );
 end entity board_harvest_tb;
@@ -27,7 +23,7 @@ end entity board_harvest_tb;
 architecture sim of board_harvest_tb is
 
     -- === Component declarations ===
-    -- DUT component: the full-peripheral-configuration MCU
+    -- MCU
     component MCU
         port (
             resetn_in  : in  std_logic;
@@ -86,7 +82,7 @@ architecture sim of board_harvest_tb is
     end component;
 
     -- === Constants and signals ===
-    -- GPIO0 pin numbering, mirroring MemoryMap.vhd's pnum_gpio0_*, kept local so this bench need not use work.MemoryMap.
+    -- GPIO0 pin numbers
     constant P_CS_FLASH : natural := 0;
     constant P_MISO     : natural := 1;
     constant P_MOSI     : natural := 2;
@@ -95,16 +91,16 @@ architecture sim of board_harvest_tb is
     constant P_HFXT     : natural := 5;
     constant P_BOOT     : natural := 7;
 
-    -- clocks / reset
+    -- Clocks and reset
     constant CLK_PERIOD      : time := 40 ns;
-    constant clk_hfxt_period : time := (1.0 sec) / 24000000;   -- 24 MHz
-    constant clk_lfxt_period : time := (1.0 sec) / 32768;      -- 32.768 kHz
+    constant clk_hfxt_period : time := (1.0 sec) / 24000000;
+    constant clk_lfxt_period : time := (1.0 sec) / 32768;
 
     signal clk_hfxt : std_logic := '0';
     signal clk_lfxt : std_logic := '0';
     signal resetn   : std_logic := '0';
 
-    -- pins
+    -- Reset pad signals
     signal resetn_pad : std_logic;
     signal resetn_in, resetn_out, resetn_dir, resetn_ren : std_logic;
 
@@ -122,32 +118,35 @@ architecture sim of board_harvest_tb is
     -- Core register a0, which carries the test result
     signal a0 : std_logic_vector(31 downto 0);
 
-    -- riscv_tb's pass/fail contract labels (a0 watch words)
+    -- Values of a0 that mean pass and fail
     constant PASS_LABEL : std_logic_vector(31 downto 0) := x"CAFEBABE";
     constant FAIL_LABEL : std_logic_vector(31 downto 0) := x"DEADBEEF";
 
-    -- SPI serial flash (only the NEGCTRL leg boots from it)
+    -- Boot flash, used only by the negative control
     signal spi_clk, spi_cs, spi_mosi, spi_miso : std_logic;
     signal flash_awake     : std_logic := '0';
     signal cs_flash        : std_logic;
     signal boot_done_flag  : std_logic;
     signal ram_file_name   : string(1 to 29) := TEST_FILE;
-    -- board-level observable: how many times the flash chip select has fallen.
+
+    -- Counts flash selects
     signal cs_fall_cnt     : natural := 0;
 
-    -- THE FIELD: one tb signal feeds the reader model, the tag's rf_field and the chip's field_detect pin.
+    -- The field, seen by the reader, the tag and the chip
     signal field_on : std_logic := '0';
 
-    -- NTAG 5 (I2C slave on the P4 bus) + the tb-side factory I2C master
-    constant TQ_I2C   : time := 250 ns;                          -- quarter bit: compressed 1 MHz factory I2C
-    constant T_PROG   : time := 20 us;                           -- compressed EEPROM programming cycle
-    constant DEV_ADDR : std_logic_vector(6 downto 0) := "1010100";  -- 54h
+    -- I2C bus of the tag, first driven by this bench as the board programmer
+    constant TQ_I2C   : time := 250 ns;
+
+    -- EEPROM write time, shorter than on the real part
+    constant T_PROG   : time := 20 us;
+    constant DEV_ADDR : std_logic_vector(6 downto 0) := "1010100";
 
     type u8_arr is array (natural range <>) of std_logic_vector(7 downto 0);
 
     -- I2C pin drives of the factory master and the tag
-    signal m_sda_oe, m_scl_oe : std_logic := '0';    -- factory master drive
-    signal d_sda_out, d_sda_oe : std_logic;          -- ntag5 drive
+    signal m_sda_oe, m_scl_oe : std_logic := '0';
+    signal d_sda_out, d_sda_oe : std_logic;
     signal d_scl_out, d_scl_oe : std_logic;
     signal d_ed_oe             : std_logic;
     signal ed_n                : std_logic;
@@ -171,7 +170,7 @@ architecture sim of board_harvest_tb is
     signal obs_pt_dir      : std_logic;
     signal obs_eep_busy    : std_logic;
 
-    -- harvester / supercap / supervisor
+    -- Harvester, storage capacitor and supplies
     signal vin_mv, iin_ua           : natural := 0;
     signal load_ua, load_aux_ua     : natural := 0;
     signal vstor_mv                 : natural;
@@ -188,15 +187,16 @@ architecture sim of board_harvest_tb is
     signal pg_fall    : natural := 0;
     signal hart_awake : std_logic := '0';
 
-    -- NFC reader (PCD) model
-    constant RF_HALF : time := 25 ns;   -- reader's compressed carrier-derived clock
-    -- NFCxTIM reset profile (ETU=128, SUBCDIV=8): the bootrom never programs TIM, so the reader model must match it.
+    -- NFC reader model
+    constant RF_HALF : time := 25 ns;
+
+    -- Bit timing, which must match the reset values of the NFC block
     constant C_ETU     : natural := 128;
     constant C_HALF    : natural := 64;
     constant C_SUBCDIV : natural := 8;
     constant C_PAUSE   : natural := 24;
 
-    -- ROM-provisioned tag identity
+    -- Tag identity set by the ROM
     constant UID_W : std_logic_vector(31 downto 0) := x"C0FFEE01";
     constant UID0  : std_logic_vector(7 downto 0)  := x"01";
     constant UID1  : std_logic_vector(7 downto 0)  := x"EE";
@@ -205,7 +205,7 @@ architecture sim of board_harvest_tb is
     constant BCCV  : std_logic_vector(7 downto 0)  := UID0 xor UID1 xor UID2 xor UID3;
     constant SAKV  : std_logic_vector(7 downto 0)  := x"00";
 
-    -- PWRSTS snapshot bytes the bootrom publishes as NFC payload byte 2, first boot and cold re-boot.
+    -- Power status byte in the payload, for the first and the second boot
     constant PWRSTS_BOOT1 : std_logic_vector(7 downto 0) := x"2D";
     constant PWRSTS_BOOT2 : std_logic_vector(7 downto 0) := x"2F";
 
@@ -242,9 +242,7 @@ architecture sim of board_harvest_tb is
     shared variable sb : scoreboard;
 
     -- === Helper procedures ===
-    -- bit-banged I2C MASTER (the board programmer, not the chip): every cell is entered and left with SCL LOW.
-    --   cell order: set SDA, tq, release SCL, tq, sample, tq, pull SCL, tq
-    -- Park the bus: release both open-drain drivers and settle for one quarter bit.
+    -- Bus idle; the I2C steps below start and end with SCL low
     procedure i2c_idle(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -255,7 +253,7 @@ architecture sim of board_harvest_tb is
         wait for tq;
     end procedure;
 
-    -- START condition: release both lines, pull SDA low while SCL is still high, then pull SCL low.
+    -- START
     procedure i2c_start(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -270,7 +268,7 @@ architecture sim of board_harvest_tb is
         wait for tq;
     end procedure;
 
-    -- STOP condition: hold SDA low, release SCL, then release SDA while SCL is high, and leave the bus idle.
+    -- STOP
     procedure i2c_stop(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -285,7 +283,7 @@ architecture sim of board_harvest_tb is
                      wait for tq;
     end procedure;
 
-    -- Write one byte MSB first, then sample the ninth cell; ack is true when the slave pulled SDA low.
+    -- Write one byte and read the acknowledge
     procedure i2c_wbyte(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -317,7 +315,7 @@ architecture sim of board_harvest_tb is
         wait for tq;
     end procedure;
 
-    -- Read one byte MSB first, then drive ACK when ack is true or leave the line released for a NACK.
+    -- Read one byte and acknowledge it or not
     procedure i2c_rbyte(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -352,8 +350,7 @@ architecture sim of board_harvest_tb is
         b := v;
     end procedure;
 
-    -- One write frame: START, the device address with the write bit, then every data byte, then STOP.
-    -- nack_idx returns the index of the first byte the slave did not ACK, or -1 when the whole frame was ACKed.
+    -- Write a frame and return the index of the first refused byte, or -1
     procedure i2c_write_frame(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -381,7 +378,7 @@ architecture sim of board_harvest_tb is
         nack_idx := ni;
     end procedure;
 
-    -- One read frame: START, the device address with the read bit, then n bytes ACKed except the last, then STOP.
+    -- Read n bytes
     procedure i2c_read_frame(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -405,19 +402,19 @@ architecture sim of board_harvest_tb is
         i2c_stop(sdao, sclo, tq);
     end procedure;
 
-    -- High byte of an NTAG 5 block address (the BL_AD1 byte of a frame).
+    -- High byte of a block address
     function blk_hi(blk : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(blk / 256, 8));
     end function;
 
-    -- Low byte of an NTAG 5 block address (the BL_AD0 byte of a frame).
+    -- Low byte of a block address
     function blk_lo(blk : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(blk mod 256, 8));
     end function;
 
-    -- Widen a natural to 16 bits so plain numbers can go through the scoreboard's check_slv.
+    -- Number as a 16-bit word, for the checks
     function nat16(v : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(v, 16));
@@ -426,8 +423,7 @@ architecture sim of board_harvest_tb is
 begin
 
     -- === Clocks ===
-    -- clocks
-    -- 24 MHz crystal oscillator, wired onto GPIO0 P1.5 below.
+    -- High-frequency crystal
     ProcClkHFXT : process
     begin
         clk_hfxt <= '0';
@@ -436,7 +432,7 @@ begin
         wait for clk_hfxt_period / 2;
     end process;
 
-    -- 32.768 kHz crystal oscillator, wired onto GPIO0 P1.4 below.
+    -- Low-frequency crystal
     ProcClkLFXT : process
     begin
         clk_lfxt <= '0';
@@ -446,7 +442,7 @@ begin
     end process;
 
     -- === Device under test ===
-    -- DUT
+    -- MCU
     dut : MCU
         port map (
             resetn_in  => resetn_in,
@@ -480,11 +476,11 @@ begin
             prt6_ren   => prt6_ren
         );
 
-    -- Internal register a0 read out for the checks
+    -- Internal register a0, read for the checks
     a0 <= << signal dut.a0 : std_logic_vector(31 downto 0) >>;
 
     -- === Pads and boot flash ===
-    -- Pads, identical to riscv_tb: reset, P1 = SPI flash plus crystals, P2/P3 unused here, P4 = the I2C0 home pads the NTAG 5 hangs on.
+    -- Pads: reset, then ports 1 to 4
     reset_pad : entity work.PDUW16SDGZ_G
         port map (
             I   => resetn_out,
@@ -539,23 +535,24 @@ begin
             );
     end generate;
 
-    -- crystals into GPIO0
+    -- Crystal pads
     prt1(P_HFXT) <= clk_hfxt;
     prt1(P_LFXT) <= clk_lfxt;
-    -- boot-mode pin, as riscv_tb ('1' = boot from flash)
+
+    -- Boot pin and flash data
     prt1(P_BOOT) <= '1' when boot_done_flag = '0' else 'Z';
     prt1(P_MISO) <= spi_miso when flash_awake = '1' else 'Z';
 
-    -- OW0 DQ bench level: weak 'L', same as riscv_tb.
+    -- 1-Wire line, pulled weakly low
     prt4(7) <= 'L';
 
-    -- SPI serial flash
+    -- Flash pins
     spi_clk  <= prt1(P_SPI_CLK);
     spi_cs   <= prt1(P_CS_FLASH);
     spi_mosi <= prt1(P_MOSI);
     cs_flash <= spi_cs when boot_done_flag = '0' else '1';
 
-    -- Boot-done latch as in riscv_tb; serial_flash's awake only falls on a deep-power-down opcode the bootrom never sends, so this flag stays 0 in practice.
+    -- Set when the flash goes back to sleep, which the ROM never asks for
     boot_done_proc : process(resetn, flash_awake)
     begin
         if resetn = '0' then
@@ -583,8 +580,7 @@ begin
         );
 
     -- === Board models ===
-    -- Board observable: a falling flash chip select means hart 0 is running the SPI boot path, which must never happen while the boot gate holds.
-    -- Anything that is not a hard '0' counts as deselected, so the pad's weak and high-Z idle levels cannot inflate the count.
+    -- Counts flash selects; weak and floating levels count as deselected
     cs_mon : process(cs_flash)
         variable prev : std_logic := '1';
     begin
@@ -598,8 +594,7 @@ begin
         end if;
     end process;
 
-    -- P4 open-drain I2C0 bus: weak 'H' idle, wired-AND of the factory master and the NTAG 5.
-    -- The chip is a silent third party here: no firmware runs on the harvested path, so its pads stay inputs.
+    -- Open-drain I2C bus of the programmer and the tag; the chip never drives it
     prt4(0) <= '0' when (m_sda_oe = '1') or (d_sda_oe = '1' and d_sda_out = '0')
                else 'H';
     prt4(1) <= '0' when (m_scl_oe = '1') or (d_scl_oe = '1' and d_scl_out = '0')
@@ -650,22 +645,22 @@ begin
             obs_eep_busy        => obs_eep_busy
         );
 
-    -- The board supply chain: harvester, supercap, two rails, supervisor, then PGOOD on pin 69.
-    -- The tag's harvested output feeds the PMIC input directly; the real board's rectifier and input cap are not modelled.
+    -- Harvested power goes straight into the power chip
     vin_mv <= eh_vout_mv when to_X01(eh_vout_on) = '1' else 0;
     iin_ua <= eh_iout_ua when to_X01(eh_vout_on) = '1' else 0;
 
-    load_ua     <= 200;                                    -- rail A, 3.3 V I/O keep-alive, uA
-    load_aux_ua <= 12300 when hart_awake = '1' else 5450;  -- rail B, 1.0 V core, uA: hart 0 awake vs parked
+    -- Load on both rails, higher while the core is awake
+    load_ua     <= 200;
+    load_aux_ua <= 12300 when hart_awake = '1' else 5450;
 
-    -- Harvester power chip with the supercap
+    -- Power chip with a small capacitor, so that charging is much faster than on the board
     pmic : entity work.harvest_supply_model
         generic map (
-            TICK_PERIOD => 1 us,     -- small explicit-Euler step, needed at this compressed capacitance
-            CAP_UF      => 4.7,      -- stands in for the 1 mF supercap: ~213x time compression, so only ordering, edge counts and threshold crossings are meaningful
+            TICK_PERIOD => 1 us,
+            CAP_UF      => 4.7,
             V_INIT_MV   => 0,
-            VOUT_A_MV   => 3300,     -- rail A: I/O, bq25570 buck
-            VOUT_B_MV   => 1000,     -- rail B: core, companion switcher
+            VOUT_A_MV   => 3300,
+            VOUT_B_MV   => 1000,
             AUX_IS_LDO  => false
         )
         port map (
@@ -706,7 +701,7 @@ begin
             pgood     => pgood
         );
 
-    -- PGOOD edge counters. These two counts carry the whole hold, brownout and re-boot verdict.
+    -- Counts power-good edges
     pg_mon : process(pgood)
     begin
         if rising_edge(pgood) then
@@ -716,8 +711,7 @@ begin
         end if;
     end process;
 
-    -- hart 0 counts as awake from the PGOOD release until the harvested boot arms NFC0 (afe_en rises).
-    -- On the cold re-boot afe_en is already high, so the awake rate keeps being charged: pessimistic, and the harvester covers it with the field on.
+    -- The core counts as awake from power-good until the NFC block is on
     awake_gen : if not NEGCTRL generate
         awake_proc : process(pgood, afe_en_w)
         begin
@@ -729,13 +723,14 @@ begin
             end if;
         end process;
     end generate;
-    -- The negative-control leg boots normally off flash, so it is awake throughout.
+
+    -- The negative control boots from flash and is always awake
     awake_neg_gen : if NEGCTRL generate
         hart_awake <= '1';
     end generate;
 
     -- === NFC reader and field wiring ===
-    -- NFC reader (PCD)
+    -- NFC reader
     reader : entity work.nfc_reader_model
         generic map ( RF_HALF => RF_HALF )
         port map (
@@ -771,25 +766,16 @@ begin
             obs_crc_ok         => obs_crc_ok
         );
 
-    -- the field the reader radiates IS the field the tag harvests
+    -- The reader field also powers the tag
     cfg_field <= field_on;
 
-    -- P6 board wiring (the field-power / NFC pin group).
-    -- prt6 has no package pad model in this bench, as in riscv_tb: the port bus IS the board net.
-    --   P6.7 pin 69  PGOOD         in   from supply_supervisor
-    --   P6.6 pin 68  strap         in   from the board tie ('1' harvested, '0' disarmed)
-    --   P6.5         afe_en        out  observed by the bench
-    --   P6.4         rf_tx_en      out  to the reader
-    --   P6.3         rf_txmod      out  to the reader
-    --   P6.2         field_detect  in   from the reader
-    --   P6.1         rf_rx         in   from the reader
-    --   P6.0         rf_clk        in   from the reader
+    -- Port 6, high to low: power-good, strap, three chip outputs, field detect, RF data and clock
     main_p6_gen : if not NEGCTRL generate
         prt6_in <= pgood & '1' & '0' & '0' & '0'
                    & field_detect_w & rf_rx_w & rf_clk_w;
     end generate;
     neg_p6_gen : if NEGCTRL generate
-        -- DISARMED BOARD: strap LOW, PGOOD LOW forever.
+        -- Board without harvesting: strap and power-good stay low
         prt6_in <= '0' & '0' & '0' & '0' & '0'
                    & field_detect_w & rf_rx_w & rf_clk_w;
     end generate;
@@ -799,12 +785,11 @@ begin
     rf_tx_en_w <= prt6_out(4);
     afe_en_w   <= prt6_out(5);
 
-    -- unused ports idle
+    -- Unused port
     prt5_in <= (others => '0');
 
     -- === Tests ===
-    -- Global backstop so a bench bug cannot hang a simulator seat.
-    -- Every wait in the stimulus is individually bounded, so this must never fire.
+    -- Stops the run if the bench hangs
     backstop : process
     begin
         wait for 80 ms;
@@ -813,7 +798,7 @@ begin
         wait;
     end process;
 
-    -- STIMULUS
+    -- Runs the whole story
     stim : process
         variable aack : boolean;
         variable ni   : integer;
@@ -828,7 +813,7 @@ begin
         variable exp_err : natural;
         variable i       : integer;
 
-        -- write one 4-byte configuration/EEPROM block
+        -- Write one tag memory block
         procedure wr_block(
             blk : in  natural;
             b0,
@@ -848,7 +833,7 @@ begin
             i2c_write_frame(m_sda_oe, m_scl_oe, prt4(0), TQ_I2C, f, aa, nn);
         end procedure;
 
-        -- set the MEMORY read pointer (BL_AD1/BL_AD0 then STOP)
+        -- Set the read address of the tag
         procedure set_ptr(
             blk : in  natural;
             aa  : out boolean;
@@ -860,8 +845,7 @@ begin
             i2c_write_frame(m_sda_oe, m_scl_oe, prt4(0), TQ_I2C, f, aa, nn);
         end procedure;
 
-        -- Launch one reader transaction and block, bounded, until it ends.
-        -- The budget covers the uncompressed NFCxTIM reset profile: a 16-byte AUTOREAD response is ~1.1 ms of air time at ETU=128 x 50 ns.
+        -- Run one reader transaction and wait for its end, with a limit
         procedure do_frame(
             short   : boolean;
             n       : natural;
@@ -881,7 +865,7 @@ begin
             cfg_go <= '1';
             wait for 2 ns;
             cfg_go <= '0';
-            wait until obs_txn_count = txn_tgt for 6 ms;   -- bounded
+            wait until obs_txn_count = txn_tgt for 6 ms;
             if obs_txn_count /= txn_tgt then
                 report "BOARD-HARVEST: FATAL -- reader transaction " &
                        integer'image(txn_tgt) & " did not complete inside 6 ms"
@@ -890,14 +874,14 @@ begin
             wait for 2 us;
         end procedure;
 
-        -- Full Type-2 sequence (REQA, anticollision, SELECT, READ) against NFC0's AUTOREAD hardware.
-        -- tag names the check group; pwrsts is the PWRSTS byte this boot must have published as payload byte 2.
+        -- Full reader sequence: request, anticollision, select, read
+        -- pwrsts is the power status byte that this boot must publish
         procedure serve_sequence(
             tag    : in string;
             pwrsts : in std_logic_vector(7 downto 0)) is
             variable f : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
         begin
-            -- REQA, expecting an ATQA
+            -- Request
             f := (others => (others => '0'));
             f(0) := x"26";
             cfg_bytes <= f;
@@ -909,7 +893,7 @@ begin
             sb.check_slv(tag & ": ATQA byte1 = 0x00", obs_bytes(1), x"00");
             sb.check_bit(tag & ": ATQA parity ok", obs_parity_ok, '1');
 
-            -- anticollision (SEL=0x93, NVB=0x20), expecting UID + BCC
+            -- Anticollision, which returns the identity
             f := (others => (others => '0'));
             f(0) := x"93";
             f(1) := x"20";
@@ -924,7 +908,7 @@ begin
             sb.check_slv(tag & ": BCC = uid0^uid1^uid2^uid3", obs_bytes(4), BCCV);
             sb.check_bit(tag & ": UID stream parity ok", obs_parity_ok, '1');
 
-            -- SELECT (NVB=0x70, UID+BCC+CRC_A), expecting a SAK
+            -- Select
             f := (others => (others => '0'));
             f(0) := x"93";
             f(1) := x"70";
@@ -940,7 +924,7 @@ begin
             sb.check_slv(tag & ": SAK = 0x00", obs_bytes(0), SAKV);
             sb.check_bit(tag & ": SAK CRC_A ok", obs_crc_ok, '1');
 
-            -- READ block 0, expecting the ROM-provisioned status record
+            -- Read the status record written by the ROM
             f := (others => (others => '0'));
             f(0) := x"30";
             f(1) := x"00";
@@ -975,7 +959,7 @@ begin
                 severity failure;
         end if;
 
-        -- riscv_tb's reset ritual (double reset around the flash image load)
+        -- Reset twice, so that the flash image is loaded
         resetn <= '0';
         wait for 1 * CLK_PERIOD;
         resetn <= '1';
@@ -988,12 +972,11 @@ begin
         wait for CLK_PERIOD;
 
         if NEGCTRL then
-            -- GROUP-NEG: the disarmed board, strap LOW and PGOOD low forever, so pwr_ctrl's gate is never armed and the chip must boot NORMALLY off the SPI flash.
-            -- This is the control for G-HOLD: it proves the hold there is strap-driven and not just a reset the bench forgot to release.
+            -- Negative control: with the strap low the chip must boot from flash
             report "=== GROUP-NEG: NEGATIVE CONTROL (disarmed board) ===" severity note;
             sb.check_bit("GROUP-NEG: PGOOD low (no harvester)", pgood, '0');
 
-            -- Budget: hart 0 zeroes the 0x10000-0x107FF mailbox region (512 shared writes, ~600 us at the reset 24 MHz mclk) before it polls the strap and falls through to the SPI boot, so 5 ms is ~8x the time to the first chip select.
+            -- Allow time for the ROM to clear shared memory first
             wait until cs_fall_cnt > 0 for 5 ms;
             sb.check_true("GROUP-NEG: SPI flash chip select fell (boot path runs)",
                           cs_fall_cnt > 0);
@@ -1010,8 +993,7 @@ begin
                 flash_awake,
                 '1');
 
-            -- End state: the downloaded image runs and reaches the pass contract (a0 = 0xCAFEBABE), which needs the whole chain, SPI wake, HFREAD, segment download into the TCM, jump to 0x8200 and execution.
-            -- Do not gate on boot_done_flag instead: serial_flash's awake bit only falls on a deep-power-down (B9h) opcode the bootrom never sends, so the flag never sets.
+            -- Wait for the pass value; the flash never sleeps, so its flag cannot be used
             wait until a0 = PASS_LABEL for 60 ms;
             if a0 /= PASS_LABEL then
                 report "BOARD-HARVEST: FATAL -- disarmed board never reached the " &
@@ -1040,14 +1022,7 @@ begin
         else
             report "=== GROUP-NEG: SKIPPED (NEGCTRL = false) ===" severity note;
 
-            -- G-FACTORY: the board programmer (this bench's I2C master) writes the NTAG 5's EH_CONFIG so the fielded board harvests at 3.0 V / 12.5 mA.
-            -- No contention: the chip is held, runs no firmware and never drives P4.
-            --   EH_CONFIG (config block 103Dh byte 0):
-            --     bits 6:4 EH_VOUT_I_SEL = 111b   12.5 mA    contributes 0x70
-            --     bit  3   DISABLE_POWER_CHECK = 0           contributes 0x00
-            --     bits 2:1 EH_VOUT_V_SEL = 10b    3.0 V      contributes 0x04
-            --     bit  0   EH_ENABLE = 1                     contributes 0x01
-            --                                            total 0x75
+            -- Program the tag to harvest at 3.0 V and 12.5 mA
             report "=== G-FACTORY: NTAG 5 EH provisioning over I2C ===" severity note;
             i2c_idle(m_sda_oe, m_scl_oe, TQ_I2C);
             wait for 5 us;
@@ -1090,7 +1065,7 @@ begin
                 '0');
             sb.check_true("G-FACTORY: no I2C byte was NACKed", obs_nack_count = 0);
 
-            -- G-HOLD: field off and strap high, so the boot gate holds
+            -- No field: the chip must stay in reset
             report "=== G-HOLD: field off, PGOOD low, chip held ===" severity note;
             wait for 50 us;
             sb.check_bit("G-HOLD: PGOOD low", pgood, '0');
@@ -1107,7 +1082,7 @@ begin
                 prt6_out(5 downto 3),
                 "000");
 
-            -- G-RAMP: the reader arrives
+            -- Field on: the capacitor charges
             report "=== G-RAMP: field on -> harvest -> supercap charges ===" severity note;
             field_on <= '1';
             wait for 20 us;
@@ -1126,7 +1101,7 @@ begin
             sb.check_bit("G-RAMP: PMIC charging", charging, '1');
             sb.check_bit("G-RAMP: cold-start circuit engaged", cold_start, '1');
 
-            -- monotonic rise past the 2800 mV VBAT_OK rising threshold
+            -- The voltage must rise without a dip up to the threshold
             mono_ok := true;
             v_prev  := vstor_mv;
             i := 0;
@@ -1153,7 +1128,7 @@ begin
             report "G-RAMP: VSTOR = " & integer'image(vstor_mv) & " mV at " &
                    time'image(now) severity note;
 
-            -- G-BOOT: PGOOD rises exactly once and the chip cold-boots
+            -- Power-good rises once and the chip boots
             report "=== G-BOOT: PGOOD -> boot-gate release -> harvested boot ===" severity note;
             wait until pgood = '1' for 3 ms;
             if pgood /= '1' then
@@ -1163,12 +1138,14 @@ begin
                     severity failure;
             end if;
             t_pg1 := now;
-            wait for 1 ns;   -- settle: pg_mon's count lands in the next delta
+
+            -- Let the edge counters update
+            wait for 1 ns;
             report "G-BOOT: PGOOD rose at " & time'image(t_pg1) severity note;
             sb.check_true("G-BOOT: exactly ONE PGOOD rising edge", pg_rise = 1);
             sb.check_true("G-BOOT: no PGOOD falling edge yet", pg_fall = 0);
 
-            -- afe_en rising means the bootrom reached NFC0 provisioning, so the harts really left reset and ran the harvested branch.
+            -- The NFC block turns on only if the ROM ran the harvested path
             wait until afe_en_w = '1' for 5 ms;
             if afe_en_w /= '1' then
                 report "BOARD-HARVEST: FATAL -- the chip never armed NFC0 within " &
@@ -1183,8 +1160,8 @@ begin
             sb.check_true("G-BOOT: harvested boot took NO SPI flash access",
                           cs_fall_cnt = 0);
             sb.check_bit("G-BOOT: flash model still asleep", flash_awake, '0');
-            -- No test firmware ran, so a0 carries neither verdict label.
-            -- It is not zero either: the harvested ROM path leaves PERIPH_SYSTEM0_BASE (0x4900) in a0, a fingerprint of that path.
+
+            -- No test program ran, so a0 holds only what the ROM left there
             sb.check_true("G-BOOT: a0 is not the PASS label (no test firmware ran)",
                           a0 /= PASS_LABEL);
             sb.check_true("G-BOOT: a0 is not the FAIL label", a0 /= FAIL_LABEL);
@@ -1194,21 +1171,14 @@ begin
                 x"00004900");
             sb.check_bit("G-BOOT: PGOOD still high", pgood, '1');
 
-            wait for 100 us;   -- let the boot finish parking
+            -- Let the boot finish
+            wait for 100 us;
 
-            -- G-SERVE: the reader collects the harvested record.
-            -- Expected payload[2] is the PWRSTS byte the bootrom snapshots at its strap poll:
-            --   bit0 PGOOD_LIVE  = 1  released
-            --   bit1 FIELD_LIVE  = 0  GPIO5 PxAFS is still at reset, so P6.2 is AF0 and nfc0_field_detect is tied low until the harvested branch selects AF1
-            --   bit2 STRAP       = 1  harvested board
-            --   bit3 STRAP_VALID = 1  poll exit condition
-            --   bit4 BOOT_HOLD   = 0  released
-            --   bit5 RLS_LATCHED = 1  sticky since release
-            --   total 0x2D
+            -- The reader reads the record of the first boot
             report "=== G-SERVE: reader <-> NFC0 AUTOREAD ===" severity note;
             serve_sequence("G-SERVE", PWRSTS_BOOT1);
 
-            -- G-BROWN: the reader leaves
+            -- Field off: the supply drains and power-good falls
             report "=== G-BROWN: field off -> drain -> PGOOD falls ===" severity note;
             field_on <= '0';
             wait for 20 us;
@@ -1227,7 +1197,9 @@ begin
                        " mV, vbat_ok_mv = " & integer'image(vbat_ok_mv) & " mV)"
                     severity failure;
             end if;
-            wait for 1 ns;   -- settle: pg_mon's count lands in the next delta
+
+            -- Let the edge counters update
+            wait for 1 ns;
             report "G-BROWN: PGOOD fell at " & time'image(now) & ", VSTOR = " &
                    integer'image(vstor_mv) & " mV" severity note;
             sb.check_true("G-BROWN: VSTOR decayed under the parked load",
@@ -1240,13 +1212,14 @@ begin
                 '0');
             sb.check_true("G-BROWN: VSTOR below the 2400 mV falling threshold",
                           vstor_mv < 2400);
-            -- the chip must NOT restart on its own while held
+
+            -- The held chip must not restart on its own
             sb.check_true("G-BROWN: no SPI flash access during the re-hold",
                           cs_fall_cnt = 0);
             sb.check_true("G-BROWN: a0 still carries no verdict label",
                           a0 /= PASS_LABEL and a0 /= FAIL_LABEL);
 
-            -- G-RECOVER: the reader comes back
+            -- Field back: recharge and boot again
             report "=== G-RECOVER: field back -> recharge -> cold re-boot ===" severity note;
             field_on <= '1';
             wait for 20 us;
@@ -1261,14 +1234,15 @@ begin
                     severity failure;
             end if;
             t_pg2 := now;
-            wait for 1 ns;   -- settle: pg_mon's count lands in the next delta
+
+            -- Let the edge counters update
+            wait for 1 ns;
             report "G-RECOVER: PGOOD rose again at " & time'image(t_pg2) severity note;
             sb.check_true("G-RECOVER: exactly TWO PGOOD rising edges", pg_rise = 2);
             sb.check_true("G-RECOVER: still exactly one PGOOD falling edge",
                           pg_fall = 1);
 
-            -- The cold re-boot runs the same ROM path, but SYSTEM0 keeps its state across the hold (the gate folds hart resets only), so mclk is still divided by 8.
-            -- The mailbox-zeroing loop therefore takes ~8x the first boot: budget the bounded wait accordingly.
+            -- The second boot is slower because the clock divider was not reset
             wait for 10 * t_boot1 + 200 us;
             sb.check_bit("G-RECOVER: PGOOD held through the re-boot", pgood, '1');
             sb.check_true("G-RECOVER: cold re-boot took NO SPI flash access",
@@ -1276,19 +1250,19 @@ begin
             sb.check_true("G-RECOVER: a0 still carries no verdict label",
                           a0 /= PASS_LABEL and a0 /= FAIL_LABEL);
 
-            -- The payload delta is the re-hold proof: GPIO5 is already in AF1 because the peripherals were never reset, so the strap poll now sees FIELD_LIVE = 1 and PWRSTS reads 0x2F.
-            -- A changed payload is only possible if hart 0 was reset and re-ran the ROM.
+            -- The status byte differs from the first boot, which proves a new boot
             serve_sequence("G-RECOVER", PWRSTS_BOOT2);
             sb.check_true("G-RECOVER: PWRSTS byte CHANGED vs the first boot " &
                           "(proves a genuine cold re-boot)",
                           PWRSTS_BOOT2 /= PWRSTS_BOOT1);
         end if;
 
-        -- verdict
+        -- === Verdict ===
         wait for 1 us;
         sb.report_summary("BOARD HARVEST TB");
 
-        exp_err := 0;    -- both legs are real checks; no seeded failure
+        -- No check may fail in either mode
+        exp_err := 0;
 
         if sb.errors = exp_err then
             if NEGCTRL then

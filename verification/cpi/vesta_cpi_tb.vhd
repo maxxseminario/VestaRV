@@ -1,7 +1,6 @@
--- VestaRV: CPI-measurement testbench for the vesta core
--- Derived from opensource_sim/isa/vesta_isa_tb.vhd and keeping that harness's bus contract exactly (RAM base 0x8000, mem_ready = '1', one cycle of read latency, wen active-LOW per lane), so the numbers describe the core and not a new memory model.
--- Two counters run on the free-running clk: every clk rising edge after reset release, and every edge at which the core's inst_retired strobe is high. inst_retired is reached by a VHDL-2008 external name rather than a new port, so the RTL is untouched, and it is the same signal csr_unit counts minstret on, which makes the instruction count architectural rather than an estimate.
--- A magic-address write decodes the benchmarks' existing setStats() hook: value 1 opens the kernel window and value 2 closes it, giving a kernel-only CPI alongside the whole-program one.
+-- VestaRV: CPI measurement testbench of the vesta core
+-- Counts clock cycles and retired instructions over a whole program and over its kernel
+-- The bus behaves as in vesta_isa_tb
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -16,7 +15,8 @@ entity vesta_cpi_tb is
         TEST_FILE       : string  := "";
         TEST_NAME       : string  := "";
         CLK_PERIOD_NS   : time    := 10 ns;
-        -- Benchmarks run far longer than ISA tests, so the watchdog is much larger than the 300k of the ISA harness.
+
+        -- Cycle limit, far above the length of any benchmark
         WATCHDOG_CYCLES : natural := 200_000_000
     );
 end entity vesta_cpi_tb;
@@ -26,9 +26,9 @@ architecture sim of vesta_cpi_tb is
     -- === Constants ===
     -- Address range of the memory
     constant RAM_BASE  : unsigned(31 downto 0) := x"00008000";
-    constant RAM_WORDS : natural := 16#14000# / 4;  -- 20480
+    constant RAM_WORDS : natural := 16#14000# / 4;
 
-    -- setStats() target. Below RAM_BASE, so it can never alias a real RAM word; the RAM write path is range-guarded for the same reason.
+    -- Address that the benchmarks write to mark their kernel, outside the memory
     constant MAGIC_ADDR : unsigned(31 downto 0) := x"00004000";
 
     -- === Signal declarations ===
@@ -92,13 +92,13 @@ architecture sim of vesta_cpi_tb is
         return to_integer(a(a'high downto 2)) mod RAM_WORDS;
     end function;
 
-    -- In-RAM decode, so a setStats() write outside the window cannot wrap into the image through ram_idx's mod.
+    -- Whether an address is in the memory
     function in_ram(addr : std_logic_vector(31 downto 0)) return boolean is
     begin
         return unsigned(addr) >= RAM_BASE and unsigned(addr) < RAM_BASE + 16#14000#;
     end function;
 
-    -- Kernel-window state, driven by the magic-address decode.
+    -- High while the kernel runs
     signal stats_en : std_logic := '0';
 
 begin
@@ -143,16 +143,17 @@ begin
     end process;
 
     -- === Memory ===
+    -- Byte offset of the access
     mask <= data_addr(1 downto 0);
 
-    -- Same synchronous 1-cycle RAM as the ISA harness, with the range guard added and the magic address decoded alongside.
+    -- Memory with one cycle of read latency
     ram_proc : process (clk)
         variable idx : natural;
     begin
         if rising_edge(clk) then
             idx := ram_idx(data_addr);
-            -- Only the WRITE path is range-guarded: a setStats() store must not wrap into the image through ram_idx's mod.
-            -- The read path stays unguarded, exactly as in the ISA harness, because the one out-of-window access this harness makes is that store and nothing consumes its read data.
+
+            -- Drop writes outside the memory, which would otherwise wrap into the image
             if in_ram(data_addr) then
                 if wen(0) = '0' then ram(idx)(7 downto 0)   <= write_data(7 downto 0);   end if;
                 if wen(1) = '0' then ram(idx)(15 downto 8)  <= write_data(15 downto 8);  end if;
@@ -172,12 +173,10 @@ begin
         end if;
     end process;
 
+    -- Read data to the core
     read_data <= rdata;
 
-    /* THIS GENERIC MAP MIRRORS THE SHIPPED CONFIGURATION, and it is the only place that coupling exists.
-       The extension switches mirror opensource_sim/isa/vesta_isa_tb.vhd, so CPI is measured on the same core configuration the ISA regression proves.
-       ENABLE_IF_AHEAD is set from what Castalia SHIPS rather than from that harness: this bench instantiates work.vesta directly, so the core.fetchAhead knob that reaches the chip through MemoryMap.vhd and MCU.vhd does not reach here, and the entity default is FALSE.
-       Keep this map in step with the shipped configuration by hand. Nothing checks it: leaving it behind does not fail, it silently publishes CPI for a core that is not the one in the package. */
+    -- Core under test. Keep its generics equal to the shipped configuration: nothing checks this
     dut : entity work.vesta
         generic map (
             PC_RST_VAL      => x"00008200",
@@ -228,8 +227,7 @@ begin
         );
 
     -- === Measurement ===
-    -- The measurement. inst_retired is `retire_now and en_clk_cpu` inside vesta, the exact predicate csr_unit's minstret counts, so instr_total equals what a rdinstret would read.
-    -- Cycles are counted on the FREE-RUNNING clk, not the gated clk_cpu, so any cycle the core spends stalled with its clock gated is still charged to CPI.
+    -- Counts cycles on the free-running clock, so that stalls count, and prints the result
     meas : process
         alias inst_retired_x is << signal dut.inst_retired : std_logic >>;
         variable cyc_total   : natural := 0;
@@ -242,11 +240,13 @@ begin
         loop
             wait until rising_edge(clk);
 
+            -- Whole program
             cyc_total := cyc_total + 1;
             if inst_retired_x = '1' then
                 ins_total := ins_total + 1;
             end if;
 
+            -- Kernel only
             if stats_en = '1' then
                 cyc_kernel := cyc_kernel + 1;
                 if inst_retired_x = '1' then
@@ -254,6 +254,7 @@ begin
                 end if;
             end if;
 
+            -- End of the program, by pass, fail or cycle limit
             if a0 = x"CAFEBABE" then
                 write(
                     ln,

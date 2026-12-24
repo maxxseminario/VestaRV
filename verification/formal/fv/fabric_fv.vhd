@@ -1,8 +1,6 @@
--- VestaRV: formal harness for the shared fabric (mp_arbiter + resv_unit + mutex_bank).
--- The three units wired as hdl/common/MCU.vhd wires them, every master-side input a free port, and each contract a plain registered monitor.
--- Plain VHDL rather than PSL so one source serves two consumers with no dialect risk: JasperGold proves viol = 0 under asm_ok (fabric_fv.tcl), and fabric_fv_tb drives random traffic through it under GHDL.
--- Neither use changes what the other means: a clean GHDL run is SIMULATION and proves nothing about unvisited states.
--- N is the fabric master count, not the hart count. Castalia's shipped mp_arb0 is N=7.
+-- VestaRV: formal harness for the shared fabric: arbiter, reservations and mutexes
+-- Wires the units as MCU.vhd does and checks each contract with a plain VHDL monitor
+-- N counts fabric masters, not harts
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -10,14 +8,16 @@ use ieee.numeric_std.all;
 
 entity fabric_fv is
     generic (
-        N  : natural := 5;     -- masters
-        MW : natural := 3;     -- s_master width
-        AW : natural := 12     -- shared address width; the top bit selects the mutex bank
+        -- Masters, master id width, and shared address width
+        N  : natural := 5;
+        MW : natural := 3;
+        -- The top address bit selects the mutex bank
+        AW : natural := 12
     );
     port (
         clk     : in  std_logic;
         resetn  : in  std_logic;
-        -- Free inputs: everything a master or the slave may do.
+        -- Free inputs: everything a master or the slave may do
         req     : in  std_logic_vector(N-1 downto 0);
         we      : in  std_logic_vector(N*4-1 downto 0);
         addr    : in  std_logic_vector(N*AW-1 downto 0);
@@ -26,14 +26,14 @@ entity fabric_fv is
         lr_sc   : in  std_logic_vector(N*2-1 downto 0);
         s_stall : in  std_logic;
         s_rdata : in  std_logic_vector(31 downto 0);
-        -- Observation.
+        -- Observed grants
         gnt_o   : out std_logic_vector(N-1 downto 0);
         done_o  : out std_logic_vector(N-1 downto 0);
-        -- '0' means the environment broke the master contract this cycle. Jasper assumes it; the bench must never see it low.
+        -- '0' when the environment breaks the master contract: proofs assume it is '1'
         asm_ok  : out std_logic;
-        -- One bit per contract, '1' = violated. Bit meanings are the V_* constants below.
+        -- One bit per contract, '1' = violated, numbered by the V_* constants
         viol    : out std_logic_vector(10 downto 0);
-        -- Non-vacuity strobes, one per interesting event; Jasper covers them, the bench counts them.
+        -- One strobe per event that must be reached
         cov     : out std_logic_vector(7 downto 0)
     );
 end entity;
@@ -41,21 +41,21 @@ end entity;
 architecture fv of fabric_fv is
 
     -- === Constants ===
-    -- Contract numbers
-    constant V_MUTEX    : natural := 0;   -- at most one grant
-    constant V_SEN      : natural := 1;   -- a slave enable has a grant under it
-    constant V_ATTRIB   : natural := 2;   -- s_master names the granted master
-    constant V_NOREGRANT: natural := 3;   -- no re-grant until req is observed low
-    constant V_LOCK     : natural := 4;   -- nobody else is granted inside a locked window
-    constant V_STARVE   : natural := 5;   -- an eligible master is served within BOUND
-    constant V_SUPPRESS : natural := 6;   -- resv_unit only ever suppresses, whole words
-    constant V_SC_ATOMIC: natural := 7;   -- a committed SC had an undisturbed reservation
-    constant V_SC_LIVE  : natural := 8;   -- an undisturbed SC is not spuriously killed
-    constant V_SC_FLAG  : natural := 9;   -- sc_fail at done agrees with what was committed
-    constant V_MTX_OLD  : natural := 10;  -- a claim-read returns the pre-transaction owner
+    -- Contract numbers, the bit positions in viol
+    constant V_MUTEX    : natural := 0;
+    constant V_SEN      : natural := 1;
+    constant V_ATTRIB   : natural := 2;
+    constant V_NOREGRANT: natural := 3;
+    constant V_LOCK     : natural := 4;
+    constant V_STARVE   : natural := 5;
+    constant V_SUPPRESS : natural := 6;
+    constant V_SC_ATOMIC: natural := 7;
+    constant V_SC_LIVE  : natural := 8;
+    constant V_SC_FLAG  : natural := 9;
+    constant V_MTX_OLD  : natural := 10;
 
-    -- Longest allowed wait
-    constant BOUND : natural := 4*N + 4;  -- one transaction is at most 4 cycles without a stall
+    -- Longest allowed wait: a transaction is at most 4 cycles without a stall
+    constant BOUND : natural := 4*N + 4;
 
     -- === Signal declarations ===
     -- Arrays for the monitors
@@ -75,7 +75,7 @@ architecture fv of fabric_fv is
     signal mx_rdata  : std_logic_vector(31 downto 0);
     signal mx_en     : std_logic;
 
-    -- Previous-cycle copies, for the master contract and the lock timing.
+    -- Previous-cycle copies
     signal req_d, lock_d : std_logic_vector(N-1 downto 0);
     signal we_d    : std_logic_vector(N*4-1 downto 0);
     signal addr_d  : std_logic_vector(N*AW-1 downto 0);
@@ -83,17 +83,21 @@ architecture fv of fabric_fv is
     signal lr_sc_d : std_logic_vector(N*2-1 downto 0);
 
     -- Requests, locked windows and waiting time
-    signal active   : std_logic_vector(N-1 downto 0);   -- a request is outstanding: risen and not yet done, so NOT a stale-high req
-    signal pending  : std_logic_vector(N-1 downto 0);   -- served, req not yet observed low
-    signal win      : std_logic_vector(N-1 downto 0);   -- inside a locked RMW window
-    signal last_we  : std_logic_vector(3 downto 0);     -- lanes of the transaction in flight
+    -- Outstanding request, not a stale-high req
+    signal active   : std_logic_vector(N-1 downto 0);
+    -- Served, but req not yet seen low
+    signal pending  : std_logic_vector(N-1 downto 0);
+    -- Inside a locked read-modify-write
+    signal win      : std_logic_vector(N-1 downto 0);
+    signal last_we  : std_logic_vector(3 downto 0);
     signal wait_cnt : cnt_arr;
 
-    -- Reservation reference, stated as the architectural rule: an SC may commit only if nothing wrote the address since the LR.
+    -- Reference: an SC commits only if nothing wrote the address since the LR
     signal ref_valid, ref_dirty : std_logic_vector(N-1 downto 0);
     signal ref_addr : addr_arr;
-    signal sc_seen  : std_logic_vector(N-1 downto 0);   -- this master's last transaction was an SC
-    signal sc_dead  : std_logic_vector(N-1 downto 0);   -- ... and it did not commit
+    -- Whether the last transaction was an SC, and whether it failed
+    signal sc_seen  : std_logic_vector(N-1 downto 0);
+    signal sc_dead  : std_logic_vector(N-1 downto 0);
 
     -- Mutex owners and the expected claim result
     signal own_ref   : own_arr;
@@ -117,7 +121,7 @@ architecture fv of fabric_fv is
         return c;
     end function;
 
-    -- The slot of a flattened field for master i, on the current or a delayed vector.
+    -- LR/SC kind of master i in a flattened vector
     function kind_of(
         v : std_logic_vector;
         i : natural) return std_logic_vector is
@@ -201,9 +205,7 @@ begin
     done_o <= done;
 
     -- === Monitors ===
-    -- The master contract, from mp_arbiter's header: req is held until done lands, and
-    -- addr, we and wdata are stable for as long as it is held. lr_sc's stability comes from resv_unit's.
-    -- Without it the properties are not true: a master dropping req in its own done cycle reads as an observed-low release.
+    -- Master contract: req and its payload stay stable until done
     env : process(all)
         variable ok : std_logic;
     begin
@@ -222,7 +224,7 @@ begin
         asm_ok <= ok;
     end process;
 
-    -- Combinational verdicts. Every one is qualified by resetn: the reset branch of a DUT is out of scope.
+    -- Contract verdicts, not checked during reset
     verdict : process(all)
         variable v : std_logic_vector(10 downto 0);
         variable m : natural;
@@ -270,7 +272,7 @@ begin
         viol <= v;
     end process;
 
-    -- Registered monitor state.
+    -- Registered monitor state
     mon : process(clk, resetn)
         variable m : natural;
         variable k : std_logic_vector(1 downto 0);
@@ -314,15 +316,15 @@ begin
             -- Request, lock and waiting state of each master
             for i in 0 to N-1 loop
                 active(i)  <= (active(i) or (req(i) and not req_d(i))) and not done(i);
-                -- A served master stays pending until its req is observed low, starting the cycle after done.
+                -- A served master stays pending until its req is seen low
                 pending(i) <= done(i) or (pending(i) and req(i));
-                -- The window opens on a completing locked READ, on the same lock samples the arbiter uses, and ends on the follow-up's done or a dropped lock.
+                -- Opens on a finished locked read, ends on the next done or a dropped lock
                 if done(i) = '1' and lock_d(i) = '1' and lock(i) = '1' and last_we = "0000" then
                     win(i) <= '1';
                 elsif done(i) = '1' or lock(i) = '0' then
                     win(i) <= '0';
                 end if;
-                -- Starvation is claimed only while nothing legitimately holds the bus: no open locked window and no stall. A lock merely raised holds nothing.
+                -- Counts only while no locked window or stall holds the bus
                 if req(i) = '1' and gnt(i) = '0' and pending(i) = '0' and done(i) = '0'
                    and win = (win'range => '0') and s_stall = '0' and wait_cnt(i) < 255 then
                     wait_cnt(i) <= wait_cnt(i) + 1;
@@ -370,15 +372,18 @@ begin
     end process;
 
     -- === Coverage ===
-    -- Events that must be reached
-    cov(0) <= '1' when win /= (win'range => '0') else '0';                        -- a locked window opened
+    -- Locked window opened, contended, and released early
+    cov(0) <= '1' when win /= (win'range => '0') else '0';
     cov(1) <= '1' when win /= (win'range => '0') and req /= (req'range => '0')
-                       and (req and not win) /= (req'range => '0') else '0';      -- ... and was contended
-    cov(2) <= '1' when (win and not lock) /= (win'range => '0') else '0';         -- the release valve
-    cov(3) <= '1' when (done and sc_seen and not sc_dead) /= (done'range => '0') else '0';  -- an SC committed
-    cov(4) <= '1' when (done and sc_seen and sc_dead) /= (done'range => '0') else '0';      -- an SC died
-    cov(5) <= exp_valid when exp_owner = 0 else '0';                              -- a claim won
-    cov(6) <= exp_valid when exp_owner /= 0 else '0';                             -- a claim bounced
-    cov(7) <= s_stall when s_en = '0' and gnt /= (gnt'range => '0') else '0';     -- a stall held a grant
+                       and (req and not win) /= (req'range => '0') else '0';
+    cov(2) <= '1' when (win and not lock) /= (win'range => '0') else '0';
+    -- SC committed and SC failed
+    cov(3) <= '1' when (done and sc_seen and not sc_dead) /= (done'range => '0') else '0';
+    cov(4) <= '1' when (done and sc_seen and sc_dead) /= (done'range => '0') else '0';
+    -- Mutex claim won and refused
+    cov(5) <= exp_valid when exp_owner = 0 else '0';
+    cov(6) <= exp_valid when exp_owner /= 0 else '0';
+    -- Stall held a grant
+    cov(7) <= s_stall when s_en = '0' and gnt /= (gnt'range => '0') else '0';
 
 end architecture;

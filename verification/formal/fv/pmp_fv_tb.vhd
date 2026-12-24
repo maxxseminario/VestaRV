@@ -1,5 +1,4 @@
--- VestaRV: random vectors through pmp_fv under GHDL. SIMULATION.
--- Biased, because uniform addresses almost never land in a region: entries are drawn around one small base, and the probe address sits on or next to a boundary.
+-- Random vectors through pmp_fv, with addresses on or next to region boundaries
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -85,7 +84,8 @@ begin
                     cfg(8*i) := rbit;
                     if rnd(4) = 0 then cfg(8*i+7) := '1'; end if;
                 end if;
-                -- Word addresses near 0x400, with a run of trailing ones for NAPOT; rarely the extremes.
+
+                -- Nearby word addresses with trailing ones, rarely the extremes
                 w := 16#400# + rnd(64);
                 k := rnd(6);
                 adr(30*i+29 downto 30*i) := std_logic_vector(to_unsigned(w, 30));

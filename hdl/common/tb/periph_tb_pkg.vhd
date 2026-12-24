@@ -1,8 +1,6 @@
 -- VestaRV: peripheral bench support package
--- Shared support for the peripheral testbenches: img / crc16_byte formatting and reference models, a self-checking scoreboard, and the peripheral register-bus record with its BFM.
--- The bus is narrow and active-low: b.en_mem selects, b.wen writes, b.addr_periph is the word-slot index, and read_data is observed directly off the DUT.
--- Each bench drives its own memory-bus clock, since it depends on that bench's reference clock. A bench whose DUT carries volatile read words into that domain on work.sync must FREE-RUN it, as mclk does at the MCU (GPIO, TIMER, SPI, UART, QSPI, I2C, I3C, NFC since 2026-09-15): a clock gated to one edge per access starves the chain. DMA and SYSTEM free-run it too, not because they read through a chain but because a gated clock cannot present the one-edge select the arbiter drives, which is what makes a held strobe a runt. The remaining benches still gate it, which is legal only while their DUT neither reads through a synchroniser nor consumes a held strobe.
--- Sharp edges of this bus: a status read returns a value up to two clk_mem edges older than the select, and clear pulses that stick until the next access.
+-- Text helpers, a scoreboard and a register bus driver for the peripheral benches
+-- The bus clock must run freely if the DUT synchronizes its reads
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -10,27 +8,23 @@ use ieee.numeric_std.all;
 
 package periph_tb_pkg is
 
-    /* ---- formatting / reference models -----------------------------------
-       Decimal image of an SLV, or "X" if it holds metavalues.
-       Keep doctor and expect words below 0x80000000: a bit-31-set value overflows the integer conversion and aborts the run. */
+    -- Decimal text, or X if a bit is undefined
+    -- Bit 31 must be 0, or the conversion stops the run
     function img(v : std_logic_vector) return string;
 
-    -- Xcelium 20.09 lacks to_hstring, to_string and the unary or for std_logic_vector.
+    -- Hex text, bit text and OR of all bits, which some tools lack
     function hex(v : std_logic_vector) return string;
     function bin(v : std_logic_vector) return string;
     function any(v : std_logic_vector) return std_logic;
 
-    -- One byte through the CRC16 engine in commune/CRC16.vhd: MSB-first, no reflection, no final xor.
-    -- The default polynomial matches the SYSTEM block.
+    -- One byte through the CRC, high bit first, with the polynomial of the SYSTEM block
     function crc16_byte(
         d       : std_logic_vector(7 downto 0);
         crc_old : std_logic_vector(15 downto 0);
         poly    : std_logic_vector(15 downto 0) := x"C857")
         return std_logic_vector;
 
-    /* ---- self-checking scoreboard ----------------------------------------
-       Encapsulates the running error count; failures report at severity WARNING so the whole suite still runs, and the tally drives one PASS/FAIL banner at the end.
-       Declare one per bench: `shared variable sb : scoreboard;`. */
+    -- Counts failed checks; each bench declares one as a shared variable
     type scoreboard is protected
         procedure check_bit (
             tag : in string;
@@ -47,9 +41,7 @@ package periph_tb_pkg is
         procedure report_summary(name : in string);
     end protected scoreboard;
 
-    /* ---- peripheral register-bus BFM -------------------------------------
-       TB-driven side of the bus: all strobes active-low, addr_periph is the word-slot index, bits 7 downto 2.
-       read_data is observed separately because the DUT drives it. */
+    -- Register bus driven by the bench; select and write enables are active low
     type periph_bus_t is record
         en_mem      : std_logic;
         wen         : std_logic_vector(3 downto 0);
@@ -64,14 +56,14 @@ package periph_tb_pkg is
         write_data  => (others => '0')
     );
 
-    -- Single-cycle write: select on a falling clk, capture on the rising clk, deselect on the next falling clk.
+    -- Write one register
     procedure bus_write(
         signal clk : in    std_logic;
         signal b   : inout periph_bus_t;
         slot       : in    natural;
         data       : in    std_logic_vector(31 downto 0));
 
-    -- Read: select, let read_data register on the rising clk, then sample after the following falling clk so it has settled.
+    -- Read one register; status bits can be a few clocks old
     procedure bus_read (
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -79,8 +71,8 @@ package periph_tb_pkg is
         slot             : in    natural;
         data             : out   std_logic_vector(31 downto 0));
 
-    -- Multi-cycle write: holds the select low across `ncyc` bus clocks.
-    -- Needed to clear flags whose clear pulse is consumed synchronously on a different peripheral clock and must overlap one of its edges, for example SYSTEM's wdt_if.
+    -- Write held for several clocks
+    -- Needed when the flag is cleared in another clock domain
     procedure bus_write_hold(
         signal clk : in    std_logic;
         signal b   : inout periph_bus_t;
@@ -90,10 +82,10 @@ package periph_tb_pkg is
 
 end package periph_tb_pkg;
 
-
 package body periph_tb_pkg is
 
     -- === Formatting ===
+    -- Decimal text
     function img(v : std_logic_vector) return string is
     begin
         if is_x(v) then return "X";
@@ -140,6 +132,7 @@ package body periph_tb_pkg is
     end function;
 
     -- === CRC model ===
+    -- One byte through the CRC
     function crc16_byte(
         d       : std_logic_vector(7 downto 0);
         crc_old : std_logic_vector(15 downto 0);
@@ -157,7 +150,9 @@ package body periph_tb_pkg is
 
     -- === Scoreboard ===
     type scoreboard is protected body
-        variable err : natural := 0;   -- Running failure tally for this bench.
+
+        -- Number of failed checks
+        variable err : natural := 0;
 
         -- Compares one bit
         procedure check_bit(
@@ -207,7 +202,7 @@ package body periph_tb_pkg is
             return err;
         end function;
 
-        -- End-of-bench banner: one loud block whose severity encodes the verdict.
+        -- Print the final verdict
         procedure report_summary(name : in string) is
         begin
             if err = 0 then
@@ -228,9 +223,9 @@ package body periph_tb_pkg is
     end protected body scoreboard;
 
     -- === Register bus ===
-    -- These procedures wait on clk VALUES (`wait until clk = '0'/'1'`), never rising_edge/falling_edge.
-    -- The forms are equivalent for a two-value TB clock, but the edge form on an `in` signal parameter can miss a process's first edge-wait after it resumes off the clock grid.
+    -- Wait on clock values, not edges: an edge wait can miss the first edge after a resume
 
+    -- One write
     procedure bus_write(
         signal clk : in    std_logic;
         signal b   : inout periph_bus_t;

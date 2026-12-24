@@ -1,9 +1,6 @@
--- VestaRV: Debug Module DMI conformance testbench
--- Debug Module register-map conformance bench: it drives the MCU's DMI port and grades dmstatus, hartinfo, abstractcs, hartsel WARL, haltsum0/1, data0, cmderr, abstractauto and dmcs2.
--- The DUT is entity work.MCU rather than the riscv_tb component so the DMI formals are NAMED here, which turns a missing DMI port into an elaboration error instead of a silent pass.
--- Assumed handshake, legal under either reading of the port contract: one request in flight, req_valid held until req_ready is sampled high, rsp_valid one-shot per request.
--- Out of scope: resume, register transfers, progbuf/postexec, halt groups and dcsr.prv all need a trampoline deposited at DEBUG_ENTRY_ADDR, so they belong to the in-band instruments.
--- Run xcelium/mp_test/run_dbg_dmi.sh; PASS iff the log prints "ALL CHECKS PASSED" and contains no "CHECK FAILED".
+-- VestaRV: register conformance testbench of the debug module
+-- Checks status, hart select and command registers through the debug port of the chip
+-- Resume, register access and program buffer need code in the image, so are not tested
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -16,9 +13,9 @@ use work.MemoryMap.all;
 
 entity dbg_dmi_tb is
     generic (
-        -- Any real image: this bench needs a booting chip, not a particular test, and asserts nothing about what hart 0 executes.
+        -- Any image that boots will do
         TEST_FILE : string(1 to 29) := "../rcf/xxxrv32ui-p-simple.rcf";
-        -- Hart count drives the hartsel WARL-width and nonexistent arithmetic, so one file grades any chip shape.
+        -- Harts in the chip
         NHARTS_G  : integer := 4
     );
 end entity;
@@ -26,12 +23,13 @@ end entity;
 architecture sim of dbg_dmi_tb is
 
     -- === Constants ===
-    constant clk_hfxt_delay  : time := (0.5 sec) / 24000000;   -- 24 MHz mclk
-    constant clk_lfxt_delay  : time := (0.5 sec) / 32768;      -- 32.768 kHz LFXT
+    -- Clock half periods and periods
+    constant clk_hfxt_delay  : time := (0.5 sec) / 24000000;
+    constant clk_lfxt_delay  : time := (0.5 sec) / 32768;
     constant clk_hfxt_period : time := clk_hfxt_delay * 2;
     constant clk_lfxt_period : time := clk_lfxt_delay * 2;
 
-    -- DM register DMI word addresses.
+    -- Debug module register addresses
     constant A_DATA0      : integer := 16#04#;
     constant A_DMCONTROL  : integer := 16#10#;
     constant A_DMSTATUS   : integer := 16#11#;
@@ -42,37 +40,37 @@ architecture sim of dbg_dmi_tb is
     constant A_ABSTRACTAUTO : integer := 16#18#;
     constant A_DMCS2      : integer := 16#32#;
     constant A_HALTSUM0   : integer := 16#40#;
-    -- Deliberately unallocated, so the bench has an address that must answer "failed".
+    -- Not a register, so an access must fail
     constant A_UNIMPL     : integer := 16#1A#;
 
-    -- DMI request opcodes and response codes.
+    -- Request opcodes and response codes
     constant OP_READ  : std_logic_vector(1 downto 0) := "01";
     constant OP_WRITE : std_logic_vector(1 downto 0) := "10";
     constant RSP_SUCCESS : std_logic_vector(1 downto 0) := "00";
     constant RSP_FAILED  : std_logic_vector(1 downto 0) := "10";
 
-    -- abstractcs.cmderr encodings this bench expects.
+    -- Command error codes
     constant CMDERR_NOTSUP     : integer := 2;
     constant CMDERR_HALTRESUME : integer := 4;
 
-    -- Budgets are generous because DMI latency is unspecified and what is under test is "eventually" versus "never", but not unbounded: a poll whose every iteration is itself a timing-out transaction multiplies the two budgets together.
-    -- So transactions are bounded in mclk cycles, polls in iterations, and a port that never handshakes is latched dead after the first attempt so the run reports instead of grinding.
-    constant W_XACT  : integer := 400;     -- mclk cycles per DMI phase (~17 us)
-    constant N_HALT  : integer := 400;     -- dmstatus polls after haltreq
-    constant N_BUSY  : integer := 200;     -- abstractcs polls while busy
+    -- Limits on each transfer and each poll, so that a dead port cannot hang the run
+    constant W_XACT  : integer := 400;
+    constant N_HALT  : integer := 400;
+    constant N_BUSY  : integer := 200;
 
     -- === Signal declarations ===
     -- Clocks, reset and check counts
     signal mclk    : std_logic;
     signal clk_lfxt: std_logic;
     signal resetn  : std_logic := '0';
-    signal done    : boolean := false;   -- set when the stimulus process finishes
-    signal fails   : integer := 0;       -- failed checks
-    signal checks  : integer := 0;       -- checks attempted
-    -- Latched the first time a DMI transaction gets no req_ready; every later transaction then returns immediately, so an absent or wedged DM is reported rather than ground on.
+    -- End of the test, failed checks and all checks
+    signal done    : boolean := false;
+    signal fails   : integer := 0;
+    signal checks  : integer := 0;
+    -- Set when a request is never accepted; later transfers then fail at once
     signal dmi_dead : boolean := false;
 
-    -- The DMI port under test.
+    -- Debug port
     signal dmi_req_valid : std_logic := '0';
     signal dmi_req_op    : std_logic_vector(1 downto 0) := "00";
     signal dmi_req_addr  : std_logic_vector(6 downto 0) := (others => '0');
@@ -82,7 +80,7 @@ architecture sim of dbg_dmi_tb is
     signal dmi_rsp_data  : std_logic_vector(31 downto 0);
     signal dmi_rsp_op    : std_logic_vector(1 downto 0);
 
-    -- Pads and chip plumbing: the riscv_tb shape, reduced to what boots.
+    -- Pads and GPIO ports
     signal resetn_pad : std_logic;
     signal resetn_in, resetn_out, resetn_dir, resetn_ren : std_logic;
     signal prt1 : std_logic_vector(7 downto 0);
@@ -95,7 +93,7 @@ architecture sim of dbg_dmi_tb is
 
     -- SPI flash pins and boot status
     signal spi_miso, flash_awake : std_logic;
-    -- Latched the first time the bootrom actually drives the SPI flash: the one check here that grades the CHIP rather than the DM, so a failing log separates plumbing from DM.
+    -- Set when the chip first reads its flash, which shows that it booted
     signal boot_seen : boolean := false;
     signal boot_done_flag : std_logic := '0';
     signal cs_flash : std_logic;
@@ -122,8 +120,7 @@ architecture sim of dbg_dmi_tb is
 begin
 
     -- === Clocks, pads and flash ===
-    -- Clocks, pads and flash in the riscv_tb shape, reduced to the boot path; the unused GPIO inputs idle low.
-    -- 24 MHz crystal oscillator stimulus.
+    -- Main oscillator
     ProcClkHFXT: process
     begin
         if done then wait; end if;
@@ -133,7 +130,7 @@ begin
         wait for clk_hfxt_period / 2;
     end process;
 
-    -- 32.768 kHz crystal oscillator stimulus; the bootrom switches SMCLK onto it mid-boot.
+    -- Slow oscillator, which the boot ROM uses as well
     ProcClkLFXT: process
     begin
         if done then wait; end if;
@@ -170,7 +167,8 @@ begin
     prt1(pnum_gpio0_hfxt) <= mclk;
     prt1(pnum_gpio0_lfxt) <= clk_lfxt;
     prt1(pnum_gpio0_miso) <= spi_miso when flash_awake = '1' else 'Z';
-    prt1(7)               <= '1' when boot_done_flag = '0' else 'Z';   -- boot from flash
+    -- Boot from flash
+    prt1(7)               <= '1' when boot_done_flag = '0' else 'Z';
 
     prt2_in <= (others => '0');
     prt3_in <= (others => '0');
@@ -178,7 +176,7 @@ begin
     prt5_in <= (others => '0');
     prt6_in <= (others => '0');
 
-    -- Latch boot-complete when the flash model goes back to sleep, which releases the boot-source strap and the flash chip select.
+    -- The boot ends when the flash model goes back to sleep
     process(resetn, flash_awake)
     begin
         if resetn = '0' then
@@ -191,7 +189,7 @@ begin
     -- The flash is selected only while booting
     cs_flash <= prt1(pnum_gpio0_cs_flash) when boot_done_flag = '0' else '1';
 
-    -- Remember that the flash was ever addressed, i.e. that the chip really booted.
+    -- Notes that the chip read its flash
     boot_watch: process(mclk)
     begin
         if rising_edge(mclk) then
@@ -199,7 +197,7 @@ begin
         end if;
     end process;
 
-    -- A bench that can hang promises evidence that never arrives, so every loop here is bounded and this watchdog is the belt for anything those bounds cannot see.
+    -- Ends a run that hangs
     watchdog: process
     begin
         wait for 60 ms;
@@ -229,7 +227,7 @@ begin
         );
 
     -- === Device under test ===
-    -- The DUT, instantiated as entity work.MCU rather than through a component, so the DMI formals are named and a missing port fails elaboration.
+    -- The chip itself, not a component, so a missing debug port stops the build
     dut: entity work.MCU
         port map (
             resetn_in     => resetn_in,
@@ -271,10 +269,10 @@ begin
         );
 
     -- === Tests ===
-    -- The stimulus and grading process: boot the chip, then walk the checks in order.
+    -- Boots the chip, then runs all checks
     stim: process
 
-        -- Grade one check, counting it either way.
+        -- Counts and reports one check
         procedure chk(
             cond : boolean;
             msg  : string) is
@@ -283,14 +281,14 @@ begin
             if cond then
                 report "CHECK ok: " & msg severity note;
             else
-                -- Severity WARNING, not error: an error stops the run at the first failure, hiding whether the rest would have failed too.
+                -- Only a warning, so that the run goes on to the other checks
                 report "CHECK FAILED: " & msg severity warning;
                 fails <= fails + 1;
             end if;
             wait for 0 ns;
         end procedure;
 
-        -- ONE DMI transaction; see the handshake note in the header.
+        -- One debug transfer
         procedure dmi_x(
             op    : in  std_logic_vector(1 downto 0);
             addr  : in  integer;
@@ -301,7 +299,7 @@ begin
             variable accepted : boolean := false;
             variable got      : boolean := false;
         begin
-            -- Once the port is latched dead every further transaction fails immediately.
+            -- A dead port fails at once
             if dmi_dead then
                 rop   := "11";
                 rdata := (others => '0');
@@ -313,7 +311,7 @@ begin
             dmi_req_data  <= wdata;
             dmi_req_op    <= op;
             dmi_req_valid <= '1';
-            -- Request phase: hold req_valid until the DM samples it with req_ready.
+            -- Hold the request until it is accepted
             for i in 0 to W_XACT loop
                 wait until falling_edge(mclk);
                 if dmi_req_ready = '1' then
@@ -332,7 +330,7 @@ begin
                 ok := false;
                 return;
             end if;
-            -- Response phase: rsp_valid is one-shot per request.
+            -- Wait for the single response
             for i in 0 to W_XACT loop
                 wait until falling_edge(mclk);
                 if dmi_rsp_valid = '1' then
@@ -348,7 +346,7 @@ begin
             ok := got;
         end procedure;
 
-        -- Read one DMI register, returning data and the response op.
+        -- Reads one register
         procedure dmi_rd(
             addr : in  integer;
             d    : out std_logic_vector(31 downto 0);
@@ -362,7 +360,7 @@ begin
             rop := rr;
         end procedure;
 
-        -- Write one DMI register; the response is not graded here.
+        -- Writes one register
         procedure dmi_wr(
             addr : in integer;
             d    : in std_logic_vector(31 downto 0)) is
@@ -373,8 +371,7 @@ begin
             dmi_x(OP_WRITE, addr, d, rr, dd, o);
         end procedure;
 
-        -- Field extract from a DMI word.
-        -- The temporary is THIRTY-ONE bits, not 32: conv_integer raises "CONV_INTEGER argument too large" for any 32-bit argument regardless of its value.
+        -- Field of a word; the temporary is one bit short because conv_integer rejects 32 bits
         function fld(
             v  : std_logic_vector(31 downto 0);
             hi,
@@ -385,8 +382,7 @@ begin
             return conv_integer(t);
         end function;
 
-        -- Build a dmcontrol write word: hartsello is dmcontrol[25:16], and dmactive (bit 0) is ALWAYS kept set.
-        -- Clearing dmactive resets the DM, which must be a deliberate act and never a side effect of selecting a hart.
+        -- Control word for a hart; dmactive stays set, because clearing it resets the module
         function dmcontrol_w(
             hartsel : integer;
             extra   : std_logic_vector(31 downto 0))
@@ -399,7 +395,7 @@ begin
             return (v or extra or x"00000001");
         end function;
 
-        -- ceil(log2(N)): the implemented hartsel width.
+        -- Bits needed to select one of n harts
         function hartsel_w(n : integer) return integer is
             variable w : integer := 0;
             variable p : integer := 1;
@@ -412,18 +408,20 @@ begin
             return w;
         end function;
 
-        variable d, d2 : std_logic_vector(31 downto 0);   -- DMI read data
-        variable rop   : std_logic_vector(1 downto 0);    -- DMI response op
-        variable halted_seen : boolean;                   -- C17: hart 1 reached the halted state
-        variable w     : integer;                         -- implemented hartsel width
-        variable expect_hs : integer;                     -- expected hartsello read-back
+        -- Read data and response
+        variable d, d2 : std_logic_vector(31 downto 0);
+        variable rop   : std_logic_vector(1 downto 0);
+        -- Results of the hart checks
+        variable halted_seen : boolean;
+        variable w     : integer;
+        variable expect_hs : integer;
 
     begin
         -- Reset and boot
         report "dbg_dmi_tb: D2 DM register-map conformance bench starting" severity note;
         w := hartsel_w(NHARTS_G);
 
-        -- Reset in the riscv_tb shape; the flash model needs the second pulse.
+        -- The flash model needs the second reset pulse
         resetn <= '0';
         wait for 40 * clk_hfxt_period;
         resetn <= '1';
@@ -432,19 +430,18 @@ begin
         wait for 4 * clk_hfxt_period;
         resetn <= '1';
 
-        -- Wait for the chip to be OBSERVABLY alive rather than for a fixed time: the bootrom switches SMCLK onto LFXT mid-boot, so the flash handshake lands long after any plausible fixed delay.
+        -- Wait until the chip reads its flash
         for i in 0 to 400 loop
             exit when boot_seen;
             wait for 50 us;
         end loop;
 
-        -- C0a: the chip booted, independent of the DM: reset released, hart 0 fetched the ROM through the arbiter, programmed GPIO0 and drove the flash.
-        -- Without it a log full of DMI timeouts cannot distinguish "no DM" from "no chip".
+        -- C0a: the chip booted, which does not depend on the debug module
         chk(boot_seen,
             "C0a: the chip BOOTED -- the bootrom drove the SPI flash (this "
             & "check knows nothing about the DM)");
 
-        -- C1-C4: dmstatus identity, read with hart 0 selected.
+        -- C1 to C4: status with hart 0 selected
         dmi_wr(A_DMCONTROL, dmcontrol_w(0, (others => '0')));
         dmi_rd(A_DMSTATUS, d, rop);
         chk(rop = RSP_SUCCESS, "C0: dmstatus read returns op = success");
@@ -457,12 +454,7 @@ begin
         chk(fld(d, 22, 22) = 1,
             "C4: dmstatus.impebreak = 1 (the third progbuf word, free)");
 
-        -- C5: hartinfo, the null claim. debug_module.vhd:1156-1160 publishes all
-        -- four fields as zero on purpose: dataaddr is 12 bits and sign-extended,
-        -- so DATA0_ADDR 0x10680 would be advertised as 0x680, a resolvable wrong
-        -- address inside the read-only boot ROM. Clearing dataaccess makes
-        -- dataaddr unreachable, since a debugger reads it only when dataaccess
-        -- is 1. The DM's own master engine still targets DATA0_ADDR.
+        -- C5: all fields are zero on purpose, because no data address can be shown here
         dmi_rd(A_HARTINFO, d, rop);
         chk(rop = RSP_SUCCESS, "C5a: hartinfo read returns op = success");
         chk(fld(d, 11, 0) = 0,
@@ -471,7 +463,7 @@ begin
         chk(fld(d, 15, 12) = 0, "C5d: hartinfo.datasize = 0");
         chk(fld(d, 23, 20) = 0, "C5e: hartinfo.nscratch = 0 (use the program buffer)");
 
-        -- C6: abstractcs shape, clean before anything is asked of it.
+        -- C6: command status before any command
         dmi_rd(A_ABSTRACTCS, d, rop);
         chk(rop = RSP_SUCCESS, "C6a: abstractcs read returns op = success");
         chk(fld(d, 28, 24) = 2, "C6b: abstractcs.progbufsize = 2");
@@ -479,11 +471,10 @@ begin
         chk(fld(d, 12, 12) = 0, "C6d: abstractcs.busy = 0 before any command");
         chk(fld(d, 10, 8) = 0,  "C6e: abstractcs.cmderr = 0 before any command");
 
-        -- C7: hartsel WARL width, writing all ten hartsello bits and all ten hartselhi bits at once.
-        -- 0x03FFFFC1 = hartsello[25:16] all ones, hartselhi[15:6] all ones and dmactive, with bits 1-5 left clear (set and clr resethaltreq together would be an ambiguous stimulus).
+        -- C7: write all hart-select bits
         dmi_wr(A_DMCONTROL, x"03FFFFC1");
         dmi_rd(A_DMCONTROL, d, rop);
-        -- hartsello stores ALL TEN bits at every hart count: masking it would contradict the nonexistent rule and let a wide write silently select a different EXISTING hart.
+        -- The low field keeps all its bits, whatever the number of harts
         expect_hs := 16#3FF#;
         chk(fld(d, 25, 16) = expect_hs,
             "C7a: hartsello stores ALL TEN bits at both N (no mask, no clamp)");
@@ -492,8 +483,7 @@ begin
         chk(fld(d, 29, 29) = 0,"C7d: hartreset reads zero (WARL, D2 residue)");
         chk(fld(d, 26, 26) = 0,"C7e: hasel reads zero (dropped at D2)");
 
-        -- C8: an out-of-range hartsel must read NONEXISTENT, never clamp onto a real hart.
-        -- Use the SMALLEST out-of-range value, not 0x3FF: NHARTS+1 is what a bit-masking implementation folds onto a real hart, and 0x3FF cannot catch that.
+        -- C8: a hart that does not exist; one just out of range shows a masked select
         dmi_wr(A_DMCONTROL, dmcontrol_w(NHARTS_G + 1, (others => '0')));
         dmi_rd(A_DMCONTROL, d2, rop);
         dmi_rd(A_DMSTATUS, d, rop);
@@ -511,7 +501,7 @@ begin
             "C8d: hartsel = NHARTS-1 is EXISTENT -- the pair that stops a "
             & "hardwired nonexistent from passing C8a");
 
-        -- C9/C10/C11: haltsum0, haltsum1, and an unimplemented address.
+        -- C9 to C11: halt summaries and an address without a register
         dmi_wr(A_DMCONTROL, dmcontrol_w(0, (others => '0')));
         dmi_rd(A_HALTSUM0, d, rop);
         chk(rop = RSP_SUCCESS, "C9a: haltsum0 (0x40) reads op = success");
@@ -527,7 +517,7 @@ begin
             & "counterpart to C10 -- either check alone is satisfiable by "
             & "an accident)");
 
-        -- C12: data0 proxy round trip (whether the proxy really touched the shared word is the in-band instruments' half).
+        -- C12: data register
         dmi_wr(A_DATA0, x"5EED0D2A");
         dmi_rd(A_DATA0, d, rop);
         chk(rop = RSP_SUCCESS and d = x"5EED0D2A",
@@ -537,27 +527,28 @@ begin
         chk(d = x"A5A5F00D",
             "C12b: ...and a SECOND value, so C12a is not a reset constant");
 
-        -- C13: cmderr is W1C in both directions, so writing zero must leave it set and writing ones must clear it.
-        -- A LEGAL access-register command aimed at a RUNNING hart, which must be refused with HALT_RESUME.
+        -- C13: a command to a running hart sets an error, which only writing ones clears
         dmi_wr(A_DMCONTROL, dmcontrol_w(1, (others => '0')));
-        dmi_wr(A_COMMAND, x"00221008");        -- aarsize=2 transfer=1 read s0(x8)
-        -- Wait out abstractcs.busy before reading cmderr.
+        dmi_wr(A_COMMAND, x"00221008");
+        -- Wait for the command to end
         for i in 0 to N_BUSY loop
             dmi_rd(A_ABSTRACTCS, d, rop);
             exit when fld(d, 12, 12) = 0;
         end loop;
         chk(fld(d, 10, 8) = CMDERR_HALTRESUME,
             "C13a: a command aimed at a RUNNING hart sets cmderr = HALT_RESUME");
-        dmi_wr(A_ABSTRACTCS, x"00000000");     -- write ZERO to the cmderr field
+        -- Write zeros to the error field
+        dmi_wr(A_ABSTRACTCS, x"00000000");
         dmi_rd(A_ABSTRACTCS, d, rop);
         chk(fld(d, 10, 8) = CMDERR_HALTRESUME,
             "C13b: writing ZERO to cmderr leaves it SET -- W1C, not "
             & "read/write (a normal RW register fails exactly here)");
-        dmi_wr(A_ABSTRACTCS, x"00000700");     -- write ONES to the cmderr field
+        -- Write ones to the error field
+        dmi_wr(A_ABSTRACTCS, x"00000700");
         dmi_rd(A_ABSTRACTCS, d, rop);
         chk(fld(d, 10, 8) = 0, "C13c: writing ONES to cmderr clears it");
 
-        -- C14/C15: abstractauto and the dmcs2 group WARL.
+        -- C14 and C15: automatic commands and halt groups
         dmi_rd(A_ABSTRACTAUTO, d, rop);
         chk(rop = RSP_SUCCESS and d = x"00000000",
             "C14a: abstractauto reads zero before anything arms it");
@@ -574,30 +565,32 @@ begin
             "C14c: the two progbuf words are armed SEPARATELY -- writing "
             & "only bit 17 reads back only bit 17, which C14b alone cannot "
             & "tell apart from a stuck field");
-        -- DISARM BEFORE MOVING ON, or every later data0 and progbuf access in this bench re-issues an abstract command behind itself.
+        -- Turn this off, or each later data access would start a command
         dmi_wr(A_ABSTRACTAUTO, x"00000000");
         dmi_rd(A_ABSTRACTAUTO, d, rop);
         chk(d = x"00000000", "C14d: ...and it disarms again");
 
         dmi_rd(A_DMCS2, d, rop);
         chk(fld(d, 6, 2) = 0, "C15a: dmcs2.group resets to 0 (= no group)");
-        -- hgwrite (bit 1) MUST be set for the group field to commit, so the stimulus is 0x7E and never 0x7C.
-        dmi_wr(A_DMCS2, x"0000007E");          -- hgselect=0, hgwrite=1, group=all ones
+        -- The group is stored only with its write bit set
+        dmi_wr(A_DMCS2, x"0000007E");
         dmi_rd(A_DMCS2, d, rop);
         chk(fld(d, 6, 2) = 7,
             "C15b: dmcs2.group is WARL to 8 groups (all-ones reads back 7)");
         chk(fld(d, 0, 0) = 0, "C15c: dmcs2.hgselect stays 0 (harts, not triggers)");
-        dmi_wr(A_DMCS2, x"00000002");          -- hgwrite, group 0: put it back
+        -- Back to group 0
+        dmi_wr(A_DMCS2, x"00000002");
         dmi_wr(A_DMCS2, x"00000000");
 
-        -- C16-C22: the liveness half, which actually halts a hart so that the expected-zero checks above are evidence and not a hardwired zero.
+        -- C16 to C22: halt a hart, which shows that the zeros above are real
         dmi_wr(A_DMCONTROL, dmcontrol_w(1, (others => '0')));
         dmi_rd(A_DMSTATUS, d, rop);
         chk(fld(d, 11, 11) = 1 and fld(d, 10, 10) = 1,
             "C16: hart 1 reads all- AND anyrunning BEFORE the halt request "
             & "(both bits of the pair driven -- OpenOCD misreads otherwise)");
 
-        dmi_wr(A_DMCONTROL, dmcontrol_w(1, x"80000000"));   -- haltreq
+        -- Request the halt
+        dmi_wr(A_DMCONTROL, dmcontrol_w(1, x"80000000"));
         halted_seen := false;
         for i in 0 to N_HALT loop
             dmi_rd(A_DMSTATUS, d, rop);
@@ -612,7 +605,7 @@ begin
         chk(fld(d, 8, 8) = 1, "C17b: ...and anyhalted is driven too");
         chk(fld(d, 11, 11) = 0 and fld(d, 10, 10) = 0,
             "C17c: ...and running went low: the state is exclusive");
-        -- Drop haltreq, as a debugger does; re-arming the level is the DM's job, not the core's.
+        -- Drop the halt request, as a debugger does
         dmi_wr(A_DMCONTROL, dmcontrol_w(1, (others => '0')));
         dmi_rd(A_DMSTATUS, d, rop);
         chk(fld(d, 9, 9) = 1,
@@ -630,9 +623,10 @@ begin
         chk(fld(d, 9, 9) = 0 and fld(d, 11, 11) = 1,
             "C20: hart 2 is still RUNNING -- halting hart 1 halted only hart 1");
 
-        -- C21/C22 on the HALTED hart, where HALT_RESUME cannot mask the answer.
+        -- C21 and C22: unsupported commands to the halted hart
         dmi_wr(A_DMCONTROL, dmcontrol_w(1, (others => '0')));
-        dmi_wr(A_COMMAND, x"02201000");        -- cmdtype 2 = access memory
+        -- Memory access command
+        dmi_wr(A_COMMAND, x"02201000");
         for i in 0 to N_BUSY loop
             dmi_rd(A_ABSTRACTCS, d, rop);
             exit when fld(d, 12, 12) = 0;
@@ -642,7 +636,8 @@ begin
             & "NOT_SUPPORTED -- that IS DD5's memory answer");
         dmi_wr(A_ABSTRACTCS, x"00000700");
 
-        dmi_wr(A_COMMAND, x"00321008");        -- aarsize = 3 (64-bit)
+        -- 64-bit register access
+        dmi_wr(A_COMMAND, x"00321008");
         for i in 0 to N_BUSY loop
             dmi_rd(A_ABSTRACTCS, d, rop);
             exit when fld(d, 12, 12) = 0;
@@ -651,7 +646,7 @@ begin
             "C22: aarsize = 3 on a HALTED hart returns NOT_SUPPORTED");
         dmi_wr(A_ABSTRACTCS, x"00000700");
 
-        -- The halted hart is left halted ON PURPOSE: resuming it needs the trampoline at DEBUG_ENTRY_ADDR, which is a deposit only the in-band instruments can make.
+        -- The hart stays halted, because a resume needs code in the image
         wait for 20 us;
 
         -- Final result

@@ -1,9 +1,6 @@
--- VestaRV: Debug Module unit testbench
--- Debug Module UNIT bench: it binds entity work.debug_module directly and grades abstractauto (0x18) and the dmstatus havereset lifecycle.
--- The whole source closure is debug_module.vhd, so unlike the MCU-level dbg_dmi_tb this file needs no vendor macro, no boot image and no flash model, and it runs under GHDL.
--- Two models stand in for the rest of the chip: a 128-word shared-window RAM on the master port, and a token-protocol hart that plays the trampoline's half of the FLAGS handshake.
--- The hart model does NOT execute the synthesized abstract body; it publishes the tokens the Debug Module waits on and stamps a COMMAND COUNTER into data0, which is what makes "the command ran again" observable from the DMI side.
--- PASS iff the log prints "ALL CHECKS PASSED" and contains no "CHECK FAILED".
+-- VestaRV: debug module testbench
+-- Checks abstract commands, autoexec, hart reset reporting and random debugger traffic
+-- Models of the shared memory and of three harts stand in for the chip and run no real code
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -13,35 +10,34 @@ use IEEE.MATH_REAL.ALL;
 
 entity dbg_module_tb is
     generic (
-        SEED  : positive := 1;    -- seed of the random latencies and of section M, printed with every failure
-        ITERS : natural  := 400   -- random rounds in section M
+        -- Seed of the random parts, printed with every failure, and number of random rounds
+        SEED  : positive := 1;
+        ITERS : natural  := 400
     );
 end entity;
 
 architecture sim of dbg_module_tb is
 
     -- === Constants ===
-    -- Two harts separate "the selected hart" from "some other hart"; the third is a bystander the stress sections also drive.
+    -- Harts, address width and clock period
     constant NH      : integer := 3;
     constant SH_AW_G : integer := 15;
 
-    constant clk_period : time := (1 sec) / 24000000;   -- 24 MHz mclk
+    constant clk_period : time := (1 sec) / 24000000;
 
-    /* The DUT's band, in the arbiter's word unit, recomputed here from the same byte addresses the generics carry.
-       DATA0 sits at the bottom, FLAGS 32 words above it and the entry page 64 words above that, and the entry page is 64 words long.
-       So the whole band is 128 words wide and the RAM model below is exactly that size, which turns a stray master address into an index fault rather than a silent aliased write. */
+    -- Debug memory layout in words; the model has exactly this size, so a stray address fails
     constant W_DATA0  : integer := 16#10680# / 4;
     constant OFF_DATA0: integer := 0;
     constant OFF_FLAGS: integer := (16#10700# / 4) - W_DATA0;
     constant BAND_W   : integer := 128;
 
-    -- FLAGS[h] handshake tokens; these are debug_module.vhd's own constants and the two files must agree exactly or the handshake never completes.
+    -- Handshake tokens, which must match those in debug_module
     constant TOK_HALTED : integer := 1;
     constant TOK_RESUME : integer := 2;
     constant TOK_GO     : integer := 4;
     constant TOK_DONE   : integer := 12;
 
-    -- DMI register word addresses.
+    -- DMI register addresses
     constant A_DATA0     : integer := 16#04#;
     constant A_DMCONTROL : integer := 16#10#;
     constant A_DMSTATUS  : integer := 16#11#;
@@ -56,21 +52,20 @@ architecture sim of dbg_module_tb is
     constant OP_WRITE : std_logic_vector(1 downto 0) := "10";
     constant RSP_OK   : std_logic_vector(1 downto 0) := "00";
 
-    -- abstractcs.cmderr encodings this bench expects.
+    -- Values of abstractcs.cmderr
     constant CMDERR_BUSY    : integer := 1;
     constant CMDERR_NOTSUP  : integer := 2;
     constant CMDERR_HALTRES : integer := 4;
 
-    /* One legal access-register command: cmdtype 0, aarsize 2 (32 bit), transfer 1, write 0, regno 0x100A (x10).
-       Nothing here depends on WHICH register it names, only that the word passes the DM's accept guards, because the hart model answers every command the same way. */
+    -- A legal register read; the hart model answers every command in the same way
     constant CMD_READ_A0 : std_logic_vector(31 downto 0) := x"0022100A";
 
-    -- The value the hart model stamps into data0, one higher per execution, so a debugger read tells the bench how many times the command has run.
+    -- Value that the hart model leaves in data0, plus the number of commands run
     constant DATA_BASE : integer := 16#0A5E0000#;
 
-    -- Budgets: bounded everywhere, because a bench that can hang promises evidence that never arrives.
-    constant W_XACT : integer := 2000;   -- clk cycles per DMI phase
-    constant N_BUSY : integer := 400;    -- abstractcs polls while busy
+    -- Limits on every wait
+    constant W_XACT : integer := 2000;
+    constant N_BUSY : integer := 400;
 
     -- === Signal declarations ===
     -- Clock, reset and check counts
@@ -81,7 +76,7 @@ architecture sim of dbg_module_tb is
     signal checks : integer := 0;
     signal dmi_dead : boolean := false;
 
-    -- The DMI port under test.
+    -- DMI port
     signal dmi_req_valid : std_logic := '0';
     signal dmi_req_op    : std_logic_vector(1 downto 0) := "00";
     signal dmi_req_addr  : std_logic_vector(6 downto 0) := (others => '0');
@@ -91,14 +86,15 @@ architecture sim of dbg_module_tb is
     signal dmi_rsp_data  : std_logic_vector(31 downto 0);
     signal dmi_rsp_op    : std_logic_vector(1 downto 0);
 
-    -- Per-hart run control.
+    -- Halt requests and hart status
     signal dbg_haltreq      : std_logic_vector(NH-1 downto 0);
     signal dbg_resethaltreq : std_logic_vector(NH-1 downto 0);
     signal dbg_halted       : std_logic_vector(NH-1 downto 0) := (others => '0');
-    -- Driven by the bench: this is the "isolated or held in reset" wire the DM reads hart reset out of.
+
+    -- Hart in reset or isolated, as the debug module sees it
     signal hart_unavail     : std_logic_vector(NH-1 downto 0) := (others => '0');
 
-    -- The shared-bus master port.
+    -- Bus master port
     signal m_req   : std_logic;
     signal m_we    : std_logic_vector(3 downto 0);
     signal m_addr  : std_logic_vector(SH_AW_G-1 downto 0);
@@ -107,26 +103,29 @@ architecture sim of dbg_module_tb is
     signal m_done  : std_logic := '0';
     signal m_rdata : std_logic_vector(31 downto 0) := (others => '0');
 
-    -- How many times the hart model has executed a dispatched command; the bench grades autoexec against this.
+    -- Commands that the hart model has run
     signal go_count : integer := 0;
 
-    -- ---- Stress sections: how the chip model behaves, and what it saw.
+    -- Stress sections: behavior of the chip model
     type int_arr is array (0 to NH-1) of integer;
-    signal rnd_bus   : boolean := false;                                       -- grants after 0 to 12 cycles
-    signal rnd_lat   : boolean := false;                                       -- hart latencies of 1 to 60 cycles
-    signal cmd_fault : std_logic_vector(NH-1 downto 0) := (others => '0');     -- commands raise an exception
-    signal cmd_hang  : std_logic_vector(NH-1 downto 0) := (others => '0');     -- commands never finish
-    signal res_count : int_arr := (others => 0);                               -- resumes taken per hart
-    signal exc_count : integer := 0;                                           -- commands that raised an exception
-    signal dm_busy   : std_logic;                                              -- abstractcs.busy as the module holds it
-    signal err_swaps : integer := 0;                                           -- another cmderr replaced by "busy"
+    signal rnd_bus   : boolean := false;
+    signal rnd_lat   : boolean := false;
+    signal cmd_fault : std_logic_vector(NH-1 downto 0) := (others => '0');
+    signal cmd_hang  : std_logic_vector(NH-1 downto 0) := (others => '0');
+
+    -- Stress sections: what the chip model and the monitor saw
+    signal res_count : int_arr := (others => 0);
+    signal exc_count : integer := 0;
+    signal dm_busy   : std_logic;
+    signal err_swaps : integer := 0;
 
 begin
 
     -- === Clock and error monitor ===
+    -- Busy flag inside the debug module
     dm_busy <= << signal dut.busy_r : std_logic >>;
 
-    -- The debug spec writes "busy" only over a clear cmderr.
+    -- Counts another error replaced by busy, which the debug specification forbids
     err_mon: process(clk)
         variable last : std_logic_vector(2 downto 0) := "000";
     begin
@@ -149,7 +148,7 @@ begin
     end process;
 
     -- === Device under test ===
-    -- The Debug Module
+    -- Debug module
     dut: entity work.debug_module
         generic map (
             ENABLE_DEBUG => true,
@@ -184,10 +183,7 @@ begin
         );
 
     -- === Chip model ===
-    -- THE REST OF THE CHIP, in one process because the RAM and the hart share the same storage.
-    -- The bus half answers one master transaction per request with grant and done together, which is the fastest legal shape of the arbiter contract and the one that stresses the DM's own gap cycle.
-    -- The hart half plays the trampoline's side of the FLAGS handshake: it publishes HALTED after entering debug mode, turns a GO into a DONE, re-enters after the DM has read that DONE, and clears itself on RESUME.
-    -- Re-entry is triggered by the DM's OWN read of the DONE token rather than by a delay, so the bench cannot race the poll loop and cannot be tuned into passing.
+    -- Memory and harts in one process, because both use the same storage
     chip_model: process(clk, resetn)
         type mem_t is array (0 to BAND_W-1) of std_logic_vector(31 downto 0);
         type hstate_t is (
@@ -206,9 +202,11 @@ begin
         variable served : boolean;
         variable off    : integer;
         variable n      : integer;
-        -- Set for one pass when the DM reads a hart's FLAGS word and gets DONE back; that read is what licences the re-entry.
+
+        -- Set for one cycle when the debug module reads a done token, which lets the hart go on
         variable donerd : std_logic_vector(NH-1 downto 0);
-        -- The token entry and execution latencies, both far shorter than the DM's poll bound and both longer than one bus transaction.
+
+        -- Delays of the hart model, longer than one bus access
         constant T_ENTER : integer := 20;
         constant T_EXEC  : integer := 20;
         constant T_REENT : integer := 20;
@@ -226,7 +224,7 @@ begin
             return integer(floor(r * real(hi + 1)));
         end function;
 
-        -- Hart latency, fixed or random
+        -- Hart delay, fixed or random
         impure function lat(fixed : integer) return integer is
         begin
             if rnd_lat then
@@ -255,7 +253,7 @@ begin
             m_done <= '0';
             donerd := (others => '0');
 
-            -- ---- the shared-window RAM -------------------------------
+            -- Memory, with one answer for each request
             if m_req = '1' and not served and wait_g > 0 then
                 wait_g := wait_g - 1;
             elsif m_req = '1' and not served then
@@ -286,10 +284,10 @@ begin
                 end if;
             end if;
 
-            -- ---- the token-protocol hart -----------------------------
+            -- Harts
             for i in 0 to NH-1 loop
                 case hs(i) is
-                    -- Running: a halt request is taken, and dbg_halted rises well BEFORE the token appears, which is the ordering the DM's handoff wait exists for.
+                    -- Running: a halt request sets the halted flag well before the token appears
                     when H_RUN =>
                         if dbg_haltreq(i) = '1' then
                             dbg_halted(i) <= '1';
@@ -303,7 +301,8 @@ begin
                             mem(OFF_FLAGS + i) := conv_std_logic_vector(TOK_HALTED, 32);
                             hs(i) := H_IDLE;
                         end if;
-                    -- Parked in the trampoline's poll loop, waiting for the DM to dispatch something.
+
+                    -- Halted: wait for a command or a resume
                     when H_IDLE =>
                         if mem(OFF_FLAGS + i) = conv_std_logic_vector(TOK_GO, 32) then
                             hcnt(i) := lat(T_EXEC);
@@ -314,8 +313,8 @@ begin
                             res_count(i)  <= res_count(i) + 1;
                             hs(i) := H_RUN;
                         end if;
-                    /* Executing: the counter stamp into data0 is this model's whole answer, and it is what makes a re-issued command visible to a debugger that can only read registers.
-                       The stamp lands BEFORE the DONE token, mirroring the real epilogue's order, so a DM that reported success early would be caught by the data0 value rather than by the counter alone. */
+
+                    -- Executing: write data0 first and the done token last
                     when H_EXEC =>
                         if hcnt(i) > 0 then
                             hcnt(i) := hcnt(i) - 1;
@@ -337,7 +336,8 @@ begin
                             hcnt(i) := lat(T_REENT);
                             hs(i)   := H_REENTER;
                         end if;
-                    -- The epilogue's ebreak re-enters the trampoline, which republishes HALTED; without this the DM's next handoff wait would never be satisfied.
+
+                    -- After a command the hart enters the halted loop again
                     when H_REENTER =>
                         if hcnt(i) > 0 then
                             hcnt(i) := hcnt(i) - 1;
@@ -346,7 +346,8 @@ begin
                             hs(i) := H_IDLE;
                         end if;
                 end case;
-                -- A hart in reset forgets everything; its FLAGS word keeps the last token.
+
+                -- A hart in reset forgets its state but its token stays
                 if hart_unavail(i) = '1' then
                     dbg_halted(i) <= '0';
                     hs(i) := H_RUN;
@@ -356,7 +357,7 @@ begin
     end process;
 
     -- === Tests ===
-    -- A bench that can hang promises evidence that never arrives, so this is the belt for anything the per-loop bounds cannot see.
+    -- Ends a run that hangs
     watchdog: process
     begin
         wait for 2 sec;
@@ -371,7 +372,7 @@ begin
     -- Runs the directed checks, then the stress sections
     stim: process
 
-        -- Grade one check, counting it either way.
+        -- Counts and reports one check
         procedure chk(
             cond : boolean;
             msg  : string) is
@@ -380,14 +381,14 @@ begin
             if cond then
                 report "CHECK ok: " & msg severity note;
             else
-                -- Severity WARNING, not error: an error stops the run at the first failure, hiding whether the rest would have failed too.
+                -- A warning lets the run continue to the later checks
                 report "CHECK FAILED: " & msg severity warning;
                 fails <= fails + 1;
             end if;
             wait for 0 ns;
         end procedure;
 
-        -- ONE DMI transaction: valid is held until ready is sampled high, then the one-shot response is collected.
+        -- One DMI access: hold the request until ready, then take the response
         procedure dmi_x(
             op    : in  std_logic_vector(1 downto 0);
             addr  : in  integer;
@@ -438,7 +439,7 @@ begin
             end if;
         end procedure;
 
-        -- Read one DMI register
+        -- Reads one DMI register
         procedure dmi_rd(
             addr : in  integer;
             d    : out std_logic_vector(31 downto 0);
@@ -451,7 +452,7 @@ begin
             rop := rr;
         end procedure;
 
-        -- Write one DMI register
+        -- Writes one DMI register
         procedure dmi_wr(
             addr : in integer;
             d    : in std_logic_vector(31 downto 0)) is
@@ -461,8 +462,7 @@ begin
             dmi_x(OP_WRITE, addr, d, rr, dd);
         end procedure;
 
-        -- Field extract from a DMI word.
-        -- The temporary is THIRTY-ONE bits, not 32: conv_integer rejects a 32-bit argument outright, whatever its value.
+        -- Field of a word, in 31 bits because conv_integer rejects 32
         function fld(
             v  : std_logic_vector(31 downto 0);
             hi,
@@ -473,7 +473,7 @@ begin
             return conv_integer(t);
         end function;
 
-        -- Build a dmcontrol write word; dmactive is always kept set, because clearing it resets the DM and must be a deliberate act.
+        -- Builds a dmcontrol word with dmactive set, since clearing it resets the module
         function dmcontrol_w(
             hartsel : integer;
             extra   : std_logic_vector(31 downto 0))
@@ -486,7 +486,7 @@ begin
             return v;
         end function;
 
-        -- Spin on abstractcs.busy until the command retires, then hand back the whole word so the caller can read cmderr out of the same sample.
+        -- Waits for the command to end and returns abstractcs
         procedure wait_busy(d : out std_logic_vector(31 downto 0)) is
             variable dd : std_logic_vector(31 downto 0);
             variable rr : std_logic_vector(1 downto 0);
@@ -498,7 +498,7 @@ begin
             d := dd;
         end procedure;
 
-        -- Clear whatever cmderr is standing, so the next check starts from a known state.
+        -- Clears cmderr
         procedure clear_cmderr is
         begin
             dmi_wr(A_ABSTRACTCS, x"00000700");
@@ -512,10 +512,10 @@ begin
         variable want  : int_arr;
         variable err_may, reset_dm : boolean;
 
-        -- ---- Stress sections K to M: properties at every delay, reported only when one fails.
+        -- Random seeds, case number and counters for the stress sections
         variable s1     : positive := SEED;
         variable s2     : positive := 7919;
-        variable where_v: integer := 0;                      -- the section and case, for the failure report
+        variable where_v: integer := 0;
         variable r0     : int_arr;
         variable e0     : integer;
 
@@ -529,7 +529,7 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
-        -- Report a stress check only when it fails
+        -- Reports a stress check only when it fails
         procedure ok(
             cond : boolean;
             msg  : string) is
@@ -539,7 +539,7 @@ begin
             end if;
         end procedure;
 
-        -- Wait n clock cycles
+        -- Waits some clock cycles
         procedure ticks(n : integer) is
         begin
             for i in 1 to n loop
@@ -547,7 +547,7 @@ begin
             end loop;
         end procedure;
 
-        -- Select a hart, with extra dmcontrol bits
+        -- Selects a hart, with extra dmcontrol bits
         procedure sel(
             h    : integer;
             bits : std_logic_vector(31 downto 0) := x"00000000") is
@@ -555,14 +555,14 @@ begin
             dmi_wr(A_DMCONTROL, dmcontrol_w(h, bits));
         end procedure;
 
-        -- Reset the module through dmactive
+        -- Resets the module through dmactive
         procedure toggle_dm is
         begin
             dmi_wr(A_DMCONTROL, x"00000000");
             sel(0);
         end procedure;
 
-        -- Bounded waits; a miss is graded by the check that follows.
+        -- Halts a hart, with a limit on the wait
         procedure halt(h : integer) is
         begin
             sel(h, x"80000000");
@@ -574,7 +574,7 @@ begin
             ok(dbg_halted(h) = '1', "hart " & integer'image(h) & " halts");
         end procedure;
 
-        -- Wait for a hart to reach n resumes
+        -- Waits for a hart to reach a number of resumes
         procedure wait_resumes(
             h,
             n : integer) is
@@ -590,7 +590,7 @@ begin
                     & integer'image(res_count(h) - r0(h)));
         end procedure;
 
-        -- Wait until the module is idle and return its cmderr
+        -- Waits until the module is idle and returns cmderr
         procedure idle_dm(e : out integer) is
             variable d : std_logic_vector(31 downto 0);
         begin
@@ -602,7 +602,7 @@ begin
             e := fld(d, 10, 8);
         end procedure;
 
-        -- Remember the counters before a stress case
+        -- Remembers the counters before a stress case
         procedure mark is
         begin
             r0 := res_count;
@@ -610,7 +610,7 @@ begin
             e0 := exc_count;
         end procedure;
 
-        -- Whatever came before, the module must run a command on any hart.
+        -- Checks that the module still runs a command on any hart
         procedure recover is
             variable d : std_logic_vector(31 downto 0);
             variable h : integer := rnd(0, NH - 1);
@@ -620,7 +620,8 @@ begin
             cmd_fault <= (others => '0');
             dmi_wr(A_ABSTAUTO, x"00000000");
             idle_dm(e);
-            -- The sequencer may still be on a resume, which refuses a data0 access.
+
+            -- A resume may still be running, which refuses the access
             for i in 0 to 400 loop
                 clear_cmderr;
                 dmi_wr(A_DATA0, v);
@@ -637,6 +638,8 @@ begin
             dmi_rd(A_DATA0, d, rop);
             ok(e = 0 and go_count = g0 + 1 and d = conv_std_logic_vector(DATA_BASE + g0 + 1, 32),
                "a command runs, cmderr " & integer'image(e) & " runs " & integer'image(go_count - g0));
+
+            -- After a failure, reset so that the next case starts clean
             if fails > f0 then
                 f0 := fails;
                 resetn <= '0';
@@ -655,7 +658,7 @@ begin
         resetn <= '1';
         wait for clk_period * 10;
 
-        -- G1-G3: the havereset lifecycle out of reset, graded BEFORE anything else touches dmcontrol.
+        -- G1 to G3: havereset after reset, checked before anything else
         dmi_wr(A_DMCONTROL, dmcontrol_w(0, (others => '0')));
         dmi_rd(A_DMSTATUS, d, rop);
         chk(rop = RSP_OK, "G1a: dmstatus read returns op = success");
@@ -667,7 +670,7 @@ begin
         chk(fld(d, 19, 19) = 1 and fld(d, 18, 18) = 1,
             "G1c: ...and so does hart 1");
 
-        -- ackhavereset is dmcontrol bit 28 and it acts on the hart selected by the SAME write.
+        -- Acknowledge acts on the hart selected in the same write
         dmi_wr(A_DMCONTROL, dmcontrol_w(1, x"10000000"));
         dmi_rd(A_DMSTATUS, d, rop);
         chk(fld(d, 19, 19) = 0 and fld(d, 18, 18) = 0,
@@ -681,7 +684,7 @@ begin
         dmi_rd(A_DMSTATUS, d, rop);
         chk(fld(d, 19, 19) = 0, "G3b: hart 0 acks too, so the board is clean");
 
-        -- A: the abstractauto register shape.
+        -- A: abstractauto register
         dmi_rd(A_ABSTAUTO, d, rop);
         chk(rop = RSP_OK and d = x"00000000",
             "A1: abstractauto reads zero out of reset");
@@ -700,8 +703,7 @@ begin
         dmi_rd(A_ABSTAUTO, d, rop);
         chk(d = x"00000000", "A4: abstractauto clears again");
 
-        -- E1: with abstractauto armed but NO command ever accepted, an access must not run anything.
-        -- The DM has nothing to re-issue, and reporting NOT_SUPPORTED is the visible answer; silently doing nothing would look identical to a broken trigger.
+        -- E1: autoexec without an earlier command runs nothing and reports an error
         dmi_wr(A_ABSTAUTO, x"00000001");
         g0 := go_count;
         dmi_rd(A_DATA0, d, rop);
@@ -713,8 +715,8 @@ begin
         clear_cmderr;
         dmi_wr(A_ABSTAUTO, x"00000000");
 
-        -- Bring hart 0 into debug mode and run one ordinary abstract command, which is the precondition for every autoexec check below.
-        dmi_wr(A_DMCONTROL, dmcontrol_w(0, x"80000000"));   -- haltreq
+        -- B: halt hart 0 and run one command
+        dmi_wr(A_DMCONTROL, dmcontrol_w(0, x"80000000"));
         for i in 0 to N_BUSY loop
             dmi_rd(A_DMSTATUS, d, rop);
             exit when fld(d, 9, 9) = 1;
@@ -733,10 +735,8 @@ begin
         chk(d = conv_std_logic_vector(DATA_BASE + go_count, 32),
             "B1c: ...and data0 carries what that execution left");
 
-        -- The control that stops every later check passing on an accident: with abstractauto clear, reading data0 is just a read.
-        /* EVERY "nothing happened" CHECK BELOW WAITS OUT abstractcs.busy FIRST.
-           A re-issued command takes hundreds of clocks and the counter only moves at its end, so sampling go_count straight after the access would read "unchanged" whether the trigger fired or not, and the check would pass against RTL that fires when it must not.
-           wait_busy costs nothing in the correct case: busy is already low, so it returns on its first poll. */
+        -- Without autoexec, a data0 access runs nothing
+        -- Wait for busy to fall before each count, as a wrong command would still be running
         g0 := go_count;
         dmi_rd(A_DATA0, d, rop);
         dmi_rd(A_DATA0, d, rop);
@@ -745,7 +745,7 @@ begin
             "B2: with abstractauto CLEAR, data0 reads trigger nothing -- the "
             & "trigger is the register and not the access");
 
-        -- B3-B5: autoexecdata on data0, which is the burst-read idiom a debugger uses to pull memory out through the program buffer.
+        -- B3 to B4: a data0 read runs the command again and returns the previous result
         dmi_wr(A_ABSTAUTO, x"00000001");
         g0 := go_count;
         dmi_rd(A_DATA0, d, rop);
@@ -762,13 +762,14 @@ begin
         wait_busy(d2);
         chk(go_count = g0 + 2, "B4b: ...and triggers the one after it");
 
-        -- A WRITE arms it too; that is the burst-WRITE idiom, and a read-only trigger would break memory writes through the program buffer.
+        -- B5: a data0 write runs it too
         g1 := go_count;
         dmi_wr(A_DATA0, x"DEADBEEF");
         wait_busy(d2);
         chk(go_count = g1 + 1,
             "B5: an autoexec data0 WRITE re-issues the command as well");
 
+        -- B6: autoexec off again
         dmi_wr(A_ABSTAUTO, x"00000000");
         g0 := go_count;
         dmi_rd(A_DATA0, d, rop);
@@ -776,7 +777,7 @@ begin
         chk(go_count = g0,
             "B6: clearing abstractauto disarms the trigger again");
 
-        -- C: autoexecprogbuf, one bit per program-buffer word.
+        -- C: autoexec on each program buffer word
         dmi_wr(A_ABSTAUTO, x"00010000");
         g0 := go_count;
         dmi_rd(A_PROGBUF0, d, rop);
@@ -799,10 +800,11 @@ begin
         chk(go_count = g0 + 1, "C4: bit 17 arms progbuf1, and only bit 17 does");
         dmi_wr(A_ABSTAUTO, x"00000000");
 
-        -- D: what happens when the debugger touches these registers while a command is still running.
+        -- D: accesses while a command runs are refused with a busy error
         dmi_wr(A_ABSTAUTO, x"00000001");
         g0 := go_count;
-        -- The re-issue is hundreds of cycles long, so the very next transaction lands inside the busy window.
+
+        -- This access lands while the command runs
         dmi_rd(A_DATA0, d, rop);
         dmi_wr(A_ABSTAUTO, x"00030001");
         dmi_rd(A_ABSTRACTCS, d, rop);
@@ -817,7 +819,7 @@ begin
         chk(go_count = g0 + 1,
             "D1c: ...and the refused write did not itself run a command");
 
-        -- A data0 access while busy is an error the debug specification names, and it must NOT be counted as a trigger.
+        -- A refused data0 access does not run the command
         g0 := go_count;
         dmi_rd(A_DATA0, d, rop);
         dmi_rd(A_DATA0, d, rop);
@@ -828,7 +830,7 @@ begin
             "D2b: ...and the refused access triggered NOTHING, so exactly one "
             & "command ran across the pair");
 
-        -- E2: a standing cmderr suppresses the re-issue, because no abstract command starts while cmderr is set.
+        -- E2: no autoexec while an error is set
         g0 := go_count;
         dmi_rd(A_DATA0, d, rop);
         wait_busy(d2);
@@ -837,9 +839,9 @@ begin
         clear_cmderr;
         dmi_wr(A_ABSTAUTO, x"00000000");
 
-        -- F: abstractauto is DM state, so the DM's own reset must clear it.
+        -- F: a reset of the module clears abstractauto but reports no hart reset
         dmi_wr(A_ABSTAUTO, x"00030001");
-        dmi_wr(A_DMCONTROL, x"00000000");        -- dmactive low: reset the DM
+        dmi_wr(A_DMCONTROL, x"00000000");
         wait for clk_period * 20;
         dmi_wr(A_DMCONTROL, dmcontrol_w(0, (others => '0')));
         dmi_rd(A_ABSTAUTO, d, rop);
@@ -851,9 +853,8 @@ begin
             "F2: ...and does NOT manufacture a havereset for a hart that "
             & "never reset, because this DM observes hart reset directly");
 
-        -- G4-G8: a hart that resets while the debugger is attached.
-        -- hart_unavail is "isolated or held in reset", and the power controller un-isolates before it un-resets, so the falling edge of that wire is the reset release.
-        dmi_wr(A_DMCONTROL, dmcontrol_w(1, x"10000000"));   -- start clean on hart 1
+        -- G4 to G5: a hart reset during the session is reported until acknowledged
+        dmi_wr(A_DMCONTROL, dmcontrol_w(1, x"10000000"));
         dmi_rd(A_DMSTATUS, d, rop);
         chk(fld(d, 19, 19) = 0, "G4a: hart 1 starts this leg with havereset clear");
 
@@ -880,7 +881,7 @@ begin
         dmi_rd(A_DMSTATUS, d, rop);
         chk(fld(d, 19, 19) = 0, "G5d: ...and the acknowledge clears it");
 
-        -- A reset that happens while the DM is parked is exactly the one a re-attaching debugger cannot learn about any other way.
+        -- G6: a hart reset while the module is inactive is still reported
         dmi_wr(A_DMCONTROL, x"00000000");
         wait for clk_period * 20;
         hart_unavail(1) <= '1';
@@ -893,9 +894,7 @@ begin
             "G6: a reset taken while dmactive was LOW is still reported once "
             & "the debugger re-arms the DM");
 
-        /* G7: the same-cycle race between the acknowledge and a new reset.
-           The DM is idle and quiet here, so a request driven at a falling edge is captured at the very next rising edge; dropping hart_unavail at that same falling edge puts the reset release and the acknowledge in ONE cycle.
-           The acknowledge answers a reset the debugger has already read out of dmstatus, so a newer one arriving in the same cycle must survive it. */
+        -- G7: a hart reset in the same cycle as an acknowledge is not lost
         wait for clk_period * 40;
         wait until falling_edge(clk);
         hart_unavail(1)  <= '1';
@@ -922,7 +921,7 @@ begin
         dmi_rd(A_DMSTATUS, d, rop);
         chk(fld(d, 19, 19) = 0, "G7c: ...and a LATER acknowledge does clear it");
 
-        -- H: the proxy path still behaves, which is the regression the autoexec arming rides on.
+        -- H: data0 still holds what is written
         dmi_wr(A_DATA0, x"5EED0D2A");
         dmi_rd(A_DATA0, d, rop);
         chk(rop = RSP_OK and d = x"5EED0D2A",
@@ -931,9 +930,8 @@ begin
         dmi_rd(A_DATA0, d, rop);
         chk(d = x"A5A5F00D", "H1b: ...and a SECOND value, so H1a is no constant");
 
-        -- I: the re-issue re-checks that the hart is STILL HALTED, which is the guard a burst left armed across a resume runs into.
-        -- Done last, because it ends with hart 0 running.
-        dmi_wr(A_DMCONTROL, dmcontrol_w(0, x"40000000"));   -- resumereq
+        -- I: autoexec on a running hart is refused, checked last because hart 0 then runs
+        dmi_wr(A_DMCONTROL, dmcontrol_w(0, x"40000000"));
         for i in 0 to N_BUSY loop
             dmi_rd(A_DMSTATUS, d, rop);
             exit when fld(d, 11, 11) = 1;
@@ -955,8 +953,7 @@ begin
         clear_cmderr;
         dmi_wr(A_ABSTAUTO, x"00000000");
 
-        -- J: a resume queued behind a running command must survive a DMI access accepted on the cycle it launches.
-        -- That cycle is not visible here, so sweep the access across the end of the command.
+        -- J: a queued resume survives an access at any delay around the end of a command
         for kind in 0 to 2 loop
             stuck := -1;
             for delay in 0 to 60 loop
@@ -997,6 +994,8 @@ begin
                 stuck < 0,
                 "J" & integer'image(kind + 1) & ": a queued resume survives a colliding access"
                     & " (stuck at delay " & integer'image(stuck) & ")");
+
+            -- Reset after a lost resume
             if stuck >= 0 then
                 resetn <= '0';
                 wait for clk_period * 5;
@@ -1006,7 +1005,8 @@ begin
         end loop;
 
         f_start := fails;
-        -- K: two operations, the second at every delay after the first.
+
+        -- K: pairs of operations, with the second at every delay after the first
         for kind in 1 to 9 loop
             f0 := fails;
             k  := 0;
@@ -1014,6 +1014,8 @@ begin
                 where_v := 1000 * kind + k;
                 rnd_bus <= k mod 3 = 2;
                 recover;
+
+                -- Bring the harts to the state that the case needs
                 for h in 0 to NH - 1 loop
                     if (kind /= 8 and kind /= 9) or h = 0 then
                         halt(h);
@@ -1026,7 +1028,8 @@ begin
                 sel(0);
                 mark;
                 case kind is
-                    when 1 =>                              -- a resume under a command
+                    -- A resume during a command
+                    when 1 =>
                         dmi_wr(A_COMMAND, CMD_READ_A0);
                         ticks(k);
                         sel(1, x"40000000");
@@ -1035,7 +1038,9 @@ begin
                         dmi_rd(A_DMSTATUS, d, rop);
                         ok(e = 0 and go_count = g0 + 1, "the command runs");
                         ok(fld(d, 17, 17) = 1, "resumeack");
-                    when 2 =>                              -- a module reset under a command that will fail
+
+                    -- A module reset during a command that will fail
+                    when 2 =>
                         cmd_fault(0) <= '1';
                         dmi_wr(A_COMMAND, CMD_READ_A0);
                         ticks(2 * k);
@@ -1043,7 +1048,9 @@ begin
                         ticks(2500);
                         idle_dm(e);
                         ok(e = 0, "a reset module does not report the old command, cmderr " & integer'image(e));
-                    when 3 =>                              -- a command under a resume
+
+                    -- A command during a resume
+                    when 3 =>
                         sel(1, x"40000000");
                         sel(0);
                         ticks(k);
@@ -1055,13 +1062,17 @@ begin
                         end loop;
                         wait_resumes(1, r0(1) + 1);
                         ok(e = 0 and go_count = g0 + 1, "the command runs once");
-                    when 4 =>                              -- a module reset under a resume
+
+                    -- A module reset during a resume
+                    when 4 =>
                         sel(1, x"40000000");
                         ticks(k);
                         toggle_dm;
                         ticks(1500);
                         ok(res_count(1) <= r0(1) + 1, "at most one resume");
-                    when 5 =>                              -- a resume and a halt under an autoexec access
+
+                    -- A resume during an autoexec access
+                    when 5 =>
                         dmi_wr(A_COMMAND, CMD_READ_A0);
                         idle_dm(e);
                         dmi_wr(A_ABSTAUTO, x"00000001");
@@ -1072,14 +1083,18 @@ begin
                         idle_dm(e);
                         wait_resumes(1, r0(1) + 1);
                         ok(e = 0 and go_count = g0 + 2, "the command runs twice");
-                    when 6 =>                              -- two resumes
+
+                    -- Two resumes
+                    when 6 =>
                         sel(0, x"40000000");
                         ticks(k);
                         sel(1, x"40000000");
                         wait_resumes(0, r0(0) + 1);
                         wait_resumes(1, r0(1) + 1);
                         ok(res_count(2) = r0(2), "the third hart stays halted");
-                    when 7 =>                              -- a data access under a command that will fail
+
+                    -- A data0 access during a command that will fail
+                    when 7 =>
                         cmd_fault(0) <= '1';
                         g1 := err_swaps;
                         dmi_wr(A_COMMAND, CMD_READ_A0);
@@ -1087,12 +1102,15 @@ begin
                         dmi_rd(A_DATA0, d, rop);
                         idle_dm(e);
                         ok((e = CMDERR_BUSY or e = 3) and go_count = g0 and exc_count = e0 + 1, "the failure is reported");
-                        -- The error stands against an access the busy sequencer refuses.
+
+                        -- The error stays when a later access is refused as busy
                         sel(1, x"40000000");
                         dmi_rd(A_DATA0, d, rop);
                         wait_resumes(1, r0(1) + 1);
                         ok(err_swaps = g1, "busy does not replace another error");
-                    when 8 =>                              -- a halt group under a command
+
+                    -- A halt group during a command
+                    when 8 =>
                         for h in 1 to 2 loop
                             sel(h);
                             dmi_wr(16#32#, x"00000006");
@@ -1117,7 +1135,9 @@ begin
                             sel(h);
                             dmi_wr(16#32#, x"00000002");
                         end loop;
-                    when others =>                         -- another hart resets under a command
+
+                    -- Another hart resets during a command
+                    when others =>
                         dmi_wr(A_COMMAND, CMD_READ_A0);
                         sel(1, x"10000000");
                         ticks(k);
@@ -1139,7 +1159,7 @@ begin
             f_start := fails;
         end loop;
 
-        -- L: a command that never finishes is given up, and the next access is not answered by its last poll.
+        -- L: a command that never ends is given up, and the next access gets its own answer
         rnd_bus <= true;
         for i in 0 to 11 loop
             where_v := 10000 + i;
@@ -1165,7 +1185,7 @@ begin
         chk(fails = f_start, "L: a hung command leaves nothing behind");
         f_start := fails;
 
-        -- M: random operations, latencies and gaps.
+        -- M: random operations, delays and gaps
         for it in 1 to ITERS loop
             where_v := 20000 + it;
             recover;
@@ -1188,6 +1208,8 @@ begin
                     ticks(rnd(0, 200));
                 end if;
                 hh := rnd(0, NH - 1);
+
+                -- One random operation, with a note of what it may change
                 case rnd(0, 12) is
                     when 0 | 1 | 2 =>
                         if dbg_halted(hh) = '1' and want(hh) = 0 then
@@ -1237,6 +1259,8 @@ begin
                         end if;
                 end case;
             end loop;
+
+            -- Compare the counters with what was asked for
             idle_dm(e);
             if reset_dm then
                 ticks(3000);

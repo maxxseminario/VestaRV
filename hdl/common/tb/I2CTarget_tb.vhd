@@ -1,9 +1,6 @@
 -- VestaRV: I2C target testbench
--- Standalone, self-checking testbench for the I2C target peripheral (periph/I2CTarget.vhd).
--- The DUT is declared as a COMPONENT, so the bench compiles standalone; VHDL default binding resolves it to the entity of the same name once I2CTarget.vhd is analyzed into work.
--- Uses periph_tb_pkg.vhd (scoreboard and register-bus BFM), i2ct_bfm_pkg.vhd (slot/CR/SR constants, the i2ct_mk_cr packer, bounded SR polls, SCL timing) and i2c_host_model.vhd as the bus master, which samples the DUT's driven ACK/TX levels off the resolved bus at its own sample points.
--- One clock family: `clk` (MCLK at integration) hosts the target FSM, the SDA/SCL 2-FF synchronizers, the sticky W1C flags and the watchdog; `ClkMem` is the gated register-bus clock.
--- SCL:clk ratio is 32:1 (I2CT_SCL_HALF_TICKS=16) and PERIOD = 40 ns, so one SCL bit is 1.28 us; SDA and SCL are open-drain with a weak 'H' idle, the DUT pulling low via SDA_DIR/SCL_DIR (no *_OUT ports) and the host model via its own oe.
+-- Directed bench for the I2C target, driven by a bus master model
+-- A second bench below adds random traffic and a reference model
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -19,10 +16,11 @@ end entity I2CTarget_tb;
 architecture sim of I2CTarget_tb is
 
     -- === Constants ===
-    constant PERIOD : time := 40 ns;   -- clk reference (~25 MHz-equivalent)
+    -- Clock period
+    constant PERIOD : time := 40 ns;
 
     -- === Component declarations ===
-    -- DUT declared as a component so the bench compiles standalone; the port list here, including the evt_amf event tap, must match the entity for default binding.
+    -- Device under test, whose ports must match the entity for default binding
     component I2CTarget is
         port (
             clk         : in  std_logic;
@@ -43,7 +41,7 @@ architecture sim of I2CTarget_tb is
         );
     end component;
 
-    -- Bit-banged I2C bus master model: one segment per cfg_go pulse, observations exported as obs_*.
+    -- I2C bus master model
     component i2c_host_model is
         port (
             scl_in : in std_logic;
@@ -76,39 +74,38 @@ architecture sim of I2CTarget_tb is
     end component;
 
     -- === Signal declarations ===
-    -- clocks / reset
+    -- Clocks and reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
     signal resetn : std_logic := '0';
 
-    -- interrupts
+    -- Interrupts
     signal irq_ae, irq_data : std_logic;
 
-    -- register bus (BFM record + observed rdata_out)
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
-    -- DUT pad drive-enables (this entity has no *_OUT ports)
+    -- Pad drive enables of the target
     signal dut_sda_dir, dut_scl_dir : std_logic;
 
-    -- event fabric tap
+    -- Event output
     signal evt_amf : std_logic;
 
-    -- evt_amf pulse monitor: counts pulse starts and total HIGH samples of the exported tap port at `clk` rising edges, since the last evt_amf_mon_clear.
-    -- Exactly N one-clk pulses gives starts=N and highs=N together: a wider pulse pushes highs above starts, a missed pulse leaves starts short.
+    -- Event monitor: pulse starts and high cycles since the last clear
     signal evt_amf_starts, evt_amf_highs : natural := 0;
     signal evt_amf_prev                  : std_logic := '0';
     signal evt_amf_mon_clear             : std_logic := '0';
 
-    -- host-model open-drain drive
+    -- Open-drain drive of the host model
     signal host_sda_out, host_sda_oe : std_logic;
     signal host_scl_out, host_scl_oe : std_logic;
 
-    -- resolved bus nets, weak 'H' release + to_X01 copies fed to DUT/model
+    -- Resolved bus lines and their clean copies
     signal sda_bus, scl_bus         : std_logic;
     signal sda_bus_x01, scl_bus_x01 : std_logic;
 
-    -- host-model per-transaction config
+    -- Settings of one host transfer
     signal cfg_go       : std_logic := '0';
     signal cfg_op       : natural   := I2CT_OP_XFER;
     signal cfg_sr       : boolean   := false;
@@ -121,7 +118,7 @@ architecture sim of I2CTarget_tb is
     signal cfg_hold     : natural   := 0;
     signal cfg_corrupt  : boolean   := false;
 
-    -- host-model observations
+    -- What the host saw
     signal obs_count     : natural;
     signal obs_addr_ack  : std_logic;
     signal obs_wr_ack    : std_logic_vector(0 to I2CT_MODEL_MAX_BYTES-1);
@@ -140,11 +137,11 @@ architecture sim of I2CTarget_tb is
 begin
 
     -- === Clocks and open-drain bus ===
-    -- clock / gated register-bus clock
+    -- Clock and gated register bus clock
     clk    <= not clk after PERIOD / 2;
     ClkMem <= clk when pbus.en_mem = '0' else '0';
 
-    -- Open-drain bus resolution: the DUT pulls low via *_DIR, the host model via its own oe, and a weak 'H' idles the net high, so any '0' wins (wired-AND) and every sample is to_X01-normalized.
+    -- Open-drain bus: any driver can pull a line low
     sda_bus <= '0'          when dut_sda_dir  = '1' else 'Z';
     sda_bus <= host_sda_out when host_sda_oe  = '1' else 'Z';
     sda_bus <= 'H';
@@ -156,7 +153,7 @@ begin
     scl_bus_x01 <= to_X01(scl_bus);
 
     -- === Event monitor ===
-    -- evt_amf pulse monitor: samples the tap, to_X01-normalized, on every clk rising edge, windowed by evt_amf_mon_clear.
+    -- Counts event pulses and their width
     evt_amf_mon_proc : process(clk)
         variable a_lvl : std_logic;
     begin
@@ -179,7 +176,7 @@ begin
     end process;
 
     -- === Device under test and host model ===
-    -- DUT
+    -- Device under test
     dut : component I2CTarget
         port map (
             clk         => clk,
@@ -199,7 +196,7 @@ begin
             evt_amf     => evt_amf
         );
 
-    -- Bit-banged I2C controller (master) model
+    -- I2C bus master model
     host : component i2c_host_model
         port map (
             scl_in          => scl_bus_x01,
@@ -231,7 +228,7 @@ begin
         );
 
     -- === Tests ===
-    -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
+    -- Stops the run if the test hangs
     watchdog : process
     begin
         wait for 60 ms;
@@ -246,9 +243,10 @@ begin
         wait;
     end process;
 
-    -- stimulus
+    -- Runs all test groups
     stim_proc : process
-        constant SAD : std_logic_vector(6 downto 0) := "1010101";  -- 0x55 target address
+        -- Address of the target
+        constant SAD : std_logic_vector(6 downto 0) := "1010101";
         variable rdw : std_logic_vector(31 downto 0);
         variable ok  : boolean;
         variable seg : natural := 0;
@@ -266,7 +264,7 @@ begin
             bus_write(clk, pbus, I2CT_SLOT_CR, i2ct_mk_cr(en, gcen, csen, aeie, dataie, sad, sadm));
         end procedure;
 
-        -- A write with an explicit byte-lane pattern. The shared BFM always drives WEn = "0000" (a full-word write), so a lane is inexpressible through it and GROUP G-LANE needs this local copy.
+        -- Write with chosen byte lanes, active low
         procedure bus_write_lanes(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -283,14 +281,14 @@ begin
             pbus.wen    <= (others => '1');
         end procedure;
 
-        -- W1C the given SR mask, then wait out the clr_*_tgl 2-FF sync and edge detect before the caller relies on the flag being clear.
+        -- Clear status flags and wait until the clear has taken effect
         procedure w1c(mask : std_logic_vector(31 downto 0)) is
         begin
             bus_write(clk, pbus, I2CT_SLOT_SR, mask);
             wait for 6 * PERIOD;
         end procedure;
 
-        -- Launch one host-model segment, NON-blocking: returns after the go pulse so the TB can service a stretch before completion.
+        -- Start one host transfer without waiting for its end
         procedure launch(
             op      : natural;
             sr,
@@ -316,7 +314,7 @@ begin
             wait for 2 ns;
         end procedure;
 
-        -- Wait (bounded) for the launched segment to complete.
+        -- Wait for the transfer to end, with a limit
         procedure finish is
             variable g : natural := 0;
         begin
@@ -325,12 +323,11 @@ begin
                 exit when obs_count = seg;
                 wait for PERIOD;
                 g := g + 1;
-                exit when g > 400000;   -- bounded (never hangs)
+                exit when g > 400000;
             end loop;
         end procedure;
 
-        -- Clear the evt_amf monitor accumulators: the clear is held across one clk edge so the concurrent monitor samples it on a real edge.
-        -- Call only OUTSIDE a timing-critical window.
+        -- Clear the event monitor
         procedure evt_amf_mon_reset is
         begin
             wait until clk = '0';
@@ -340,7 +337,7 @@ begin
             evt_amf_mon_clear <= '0';
         end procedure;
 
-        -- Wait (bounded) until the host model is blocked on a genuine stretch.
+        -- Wait until the target stretches the clock, with a limit
         procedure wait_stretch(done_ok : out boolean) is
             variable g : natural := 0;
         begin
@@ -367,7 +364,7 @@ begin
         resetn <= '1';
         wait for 8 * PERIOD;
 
-        -- GROUP G0: reset defaults
+        -- Reset values
         report "=== GROUP G0: reset defaults ===" severity note;
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_CR, rdw);
         sb.check_slv("G0: CR resets to 0", rdw, x"00000000");
@@ -382,13 +379,7 @@ begin
         sb.check_bit("G0: irq_ae = 0 out of reset", to_X01(irq_ae), '0');
         sb.check_bit("G0: irq_data = 0 out of reset", to_X01(irq_data), '0');
 
-        /* GROUP G-LANE: byte lanes and reserved bits on the three writable words.
-           No other group in this bench ever drives a lane: every bus_write is a full-word WEn = "0000".
-
-           I2CTxCR and I2CTxWDG are WIDEWR words. The decode this bench graded qualified the whole write on WEn(0) alone, so a lane-0 CR write moves I2CTSAD at 14:8 and I2CTSADM at 22:16 -- lanes 1 and 2 -- and a write with lane 0 masked off moved nothing at all. periph_regs spells that "any enabled lane writes the word whole", which is identical for lane 0 and for any write including it, and differs only for a write that excludes it. The last two checks here therefore FAIL against the pre-migration RTL by design.
-
-           I2CTxTX needs no such row: its one stored field is inside lane 0.
-           EN is held 0 throughout, so the target never responds to the bus during this group. */
+        -- Byte lanes and reserved bits, with the target disabled
         report "=== GROUP G-LANE: byte lanes and reserved bits ===" severity note;
         bus_write_lanes(I2CT_SLOT_CR, "1110", x"007F7F1E");
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_CR, rdw);
@@ -424,7 +415,7 @@ begin
             x"00000000");
         bus_write(clk, pbus, I2CT_SLOT_WDG, x"00000000");
 
-        -- GROUP G1: address match / mask / mismatch
+        -- Address match, mask and mismatch
         report "=== GROUP G1: address match / mask / mismatch ===" severity note;
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         launch(I2CT_OP_XFER, false, true, SAD, '0', 0);
@@ -436,26 +427,28 @@ begin
         sb.check_bit("G1: BUSY cleared after STOP", to_X01(rdw(I2CT_SR_BUSY)), '0');
         w1c(x"000007DC");
 
-        set_cr('1', '0', '0', '0', '0', SAD, "0000001");   -- SADM wildcard bit0
-        launch(I2CT_OP_XFER, false, true, "1010100", '0', 0);   -- 0x54 differs only in bit0
+        -- Address differs only in the masked bit
+        set_cr('1', '0', '0', '0', '0', SAD, "0000001");
+        launch(I2CT_OP_XFER, false, true, "1010100", '0', 0);
         finish;
         sb.check_bit("G1: masked (SADM wildcard) match ACKed", to_X01(obs_addr_ack), '1');
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_SR, rdw);
         sb.check_bit("G1: AMF set on masked match", to_X01(rdw(I2CT_SR_AMF)), '1');
         w1c(x"000007DC");
 
+        -- Full mismatch
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
-        launch(I2CT_OP_XFER, false, true, "0101010", '0', 0);   -- 0x2A: full mismatch
+        launch(I2CT_OP_XFER, false, true, "0101010", '0', 0);
         finish;
         sb.check_bit("G1: mismatched address NOT ACKed", to_X01(obs_addr_ack), '0');
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_SR, rdw);
         sb.check_bit("G1: AMF stays 0 on mismatch (silent ignore)", to_X01(rdw(I2CT_SR_AMF)), '0');
         w1c(x"000007DC");
 
-        -- GROUP G2: general call
+        -- General call, enabled then disabled
         report "=== GROUP G2: general call ===" severity note;
-        set_cr('1', '1', '0', '0', '0', SAD, "0000000");   -- GCEN=1
-        launch(I2CT_OP_XFER, false, true, "0000000", '0', 0);   -- addr 0x00, write
+        set_cr('1', '1', '0', '0', '0', SAD, "0000000");
+        launch(I2CT_OP_XFER, false, true, "0000000", '0', 0);
         finish;
         sb.check_bit("G2: general call (0x00 write) ACKed with GCEN=1", to_X01(obs_addr_ack), '1');
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_SR, rdw);
@@ -463,7 +456,7 @@ begin
         sb.check_bit("G2: AMF companion set on general call", to_X01(rdw(I2CT_SR_AMF)), '1');
         w1c(x"000007DC");
 
-        set_cr('1', '0', '0', '0', '0', SAD, "0000000");   -- GCEN=0
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         launch(I2CT_OP_XFER, false, true, "0000000", '0', 0);
         finish;
         sb.check_bit("G2: 0x00 ignored with GCEN=0", to_X01(obs_addr_ack), '0');
@@ -471,9 +464,9 @@ begin
         sb.check_bit("G2: GCF stays 0 with GCEN=0", to_X01(rdw(I2CT_SR_GCF)), '0');
         w1c(x"000007DC");
 
-        -- GROUP G3: host-write (RX)
+        -- Host writes: received byte and flags
         report "=== GROUP G3: host-write (RX) ===" severity note;
-        set_cr('1', '0', '0', '0', '0', SAD, "0000000");   -- CSEN=0
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         cfg_wdata(0) <= x"A5";
         launch(I2CT_OP_XFER, false, true, SAD, '0', 1);
         finish;
@@ -485,16 +478,18 @@ begin
         sb.check_bit("G3: host saw a stable ACK sample (obs_viol=0)", to_X01(obs_viol), '0');
         w1c(x"000007DC");
 
-        cfg_wdata(0) <= x"0F";   -- asymmetric: a reversed (LSB-first) capture reads 0xF0
+        -- Asymmetric byte shows the bit order
+        cfg_wdata(0) <= x"0F";
         launch(I2CT_OP_XFER, false, true, SAD, '0', 1);
         finish;
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_RX, rdw);
         sb.check_slv("G3: RX = 0x0F, MSB-first (a reversed capture reads 0xF0)", rdw(7 downto 0), x"0F");
         w1c(x"000007DC");
 
+        -- Second byte arrives before the first is read
         cfg_wdata(0) <= x"11";
         cfg_wdata(1) <= x"22";
-        launch(I2CT_OP_XFER, false, true, SAD, '0', 2);   -- 2 bytes, no read between
+        launch(I2CT_OP_XFER, false, true, SAD, '0', 2);
         finish;
         sb.check_bit("G3: first byte ACKed", to_X01(obs_wr_ack(0)), '1');
         sb.check_bit("G3: overrun byte auto-NACKed (RXF still set)", to_X01(obs_wr_ack(1)), '0');
@@ -503,24 +498,25 @@ begin
         sb.check_bit("G3: NACKF set on auto-NACK", to_X01(rdw(I2CT_SR_NACKF)), '1');
         w1c(x"000007DC");
 
-        set_cr('1', '0', '1', '0', '0', SAD, "0000000");   -- CSEN=1: RX stretch
+        -- With stretching on, the host waits until the buffer is free
+        set_cr('1', '0', '1', '0', '0', SAD, "0000000");
         cfg_wdata(0) <= x"33";
         launch(I2CT_OP_XFER, false, true, SAD, '0', 1);
         wait_stretch(ok);
         sb.check_true("G3: RX-stretch: host blocked on held SCL (bounded)", ok);
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_RX, rdw);
         sb.check_slv("G3: RX-stretch: RX = 0x33 read during the stall", rdw(7 downto 0), x"33");
-        w1c(x"000007DC");   -- W1C RXF frees the buffer, so the DUT releases the stretch
+        w1c(x"000007DC");
         finish;
         sb.check_bit("G3: RX-stretch: a real stretch was observed", to_X01(obs_stretched), '1');
         sb.check_bit("G3: RX-stretch: no bounded-wait timeout", to_X01(obs_timeout), '0');
         w1c(x"000007DC");
 
-        -- GROUP G4: host-read (TX)
+        -- Host reads: transmitted byte and flags
         report "=== GROUP G4: host-read (TX) ===" severity note;
-        set_cr('1', '0', '0', '0', '0', SAD, "0000000");   -- CSEN=0
-        bus_write(clk, pbus, I2CT_SLOT_TX, x"00000096");    -- asymmetric: reversed shift sends 0x69
-        cfg_rd_ack(0) <= '0';                                -- host NACKs the last byte
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
+        bus_write(clk, pbus, I2CT_SLOT_TX, x"00000096");
+        cfg_rd_ack(0) <= '0';
         launch(I2CT_OP_XFER, false, true, SAD, '1', 1);
         finish;
         sb.check_bit("G4: read address ACKed", to_X01(obs_addr_ack), '1');
@@ -531,20 +527,22 @@ begin
         sb.check_bit("G4: NACKF set when host NACKs the last byte", to_X01(rdw(I2CT_SR_NACKF)), '1');
         w1c(x"000007DC");
 
-        set_cr('1', '0', '1', '0', '0', SAD, "0000000");   -- CSEN=1, buffer empty: TX stretch
+        -- With stretching on and no byte loaded, the host waits for one
+        set_cr('1', '0', '1', '0', '0', SAD, "0000000");
         cfg_rd_ack(0) <= '0';
         launch(I2CT_OP_XFER, false, true, SAD, '1', 1);
         wait_stretch(ok);
         sb.check_true("G4: TX-stretch: host blocked (stretch-until-loaded)", ok);
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_SR, rdw);
         sb.check_bit("G4: TX-stretch: TXE asserted during the stall", to_X01(rdw(I2CT_SR_TXE)), '1');
-        bus_write(clk, pbus, I2CT_SLOT_TX, x"0000005A");    -- the load makes the DUT release the stretch
+        bus_write(clk, pbus, I2CT_SLOT_TX, x"0000005A");
         finish;
         sb.check_slv("G4: TX-stretch: read byte = loaded 0x5A", obs_rdata(0), x"5A");
         sb.check_bit("G4: TX-stretch: a real stretch was observed", to_X01(obs_stretched), '1');
         w1c(x"000007DC");
 
-        set_cr('1', '0', '0', '0', '0', SAD, "0000000");   -- CSEN=0, buffer empty: 0xFF underrun
+        -- With stretching off and no byte loaded, the host reads all ones
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         cfg_rd_ack(0) <= '0';
         launch(I2CT_OP_XFER, false, true, SAD, '1', 1);
         finish;
@@ -552,14 +550,15 @@ begin
         sb.check_bit("G4: CSEN=0 underrun: no stretch", to_X01(obs_stretched), '0');
         w1c(x"000007DC");
 
-        set_cr('1', '0', '1', '0', '0', SAD, "0000000");   -- CSEN=1: host ACK continues then NACK ends
-        bus_write(clk, pbus, I2CT_SLOT_TX, x"00000011");    -- byte0 preloaded
-        cfg_rd_ack(0) <= '1';                                -- ACK continues the read
-        cfg_rd_ack(1) <= '0';                                -- NACK ends it
+        -- Host acknowledge continues the read, the last one ends it
+        set_cr('1', '0', '1', '0', '0', SAD, "0000000");
+        bus_write(clk, pbus, I2CT_SLOT_TX, x"00000011");
+        cfg_rd_ack(0) <= '1';
+        cfg_rd_ack(1) <= '0';
         launch(I2CT_OP_XFER, false, true, SAD, '1', 2);
-        wait_stretch(ok);                                    -- DUT stretches for byte1
+        wait_stretch(ok);
         sb.check_true("G4: host-ACK-continue reached the byte1 stretch", ok);
-        bus_write(clk, pbus, I2CT_SLOT_TX, x"00000022");    -- byte1
+        bus_write(clk, pbus, I2CT_SLOT_TX, x"00000022");
         finish;
         sb.check_slv("G4: byte0 = 0x11 (host ACK continued the read)", obs_rdata(0), x"11");
         sb.check_slv("G4: byte1 = 0x22 (second byte read after ACK)", obs_rdata(1), x"22");
@@ -567,7 +566,8 @@ begin
         sb.check_bit("G4: NACKF set on the final host NACK", to_X01(rdw(I2CT_SR_NACKF)), '1');
         w1c(x"000007DC");
 
-        set_cr('1', '0', '0', '0', '0', SAD, "0000000");   -- host-model checker self-test (positive)
+        -- Check that the host model reports unstable data
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         bus_write(clk, pbus, I2CT_SLOT_TX, x"000000C3");
         cfg_rd_ack(0) <= '0';
         launch(I2CT_OP_XFER, false, true, SAD, '1', 1, corrupt => true);
@@ -576,21 +576,22 @@ begin
         sb.check_slv("G4: corrupt self-test leaves read data correct (0xC3)", obs_rdata(0), x"C3");
         w1c(x"000007DC");
 
-        -- GROUP G5: repeated-START (write-address then Sr then read)
+        -- Repeated START: write address, then read
         report "=== GROUP G5: repeated-START ===" severity note;
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
-        launch(I2CT_OP_XFER, false, false, SAD, '0', 0);   -- segment A: address-only write, bus held
+        launch(I2CT_OP_XFER, false, false, SAD, '0', 0);
         finish;
         sb.check_bit("G5: segment-A write address ACKed", to_X01(obs_addr_ack), '1');
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_SR, rdw);
         sb.check_bit("G5: BUSY held after segment A (no STOP)", to_X01(rdw(I2CT_SR_BUSY)), '1');
         sb.check_bit("G5: TM=0 during the write phase", to_X01(rdw(I2CT_SR_TM)), '0');
         sb.check_bit("G5: AMF set on segment A", to_X01(rdw(I2CT_SR_AMF)), '1');
-        w1c(x"00000004");   -- clear AMF only; keep BUSY
+        w1c(x"00000004");
 
-        bus_write(clk, pbus, I2CT_SLOT_TX, x"00000088");    -- preload the read byte
+        -- Load the byte to read, then send a repeated START
+        bus_write(clk, pbus, I2CT_SLOT_TX, x"00000088");
         cfg_rd_ack(0) <= '0';
-        launch(I2CT_OP_XFER, true, true, SAD, '1', 1);      -- cfg_sr=true: repeated-START into a read
+        launch(I2CT_OP_XFER, true, true, SAD, '1', 1);
         finish;
         sb.check_bit("G5: repeated-START re-address ACKed", to_X01(obs_addr_ack), '1');
         sb.check_slv("G5: read byte after Sr = 0x88", obs_rdata(0), x"88");
@@ -600,7 +601,7 @@ begin
         sb.check_bit("G5: BUSY cleared after the final STOP", to_X01(rdw(I2CT_SR_BUSY)), '0');
         w1c(x"000007DC");
 
-        -- GROUP G6: STOP flag
+        -- STOP flag
         report "=== GROUP G6: STOP flag ===" severity note;
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         launch(I2CT_OP_XFER, false, true, SAD, '0', 0);
@@ -612,10 +613,10 @@ begin
         sb.check_bit("G6: SCL released high after STOP", to_X01(scl_bus_x01), '1');
         w1c(x"000007DC");
 
-        -- GROUP G7: watchdog error
+        -- Watchdog on a clock line held low
         report "=== GROUP G7: watchdog error ===" severity note;
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
-        bus_write(clk, pbus, I2CT_SLOT_WDG, x"00000001");   -- WDTO=1 selects the 256-clk SCL-low timeout
+        bus_write(clk, pbus, I2CT_SLOT_WDG, x"00000001");
         launch(I2CT_OP_WDOG, false, true, SAD, '0', 0, hold => 600);
         finish;
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_SR, rdw);
@@ -623,16 +624,17 @@ begin
         sb.check_bit("G7: BUSY dropped on watchdog abort", to_X01(rdw(I2CT_SR_BUSY)), '0');
         w1c(x"000007DC");
 
-        bus_write(clk, pbus, I2CT_SLOT_WDG, x"00000000");   -- WDTO=0 disables the watchdog
+        -- Watchdog off
+        bus_write(clk, pbus, I2CT_SLOT_WDG, x"00000000");
         launch(I2CT_OP_WDOG, false, true, SAD, '0', 0, hold => 600);
         finish;
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_SR, rdw);
         sb.check_bit("G7: WDTO=0 -> no watchdog trip (ERRF stays 0)", to_X01(rdw(I2CT_SR_ERRF)), '0');
         w1c(x"000007DC");
 
-        -- GROUP G8: IRQ demux / W1C; irq_ae = (AMF|GCF|OVF|NACKF|STOPF|RSTARTF|ERRF)&AEIE, irq_data = (RXF|TXE)&DATAIE
+        -- Interrupt enables and flag clears
         report "=== GROUP G8: IRQ demux / W1C ===" severity note;
-        set_cr('1', '0', '0', '1', '1', SAD, "0000000");   -- AEIE=1, DATAIE=1
+        set_cr('1', '0', '0', '1', '1', SAD, "0000000");
         cfg_wdata(0) <= x"44";
         launch(I2CT_OP_XFER, false, true, SAD, '0', 1);
         finish;
@@ -640,21 +642,22 @@ begin
         sb.check_bit("G8: irq_ae asserts (AMF|STOPF & AEIE)", to_X01(irq_ae), '1');
         sb.check_bit("G8: irq_data asserts (RXF & DATAIE)", to_X01(irq_data), '1');
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_RX, rdw);
-        w1c(x"00000010");   -- W1C RXF (the DATA source)
+        w1c(x"00000010");
         wait for 2 * PERIOD;
         sb.check_bit("G8: irq_data drops after W1C RXF", to_X01(irq_data), '0');
         sb.check_bit("G8: irq_ae still high (AE sources remain)", to_X01(irq_ae), '1');
-        w1c(x"000007CC");   -- W1C all AE sources
+        w1c(x"000007CC");
         wait for 2 * PERIOD;
         sb.check_bit("G8: irq_ae drops once all AE sources cleared", to_X01(irq_ae), '0');
 
-        set_cr('1', '0', '0', '1', '1', SAD, "0000000");   -- new event, then mask
+        -- Mask a pending interrupt
+        set_cr('1', '0', '0', '1', '1', SAD, "0000000");
         cfg_wdata(0) <= x"55";
         launch(I2CT_OP_XFER, false, true, SAD, '0', 1);
         finish;
         wait for 2 * PERIOD;
         sb.check_bit("G8: irq_ae high before masking", to_X01(irq_ae), '1');
-        set_cr('1', '0', '0', '0', '0', SAD, "0000000");   -- AEIE=0, DATAIE=0
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         wait for 2 * PERIOD;
         sb.check_bit("G8: irq_ae masked by AEIE=0 (flags still pending)", to_X01(irq_ae), '0');
         sb.check_bit("G8: irq_data masked by DATAIE=0", to_X01(irq_data), '0');
@@ -663,11 +666,11 @@ begin
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_RX, rdw);
         w1c(x"000007DC");
 
-        -- GROUP G-EV: event fabric tap. evt_amf is a registered one-clk pulse at the amf SET site (address match including general call), taken pre-IE so cr_aeie never touches it.
-        -- Pulse counts come from the background monitor, which samples only the exported evt_amf port and is windowed via evt_amf_mon_reset.
+        -- === Event output ===
+        -- The event does not depend on the interrupt enables
         report "=== GROUP G-EV: EVFAB tap (evt_amf) ===" severity note;
 
-        -- G-EV-a: one addressed transaction gives exactly one evt_amf pulse, one clk wide, and sets the sticky AMF.
+        -- One transfer gives one pulse of one cycle
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         evt_amf_mon_reset;
         launch(I2CT_OP_XFER, false, true, SAD, '0', 0);
@@ -677,7 +680,7 @@ begin
         bus_read(clk, pbus, rdata_out, I2CT_SLOT_SR, rdw);
         sb.check_bit("G-EV a3: AMF sticky set as before", to_X01(rdw(I2CT_SR_AMF)), '1');
 
-        -- G-EV-b: a second addressed transaction WITHOUT a W1C of AMF in between: the set site fires again even though the sticky flag is already 1, because the tap has no W1C suppression.
+        -- A flag that is already set must not block the pulse
         evt_amf_mon_reset;
         launch(I2CT_OP_XFER, false, true, SAD, '0', 0);
         finish;
@@ -687,8 +690,8 @@ begin
         sb.check_bit("G-EV b3: AMF still reads 1 (never W1C'd since a1)", to_X01(rdw(I2CT_SR_AMF)), '1');
         w1c(x"000007DC");
 
-        -- G-EV-c: with AEIE=0 the tap still pulses, since it is pre-IE and never gated, while the combinational irq_ae stays low.
-        set_cr('1', '0', '0', '0', '0', SAD, "0000000");   -- AEIE=0
+        -- Pulse with the interrupt disabled
+        set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         evt_amf_mon_reset;
         launch(I2CT_OP_XFER, false, true, SAD, '0', 0);
         finish;
@@ -700,31 +703,30 @@ begin
             '0');
         w1c(x"000007DC");
 
-        -- G-EV-d: a non-matching address produces NO evt_amf pulse over the whole transaction.
-        -- A general call (GCEN=1) DOES pulse, since it also sets amf.
+        -- No pulse for another address
         evt_amf_mon_reset;
-        launch(I2CT_OP_XFER, false, true, "0101010", '0', 0);   -- 0x2A: full mismatch
+        launch(I2CT_OP_XFER, false, true, "0101010", '0', 0);
         finish;
         sb.check_true("G-EV d1: no evt_amf pulse over a non-matching address",
                       evt_amf_starts = 0 and evt_amf_highs = 0);
 
-        set_cr('1', '1', '0', '0', '0', SAD, "0000000");   -- GCEN=1
+        -- A general call also pulses
+        set_cr('1', '1', '0', '0', '0', SAD, "0000000");
         evt_amf_mon_reset;
-        launch(I2CT_OP_XFER, false, true, "0000000", '0', 0);   -- general call
+        launch(I2CT_OP_XFER, false, true, "0000000", '0', 0);
         finish;
         sb.check_true("G-EV d2: a general call also pulses evt_amf exactly once (gc sets amf too)",
                       evt_amf_starts = 1 and evt_amf_highs = 1);
         w1c(x"000007DC");
 
-        -- G-EV-e: over a quiet window with no transaction in flight, evt_amf never pulses.
+        -- No pulse on a quiet bus
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         evt_amf_mon_reset;
         wait for 40 * PERIOD;
         sb.check_true("G-EV e1: evt_amf stays 0 over a quiet window with no transaction",
                       evt_amf_starts = 0 and evt_amf_highs = 0);
 
-        -- GROUP G-CSEN: stretching switched off while the target waits for a transmit byte.
-        -- SCL must be released and the host reads 0xFF.
+        -- Stretching switched off while the target waits for a byte
         report "=== GROUP G-CSEN: CSEN cleared during a transmit stretch ===" severity note;
         set_cr('1', '0', '1', '0', '0', SAD, "0000000");
         cfg_rd_ack(0) <= '0';
@@ -737,8 +739,8 @@ begin
         sb.check_slv("G-CSEN: host reads the underrun byte", obs_rdata(0), x"FF");
         w1c(x"000007DC");
 
-        -- GROUP G-TXRACE: a second byte written on any cycle around the one where the first leaves the buffer.
-        -- It either replaces the first or follows it; it is never dropped.
+        -- Second byte written around the cycle where the first one is sent
+        -- It may replace or follow the first byte, but never vanish
         report "=== GROUP G-TXRACE: transmit write against transmit load ===" severity note;
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         for d in 20 to 44 loop
@@ -746,7 +748,9 @@ begin
             cfg_rd_ack(0) <= '1';
             cfg_rd_ack(1) <= '0';
             launch(I2CT_OP_XFER, false, true, SAD, '1', 2);
-            for i in 0 to 8 loop                                 -- START and the eight address bits
+
+            -- Skip the START and the address bits
+            for i in 0 to 8 loop
                 wait until scl_bus_x01 = '0' for 100 * PERIOD;
             end loop;
             wait for d * PERIOD;
@@ -757,7 +761,7 @@ begin
             w1c(x"000007DC");
         end loop;
 
-        -- GROUP G-NEG: negative control, LAST, with exactly ONE deliberately-wrong expected value: a wrong RX byte after a clean, known host write.
+        -- Negative control: this one check must fail
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
         set_cr('1', '0', '0', '0', '0', SAD, "0000000");
         cfg_wdata(0) <= x"A5";
@@ -767,7 +771,7 @@ begin
         sb.check_slv("NEGATIVE CONTROL: wrong expected RX byte (must FAIL)", rdw(7 downto 0), x"00");
         w1c(x"000007DC");
 
-        -- Final verdict: sb.errors must be EXACTLY 1 (the negative control).
+        -- Pass only if the negative control is the single failure
         wait for 1 us;
         sb.report_summary("I2CTARGET TB");
 
@@ -794,11 +798,9 @@ begin
 
 end architecture sim;
 
--- I2CTarget_rand_tb : seeded constrained-random and delay-sweep test
--- A host with random timing sends clean, cut-short and glitched transfers while firmware accesses the registers on any cycle.
--- A reference model that counts SCL edges per nine-bit frame predicts both pin drivers, both interrupts and every register
--- read on every cycle. Two byte logs prove end to end that nothing acknowledged is lost, repeated or reordered.
--- A failure stops the run and prints SEED and the cycle.
+-- I2CTarget_rand_tb: random test against a reference model
+-- A host with random timing and firmware on any cycle share the target
+-- Every output and register read is checked each cycle
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -829,26 +831,34 @@ architecture sim of I2CTarget_rand_tb is
     signal rdata              : word;
     signal irq_ae, irq_data, evt_amf : std_logic;
     signal sda_dir, scl_dir   : std_logic;
-    signal host_sda, host_scl : std_logic := '1';     -- '0' pulls the line low
+    signal host_sda, host_scl : std_logic := '1';
     signal sda, scl           : std_logic;
     signal cycle              : natural := 0;
     signal finished           : boolean := false;
 
-    -- settings the host asks the firmware to program between transfers
+    -- Settings the host asks the firmware to program
     signal want_cr, want_wdg  : word := (others => '0');
     signal cfg_req, cfg_ack   : boolean := false;
-    signal fw_delay           : natural := 20;        -- longest pause between firmware accesses
-    signal fw_polite          : boolean := true;      -- serve TXE and RXF only, no disturbances
-    signal fw_lazy            : boolean := false;     -- serve one time in ten, so the buffer overruns
-    signal poke               : boolean := false;     -- a bus edge just happened: access a register now
 
-    -- model state the host checks its samples against
-    signal on_s               : std_logic := '0';     -- the target takes part in this transfer
-    signal epoch              : natural := 0;         -- counts every start and end of taking part
-    signal ack_s              : std_logic := '0';     -- its decision on the last received byte
-    signal tx_s               : byte := x"FF";        -- the byte it is sending
+    -- Longest pause between firmware accesses
+    signal fw_delay           : natural := 20;
 
-    -- byte logs
+    -- Polite firmware only serves flags, lazy firmware lets the buffer overrun
+    signal fw_polite          : boolean := true;
+    signal fw_lazy            : boolean := false;
+
+    -- Toggles near a bus edge to ask for a register access
+    signal poke               : boolean := false;
+
+    -- Model state for the host checks
+    signal on_s               : std_logic := '0';
+
+    -- Counts each time the target joins or leaves a transfer
+    signal epoch              : natural := 0;
+    signal ack_s              : std_logic := '0';
+    signal tx_s               : byte := x"FF";
+
+    -- Byte logs
     constant LOG_N : natural := 256;
     type state_t is (
         OPEN_B,
@@ -857,14 +867,20 @@ architecture sim of I2CTarget_rand_tb is
     );
     type hlog_t is array (0 to LOG_N-1) of state_t;
     signal h_log   : hlog_t := (others => DROPPED);
-    signal h_n     : natural := 0;                    -- bytes the host has sent
-    signal h_stray : natural := 0;                    -- cut transfers, each able to leave one byte nobody sent
-    signal f_n     : natural := 0;                    -- host bytes accounted for by the firmware
-    signal f_blind : natural := 0;                    -- RXF clears without a read, each able to lose one byte
-    signal t_n     : natural := 0;                    -- bytes the firmware has written
+
+    -- Bytes sent by the host, and stray bytes that cut transfers can leave
+    signal h_n     : natural := 0;
+    signal h_stray : natural := 0;
+
+    -- Bytes seen by the firmware, and flag clears that can lose one
+    signal f_n     : natural := 0;
+    signal f_blind : natural := 0;
+
+    -- Bytes written by the firmware
+    signal t_n     : natural := 0;
 
     -- === Helper functions ===
-    -- the n-th byte of a stream: never 0xFF, unique within 255
+    -- Byte n of a stream, never all ones
     function nth(n : natural) return byte is
     begin
         return std_logic_vector(to_unsigned((n * 37 + 11) mod 255, 8));
@@ -913,7 +929,7 @@ begin
         );
 
     -- === Reference model ===
-    -- Reference model. Values sampled at an edge belong to the cycle before it.
+    -- Predicts every output and register from the bus
     model : process
 
         -- What the target is doing
@@ -925,11 +941,17 @@ begin
         );
         type pipe_t is array (2 downto 0) of word;
         variable mode        : mode_t := OFF;
-        variable pos         : natural := 0;          -- SCL rises in this nine-bit frame
+
+        -- Clock rises in this nine-bit frame
+        variable pos         : natural := 0;
         variable sh          : byte := x"00";
         variable ack         : std_logic := '0';
-        variable load, hold  : std_logic := '0';      -- a byte is wanted, a byte is staged
-        variable rx_wait     : std_logic := '0';      -- stretching until RXF clears
+
+        -- A byte is wanted, a byte is staged
+        variable load, hold  : std_logic := '0';
+
+        -- Stretching until the receive flag clears
+        variable rx_wait     : std_logic := '0';
         variable hold_d, tx_d, rx_d : byte := x"00";
         variable host_nack   : std_logic := '0';
         variable sr, clr     : word := (others => '0');
@@ -1015,7 +1037,7 @@ begin
                     hold_d := tx_reg;
                 end if;
             else
-                -- a wanted byte: send the staged one, stretch for it, or send 0xFF
+                -- A wanted byte: send the staged one, stretch, or send all ones
                 if load = '1' then
                     if hold = '1' then
                         tx_d := hold_d;
@@ -1034,7 +1056,8 @@ begin
                         n_ff := n_ff + 1;
                     end if;
                 end if;
-                -- a byte written in the very cycle the last one leaves stays staged
+
+                -- A byte written as the last one leaves stays staged
                 if tx_p(2) = '1' then
                     hold := '1';
                     hold_d := tx_reg;
@@ -1044,6 +1067,7 @@ begin
                     x_scl := '0';
                 end if;
 
+                -- Count bits, match the address and take received bytes
                 if mode /= OFF and rise = '1' then
                     pos := pos + 1;
                     if mode /= TX and pos <= 8 then
@@ -1079,6 +1103,8 @@ begin
                         host_nack := d2;
                         if d2 = '1' then sr(I2CT_SR_NACKF) := '1'; end if;
                     end if;
+
+                -- Drive acknowledge and data bits after a falling clock
                 elsif mode /= OFF and fall = '1' then
                     if pos = 9 then
                         x_sda := '0';
@@ -1106,6 +1132,7 @@ begin
                     end if;
                 end if;
 
+                -- STOP and START
                 if c2 = '1' and c3 = '1' and d2 = '1' and d3 = '0' then
                     restart(OFF);
                     sr(I2CT_SR_STOPF) := '1';
@@ -1119,7 +1146,7 @@ begin
                     sr(I2CT_SR_BUSY) := '1';
                 end if;
 
-                -- SCL low for (WDTO + 1) * 256 cycles ends the transfer
+                -- A clock held low too long ends the transfer
                 if was_busy = '0' or c2 = '1' then
                     low_n := 0;
                 elsif unsigned(wdg) /= 0 then
@@ -1134,6 +1161,7 @@ begin
                 end if;
             end if;
 
+            -- Input synchronizers
             d3 := d2;
             d2 := d1;
             d1 := sda;
@@ -1231,7 +1259,7 @@ begin
             bus_s <= PERIPH_BUS_IDLE;
         end procedure;
 
-        -- pause, but answer a poke at once with one access that can collide with the bus edge
+        -- Pause, but answer a poke at once with one random access
         procedure idle(k : natural) is
         begin
             for i in 1 to k loop
@@ -1266,7 +1294,7 @@ begin
             bus_s <= PERIPH_BUS_IDLE;
         end procedure;
 
-        -- the launch and the W1C commands are three cycles apart at best behind the real arbiter
+        -- Send the next byte and leave a gap, as the real bus does
         procedure send_next is
         begin
             t_n <= t_n + 1;
@@ -1274,14 +1302,15 @@ begin
             idle(3);
         end procedure;
 
-        -- match one received byte to the host's log; an acknowledged byte in between is a lost byte
+        -- Match a received byte to the host log and detect lost bytes
         procedure take(b : byte) is
         begin
             n := f_n;
             while n < h_n and nth(n) /= b loop
                 n := n + 1;
             end loop;
-            -- the STOP of a cut transfer can clock in the last bit, so a stray byte may equal the next one sent
+
+            -- A cut transfer can leave a stray byte
             if n = h_n or h_log(n mod LOG_N) = DROPPED then
                 strays := strays + 1;
                 if strays > h_stray then fail(cycle, "received a byte the host never sent, or one twice"); end if;
@@ -1353,11 +1382,17 @@ begin
     host : process
         variable s1, s2 : positive;
         variable half   : time;
-        variable cut    : integer;            -- SCL pulses left before the transfer is cut short, -1 for never
+
+        -- Clock pulses left before the transfer is cut, negative for never
+        variable cut    : integer;
         variable e0     : natural;
         variable target : byte;
-        variable got, got_on : std_logic;     -- SDA and on_s in the middle of the high phase
-        variable last_t : natural := 0;       -- target bytes seen so far
+
+        -- Data line and target state in the middle of the high phase
+        variable got, got_on : std_logic;
+
+        -- Target bytes seen so far
+        variable last_t : natural := 0;
         variable cr     : word;
         variable b      : byte;
         variable full   : boolean;
@@ -1389,22 +1424,22 @@ begin
             end if;
         end function;
 
-        -- never land on a clock edge
+        -- Wait, but never land on a clock edge
         procedure pause(t : time) is
         begin
             wait for t;
             if now mod (PERIOD / 2) = 0 ns then wait for 1 ps; end if;
         end procedure;
 
-        -- Pause for a random time
+        -- Pause for a random time, in hundredths of a cycle
         procedure clocks(
             lo,
-            hi : natural) is       -- in hundredths of a cycle
+            hi : natural) is
         begin
             pause(ri(lo, hi) * (PERIOD / 100));
         end procedure;
 
-        -- let the firmware access a register so that it takes effect with the bus edge due in t
+        -- Ask the firmware for an access that lands near the coming bus edge
         variable nudge_rate : natural := 100;
         procedure nudge(t : time) is
         begin
@@ -1423,7 +1458,7 @@ begin
             if now mod (PERIOD / 2) < 10 ps then wait for 10 ps; end if;
         end procedure;
 
-        -- one SCL pulse with SDA at level; got is the line in the high phase
+        -- One clock pulse that samples the data line
         procedure pulse(level : std_logic) is
             variable hold_t : time := ri(0, 300) * (PERIOD / 100);
             variable e      : natural;
@@ -1445,7 +1480,7 @@ begin
             if cut > 0 then cut := cut - 1; end if;
         end procedure;
 
-        -- SCL low to a START; false when the target drives SDA
+        -- START from a low clock, false when the target drives the data line
         procedure start(ok : out boolean) is
         begin
             host_sda <= '1';
@@ -1461,7 +1496,7 @@ begin
             host_scl <= '0';
         end procedure;
 
-        -- STOP, clocking on while the target holds SDA low
+        -- STOP, clocking on while the target holds the data line low
         procedure finish_stop is
             variable tries : natural := 0;
         begin
@@ -1474,7 +1509,8 @@ begin
                 host_sda <= '1';
                 pause(half);
                 exit when sda = '1';
-                -- the target is sending a 0: clock it on with SDA released
+
+                -- The target is sending a 0: clock it on
                 loop
                     host_scl <= '0';
                     pause(half);
@@ -1488,7 +1524,7 @@ begin
             end loop;
         end procedure;
 
-        -- a pulse on one line, down to below one clock cycle, from the idle or the clocking bus
+        -- A very short pulse on one line
         procedure glitch is
         begin
             if host_scl = '1' then
@@ -1529,7 +1565,7 @@ begin
             half := ri(1200, 1200 * 2**ri(0, 2)) * (PERIOD / 100);
         end procedure;
 
-        -- one addressed transfer from SCL low; returns early when it is cut
+        -- One addressed transfer, which returns early when it is cut
         procedure transfer(
             rnw    : std_logic;
             nbytes : natural) is
@@ -1552,6 +1588,7 @@ begin
             if got = got_on then fail(cycle, "wrong acknowledge of the address"); end if;
             e0 := epoch;
 
+            -- Data bytes
             for k in 1 to nbytes loop
                 if rnw = '0' then
                     b := nth(h_n);

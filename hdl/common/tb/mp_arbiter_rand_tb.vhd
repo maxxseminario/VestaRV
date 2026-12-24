@@ -1,7 +1,5 @@
--- VestaRV: random test of the shared-bus arbiter
--- Five masters send reads, writes and locked read-modify-write pairs with random gaps, a stale req after done, abandoned locks and random slave stalls.
--- Checks: one grant at a time, every request served exactly once with its own fields and data, no foreign access inside a lock, and round-robin fairness.
--- PASS banner: "ALL CHECKS PASSED"; a failure names the seed.
+-- Random test of the shared-bus arbiter with five masters
+-- Mixes reads, writes, locked updates, late request release, dropped locks and slave stalls
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -10,6 +8,7 @@ use IEEE.STD_LOGIC_UNSIGNED.ALL;
 use IEEE.MATH_REAL.ALL;
 
 entity mp_arbiter_rand_tb is
+    -- Random seed and length of the run
     generic (
         SEED   : positive := 1;
         CYCLES : natural  := 400000
@@ -18,16 +17,23 @@ end entity;
 
 architecture sim of mp_arbiter_rand_tb is
     -- === Constants ===
-    constant N  : natural := 5;     -- not a power of two, so the round-robin wrap is exercised
+    -- Number of masters; not a power of two, to test the round-robin wrap
+    constant N  : natural := 5;
+
+    -- Bus widths
     constant MW : natural := 3;
     constant AW : natural := 8;
     constant DW : natural := 32;
-    constant CTR : natural := 2**AW - 1;   -- shared counter; every other word belongs to one master
+
+    -- Address of the shared counter; masters otherwise use private words
+    constant CTR : natural := 2**AW - 1;
 
     -- === Signal declarations ===
-    -- Arbiter ports
+    -- Clock and reset
     signal clk     : std_logic := '0';
     signal resetn  : std_logic := '0';
+
+    -- Master side
     signal req     : std_logic_vector(N-1 downto 0) := (others => '0');
     signal we      : std_logic_vector(N*4-1 downto 0) := (others => '0');
     signal addr    : std_logic_vector(N*AW-1 downto 0) := (others => '0');
@@ -36,6 +42,8 @@ architecture sim of mp_arbiter_rand_tb is
     signal gnt     : std_logic_vector(N-1 downto 0);
     signal done    : std_logic_vector(N-1 downto 0);
     signal rdata   : std_logic_vector(DW-1 downto 0);
+
+    -- Slave side
     signal s_en    : std_logic;
     signal s_stall : std_logic;
     signal s_master: std_logic_vector(MW-1 downto 0);
@@ -43,14 +51,19 @@ architecture sim of mp_arbiter_rand_tb is
     signal s_addr  : std_logic_vector(AW-1 downto 0);
     signal s_wdata : std_logic_vector(DW-1 downto 0);
     signal s_rdata : std_logic_vector(DW-1 downto 0) := (others => '0');
-    signal stall_n : natural := 0;         -- stall length of the next transaction
+
+    -- Length of the next stall, and cycles left of the current one
+    signal stall_n : natural := 0;
     signal stall_c : natural := 0;
+
+    -- Stops the clock at the end
     signal stopped : boolean := false;
 begin
     -- === Clock ===
     clk <= not clk after 5 ns when not stopped;
 
     -- === Device under test ===
+    -- Arbiter
     dut: entity work.mp_arbiter
         generic map (
             N          => N,
@@ -79,12 +92,14 @@ begin
         );
 
     -- === Slave stall ===
-    -- Combinational on s_en: the arbiter samples s_stall at the next edge.
+    -- Must be combinational on s_en, as the arbiter samples it at the next edge
     s_stall <= '1' when (s_en = '1' and stall_n > 0) or stall_c > 0 else '0';
 
     -- === Test ===
     -- Plays the masters and the slave, and checks every clock
     test: process
+
+        -- Memory contents
         type mem_t  is array (0 to 2**AW-1) of std_logic_vector(DW-1 downto 0);
 
         -- What a master is doing
@@ -103,30 +118,36 @@ begin
         );
 
         -- State of one master
+        -- cnt: cycles left; starts: accesses seen; passed: masters served while it waits
         type master_t is record
             st     : st_t;
             kind   : kind_t;
-            cnt    : natural;                          -- cycles left in GAP, STALE or THINK
+            cnt    : natural;
             we     : std_logic_vector(3 downto 0);
             addr   : natural;
             data   : std_logic_vector(DW-1 downto 0);
-            starts : natural;                          -- s_en seen for this request
-            passed : std_logic_vector(N-1 downto 0);   -- masters picked since it was raised
+            starts : natural;
+            passed : std_logic_vector(N-1 downto 0);
         end record;
         type masters_t is array (0 to N-1) of master_t;
 
+        -- Masters, slave memory, expected memory, and holder of the lock
         variable m       : masters_t := (others => (GAP, PLAIN, 3, "0000", 0, (others => '0'), 0, (others => '0')));
-        variable mem     : mem_t := (others => (others => '0'));   -- the slave
-        variable model   : mem_t := (others => (others => '0'));   -- what the masters expect
-        variable owner   : integer := -1;                          -- holder of the lock
+        variable mem     : mem_t := (others => (others => '0'));
+        variable model   : mem_t := (others => (others => '0'));
+        variable owner   : integer := -1;
+
+        -- Random state and counters
         variable s1      : positive := SEED;
         variable s2      : positive := 90001;
         variable fails   : natural := 0;
         variable served  : natural := 0;
         variable amos    : natural := 0;
         variable w       : natural;
-        variable since   : natural := 3;                           -- cycles from the last access
-        variable load    : natural := 1;                           -- how eagerly the masters ask
+
+        -- Cycles since the last access, and how often the masters ask
+        variable since   : natural := 3;
+        variable load    : natural := 1;
 
         -- Random integer from lo to hi
         impure function rnd(
@@ -138,7 +159,7 @@ begin
             return lo + integer(floor(r * real(hi - lo + 1)));
         end function;
 
-        -- Report and count a failed check
+        -- Counts and reports a failed check
         procedure ok(
             cond : boolean;
             msg  : string) is
@@ -149,7 +170,7 @@ begin
             end if;
         end procedure;
 
-        -- Write the enabled byte lanes into a memory
+        -- Writes the enabled byte lanes
         procedure merge(
             variable v : inout mem_t;
             a          : natural;
@@ -163,7 +184,7 @@ begin
             end loop;
         end procedure;
 
-        -- Put a master's request on the bus
+        -- Puts the request of a master on the bus
         procedure raise_req(i : natural) is
         begin
             m(i).st     := WAITING;
@@ -175,17 +196,18 @@ begin
             wdata((i+1)*DW-1 downto i*DW)    <= m(i).data;
         end procedure;
     begin
+        -- Reset
         wait for 22 ns;
         resetn <= '1';
 
-        -- Clock-by-clock test
+        -- One pass for each clock
         for c in 1 to CYCLES loop
             wait until rising_edge(clk);
             if c mod 2000 = 0 then
                 load := rnd(0, 3);
             end if;
 
-            -- The grant names one master, and only a waiting one.
+            -- At most one grant, and done only with the grant
             w := 0;
             for i in 0 to N-1 loop
                 if gnt(i) = '1' then
@@ -195,14 +217,15 @@ begin
             ok(w <= 1, "one grant at a time");
             ok((done and not gnt) = 0, "done comes with the grant");
 
+            -- Count down the stall
             if stall_c > 0 then
                 stall_c <= stall_c - 1;
             end if;
             since := since + 1;
 
-            -- A new transaction reaches the slave
+            -- A new access reaches the slave
             if s_en = '1' then
-                -- The held strobes of periph_regs rely on this: a slave is never selected in two cycles in a row.
+                -- The peripheral registers rely on idle cycles between accesses
                 ok(since >= 3, "two idle cycles between accesses");
                 since := 0;
                 w := conv_integer(s_master);
@@ -212,12 +235,16 @@ begin
                 ok(s_we = m(w).we and conv_integer(s_addr) = m(w).addr and (s_we = "0000" or s_wdata = m(w).data),
                    "the slave sees the master's own access");
                 m(w).starts := m(w).starts + 1;
+
+                -- No master may pass a waiting one twice, except to finish a locked update
                 for i in 0 to N-1 loop
                     if i /= w and m(i).st = WAITING and m(i).starts = 0 and m(w).kind /= LOCK_WR then
                         ok(m(i).passed(w) = '0', "master " & integer'image(w) & " passes waiting master " & integer'image(i) & " twice");
                         m(i).passed(w) := '1';
                     end if;
                 end loop;
+
+                -- Serve the access, and sometimes stall a later one
                 merge(mem, conv_integer(s_addr), s_we, s_wdata);
                 s_rdata <= mem(conv_integer(s_addr));
                 if stall_n > 0 then
@@ -229,7 +256,7 @@ begin
                 end if;
             end if;
 
-            -- Completions and the next move of every master
+            -- Finished accesses, and the next step of each master
             for i in 0 to N-1 loop
                 if done(i) = '1' then
                     ok(m(i).st = WAITING and m(i).starts = 1, "master " & integer'image(i) & " is done once, after its access");
@@ -240,6 +267,8 @@ begin
                     else
                         merge(model, m(i).addr, m(i).we, m(i).data);
                     end if;
+
+                    -- Track the lock and the counter
                     if m(i).kind = LOCK_RD then
                         owner := i;
                         m(i).data := rdata + 1;
@@ -247,7 +276,9 @@ begin
                         owner := -1;
                         amos  := amos + 1;
                     end if;
-                    m(i).st  := STALE;               -- req stays high after done, for a time the arbiter cannot know
+
+                    -- Keep the request high after done, for a random time
+                    m(i).st  := STALE;
                     m(i).cnt := 0;
                     if rnd(0, 3) = 0 then
                         m(i).cnt := rnd(1, 6);
@@ -258,6 +289,7 @@ begin
                     case m(i).st is
                         when WAITING => null;
                         when STALE =>
+                            -- Drop the request, then finish the locked update or pause
                             req(i) <= '0';
                             m(i).cnt := rnd(0, 3);
                             m(i).st  := THINK;
@@ -272,7 +304,8 @@ begin
                                 end case;
                             end if;
                         when THINK =>
-                            if rnd(0, 5) = 0 then    -- a trap: the lock goes away without a write
+                            -- Sometimes drop the lock without a write, as a trap does
+                            if rnd(0, 5) = 0 then
                                 lock(i) <= '0';
                                 owner   := -1;
                                 m(i).st  := GAP;
@@ -282,6 +315,8 @@ begin
                                 m(i).we   := "1111";
                                 raise_req(i);
                             end if;
+
+                        -- Choose the next access
                         when GAP =>
                             m(i).kind := PLAIN;
                             m(i).addr := i * 32 + rnd(0, 7);
@@ -305,12 +340,13 @@ begin
             exit when fails > 20;
         end loop;
 
+        -- The bus kept moving, and no counter update was lost
         ok(served > CYCLES / 40, "the bus keeps moving, " & integer'image(served) & " accesses");
         ok(mem(CTR) - amos <= 1, "no counter update is lost or doubled");
         report "mp_arbiter_rand_tb: seed " & integer'image(SEED) & ", " & integer'image(served) & " accesses, "
                & integer'image(amos) & " locked pairs, " & integer'image(fails) & " failed" severity note;
 
-        -- Final result
+        -- Verdict
         if fails = 0 then
             report "ALL CHECKS PASSED" severity note;
         end if;

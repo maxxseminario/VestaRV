@@ -1,10 +1,6 @@
--- VestaRV: I2C master BFM
--- Bus-functional model for driving an I2C bus as an external master against the I2C peripheral's slave port.
--- Open-drain: the model pulls a line low and the DUT or the pull-up releases it high, so the wired-AND stays in the TB architecture, driven from this record and the DUT's *_DIR outputs:
---     SDA_IN <= '0' when (SDA_DIR = '1' or m.sda_low = '1') else '1';
---     SCL_IN <= '0' when (SCL_DIR = '1' or m.scl_low = '1') else '1';
--- `T` is the bus phase time: the model spends three phases per bit (set data, SCL high, SCL low), so one SCL period is 3*T and the SCL high phase is T.
--- The DUT slave is oversampled on its peripheral clock, so T is not free: the caller must keep 3*T at or above the peripheral-clock-to-SCL ratio the slave asserts, which is 32. I2C_tb states the two ratios it drives and why.
+-- I2C master model for the tests of the I2C slave port
+-- T is a third of an SCL period; 3*T must be at least 32 peripheral clocks
+-- The bench combines these pulls with those of the device, as on an open-drain bus
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -12,13 +8,13 @@ use ieee.std_logic_1164.all;
 package i2c_bfm_pkg is
 
     -- === Bus type ===
-    -- TB-driven open-drain pulls: a '1' means the model actively pulls that line low.
+    -- A one pulls the line low
     type i2c_master_t is record
         sda_low : std_logic;
         scl_low : std_logic;
     end record;
 
-    -- Idle value: both lines released.
+    -- Both lines released
     constant I2C_MASTER_IDLE : i2c_master_t := (
         sda_low => '0',
         scl_low => '0'
@@ -40,18 +36,15 @@ package i2c_bfm_pkg is
         signal m : inout i2c_master_t;
         d        : in    std_logic_vector(7 downto 0);
         T        : in    time);
-    -- Ninth clock: release SDA, let the slave drive ACK, and sample it, where 0 means ACK.
+
+    -- Ninth clock: reads the acknowledge, where a zero means ACK
     procedure i2c_get_ack(
         signal m      : inout i2c_master_t;
         signal sda_in : in    std_logic;
         ack           : out   std_logic;
         T             : in    time);
 
-    -- Stretch-aware variants. A slave that stretches holds SCL low after the
-    -- model has released it, so every phase that needs SCL actually high waits
-    -- for the line before it starts counting T. The plain procedures above are
-    -- left untouched: they are what the groups written before clock stretching
-    -- call, and their timing must not move.
+    -- Versions that wait while the slave stretches the clock
     procedure i2c_wait_scl(signal scl_in : in std_logic);
     procedure i2c_bit_st  (
         signal m      : inout i2c_master_t;
@@ -70,16 +63,13 @@ package i2c_bfm_pkg is
         ack           : out   std_logic;
         T             : in    time);
 
-    -- Repeated START: SDA is released while SCL is low, SCL rises, then SDA
-    -- falls. Unlike i2c_start it does not pulse SCL first, because the bus is
-    -- already busy and the extra pulse would be a ninth clock.
+    -- Repeated START; no extra clock pulse, as the bus is already busy
     procedure i2c_restart(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;
         T             : in    time);
 
-    -- Master receiver: release SDA and clock eight bits out of the slave, MSB
-    -- first, then drive the ninth-clock ACK ('0') or NACK ('1').
+    -- Reads a byte, then drives the ninth clock, where a zero means ACK
     procedure i2c_read_byte(
         signal m      : inout i2c_master_t;
         signal sda_in : in    std_logic;
@@ -94,49 +84,50 @@ package i2c_bfm_pkg is
 
 end package i2c_bfm_pkg;
 
-
 package body i2c_bfm_pkg is
 
     -- === Package body ===
-    -- Bring the bus to a clean idle, pulse SCL low once to clear any stale start-detect left by a data-less transaction, then generate START by dropping SDA while SCL is high.
+    -- START; the SCL pulse before it clears an old start detect in the slave
     procedure i2c_start(
         signal m : inout i2c_master_t;
         T        : in    time) is
     begin
         m.sda_low <= '0';
         m.scl_low <= '0';
-        wait for T;   -- idle, both high
+        wait for T;
         m.scl_low <= '1';
-        wait for T;                     -- SCL low pulse
+        wait for T;
         m.scl_low <= '0';
-        wait for T;                     -- both high again
+        wait for T;
+
+        -- SDA falls while SCL is high
         m.sda_low <= '1';
-        wait for T;                     -- SDA falls, which is the START condition
+        wait for T;
         m.scl_low <= '1';
-        wait for T;                     -- SCL low
+        wait for T;
     end procedure;
 
-    -- STOP: SDA rises while SCL is high.
+    -- STOP: SDA rises while SCL is high
     procedure i2c_stop(
         signal m : inout i2c_master_t;
         T        : in    time) is
     begin
         m.scl_low <= '1';
         m.sda_low <= '1';
-        wait for T;   -- SCL low, SDA low
+        wait for T;
         m.scl_low <= '0';
-        wait for T;                     -- SCL high
+        wait for T;
         m.sda_low <= '0';
-        wait for T;                     -- SDA rises, which is the STOP condition
+        wait for T;
     end procedure;
 
-    -- One data bit: set SDA while SCL is low, then clock it out.
+    -- One bit: set SDA while SCL is low, then pulse SCL
     procedure i2c_bit(
         signal m : inout i2c_master_t;
         b        : in    std_logic;
         T        : in    time) is
     begin
-        m.scl_low <= '1';                                 -- SCL low, set data
+        m.scl_low <= '1';
         if b = '1' then
             m.sda_low <= '0';
         else
@@ -144,23 +135,23 @@ package body i2c_bfm_pkg is
         end if;
         wait for T;
         m.scl_low <= '0';
-        wait for T;                     -- SCL high (slave samples)
+        wait for T;
         m.scl_low <= '1';
-        wait for T;                     -- SCL low (slave shifts)
+        wait for T;
     end procedure;
 
-    -- Eight data bits, most significant first.
+    -- One byte, high bit first
     procedure i2c_byte(
         signal m : inout i2c_master_t;
         d        : in    std_logic_vector(7 downto 0);
         T        : in    time) is
     begin
-        for i in 7 downto 0 loop                          -- MSB first
+        for i in 7 downto 0 loop
             i2c_bit(m, d(i), T);
         end loop;
     end procedure;
 
-    -- Ninth clock: release SDA and sample what the slave drives while SCL is high.
+    -- Ninth clock: release SDA and sample it while SCL is high
     procedure i2c_get_ack(
         signal m      : inout i2c_master_t;
         signal sda_in : in    std_logic;
@@ -169,16 +160,15 @@ package body i2c_bfm_pkg is
     begin
         m.scl_low <= '1';
         m.sda_low <= '0';
-        wait for T;   -- release SDA
+        wait for T;
         m.scl_low <= '0';
-        wait for T;                     -- SCL high
+        wait for T;
         ack := sda_in;
         m.scl_low <= '1';
-        wait for T;                     -- SCL low
+        wait for T;
     end procedure;
 
-    -- Block until the wired-AND actually shows SCL high. Returns at once when
-    -- nothing is stretching, so it is free to call on every phase.
+    -- Waits until SCL is really high
     procedure i2c_wait_scl(signal scl_in : in std_logic) is
     begin
         if scl_in /= '1' then
@@ -186,40 +176,40 @@ package body i2c_bfm_pkg is
         end if;
     end procedure;
 
-    -- One data bit, waiting out a stretched clock
+    -- One bit, with clock stretching
     procedure i2c_bit_st(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;
         b             : in    std_logic;
         T             : in    time) is
     begin
-        m.scl_low <= '1';                                 -- SCL low, set data
+        m.scl_low <= '1';
         if b = '1' then
             m.sda_low <= '0';
         else
             m.sda_low <= '1';
         end if;
         wait for T;
-        m.scl_low <= '0';                                 -- release SCL
-        i2c_wait_scl(scl_in);                             -- the slave may stretch here
-        wait for T;                                       -- SCL high (slave samples)
+        m.scl_low <= '0';
+        i2c_wait_scl(scl_in);
+        wait for T;
         m.scl_low <= '1';
-        wait for T;                     -- SCL low (slave shifts)
+        wait for T;
     end procedure;
 
-    -- Eight data bits, waiting out a stretched clock
+    -- One byte, with clock stretching
     procedure i2c_byte_st(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;
         d             : in    std_logic_vector(7 downto 0);
         T             : in    time) is
     begin
-        for i in 7 downto 0 loop                          -- MSB first
+        for i in 7 downto 0 loop
             i2c_bit_st(m, scl_in, d(i), T);
         end loop;
     end procedure;
 
-    -- Ninth clock, waiting out a stretched clock
+    -- Acknowledge, with clock stretching
     procedure i2c_get_ack_st(
         signal m      : inout i2c_master_t;
         signal sda_in : in    std_logic;
@@ -229,35 +219,35 @@ package body i2c_bfm_pkg is
     begin
         m.scl_low <= '1';
         m.sda_low <= '0';
-        wait for T;   -- release SDA
-        m.scl_low <= '0';                                 -- release SCL
-        i2c_wait_scl(scl_in);                             -- the ACK state is where the slave stretches
-        wait for T;                                       -- SCL high
+        wait for T;
+        m.scl_low <= '0';
+        i2c_wait_scl(scl_in);
+        wait for T;
         ack := sda_in;
         m.scl_low <= '1';
-        wait for T;                     -- SCL low
+        wait for T;
     end procedure;
 
-    -- Repeated START on a busy bus
+    -- Repeated START: SDA rises while SCL is low and falls while it is high
     procedure i2c_restart(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;
         T             : in    time) is
     begin
         m.scl_low <= '1';
-        wait for T;                     -- SCL low
+        wait for T;
         m.sda_low <= '0';
-        wait for T;                     -- release SDA while SCL is low
+        wait for T;
         m.scl_low <= '0';
         i2c_wait_scl(scl_in);
-        wait for T;                                       -- SCL high, SDA high
+        wait for T;
         m.sda_low <= '1';
-        wait for T;                     -- SDA falls: repeated START
+        wait for T;
         m.scl_low <= '1';
-        wait for T;                     -- SCL low
+        wait for T;
     end procedure;
 
-    -- Read one byte from the slave
+    -- Reads one byte, high bit first
     procedure i2c_read_byte(
         signal m      : inout i2c_master_t;
         signal sda_in : in    std_logic;
@@ -266,28 +256,28 @@ package body i2c_bfm_pkg is
         T             : in    time) is
         variable acc : std_logic_vector(7 downto 0) := (others => '0');
     begin
-        m.sda_low <= '0';                                 -- the slave drives SDA
+        m.sda_low <= '0';
         for i in 7 downto 0 loop
             m.scl_low <= '1';
-            wait for T;                 -- SCL low, slave presents the bit
+            wait for T;
             m.scl_low <= '0';
             i2c_wait_scl(scl_in);
-            wait for T;                                   -- SCL high, master samples
+            wait for T;
             acc(i) := sda_in;
             m.scl_low <= '1';
-            wait for T;                 -- SCL low
+            wait for T;
         end loop;
         d := acc;
     end procedure;
 
-    -- Drive the ninth clock as ACK or NACK
+    -- Drives ACK or NACK, then releases SDA
     procedure i2c_put_ack(
         signal m      : inout i2c_master_t;
         signal scl_in : in    std_logic;
         ack           : in    std_logic;
         T             : in    time) is
     begin
-        m.scl_low <= '1';                                 -- SCL low, drive the ninth bit
+        m.scl_low <= '1';
         if ack = '0' then
             m.sda_low <= '1';
         else
@@ -296,10 +286,10 @@ package body i2c_bfm_pkg is
         wait for T;
         m.scl_low <= '0';
         i2c_wait_scl(scl_in);
-        wait for T;                                       -- SCL high, slave reads it
+        wait for T;
         m.scl_low <= '1';
         m.sda_low <= '0';
-        wait for T;   -- SCL low, release SDA
+        wait for T;
     end procedure;
 
 end package body i2c_bfm_pkg;

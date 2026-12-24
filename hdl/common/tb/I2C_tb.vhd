@@ -1,11 +1,5 @@
--- VestaRV: I2C testbench
--- standalone self-checking testbench for the I2C peripheral.
--- Coverage: register read/write and reset values, START/STOP detection, slave receive (address and data byte, ACK, flags, SRX capture), slave-not-addressed, interrupt flag/enable/clear, a master transmit (START, byte, absent-slave NACK, STOP), the same slave receive at the standard-mode clock ratio, repeated START with a slave transmit, clock stretching, spike rejection, and an I2CSXC clear around the end of a received byte.
--- GROUPS 1 to 10 are the COMPATIBILITY GROUP: they pass on the pin-clocked slave and on the oversampled one alike, and were run green on the pin-clocked RTL at these bus ratios before it moved. GROUP 11 is the one case only the oversampled sampler passes.
--- Support packages: periph_tb_pkg (scoreboard and register-bus BFM) and i2c_bfm_pkg (external-master driver).
--- SDA/SCL are modelled as a real open-drain wired-AND: a line reads '0' when either the DUT drives it (its *_DIR output is '1') or the master BFM pulls it (i2cm.*_low is '1'), and floats to '1' through the pull-up otherwise.
--- Bus contract: en_mem and the per-lane wen are active-low, and SR, MRX and SRX return a ClkMem copy sampled on the rising ClkMem edge of the access.
--- ClkMem must FREE-RUN here, as it does in the integration (MCU.vhd wires every peripheral's ClkMem to the ungated mclk): the status and receive words are carried into that domain by work.sync chains a gated clock would starve. The gated form this bench used until 2026-09-15 advanced ClkMem once per access and is not a shape the chip ever presents.
+-- Self-checking test of the I2C peripheral as slave and as master
+-- The bus is a real open-drain wired-AND of the peripheral and the bench masters
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -23,72 +17,66 @@ end entity I2C_tb;
 architecture sim of I2C_tb is
 
     -- === Constants ===
-    constant PERIOD : time := 100 ns;   -- smclk
-    /* I2C bus phase time. The BFM spends three phases per bit (set data, SCL
-       high, SCL low), so the peripheral-clock-to-SCL ratio the DUT sees is
-       3 * T / PERIOD and the SCL high phase is T.
+    -- Peripheral clock period
+    constant PERIOD : time := 100 ns;
 
-       T and T_STD are the chip's two supported ratios scaled to this bench's
-       10 MHz smclk: 61 is 24 MHz against 400 kHz fast mode, 244 is 24 MHz
-       against 100 kHz standard mode. Both clear the minimum ratio of 32 the
-       oversampled slave asserts at elaboration. Neither is a whole multiple of
-       PERIOD, so the SCL and SDA edges walk through every phase of smclk over a
-       byte instead of repeating one alignment.
+    -- Bus phase time, three phases per bit, for fast and standard mode
+    -- Not a multiple of the clock period, so that the edges move over all clock phases
+    constant T      : time := 2033 ns;
+    constant T_STD  : time := 8117 ns;
 
-       They were 400 ns (ratio 12) until 2026-09-15, which is 2 MHz SCL against
-       a 24 MHz peripheral clock: faster than I2C defines and faster than any
-       sampler can follow. The change is stimulus only, and the unchanged RTL
-       was run green at these ratios before the sampler moved. */
-    constant T      : time := 2033 ns;  -- fast mode, ratio 61
-    constant T_STD  : time := 8117 ns;  -- standard mode, ratio 244
-
-    constant SLAVE_ADDR : std_logic_vector(6 downto 0) := "1000010";  -- 0x42
+    -- Address of the slave under test
+    constant SLAVE_ADDR : std_logic_vector(6 downto 0) := "1000010";
 
     -- === Signal declarations ===
-    -- clocks / reset
+    -- Clocks and reset
     signal smclk   : std_logic := '0';
     signal ClkMem  : std_logic := '0';
     signal resetn  : std_logic := '0';
 
-    -- interrupts
+    -- Interrupts
     signal irq_str, irq_spr, irq_msts, irq_msps, irq_marb, irq_mtxe, irq_mnr,
            irq_mxc, irq_sa, irq_stxe, irq_sovf, irq_snr, irq_sxc : std_logic;
 
-    -- register bus (BFM record + observed rdata_out)
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
-    -- pins
+    -- Pins
     signal SDA_IN, SDA_OUT, SDA_DIR, SDA_REN : std_logic;
     signal SDA_REN_in : std_logic := '0';
     signal SCL_IN, SCL_OUT, SCL_DIR, SCL_REN : std_logic;
     signal SCL_REN_in : std_logic := '0';
 
-    -- TB-as-master open-drain pulls
+    -- First bus master of the bench
     signal i2cm : i2c_master_t := I2C_MASTER_IDLE;
 
-    -- Alternate register-bus clock
-    signal mem_per     : time      := 0 ns;   -- ClkMem period, 0 for smclk itself
+    -- Other bus clock; period 0 selects smclk
+    signal mem_per     : time      := 0 ns;
     signal clk_mem_alt : std_logic := '0';
 
-    -- GROUP 13: a second bus master, and how often each I2CxSR flag was seen set by a ClkMem edge. A flag that a clear
-    -- finds already seen must be gone after it, so that every event counts once.
+    -- Second bus master
     type nat_arr is array (natural range <>) of natural;
     signal i2cb       : i2c_master_t := I2C_MASTER_IDLE;
     signal slave_go   : boolean      := false;
     signal slave_done : boolean      := false;
+
+    -- Interrupt lines, and a switch that stops smclk
     signal irqs       : std_logic_vector(12 downto 0);
     signal smclk_on   : boolean      := true;
-    signal n_seen     : nat_arr(12 downto 0) := (others => 0);
-    signal n_met      : nat_arr(12 downto 0) := (others => 0);  -- a clear in the first cycle of a flag, which no read saw
-    signal n_lost     : nat_arr(12 downto 0) := (others => 0);  -- and the flag was gone after it
 
-    -- Check counter shared by all groups
+    -- Times each flag was seen, met by a clear as it set, and lost by that clear
+    signal n_seen     : nat_arr(12 downto 0) := (others => 0);
+    signal n_met      : nat_arr(12 downto 0) := (others => 0);
+    signal n_lost     : nat_arr(12 downto 0) := (others => 0);
+
+    -- Pass and fail counts
     shared variable sb : scoreboard;
 
 begin
 
     -- === Interrupt counters and second bus master ===
+    -- All interrupts in the bit order of the status register
     irqs <= irq_sa & irq_stxe & irq_sovf & irq_snr & irq_sxc & irq_msts & irq_msps & irq_marb & irq_mtxe & irq_mnr
             & irq_mxc & irq_str & irq_spr;
 
@@ -120,7 +108,7 @@ begin
         end if;
     end process;
 
-    -- One read of the slave: START, address, one byte that ends in a NACK, STOP.
+    -- One slave read that ends in a NACK
     slave_read_proc : process
         variable ackbit : std_logic;
         variable b      : std_logic_vector(7 downto 0);
@@ -136,11 +124,14 @@ begin
         slave_done <= true;
     end process;
 
+    -- Peripheral clock
     smclk  <= not smclk after PERIOD / 2 when smclk = '1' or smclk_on;
 
     -- === Clocks and open-drain bus ===
-    -- Register-bus clock free-runs, as mclk does at the MCU.
+    -- The bus clock must run freely: status and data cross into it
     ClkMem  <= smclk when mem_per = 0 ns else clk_mem_alt;
+
+    -- Other bus clock
     alt_clk : process
     begin
         wait until mem_per /= 0 ns;
@@ -151,18 +142,13 @@ begin
         clk_mem_alt <= '0';
     end process alt_clk;
 
-    -- Open-drain wired-AND with pull-up
+    -- Open-drain bus with pull-ups
     SDA_IN <= '0' when (SDA_DIR = '1' or i2cm.sda_low = '1' or i2cb.sda_low = '1') else '1';
     SCL_IN <= '0' when (SCL_DIR = '1' or i2cm.scl_low = '1' or i2cb.scl_low = '1') else '1';
 
     -- === Device under test ===
-    -- DUT with a zero power-on slave address; GROUP 2 programs the real one into AR
+    -- The clock generics give the clock ratio of this bench, not the rates of the chip
     dut : entity work.I2C
-        -- PCLK_HZ / SCL_MAX_HZ are this bench's own numbers, not the chip's: smclk
-        -- is 10 MHz here and the fastest SCL any group drives is 1 / (3 * T),
-        -- which is 164 kHz. They carry the same ratio, 61, that the chip has at
-        -- 24 MHz and 400 kHz, so the elaboration assert is graded on the bus the
-        -- bench actually drives.
         generic map (
             default_SAD => "0000000",
             PCLK_HZ     => 10000000,
@@ -203,7 +189,7 @@ begin
         );
 
     -- === Tests ===
-    -- Directed stimulus: seven check groups, then the scoreboard verdict
+    -- Runs all test groups
     stim_proc : process
         variable rdw    : std_logic_vector(31 downto 0);
         variable ackbit : std_logic;
@@ -213,7 +199,7 @@ begin
         variable n0     : nat_arr(12 downto 0);
         variable s1, s2 : positive := 11;
 
-        -- Blind clears of every flag at random intervals, for a time or, with 0 ns, until the slave read is over.
+        -- Clears all flags at random times, for a length or until the slave read ends
         procedure clear_storm(length : in time) is
             variable r     : real;
             variable t_end : time := now + length;
@@ -227,7 +213,7 @@ begin
             end loop;
         end procedure;
 
-        -- GROUP 14: stops SMCLK d cycles from now, while I2CxSR bit level reads was. If it has changed, flag must be set.
+        -- Stops smclk after d cycles; a changed level must come with its flag
         procedure stop_smclk(
             d,
             level,
@@ -246,7 +232,7 @@ begin
             smclk_on <= true;
         end procedure;
 
-        -- Check how many times each selected flag was seen
+        -- Checks how many times each selected flag was seen
         procedure check_seen(
             name : in string;
             bits : in std_logic_vector(12 downto 0);
@@ -262,8 +248,7 @@ begin
             end loop;
         end procedure;
 
-        -- periph_tb_pkg.bus_write always asserts all four lanes, so it cannot
-        -- express a byte lane. This is that procedure with the lanes exposed.
+        -- Write with chosen byte lanes; the shared bus procedure writes whole words
         procedure bus_write_lanes(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -289,7 +274,7 @@ begin
         resetn <= '1';
         wait for 4 * PERIOD;
 
-        -- GROUP 1: reset / defaults
+        -- Group 1: reset values
         report "=== GROUP 1: reset & defaults ===" severity note;
 
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxCR, rdw);
@@ -312,7 +297,7 @@ begin
         SDA_REN_in <= '0';
         SCL_REN_in <= '0';
 
-        -- GROUP 2: register read/write
+        -- Group 2: register read and write
         report "=== GROUP 2: register R/W ===" severity note;
 
         bus_write(smclk, pbus, RegSlotI2CxCR, x"002ABCDE");
@@ -320,7 +305,8 @@ begin
         sb.check_slv("CR 22-bit readback", rdw(21 downto 0), "10" & x"ABCDE");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00200000");           -- MEN=1 (MTX write is MEN-gated)
+        -- The transmit register can be written only with the master enabled
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00200000");
         bus_write(smclk, pbus, RegSlotI2CxMTX, x"00000099");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxMTX, rdw);
         sb.check_slv("MTX readback", rdw(7 downto 0), x"99");
@@ -333,10 +319,7 @@ begin
         sb.check_slv("AR readback", rdw(6 downto 0), SLAVE_ADDR);
         bus_write(smclk, pbus, RegSlotI2CxAMR, x"00000000");
 
-        -- GROUP 2b: byte lanes, the implemented-bit mask, and the two words a
-        -- write does not simply store. Added before the periph_regs migration
-        -- (report R12e): nothing here was covered, and the shared BFM cannot
-        -- drive a lane at all.
+        -- Group 2b: byte lanes and unused bits
         report "=== GROUP 2b: lanes, masks and gated writes ===" severity note;
 
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
@@ -369,18 +352,19 @@ begin
         sb.check_slv("CR drops the write above bit 21", rdw, x"003FFFFF");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
+        -- Registers that read 0
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxFCR, rdw);
         sb.check_slv("FCR is write-1-only and reads 0", rdw, x"00000000");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxMRX, rdw);
         sb.check_slv("MRX reads 0 before any master receive", rdw, x"00000000");
 
+        -- Address mask
         bus_write(smclk, pbus, RegSlotI2CxAMR, x"FFFFFFFF");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxAMR, rdw);
         sb.check_slv("AMR readback, seven bits wide", rdw, x"0000007F");
         bus_write(smclk, pbus, RegSlotI2CxAMR, x"00000000");
 
-        -- MTX is the one storage word whose write is CONDITIONAL: it lands only
-        -- while the master is enabled, because the write also launches a byte.
+        -- A transmit write is dropped while the master is off, as it also starts a byte
         bus_write(smclk, pbus, RegSlotI2CxMTX, x"000000A5");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxMTX, rdw);
         sb.check_slv("MTX write is dropped while MEN = 0", rdw(7 downto 0), x"99");
@@ -388,10 +372,10 @@ begin
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
         bus_write(smclk, pbus, RegSlotI2CxAR, (31 downto 7 => '0') & SLAVE_ADDR);
 
-        -- GROUP 3: START / STOP detection
+        -- Group 3: START and STOP detection
         report "=== GROUP 3: START/STOP detection ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");           -- SEN=1 (enable detectors)
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
         i2c_start(i2cm, T);
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("START received flag (STR)", rdw(1), '1');
@@ -400,27 +384,30 @@ begin
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("STOP received flag (SPR)", rdw(0), '1');
         sb.check_bit("bus state idle (BS)",      rdw(15), '0');
-        -- Clear STR and SPR by writing ones back to them
+
+        -- Clear both flags
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00000003");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("STR cleared", rdw(1), '0');
         sb.check_bit("SPR cleared", rdw(0), '0');
 
-        -- GROUP 4: slave receive (address + data byte)
+        -- Group 4: slave receive
         report "=== GROUP 4: slave receive ===" severity note;
 
         bus_write(smclk, pbus, RegSlotI2CxAR, (31 downto 7 => '0') & SLAVE_ADDR);
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");           -- SEN=1, ACK (SN=0), no stretch
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
 
+        -- Address with the write bit
         i2c_start(i2cm, T);
-        i2c_byte(i2cm, SLAVE_ADDR & '0', T);                          -- address + write
+        i2c_byte(i2cm, SLAVE_ADDR & '0', T);
         i2c_get_ack(i2cm, SDA_IN, ackbit, T);
         sb.check_bit("slave ACKs its address", ackbit, '0');
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("slave addressed flag (SA)", rdw(12), '1');
         sb.check_bit("slave transmitter mode off (write)", rdw(13), '0');
 
-        i2c_byte(i2cm, x"5A", T);                                     -- data byte
+        -- Data byte
+        i2c_byte(i2cm, x"5A", T);
         i2c_get_ack(i2cm, SDA_IN, ackbit, T);
         sb.check_bit("slave ACKs data byte", ackbit, '0');
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
@@ -428,16 +415,17 @@ begin
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSRX, rdw);
         sb.check_slv("slave received data 0x5A", rdw(7 downto 0), x"5A");
         i2c_stop(i2cm, T);
-        -- Clear the slave flags before the next group
-        bus_write(smclk, pbus, RegSlotI2CxSR, x"00001100");           -- clears SXC (bit 8) and SA (bit 12)
+
+        -- Clear the slave flags
+        bus_write(smclk, pbus, RegSlotI2CxSR, x"00001100");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        -- GROUP 5: slave NOT addressed (wrong address)
+        -- Group 5: another address
         report "=== GROUP 5: wrong address ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");           -- SEN=1
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
         i2c_start(i2cm, T);
-        i2c_byte(i2cm, "1010101" & '0', T);                          -- some other address
+        i2c_byte(i2cm, "1010101" & '0', T);
         i2c_get_ack(i2cm, SDA_IN, ackbit, T);
         sb.check_bit("no ACK for wrong address", ackbit, '1');
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
@@ -446,53 +434,51 @@ begin
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00000003");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        -- GROUP 6: interrupt enable / flag / clear
+        -- Group 6: interrupt enable, flag and clear
         report "=== GROUP 6: interrupts ===" severity note;
 
-        -- STRIE is CR bit 1: enable it, generate a START, and expect irq_str
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100002");           -- SEN + STRIE
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100002");
         i2c_start(i2cm, T);
         sb.check_bit("irq_str asserted (STR & STRIE)", irq_str, '1');
-        bus_write(smclk, pbus, RegSlotI2CxSR, x"00000002");           -- clear STR (bit1)
+        bus_write(smclk, pbus, RegSlotI2CxSR, x"00000002");
         sb.check_bit("irq_str cleared", irq_str, '0');
         i2c_stop(i2cm, T);
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00000003");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        -- GROUP 7: master transmit (START, byte, NACK from empty bus, STOP)
+        -- Group 7: master transmit with no slave on the bus
         report "=== GROUP 7: master transmit ===" severity note;
 
-        i2cm <= I2C_MASTER_IDLE;                          -- TB stays off the bus
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00200000");           -- MEN=1, MDIV=0
-        bus_write(smclk, pbus, RegSlotI2CxFCR, x"00000004");          -- I2CMST: send START
+        i2cm <= I2C_MASTER_IDLE;
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00200000");
+
+        -- Send a START
+        bus_write(smclk, pbus, RegSlotI2CxFCR, x"00000004");
         wait for 40 * PERIOD;
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("master controls bus (MCB)", rdw(14), '1');
         sb.check_bit("master START sent (MSTS)",  rdw(7), '1');
 
-        bus_write(smclk, pbus, RegSlotI2CxMTX, x"000000C3");          -- transmit a byte
+        -- Send a byte
+        bus_write(smclk, pbus, RegSlotI2CxMTX, x"000000C3");
         wait for 120 * PERIOD;
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("master transfer complete (MXC)", rdw(2), '1');
         sb.check_bit("master saw NACK (no slave)",     rdw(3), '1');
 
-        bus_write(smclk, pbus, RegSlotI2CxFCR, x"00000002");          -- I2CMSP: send STOP
+        -- Send a STOP
+        bus_write(smclk, pbus, RegSlotI2CxFCR, x"00000002");
         wait for 60 * PERIOD;
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("master STOP sent (MSPS)", rdw(6), '1');
         sb.check_bit("master released bus (MCB=0)", rdw(14), '0');
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        /* GROUP 8: the standard-mode ratio, end to end.
-           Same transaction as GROUP 4 at a quarter of the SCL rate, so the
-           sampler is graded at both ends of the supported range rather than at
-           one. The address mismatch is repeated here too: the ratio is what
-           decides whether the seventh bit is sampled in the right SCL phase,
-           and a sampler that drifts by one bit ACKs an address it should not. */
+        -- Group 8: slave receive in standard mode
         report "=== GROUP 8: slave receive and mismatch, standard-mode ratio ===" severity note;
 
         bus_write(smclk, pbus, RegSlotI2CxAR, (31 downto 7 => '0') & SLAVE_ADDR);
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");            -- SEN=1
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
 
         i2c_start(i2cm, T_STD);
         i2c_byte(i2cm, SLAVE_ADDR & '0', T_STD);
@@ -511,6 +497,7 @@ begin
         sb.check_bit("G8 bus idle after STOP (BS)", rdw(15), '0');
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
 
+        -- Another address
         i2c_start(i2cm, T_STD);
         i2c_byte(i2cm, "1010101" & '0', T_STD);
         i2c_get_ack(i2cm, SDA_IN, ackbit, T_STD);
@@ -521,17 +508,13 @@ begin
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        /* GROUP 9: repeated START and slave transmitter.
-           A repeated START arrives with the bus already busy, so it is the one
-           START the detector must catch without the bus first going idle, and
-           it must reset the slave sequencer mid-transaction. The read phase
-           after it then walks the whole slave-transmitter path: address with
-           the read bit, ACK, eight bits out of I2CxSTX, master NACK, STOP. */
+        -- Group 9: repeated START, then slave transmit
         report "=== GROUP 9: repeated START and slave transmit ===" severity note;
 
         bus_write(smclk, pbus, RegSlotI2CxSTX, x"000000A7");
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");            -- SEN=1
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
 
+        -- Write phase
         i2c_start(i2cm, T);
         i2c_byte(i2cm, SLAVE_ADDR & '0', T);
         i2c_get_ack(i2cm, SDA_IN, ackbit, T);
@@ -543,11 +526,13 @@ begin
         sb.check_slv("G9 SRX holds the written byte", rdw(7 downto 0), x"11");
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
 
+        -- Repeated START on a busy bus
         i2c_restart(i2cm, SCL_IN, T);
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("G9 repeated START seen (STR)", rdw(1), '1');
         sb.check_bit("G9 bus still active across the repeated START (BS)", rdw(15), '1');
 
+        -- Read phase, ended by a NACK
         i2c_byte(i2cm, SLAVE_ADDR & '1', T);
         i2c_get_ack(i2cm, SDA_IN, ackbit, T);
         sb.check_bit("G9 address ACK (read phase)", ackbit, '0');
@@ -557,36 +542,34 @@ begin
 
         i2c_read_byte(i2cm, SDA_IN, SCL_IN, rbyte, T);
         sb.check_slv("G9 slave transmits I2CxSTX", rbyte, x"A7");
-        i2c_put_ack(i2cm, SCL_IN, '1', T);                             -- master NACKs
+        i2c_put_ack(i2cm, SCL_IN, '1', T);
         i2c_stop(i2cm, T);
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("G9 STOP received after the read (SPR)", rdw(0), '1');
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        /* GROUP 10: clock stretching.
-           With I2CSCS set the slave pulls SCL low for the whole ACK state and
-           holds it there until firmware writes I2CSC. The stretch is visible on
-           SCL_DIR while the master still has SCL low, and the master's ninth
-           clock then waits on the wired-AND, which is what the _st BFM
-           procedures add. */
+        -- Group 10: clock stretching
         report "=== GROUP 10: clock stretching ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00140000");            -- SEN=1, SCS=1
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00140000");
+
+        -- Stretch after the address, until software continues
         i2c_start(i2cm, T);
         i2c_byte_st(i2cm, SCL_IN, SLAVE_ADDR & '0', T);
         wait for 4 * PERIOD;
         sb.check_bit("G10 slave stretches SCL in the address ACK state", SCL_DIR, '1');
-        bus_write(smclk, pbus, RegSlotI2CxFCR, x"00000008");           -- I2CSC: continue
+        bus_write(smclk, pbus, RegSlotI2CxFCR, x"00000008");
         wait for 8 * PERIOD;
         sb.check_bit("G10 slave releases SCL after I2CSC", SCL_DIR, '0');
         i2c_get_ack_st(i2cm, SDA_IN, SCL_IN, ackbit, T);
         sb.check_bit("G10 address ACK under stretching", ackbit, '0');
 
+        -- Stretch after the data byte
         i2c_byte_st(i2cm, SCL_IN, x"5A", T);
         wait for 4 * PERIOD;
         sb.check_bit("G10 slave stretches SCL in the data ACK state", SCL_DIR, '1');
-        bus_write(smclk, pbus, RegSlotI2CxFCR, x"00000008");           -- I2CSC: continue
+        bus_write(smclk, pbus, RegSlotI2CxFCR, x"00000008");
         wait for 8 * PERIOD;
         i2c_get_ack_st(i2cm, SDA_IN, SCL_IN, ackbit, T);
         sb.check_bit("G10 data ACK under stretching", ackbit, '0');
@@ -596,31 +579,26 @@ begin
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        /* GROUP 11: spike rejection. NOT part of the compatibility group.
-           I2C fast mode requires a slave to suppress spikes up to 50 ns
-           (UM10204 tSP). The pin-clocked detector cannot: any SDA falling edge
-           while SCL is high is a START to it, whatever its width, and a 30 ns
-           glitch left the pre-2026-09-15 design with STR set, the bus latched
-           busy and the slave sequencer held in its start window with no SCL
-           edge coming to retire it. The oversampled sampler passes a level only
-           after three agreeing samples, so it rejects anything shorter than two
-           peripheral clock periods, which is 83 ns at 24 MHz and 200 ns here.
-           This group therefore FAILS on the old RTL by construction. */
+        -- Group 11: a spike on SDA is not a START
         report "=== GROUP 11: spike rejection (new sampler only) ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");            -- SEN=1
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
-        wait for 20 * PERIOD;                                          -- let the clear shadow retire
 
+        -- Let the clear finish
+        wait for 20 * PERIOD;
+
+        -- Spike
         i2cm.sda_low <= '1';
-        wait for 30 ns;                           -- 30 ns SDA spike
+        wait for 30 ns;
         i2cm.sda_low <= '0';
         wait for 20 * PERIOD;
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("G11 a 30 ns SDA spike is not a START (STR)", rdw(1), '0');
         sb.check_bit("G11 a 30 ns SDA spike does not claim the bus (BS)", rdw(15), '0');
 
-        i2c_start(i2cm, T);                                            -- a real START still lands
+        -- A real START is still seen
+        i2c_start(i2cm, T);
         wait for 8 * PERIOD;
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("G11 a real START after the spike still sets STR", rdw(1), '1');
@@ -628,20 +606,21 @@ begin
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        /* GROUP 12: the I2CSXC clear for one byte meets the end of the next.
-           Whatever the order, the new byte is never lost in silence: either
-           I2CSXC is set and SRX holds it, or I2CSOVF is set. */
+        -- Group 12: a clear around the end of the next byte; the byte or an overflow must show
         report "=== GROUP 12: an I2CSXC clear around the end of the next byte ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotI2CxCR, x"00101FFF");            -- SEN=1 and every interrupt
+        bus_write(smclk, pbus, RegSlotI2CxCR, x"00101FFF");
         for k in 0 to 4 loop
-            mem_per <= PERIOD / 4 * 2 ** k + 300 ps;                   -- ClkMem from 4 times faster to 4 times slower
+            -- Bus clock from faster to slower than smclk
+            mem_per <= PERIOD / 4 * 2 ** k + 300 ps;
             kept    := false;
             overrun := false;
             good    := true;
             i2c_start(i2cm, T);
             i2c_byte(i2cm, SLAVE_ADDR & '0', T);
             i2c_get_ack(i2cm, SDA_IN, ackbit, T);
+
+            -- Move the clear of the complete flag over the end of a byte
             for d in 0 to 40 loop
                 bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
                 i2c_byte(i2cm, x"C3", T);
@@ -654,7 +633,9 @@ begin
                 wait for T;
                 i2cm.scl_low <= '0';
                 wait for T;
-                i2cm.scl_low <= '1';                                   -- the byte ends a few smclk after this edge
+
+                -- The byte ends shortly after this edge
+                i2cm.scl_low <= '1';
                 t0 := now;
                 wait for d * PERIOD / 3;
                 bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00000100");
@@ -669,7 +650,9 @@ begin
                 bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSRX, rdw);
                 good := good and rdw(7 downto 0) = rbyte;
             end loop;
-            for d in 0 to 40 loop                                      -- an I2CSOVF clear around the next overflow
+
+            -- The same with the clear of the overflow flag
+            for d in 0 to 40 loop
                 for i in 7 downto 1 loop
                     i2c_bit(i2cm, '0', T);
                 end loop;
@@ -691,13 +674,14 @@ begin
         mem_per <= 0 ns;
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        /* GROUP 13: clears at random times all through a transaction. Each event is seen exactly once. */
+        -- Group 13: clears at random times; every event is seen exactly once
         report "=== GROUP 13: every flag event is seen once, whatever the clears ===" severity note;
         for k in 0 to 4 loop
             mem_per <= PERIOD / 4 * 2 ** k + 300 ps;
             wait for 10 * PERIOD;
             for n in 0 to 11 loop
-                bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00101FFF");      -- SEN=1 and every interrupt
+                -- Slave read
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00101FFF");
                 bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
                 wait for 40 * PERIOD;
                 n0       := n_seen;
@@ -708,7 +692,8 @@ begin
                 check_seen("slave read, ratio " & integer'image(k), "1001100000011", 1);
                 check_seen("slave read, ratio " & integer'image(k), "0100000000000", 2);
 
-                bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00205FFF");      -- MEN=1, SMCLK / 4 and every interrupt
+                -- Master write
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00205FFF");
                 clear_storm(60 * PERIOD);
                 n0 := n_seen;
                 bus_write(ClkMem, pbus, RegSlotI2CxFCR, x"00000004");
@@ -719,10 +704,11 @@ begin
                 clear_storm(100 * PERIOD);
                 check_seen("master write, ratio " & integer'image(k), "0000011011111", 1);
 
+                -- Lost arbitration: another master holds SDA low
                 n0 := n_seen;
                 bus_write(ClkMem, pbus, RegSlotI2CxFCR, x"00000004");
                 clear_storm(60 * PERIOD);
-                i2cm.sda_low <= '1';                                      -- another master holds SDA low
+                i2cm.sda_low <= '1';
                 bus_write(ClkMem, pbus, RegSlotI2CxMTX, x"000000FF");
                 clear_storm(80 * PERIOD);
                 i2cm.sda_low <= '0';
@@ -732,6 +718,8 @@ begin
         end loop;
         mem_per <= 0 ns;
         wait for 10 * PERIOD;
+
+        -- Each flag must have met a clear, and none may be lost
         for i in irqs'range loop
             sb.check_true(
                 "G13 I2CxSR bit " & integer'image(i) & ": " & integer'image(n_met(i)) & " events met a clear, lost "
@@ -739,7 +727,7 @@ begin
                 n_met(i) > 0 and n_lost(i) = 0);
         end loop;
 
-        /* GROUP 14: SMCLK stops on every cycle around a START, a STOP and the end of a master STOP. */
+        -- Group 14: smclk stops around a START, a STOP and the end of a master STOP
         report "=== GROUP 14: SMCLK stops around an event ===" severity note;
         mem_per <= PERIOD / 4 + 300 ps;
         wait for 10 * PERIOD;
@@ -749,7 +737,9 @@ begin
             bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
             wait for 10 * PERIOD;
             n0 := n_seen;
-            i2cm.sda_low <= '1';                                       -- START
+
+            -- START
+            i2cm.sda_low <= '1';
             stop_smclk(d, 15, 1, '0');
             wait for T;
             i2cm.scl_low <= '1';
@@ -757,12 +747,15 @@ begin
             bus_write(ClkMem, pbus, RegSlotI2CxSR, x"00001FFF");
             i2cm.scl_low <= '0';
             wait for T;
-            i2cm.sda_low <= '0';                                       -- STOP
+
+            -- STOP
+            i2cm.sda_low <= '0';
             stop_smclk(d, 15, 0, '1');
             wait for T;
             check_seen("a stop of SMCLK", "0000000000011", 1);
 
-            bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00205FFF");      -- MEN=1, SMCLK / 4
+            -- Master STOP
+            bus_write(ClkMem, pbus, RegSlotI2CxCR, x"00205FFF");
             bus_write(ClkMem, pbus, RegSlotI2CxFCR, x"00000004");
             bus_write(ClkMem, pbus, RegSlotI2CxMTX, x"000000C3");
             wait for 250 * PERIOD;
@@ -775,7 +768,7 @@ begin
         mem_per <= 0 ns;
         wait for 10 * PERIOD;
 
-        -- I2CSNR follows the last acknowledge bit. I2CSTR and I2CSPR stay clear while both sides are off.
+        -- The NACK flag follows the last acknowledge bit
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00100000");
         bus_write(smclk, pbus, RegSlotI2CxSR, x"00001FFF");
         slave_go <= true, false after 1 ns;
@@ -789,6 +782,8 @@ begin
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_bit("G13 the next ACK clears I2CSNR", rdw(9), '0');
         sb.check_slv("G13 I2CSTR and I2CSPR are set", rdw(1 downto 0), "11");
+
+        -- The START and STOP flags stay clear while the slave is off
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
         bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
         sb.check_slv("G13 both are clear once the slave is off", rdw(1 downto 0), "00");
@@ -800,7 +795,7 @@ begin
         sb.check_slv("G13 a START and a STOP while it was off set nothing", rdw(1 downto 0), "00");
         bus_write(smclk, pbus, RegSlotI2CxCR, x"00000000");
 
-        -- Final verdict
+        -- Summary
         wait for 1 us;
         sb.report_summary("I2C TB");
         stop;

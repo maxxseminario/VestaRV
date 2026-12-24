@@ -1,7 +1,6 @@
--- VestaRV: clock-mux capture-race testbench
--- Two slices of ClockMuxGlitchFree capture their enables at the same moment, because the select moves on just as the first
--- of them captures. The select and the second clock edge are swept over delta cycles, which stand in for gate delays.
--- Two properties are graded: the two slices never pass their clocks at the same time, and the selected one opens.
+-- VestaRV: capture-race testbench of the glitch-free clock mux
+-- Moves the select just as one slice captures, swept over delta cycles as gate delays
+-- Two slices must never be open at once, and the selected one must open
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -46,7 +45,7 @@ begin
         variable both, stopped : natural := 0;
         variable open1, open2  : boolean;
 
-        -- One pulse on clock i. passed says whether it reached the output.
+        -- One pulse on clock i, and whether it reached the output
         procedure pulse(
             i      : natural;
             passed : out boolean) is
@@ -77,7 +76,7 @@ begin
                             pulse(0, open1);
                         end loop;
 
-                        -- Slice 1 may capture now. The select moves to slice 2, whose clock rises too.
+                        -- Slice 1 may capture now, as the select moves to slice 2 and its clock rises
                         ck(1) <= '1';
                         for d in 0 to DELTAS loop
                             if d = sel_delta then

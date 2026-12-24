@@ -1,9 +1,6 @@
--- VestaRV: I2C host model
--- bit-banged I2C controller model for the I2C target peripheral testbench.
--- Generates START/repeated-START/STOP, drives SCL at a bench-chosen period, drives and samples SDA open-drain, sends address plus RnW, writes and reads bytes, and honours the target's clock stretch.
--- Checker independence is mandatory: every half-period, setup and sample point comes from the bench's own clk period (cfg_tick_period) times the tick constants in i2ct_bfm_pkg, never from the DUT's SDA_DIR/SCL_DIR or any internal state.
--- DUT-driven levels are measured off the RESOLVED bus at the model's own mid-SCL-high point and exposed as obs_* for the scoreboard; obs_viol flags a level unstable across the sample window, and cfg_corrupt forces it high as a self-test of that path.
--- A rising edge on cfg_go runs ONE framed segment against the captured cfg_* descriptor and obs_count increments when it completes; obs_wait_scl is '1' while blocked on a genuine stretch so the bench can service the DUT during the stall.
+-- I2C host model for the tests of the I2C target peripheral
+-- Each rising edge of cfg_go runs one segment, and obs_count steps when it ends
+-- Timing and sample points never depend on signals inside the device under test
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -12,55 +9,74 @@ use work.i2ct_bfm_pkg.all;
 
 entity i2c_host_model is
     port (
-        -- resolved bus (the same nets fed to the DUT's SDA_IN/SCL_IN)
+        -- Resolved bus
         scl_in : in std_logic;
         sda_in : in std_logic;
 
-        -- this model's open-drain drive ('1' on *_oe pulls *_out='0' onto the net)
+        -- Open-drain outputs; a one on an enable pulls the line low
         sda_out : out std_logic := '0';
         sda_oe  : out std_logic := '0';
         scl_out : out std_logic := '0';
         scl_oe  : out std_logic := '0';
 
-        -- per-transaction configuration, held stable by the TB across one segment
-        cfg_go          : in std_logic := '0';                                   -- rising edge launches
+        -- Settings, stable during a segment
+        -- A segment can begin with a repeated START, and can end without a STOP
+        cfg_go          : in std_logic := '0';
         cfg_op          : in natural   := I2CT_OP_XFER;
-        cfg_sr          : in boolean   := false;                                 -- begin with repeated-START (bus held low by us)
-        cfg_stop        : in boolean   := true;                                  -- end with STOP (else leave SCL held low)
+        cfg_sr          : in boolean   := false;
+        cfg_stop        : in boolean   := true;
+
+        -- Address, direction (one means read) and data
         cfg_addr        : in std_logic_vector(6 downto 0) := (others => '0');
-        cfg_rnw         : in std_logic := '0';                                   -- 0=host writes, 1=host reads
+        cfg_rnw         : in std_logic := '0';
         cfg_nbytes      : in natural   := 0;
         cfg_wdata       : in i2ct_byte_array(0 to I2CT_MODEL_MAX_BYTES-1) := (others => (others => '0'));
-        cfg_rd_ack      : in std_logic_vector(0 to I2CT_MODEL_MAX_BYTES-1) := (others => '0'); -- per read byte: '1'=ACK/continue, '0'=NACK/last
-        cfg_hold        : in natural   := 0;                                     -- OP_WDOG: SCL-low hold in clk ticks
-        cfg_corrupt     : in boolean   := false;                                 -- checker self-test: force obs_viol high
-        cfg_tick_period : in time      := 40 ns;                                 -- TB's OWN clk period (never a DUT read)
 
-        -- observations (held from the segment's last edge until the next go)
-        obs_count     : out natural := 0;                                        -- ++ per completed segment (start/wait handshake)
-        obs_addr_ack  : out std_logic := '0';                                    -- '1' = DUT drove the address ACK (SDA low)
-        obs_wr_ack    : out std_logic_vector(0 to I2CT_MODEL_MAX_BYTES-1) := (others => '0'); -- per written byte: DUT ACK
+        -- Acknowledge for each byte read; a one means ACK
+        cfg_rd_ack      : in std_logic_vector(0 to I2CT_MODEL_MAX_BYTES-1) := (others => '0');
+
+        -- Watchdog test: how long to hold the clock low
+        cfg_hold        : in natural   := 0;
+
+        -- Forces obs_viol, to test the check itself
+        cfg_corrupt     : in boolean   := false;
+
+        -- Clock period of the bench
+        cfg_tick_period : in time      := 40 ns;
+
+        -- Results, held until the next segment
+        obs_count     : out natural := 0;
+
+        -- Acknowledges from the device; a one means ACK
+        obs_addr_ack  : out std_logic := '0';
+        obs_wr_ack    : out std_logic_vector(0 to I2CT_MODEL_MAX_BYTES-1) := (others => '0');
+
+        -- Data read
         obs_rdata     : out i2ct_byte_array(0 to I2CT_MODEL_MAX_BYTES-1) := (others => (others => '0'));
-        obs_wait_scl  : out std_logic := '0';                                    -- '1' while blocked on a genuine stretch
-        obs_stretched : out std_logic := '0';                                    -- '1' if a real stretch occurred this segment (latched)
-        obs_timeout   : out std_logic := '0';                                    -- '1' if the stretch wait hit its bounded guard
-        obs_viol      : out std_logic := '0'                                     -- '1' = DUT level unstable across the sample window / self-test
+
+        -- The device stretches the clock now, did so in this segment, or never let go
+        obs_wait_scl  : out std_logic := '0';
+        obs_stretched : out std_logic := '0';
+        obs_timeout   : out std_logic := '0';
+
+        -- The data line changed while the clock was high
+        obs_viol      : out std_logic := '0'
     );
 end entity i2c_host_model;
 
 architecture behavioral of i2c_host_model is
     -- === Constants ===
-    -- SCL-low ticks past the immediate release before the model calls it a genuine stretch; a normal release resolves to 'H' within about one tick.
+    -- Ticks after the release of SCL before a low level counts as a stretch
     constant STRETCH_THRESH : natural := 4;
 begin
 
     -- === Bus drive ===
-    -- open-drain-only: the model never drives either net high.
+    -- The model never drives a line high
     sda_out <= '0';
     scl_out <= '0';
 
     -- === Bus controller ===
-    -- Controller sequencer: one framed segment per rising edge of cfg_go.
+    -- Runs one segment for each rising edge of cfg_go
     ctrl : process
         variable tickp       : time := 40 ns;
         variable addr_byte   : std_logic_vector(7 downto 0);
@@ -70,19 +86,18 @@ begin
         variable timeout_v   : std_logic := '0';
         variable cnt         : natural   := 0;
 
-        -- ---- primitive drives ------------------------------------------
+        -- Waits n ticks
         procedure tk(n : natural) is
         begin
             if n > 0 then wait for n * tickp; end if;
         end procedure;
 
-        -- Pull or release SDA and pull SCL
+        -- Pull or release a line
         procedure sda_low is begin sda_oe <= '1'; end procedure;
         procedure sda_rel is begin sda_oe <= '0'; end procedure;
         procedure scl_low is begin scl_oe <= '1'; end procedure;
 
-        -- Release SCL and wait for it to ACTUALLY rise off the resolved net, so a DUT stretch is honoured rather than assumed away.
-        -- Bounded: it raises timeout_v, hence obs_timeout and a scoreboard error, rather than hanging.
+        -- Releases SCL and waits until it is high, with a limit
         procedure scl_release_wait is
             variable g : natural := 0;
         begin
@@ -92,7 +107,7 @@ begin
                 g := g + 1;
                 if g = STRETCH_THRESH then
                     stretched_v  := '1';
-                    obs_wait_scl <= '1';   -- genuine stretch in progress
+                    obs_wait_scl <= '1';
                 end if;
                 wait for tickp;
                 exit when g > I2CT_STRETCH_GUARD;
@@ -101,8 +116,7 @@ begin
             obs_wait_scl <= '0';
         end procedure;
 
-        -- ---- bit slots -------------------------------------------------
-        -- Drive one bit the HOST sources (address, write data, host ACK): set SDA while SCL is low, then pulse SCL high and back low.
+        -- Sends one bit
         procedure wr_bit(level : std_logic) is
         begin
             if level = '1' then
@@ -110,65 +124,63 @@ begin
             else
                 sda_low;
             end if;
-            tk(I2CT_SCL_HALF_TICKS);       -- tLOW: SDA setup + DUT sees SCL low
-            scl_release_wait;              -- raise SCL (honour stretch)
-            tk(I2CT_SCL_HALF_TICKS);       -- tHIGH
-            scl_low;                       -- SCL low
+            tk(I2CT_SCL_HALF_TICKS);
+            scl_release_wait;
+            tk(I2CT_SCL_HALF_TICKS);
+            scl_low;
         end procedure;
 
-        -- Read one bit the DUT drives (address ACK, per-byte ACK, TX data): release SDA so the DUT owns it, pulse SCL, sample at mid-high, and re-sample at end-of-high for the stability check.
+        -- Reads one bit in the middle of the high phase, and again at its end
         procedure rd_bit(bitval : out std_logic) is
             variable s1, s2 : std_logic;
         begin
-            sda_rel;                                        -- host releases SDA
-            tk(I2CT_SCL_HALF_TICKS);                        -- tLOW: DUT sets SDA_DIR
-            scl_release_wait;                               -- raise SCL (honour stretch)
-            tk(I2CT_SCL_SAMPLE_TICKS);                      -- into mid-high
-            s1 := to_X01(sda_in);                           -- SAMPLE the DUT-driven level
-            tk(I2CT_SCL_HALF_TICKS - I2CT_SCL_SAMPLE_TICKS);-- rest of tHIGH
-            s2 := to_X01(sda_in);                           -- out-of-window re-sample
+            sda_rel;
+            tk(I2CT_SCL_HALF_TICKS);
+            scl_release_wait;
+            tk(I2CT_SCL_SAMPLE_TICKS);
+            s1 := to_X01(sda_in);
+            tk(I2CT_SCL_HALF_TICKS - I2CT_SCL_SAMPLE_TICKS);
+            s2 := to_X01(sda_in);
             if cfg_corrupt then
-                obs_viol <= '1';                            -- self-test: force the checker path
+                obs_viol <= '1';
             elsif s1 /= s2 then
-                obs_viol <= '1';                            -- DUT level unstable across the window
+                obs_viol <= '1';
             end if;
             scl_low;
             bitval := s1;
         end procedure;
 
-        -- ---- framing ---------------------------------------------------
-        -- START: from a fully released bus, drop SDA while SCL is high.
+        -- START
         procedure do_start is
         begin
             sda_rel;
-            scl_release_wait;     -- both released high
+            scl_release_wait;
             tk(I2CT_SCL_HALF_TICKS);
-            sda_low;                       -- SDA falls while SCL is high: START
-            tk(I2CT_SCL_HALF_TICKS);
-            scl_low;                       -- SCL low, ready for the address
-        end procedure;
-
-        -- Repeated-START: re-arm SDA while SCL is low, raise SCL, then drop SDA.
-        procedure do_rstart is
-        begin
-            -- bus currently held low by us (SCL low from the prior segment)
-            sda_rel;                       -- release SDA high while SCL low
-            tk(I2CT_SCL_HALF_TICKS);
-            scl_release_wait;              -- SCL high
-            tk(I2CT_SCL_HALF_TICKS);
-            sda_low;                       -- SDA falls while SCL is high: repeated-START
+            sda_low;
             tk(I2CT_SCL_HALF_TICKS);
             scl_low;
         end procedure;
 
-        -- STOP: with SCL low, pull SDA low, raise SCL, then release SDA.
+        -- Repeated START, with SCL still low from the last segment
+        procedure do_rstart is
+        begin
+            sda_rel;
+            tk(I2CT_SCL_HALF_TICKS);
+            scl_release_wait;
+            tk(I2CT_SCL_HALF_TICKS);
+            sda_low;
+            tk(I2CT_SCL_HALF_TICKS);
+            scl_low;
+        end procedure;
+
+        -- STOP
         procedure do_stop is
         begin
-            sda_low;                       -- SCL low here; pull SDA low first
+            sda_low;
             tk(I2CT_SCL_HALF_TICKS);
-            scl_release_wait;              -- SCL high, SDA still low
+            scl_release_wait;
             tk(I2CT_SCL_HALF_TICKS);
-            sda_rel;                       -- SDA rises while SCL is high: STOP
+            sda_rel;
             tk(I2CT_SCL_HALF_TICKS);
         end procedure;
 
@@ -176,7 +188,7 @@ begin
         -- Wait for the next segment
         wait until cfg_go'event and to_X01(cfg_go) = '1';
 
-        -- per-segment reset of observations / latches
+        -- Clear the results
         tickp        := cfg_tick_period;
         stretched_v  := '0';
         timeout_v    := '0';
@@ -188,18 +200,18 @@ begin
         obs_rdata     <= (others => (others => '0'));
 
         if cfg_op = I2CT_OP_WDOG then
-            -- Watchdog stimulus: START plus a write address so the DUT enters BUSY and ACKs, then hold SCL low past WDTO (its watchdog counts SCL-low while BUSY), then STOP.
+            -- Watchdog test: address the device, then hold SCL low past its time limit
             do_start;
             addr_byte := cfg_addr & '0';
             for i in 7 downto 0 loop wr_bit(addr_byte(i)); end loop;
             rd_bit(got);
-            obs_addr_ack <= not got;               -- a '0' bus level is an ACK, so obs reads '1'
-            scl_low;                               -- hold SCL low ...
-            tk(cfg_hold);                          -- ... past the watchdog timeout
+            obs_addr_ack <= not got;
+            scl_low;
+            tk(cfg_hold);
             do_stop;
 
         else
-            -- normal framed segment
+            -- Normal segment: START and address
             if cfg_sr then
                 do_rstart;
             else
@@ -208,38 +220,39 @@ begin
             addr_byte := cfg_addr & cfg_rnw;
             for i in 7 downto 0 loop wr_bit(addr_byte(i)); end loop;
             rd_bit(got);
-            obs_addr_ack <= not got;               -- address ACK
+            obs_addr_ack <= not got;
 
             if cfg_rnw = '0' then
-                -- HOST WRITE: drive cfg_nbytes bytes, sampling the DUT's ACK after each one.
+                -- Write bytes, high bit first, and note each acknowledge
                 for k in 0 to cfg_nbytes - 1 loop
                     wb := cfg_wdata(k);
-                    for i in 7 downto 0 loop wr_bit(wb(i)); end loop;  -- MSB-first
+                    for i in 7 downto 0 loop wr_bit(wb(i)); end loop;
                     rd_bit(got);
                     obs_wr_ack(k) <= not got;
                 end loop;
             else
-                -- HOST READ: sample cfg_nbytes bytes MSB-first, then drive the host ACK/NACK per cfg_rd_ack.
+                -- Read bytes, high bit first, and answer each one
                 for k in 0 to cfg_nbytes - 1 loop
                     rb := (others => '0');
                     for i in 7 downto 0 loop
                         rd_bit(got);
-                        rb(i) := got;              -- MSB-first assembly
+                        rb(i) := got;
                     end loop;
                     obs_rdata(k) <= rb;
-                    wr_bit(not cfg_rd_ack(k));     -- '1' means ACK, so drive low; '0' means NACK, so release
+                    wr_bit(not cfg_rd_ack(k));
                 end loop;
             end if;
 
             if cfg_stop then
                 do_stop;
             else
-                -- Leave SCL held low for a following repeated-START; the next cfg_sr segment picks the bus up from here.
+                -- Without a STOP, hold SCL low for the repeated START
                 sda_rel;
                 scl_low;
             end if;
         end if;
 
+        -- Report the segment
         obs_stretched <= stretched_v;
         obs_timeout   <= timeout_v;
         cnt := cnt + 1;

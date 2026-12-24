@@ -1,7 +1,5 @@
 -- VestaRV: EVFAB testbench
--- Small self-checking bench for the event/trigger fabric, written for the periph_regs migration (report R12e): EVFAB is analysed and elaborated by //opensource_sim/mcu:mcu_elaborate but is instantiated in no tracked configuration, so before this bench its register file had no oracle at all.
--- Scope is deliberately the register file and ONE path through the crossbar: reset values, the CAP constant, a channel-config word including the lane-0 write rule and the ENR read-only mirror, the CHENSET/CHENCLR aliases, and the MODE SELECT -- one pulse-mode event and one toggle-mode event driving a task through a configured channel, with the CR.EN gate and the FIRED/EVSTAT stickies.
--- ClkMem is tied to clk, which is the integration contract the RTL header states ("ClkMem's edges are a subset of clk's at the same phase"); the action path needs clk to keep running while the bus is deselected.
+-- Checks the registers of the event fabric and one path from event to task
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -22,12 +20,11 @@ architecture sim of EVFAB_tb is
     constant N_EV   : natural := 16;
     constant N_TASK : natural := 10;
 
-    -- The DUT's own defaults, restated so the bench can pick a P-mode and a
-    -- T-mode event line by name rather than by memory.
-    constant MODE_TGL : std_logic_vector(31 downto 0) := X"00000370";  -- events 4,5,6,8,9
-    constant MODE_LVL : std_logic_vector(31 downto 0) := X"00002000";  -- event 13
-    constant EV_P     : natural := 1;    -- in neither mask: pulse pass-through
-    constant EV_T     : natural := 4;    -- in TGL: one pulse per flip
+    -- Event modes, and one pulse event and one toggle event to test
+    constant MODE_TGL : std_logic_vector(31 downto 0) := X"00000370";
+    constant MODE_LVL : std_logic_vector(31 downto 0) := X"00002000";
+    constant EV_P     : natural := 1;
+    constant EV_T     : natural := 4;
 
     -- === Signal declarations ===
     -- Clock and reset
@@ -45,11 +42,10 @@ architecture sim of EVFAB_tb is
     signal task_busy  : std_logic_vector(N_TASK-1 downto 0) := (others => '0');
     signal task_pulse : std_logic_vector(N_TASK-1 downto 0);
 
-    -- Pulse observer: task_pulse is a registered ONE-clk pulse, so the stimulus
-    -- cannot sample it directly. task_seen accumulates, clr_seen retires.
+    -- Task pulses last one clock, so they are collected here
     signal task_seen : std_logic_vector(N_TASK-1 downto 0) := (others => '0');
     signal clr_seen  : std_logic := '0';
-    signal wide_seen : std_logic := '0';   -- task_pulse high on two edges running
+    signal wide_seen : std_logic := '0';
 
     -- End-of-test flag
     signal tb_done : boolean := false;
@@ -123,9 +119,7 @@ begin
     stim : process
         variable rdw : std_logic_vector(31 downto 0);
 
-        -- periph_tb_pkg.bus_write always asserts all four lanes; EVFAB takes a
-        -- write only with lane 0 enabled and then writes the whole word, so both
-        -- halves of that rule need a lane-aware writer.
+        -- Write with chosen byte lanes, active low
         procedure bus_write_lanes(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -160,7 +154,7 @@ begin
         resetn <= '1';
         wait for 4 * PERIOD;
 
-        -- GROUP 1: reset values, the capability constant and the reserved words.
+        -- Reset values, capability word and reserved words
         report "=== GROUP 1: reset, CAP, reserved words ===" severity note;
         bus_read(clk, pbus, rdata_out, SLOT_CR, rdw);
         sb.check_slv("CR resets to 0", rdw, x"00000000");
@@ -181,9 +175,9 @@ begin
         sb.check_slv("CHTRIG is an action slot and reads 0", rdw, x"00000000");
         sb.check_bit("irq_evfab is vectorless", irq_evfab, '0');
 
-        -- GROUP 2: one channel-config word, the lane-0 write rule and the ENR mirror.
+        -- Channel setup word: written only with lane 0, whole word at once
         report "=== GROUP 2: CH0CFG, lanes and the ENR mirror ===" severity note;
-        bus_write(clk, pbus, SLOT_CH0CFG, x"00000301");   -- EVSEL=1, TASKSEL=3
+        bus_write(clk, pbus, SLOT_CH0CFG, x"00000301");
         bus_read(clk, pbus, rdata_out, SLOT_CH0CFG, rdw);
         sb.check_slv(
             "CH0CFG write/readback, ENR clear while the channel is off",
@@ -206,7 +200,7 @@ begin
         sb.check_slv("CH0CFG drops the reserved bits", rdw, x"80000F1F");
         bus_write(clk, pbus, SLOT_CHEN, x"00000000");
 
-        -- GROUP 3: the CHENSET / CHENCLR aliases of CHEN.
+        -- Set and clear aliases of the channel enables
         report "=== GROUP 3: CHENSET / CHENCLR aliases ===" severity note;
         bus_write(clk, pbus, SLOT_CHENSET, x"0000000F");
         bus_read(clk, pbus, rdata_out, SLOT_CHEN, rdw);
@@ -226,24 +220,23 @@ begin
         sb.check_slv("an alias write without lane 0 changes nothing", rdw, x"0000000A");
         bus_write(clk, pbus, SLOT_CHEN, x"00000000");
 
-        -- GROUP 4: mode select. A P-mode event passes through, a T-mode event
-        -- fires once per flip, and both reach the configured task only while the
-        -- channel is armed.
+        -- === Events and tasks ===
+        -- One channel on a pulse event, one on a toggle event
         report "=== GROUP 4: mode select through the crossbar ===" severity note;
         bus_write(
             clk,
             pbus,
             SLOT_CH0CFG,
-            x"00000300" or std_logic_vector(to_unsigned(EV_P, 32)));   -- EVSEL=EV_P, TASKSEL=3
+            x"00000300" or std_logic_vector(to_unsigned(EV_P, 32)));
         bus_write(
             clk,
             pbus,
             SLOT_CH0CFG + 1,
-            x"00000500" or std_logic_vector(to_unsigned(EV_T, 32)));   -- EVSEL=EV_T, TASKSEL=5
+            x"00000500" or std_logic_vector(to_unsigned(EV_T, 32)));
         bus_write(clk, pbus, SLOT_CHEN, x"00000003");
-        bus_write(clk, pbus, SLOT_CR,   x"00000001");         -- EN
+        bus_write(clk, pbus, SLOT_CR,   x"00000001");
 
-        -- P mode: ev_in is a one-clk pulse and passes straight through.
+        -- A pulse event passes straight through
         arm_observer;
         wait until clk = '0';
         ev_in(EV_P) <= '1';
@@ -263,8 +256,7 @@ begin
         bus_read(clk, pbus, rdata_out, SLOT_SR, rdw);
         sb.check_bit("SR.FIREDIF is the OR of FIRED", rdw(EVFFIREDIF_LSB), '1');
 
-        -- The write-1 clears live in the clk domain; give the action path its
-        -- three clk edges of latency before reading back.
+        -- Clear the flags and allow time for the clear
         bus_write(clk, pbus, SLOT_FIRED,  x"000000FF");
         bus_write(clk, pbus, SLOT_EVSTAT, x"0000FFFF");
         wait for 6 * PERIOD;
@@ -275,8 +267,7 @@ begin
         bus_read(clk, pbus, rdata_out, SLOT_SR, rdw);
         sb.check_slv("SR follows them down", rdw, x"00000000");
 
-        -- T mode: one pulse per FLIP, so a held level fires on the way up and
-        -- again on the way down.
+        -- A toggle event fires on every change
         arm_observer;
         wait until clk = '0';
         ev_in(EV_T) <= '1';
@@ -288,8 +279,7 @@ begin
         wait for 4 * PERIOD;
         sb.check_bit("T-mode event fires again on the falling flip", task_seen(5), '1');
 
-        -- CR.EN is the global kill: the event is still RECORDED, because EVSTAT
-        -- is upstream of the gate, but no task fires.
+        -- The global enable stops tasks, but events are still recorded
         bus_write(clk, pbus, SLOT_FIRED,  x"000000FF");
         bus_write(clk, pbus, SLOT_EVSTAT, x"0000FFFF");
         bus_write(clk, pbus, SLOT_CR, x"00000000");
@@ -309,19 +299,16 @@ begin
             rdw,
             std_logic_vector(to_unsigned(2 ** EV_P, 32)));
 
-        -- GROUP 5: the two ACTION slots, CHTRIG and EVTRIG. Neither holds storage
-        -- (both are sw=w, so IMPL gives them none: hdl/common/regs/REGFILE.md, "A
-        -- write-only field holds nothing"); each is decoded from the raw bus word
-        -- in the clk domain, so this group is the proof that the consumer still
-        -- fires with the flops gone.
+        -- Software triggers act on write and store nothing
         report "=== GROUP 5: CHTRIG / EVTRIG injection ===" severity note;
-        bus_write(clk, pbus, SLOT_CR, x"00000001");          -- re-enable
+        bus_write(clk, pbus, SLOT_CR, x"00000001");
         bus_write(clk, pbus, SLOT_FIRED,  x"000000FF");
         bus_write(clk, pbus, SLOT_EVSTAT, x"0000FFFF");
         wait for 6 * PERIOD;
 
+        -- Trigger channel 0
         arm_observer;
-        bus_write(clk, pbus, SLOT_CHTRIG, x"00000001");      -- inject on channel 0
+        bus_write(clk, pbus, SLOT_CHTRIG, x"00000001");
         wait for 6 * PERIOD;
         sb.check_bit("CHTRIG injects a firing on channel 0's task", task_seen(3), '1');
         sb.check_bit("and on no other task", task_seen(5), '0');
@@ -332,6 +319,7 @@ begin
         bus_read(clk, pbus, rdata_out, SLOT_CHTRIG, rdw);
         sb.check_slv("CHTRIG still reads 0 with no storage behind it", rdw, x"00000000");
 
+        -- Trigger one event
         bus_write(clk, pbus, SLOT_FIRED, x"000000FF");
         wait for 6 * PERIOD;
         arm_observer;
@@ -339,7 +327,7 @@ begin
             clk,
             pbus,
             SLOT_EVTRIG,
-            std_logic_vector(to_unsigned(2 ** EV_P, 32)));   -- inject event EV_P
+            std_logic_vector(to_unsigned(2 ** EV_P, 32)));
         wait for 6 * PERIOD;
         sb.check_bit("EVTRIG injects the event into the crossbar", task_seen(3), '1');
         bus_read(clk, pbus, rdata_out, SLOT_EVSTAT, rdw);

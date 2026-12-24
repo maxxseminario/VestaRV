@@ -1,7 +1,6 @@
--- VestaRV: single-hart boot testbench (config/asic_default.json)
--- Boots the MCU out of the real mask-ROM image and grades the boot banner it prints on UART0. It is rv4th_tb reduced to its first check, against the single-hart MCU.
--- BOOT (P1.7) is held low, which selects the ROM-resident Forth monitor, so the run needs no SPI flash image and executes nothing but the ROM.
--- A pass proves reset release, the boot fetch from the shared ROM through the one-master arbiter, the tile's adddec and TCM (the monitor's stack lives there), the SYSTEM block's clock tree and UART0, on a chip built with numHarts = 1.
+-- VestaRV: single-hart boot testbench
+-- Boots the MCU from ROM into its Forth monitor and checks the banner on UART0
+-- No flash image is needed because the boot pin stays low
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -18,29 +17,29 @@ end asic_default_boot_tb;
 architecture behavior of asic_default_boot_tb is
 
     -- === Constants ===
-    -- Clock parameters
-    constant clk_hfxt_delay : time := (0.5 sec) / 24000000;	-- 24 MHz
-    constant clk_lfxt_delay : time := (0.5 sec) / 32768;	-- 32.768 kHz
+    -- Clock periods
+    constant clk_hfxt_delay : time := (0.5 sec) / 24000000;
+    constant clk_lfxt_delay : time := (0.5 sec) / 32768;
     constant clk_hfxt_period : time := clk_hfxt_delay * 2;
     constant clk_lfxt_period : time := clk_lfxt_delay * 2;
 
-    -- UART parameters
+    -- UART timing
     constant baudratePeriodROM : time := (1 sec) / 115200;
     constant StringTotalLength	: natural := 500;
 
     -- === Signal declarations ===
-    -- Clocks
+    -- Crystal clocks
     signal clk_hfxt : std_logic := '0';
     signal clk_lfxt : std_logic := '0';
 
-    -- Pad signals, weakly pulled low so undriven pads read a defined level.
-    signal resetn_pad : std_logic := '1'; -- Active low reset pad
-    signal prt1 : std_logic_vector(7 downto 0) := (others => 'L'); -- Port 1 Signal
-    signal prt2 : std_logic_vector(7 downto 0) := (others => 'L'); -- Port 2 Signal
-    signal prt3 : std_logic_vector(7 downto 0) := (others => 'L'); -- Port 3 Signal
-    signal prt4 : std_logic_vector(7 downto 0) := (others => 'L'); -- Port 4 Signal
+    -- Pads, pulled weakly low so that undriven pads have a level
+    signal resetn_pad : std_logic := '1';
+    signal prt1 : std_logic_vector(7 downto 0) := (others => 'L');
+    signal prt2 : std_logic_vector(7 downto 0) := (others => 'L');
+    signal prt3 : std_logic_vector(7 downto 0) := (others => 'L');
+    signal prt4 : std_logic_vector(7 downto 0) := (others => 'L');
 
-    -- Port Signals
+    -- Pad signals of the chip
     signal prt1_in : std_logic_vector(7 downto 0);
     signal prt1_out : std_logic_vector(7 downto 0);
     signal prt1_dir : std_logic_vector(7 downto 0);
@@ -62,8 +61,7 @@ architecture behavior of asic_default_boot_tb is
     signal resetn_ren : std_logic;
     signal resetn_in : std_logic;
 
-    -- GPIO4/GPIO5 have no package pads in this testbench.
-    -- Their inputs are driven idle low below and their outputs are left unobserved.
+    -- These two ports have no pads here
     signal prt5_in  : std_logic_vector(7 downto 0);
     signal prt5_out : std_logic_vector(7 downto 0);
     signal prt5_dir : std_logic_vector(7 downto 0);
@@ -74,54 +72,51 @@ architecture behavior of asic_default_boot_tb is
     signal prt6_dir : std_logic_vector(7 downto 0);
     signal prt6_ren : std_logic_vector(7 downto 0);
 
-    -- UART helper signals
-    signal TXing		: std_logic := '0';	-- '1' when MCU is sending data over UART, '0' otherwise
-    signal TXStr		: string(1 to StringTotalLength) := (others => nul);	-- Data sent from the MCU UART
+    -- Text received from the UART
+    signal TXing		: std_logic := '0';
+    signal TXStr		: string(1 to StringTotalLength) := (others => nul);
 
     -- Set when the boot message is right
     signal AllTestsPassed	: boolean := true;
 
-    -- Pad aliases
-    signal CS_FLASH		: std_logic;	        -- P1.0
-    signal MISO0		: std_logic := '0';	    -- P1.1
-    signal MOSI0		: std_logic;	        -- P1.2
-    signal SCK0			: std_logic;	        -- P1.3
-    signal TRAP			: std_logic;	        -- P1.6
-    signal BOOT			: std_logic := '0';	    -- P1.7 (0 for Forth mode)
+    -- Flash and boot pins
+    signal CS_FLASH		: std_logic;
+    signal MISO0		: std_logic := '0';
+    signal MOSI0		: std_logic;
+    signal SCK0			: std_logic;
+    signal TRAP			: std_logic;
+    signal BOOT			: std_logic := '0';
 
     -- UART lines of the monitor
-    signal TX0			: std_logic;	        -- P2.4
-    signal RX0			: std_logic := '1';	    -- P2.5 (idle high)
+    signal TX0			: std_logic;
+    signal RX0			: std_logic := '1';
 
     -- === Component declaration ===
     component MCU
         port (
 
-            -- Resetn Pad
+            -- Reset pad
             resetn_in	: in	std_logic;
             resetn_out	: out	std_logic;
             resetn_dir	: out	std_logic;
             resetn_ren	: out	std_logic;
 
-            --GPIO0 Connections (SPI0, CLKHFXT, CLKLFXT)
+            -- GPIO ports
             prt1_in		    : in	std_logic_vector(7 downto 0);
             prt1_out		: out	std_logic_vector(7 downto 0);
             prt1_dir		: out	std_logic_vector(7 downto 0);
             prt1_ren		: out	std_logic_vector(7 downto 0);
 
-            --GPIO1 Connections (SPI1, UART0, UART1)
             prt2_in		    : in	std_logic_vector(7 downto 0);
             prt2_out		: out	std_logic_vector(7 downto 0);
             prt2_dir		: out	std_logic_vector(7 downto 0);
             prt2_ren		: out	std_logic_vector(7 downto 0);
 
-            --GPIO2 Connections (TIMER0, TIMER1)
             prt3_in		    : in	std_logic_vector(7 downto 0);
             prt3_out		: out	std_logic_vector(7 downto 0);
             prt3_dir		: out	std_logic_vector(7 downto 0);
             prt3_ren		: out	std_logic_vector(7 downto 0);
 
-            --GPIO3 Connections (TBD)
             prt4_in		    : in	std_logic_vector(7 downto 0);
             prt4_out		: out	std_logic_vector(7 downto 0);
             prt4_dir		: out	std_logic_vector(7 downto 0);
@@ -142,7 +137,7 @@ architecture behavior of asic_default_boot_tb is
 begin
 
     -- === Clocks and pad routing ===
-    -- 24 MHz crystal oscillator driven onto the HFXT pad.
+    -- High-frequency crystal
     ProcClkHFXT: process
     begin
         clk_hfxt <= '0';
@@ -151,7 +146,7 @@ begin
         wait for clk_hfxt_period / 2;
     end process;
 
-    -- 32.768 kHz crystal oscillator driven onto the LFXT pad.
+    -- Low-frequency crystal
     ProcClkLFXT: process
     begin
         clk_lfxt <= '0';
@@ -160,32 +155,31 @@ begin
         wait for clk_lfxt_period / 2;
     end process;
 
-    -- Clock pad routing.
+    -- Crystal pads
     prt1(pnum_gpio0_hfxt) <= clk_hfxt;
     prt1(pnum_gpio0_lfxt) <= clk_lfxt;
 
-    -- Boot pin routing.
-    prt1(pnum_gpio0_boot) <= BOOT;  -- Always '0' for Forth mode
+    -- Boot pin
+    prt1(pnum_gpio0_boot) <= BOOT;
 
-    -- GPIO0 routing
+    -- Flash and trap pins
     CS_FLASH <= prt1(pnum_gpio0_cs_flash);
     prt1(pnum_gpio0_miso) <= MISO0;
     MOSI0 <= prt1(pnum_gpio0_mosi);
     SCK0 <= prt1(pnum_gpio0_spi_clk);
     TRAP <= prt1(pnum_gpio0_trap);
 
-    -- UART0 routing
+    -- UART0 pins
     TX0 <= prt2(pnum_gpio1_tx0);
     prt2(pnum_gpio1_rx0) <= RX0;
 
     -- === Verdict ===
-    /* The verdict.
-       The bench waits for exactly the 21 characters of the ROM's boot banner and prompt, so a chip that never boots hangs here and is stopped by the run's stop time with no banner printed. */
+    -- Checks the banner; a chip that never boots prints no verdict
     ProcReceiveFromTX: process
         variable str : string(1 to StringTotalLength) := (others => nul);
         variable len : natural;
     begin
-        len := 21;  -- length of the boot banner
+        len := 21;
         UartReceiveStringFromTX(baudratePeriodROM, len, TX0, TXing, str);
         TXStr <= str;
         wait for clk_hfxt_period;
@@ -207,30 +201,30 @@ begin
     end process;
 
     -- === Reset ===
-    -- Reset sequence, identical to rv4th_tb's.
+    -- Resets the chip once, with the ROM monitor selected
     ProcMainTest: process
     begin
-        BOOT <= '0';  -- '0' = ROM forth, '1' = SPI flash
-        RX0 <= '1';   -- UART idle high
+        BOOT <= '0';
+        RX0 <= '1';
 
         resetn_pad <= '1';
         wait for 1 us;
         wait until rising_edge(clk_hfxt);
         wait for clk_hfxt_delay / 2.3;
-        resetn_pad <= '0';  -- Assert reset
+        resetn_pad <= '0';
         wait for 100 us;
         wait until rising_edge(clk_hfxt);
         wait for clk_hfxt_delay / 2.3;
-        resetn_pad <= '1';  -- Release reset
+        resetn_pad <= '1';
 
         wait;
     end process;
 
     -- === Device under test ===
-    -- MCU instantiation
+    -- MCU
     dut: MCU
     port map (
-        -- Reset Pad
+        -- Reset pad
         resetn_in	=> resetn_in,
         resetn_out	=> resetn_out,
         resetn_dir	=> resetn_dir,
@@ -267,12 +261,12 @@ begin
         prt6_ren	=> prt6_ren
     );
 
-    -- GPIO4/GPIO5 (prt5/prt6) have no package pads in this testbench.
+    -- Ports without pads are held low
     prt5_in <= (others => '0');
     prt6_in <= (others => '0');
 
     -- === Pads ===
-    -- Pad Instantiations
+    -- Reset pad
     reset_pad: entity work.PDUW16SDGZ_G
     port map (
         I	=> resetn_out,

@@ -1,8 +1,6 @@
 -- VestaRV: periph_regs testbench
--- Self-checking unit bench for the shared peripheral register file. It exercises every mask class the .rdl can produce (IMPL, W1C, WOSET, WOT, PULSE, RCLR, HWOWN) and the three RTL-side generics (RDTHRU, WIDEWR, STROBE_HOLD), each byte lane on its own, the two strobe retirements side by side, and the three unregistered hooks (acc_hit, rd_hit, wr_hit) against a negative control that raises acc_hit and neither of the other two.
--- Two instances run off one bus with one synthetic table: dut_p at STROBE_HOLD false, dut_h at true. Everything but the strobe width is checked on dut_p, because the two differ in nothing else.
--- The bus is driven here rather than through periph_tb_pkg.bus_write, which always asserts all four lanes and therefore cannot test a lane at all.
--- GROUP 13 grades the READ TIMING itself: that the snapshot is the one rising ClkMem edge inside the select window, that the word it returns is one register's value from that one edge, and that back-to-back accesses under a held select each return their own word.
+-- Checks every register type, byte lane, strobe and read path of the shared register file
+-- All instances share one bus and one table
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -23,14 +21,8 @@ architecture sim of periph_regs_tb is
 
     subtype tab_t is word_array(0 to NW-1);
 
-    -- The synthetic table. One word per mask class, so a failure names the class.
-    --   0 CTRL   plain storage, 16 bits implemented, non-zero reset, two hardware-owned bits
-    --   1 FLAGS  no storage: hardware owns it, and a written 1 arms w1c_hit
-    --   2 CMD    no storage: write-1 strobes, a write-one-to-set and a write-one-to-toggle
-    --   3 DATA   no storage, read-consume (onread = rclr)
-    --   4 VAL    storage that does not read back (RDTHRU) and has no byte lanes (WIDEWR)
-    --   5 WIDE   plain 32-bit storage, byte lanes
-    --   6 PASS   plain 32-bit storage that only a FOUR-LANE write reaches (FULLWR)
+    -- One word for each kind of register: storage, flags, commands, read-consume,
+    -- hardware read, wide storage, and storage that takes only full-word writes
     constant W_WIDE_C : natural := 5;
 
     -- Reset values, implemented bits and write actions
@@ -50,25 +42,24 @@ architecture sim of periph_regs_tb is
                                   x"FFFFFFFF", x"00000000", x"00000000", x"00000000");
     constant T_HWOWN  : tab_t := (x"00000003", x"000000FF", x"00000000",
                                   x"FFFFFFFF", x"FFFFFFFF", x"00000000", x"00000000");
-    -- Word 4 reads its hardware copy and takes a whole word from any enabled lane.
+
+    -- One word reads the hardware value and is written whole from any lane
     constant T_RDTHRU : std_logic_vector(0 to NW-1) := "0000100";
     constant T_WIDEWR : std_logic_vector(0 to NW-1) := "0000100";
-    -- CTRL bit 2 is software storage that the description does not call hardware
-    -- owned (T_HWOWN(0) = 0x3) but which an ALIAS WORD of this same block drives.
-    -- Without this row the hook on it would reach no logic at all, so GROUP 8b is
-    -- the whole proof that HWALIAS is load-bearing.
+
+    -- A stored bit that hardware may also change, through an alias word
     constant T_HWALIAS : tab_t := (
         0      => x"00000004",
         others => (others => '0')
     );
 
-    -- Word 5's reset is the table's 0 OR-ed with a per-instance generic, which is
-    -- how I2C's default slave address and GPIO's RstValPxOUT reach their flops.
+    -- One word whose reset value also takes a bit pattern from the instance
     constant T_RSTOR  : tab_t := (
         W_WIDE_C => x"000000F0",
         others   => (others => '0')
     );
-    -- Word 6 takes a write only from WEn = "0000".
+
+    -- One word takes only full-word writes
     constant T_FULLWR : std_logic_vector(0 to NW-1) := "0000001";
 
     -- Name of each word
@@ -93,7 +84,7 @@ architecture sim of periph_regs_tb is
     signal addr  : std_logic_vector(7 downto 2) := (others => '0');
     signal wdata : word := (others => '0');
 
-    -- Hardware side, driven by the bench.
+    -- Hardware side, driven by the bench
     signal hw_rd    : tab_t := (others => (others => '0'));
     signal hw_we    : tab_t := (others => (others => '0'));
     signal hw_wdata : tab_t := (others => (others => '0'));
@@ -113,11 +104,10 @@ architecture sim of periph_regs_tb is
     signal h_rds, h_wrs : std_logic_vector(0 to NW-1);
     signal h_pulse, h_w1c, h_woset, h_wot, h_rdclr : tab_t;
 
-    -- The third instance differs from dut_p in ONE generic, REGISTERED_READ, so
-    -- a difference between c_rdata and p_rdata is that generic and nothing else.
+    -- Read data of the instance with a direct read path
     signal c_rdata : word;
 
-    -- Per-word write inhibit, driven by the bench.
+    -- Blocks writes to single words
     signal inh : std_logic_vector(0 to NW-1) := (others => '0');
 
     -- Stops the clock and the watchdog at the end
@@ -221,8 +211,7 @@ begin
             rd_clr      => h_rdclr
         );
 
-    -- REGISTERED_READ = false: rdata_out is the read mux itself. Everything else
-    -- is dut_p's.
+    -- Same bank with a direct read path
     dut_c : entity work.periph_regs
         generic map (
             NWORDS          => NW,
@@ -283,10 +272,7 @@ begin
     stim : process
         variable rd : word;
 
-        -- One bus cycle. Select on a falling edge, capture on the rising edge,
-        -- deselect on the next falling edge, which is the house access shape.
-        -- Sampling happens 1 ns after the capture edge, while the peripheral is
-        -- still selected, so a held strobe is observable in both modes.
+        -- One bus access, sampled just after the capture edge while still selected
         procedure access_word(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -342,7 +328,8 @@ begin
         resetn <= '1';
         wait for 2 * PERIOD;
 
-        -- GROUP 1: reset values, the implemented-bit mask and the read source.
+        -- === Tests ===
+        -- Reset values and read sources
         report "=== GROUP 1: reset, IMPL mask, read source ===" severity note;
         rdw(W_CTRL, rd);
         sb.check_slv("CTRL reads its reset word", rd, x"00001234");
@@ -361,7 +348,7 @@ begin
         sb.check_slv("a slot past the window reads 0", p_rdata, ZEROW);
         release_bus;
 
-        -- GROUP 2: storage, byte lanes and the unimplemented bits.
+        -- Storage, byte lanes and missing bits
         report "=== GROUP 2: storage and byte lanes ===" severity note;
         wr(W_WIDE, "0000", x"11223344");
         rdw(W_WIDE, rd);
@@ -388,7 +375,7 @@ begin
         rdw(W_FLAGS, rd);
         sb.check_slv("a word with IMPL = 0 stores nothing", rd, x"000000A5");
 
-        -- GROUP 3: WIDEWR, and that RDTHRU storage really is written.
+        -- A write to any lane fills the word, but reads come from hardware
         report "=== GROUP 3: WIDEWR and RDTHRU storage ===" severity note;
         wr(W_VAL, "1110", x"0F0E0D0C");
         sb.check_slv(
@@ -398,7 +385,7 @@ begin
         rdw(W_VAL, rd);
         sb.check_slv("RDTHRU: the read still comes from hw_rd", rd, x"CAFEBABE");
 
-        -- GROUP 4: the write-1 arms. None of them stores anything.
+        -- Write-one bits raise their signals and store nothing
         report "=== GROUP 4: W1C / WOSET / WOT / PULSE arms ===" severity note;
         access_word(W_FLAGS, "1110", x"0000000F");
         sb.check_slv("W1C arms the bits a 1 was written to", p_w1c(W_FLAGS), x"0000000F");
@@ -427,7 +414,7 @@ begin
         sb.check_slv("WOT arms its own bit only",           p_wot(W_CMD),   x"00000020");
         release_bus;
 
-        -- GROUP 5: the read-consume arm.
+        -- A read raises the consume signal
         report "=== GROUP 5: onread = rclr ===" severity note;
         access_word(W_DATA, "1111", ZEROW);
         sb.check_slv("a read arms rd_clr on an rclr word", p_rdclr(W_DATA), x"FFFFFFFF");
@@ -436,7 +423,7 @@ begin
         sb.check_slv("a write does not arm rd_clr", p_rdclr(W_DATA), ZEROW);
         release_bus;
 
-        -- GROUP 6: the hardware hooks and their priority.
+        -- Hardware set, clear and write
         report "=== GROUP 6: hw_set / hw_clr / hw_we ===" severity note;
         wr(W_CTRL, "0000", x"00000000");
         hw_set <= (
@@ -473,8 +460,7 @@ begin
         rdw(W_CTRL, rd);
         sb.check_slv("hw_we writes the bits it enables", rd, x"00000002");
 
-        -- A CPU write and a hardware clear on the same edge: the clear wins,
-        -- which is the safe direction for an enable bit.
+        -- A hardware clear wins over a write in the same cycle
         hw_clr <= (
             W_CTRL => x"00000002",
             others => (others => '0')
@@ -485,9 +471,8 @@ begin
         rdw(W_CTRL, rd);
         sb.check_slv("hw_clr beats a coincident CPU write", rd, x"00000001");
 
-        -- GROUP 7: the two strobe retirements, on one stimulus.
+        -- Strobe length while the select is held
         report "=== GROUP 7: STROBE_HOLD ===" severity note;
-        -- Hold the select low across two capture edges.
         wait until clk = '0';
         addr  <= std_logic_vector(to_unsigned(W_CMD, 6));
         wdata <= x"00000003";
@@ -514,7 +499,7 @@ begin
         wait for 1 ns;
         sb.check_bit("pulse mode: retires on the next ClkMem edge", p_wrs(W_CMD), '0');
 
-        -- GROUP 8: reset returns the storage to RSTVAL.
+        -- Reset restores all values
         report "=== GROUP 8: reset ===" severity note;
         wr(W_WIDE, "0000", x"5A5A5A5A");
         resetn <= '0';
@@ -530,7 +515,7 @@ begin
         rdw(W_CTRL, rd);
         sb.check_slv("reset returns CTRL to its reset word", rd, x"00001234");
 
-        -- GROUP 8b: HWALIAS, the hook mask beyond HWOWN.
+        -- Hardware access to an alias bit
         report "=== GROUP 8b: HWALIAS ===" severity note;
         wr(W_CTRL, "0000", x"00000000");
         hw_set <= (
@@ -554,9 +539,11 @@ begin
         hw_clr <= (others => (others => '0'));
         rdw(W_CTRL, rd);
         sb.check_slv("HWALIAS: and the same bit takes the clear", rd, ZEROW);
-        wr(W_CTRL, "0000", x"00001234");   -- back to the reset word for GROUP 11
 
-        -- GROUP 9: FULLWR, the full-word-writes-only mask.
+        -- Back to the reset value, which a later group needs
+        wr(W_CTRL, "0000", x"00001234");
+
+        -- Full-word writes only
         report "=== GROUP 9: FULLWR ===" severity note;
         wr(W_PASS, "1110", x"2ABBCCDD");
         rdw(W_PASS, rd);
@@ -573,13 +560,14 @@ begin
         release_bus;
         rdw(W_PASS, rd);
         sb.check_slv("FULLWR: and stored the second four-lane write", rd, x"12345678");
-        -- The mask is per word: its neighbour still takes a single lane.
+
+        -- The next word still takes a single lane
         wr(W_WIDE, "0000", x"00000000");
         wr(W_WIDE, "1110", x"000000AB");
         rdw(W_WIDE, rd);
         sb.check_slv("FULLWR is per word: WIDE still takes one lane", rd, x"000000AB");
 
-        -- GROUP 10: wr_inhibit, the per-word write qualifier.
+        -- Blocked writes
         report "=== GROUP 10: wr_inhibit ===" severity note;
         inh <= (
             W_WIDE => '1',
@@ -598,7 +586,7 @@ begin
         sb.check_slv("wr_inhibit: and returns the stored word", p_rdata, x"000000AB");
         release_bus;
 
-        -- The arms go with the write: a refused write arms nothing.
+        -- A blocked write raises no signals either
         inh <= (
             W_FLAGS => '1',
             others  => '0'
@@ -622,15 +610,14 @@ begin
         rdw(W_WIDE, rd);
         sb.check_slv("wr_inhibit released: the write lands", rd, x"5EADC0DE");
 
-        -- GROUP 11: REGISTERED_READ. dut_c differs from dut_p in that generic
-        -- alone, so the two read paths can be compared on one access.
+        -- Direct read path against the registered one
         report "=== GROUP 11: REGISTERED_READ ===" severity note;
         wr(W_WIDE, "0000", x"40FFEE01");
         wait until clk = '0';
         addr <= std_logic_vector(to_unsigned(W_WIDE, 6));
         wen  <= (others => '1');
         en_n <= '0';
-        wait for PERIOD / 4;   -- decode settled, still before the capture edge
+        wait for PERIOD / 4;
         sb.check_slv(
             "combinational read: the word is on the bus BEFORE the capture edge",
             c_rdata,
@@ -649,17 +636,13 @@ begin
             x"00001234");
         sb.check_slv("registered read: holds word 0 on deselect too", p_rdata, x"00001234");
 
-        -- GROUP 12: rd_hit / wr_hit, the unregistered direction-split hooks.
-        -- They are what a block whose ClkMem is GATED by EnMemPeriph must use:
-        -- one access is one rising edge, so a strobe flopped on it is sampled a
-        -- whole bus access late. Every check below is taken BEFORE or ON the
-        -- capture edge, where the registered strobe is still down.
+        -- Hit outputs, which must be up before the capture edge
         report "=== GROUP 12: rd_hit / wr_hit ===" severity note;
         wait until clk = '0';
         addr <= std_logic_vector(to_unsigned(W_WIDE, 6));
         wen  <= (others => '1');
         en_n <= '0';
-        wait for PERIOD / 4;   -- decode settled, still before the capture edge
+        wait for PERIOD / 4;
         sb.check_bit("rd_hit is up on a read BEFORE the capture edge", p_rdh(W_WIDE), '1');
         sb.check_bit("wr_hit stays down on a read",                   p_wrh(W_WIDE), '0');
         sb.check_bit("acc_hit is up in either direction",             p_acc(W_WIDE), '1');
@@ -679,9 +662,7 @@ begin
         sb.check_bit("rd_hit stays down on a write",     p_rdh(W_WIDE), '0');
         release_bus;
 
-        -- NEGATIVE CONTROL, both halves: an access that acc_hit reports and that
-        -- is NEITHER a read nor a write. Wiring rd_hit or wr_hit to acc_hit, or
-        -- forgetting either qualifier, fails exactly here.
+        -- Negative control: accesses that are neither a read nor a write
         access_word(W_PASS, "1110", x"11111111");
         sb.check_bit(
             "negative control: a FULLWR partial write raises acc_hit",
@@ -694,7 +675,7 @@ begin
         sb.check_bit("FULLWR: the four-lane write does raise wr_hit", p_wrh(W_PASS), '1');
         release_bus;
 
-        -- The same with the write inhibited
+        -- The same with a blocked write
         inh <= (
             W_WIDE => '1',
             others => '0'
@@ -718,24 +699,14 @@ begin
         sb.check_bit("deselected: rd_hit is down",  p_rdh(W_WIDE), '0');
         sb.check_bit("deselected: wr_hit is down",  p_wrh(W_WIDE), '0');
 
-        /* GROUP 13: the read snapshot edge, and that the word it returns is whole.
-           Added 2026-09-15 (Z1) with the peripherals' falling-EnMemPeriph pre-latches.
-           This module never had one -- its select is combinational and every flop in
-           it is on rising ClkMem -- and these cases are what makes that a stated
-           contract rather than an accident of the code: the read register loads the
-           decoded word on the RISING ClkMem EDGE INSIDE THE SELECT WINDOW, so a
-           source that moves between the select and that edge is returned whole at
-           its new value, and one that moves after it is not seen until the next
-           access. W_FLAGS holds no IMPL bit, so its read source is hw_rd alone and
-           the two values below differ in every bit but 31, which img() cannot format
-           (periph_tb_pkg keeps expect words below 0x80000000): a word assembled from
-           two instants could not read as either. */
+        -- === Read timing ===
+        -- A read returns one whole value, taken at the clock edge inside the select
         report "=== GROUP 13: the snapshot edge and word coherence ===" severity note;
         hw_rd(W_FLAGS) <= x"0000FFFF";
         wait until clk = '1';
         wait until clk = '0';
 
-        -- Select, then move the source a quarter cycle before the capture edge.
+        -- The source changes just before the capture edge
         addr <= std_logic_vector(to_unsigned(W_FLAGS, 6));
         wen  <= (others => '1');
         en_n <= '0';
@@ -748,7 +719,7 @@ begin
             p_rdata,
             x"7FFF0000");
 
-        -- Still selected, past the capture edge: a further move is not this read's.
+        -- The source changes after the capture edge
         hw_rd(W_FLAGS) <= x"05A5A5A5";
         wait for PERIOD / 4;
         sb.check_slv(
@@ -760,28 +731,22 @@ begin
         wait until clk = '1';
         wait until clk = '0';
 
-        /* Back-to-back reads: the select never rises between the two accesses, the
-           slot moves on the falling edge between the two capture edges, and each
-           edge returns its own word. A read register loaded from a stale decode, or
-           a decode that did not follow the slot inside a held select, fails here.
-           The deselected decode parks on WORD_BASE, so the CTRL value the first read
-           returns is also what an idle read register holds; W_WIDE is written to a
-           different value first so the second edge cannot pass by accident. */
+        -- Two reads without releasing the select each return their own word
         wr(W_CTRL, "0000", x"00005678");
         wr(W_WIDE, "0000", x"1234ABCD");
         wait until clk = '0';
         addr <= std_logic_vector(to_unsigned(W_CTRL, 6));
         wen  <= (others => '1');
         en_n <= '0';
-        wait until clk = '1';        -- capture edge 1: CTRL
+        wait until clk = '1';
         wait until clk = '0';
-        addr <= std_logic_vector(to_unsigned(W_WIDE, 6));   -- still selected
+        addr <= std_logic_vector(to_unsigned(W_WIDE, 6));
         wait for 1 ns;
         sb.check_slv(
             "back-to-back: the first word stands while the second is addressed",
             p_rdata,
             x"00005678");
-        wait until clk = '1';        -- capture edge 2: WIDE
+        wait until clk = '1';
         wait for 1 ns;
         sb.check_slv(
             "back-to-back: the second word arrives one ClkMem edge later",
@@ -789,8 +754,7 @@ begin
             x"1234ABCD");
         release_bus;
 
-        -- And the documented idle behaviour: deselected, the decode parks on
-        -- WORD_BASE, so the next edge reloads word 0 over the snapshot.
+        -- When idle, the read register holds the first word
         wait until clk = '1';
         wait for 1 ns;
         sb.check_slv(

@@ -1,6 +1,5 @@
--- VestaRV: legality sweep of the OP and OP-IMM opcodes
--- Every funct7 and funct3 with three rs2 values, and every imm12 and funct3, against a table written from the RISC-V specifications,
--- for all 256 combinations of the features that add encodings there: anything not listed must trap.
+-- Legality sweep of the OP and OP-IMM opcodes against a table from the specifications
+-- Any encoding not listed must trap, for every combination of features
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -15,91 +14,125 @@ architecture sim of decode_legality_tb is
     constant OP     : std_logic_vector(6 downto 0) := "0110011";
     constant OP_IMM : std_logic_vector(6 downto 0) := "0010011";
 
-    -- One bit per feature; a row is legal when any feature in its set is on. ANY is the base ISA.
+    -- One bit per feature; a row is legal when any feature of its set is on
     subtype set_t is std_logic_vector(8 downto 0);
     constant ANY    : set_t := "100000000";
     constant MUL    : set_t := "000000001";
     constant DIV    : set_t := "000000010";
-    constant ZB     : set_t := "000000100";  -- isa.bitmanip: Zba, Zbb, Zbc, Zbs
+    constant ZB     : set_t := "000000100";
     constant ZICOND : set_t := "000001000";
     constant ZBKB   : set_t := "000010000";
     constant ZBKC   : set_t := "000100000";
     constant ZBKX   : set_t := "001000000";
-    constant ZKN    : set_t := "010000000";  -- isa.zkn: Zknd, Zkne, Zknh
+    constant ZKN    : set_t := "010000000";
 
     -- One legal encoding and the features that allow it
+    -- Field hi is funct7 and rs2, or imm12
     type row_t is record
         opcode : std_logic_vector(6 downto 0);
-        hi     : std_logic_vector(11 downto 0);  -- funct7 & rs2, or imm12
+        hi     : std_logic_vector(11 downto 0);
         funct3 : std_logic_vector(2 downto 0);
         any_of : set_t;
     end record;
     type table_t is array (natural range <>) of row_t;
 
-    -- Every legal encoding of the two opcodes
+    -- === Legal encodings ===
+    -- Base register instructions
     constant LEGAL : table_t := (
-        (OP, "0000000-----", "---", ANY),             -- add sll slt sltu xor srl or and
-        (OP, "0100000-----", "000", ANY),             -- sub
-        (OP, "0100000-----", "101", ANY),             -- sra
-        (OP, "0000001-----", "0--", MUL),             -- mul mulh mulhsu mulhu
-        (OP, "0000001-----", "1--", DIV),             -- div divu rem remu
-        (OP, "0010000-----", "010", ZB),              -- sh1add
-        (OP, "0010000-----", "100", ZB),              -- sh2add
-        (OP, "0010000-----", "110", ZB),              -- sh3add
-        (OP, "0100000-----", "111", ZB or ZBKB),      -- andn
-        (OP, "0100000-----", "110", ZB or ZBKB),      -- orn
-        (OP, "0100000-----", "100", ZB or ZBKB),      -- xnor
-        (OP, "0110000-----", "001", ZB or ZBKB),      -- rol
-        (OP, "0110000-----", "101", ZB or ZBKB),      -- ror
-        (OP, "0000101-----", "1--", ZB),              -- min minu max maxu
-        (OP, "000010000000", "100", ZB),              -- zext.h
-        (OP, "0000101-----", "001", ZB or ZBKC),      -- clmul
-        (OP, "0000101-----", "011", ZB or ZBKC),      -- clmulh
-        (OP, "0000101-----", "010", ZB),              -- clmulr
-        (OP, "0100100-----", "001", ZB),              -- bclr
-        (OP, "0100100-----", "101", ZB),              -- bext
-        (OP, "0110100-----", "001", ZB),              -- binv
-        (OP, "0010100-----", "001", ZB),              -- bset
-        (OP, "0000111-----", "101", ZICOND),          -- czero.eqz
-        (OP, "0000111-----", "111", ZICOND),          -- czero.nez
-        (OP, "0000100-----", "100", ZBKB),            -- pack
-        (OP, "0000100-----", "111", ZBKB),            -- packh
-        (OP, "0010100-----", "010", ZBKX),            -- xperm4
-        (OP, "0010100-----", "100", ZBKX),            -- xperm8
-        (OP, "--10001-----", "000", ZKN),             -- aes32esi
-        (OP, "--10011-----", "000", ZKN),             -- aes32esmi
-        (OP, "--10101-----", "000", ZKN),             -- aes32dsi
-        (OP, "--10111-----", "000", ZKN),             -- aes32dsmi
-        (OP, "010100------", "000", ZKN),             -- sha512sum0r sha512sum1r
-        (OP, "010101------", "000", ZKN),             -- sha512sig0l sha512sig1l
-        (OP, "010111------", "000", ZKN),             -- sha512sig0h sha512sig1h
+        (OP, "0000000-----", "---", ANY),
+        (OP, "0100000-----", "000", ANY),
+        (OP, "0100000-----", "101", ANY),
 
-        (OP_IMM, "------------", "000", ANY),         -- addi
-        (OP_IMM, "------------", "01-", ANY),         -- slti sltiu
-        (OP_IMM, "------------", "100", ANY),         -- xori
-        (OP_IMM, "------------", "11-", ANY),         -- ori andi
-        (OP_IMM, "0000000-----", "001", ANY),         -- slli
-        (OP_IMM, "0000000-----", "101", ANY),         -- srli
-        (OP_IMM, "0100000-----", "101", ANY),         -- srai
-        (OP_IMM, x"600", "001", ZB),                  -- clz
-        (OP_IMM, x"601", "001", ZB),                  -- ctz
-        (OP_IMM, x"602", "001", ZB),                  -- cpop
-        (OP_IMM, x"604", "001", ZB),                  -- sext.b
-        (OP_IMM, x"605", "001", ZB),                  -- sext.h
-        (OP_IMM, x"287", "101", ZB),                  -- orc.b
-        (OP_IMM, x"698", "101", ZB or ZBKB),          -- rev8
-        (OP_IMM, "0110000-----", "101", ZB or ZBKB),  -- rori
-        (OP_IMM, "0100100-----", "001", ZB),          -- bclri
-        (OP_IMM, "0100100-----", "101", ZB),          -- bexti
-        (OP_IMM, "0110100-----", "001", ZB),          -- binvi
-        (OP_IMM, "0010100-----", "001", ZB),          -- bseti
-        (OP_IMM, x"687", "101", ZBKB),                -- brev8
-        (OP_IMM, x"08F", "001", ZBKB),                -- zip
-        (OP_IMM, x"08F", "101", ZBKB),                -- unzip
+        -- Multiply and divide
+        (OP, "0000001-----", "0--", MUL),
+        (OP, "0000001-----", "1--", DIV),
+
+        -- Address shift-and-add
+        (OP, "0010000-----", "010", ZB),
+        (OP, "0010000-----", "100", ZB),
+        (OP, "0010000-----", "110", ZB),
+
+        -- Logic with negate, and rotates
+        (OP, "0100000-----", "111", ZB or ZBKB),
+        (OP, "0100000-----", "110", ZB or ZBKB),
+        (OP, "0100000-----", "100", ZB or ZBKB),
+        (OP, "0110000-----", "001", ZB or ZBKB),
+        (OP, "0110000-----", "101", ZB or ZBKB),
+
+        -- Minimum, maximum and zero extension
+        (OP, "0000101-----", "1--", ZB),
+        (OP, "000010000000", "100", ZB),
+
+        -- Carry-less multiply
+        (OP, "0000101-----", "001", ZB or ZBKC),
+        (OP, "0000101-----", "011", ZB or ZBKC),
+        (OP, "0000101-----", "010", ZB),
+
+        -- Single-bit instructions
+        (OP, "0100100-----", "001", ZB),
+        (OP, "0100100-----", "101", ZB),
+        (OP, "0110100-----", "001", ZB),
+        (OP, "0010100-----", "001", ZB),
+
+        -- Conditional zero
+        (OP, "0000111-----", "101", ZICOND),
+        (OP, "0000111-----", "111", ZICOND),
+
+        -- Pack
+        (OP, "0000100-----", "100", ZBKB),
+        (OP, "0000100-----", "111", ZBKB),
+
+        -- Crossbar permutation
+        (OP, "0010100-----", "010", ZBKX),
+        (OP, "0010100-----", "100", ZBKX),
+
+        -- AES
+        (OP, "--10001-----", "000", ZKN),
+        (OP, "--10011-----", "000", ZKN),
+        (OP, "--10101-----", "000", ZKN),
+        (OP, "--10111-----", "000", ZKN),
+
+        -- SHA-512
+        (OP, "010100------", "000", ZKN),
+        (OP, "010101------", "000", ZKN),
+        (OP, "010111------", "000", ZKN),
+
+        -- Base immediate instructions
+        (OP_IMM, "------------", "000", ANY),
+        (OP_IMM, "------------", "01-", ANY),
+        (OP_IMM, "------------", "100", ANY),
+        (OP_IMM, "------------", "11-", ANY),
+        (OP_IMM, "0000000-----", "001", ANY),
+        (OP_IMM, "0000000-----", "101", ANY),
+        (OP_IMM, "0100000-----", "101", ANY),
+
+        -- Bit counts, sign extension and byte operations
+        (OP_IMM, x"600", "001", ZB),
+        (OP_IMM, x"601", "001", ZB),
+        (OP_IMM, x"602", "001", ZB),
+        (OP_IMM, x"604", "001", ZB),
+        (OP_IMM, x"605", "001", ZB),
+        (OP_IMM, x"287", "101", ZB),
+        (OP_IMM, x"698", "101", ZB or ZBKB),
+
+        -- Rotate and single-bit immediates
+        (OP_IMM, "0110000-----", "101", ZB or ZBKB),
+        (OP_IMM, "0100100-----", "001", ZB),
+        (OP_IMM, "0100100-----", "101", ZB),
+        (OP_IMM, "0110100-----", "001", ZB),
+        (OP_IMM, "0010100-----", "001", ZB),
+
+        -- Bit reversal in bytes and interleaving
+        (OP_IMM, x"687", "101", ZBKB),
+        (OP_IMM, x"08F", "001", ZBKB),
+        (OP_IMM, x"08F", "101", ZBKB),
+
+        -- SHA-256
         (OP_IMM, "0001000000--", "001", ZKN)
-    );  -- sha256sum0 sha256sum1 sha256sig0 sha256sig1
+    );
 
     -- === Signals and helper ===
+    -- Instruction under test and the trap of each decoder
     signal instr : std_logic_vector(31 downto 0) := x"00000013";
     signal trap  : std_logic_vector(0 to 255);
     signal rs2_0 : std_logic;
@@ -121,6 +154,7 @@ architecture sim of decode_legality_tb is
     end function;
 begin
     -- === Decoders under test ===
+    -- Zero check of rs2, an input of the decoder
     rs2_0 <= bool2sl(instr(24 downto 20) = "00000");
 
     -- One decoder for each set of features
@@ -149,7 +183,7 @@ begin
     begin
         for imm in 0 to 1 loop
             for hi in 0 to 4095 loop
-                -- No R-type encoding here tells one non-zero rs2 from another.
+                -- Three values of rs2 are enough for register encodings
                 next when imm = 0 and hi mod 32 /= 0 and hi mod 32 /= 1 and hi mod 32 /= 31;
                 for f3 in 0 to 7 loop
                     instr(31 downto 20) <= std_logic_vector(to_unsigned(hi, 12));

@@ -1,9 +1,6 @@
 -- VestaRV: TRNG testbench
--- Standalone, self-checking testbench for the TRNG peripheral (hdl/common/periph/TRNG.vhd) and its companion entropy source periph/TrngRoEnsemble_sim.vhd, which is instantiated here as a SIBLING of the DUT and wired through TRNG's genuine ro_enable/ro_sel/ro_sclk/ro_raw ports, never nested inside it.
--- Both are declared as COMPONENTs so this bench compiles standalone with xmvhdl regardless of analysis order; a plain configuration specification binds u_ro to the sim architecture.
--- The stuck-entropy case is driven by a bench-owned override mux (g5_force_en/g5_force_val) on the wire from u_ro into dut, which is -V200X-portable where a hierarchical force or an external name is not.
--- CHECKER INDEPENDENCE: the ref_* model is a clean-room mirror of the 2-FF sync, decimator, 32-bit assembler and consume/pending logic, built only from trng_bfm_pkg constants and this bench's own shadow of what it commanded; it never reads a DUT-internal signal, and health-test/alarm behavior is deliberately not modelled.
--- ONE clock family: clk hosts the whole harvest engine and ClkMem is the gated bus clock, driven `clk when pbus.en_mem='0' else '0'`.
+-- Checks the TRNG peripheral with its entropy source model, against a separate reference model
+-- The reference uses only what the bench commanded, and does not model the health alarm
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,17 +10,18 @@ use work.periph_tb_pkg.all;
 use work.trng_bfm_pkg.all;
 
 entity TRNG_tb is
-    generic ( NRO_G : natural := 8 );   -- {4,8} shape knob; the shape proof re-elaborates this bench at 4
+    -- Number of ring oscillators, 4 or 8
+    generic ( NRO_G : natural := 8 );
 end entity TRNG_tb;
 
 architecture sim of TRNG_tb is
 
     -- === Constants ===
     -- Clock period
-    constant PERIOD : time := 20 ns;   -- clk reference
+    constant PERIOD : time := 20 ns;
 
     -- === Component declarations ===
-    -- DUT declared as a component so the bench compiles standalone regardless of when TRNG.vhd is analyzed.
+    -- Component declaration, bound by default to the TRNG entity
     component TRNG is
         generic ( NRO : natural := 8 );
         port (
@@ -44,7 +42,7 @@ architecture sim of TRNG_tb is
         );
     end component;
 
-    -- Companion entropy-source model, instantiated as a sibling of the DUT.
+    -- Entropy source, connected beside the peripheral
     component TrngRoEnsemble is
         generic ( NRO : natural := 8 );
         port (
@@ -55,33 +53,33 @@ architecture sim of TRNG_tb is
         );
     end component;
 
-    -- Explicit binding: a plain configuration specification, legal only because u_ro is a direct instantiation of THIS architecture and not nested inside the DUT.
+    -- Binding of the entropy source to its simulation model
     for u_ro : TrngRoEnsemble use entity work.TrngRoEnsemble(sim);
 
     -- === Signal declarations ===
-    -- clocks / reset
+    -- Clocks and reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
     signal resetn : std_logic := '0';
 
-    -- interrupt
+    -- Interrupt
     signal irq_trng : std_logic;
 
-    -- ---- event-fabric producer tap ---------------------------------------
+    -- Event tap
     signal evt_drdy : std_logic;
 
-    -- register bus (BFM record + observed rdata_out)
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
-    -- entropy-source interconnect
+    -- Wires between the entropy source and the peripheral
     signal ro_enable_w : std_logic;
     signal ro_sel_w    : std_logic_vector(3 downto 0);
     signal ro_sclk_w   : std_logic;
-    signal ro_raw_natural : std_logic;   -- u_ro's own output
-    signal ro_raw_to_dut  : std_logic;   -- what actually reaches dut.ro_raw
+    signal ro_raw_natural : std_logic;
+    signal ro_raw_to_dut  : std_logic;
 
-    -- stuck-source override: bench-owned mux on the wire into dut.ro_raw
+    -- Override that makes the source stick at one value
     signal g5_force_en  : std_logic := '0';
     signal g5_force_val : std_logic := '0';
 
@@ -91,7 +89,7 @@ architecture sim of TRNG_tb is
     -- Pass and fail counts
     shared variable sb : scoreboard;
 
-    -- Reference-replay model: shadow copies of what this bench commanded, driven by set_cr/read_dr below.
+    -- Settings that the reference model follows
     signal ref_en    : std_logic := '0';
     signal ref_sel   : std_logic_vector(3 downto 0) := (others => '0');
     signal ref_decim : std_logic_vector(3 downto 0) := (others => '0');
@@ -122,15 +120,15 @@ architecture sim of TRNG_tb is
 begin
 
     -- === Clocks ===
-    -- clock / gated register-bus clock
+    -- Clocks, with the bus clock gated by the select
     clk    <= not clk after PERIOD / 2;
     ClkMem <= clk when pbus.en_mem = '0' else '0';
 
-    -- The value reaching dut.ro_raw is either u_ro's genuine output or the bench-forced constant.
+    -- Source output, or the stuck value
     ro_raw_to_dut <= g5_force_val when g5_force_en = '1' else ro_raw_natural;
 
     -- === Device under test and entropy source ===
-    -- DUT
+    -- TRNG peripheral
     dut : component TRNG
         generic map ( NRO => NRO_G )
         port map (
@@ -150,7 +148,7 @@ begin
             evt_drdy    => evt_drdy
         );
 
-    -- Companion entropy-source model
+    -- Entropy source model
     u_ro : component TrngRoEnsemble
         generic map ( NRO => NRO_G )
         port map (
@@ -161,7 +159,7 @@ begin
         );
 
     -- === Watchdog ===
-    -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
+    -- Stops the bench with a failure if the test sequence hangs
     watchdog : process
     begin
         wait for 60 ms;
@@ -177,10 +175,8 @@ begin
     end process;
 
     -- === Reference model ===
-    -- Reference-replay model: a clean-room mirror of the 2-FF sync, decimator, 32-bit assembler and consume/pending logic.
-    -- It is driven ONLY by this bench's own shadow signals (ref_en/ref_sel/ref_decim from `set_cr`) and its own record of qualifying DR reads (`ref_dr_read_req` from `read_dr`), never by a DUT-internal signal.
-
-    -- LFSR mirror: identical recurrence to TrngRoEnsemble_sim.vhd, re-seeded whenever the reference is disabled.
+    -- Follows the bench's own settings and reads, never a signal inside the peripheral
+    -- Same generator as the entropy source model, with a new seed while disabled
     ref_lfsr_proc: process(ref_en, clk)
     begin
         if ref_en = '0' then
@@ -190,7 +186,7 @@ begin
         end if;
     end process ref_lfsr_proc;
 
-    -- 2-FF sync of the reference raw bit.
+    -- Synchronizer of the raw bit
     ref_cdc: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -203,7 +199,7 @@ begin
     end process ref_cdc;
     ref_sync <= ref_s2;
 
-    -- Decimator reload lookup, identical table to TRNG.vhd.
+    -- Sample period for each decimation setting
     ref_decim_lut: process(ref_decim)
     begin
         case ref_decim is
@@ -227,7 +223,7 @@ begin
         end case;
     end process ref_decim_lut;
 
-    -- Sample-rate decimator: counts the reload value down and ticks at zero.
+    -- Sample divider
     ref_decimator: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -249,7 +245,7 @@ begin
         end if;
     end process ref_decimator;
 
-    -- 32-bit assembler, stalling while a completed word is still unconsumed.
+    -- Word assembler, which waits while a finished word has not been read
     ref_assembler: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -288,7 +284,7 @@ begin
         end if;
     end process ref_assembler;
 
-    -- A qualifying read raises pending and flips the consume toggle; `read_dr` pulses ref_dr_read_req in lockstep with the real DR read.
+    -- A read of a ready word starts its removal
     ref_consume_mirror: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -307,7 +303,7 @@ begin
         end if;
     end process ref_consume_mirror;
 
-    -- 2-FF sync of the consume toggle plus the edge detect that becomes ref_consume_pulse.
+    -- Synchronizer and edge detector for the read
     ref_consume_cdc: process(resetn, clk)
     begin
         if resetn = '0' then
@@ -323,13 +319,13 @@ begin
     ref_consume_pulse <= '1' when (rc2 /= rcprev) else '0';
 
     -- === Test sequence ===
-    -- stimulus
+    -- Runs every test group in order
     stim_proc : process
         variable rdw, exp_word : std_logic_vector(31 downto 0);
         variable ok            : boolean;
         variable quiet_ok      : boolean;
 
-        -- Write TRNG0CR and advance the reference model's shadow copies in lockstep, at the same cycle alignment as the DUT's own trng_cr commit.
+        -- Writes the control register and the reference settings in the same cycle
         procedure set_cr(
             en,
             drdyie,
@@ -343,15 +339,13 @@ begin
             ref_decim <= decim;
         end procedure;
 
-        -- TRNG0HT.RCTC write (bits 7:0; RUNLEN is ro, unaffected).
+        -- Writes the cutoff of the health test
         procedure write_ht(rctc : std_logic_vector(7 downto 0)) is
         begin
             bus_write(clk, pbus, TRNG_SLOT_HT, (31 downto 8 => '0') & rctc);
         end procedure;
 
-        -- A write with an explicit byte-lane pattern. The shared BFM always
-        -- drives WEn = "0000" (a full-word write), so a lane is inexpressible
-        -- through it and GROUP G-LANE needs this local copy.
+        -- Writes chosen byte lanes, where bus_write always drives all of them
         procedure bus_write_lanes(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -368,14 +362,14 @@ begin
             pbus.wen    <= (others => '1');
         end procedure;
 
-        -- W1C the ALMF bit, then wait out the clr_almf_tgl 2-FF sync and edge detect before the caller relies on the flag being clear.
+        -- Clears the alarm and waits until the clear has crossed
         procedure w1c_almf is
         begin
             bus_write(clk, pbus, TRNG_SLOT_SR, x"00000002");
             wait for 6 * PERIOD;
         end procedure;
 
-        -- Qualifying DR read, mirrored into the reference model the SAME cycle: ref_dr_read_req is asserted before the rising edge the real bus transaction captures on.
+        -- Reads the data word and tells the reference model in the same cycle
         procedure read_dr(data : out std_logic_vector(31 downto 0)) is
         begin
             wait until clk = '0';
@@ -389,8 +383,7 @@ begin
             ref_dr_read_req <= '0';
         end procedure;
 
-        -- Full chip-reset pulse, reusable between independent health-test sub-phases.
-        -- Only resetn clears the RCT run-length counter and have_prev state, so carrying them across an EN toggle or an ALMF W1C would let a stale high run_len instantly re-trip a later, lower cutoff.
+        -- Resets the chip, the only way to clear the run length of the health test
         procedure do_reset is
         begin
             resetn      <= '0';
@@ -431,24 +424,10 @@ begin
         sb.check_slv("G0: slot 4 (>=4) reads 0", rdw, x"00000000");
         sb.check_bit("G0: irq_trng = 0 out of reset", to_X01(irq_trng), '0');
 
-        /* GROUP G-LANE: byte lanes and reserved bits on the two writable words.
-           No other group in this bench ever drives a lane: every bus_write is a
-           full-word WEn = "0000".
-
-           TRNG0CR is a WIDEWR word. The decode this bench graded qualified the
-           whole 12-bit write on WEn(0) alone, so a lane-0 write moves TRNGDECIM
-           at bits 11:8 -- which is LANE 1 -- and a write with lane 0 masked off
-           moved nothing at all. periph_regs spells that "any enabled lane writes
-           the word whole", which is identical for lane 0 and for any write that
-           includes it, and differs only for a write that excludes lane 0. The
-           last two checks in this group therefore FAIL against the pre-migration
-           RTL by design; every other check in this bench passes against both.
-
-           TRNG0HT needs no such row: its one stored field, TRNGRCTC, is inside
-           lane 0, and TRNGRUNLEN is a read-only diagnostic.
-
-           EN is held 0 throughout, so nothing here starts the harvest engine. */
+        -- GROUP G-LANE: byte lanes and reserved bits, with the generator off
         report "=== GROUP G-LANE: byte lanes and reserved bits ===" severity note;
+
+        -- A control write takes effect as a whole word, whichever lane it uses
         bus_write_lanes(TRNG_SLOT_CR, "1110", x"00000FF6");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_CR, rdw);
         sb.check_slv(
@@ -462,7 +441,7 @@ begin
             rdw,
             x"00000000");
 
-        -- Lane checks on the health threshold
+        -- The cutoff follows lane 0 only
         bus_write_lanes(TRNG_SLOT_HT, "1110", x"0000005A");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_HT, rdw);
         sb.check_slv("G-LANE: a lane-0 HT write moves TRNGRCTC", rdw, x"0000005A");
@@ -473,6 +452,7 @@ begin
             rdw,
             x"0000005A");
 
+        -- The other lanes of the control register write the whole word too
         bus_write_lanes(TRNG_SLOT_CR, "1101", x"00000226");
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_CR, rdw);
         sb.check_slv(
@@ -486,9 +466,9 @@ begin
             rdw,
             x"00000000");
 
-        -- GROUP G1: harvest / DRDY
+        -- GROUP G1: a word is ready after enough samples
         report "=== GROUP G1: harvest / DRDY ===" severity note;
-        set_cr('1', '1', '0', "0000", "0000");   -- EN=1, DRDYIE=1, ALMIE=0, ROSEL=0000 (all rings), DECIM=0
+        set_cr('1', '1', '0', "0000", "0000");
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G1: DRDY sets after 32 decimated samples (bounded)", ok);
         sb.check_bit(
@@ -500,7 +480,7 @@ begin
         read_dr(rdw);
         sb.check_slv("G1: harvested word matches the independent LFSR replay", rdw, exp_word);
 
-        -- GROUP G2: read-consume + blind window
+        -- GROUP G2: a read removes the word, and an early read returns zero
         report "=== GROUP G2: read-consume + blind window ===" severity note;
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
         sb.check_bit(
@@ -519,26 +499,25 @@ begin
 
         -- GROUP G3: decimation
         report "=== GROUP G3: decimation ===" severity note;
-        set_cr('1', '1', '0', "0000", "0001");   -- DECIM=1: one sample every 2 clk
+        set_cr('1', '1', '0', "0000", "0001");
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G3: DECIM=1 word assembles (bounded)", ok);
         exp_word := ref_word;
         read_dr(rdw);
         sb.check_slv("G3: DECIM=1 word matches the decimated replay", rdw, exp_word);
 
-        set_cr('1', '1', '0', "0000", "0010");   -- DECIM=2: one sample every 4 clk
+        set_cr('1', '1', '0', "0000", "0010");
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G3: DECIM=2 word assembles (bounded)", ok);
         exp_word := ref_word;
         read_dr(rdw);
         sb.check_slv("G3: DECIM=2 word matches the decimated replay", rdw, exp_word);
 
-        -- GROUP G4: ROSEL plumbing, a wiring/forwarding check.
-        -- A NEW sel only takes effect the next time EN drops then rises again, because the entropy stub perturbs its seed at that transition.
+        -- GROUP G4: ring select, which takes effect at the next enable
         report "=== GROUP G4: ROSEL plumbing ===" severity note;
-        set_cr('0', '1', '0', "0000", "0000");   -- EN=0: park, arm a fresh perturbation
+        set_cr('0', '1', '0', "0000", "0000");
         wait for 4 * PERIOD;
-        set_cr('1', '1', '0', "0001", "0000");   -- new ROSEL=0001, DECIM back to 0
+        set_cr('1', '1', '0', "0001", "0000");
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G4: word assembles under the new ROSEL (bounded)", ok);
         exp_word := ref_word;
@@ -548,15 +527,16 @@ begin
             rdw,
             exp_word);
 
-        -- GROUP G5: health alarm / RCT
+        -- GROUP G5: health alarm on a stuck source
         report "=== GROUP G5: health alarm / RCT ===" severity note;
-        -- Clean resetn before each independent sub-phase: only resetn re-arms the RCT run-length counter, so a stale high run_len would instantly re-trip a later, lower cutoff.
+
+        -- Reset first, because only a reset clears the run length
         do_reset;
-        write_ht(x"08");                          -- RCTC=8: fast trip
+        write_ht(x"08");
         g5_force_en  <= '1';
-        g5_force_val <= '0';                      -- stuck raw source (bench override)
+        g5_force_val <= '0';
         wait for 2 ns;
-        set_cr('1', '0', '1', "0000", "0000");    -- EN=1, ALMIE=1, DRDYIE=0 (avoid noise)
+        set_cr('1', '0', '1', "0000", "0000");
 
         trng_wait_flag(clk, pbus, rdata_out, TRNG_SR_ALMF, '1', ok);
         sb.check_true("G5: ALMF sets on a stuck run reaching RCTC=8 (bounded)", ok);
@@ -568,27 +548,27 @@ begin
             '0');
         sb.check_bit("G5: irq_trng asserts (ALMF & ALMIE)", to_X01(irq_trng), '1');
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_HT, rdw);
-        -- "At least", not "equal": the decimator-to-health-test hand-off is a registered pipeline stage, so a sample already in flight when alm_halt takes effect is still counted.
-        -- RUNLEN therefore settles at cutoff or cutoff+1, never below cutoff.
+
+        -- A sample already on its way can still count, so the length may pass the cutoff by one
         sb.check_true("G5: RUNLEN reached at least the RCTC=8 cutoff before freezing",
                       unsigned(rdw(TRNG_HT_RUNLEN_LO + 5 downto TRNG_HT_RUNLEN_LO)) >= 8);
 
-        -- Release the stuck source AND restore the default cutoff BEFORE clearing ALMF.
-        -- The run-length counter still sits at or above the low cutoff, so clearing ALMF while still forced-stuck would resume harvesting for one cycle and immediately re-trip.
+        -- Release the source and restore the cutoff first, or the alarm would return at once
         g5_force_en <= '0';
-        write_ht(x"00");                          -- RCTC=0 selects the default 32 (safe headroom)
+        write_ht(x"00");
         w1c_almf;
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
         sb.check_bit("G5: ALMF clears via W1C", to_X01(rdw(TRNG_SR_ALMF)), '0');
         sb.check_bit("G5: RUN resumes once ALMF clears (EN still 1)", to_X01(rdw(TRNG_SR_RUN)), '1');
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G5: harvesting resumes on the next healthy run (bounded)", ok);
-        read_dr(rdw);   -- drain, no value check: the reference model does not track across an alarm
 
-        -- The default cutoff (RCTC=0, i.e. 32) is higher than the RCTC=8 override above, so a 10-sample stuck window must NOT trip it while a continuing run does.
-        -- Fresh resetn first, for clean run_len/have_prev state.
+        -- Drain the word unchecked, since the reference does not follow an alarm
+        read_dr(rdw);
+
+        -- The default cutoff is higher, so a short stuck run does not trip it
         do_reset;
-        write_ht(x"00");                          -- RCTC=0 selects the default 32
+        write_ht(x"00");
         g5_force_en  <= '1';
         g5_force_val <= '1';
         wait for 2 ns;
@@ -605,15 +585,15 @@ begin
         g5_force_en <= '0';
         w1c_almf;
 
-        -- GROUP G6: IRQ demux / W1C
-        -- irq_trng = (DRDY & DRDYIE) | (ALMF & ALMIE)
+        -- GROUP G6: the shared interrupt and its two enables
         report "=== GROUP G6: IRQ demux / W1C ===" severity note;
         do_reset;
-        write_ht(x"00");                          -- default cutoff (real source, low trip risk)
-        set_cr('1', '1', '1', "0000", "0000");    -- EN=1, DRDYIE=1, ALMIE=1 (real, unforced source)
+        write_ht(x"00");
+        set_cr('1', '1', '1', "0000", "0000");
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G6: a legitimate word arrives from the real source (bounded)", ok);
-        -- leave it UNCONSUMED (DRDY stays pending), then force a fast alarm on top of it: the alarm only gates FUTURE samples and never touches an already-completed, unconsumed dr_word.
+
+        -- Leave the word unread and add an alarm, which must not disturb it
         write_ht(x"08");
         g5_force_en  <= '1';
         g5_force_val <= '0';
@@ -624,7 +604,7 @@ begin
         sb.check_bit("G6: ALMF pending too", to_X01(rdw(TRNG_SR_ALMF)), '1');
         sb.check_bit("G6: irq_trng high (both sources, both IE)", to_X01(irq_trng), '1');
 
-        -- Release the source and restore the default cutoff BEFORE the W1C, so the clear lasts instead of instantly re-tripping against the stale run_len.
+        -- Release the source and restore the cutoff first, or the alarm would return at once
         g5_force_en <= '0';
         write_ht(x"00");
         w1c_almf;
@@ -638,33 +618,31 @@ begin
             to_X01(irq_trng),
             '0');
 
+        -- Mask both interrupts, then enable one again
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G6: a fresh word arrives for the masking check (bounded)", ok);
-        set_cr('1', '0', '0', "0000", "0000");    -- DRDYIE=0, ALMIE=0: mask everything
+        set_cr('1', '0', '0', "0000", "0000");
         wait for 2 * PERIOD;
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
         sb.check_bit("G6: DRDY still pending under the mask", to_X01(rdw(TRNG_SR_DRDY)), '1');
         sb.check_bit("G6: irq_trng masked by DRDYIE=0/ALMIE=0", to_X01(irq_trng), '0');
-        set_cr('1', '1', '0', "0000", "0000");    -- unmask DRDYIE
+        set_cr('1', '1', '0', "0000", "0000");
         wait for 2 * PERIOD;
         sb.check_bit("G6: irq_trng resumes once unmasked", to_X01(irq_trng), '1');
         read_dr(rdw);
 
-        -- GROUP G7: NRO shape.
-        -- Every group above already ran against the DUT and companion elaborated at NRO_G, and the register map is NRO-invariant, so an all-green run at NRO_G=4 IS the {4,8} shape proof.
+        -- GROUP G7: the ring count is one of the two supported values
         report "=== GROUP G7: NRO shape (elaborated at NRO_G) ===" severity note;
         sb.check_true("G7: NRO_G is a proven shape (4 or 8)", (NRO_G = 4) or (NRO_G = 8));
 
-        -- GROUP G-EV: event-fabric producer tap. evt_drdy IS the blind-window-corrected DRDY LEVEL, pre-IE, so DRDYIE has zero effect on it, unlike irq_trng which DRDYIE masks.
-        -- A held level needs no start/width pulse monitor, so it is checked at the same bus_read(SR) and read_dr settle points the rest of this bench already uses for SR.DRDY.
+        -- GROUP G-EV: event tap, which follows the ready flag and ignores the interrupt enable
         report "=== GROUP G-EV: EVFAB producer tap (evt_drdy) ===" severity note;
-        -- Fresh resetn first: a clean, deterministic starting state for an independent sub-phase.
         do_reset;
         write_ht(x"00");
         sb.check_bit("G-EV a0: evt_drdy = 0 out of reset (no word ready)", to_X01(evt_drdy), '0');
 
-        -- G-EV-a: evt_drdy tracks DRDY exactly at this bench's own SR/DR observation points, rising when a word becomes ready and falling once it is consumed.
-        set_cr('1', '1', '0', "0000", "0000");   -- EN=1, DRDYIE=1, ALMIE=0
+        -- G-EV-a: the tap rises with a ready word and falls when it is read
+        set_cr('1', '1', '0', "0000", "0000");
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G-EV a1: word assembles (bounded)", ok);
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
@@ -673,7 +651,7 @@ begin
             "G-EV a3: evt_drdy = 1 at the same observation point SR.DRDY reads 1",
             to_X01(evt_drdy),
             '1');
-        read_dr(rdw);   -- consuming read
+        read_dr(rdw);
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
         sb.check_bit(
             "G-EV a4: SR.DRDY = 0 immediately after the consuming DR read (blind window)",
@@ -684,8 +662,8 @@ begin
             to_X01(evt_drdy),
             '0');
 
-        -- G-EV-b: DISCIPLINE CHECK, DRDYIE=0 (and ALMIE=0) has ZERO effect on evt_drdy: the level still rises for a fresh word while irq_trng stays masked low.
-        set_cr('1', '0', '0', "0000", "0000");   -- DRDYIE=0, ALMIE=0
+        -- G-EV-b: the tap still rises with the interrupt masked
+        set_cr('1', '0', '0', "0000", "0000");
         trng_wait_drdy(clk, pbus, rdata_out, ok);
         sb.check_true("G-EV b1: word assembles under DRDYIE=0 (bounded)", ok);
         bus_read(clk, pbus, rdata_out, TRNG_SLOT_SR, rdw);
@@ -699,9 +677,9 @@ begin
             to_X01(irq_trng),
             '0');
 
-        -- G-EV-c: quiet window, consume the pending word, halt generation (EN=0), and confirm evt_drdy stays 0 throughout a bounded window, with no stray toggles once the source is idle and the word is drained.
+        -- G-EV-c: the tap stays low with the generator off
         read_dr(rdw);
-        set_cr('0', '0', '0', "0000", "0000");   -- EN=0: halt generation
+        set_cr('0', '0', '0', "0000", "0000");
         quiet_ok := true;
         for i in 1 to 40 loop
             wait until rising_edge(clk);
@@ -713,10 +691,10 @@ begin
             "G-EV c1: evt_drdy stays 0 over a bounded 40-clk quiet window " & "(halted, consumed)",
             quiet_ok);
 
-        -- GROUP G-NEG: negative control, always last: exactly ONE deliberately wrong expected value, a wrong entropy word after a clean, known harvest.
+        -- Negative control: this check must fail, to prove that the scoreboard can
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
-        -- Fresh resetn first: asm_cnt/asm_reg clear only on resetn and not on an EN 0-to-1 toggle, so a clean known harvest needs a reset regardless of where the previous group left the assembler.
-        -- ROSEL=0001 rather than the 0000 used elsewhere: the clean-reset sel=0000 word has bit31 set, which overflows periph_tb_pkg's img() helper (integer'image of a value >= 2**31), while sel=0001's word has bit31 clear.
+
+        -- Uses a ring select whose word has bit 31 clear, or the failure report would overflow
         do_reset;
         write_ht(x"00");
         set_cr('0', '0', '0', "0001", "0000");
@@ -730,7 +708,7 @@ begin
             rdw,
             x"00000000");
 
-        -- Final verdict: sb.errors must be EXACTLY 1 (the negative control).
+        -- Verdict: exactly one error, from the negative control
         wait for 1 us;
         sb.report_summary("TRNG TB");
 

@@ -1,9 +1,6 @@
 -- VestaRV: I2C master clock-stretch testbench
--- The I2C master reads from and writes to a slave model that can hold SCL low at any clock of any byte.
--- Checks the data, the acknowledge bits the slave sees, the clock count, and the START and STOP on the wire.
--- A STOP or repeated START must appear on the bus, with its setup and hold times, before its flag is set.
--- A second master wins the bus in some cases, and must not be disturbed.
--- I2CMNR must report a NACK from the slave, and not the one with which the master ends a read.
+-- Checks the I2C master against a slave model that can hold SCL low at any clock of any byte
+-- Also covers the order of flags and bus events, a NACK, and a second master that wins the bus
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -19,6 +16,7 @@ end entity I2C_stretch_tb;
 architecture sim of I2C_stretch_tb is
 
     -- === Constants and types ===
+    -- Bus clock period and slave address
     constant PERIOD : time                         := 100 ns;
     constant ADDR   : std_logic_vector(6 downto 0) := "1000010";
 
@@ -80,10 +78,12 @@ architecture sim of I2C_stretch_tb is
 begin
 
     -- === Clock, bus and device under test ===
+    -- Clock and open-drain bus
     smclk  <= not smclk after PERIOD / 2;
     SDA_IN <= '0' when SDA_DIR = '1' or slv_sda_low = '1' or rival_sda_low = '1' else '1';
     SCL_IN <= '0' when SCL_DIR = '1' or slv_scl_low = '1' or rival_scl_low = '1' else '1';
 
+    -- I2C peripheral
     dut : entity work.I2C
         generic map (
             PCLK_HZ    => 10000000,
@@ -301,6 +301,7 @@ begin
         report "I2C STRETCH TB: watchdog expired" severity failure;
     end process;
 
+    -- Runs every test case
     stim_proc : process
         variable rdw  : std_logic_vector(31 downto 0);
         variable div  : natural;
@@ -540,6 +541,7 @@ begin
             nack_byte <= NEVER;
         end procedure;
     begin
+        -- All cases at two clock dividers
         for d in 0 to 1 loop
             div  := 1 + 2 * d;
             held := n_hold;
@@ -595,6 +597,7 @@ begin
             end loop;
         end loop;
 
+        -- Verdict
         sb.report_summary("I2C STRETCH TB");
         stop;
         wait;
