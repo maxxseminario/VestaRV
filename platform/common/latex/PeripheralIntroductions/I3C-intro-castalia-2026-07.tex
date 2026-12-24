@@ -58,4 +58,6 @@ A transaction is fully described by the control and command registers. The launc
 
 Because the serial core runs in the SMCLK domain, software must set \register{\register{SYSCLKCR}} to 0 (SMCLK from HFXT) before using the controller, exactly as for the SPI, UART, and I2C peripherals.
 
+The controller does not wait for a device that holds \pin{SCL} low. Do not connect a legacy I2C target that stretches the clock to this bus; use an \peripheral{I2Cx} master for it.
+
 In configurations that include it, \peripheral{I3C0} lives in the shared peripheral window behind the multi-core arbiter (see Section \ref{s:multicore}) in the mutex-bank page, sub-slot 1 at \texttt{0x6100}, so any hart can use it.
