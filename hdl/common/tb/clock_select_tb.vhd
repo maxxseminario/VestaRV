@@ -5,8 +5,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use ieee.math_real.all;
-use std.env.all;
 use work.constants.WDT_UNLCK_PASSWD;
 use work.periph_tb_pkg.all;
 
@@ -23,17 +21,17 @@ architecture sim of clock_select_tb is
 
     -- === Constants ===
     -- Register slots and control bits
-    constant SLOT_CLK_CR  : natural := 0;
-    constant SLOT_DIV_CR  : natural := 1;
+    constant SLOT_CLK_CR   : natural := 0;
+    constant SLOT_DIV_CR   : natural := 1;
     constant SLOT_WDT_PASS : natural := 12;
-    constant SLOT_WDT_CR  : natural := 13;
-    constant SLOT_TIM_CR  : natural := 0;
-    constant TEN          : natural := 64;
-    constant SSEL         : natural := 256;
-    constant LFXTOFF      : natural := 32;
-    constant HFXTOFF      : natural := 64;
-    constant SMCLK_LF     : natural := 4;
-    constant SMCLKOFF     : natural := 16;
+    constant SLOT_WDT_CR   : natural := 13;
+    constant SLOT_TIM_CR   : natural := 0;
+    constant TEN           : natural := 64;
+    constant SSEL          : natural := 256;
+    constant LFXTOFF       : natural := 32;
+    constant HFXTOFF       : natural := 64;
+    constant SMCLK_LF      : natural := 4;
+    constant SMCLKOFF      : natural := 16;
 
     -- === Signal declarations ===
     type time_arr is array (natural range <>) of time;
@@ -58,11 +56,11 @@ architecture sim of clock_select_tb is
 
     -- Register buses for SYSTEM and the timers
     type bus_arr is array (0 to 2) of periph_bus_t;
-    signal pbus  : bus_arr := (others => PERIPH_BUS_IDLE);
+    signal pbus : bus_arr := (others => PERIPH_BUS_IDLE);
 
     -- Watched clocks: MCLK, SMCLK, LFXT, HFXT and the two timer clocks
-    signal mon    : std_logic_vector(0 to 5);
-    signal armed  : boolean := false;
+    signal mon   : std_logic_vector(0 to 5);
+    signal armed : boolean := false;
 
     -- Edges and short phases of each clock, and the shortest legal phase
     type cnt_arr is array (0 to 5) of natural;
@@ -74,7 +72,10 @@ architecture sim of clock_select_tb is
     signal gate_en : std_logic_vector(0 to 2);
     signal gate_ck : std_logic_vector(0 to 2);
     type nat3 is array (0 to 2) of natural;
-    signal loose            : nat3 := (others => 0);
+    signal loose : nat3 := (others => 0);
+
+    -- Pass and fail counts
+    shared variable sb : scoreboard;
 
 begin
 
@@ -216,24 +217,24 @@ begin
     end generate;
 
     -- === Tests ===
+    -- Fails a run that hangs
+    time_limit("CLOCK_SELECT_TB", EPISODES * 10 ms);
+
     -- Runs the episodes of the chosen group
     stim: process
-        variable s1   : positive;
-        variable s2   : positive;
-        variable bad  : natural := 0;
-        variable eps  : natural := 0;
-        variable cr   : natural := 0;
-        variable cyc  : natural;
+        variable rand : random_gen;
+
+        -- Clocks found stopped, and episodes run
+        variable bad : natural := 0;
+        variable eps : natural := 0;
+
+        -- Period of LFXT, used for the waits
         variable slow : time;
-        variable t0   : time;
-        variable src  : natural;
 
         -- Random integer below n
         impure function rnd(n : natural) return natural is
-            variable r : real;
         begin
-            uniform(s1, s2, r);
-            return integer(floor(r * real(n)));
+            return rand.int(0, n - 1);
         end function;
 
         -- Writes one register, then waits gap MCLK cycles; a stopped MCLK does not hang it
@@ -263,20 +264,19 @@ begin
         begin
             armed      <= false;
             resetn_por <= '0';
-            half(0) <= 10 ns + rnd(30000) * 1 ps;
-            half(1) <= 200 ns + rnd(900000) * 1 ps;
-            half(2) <= 5 ns + rnd(60000) * 1 ps;
-            half(3) <= 5 ns + rnd(60000) * 1 ps;
+            half(0)    <= 10 ns + rnd(30000) * 1 ps;
+            half(1)    <= 200 ns + rnd(900000) * 1 ps;
+            half(2)    <= 5 ns + rnd(60000) * 1 ps;
+            half(3)    <= 5 ns + rnd(60000) * 1 ps;
             wait for 4 us + rnd(1000000) * 1 ps;
-            f := half(0);
             slow := half(1) * 2;
+            f    := half(0);
             for i in 1 to 3 loop
-                if half(i) < f then f := half(i); end if;
+                f := minimum(f, half(i));
             end loop;
             tmin       <= f - 1 ps;
             resetn_por <= '1';
             wait until resetn = '1';
-            cr := 0;
             wr(1, SLOT_TIM_CR, TEN);
             wr(2, SLOT_TIM_CR, TEN);
             wait for 1 us;
@@ -312,156 +312,190 @@ begin
                 alive(tag, i);
             end loop;
         end procedure;
+
+        -- SMCLK select, taken back after a random time
+        procedure test_smclk_select is
+            variable src : natural;
+        begin
+            src := 1 + rnd(3);
+            wr(0, SLOT_CLK_CR, src * SMCLK_LF, 4 + rnd(2 ** (1 + rnd(8))));
+            wr(0, SLOT_CLK_CR, 0);
+            wait for 8 * slow;
+            recover("SMCLK select taken back");
+        end procedure;
+
+        -- SMCLK select taken back with its source switched off, then on
+        procedure test_source_on is
+        begin
+            wr(0, SLOT_CLK_CR, LFXTOFF);
+            wait for 4 * slow;
+            wr(0, SLOT_CLK_CR, LFXTOFF + SMCLK_LF, 4 + rnd(2 ** (1 + rnd(8))));
+            wr(0, SLOT_CLK_CR, LFXTOFF);
+            wait for 8 * slow;
+            wr(0, SLOT_CLK_CR, 0);
+            wait for 8 * slow;
+            recover("source on after a select taken back");
+        end procedure;
+
+        -- Timer select, taken back
+        procedure test_timer_select is
+            variable src : natural;
+        begin
+            src := 1 + rnd(3);
+            wr(1, SLOT_TIM_CR, TEN + src * SSEL, 4 + rnd(2 ** (1 + rnd(8))));
+            wr(1, SLOT_TIM_CR, TEN);
+            wait for 8 * slow;
+            recover("timer select taken back");
+        end procedure;
+
+        -- MCLK select, taken back
+        procedure test_mclk_select is
+            variable src : natural;
+        begin
+            src := 2 + rnd(2);
+            wr(0, SLOT_CLK_CR, src, rnd(16));
+            wr(0, SLOT_CLK_CR, 0);
+            wait for 8 * slow;
+            recover("MCLK select taken back");
+        end procedure;
+
+        -- The source of a timer is switched off, then the timer moves away
+        procedure test_timer_source_off is
+            variable src : natural;
+            variable cr  : natural;
+        begin
+            src := 2 + rnd(2);
+            cr  := LFXTOFF;
+            if src = 3 then
+                wr(0, SLOT_CLK_CR, 2 + 2 * SMCLK_LF);
+                wait for 8 * slow;
+                cr := HFXTOFF + 2 + 2 * SMCLK_LF;
+            end if;
+            wr(1, SLOT_TIM_CR, TEN + src * SSEL);
+            wait for 8 * slow;
+            wr(0, SLOT_CLK_CR, cr);
+            wait for 4 * slow + rnd(1000) * 1 ns;
+            wr(1, SLOT_TIM_CR, TEN + SSEL * rnd(2));
+            wait for 12 * slow;
+            alive("timer moved off a stopped source", 4);
+            recover("timer source off");
+        end procedure;
+
+        -- Both dividers, any change at any spacing
+        procedure test_dividers is
+        begin
+            for k in 1 to 2 + rnd(6) loop
+                wr(0, SLOT_DIV_CR, rnd(4) + 8 * rnd(4), 4 + rnd(2 ** (1 + rnd(6))));
+            end loop;
+            wr(0, SLOT_DIV_CR, 0);
+            recover("divider changes");
+        end procedure;
+
+        -- SMCLK switched off, then a timer moves away from it
+        procedure test_smclk_off is
+        begin
+            wr(0, SLOT_CLK_CR, SMCLKOFF);
+            wait for 1 us;
+            wr(1, SLOT_TIM_CR, TEN + SSEL * (1 + rnd(3)));
+            wait for 12 * slow;
+            alive("timer moved off a stopped SMCLK", 4);
+            recover("SMCLK off");
+        end procedure;
+
+        -- Selecting a missing source and coming back must not stop the other clocks
+        procedure test_missing_source is
+            variable src : natural;
+        begin
+            src       := 1 + rnd(3);
+            dead(src) <= '1';
+            wait for 2 us;
+            wr(0, SLOT_CLK_CR, src * SMCLK_LF + LFXTOFF * rnd(2), 4 + rnd(200));
+            wr(2, SLOT_TIM_CR, TEN + 2 * SSEL, 4 + rnd(200));
+            wr(1, SLOT_TIM_CR, TEN + 3 * SSEL, 4 + rnd(200));
+            if rnd(2) = 0 then
+                wr(0, SLOT_CLK_CR, 0);
+                wr(2, SLOT_TIM_CR, TEN + SSEL);
+            else
+                -- The watchdog must bring the block back by itself
+                wr(0, SLOT_WDT_PASS, to_integer(unsigned(WDT_UNLCK_PASSWD)));
+                wr(0, SLOT_WDT_CR, 128 + 16, 0);
+                wait until resetn = '0' for 100 us;
+                if resetn /= '0' then
+                    bad := bad + 1;
+                    report "no watchdog reset" severity note;
+                end if;
+                armed <= false;
+                wait until resetn = '1' for 100 us;
+                wait for 1 us;
+                armed <= true;
+                wr(1, SLOT_TIM_CR, TEN);
+                wr(2, SLOT_TIM_CR, TEN + SSEL);
+            end if;
+            wait for 12 * slow;
+            for i in 0 to 5 loop
+                if i /= 2 or src /= 1 then
+                    alive("source " & integer'image(src) & " missing", i);
+                end if;
+            end loop;
+            dead <= "0000";
+        end procedure;
+
+        -- Any mix of selects, dividers and switched-off sources, at any spacing
+        procedure test_random_walk is
+            variable cr : natural;
+        begin
+            for k in 1 to 6 + rnd(10) loop
+                if rnd(5) = 0 then
+                    wr(0, SLOT_DIV_CR, rnd(4) + 8 * rnd(4));
+                elsif rnd(2) = 0 then
+                    cr := rnd(16) + LFXTOFF * rnd(16) + SMCLKOFF * (rnd(3) / 2);
+
+                    -- MCLK from LFXT is legal but slow, so use it rarely
+                    if (cr / 4) mod 4 = 1 and cr mod 4 = 1 and rnd(4) > 0 then
+                        cr := cr - 1;
+                    end if;
+                    wr(0, SLOT_CLK_CR, cr);
+                else
+                    wr(1 + rnd(2), SLOT_TIM_CR, TEN + SSEL * rnd(4));
+                end if;
+                if rnd(2) = 0 then
+                    wait for rnd(5000) * 1 ns;
+                end if;
+            end loop;
+            wr(0, SLOT_DIV_CR, 0);
+            recover("random walk");
+        end procedure;
     begin
-        -- Seeds the random numbers
-        s1 := SEED;
-        s2 := SEED + 77;
+        rand.seed(SEED, SEED + 77);
         for ep in 1 to EPISODES loop
             start;
             case GROUP_SEL is
-                when 0 =>
-                    -- SMCLK select, taken back after a random time
-                    src := 1 + rnd(3);
-                    wr(0, SLOT_CLK_CR, src * SMCLK_LF, 4 + rnd(2 ** (1 + rnd(8))));
-                    wr(0, SLOT_CLK_CR, 0);
-                    wait for 8 * slow;
-                    recover("SMCLK select taken back");
-
-                when 1 =>
-                    -- The same with the slow source switched off, then on
-                    wr(0, SLOT_CLK_CR, LFXTOFF);
-                    wait for 4 * slow;
-                    wr(0, SLOT_CLK_CR, LFXTOFF + SMCLK_LF, 4 + rnd(2 ** (1 + rnd(8))));
-                    wr(0, SLOT_CLK_CR, LFXTOFF);
-                    wait for 8 * slow;
-                    wr(0, SLOT_CLK_CR, 0);
-                    wait for 8 * slow;
-                    recover("source on after a select taken back");
-
-                when 2 =>
-                    -- Timer select, taken back
-                    src := 1 + rnd(3);
-                    wr(1, SLOT_TIM_CR, TEN + src * SSEL, 4 + rnd(2 ** (1 + rnd(8))));
-                    wr(1, SLOT_TIM_CR, TEN);
-                    wait for 8 * slow;
-                    recover("timer select taken back");
-
-                when 3 =>
-                    -- MCLK select, taken back
-                    src := 2 + rnd(2);
-                    wr(0, SLOT_CLK_CR, src, rnd(16));
-                    wr(0, SLOT_CLK_CR, 0);
-                    wait for 8 * slow;
-                    recover("MCLK select taken back");
-
-                when 4 =>
-                    -- The source of a timer is switched off, then the timer moves away
-                    src := 2 + rnd(2);
-                    cr  := LFXTOFF;
-                    if src = 3 then
-                        wr(0, SLOT_CLK_CR, 2 + 2 * SMCLK_LF);
-                        wait for 8 * slow;
-                        cr := HFXTOFF + 2 + 2 * SMCLK_LF;
-                    end if;
-                    wr(1, SLOT_TIM_CR, TEN + src * SSEL);
-                    wait for 8 * slow;
-                    wr(0, SLOT_CLK_CR, cr);
-                    wait for 4 * slow + rnd(1000) * 1 ns;
-                    wr(1, SLOT_TIM_CR, TEN + SSEL * rnd(2));
-                    wait for 12 * slow;
-                    alive("timer moved off a stopped source", 4);
-                    recover("timer source off");
-
-                when 6 =>
-                    -- Both dividers, any change at any spacing
-                    for k in 1 to 2 + rnd(6) loop
-                        wr(0, SLOT_DIV_CR, rnd(4) + 8 * rnd(4), 4 + rnd(2 ** (1 + rnd(6))));
-                    end loop;
-                    wr(0, SLOT_DIV_CR, 0);
-                    recover("divider changes");
-
-                when 7 =>
-                    -- SMCLK switched off, then a timer moves away from it
-                    wr(0, SLOT_CLK_CR, SMCLKOFF);
-                    wait for 1 us;
-                    wr(1, SLOT_TIM_CR, TEN + SSEL * (1 + rnd(3)));
-                    wait for 12 * slow;
-                    alive("timer moved off a stopped SMCLK", 4);
-                    recover("SMCLK off");
-
-                when 8 =>
-                    -- Selecting a missing source and coming back must not stop the other clocks
-                    src       := 1 + rnd(3);
-                    dead(src) <= '1';
-                    wait for 2 us;
-                    wr(0, SLOT_CLK_CR, src * SMCLK_LF + LFXTOFF * rnd(2), 4 + rnd(200));
-                    wr(2, SLOT_TIM_CR, TEN + 2 * SSEL, 4 + rnd(200));
-                    wr(1, SLOT_TIM_CR, TEN + 3 * SSEL, 4 + rnd(200));
-                    if rnd(2) = 0 then
-                        wr(0, SLOT_CLK_CR, 0);
-                        wr(2, SLOT_TIM_CR, TEN + SSEL);
-                    else
-                        -- The watchdog must bring the block back by itself
-                        wr(0, SLOT_WDT_PASS, to_integer(unsigned(WDT_UNLCK_PASSWD)));
-                        wr(0, SLOT_WDT_CR, 128 + 16, 0);
-                        wait until resetn = '0' for 100 us;
-                        if resetn /= '0' then
-                            bad := bad + 1;
-                            report "no watchdog reset" severity note;
-                        end if;
-                        armed <= false;
-                        wait until resetn = '1' for 100 us;
-                        wait for 1 us;
-                        armed <= true;
-                        wr(1, SLOT_TIM_CR, TEN);
-                        wr(2, SLOT_TIM_CR, TEN + SSEL);
-                    end if;
-                    wait for 12 * slow;
-                    for i in 0 to 5 loop
-                        if i /= 2 or src /= 1 then
-                            alive("source " & integer'image(src) & " missing", i);
-                        end if;
-                    end loop;
-                    dead <= "0000";
-
-                when others =>
-                    -- Any mix of selects, dividers and switched-off sources, at any spacing
-                    for k in 1 to 6 + rnd(10) loop
-                        if rnd(5) = 0 then
-                            wr(0, SLOT_DIV_CR, rnd(4) + 8 * rnd(4));
-                        elsif rnd(2) = 0 then
-                            cr := rnd(16) + LFXTOFF * rnd(16) + SMCLKOFF * (rnd(3) / 2);
-
-                            -- MCLK from LFXT is legal but slow, so use it rarely
-                            if (cr / 4) mod 4 = 1 and cr mod 4 = 1 and rnd(4) > 0 then
-                                cr := cr - 1;
-                            end if;
-                            wr(0, SLOT_CLK_CR, cr);
-                        else
-                            wr(1 + rnd(2), SLOT_TIM_CR, TEN + SSEL * rnd(4));
-                        end if;
-                        if rnd(2) = 0 then
-                            wait for rnd(5000) * 1 ns;
-                        end if;
-                    end loop;
-                    wr(0, SLOT_DIV_CR, 0);
-                    recover("random walk");
+                when 0      => test_smclk_select;
+                when 1      => test_source_on;
+                when 2      => test_timer_select;
+                when 3      => test_mclk_select;
+                when 4      => test_timer_source_off;
+                when 6      => test_dividers;
+                when 7      => test_smclk_off;
+                when 8      => test_missing_source;
+                when others => test_random_walk;
             end case;
             armed <= false;
         end loop;
 
-        -- Final result
-        report "clock_select_tb group " & integer'image(GROUP_SEL) & ": episodes " & integer'image(eps)
-            & " stopped " & integer'image(bad) & " short mclk " & integer'image(shorts(0))
-            & " smclk " & integer'image(shorts(1)) & " lfxt " & integer'image(shorts(2))
-            & " hfxt " & integer'image(shorts(3)) & " tim0 " & integer'image(shorts(4))
-            & " tim1 " & integer'image(shorts(5)) & " loose enables " & integer'image(loose(0) + loose(1) + loose(2)) severity note;
-        if bad = 0 and shorts = (0, 0, 0, 0, 0, 0) and loose = (0, 0, 0) and eps = EPISODES then
-            report "CLOCK_SELECT_TB PASS" severity note;
-        else
-            report "CLOCK_SELECT_TB FAIL" severity note;
-        end if;
-        finish;
+        -- Verdict
+        report "clock_select_tb group " & integer'image(GROUP_SEL) & ": episodes " & integer'image(eps) severity note;
+        sb.check(eps = EPISODES, "every episode ran");
+        sb.check(bad = 0, integer'image(bad) & " clocks stopped");
+        for i in shorts'range loop
+            sb.check(shorts(i) = 0, integer'image(shorts(i)) & " short phases on clock " & integer'image(i));
+        end loop;
+        for i in loose'range loop
+            sb.check(loose(i) = 0, integer'image(loose(i)) & " moves of gate enable " & integer'image(i)
+                                   & " at a low clock");
+        end loop;
+        sb.finish("CLOCK_SELECT_TB");
+        wait;
     end process;
 
 end architecture sim;
