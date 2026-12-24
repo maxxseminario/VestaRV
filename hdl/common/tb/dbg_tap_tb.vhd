@@ -235,6 +235,29 @@ begin
                           rop = RSP_SUCCESS and d = x"0D3A5EED");
         end procedure;
 
+        -- J12: a failed access is kept in dtmcs and blocks new requests until it is cleared
+        procedure test_kept_error is
+        begin
+            tap_dmi(OP_WRITE, A_DATA0, x"5AFE0D3A");
+            load_ir(IR_DMI);
+            scan_dmi(OP_READ, A_UNIMPL, ZERO);
+            tck_run(jtag, TCK_HALF, '0', N_IDLE);
+            load_ir(IR_DTMCS);
+            scan_word(ZERO);
+            sb.check_slv("J12a: dtmcs.dmistat = 2 after a failed access", d(11 downto 10), "10");
+
+            -- This write must be ignored
+            load_ir(IR_DMI);
+            scan_dmi(OP_WRITE, A_DATA0, x"0BAD0BAD");
+            tck_run(jtag, TCK_HALF, '0', N_IDLE);
+            clear_dmi_error;
+            scan_word(ZERO);
+            sb.check_slv("J12b: dmireset clears dmistat", d(11 downto 10), "00");
+            tap_dmi(OP_READ, A_DATA0);
+            sb.check_true("J12c: a request after the failed access is ignored",
+                          rop = RSP_SUCCESS and d = x"5AFE0D3A");
+        end procedure;
+
     begin
         report "=== dbg_tap_tb start ===" severity note;
 
@@ -242,6 +265,7 @@ begin
         test_boot;
         test_tap_access;
         test_raw_port;
+        test_kept_error;
 
         sb.finish("DBG_TAP_TB");
         wait;
