@@ -1,5 +1,4 @@
--- Break-before-make glitch-free clock mux, with behavioural models of the three standard cells it instantiates.
--- The real library cells are bound in synthesis.
+-- Glitch-free clock mux, break before make, with simulation models of its cells
 
 -- === Flop with set ===
 library ieee;
@@ -155,12 +154,11 @@ begin
     resetp <= not resetn;
     ClkOut <= or_reduce(ClkGated);
 
-    -- A slice blocks the others until all its stages are clear, so a select taken back early cannot open two slices.
+    -- A slice blocks the others until all its stages are clear
     Busy  <= EnQ or EnQQ or EnQQQ;
     ClkEn <= En or Busy;
 
-    -- A slice opens only after two captures in a row. Two slices can capture at the same moment, before either sees the
-    -- other's Busy, but then the second capture of at least one of them reads '0'.
+    -- Needs two captures in a row, because two slices can capture at the same moment
     Opened <= EnQQ and EnQQQ;
 
     -- A clock may open only while no other is busy

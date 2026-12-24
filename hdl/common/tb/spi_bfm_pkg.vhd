@@ -1,26 +1,24 @@
--- VestaRV: SPI pad-level BFM
--- Drives the SPI peripheral's slave port as an external master: the model drives SCK and MOSI, and the DUT in slave mode shifts out on MISO. The record members map onto the DUT's slave inputs in the TB (sck_in <= e.sck, mosi_in <= e.mosi); the TB observes miso_out and `half` is the SCK half-period.
--- Data is LSB-first, the DUT samples MOSI on the trailing (falling) SCK edge, and MOSI is held past that edge to avoid a sample race.
--- Master-mode transfers are driven by writing the DUT's registers instead, so the DUT generates SCK and MOSI itself and any MOSI-to-MISO loopback stays a concurrent assignment in the TB.
+-- VestaRV: SPI pad model for test benches
+-- Acts as an external master that drives SCK and MOSI of the chip in slave mode
 
 library ieee;
 use ieee.std_logic_1164.all;
 
 package spi_bfm_pkg is
 
-    -- TB-driven external-master lines into the DUT slave port.
+    -- Lines driven by the external master
     type spi_ext_master_t is record
         sck  : std_logic;
         mosi : std_logic;
     end record;
 
-    -- Idle value: clock and data both low.
+    -- Idle value: clock and data both low
     constant SPI_EXT_MASTER_IDLE : spi_ext_master_t := (
         sck  => '0',
         mosi => '0'
     );
 
-    -- Drive one byte into the DUT slave, LSB first, with the DUT sampling on the falling SCK edge.
+    -- Sends one byte, lowest bit first, where half is the time between two SCK steps
     procedure spi_ext_send_byte(
         signal e : inout spi_ext_master_t;
         d        : in    std_logic_vector(7 downto 0);
@@ -28,23 +26,22 @@ package spi_bfm_pkg is
 
 end package spi_bfm_pkg;
 
-
 package body spi_bfm_pkg is
 
-    -- Sends one byte to the slave
+    -- Sends one byte
     procedure spi_ext_send_byte(
         signal e : inout spi_ext_master_t;
         d        : in    std_logic_vector(7 downto 0);
         half     : in    time) is
     begin
-        -- One bit per SCK period: set MOSI, raise SCK, then drop it.
+        -- MOSI stays valid past the falling SCK edge, where the slave samples it
         for i in 0 to 7 loop
             e.mosi <= d(i);
             wait for half;
             e.sck  <= '1';
-            wait for half;   -- leading edge (slave shifts out)
+            wait for half;
             e.sck  <= '0';
-            wait for half;   -- trailing edge (slave samples MOSI)
+            wait for half;
         end loop;
     end procedure;
 

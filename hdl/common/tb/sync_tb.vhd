@@ -1,8 +1,6 @@
 -- VestaRV: sync testbench
--- Self-checking unit bench for the CDC synchroniser. Four instances cover the generic matrix in one run: WIDTH 1 and 4 against DEPTH 2 and 3, with a non-zero RST_VAL on one of them.
--- The latency claim is graded as EXACTLY DEPTH, not at least DEPTH: q must be unchanged after each of the first DEPTH-1 edges and must equal the new value after edge DEPTH, and the step is applied one bit at a time so a chain that crossed between bits would show on its neighbours.
--- A hand-rolled ONE-flop chain runs off the same d, clk and areset as the DEPTH=2 DUT and is the negative control: the same predicate that passes on the DUT fails on it, which is what makes the latency checks load-bearing rather than tautological.
--- The glitch group states the property a synchroniser actually has. A pulse shorter than one clock period may or may not be sampled, so the bench asserts the weaker true thing -- q takes no value it had not already taken -- plus the strict case, a sub-period pulse laid strictly between two edges, which can never appear on q at all.
+-- Checks the synchronizer at several widths and depths for exact delay, reset value and glitches
+-- A chain with one stage less must fail the delay check, which proves that the check works
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -16,17 +14,14 @@ end entity sync_tb;
 architecture sim of sync_tb is
 
     -- === Constants ===
+    -- Clock period, and delay of a sample after a clock edge
     constant PERIOD : time := 20 ns;
-    constant SETTLE : time := 1 ns;    -- sample this far past a rising edge
+    constant SETTLE : time := 1 ns;
 
-    -- The non-zero reset value, carried by dut_w4_d2 alone so that a stage
-    -- resetting to zero when it should not shows up as a difference between
-    -- the two WIDTH=4 instances and not as a silent pass.
+    -- Nonzero reset value, on one instance only
     constant RSTV4 : std_logic_vector(3 downto 0) := "1010";
 
-    -- Never driven on d outside the strict glitch check, and unreachable as a
-    -- resting value of q anywhere else in the stimulus, so seeing it at all is
-    -- proof that a sub-period pulse was captured.
+    -- Value used only for the glitch, so seeing it on an output means the glitch was sampled
     constant GLITCHV : std_logic_vector(3 downto 0) := "0110";
 
     -- === Signal declarations ===
@@ -41,13 +36,14 @@ architecture sim of sync_tb is
     -- Outputs of the chains, by width and depth
     signal q1_d2, q1_d3 : std_logic_vector(0 downto 0);
     signal q4_d2, q4_d3 : std_logic_vector(3 downto 0);
-    -- A bare literal RST_VAL binds with ascending bounds; "100" must still set bit 2.
+
+    -- Output with a literal reset value, whose bit order must be kept
     signal q3_lit : std_logic_vector(2 downto 0);
 
-    -- Negative control: the DEPTH=2 chain with one stage removed.
+    -- Output of the one-stage chain
     signal nc_q : std_logic;
 
-    -- Every value q4_d3 has ever held, indexed by the value itself.
+    -- Every value that q4_d3 has held
     signal seen : std_logic_vector(0 to 15) := (others => '0');
 
     -- Stops the clock at the end
@@ -59,6 +55,7 @@ architecture sim of sync_tb is
 begin
 
     -- === Clock ===
+    -- Clock
     clk <= not clk after PERIOD / 2 when not tb_done else '0';
 
     -- === Devices under test ===
@@ -131,8 +128,7 @@ begin
         );
 
     -- === Monitors ===
-    -- The negative control. Identical to dut_w1_d2 in clock, reset and data;
-    -- it differs in exactly one thing, the missing second stage.
+    -- Chain with one stage missing, for the negative control
     negctl : process (clk, areset)
     begin
         if areset = '0' then
@@ -142,7 +138,7 @@ begin
         end if;
     end process negctl;
 
-    -- Runs continuously, including through resets and glitches.
+    -- Records every value of q4_d3
     watcher : process (q4_d3)
     begin
         if not is_x(q4_d3) then
@@ -154,16 +150,14 @@ begin
     -- Runs every test group in order
     stim : process
 
-        -- Rising edge, then far enough past it that q has settled.
+        -- Waits for a clock edge and lets the outputs settle
         procedure edge is
         begin
             wait until rising_edge(clk);
             wait for SETTLE;
         end procedure;
 
-        -- Apply a step on d4 at a falling edge and grade the WIDTH=4 pair.
-        -- old_v is what q holds now; new_v is what it must hold after exactly
-        -- DEPTH edges and not one edge sooner.
+        -- Steps d4 and checks that each chain moves after exactly its own depth
         procedure step4(
             tag   : in string;
             new_v : in std_logic_vector(3 downto 0)) is
@@ -175,21 +169,23 @@ begin
             wait until falling_edge(clk);
             d4 <= new_v;
 
-            edge;   -- edge 1
+            -- After the first edge
+            edge;
             sb.check_slv(tag & " w4 d2 unchanged at edge 1", q4_d2, old2);
             sb.check_slv(tag & " w4 d3 unchanged at edge 1", q4_d3, old3);
 
-            edge;   -- edge 2: the DEPTH=2 chain arrives here and only here
+            -- After the second edge
+            edge;
             sb.check_slv(tag & " w4 d2 arrives at edge 2", q4_d2, new_v);
             sb.check_slv(tag & " w4 d3 unchanged at edge 2", q4_d3, old3);
 
-            edge;   -- edge 3: the DEPTH=3 chain arrives
+            -- After the third edge
+            edge;
             sb.check_slv(tag & " w4 d3 arrives at edge 3", q4_d3, new_v);
             sb.check_slv(tag & " w4 d2 holds after arrival", q4_d2, new_v);
         end procedure;
 
-        -- The same grading for the WIDTH=1 pair, with the one-deep negative
-        -- control sampled beside them at every edge.
+        -- Same for the one-bit chains, with the one-stage chain beside them
         procedure step1(
             tag   : in string;
             new_v : in std_logic) is
@@ -203,24 +199,24 @@ begin
             wait until falling_edge(clk);
             d1(0) <= new_v;
 
-            edge;   -- edge 1
+            -- After the first edge, where only the one-stage chain has moved
+            edge;
             sb.check_slv(tag & " w1 d2 unchanged at edge 1", q1_d2, old2);
             sb.check_slv(tag & " w1 d3 unchanged at edge 1", q1_d3, old3);
-            -- NEGATIVE CONTROL. The predicate graded on the line above is
-            -- "unchanged at edge 1"; on a chain with one stage removed it is
-            -- false, and this is the check that says so.
             sb.check_true(tag & " NEGCTRL one-deep chain has already moved at edge 1",
                           nc_q = new_v and q1_d2 = old2);
 
-            edge;   -- edge 2
+            -- After the second edge
+            edge;
             sb.check_slv(tag & " w1 d2 arrives at edge 2", q1_d2, nv1);
             sb.check_slv(tag & " w1 d3 unchanged at edge 2", q1_d3, old3);
 
-            edge;   -- edge 3
+            -- After the third edge
+            edge;
             sb.check_slv(tag & " w1 d3 arrives at edge 3", q1_d3, nv1);
         end procedure;
 
-        -- Settle every chain on the values now on d.
+        -- Lets every chain settle
         procedure quiesce is
         begin
             for i in 1 to 5 loop
@@ -233,9 +229,7 @@ begin
 
     begin
 
-        /* ---- GROUP 1: the reset value, while areset is held --------------
-           d is the OPPOSITE of every reset value here, so a stage that failed
-           to reset would read as d and not as RST_VAL. */
+        -- GROUP 1: reset values, with the inputs at the opposite value
         d1(0) <= '1';
         d4    <= "1111";
         for i in 1 to 4 loop
@@ -248,33 +242,30 @@ begin
         sb.check_slv("G1 w3 literal RST_VAL 100 is positional, bit 2 set", q3_lit, "100");
         sb.check_slv("G1 w4 d3 holds RST_VAL 0000 under areset", q4_d3, "0000");
 
-        /* ---- GROUP 2: release, and the first data takes exactly DEPTH -----
-           d has been at its final value throughout, so the only thing moving
-           is the reset release. */
+        -- GROUP 2: after reset the first data arrives with the exact delay
         wait until falling_edge(clk);
         areset <= '1';
 
-        edge;   -- edge 1
+        -- After the first edge
+        edge;
         sb.check_slv("G2 w1 d2 still RST_VAL at edge 1", q1_d2, "0");
         sb.check_slv("G2 w1 d3 still RST_VAL at edge 1", q1_d3, "1");
         sb.check_slv("G2 w4 d2 still RST_VAL at edge 1", q4_d2, RSTV4);
         sb.check_slv("G2 w4 d3 still RST_VAL at edge 1", q4_d3, "0000");
 
-        edge;   -- edge 2
+        -- After the second edge
+        edge;
         sb.check_slv("G2 w1 d2 arrives at edge 2", q1_d2, "1");
         sb.check_slv("G2 w4 d2 arrives at edge 2", q4_d2, "1111");
         sb.check_slv("G2 w1 d3 still RST_VAL at edge 2", q1_d3, "1");
         sb.check_slv("G2 w4 d3 still RST_VAL at edge 2", q4_d3, "0000");
 
-        edge;   -- edge 3
+        -- After the third edge
+        edge;
         sb.check_slv("G2 w1 d3 arrives at edge 3", q1_d3, "1");
         sb.check_slv("G2 w4 d3 arrives at edge 3", q4_d3, "1111");
 
-        /* ---- GROUP 3: a step on each bit, one bit at a time ---------------
-           Every check in step4 grades the WHOLE vector, so a chain that leaked
-           into a neighbouring bit fails on the neighbour, not on the bit that
-           moved. Walk up from 0000 setting one bit at a time, then back down
-           clearing one at a time, which exercises both edges on all four. */
+        -- GROUP 3: a step on each bit, with the other bits unchanged
         d4 <= "0000";
         d1(0) <= '0';
         quiesce;
@@ -291,21 +282,18 @@ begin
             step4("G3 clear bit " & integer'image(k), v4);
         end loop;
 
-        /* ---- GROUP 4: the WIDTH=1 pair and the negative control ----------- */
+        -- GROUP 4: the one-bit chains and the negative control
         step1("G4 rise", '1');
         step1("G4 fall", '0');
 
-        /* ---- GROUP 5: areset is ASYNCHRONOUS -----------------------------
-           Assert it strictly between two edges, with every q at all ones, and
-           require the reset value BEFORE the next edge arrives. A synchronous
-           reset would still be showing 1111 here. */
+        -- GROUP 5: reset is asynchronous, so it acts between two clock edges
         d4 <= "1111";
         d1(0) <= '1';
         quiesce;
         sb.check_slv("G5 w4 d3 loaded with 1111", q4_d3, "1111");
 
         wait until rising_edge(clk);
-        wait for PERIOD / 4;            -- a quarter period short of any edge
+        wait for PERIOD / 4;
         areset <= '0';
         wait for PERIOD / 8;
         sb.check_slv("G5 w1 d2 reset between edges", q1_d2, "0");
@@ -319,20 +307,16 @@ begin
         d1(0) <= '0';
         quiesce;
 
-        /* ---- GROUP 6: a pulse shorter than one clock period ---------------
-           6a is the strict case: the pulse lies wholly between two rising
-           edges, so no stage can sample it and GLITCHV must never reach q.
-           6b is the general property: pulses laid at eight offsets across the
-           period, some of which DO straddle an edge and are legitimately
-           captured, may still only produce a value q has already held. */
+        -- GROUP 6: pulses shorter than one clock period
         seen_before := seen;
         sb.check_true("G6a GLITCHV unseen before the glitch",
                       seen_before(to_integer(unsigned(GLITCHV))) = '0');
 
+        -- 6a: a pulse between two clock edges is never seen
         for rep in 1 to 4 loop
             wait until rising_edge(clk);
             wait for PERIOD / 4;
-            d4 <= GLITCHV;              -- pulse of PERIOD/4, no edge inside it
+            d4 <= GLITCHV;
             wait for PERIOD / 4;
             d4 <= "0000";
             wait for PERIOD / 4;
@@ -343,7 +327,7 @@ begin
         sb.check_true("G6a GLITCHV never reached q",
                       seen(to_integer(unsigned(GLITCHV))) = '0');
 
-        -- 6b. d has held 0000 and 1111 already, so both are in seen_before.
+        -- 6b: a pulse at any offset gives no value that q has not already held
         d4 <= "1111";
         quiesce;
         d4 <= "0000";
@@ -354,7 +338,7 @@ begin
             wait until rising_edge(clk);
             wait for (PERIOD * off) / 8;
             d4 <= "1111";
-            wait for PERIOD / 8;        -- one eighth of a period, always short
+            wait for PERIOD / 8;
             d4 <= "0000";
             quiesce;
             for v in 0 to 15 loop
@@ -364,10 +348,7 @@ begin
             end loop;
         end loop;
 
-        /* ---- GROUP 7: the negative control, stated once on its own --------
-           Latency measured, not asserted: the two-deep chain and the one-deep
-           model are fed the same step and the edge at which each moves is
-           recorded. If these were equal the whole bench would be vacuous. */
+        -- GROUP 7: the one-stage chain moves one edge before the real one
         d1(0) <= '0';
         quiesce;
         wait until falling_edge(clk);
@@ -378,6 +359,7 @@ begin
         edge;
         sb.check_true("G7 DUT moved at edge 2", q1_d2 = "1");
 
+        -- Verdict
         sb.report_summary("SYNC_TB");
         tb_done <= true;
         stop;

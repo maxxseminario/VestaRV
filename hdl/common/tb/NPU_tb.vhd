@@ -1,116 +1,119 @@
 -- VestaRV: NPU testbench
--- Drives NPU.vhd with the staging SRAM instantiated alongside it. The network under test is y = 2x^2 + 1 over x = [-1,1], one hidden layer of 5 neurons.
--- The bench resets the NPU, loads SRAM with the integers from npu_fp_inputs.txt and npu_fp_weights.txt (both must sit in the simulation directory; FPMLPNN_test.m generates them), configures the MMRs per layer, and runs every test point.
--- Outputs are read back from SRAM, checked against npu_expected_fp_outputs.txt and written to npu_actual_fp_outputs.txt.
--- Two further phases follow the inference passes: the think-done IRQ checks and the event-fabric task_think checks.
+-- Runs a small two-layer network with a staging SRAM and checks it against a reference
+-- Then checks the think-done interrupt and the event-fabric start pulse
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
--- Standard libraries
 
 library std;
 use std.standard.all;
 use std.textio.all;
 use std.env.all;
 library work;
--- Synthesizable Fixed Point libraries created by David Bishop for VHDL 2008
+
+-- Fixed point library
 use work.fixed_float_types.all;
 use work.fixed_pkg.all;
 
 entity NPU_tb is
 	generic (
-		-- Think-done IRQ negative control: 0 = clean run, the only PASS-eligible mode.
-		-- 1 = deliberately SKIP the W1C clear write in the IRQ-c phase while still checking for the cleared flag and IRQ, so both stay asserted and that check must FAIL.
+		-- 1 skips the flag clear write, so the interrupt checks must fail
 		NEGCTRL : integer := 0
 	);
 end NPU_tb;
 
 architecture testbench of NPU_tb is
-    ----- Clock Information
-    constant CLK_FREQ   : integer 	:= 100e6;                -- 100 MHz
-    constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;     -- 10 ns for 100 MHz (may need to increase)
+    -- === Constants ===
+    -- Clock
+    constant CLK_FREQ   : integer 	:= 100e6;
+    constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
 
-	----- Constants
-	-- Memory Assert/Deassert Constants (Active Low)
+	-- Active-low memory strobes
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
-	-- Memory Address Bus Constants
+
+	-- Register addresses
 	constant MmrAddrNPUCR		: natural	:= 0;
 	constant MmrAddrNPUIVSAR	: natural	:= 1;
 	constant MmrAddrNPUWVSAR	: natural	:= 2;
 	constant MmrAddrNPUOVSAR	: natural	:= 3;
-	constant MmrAddrNPUSR		: natural	:= 4;	-- think-done status register: THINKDONE is sticky, write-1-to-clear
-	-- Generic Defaults Values
+	constant MmrAddrNPUSR		: natural	:= 4;
+
+	-- Fixed point formats of the NPU
 	constant X_M_BITS					: integer := 0;
     constant W_M_BITS					: integer := 3;
     constant Y_M_BITS					: integer := 3;
 	constant N_BITS						: integer := 15;
 	constant RHO						: integer := 2;
 
-    ----- NPU Port Signals
-    -- System Signals
-    signal Clk			: std_logic;						-- NPU Main Clock
-    signal ResetN		: std_logic;						-- NPU Active-Low Reset
-    -- Memory Address Bus to Memory Mapped Registers Signals
+    -- === Signal declarations ===
+    -- Clock and reset
+    signal Clk			: std_logic;
+    signal ResetN		: std_logic;
+
+    -- Register bus from the MCU
 	signal  MabMmrA		: std_logic_vector(3 downto 0)
-							:= (others => '0');	    		-- MCU To NPU MMR - Address
+							:= (others => '0');
     signal MabMmrD		: std_logic_vector(31 downto 0)
-								:= (others => '0');			-- MCU To NPU MMR - Data Input
-    signal MabMmrCLK	: std_logic;						-- MCU To NPU MMR - Clock
-    signal MabMmrCEN	: std_logic := MEM_DEASSERT;		-- MCU To NPU MMR - Chip Enable
+								:= (others => '0');
+    signal MabMmrCLK	: std_logic;
+    signal MabMmrCEN	: std_logic := MEM_DEASSERT;
     signal MabMmrWEN	: std_logic_vector(3 downto 0)
-							:= (others => MEM_DEASSERT);	-- MCU To NPU MMR - Write Enable
-    signal MabMmrQ		: std_logic_vector(31 downto 0);	-- MCU To NPU MMR - Data Output
-    -- NPU to SRAM Interface Signals
-    signal NpuSramA		: std_logic_vector(11 downto 0);	-- NPU To SRAM - Address
-    signal NpuSramD		: std_logic_vector(31 downto 0);	-- NPU To SRAM - Data Input
-    signal NpuSramCLK	: std_logic;						-- NPU To SRAM - Clock
-    signal NpuSramCEN	: std_logic;						-- NPU To SRAM - Chip Enable
-    signal NpuSramGWEN	: std_logic;						-- NPU To SRAM - Global Write Enable
-    signal NpuSramWEN	: std_logic_vector(3 downto 0);		-- NPU To SRAM - Write Enable
-    signal NpuSramQ		: std_logic_vector(31 downto 0);	-- NPU From SRAM - Data Output
-    -- NPU Status Signal
-    signal NpuActive	: std_logic;						-- NPU Active Signal for Arbitration
-    -- NPU Interrupt Signal (irq_router source 120)
-    signal ThinkDoneIrq	: std_logic;						-- Think-Done IRQ (registered level on Clk)
-    -- Event-fabric task port: a one-MabMmrCLK pulse that starts a THINK exactly like a register write of NPUCR bit 16.
-    signal task_think	: std_logic := '0';					-- fabric task pulse (MabMmrCLK domain)
+							:= (others => MEM_DEASSERT);
+    signal MabMmrQ		: std_logic_vector(31 downto 0);
 
-	-- SRAM Input Signals (MUXed by NPU)
-	signal NpuSramA_out	: std_logic_vector(11 downto 0);	-- NPU To SRAM - Address (to SRAM)
-    signal NpuSramD_out	: std_logic_vector(31 downto 0);	-- NPU To SRAM - Data Input
-    signal NpuSramCLK_out	: std_logic;					-- NPU To SRAM - Clock
-    signal NpuSramCEN_out	: std_logic;					-- NPU To SRAM - Chip Enable
-    signal NpuSramGWEN_out	: std_logic;					-- NPU To SRAM - Global Write Enable
-    signal NpuSramWEN_out	: std_logic_vector(3 downto 0);	-- NPU To SRAM - Write Enable
-    ----- MCU to SRAM Interface Signals (Testbench controlled)
+    -- SRAM port of the NPU
+    signal NpuSramA		: std_logic_vector(11 downto 0);
+    signal NpuSramD		: std_logic_vector(31 downto 0);
+    signal NpuSramCLK	: std_logic;
+    signal NpuSramCEN	: std_logic;
+    signal NpuSramGWEN	: std_logic;
+    signal NpuSramWEN	: std_logic_vector(3 downto 0);
+    signal NpuSramQ		: std_logic_vector(31 downto 0);
+
+    -- Status and think-done interrupt
+    signal NpuActive	: std_logic;
+    signal ThinkDoneIrq	: std_logic;
+
+    -- Event-fabric start pulse
+    signal task_think	: std_logic := '0';
+
+	-- SRAM port after the NPU mux
+	signal NpuSramA_out	: std_logic_vector(11 downto 0);
+    signal NpuSramD_out	: std_logic_vector(31 downto 0);
+    signal NpuSramCLK_out	: std_logic;
+    signal NpuSramCEN_out	: std_logic;
+    signal NpuSramGWEN_out	: std_logic;
+    signal NpuSramWEN_out	: std_logic_vector(3 downto 0);
+
+    -- MCU side of the SRAM, driven by this bench
     signal MabSramA		: std_logic_vector(11 downto 0)
-							:= (others => '0');				-- MCU To SRAM - Address
+							:= (others => '0');
     signal MabSramD		: std_logic_vector(31 downto 0)
-							:= (others => '0');	    		-- MCU To SRAM - Data Inputs
-    signal MabSramCLK	: std_logic;						-- MCU To SRAM - Clock
-    signal MabSramCEN	: std_logic := MEM_DEASSERT;		-- MCU To SRAM - Chip Enable
-    signal MabSramGWEN	: std_logic := MEM_DEASSERT;		-- MCU To SRAM - Global Write Enable
+							:= (others => '0');
+    signal MabSramCLK	: std_logic;
+    signal MabSramCEN	: std_logic := MEM_DEASSERT;
+    signal MabSramGWEN	: std_logic := MEM_DEASSERT;
     signal MabSramWEN	: std_logic_vector(3 downto 0)
-							:= (others => MEM_DEASSERT);	-- MCU To SRAM - Write Enable
-    signal MabSramPGEN	: std_logic := '0';					-- MCU To SRAM - Power Gating Input
-    signal MabSramQ		: std_logic_vector(31 downto 0);	-- MCU From SRAM - Data Outputs
+							:= (others => MEM_DEASSERT);
+    signal MabSramPGEN	: std_logic := '0';
+    signal MabSramQ		: std_logic_vector(31 downto 0);
 
-    ----- Arbitrated SRAM Signals (Internal to testbench)
-    signal SramA		: std_logic_vector(11 downto 0);	-- Arbitrated SRAM Address
-    signal SramD		: std_logic_vector(31 downto 0);	-- Arbitrated SRAM Data Input
-    signal SramCLK		: std_logic;						-- Arbitrated SRAM Clock
-    signal SramCEN		: std_logic;						-- Arbitrated SRAM Chip Enable
-    signal SramGWEN		: std_logic;						-- Arbitrated SRAM Global Write Enable
-    signal SramWEN		: std_logic_vector(3 downto 0);		-- Arbitrated SRAM Write Enable
-    signal SramQ		: std_logic_vector(31 downto 0);	-- SRAM Data Output
-    signal SramClkEn	: std_logic;						-- SRAM Clock Enable
+    -- Leftover arbitrated SRAM signals
+    signal SramA		: std_logic_vector(11 downto 0);
+    signal SramD		: std_logic_vector(31 downto 0);
+    signal SramCLK		: std_logic;
+    signal SramCEN		: std_logic;
+    signal SramGWEN		: std_logic;
+    signal SramWEN		: std_logic_vector(3 downto 0);
+    signal SramQ		: std_logic_vector(31 downto 0);
+    signal SramClkEn	: std_logic;
 
 begin
-    ----- Component Instantiations
-    -- NPU Instantiation (without internal SRAM)
+    -- === Device under test ===
+    -- NPU with its SRAM outside
     NPU_INST: entity work.NPU
     generic map(
         X_M_BITS	=> X_M_BITS,
@@ -123,7 +126,7 @@ begin
         Clk			=> Clk,
         ResetN		=> ResetN,
 
-		-- Memory Mapped Register Interface
+		-- Register bus
         MabMmrA		=> MabMmrA,
         MabMmrD		=> MabMmrD,
         MabMmrCLK	=> MabMmrCLK,
@@ -131,7 +134,7 @@ begin
         MabMmrWEN	=> MabMmrWEN,
         MabMmrQ		=> MabMmrQ,
 
-		-- Multiplexed SRAM Signals from MCU
+		-- SRAM signals from the MCU
 		SramQ_in	=> NpuSramQ,
 		SramA_in 	=> MabSramA,
 		SramD_in 	=> MabSramD,
@@ -140,7 +143,7 @@ begin
 		SramGWEN_in => MabSramGWEN,
 		SramWEN_in 	=> MabSramWEN,
 
-		--SRAM Interface
+		-- SRAM side
         NpuSramA_out	=> NpuSramA_out,
         NpuSramD_out	=> NpuSramD_out,
         NpuSramCLK_out	=> NpuSramCLK_out,
@@ -150,13 +153,12 @@ begin
 
 		-- Status
         NpuActive	=> NpuActive,
-		-- Interrupt (think-done)
         ThinkDoneIrq	=> ThinkDoneIrq,
-		-- Event-fabric task port
         task_think	=> task_think
     );
 
-    -- SRAM Clock Gate
+    -- === SRAM ===
+    -- Gated SRAM clock
     SRAM_CLK_CG: entity work.ClkGate
     port map(
         ClkIn	=> Clk,
@@ -164,7 +166,7 @@ begin
         ClkOut	=> SramCLK
     );
 
-    -- Single-Port SRAM Instantiation
+    -- Staging SRAM
     SRAM_INST: entity work.sram1p16k_hvt_pg
     port map(
         A		=> NpuSramA_out,
@@ -179,16 +181,14 @@ begin
         RETN	=> '1'
     );
 
-    ----- SRAM arbitration (NPU has priority when active, otherwise the MCU has access)
-    -- The NPU muxes the two SRAM ports itself (Sram*_in in, NpuSram*_out out), so the testbench needs no arbitration of its own.
-
-    -- Clock enable for SRAM
+    -- Clock enable of the SRAM
     SramClkEn <= '1' when (SramCEN = MEM_ASSERT) else '0';
 
-    -- Output data routing
-    MabSramQ <= NpuSramQ;		-- MCU reads from SRAM (testbench)
+    -- Read data back to the MCU side
+    MabSramQ <= NpuSramQ;
 
-	-- Free-running testbench clock at CLK_FREQ with a 50 percent duty cycle.
+	-- === Clocks ===
+	-- Main clock
 	CLK_PROCESS: process
 	begin
 		Clk	<= '0';
@@ -196,46 +196,48 @@ begin
 		Clk	<= '1';
 		wait for CLK_DELAY;
 	end process CLK_PROCESS;
-	-- Both MCU-side interface clocks are the same free-running Clk.
+
+	-- Both MCU-side clocks run from the main clock
 	MabMmrCLK	<= Clk;
 	MabSramCLK	<= Clk;
 
-	-- Main stimulus process: load SRAM, run both layers, self-check the outputs, then run the IRQ and EVFAB phases.
+	-- === Test sequence ===
+	-- Loads the SRAM, runs both layers, then checks outputs, interrupt and start pulse
 	SIM_PROCESS: process
-		----- I/O
-		-- NPU Inputs File I/O (File must be in simulation directory or symlinked)
+		-- Test vector files, which must be in the simulation directory
 		file x_file				: text open read_mode is "npu_fp_inputs.txt";
 		variable x_file_line	: line;
-		-- NPU Weights File I/O (File must be in simulation directory or symlinked)
 		file w_file				: text open read_mode is "npu_fp_weights.txt";
 		variable w_file_line	: line;
-		-- NPU Expected Outputs File I/O (From MATLAB. File must be in simulation directory or symlinked)
 		file y_exp_file			: text open read_mode is "npu_expected_fp_outputs.txt";
 		variable y_exp_file_line: line;
-		-- NPU Output File I/O (File will appear in simulation directory)
 		file y_out_file			: text open write_mode is "npu_actual_fp_outputs.txt";
 		variable y_out_file_line: line;
-		-- I/O Variables
+
+		-- File and address variables
 		variable data			: integer;
 		variable ram_address	: integer := 0;
 		variable weight_count	: integer := 0;
-		----- Process Variables & Constants
+
+		-- Loop limits and error count
 		constant layer_loop	: integer 	:= 201;
 		variable x_address		: integer 	:= 0;
 		variable y_address		: integer 	:= 256;
-		variable error_count	: integer 	:= 0;	-- self-checking mismatch tally
-		-- think-done IRQ test phase
-		variable irq_error_count	: integer	:= 0;	-- IRQ-phase mismatch tally
-		variable think_poll_i		: integer	:= 0;	-- bounded THINK-completion poll counter
-		constant THINK_POLL_MAX		: integer	:= 4096;	-- bounded poll ceiling (never an unbounded wait)
-		-- event-fabric task_think phase
-		variable evfab_error_count	: integer	:= 0;	-- EVFAB-phase mismatch tally
-		variable evfab_poll_i		: integer	:= 0;	-- bounded THINK-completion poll counter (own copy)
-		variable reg_launch_val		: integer	:= 0;	-- register-launched THINK output (reference)
-		variable task_launch_val	: integer	:= 0;	-- task-launched THINK output (compared)
-		variable task_launch_val2	: integer	:= 0;	-- re-read after the pulse-consumed check
+		variable error_count	: integer 	:= 0;
+
+		-- Interrupt checks
+		variable irq_error_count	: integer	:= 0;
+		variable think_poll_i		: integer	:= 0;
+		constant THINK_POLL_MAX		: integer	:= 4096;
+
+		-- Start pulse checks
+		variable evfab_error_count	: integer	:= 0;
+		variable evfab_poll_i		: integer	:= 0;
+		variable reg_launch_val		: integer	:= 0;
+		variable task_launch_val	: integer	:= 0;
+		variable task_launch_val2	: integer	:= 0;
 	begin
-		----- Reset NPU
+		-- Reset the NPU
 		report "[NPU_TB] Starting NPU testbench simulation..." severity note;
 		ResetN		<= '0';
 		wait for 1 us;
@@ -245,8 +247,7 @@ begin
 		wait for 1 us;
 		report "[NPU_TB] Reset complete." severity note;
 
-		----- Write Inputs and Weights to RAM
-		-- Write NPU inputs to Single-Port SRAM (via MCU interface)
+		-- Load the network inputs
 		report "[NPU_TB] Loading inputs to SRAM..." severity note;
 		MabSramCEN	<= MEM_ASSERT;
 		MabSramWEN	<= (others => MEM_ASSERT);
@@ -271,7 +272,7 @@ begin
 		report "[NPU_TB] Inputs loaded to SRAM." severity note;
 		wait for (5*clk_period);
 
-		-- Write NPU weights to Single-Port SRAM (via MCU interface)
+		-- Load the weights
 		report "[NPU_TB] Loading weights to SRAM..." severity note;
 		ram_address	:= 2048;
 		wait until falling_edge(MabSramCLK);
@@ -296,69 +297,69 @@ begin
 		MabSramWEN	<= (others => MEM_DEASSERT);
 		MabSramCEN	<= MEM_DEASSERT;
 
-		----- Initialize Memory Mapped Register Values For First Layer
+		-- === First layer ===
+		-- Bias and activation on, one input, five neurons
 		report "[NPU_TB] Configuring MMRs for Layer 1..." severity note;
-		-- NPU Control Register
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrWEN	<= (others => MEM_ASSERT);
-		MabMmrD		<=	(31 downto 19 => '0') 					&		-- Unused part of register
-				   		'1'										&		-- NPU Bias Enabled
-						'1'										&		-- NPU Activation Function Enabled
-						'0'										&		-- NPU Not Activated Yet
-						std_logic_vector(to_unsigned(0, 8))		&		-- NPU # Of Inputs Set To 1 (0+1)
-						std_logic_vector(to_unsigned(4, 8));			-- NPU # Of Neurons Set To 5 (4+1)
+		MabMmrD		<=	(31 downto 19 => '0') 					&
+				   		'1'										&
+						'1'										&
+						'0'										&
+						std_logic_vector(to_unsigned(0, 8))		&
+						std_logic_vector(to_unsigned(4, 8));
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- NPU Weight Vector Start Address Register
+		-- Weight start address
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUWVSAR, MabMmrA'length));
-		MabMmrD		<= 	(31 downto 12 => '0') 					&		-- Unused part of register
-						std_logic_vector(to_unsigned(2048, 12));			-- Set Weight Vector Start Address to 2048
+		MabMmrD		<= 	(31 downto 12 => '0') 					&
+						std_logic_vector(to_unsigned(2048, 12));
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 		wait until falling_edge(MabMmrCLK);
 
-		----- Loop For First Layer
+		-- Run every test point through the first layer
 		report "[NPU_TB] Starting Layer 1 inference loop (" & integer'image(layer_loop) & " points)..." severity note;
 		LAYER_1_LOOP: for i in 1 to layer_loop loop
 			report "[NPU_TB] Layer 1: Point " & integer'image(i) & "/" & integer'image(layer_loop) & " - configuring MMRs." severity note;
-			-- Set NPU Input Vector Start Address Register
+
+			-- Input start address
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUIVSAR, MabMmrA'length));
 			MabMmrWEN	<= (others => MEM_ASSERT);
-			MabMmrD		<= 	(31 downto 12 => '0') 					&		-- Unused part of register
-							std_logic_vector(to_unsigned(x_address, 12));	-- Set Input Vector Start Address
+			MabMmrD		<= 	(31 downto 12 => '0') 					&
+							std_logic_vector(to_unsigned(x_address, 12));
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_ASSERT;
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_DEASSERT;
 
-			-- Set NPU Output Vector Start Address Register
+			-- Output start address
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUOVSAR, MabMmrA'length));
-			MabMmrD		<= 	(31 downto 12 => '0') 					&		-- Unused part of register
-							std_logic_vector(to_unsigned(y_address, 12));	-- Set Output Vector Start Address
+			MabMmrD		<= 	(31 downto 12 => '0') 					&
+							std_logic_vector(to_unsigned(y_address, 12));
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_ASSERT;
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_DEASSERT;
 
-			-- Set NPU THINK
-			-- NPU Control Register
+			-- Start the run
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
-			MabMmrD		<=	(31 downto 19 => '0') 					&		-- Unused part of register
-							'1'										&		-- NPU Bias Enabled
-							'1'										&		-- NPU Activation Function Enabled
-							'1'										&		-- Activate NPU
-							std_logic_vector(to_unsigned(0, 8))		&		-- NPU # Of Inputs Set To 1 (0+1)
-							std_logic_vector(to_unsigned(4, 8));			-- NPU # Of Neurons Set To 5(4+1)
+			MabMmrD		<=	(31 downto 19 => '0') 					&
+							'1'										&
+							'1'										&
+							'1'										&
+							std_logic_vector(to_unsigned(0, 8))		&
+							std_logic_vector(to_unsigned(4, 8));
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_ASSERT;
 			wait until falling_edge(MabMmrCLK);
@@ -367,7 +368,7 @@ begin
 			wait until falling_edge(MabMmrCLK);
 			report "[NPU_TB] Layer 1: Point " & integer'image(i) & "/" & integer'image(layer_loop) & " - NPU activated, waiting for completion..." severity note;
 
-			-- Wait for NPU THINK to complete (wait for it to go low)
+			-- Wait until the start bit clears
 			MabMmrCEN	<= MEM_ASSERT;
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 			wait until falling_edge(MabMmrCLK);
@@ -375,77 +376,78 @@ begin
 			MabMmrCEN	<= MEM_DEASSERT;
 			wait until falling_edge(MabMmrCLK);
 			report "[NPU_TB] Layer 1: Point " & integer'image(i) & "/" & integer'image(layer_loop) & " - complete." severity note;
-			-- Advance the input and output vector addresses for the next test point.
+
+			-- Next test point
 			x_address	:= x_address + 1;
 			y_address	:= y_address + 5;
 		end loop LAYER_1_LOOP;
 		report "[NPU_TB] Layer 1 complete." severity note;
 
-		----- Initialize Memory Mapped Register Values For Second Layer
+		-- === Second layer ===
+		-- Bias and activation off, five inputs, one neuron
 		report "[NPU_TB] Configuring MMRs for Layer 2..." severity note;
-		-- NPU Control Register
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrWEN	<= (others => MEM_ASSERT);
-		MabMmrD		<=	(31 downto 19 => '0') 					&		-- Unused part of register
-				   		'0'										&		-- NPU Bias Disabled
-						'0'										&		-- NPU Activation Function Disabled
-						'0'										&		-- NPU Not Activated Yet
-						std_logic_vector(to_unsigned(4, 8))		&		-- NPU # Of Inputs Set To 5 (4+1)
-						std_logic_vector(to_unsigned(0, 8));			-- NPU # Of Neurons Set To 1 (0+1)
+		MabMmrD		<=	(31 downto 19 => '0') 					&
+				   		'0'										&
+						'0'										&
+						'0'										&
+						std_logic_vector(to_unsigned(4, 8))		&
+						std_logic_vector(to_unsigned(0, 8));
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- NPU Weight Vector Start Address Register
+		-- Weight start address
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUWVSAR, MabMmrA'length));
-		MabMmrD		<= 	(31 downto 12 => '0') 					&		-- Unused part of register
-						std_logic_vector(to_unsigned(2058, 12));		-- Set Input Vector Start Address to 2058
+		MabMmrD		<= 	(31 downto 12 => '0') 					&
+						std_logic_vector(to_unsigned(2058, 12));
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 		wait until falling_edge(MabMmrCLK);
 
-		----- Loop For Second Layer
+		-- Run every test point through the second layer
 		report "[NPU_TB] Starting Layer 2 inference loop (" & integer'image(layer_loop) & " points)..." severity note;
 		x_address	:= 256;
 		y_address	:= 0;
 		LAYER_2_LOOP: for i in 1 to layer_loop loop
 			report "[NPU_TB] Layer 2: Point " & integer'image(i) & "/" & integer'image(layer_loop) & " - configuring MMRs." severity note;
-			-- Set NPU Input Vector Start Address Register
+
+			-- Input start address
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUIVSAR, MabMmrA'length));
 			MabMmrWEN	<= (others => MEM_ASSERT);
-			MabMmrD		<= 	(31 downto 12 => '0') 					&		-- Unused part of register
-							std_logic_vector(to_unsigned(x_address, 12));	-- Set Input Vector Start Address
+			MabMmrD		<= 	(31 downto 12 => '0') 					&
+							std_logic_vector(to_unsigned(x_address, 12));
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_ASSERT;
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_DEASSERT;
 
-			-- Set NPU Output Vector Start Address Register
+			-- Output start address
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUOVSAR, MabMmrA'length));
-			MabMmrD		<= 	(31 downto 12 => '0') 					&		-- Unused part of register
-							std_logic_vector(to_unsigned(y_address, 12));	-- Set Input Vector Start Address
+			MabMmrD		<= 	(31 downto 12 => '0') 					&
+							std_logic_vector(to_unsigned(y_address, 12));
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_ASSERT;
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_DEASSERT;
 
-			-- Set NPU THINK
-			-- NPU Control Register
+			-- Start the run
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
-			MabMmrD		<=	(31 downto 19 => '0') 					&		-- Unused part of register
-							'0'										&		-- NPU Bias Disabled
-							'0'										&		-- NPU Activation Function Disabled
-							'1'										&		-- Activate NPU
-							std_logic_vector(to_unsigned(4, 8))		&		-- NPU # Of Inputs Set To 5 (4+1)
-							std_logic_vector(to_unsigned(0, 8));			-- NPU # Of Neurons Set To 1 (0+1)
+			MabMmrD		<=	(31 downto 19 => '0') 					&
+							'0'										&
+							'0'										&
+							'1'										&
+							std_logic_vector(to_unsigned(4, 8))		&
+							std_logic_vector(to_unsigned(0, 8));
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_ASSERT;
 			wait until falling_edge(MabMmrCLK);
@@ -454,7 +456,7 @@ begin
 			wait until falling_edge(MabMmrCLK);
 			report "[NPU_TB] Layer 2: Point " & integer'image(i) & "/" & integer'image(layer_loop) & " - NPU activated, waiting for completion..." severity note;
 
-			-- Wait for NPU THINK to complete (wait for it to go low)
+			-- Wait until the start bit clears
 			MabMmrCEN	<= MEM_ASSERT;
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 			wait until falling_edge(MabMmrCLK);
@@ -462,15 +464,16 @@ begin
 			wait until falling_edge(MabMmrCLK);
 			MabMmrCEN	<= MEM_DEASSERT;
 			report "[NPU_TB] Layer 2: Point " & integer'image(i) & "/" & integer'image(layer_loop) & " - complete." severity note;
-			-- Advance the input and output vector addresses for the next test point.
+
+			-- Next test point
 			x_address	:= x_address + 5;
 			y_address	:= y_address + 1;
 		end loop LAYER_2_LOOP;
 		report "[NPU_TB] Layer 2 complete." severity note;
 
-		----- Both layers are done: extract the output values and compare them against the MATLAB reference.
+		-- === Output check ===
+		-- Read the outputs and compare them with the reference
 		report "[NPU_TB] Extracting output values from SRAM..." severity note;
-		-- Read NPU outputs from Single-Port SRAM (via MCU interface)
 		MabSramCEN	<= MEM_ASSERT;
 		ram_address	:= 0;
 		GET_Y_LOOP: for i in 1 to layer_loop loop
@@ -479,7 +482,8 @@ begin
 			wait until falling_edge(MabSramCLK);
 			readline(y_exp_file, y_exp_file_line);
 			read(y_exp_file_line, data);
-			-- Self-checking: tally mismatches as warnings rather than halting, so the whole output vector is compared and one banner reports the verdict.
+
+			-- Count mismatches so that the whole vector is compared
 			if (data /= to_integer(signed(MabSramQ((Y_M_BITS + N_BITS) downto 0)))) then
 				error_count := error_count + 1;
 				report "FAIL: point " & integer'image(i) & " output mismatch (Y_HW = "
@@ -498,12 +502,10 @@ begin
 		file_close(y_exp_file);
 		wait for (5*clk_period);
 
-		-- --- Think-Done IRQ Test Phase (irq_router source 120)             --
-		-- --- NPUSR @ MmrAddrNPUSR=4 (THINKDONE, sticky W1C); NPUCR.19=TDIE --
+		-- === Think-done interrupt ===
 		report "[NPU_TB] Starting NPU IRQ test phase (NEGCTRL=" & integer'image(NEGCTRL) & ")..." severity note;
 
-		-- IRQ-a: after the two inference layers above, THINKDONE is sticky-set from the last completed THINK and nobody has touched NPUSR yet, so it must read 1.
-		-- TDIE (NPUCR.19) is still 0 (reset default, and every Layer-1/2 CR write above explicitly wrote it 0), so the registered IRQ level must read 0. That is IE gating, way 1.
+		-- Flag is set by the last run, but the interrupt is still disabled
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUSR, MabMmrA'length));
 		MabMmrWEN	<= (others => MEM_DEASSERT);
@@ -523,15 +525,14 @@ begin
 		MabMmrCEN	<= MEM_DEASSERT;
 		report "[NPU_TB] IRQ-a: THINKDONE=1 / ThinkDoneIrq=0 (TDIE=0) OK." severity note;
 
-		-- IRQ-b: set TDIE (NPUCR.19). WEN(2) gangs TDIE/NPUBEN/NPUAEN/NPUTHINK into one byte lane, so the Layer-2 tail values must be supplied for the other three to keep this a pure TDIE set.
-		-- WEN(0) and WEN(1) stay deasserted, so NPUNI and NPUNN are left completely untouched.
+		-- Enable the interrupt and write the shared byte lane back unchanged
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrD		<= (31 downto 20 => '0')	&
-						'1'						&		-- TDIE = 1
-						'0'						&		-- NPUBEN (Layer-2 tail value, preserved)
-						'0'						&		-- NPUAEN (Layer-2 tail value, preserved)
-						'0'						&		-- NPUTHINK = 0 (do not start a THINK here)
+						'1'						&
+						'0'						&
+						'0'						&
+						'0'						&
 						(15 downto 0 => '0');
 		MabMmrWEN	<= (
             2      => MEM_ASSERT,
@@ -541,7 +542,8 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrWEN	<= (others => MEM_DEASSERT);
 		MabMmrCEN	<= MEM_DEASSERT;
-		-- Registered level, one output flop: sample within 2 Clk (bounded).
+
+		-- Interrupt level is registered, so allow it time
 		for k in 1 to 2 loop
 			wait until rising_edge(Clk);
 		end loop;
@@ -552,8 +554,7 @@ begin
 		end if;
 		report "[NPU_TB] IRQ-b: TDIE=1 -> ThinkDoneIrq=1 within 2 Clk OK." severity note;
 
-		-- IRQ-c: W1C semantics of NPUSR. A write of 0 must be IGNORED, leaving flag and IRQ asserted; a write of 1 clears the flag and drops the IRQ within 2 Clk.
-		-- NEGCTRL=1 skips the clearing write below while the checks still expect flag and IRQ cleared, so those checks must then FAIL.
+		-- Writing 0 to the flag must change nothing
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUSR, MabMmrA'length));
 		MabMmrD		<= (31 downto 1 => '0') & '0';
@@ -583,7 +584,7 @@ begin
 		MabMmrCEN	<= MEM_DEASSERT;
 		report "[NPU_TB] IRQ-c(write-0): flag/IRQ unaffected OK." severity note;
 
-		-- The W1C clear write itself, skipped in the negative control so the checks that follow are forced to fail.
+		-- Writing 1 must clear flag and interrupt, unless the negative control is on
 		if (NEGCTRL /= 1) then
 			wait until falling_edge(MabMmrCLK);
 			MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUSR, MabMmrA'length));
@@ -620,8 +621,7 @@ begin
 		MabMmrCEN	<= MEM_DEASSERT;
 		report "[NPU_TB] IRQ-c(W1C write-1): flag/IRQ cleared check complete." severity note;
 
-		-- IRQ-d: a second short 1-input/1-neuron pass-through THINK, reusing the input at SRAM addr 0 and the weight at addr 2048, with its output parked at addr 3000, clear of every inference address.
-		-- TDIE is still 1 from IRQ-b (the W1C write does not touch it), so the IRQ must fire again exactly once.
+		-- A short pass-through run must raise the interrupt again
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUIVSAR, MabMmrA'length));
 		MabMmrWEN	<= (others => MEM_ASSERT);
@@ -649,16 +649,16 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- NPU Control Register: 1 input (NPUNI=0), 1 neuron (NPUNN=0), no bias, no activation (pass-through), TDIE preserved at 1, THINK=1.
+		-- Start one input and one neuron, interrupt still enabled
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrD		<=	(31 downto 20 => '0')					&
-						'1'										&		-- TDIE preserved = 1
-						'0'										&		-- NPUBEN disabled
-						'0'										&		-- NPUAEN disabled (pass-through)
-						'1'										&		-- Activate NPU
-						std_logic_vector(to_unsigned(0, 8))		&		-- NPU # Of Inputs = 1 (0+1)
-						std_logic_vector(to_unsigned(0, 8));			-- NPU # Of Neurons = 1 (0+1)
+						'1'										&
+						'0'										&
+						'0'										&
+						'1'										&
+						std_logic_vector(to_unsigned(0, 8))		&
+						std_logic_vector(to_unsigned(0, 8));
 		MabMmrWEN	<= (others => MEM_ASSERT);
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_ASSERT;
@@ -666,7 +666,7 @@ begin
 		MabMmrWEN	<= (others => MEM_DEASSERT);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- Bounded poll for completion (never an unbounded "wait until").
+		-- Bounded wait for the end of the run
 		think_poll_i := 0;
 		MabMmrCEN	<= MEM_ASSERT;
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
@@ -682,8 +682,7 @@ begin
 					" bounded poll cycles" severity warning;
 		end if;
 
-		-- 4 Clk, not 2: the fixed-edge poll above can see NPUTHINK clear up to 1 cycle late, and that slack sits on top of the 2-cycle pipeline NpuDone at N, THINKDONE at N+1, ThinkDoneIrqQ at N+2.
-		-- Do not shorten this to 2 Clk; the sample then lands exactly one cycle before the IRQ level appears.
+		-- Keep this wait: the interrupt level trails the start bit
 		for k in 1 to 4 loop
 			wait until rising_edge(Clk);
 		end loop;
@@ -694,7 +693,7 @@ begin
 		end if;
 		report "[NPU_TB] IRQ-d: 2nd THINK fired ThinkDoneIrq again OK." severity note;
 
-		-- W1C-clear, then prove the fires-exactly-once-per-THINK property: with no new THINK the level must STAY 0 for 50 Clk cycles.
+		-- Clear the flag, then the interrupt must stay low without a new run
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUSR, MabMmrA'length));
 		MabMmrD		<= (31 downto 1 => '0') & '1';
@@ -725,15 +724,14 @@ begin
 		end loop;
 		report "[NPU_TB] IRQ-d: once-per-THINK property holds (50 Clk quiet check) OK." severity note;
 
-		-- IRQ-e: a third short THINK (same pass-through config) re-arms THINKDONE and fires the IRQ once more, TDIE still being 1.
-		-- Clearing TDIE must then drop the IRQ immediately while NPUSR.THINKDONE keeps reading 1. That is IE gating, way 2: the flag is TDIE-independent.
+		-- Another short run sets flag and interrupt again
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrD		<=	(31 downto 20 => '0')					&
-						'1'										&		-- TDIE preserved = 1
+						'1'										&
 						'0'										&
 						'0'										&
-						'1'										&		-- Activate NPU
+						'1'										&
 						std_logic_vector(to_unsigned(0, 8))		&
 						std_logic_vector(to_unsigned(0, 8));
 		MabMmrWEN	<= (others => MEM_ASSERT);
@@ -743,7 +741,7 @@ begin
 		MabMmrWEN	<= (others => MEM_DEASSERT);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- Bounded poll for completion
+		-- Bounded wait for the end of the run
 		think_poll_i := 0;
 		MabMmrCEN	<= MEM_ASSERT;
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
@@ -759,7 +757,7 @@ begin
 					" bounded poll cycles" severity warning;
 		end if;
 
-		-- 4 Clk margin, same poll-phase plus 2-cycle pipeline reasoning as IRQ-d above.
+		-- Allow for the delay of the interrupt level
 		for k in 1 to 4 loop
 			wait until rising_edge(Clk);
 		end loop;
@@ -769,8 +767,7 @@ begin
 					& std_logic'image(to_X01(ThinkDoneIrq)) & "'" severity warning;
 		end if;
 
-		-- Clear TDIE only, through the WEN(2) lane with NPUBEN/NPUAEN/NPUTHINK all 0.
-		-- NPUSR must not be touched here: THINKDONE has to stay sticky-1.
+		-- Disabling the interrupt drops the level but must keep the flag
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrD		<= (31 downto 20 => '0') & '0' & '0' & '0' & '0' & (15 downto 0 => '0');
@@ -805,7 +802,7 @@ begin
 
 		report "[NPU_TB] NPU IRQ test phase complete (" & integer'image(irq_error_count) & " check(s) failed)." severity note;
 
-		----- IRQ Phase Verdict -----
+		-- Verdict of the interrupt checks
 		if irq_error_count = 0 then
 			report LF & LF &
 				"    ##################################################" & LF &
@@ -826,13 +823,10 @@ begin
 		end if;
 		error_count := error_count + irq_error_count;
 
-		-- --- Event-Fabric task_think Test Phase                            --
-		-- --- One MabMmrCLK pulse starts a THINK like an NPUCR bit-16 write --
-		-- --- and wins a coincident one; NpuDone/reset still clears both.   --
+		-- === Event-fabric start pulse ===
 		report "[NPU_TB] Starting EVFAB task_think test phase..." severity note;
 
-		-- Reuse the pass-through descriptor from IRQ-d/e: IVSAR=0 and WVSAR=2048 (both still staged), NI=0 (1 input), NN=0 (1 neuron), no bias, no activation.
-		-- EVFAB-a: launch via the REGISTER path (bit 16) to a fresh output address (3100) to establish the reference value.
+		-- Reference: start a pass-through run by register write
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUIVSAR, MabMmrA'length));
 		MabMmrWEN	<= (others => MEM_ASSERT);
@@ -842,7 +836,7 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- Weight vector start address
+		-- Weight start address
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUWVSAR, MabMmrA'length));
 		MabMmrD		<= (31 downto 12 => '0') & std_logic_vector(to_unsigned(2048, 12));
@@ -851,7 +845,7 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- Output vector start address
+		-- Output start address
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUOVSAR, MabMmrA'length));
 		MabMmrD		<= (31 downto 12 => '0') & std_logic_vector(to_unsigned(3100, 12));
@@ -860,16 +854,16 @@ begin
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- Register-launched THINK (NPUCR bit 16 = 1 via a normal write).
+		-- Start by register write
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrD		<=	(31 downto 20 => '0')					&
-						'0'										&		-- TDIE = 0
-						'0'										&		-- NPUBEN disabled
-						'0'										&		-- NPUAEN disabled (pass-through)
-						'1'										&		-- Activate NPU (register path)
-						std_logic_vector(to_unsigned(0, 8))		&		-- NI = 1 (0+1)
-						std_logic_vector(to_unsigned(0, 8));			-- NN = 1 (0+1)
+						'0'										&
+						'0'										&
+						'0'										&
+						'1'										&
+						std_logic_vector(to_unsigned(0, 8))		&
+						std_logic_vector(to_unsigned(0, 8));
 		MabMmrWEN	<= (others => MEM_ASSERT);
 		wait until falling_edge(MabMmrCLK);
 		MabMmrCEN	<= MEM_ASSERT;
@@ -877,7 +871,7 @@ begin
 		MabMmrWEN	<= (others => MEM_DEASSERT);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- Bounded poll for completion
+		-- Bounded wait for the end of the run
 		evfab_poll_i := 0;
 		MabMmrCEN	<= MEM_ASSERT;
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
@@ -893,7 +887,7 @@ begin
 					integer'image(THINK_POLL_MAX) & " bounded poll cycles" severity warning;
 		end if;
 
-		-- Read the reference (register-launched) output.
+		-- Read the reference output
 		MabSramCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabSramCLK);
 		MabSramA	<= std_logic_vector(to_unsigned(3100, MabSramA'length));
@@ -901,8 +895,7 @@ begin
 		reg_launch_val := to_integer(signed(MabSramQ((Y_M_BITS + N_BITS) downto 0)));
 		report "[NPU_TB] EVFAB-a: register-launched reference value = " & integer'image(reg_launch_val) & "." severity note;
 
-		-- EVFAB-b: retarget OVSAR only, to a fresh address, leaving NPUCR alone so this write cannot disturb NPUTHINK (WEN(2) stays deasserted).
-		-- Then launch the SAME descriptor with a single task_think pulse on MabMmrCLK instead of a register write.
+		-- New output address, then start the same run with the pulse
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUOVSAR, MabMmrA'length));
 		MabMmrWEN	<= (others => MEM_ASSERT);
@@ -913,15 +906,14 @@ begin
 		MabMmrWEN	<= (others => MEM_DEASSERT);
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- One-MabMmrCLK task_think pulse, with CEN left DEASSERTED throughout to prove the task path acts outside the CEN qualifier.
+		-- Pulse with the register bus idle
 		wait until falling_edge(MabMmrCLK);
 		task_think	<= '1';
 		wait until falling_edge(MabMmrCLK);
 		task_think	<= '0';
 		report "[NPU_TB] EVFAB-b: task_think pulsed for one MabMmrCLK (CEN deasserted throughout)." severity note;
 
-		-- EVFAB-c (NpuActive check): sample within a couple of Clk of the pulse.
-		-- NPUCR bit 16 must read 1, meaning the task started the THINK exactly like a register write, and NpuActive must read 1, the busy level the fabric consumes (no new busy port was added).
+		-- Start bit and active flag must both be set
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
 		MabMmrCEN	<= MEM_ASSERT;
@@ -939,7 +931,7 @@ begin
 		MabMmrCEN	<= MEM_DEASSERT;
 		report "[NPU_TB] EVFAB-c: NPUCR.16=1 / NpuActive=1 during the task-started THINK OK." severity note;
 
-		-- Poll to completion (bounded), then confirm the trailing clear and that NpuActive drops.
+		-- Bounded wait for the end of the run
 		evfab_poll_i := 0;
 		MabMmrCEN	<= MEM_ASSERT;
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
@@ -975,7 +967,7 @@ begin
 		end if;
 		MabMmrCEN	<= MEM_DEASSERT;
 
-		-- EVFAB-b verdict: the task-started output must match the register-launched reference exactly, same descriptor and same inputs and weights.
+		-- Output must match the register-started reference
 		MabSramCEN	<= MEM_ASSERT;
 		wait until falling_edge(MabSramCLK);
 		MabSramA	<= std_logic_vector(to_unsigned(3110, MabSramA'length));
@@ -990,8 +982,7 @@ begin
 		report "[NPU_TB] EVFAB-b: task-launched value = " & integer'image(task_launch_val) &
 				" (register-launched reference = " & integer'image(reg_launch_val) & ") OK." severity note;
 
-		-- EVFAB-d (pulse-only contract): the pulse must be consumed exactly once.
-		-- Confirm no second THINK auto-started, with a bounded quiet poll where bit 16 stays 0, and that the output is unchanged on a re-read.
+		-- The pulse must start only one run and leave the output stable
 		for k in 1 to 50 loop
 			wait until rising_edge(Clk);
 			if (k mod 10) = 0 then
@@ -1019,8 +1010,7 @@ begin
 		end if;
 		report "[NPU_TB] EVFAB-d: pulse consumed exactly once (50 Clk quiet check), output stable OK." severity note;
 
-		-- EVFAB-e: a coincident register write and task pulse on the same MabMmrCLK edge, the write carrying NPUCR bit 16 = 0 so it does not ask for a THINK by itself.
-		-- Task processing sits after the register case in the same clocked process, so the task path wins the coincidence and a THINK must start regardless.
+		-- A register write without start in the same cycle must not block the pulse
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUOVSAR, MabMmrA'length));
 		MabMmrWEN	<= (others => MEM_ASSERT);
@@ -1033,16 +1023,18 @@ begin
 
 		wait until falling_edge(MabMmrCLK);
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
+
+		-- This write leaves the start bit low
 		MabMmrD		<=	(31 downto 20 => '0')					&
-						'0'										&		-- TDIE = 0
-						'0'										&		-- NPUBEN disabled
-						'0'										&		-- NPUAEN disabled
-						'0'										&		-- THINK = 0 in the coincident WRITE (task must still win)
+						'0'										&
+						'0'										&
+						'0'										&
+						'0'										&
 						std_logic_vector(to_unsigned(0, 8))		&
 						std_logic_vector(to_unsigned(0, 8));
 		MabMmrWEN	<= (others => MEM_ASSERT);
 		MabMmrCEN	<= MEM_ASSERT;
-		task_think	<= '1';						-- same edge as the register write above
+		task_think	<= '1';
 		wait until falling_edge(MabMmrCLK);
 		MabMmrWEN	<= (others => MEM_DEASSERT);
 		MabMmrCEN	<= MEM_DEASSERT;
@@ -1061,7 +1053,7 @@ begin
 		MabMmrCEN	<= MEM_DEASSERT;
 		report "[NPU_TB] EVFAB-e: coincident NPUCR write (bit16=0) + task_think pulse still started a THINK OK." severity note;
 
-		-- Drain this THINK (bounded) so the bench ends idle.
+		-- Let this run finish
 		evfab_poll_i := 0;
 		MabMmrCEN	<= MEM_ASSERT;
 		MabMmrA		<= std_logic_vector(to_unsigned(MmrAddrNPUCR, MabMmrA'length));
@@ -1079,7 +1071,7 @@ begin
 
 		report "[NPU_TB] EVFAB task_think test phase complete (" & integer'image(evfab_error_count) & " check(s) failed)." severity note;
 
-		----- EVFAB Phase Verdict -----
+		-- Verdict of the start pulse checks
 		if evfab_error_count = 0 then
 			report LF & LF &
 				"    ##################################################" & LF &
@@ -1100,7 +1092,7 @@ begin
 		end if;
 		error_count := error_count + evfab_error_count;
 
-		----- Final verdict -----
+		-- Final verdict
 		if error_count = 0 then
 			report LF & LF &
 				"    ##################################################" & LF &

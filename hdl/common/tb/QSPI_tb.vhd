@@ -1,9 +1,6 @@
 -- VestaRV: QSPI testbench
--- Standalone, self-checking bench for the QSPI peripheral, driven entirely through its entity and register map. The DUT is a COMPONENT, so the bench compiles standalone and default binding resolves it once QSPI.vhd is in work.
--- Support: periph_tb_pkg (scoreboard and register-bus BFM), qspi_bfm_pkg (slot constants, CR/CMD packing, the deterministic read-pattern formula, a bounded BUSY poll) and QSPI_flash_model as the responder.
--- Bus contract: EnMemPeriph and WEn active-low, MABPart(7:2) is the word-slot address, and ClkMem FREE-RUNS, as it does in the integration (MCU.vhd wires every peripheral's ClkMem to the ungated mclk). SR and RX are carried into that domain by work.sync chains a gated clock would starve; the gated form this bench used until 2026-09-15 advanced ClkMem once per access and is not a shape the chip ever presents.
--- A one-cycle W1C clear pulse can stick until the next selected access, so every W1C here is followed by a dummy CR read before SR is re-read.
--- Contract points the register map leaves open, and what this bench assumes: the "11" width encoding is undefined and never driven; DUMMY is in the responder model's own edge units and is programmed 0 on write and command-only transactions; payloads narrower than 32 bits are right-justified; CS is active-low and cs_dir/sck_dir are not consulted.
+-- Drives the peripheral through its registers, with a flash model on the pins
+-- Ends in one deliberate failure, so a good run counts exactly one error
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -21,10 +18,11 @@ architecture sim of QSPI_tb is
     -- List of clock divider settings
     type int_arr is array (natural range <>) of natural;
 
-    constant PERIOD : time := 40 ns;   -- ~25 MHz smclk-domain serial-clock reference
+    -- Serial clock reference
+    constant PERIOD : time := 40 ns;
 
     -- === Component declaration ===
-    -- DUT declared as a component so this bench compiles standalone; default binding resolves it to the QSPI entity in work.
+    -- Declared here so that the bench compiles without the QSPI source
     component QSPI is
         port (
             clk         : in  std_logic;
@@ -48,31 +46,29 @@ architecture sim of QSPI_tb is
     end component;
 
     -- === Signal declarations ===
-    -- clocks / reset
+    -- Clocks and reset; mem_per is the ClkMem period, or zero to use clk
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
-    signal mem_per     : time      := 0 ns;   -- ClkMem period, 0 for clk itself
+    signal mem_per     : time      := 0 ns;
     signal clk_on      : boolean   := true;
     signal clk_mem_alt : std_logic := '0';
     signal resetn : std_logic := '0';
 
-    -- interrupts
+    -- Interrupts
     signal irq_tc, irq_rxf : std_logic;
 
-    -- register bus (BFM record + observed rdata_out)
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
-    -- QSPI pads
+    -- QSPI pads and the shared data lines
     signal sck_out, sck_dir, cs_out, cs_dir : std_logic;
     signal dut_io_out, dut_io_dir : std_logic_vector(3 downto 0);
-    signal io_bus : std_logic_vector(3 downto 0);   -- resolved bus fed to io_in
+    signal io_bus : std_logic_vector(3 downto 0);
 
-    -- flash-model drive + config
+    -- Flash model drive and settings
     signal model_io_out, model_io_oe : std_logic_vector(3 downto 0);
-    -- Constrained to the flash model's own port subtype: an unconstrained `natural` here
-    -- analyses under Xcelium but is a bounds mismatch on the port association in strict VHDL,
-    -- which GHDL rejects (and -frelaxed does not waive).
+    -- Same range as the model port, which strict VHDL requires
     signal cfg_cmd_lanes, cfg_addr_lanes, cfg_data_lanes : natural range 1 to 4 := 1;
     signal cfg_cmd_edges  : natural := 8;
     signal cfg_addr_edges : natural := 0;
@@ -82,7 +78,7 @@ architecture sim of QSPI_tb is
     signal cfg_read_seed  : std_logic_vector(7 downto 0) := x"A5";
     signal cfg_cpol, cfg_cpha : std_logic := '0';
 
-    -- flash-model observed results
+    -- What the flash model saw
     signal cs_fell       : time := 0 ns;
     signal obs_valid     : std_logic;
     signal obs_cmd       : std_logic_vector(7 downto 0);
@@ -96,7 +92,7 @@ architecture sim of QSPI_tb is
 begin
 
     -- === Clocks and pad bus ===
-    -- clock / free-running register-bus clock, as mclk is at the MCU
+    -- Bus clock, which never stops, as on the chip
     clk    <= not clk after PERIOD / 2 when clk = '1' or clk_on;
     ClkMem <= clk when mem_per = 0 ns else clk_mem_alt;
 
@@ -111,8 +107,7 @@ begin
         clk_mem_alt <= '0';
     end process alt_clk;
 
-    -- io_bus resolution: the DUT drives io_out(i) when io_dir(i)='1', otherwise the flash model drives when it owns that bit (model_io_oe(i)='1'), otherwise the line is released (weak 'H').
-    -- Both DUT and model see the SAME resolved bus on their io_in ports.
+    -- Each data line: driven by the QSPI, else by the flash model, else released
     io_res : for i in 0 to 3 generate
         io_bus(i) <= dut_io_out(i) when dut_io_dir(i) = '1' else
                      model_io_out(i) when model_io_oe(i) = '1' else
@@ -120,9 +115,10 @@ begin
     end generate io_res;
 
     -- === Device under test ===
-    -- DUT
+    -- Time of the last chip select
     cs_fell <= now when falling_edge(cs_out);
 
+    -- QSPI peripheral
     dut : component QSPI
         port map (
             clk         => clk,
@@ -144,7 +140,7 @@ begin
             io_dir      => dut_io_dir
         );
 
-    -- Flash-responder model: cs/sck wired straight from cs_out/sck_out with the dir signals not consulted, per the active-low CS assumption in the header.
+    -- Flash model, which does not look at the pin direction signals
     flash : entity work.QSPI_flash_model
         port map (
             cs              => cs_out,
@@ -171,7 +167,7 @@ begin
         );
 
     -- === Test sequence ===
-    -- stimulus
+    -- Main test
     stim_proc : process
         variable rdw     : std_logic_vector(31 downto 0);
         variable sr2     : std_logic_vector(31 downto 0);
@@ -188,7 +184,7 @@ begin
         variable txns   : natural;
         constant BR_C   : int_arr := (0, 1, 6);
 
-        -- Only a failure prints, so a sweep stays readable.
+        -- Counts a sweep check and prints only a failure
         procedure swept(
             ok   : boolean;
             k,
@@ -205,7 +201,7 @@ begin
             end if;
         end procedure;
 
-        -- Read SR on every ClkMem edge from the one after the access just made until BUSY reads 0.
+        -- Reads SR on every bus clock until BUSY is 0
         procedure hold_sr_until_idle(ok : out boolean) is
             variable limit : time;
         begin
@@ -224,8 +220,7 @@ begin
             pbus.en_mem <= '1';
         end procedure;
 
-        -- Program the flash model's shape for the NEXT transaction, then drive ADR/TX/CR/CMD to launch it.
-        -- CR is always written with QSPIEN=1, so the launch-guard checks (QSPIEN=0 or BUSY=1) drive the registers directly instead of calling this.
+        -- Sets up the flash model and starts a transaction; always sets QSPIEN
         procedure qspi_launch(
             cmdw,
             adrw,
@@ -271,7 +266,8 @@ begin
             cfg_cpha <= cpha;
             cfg_read_seed <= x"A5";
 
-            wait for 1 ns;   -- let cfg_* settle before any bus/pin activity
+            -- Let the model settings settle first
+            wait for 1 ns;
 
             if qspi_awid_bits(awid) > 0 then
                 bus_write(clk, pbus, SlotQSPIxADR, addr);
@@ -297,12 +293,11 @@ begin
                     std_logic_vector(to_unsigned(dummy, 5)),
                     std_logic_vector(to_unsigned(0, 8))));
 
-            bus_write(clk, pbus, SlotQSPIxCMD, qspi_mk_cmd(opcode, dlen, dir));  -- LAUNCH
+            -- Launch
+            bus_write(clk, pbus, SlotQSPIxCMD, qspi_mk_cmd(opcode, dlen, dir));
         end procedure;
 
-        -- Byte-lane write. periph_tb_pkg.bus_write always drives WEn = "0000", so a
-        -- per-lane write cannot be expressed through the shared BFM; GROUP 0 below needs
-        -- one to prove that each lane reaches exactly the bits the register map says.
+        -- Register write with chosen byte lanes
         procedure bus_write_lanes(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -319,12 +314,12 @@ begin
             pbus.wen    <= (others => '1');
         end procedure;
 
-        -- W1C-clear the given SR bits, then retire the gated-ClkMem clear pulse with a dummy CR read before SR is re-read.
+        -- Clears SR bits; the extra read ends the clear pulse before SR is read again
         procedure qspi_w1c_clear(mask : std_logic_vector(31 downto 0)) is
             variable r : std_logic_vector(31 downto 0);
         begin
             bus_write(clk, pbus, SlotQSPIxSR, mask);
-            bus_read(clk, pbus, rdata_out, SlotQSPIxCR, r);   -- dummy access: retire the W1C pulse
+            bus_read(clk, pbus, rdata_out, SlotQSPIxCR, r);
         end procedure;
 
     begin
@@ -337,7 +332,7 @@ begin
         resetn <= '1';
         wait for 4 * PERIOD;
 
-        -- GROUP 0: reset defaults
+        -- Group 0: reset defaults
         report "=== GROUP 0: reset defaults ===" severity note;
 
         bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
@@ -355,9 +350,7 @@ begin
         bus_read(clk, pbus, rdata_out, 6, rdw);
         sb.check_slv("slot 6, outside the six-word window, reads 0", rdw, x"00000000");
 
-        -- GROUP 0b: the register file itself -- readback, implemented-bit masks, byte
-        -- lanes and the read-only register. QSPIEN is still 0 here, which is what lets a
-        -- CMD write be exercised as storage: the launch guard suppresses the transaction.
+        -- Group 0b: register storage and byte lanes; QSPIEN is 0, so CMD starts nothing
         report "=== GROUP 0b: register file ===" severity note;
 
         bus_write(clk, pbus, SlotQSPIxADR, x"5AC3961E");
@@ -401,7 +394,7 @@ begin
         bus_read(clk, pbus, rdata_out, SlotQSPIxCR, rdw);
         sb.check_slv("GROUP0b: CR back to 0", rdw, x"00000000");
 
-        -- GROUP 1: single-mode (1-1-1) 8-bit READ, AWID=24, DUMMY=0
+        -- Group 1: single-lane 8-bit read
         report "=== GROUP 1: single-mode 8-bit READ ===" severity note;
 
         qspi_launch(
@@ -437,20 +430,20 @@ begin
         sb.check_bit("GROUP1: RXFULL set", rdw(2), '1');
         sb.check_bit("GROUP1: TXEIF set",  rdw(1), '1');
 
-        -- W1C-clear each flag individually, verifying each with the gated-ClkMem dummy-read retire idiom.
-        qspi_w1c_clear(x"00000002");                       -- clear TXEIF
+        -- Clear each flag on its own
+        qspi_w1c_clear(x"00000002");
         bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
         sb.check_bit("GROUP1: TXEIF cleared", rdw(1), '0');
 
-        qspi_w1c_clear(x"00000004");                       -- clear RXFULL
+        qspi_w1c_clear(x"00000004");
         bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
         sb.check_bit("GROUP1: RXFULL cleared", rdw(2), '0');
 
-        qspi_w1c_clear(x"00000008");                       -- clear TCIF
+        qspi_w1c_clear(x"00000008");
         bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
         sb.check_bit("GROUP1: TCIF cleared", rdw(3), '0');
 
-        -- GROUP 2: 1-1-1 32-bit WRITE
+        -- Group 2: single-lane 32-bit write
         report "=== GROUP 2: single-mode 32-bit WRITE ===" severity note;
 
         qspi_launch(
@@ -482,7 +475,7 @@ begin
         bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
         sb.check_slv("GROUP2: SR flags cleared", rdw(3 downto 1), "000");
 
-        -- GROUP 2b: once QSPITXEIF is set, a new QSPIxTX word no longer changes the one on the wire.
+        -- Group 2b: a TX write after TXEIF does not change the word being sent
         report "=== GROUP 2b: QSPIxTX after QSPITXEIF ===" severity note;
         qspi_launch(
             cmdw   => "00",
@@ -510,7 +503,7 @@ begin
         sb.check_slv("GROUP2b: the word written before the launch is on the wire", obs_wdata, x"5EADBEEF");
         qspi_w1c_clear(x"0000000E");
 
-        -- GROUP 3: command-only (DLEN=00, AWID=00)
+        -- Group 3: command only
         report "=== GROUP 3: command-only ===" severity note;
 
         qspi_launch(
@@ -536,10 +529,10 @@ begin
         sb.check_bit("GROUP3: TCIF set", rdw(3), '1');
         qspi_w1c_clear(x"0000000E");
 
-        -- GROUP 4: quad-lane READs (DUMMY=8)
+        -- Group 4: four-lane reads
         report "=== GROUP 4: quad-lane READ (1-1-4 and 4-4-4) ===" severity note;
 
-        -- 4a: 1-1-4, single-lane cmd/addr with quad-lane 32-bit data.
+        -- Four lanes for data only
         qspi_launch(
             cmdw   => "00",
             adrw   => "00",
@@ -563,7 +556,7 @@ begin
         sb.check_slv("GROUP4a (1-1-4): RX word matches pattern", rdw, expected_word);
         qspi_w1c_clear(x"0000000E");
 
-        -- 4b: 4-4-4, quad-lane cmd/addr/data.
+        -- Four lanes for command, address and data
         qspi_launch(
             cmdw   => "10",
             adrw   => "10",
@@ -588,7 +581,7 @@ begin
         sb.check_slv("GROUP4b (4-4-4): RX word matches pattern", rdw, expected_word);
         qspi_w1c_clear(x"0000000E");
 
-        -- GROUP 5: dual-lane (DATW=2-bit) 16-bit READ, DUMMY=2
+        -- Group 5: two-lane 16-bit read
         report "=== GROUP 5: dual-lane 16-bit READ ===" severity note;
 
         qspi_launch(
@@ -614,7 +607,7 @@ begin
         sb.check_slv("GROUP5: RX halfword matches pattern", rdw(15 downto 0), expected_word(31 downto 16));
         qspi_w1c_clear(x"0000000E");
 
-        -- GROUP 6: CPOL=1 / CPHA=1 (repeat of GROUP 1's shape)
+        -- Group 6: group 1 with CPOL and CPHA set
         report "=== GROUP 6: CPOL=1/CPHA=1 ===" severity note;
 
         qspi_launch(
@@ -643,12 +636,12 @@ begin
         sb.check_bit("GROUP6: TCIF set (CPOL=1/CPHA=1)", rdw(3), '1');
         qspi_w1c_clear(x"0000000E");
 
-        -- GROUP 7: launch guards
+        -- Group 7: launch guards
         report "=== GROUP 7: launch guards ===" severity note;
 
-        -- (a) QSPIEN=0: a CMD write must not launch anything.
+        -- A CMD write does nothing while QSPIEN is 0
         txn_before := obs_txn_count;
-        bus_write(clk, pbus, SlotQSPIxCR, x"00000000");     -- QSPIEN=0
+        bus_write(clk, pbus, SlotQSPIxCR, x"00000000");
         bus_write(clk, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"9A", "00", '0'));
         wait for 10 * PERIOD;
         bus_read(clk, pbus, rdata_out, SlotQSPIxSR, rdw);
@@ -656,8 +649,7 @@ begin
         sb.check_true("GROUP7a: model transaction count unchanged", obs_txn_count = txn_before);
         sb.check_bit("GROUP7a: cs_out stays idle (assumed active-low idle-high)", cs_out, '1');
 
-        -- (b) BUSY=1: a second CMD write while a transaction is in flight must be ignored and must not corrupt the in-flight one.
-        --     Launch a long quad read, then race a second CMD write in; this assumes BUSY asserts within a few `clk` of the launch.
+        -- A CMD write during a transaction is ignored
         txn_before := obs_txn_count;
         qspi_launch(
             cmdw   => "10",
@@ -675,17 +667,17 @@ begin
             addr   => x"00112233",
             txdata => (others => '0'));
         wait for 3 * PERIOD;
-        bus_write(clk, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"5D", "00", '0'));   -- must be ignored (BUSY)
+        bus_write(clk, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"5D", "00", '0'));
         qspi_wait_busy_clear(clk, pbus, rdata_out, done_ok);
         sb.check_true("GROUP7b: BUSY cleared within bound", done_ok);
         sb.check_slv("GROUP7b: model saw only the FIRST opcode (0x5C)", obs_cmd, x"5C");
         sb.check_true("GROUP7b: exactly one transaction ran", obs_txn_count = txn_before + 1);
         qspi_w1c_clear(x"0000000E");
 
-        -- GROUP 8: interrupts
+        -- Group 8: interrupts
         report "=== GROUP 8: interrupts ===" severity note;
 
-        -- (a) TCIE=1: irq_tc rises with TCIF, falls after W1C.
+        -- Enabled TC interrupt follows its flag
         qspi_launch(
             cmdw   => "00",
             adrw   => "00",
@@ -707,7 +699,7 @@ begin
         qspi_w1c_clear(x"00000008");
         sb.check_bit("GROUP8a: irq_tc cleared after TCIF W1C", irq_tc, '0');
 
-        -- (b) TCIE=0: TCIF still sets, irq_tc stays low.
+        -- Disabled TC interrupt stays low while its flag sets
         qspi_launch(
             cmdw   => "00",
             adrw   => "00",
@@ -730,7 +722,7 @@ begin
         sb.check_bit("GROUP8b: irq_tc stays low with TCIE=0", irq_tc, '0');
         qspi_w1c_clear(x"0000000E");
 
-        -- (c) RXFIE=1: irq_rxf rises with RXFULL, falls after W1C.
+        -- Enabled RX interrupt follows its flag
         qspi_launch(
             cmdw   => "00",
             adrw   => "00",
@@ -753,8 +745,7 @@ begin
         sb.check_bit("GROUP8c: irq_rxf cleared after RXFULL W1C", irq_rxf, '0');
         qspi_w1c_clear(x"0000000E");
 
-        -- GROUP 8d: DIRECTED literal check, for checker independence: every other RX check compares against qspi_read_pattern(), the same function the model uses to DRIVE the data, so a bug in it could self-certify.
-        -- Hand-computed expectation: a 1-1-4 32-bit read from 0x00000000 with seed 0xA5 gives MSB-first byte i = 0xA5 xor i, i.e. 0xA5A4A7A6.
+        -- Group 8d: literal expected word, independent of the pattern the model uses
         report "=== GROUP 8d: DIRECTED literal RX check ===" severity note;
 
         qspi_launch(
@@ -781,15 +772,15 @@ begin
             x"A5A4A7A6");
         qspi_w1c_clear(x"0000000E");
 
-        -- GROUP 10: BUSY reads 1 from an accepted launch to the end of its transaction, wherever the launch lands around
-        -- the end of the one before, with MCLK from 8 times faster to 64 times slower than SMCLK.
+        -- Group 10: BUSY covers each transaction, for launches around the end of the last one
         report "=== GROUP 10: a launch on every cycle around the end of a transaction ===" severity note;
         cfg_cmd_lanes  <= 1;
         cfg_cmd_edges  <= 8;
         cfg_addr_edges <= 0;
         cfg_data_edges <= 0;
         for k in 0 to 9 loop
-            mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;   -- never a whole ratio, so the phases drift
+            -- Never a whole clock ratio, so the phases drift
+            mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;
             wait for 10 * PERIOD;
             step := maximum(PERIOD, mem_per) / 3;
             for i in BR_C'range loop
@@ -809,7 +800,8 @@ begin
                         "00",
                         "00000",
                         std_logic_vector(to_unsigned(BR_C(i), 8))));
-                frame := 18 * (BR_C(i) + 1) * PERIOD;   -- 16 SCK edges, the launch and the return to idle
+                -- Length of a transaction, with its launch and return to idle
+                frame := 18 * (BR_C(i) + 1) * PERIOD;
                 for d in -12 to 12 loop
                     txns := obs_txn_count;
                     bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
@@ -834,7 +826,7 @@ begin
                     0,
                     "CS falls after two SMCLK edges, not " & time'image(cs_fell - t_clr));
                 wait for 40 * (BR_C(i) + 1) * PERIOD + 8 * step;
-                -- Software that clears the flags, launches and waits for a flag.
+                -- Software that clears the flags, launches and waits for a flag
                 for d in 1 to 3 loop
                     bus_write(ClkMem, pbus, SlotQSPIxSR, x"0000000E");
                     bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
@@ -845,8 +837,7 @@ begin
                     swept(rdw(3) = '1', k, i, d, "TCIF comes after a clear and a launch");
                     hold_sr_until_idle(done_ok);
                 end loop;
-                -- A clear on every cycle around TCIF, which rises one bit clock before CS: a later TCIF is kept, and one
-                -- that was readable is cleared.
+                -- Clears around TCIF: a later flag is kept, a readable one is cleared
                 for d in -12 to 12 loop
                     bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
                     if frame + d * step > 0 ns then
@@ -864,7 +855,7 @@ begin
                         swept(rdw(3) = '0', k, i, d, "TCIF is cleared");
                     end if;
                 end loop;
-                -- SMCLK stops anywhere in a transaction: a flag comes once, and not after BUSY.
+                -- Stop SMCLK during a transaction: a flag comes once, and not after BUSY
                 for d in 1 to 24 loop
                     bus_write(ClkMem, pbus, SlotQSPIxSR, x"0000000E");
                     bus_write(ClkMem, pbus, SlotQSPIxCMD, qspi_mk_cmd(x"06", "00", '0'));
@@ -888,8 +879,7 @@ begin
         qspi_w1c_clear(x"0000000E");
         sb.check_true("GROUP10: " & integer'image(checks) & " swept checks", checks > 0);
 
-        -- GROUP 9: NEGATIVE CONTROL (mandatory, last), a deliberately wrong expectation that MUST report a mismatch, proving the checkers can fail.
-        -- Counted as exactly 1 expected failure in the final banner.
+        -- Group 9: negative control, a wrong expected value that must fail
         report "=== GROUP 9: NEGATIVE CONTROL ===" severity note;
 
         qspi_launch(
@@ -918,13 +908,12 @@ begin
             std_logic_vector(unsigned(expected_byte) + 1));
         qspi_w1c_clear(x"0000000E");
 
-        -- Final verdict: sb.errors must be EXACTLY 1 (the negative control above) for an overall PASS.
+        -- Verdict: exactly one error, from the negative control
         wait for 1 us;
         sb.report_summary("QSPI TB");
 
         if sb.errors = 1 then
-            -- The scoreboard always tallies 1 error (the negative control), so report_summary prints "1 CHECK(S) FAILED" instead of the "ALL CHECKS PASSED" token the parallel periph-suite runner greps for.
-            -- Emit that token HERE, on a genuine pass only: a real failure takes the else branch, never prints it, and still fails the suite.
+            -- The suite searches for this pass text; the summary above cannot print it
             report LF & LF &
                 "    ##################################################" & LF &
                 "    ##   QSPI_TB PASS (1 expected negative-control failure)" & LF &

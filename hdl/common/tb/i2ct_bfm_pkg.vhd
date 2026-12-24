@@ -1,9 +1,6 @@
 -- VestaRV: I2C target bench support package
--- Bench-support helpers for the I2C target peripheral testbench (tb/I2CTarget_tb.vhd).
--- Slot numbers, CR/SR field positions and SCL-timing constants are LOCAL to this bench: I2CT0 sits at 0x6A00 and MemoryMap.vhd carries no I2CT0 constants.
--- The host model (i2c_host_model.vhd) scales these tick counts by one clk period to get real SCL windows; no I2CTarget.vhd internal is ever read.
--- The SCL half-period is I2CT_SCL_HALF_TICKS clk cycles, so a full SCL period is 32 clk: above the 24:1 ratio the target guarantees and about 8x its 4-clk edge-to-drive latency per half-period, while keeping wall-clock short.
--- Bounded polls end with done_ok, which the caller turns into a scoreboard check, so a poll that never satisfies its condition fails the run instead of hanging.
+-- Register map, bus timing, word builder and status polls for the I2C target bench
+-- A poll that never ends returns false instead of hanging
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,56 +10,58 @@ use work.periph_tb_pkg.all;
 package i2ct_bfm_pkg is
 
     -- === Register map ===
-    -- ---- register word-slot map -------------------------------------------
-    constant I2CT_SLOT_CR  : natural := 0;   -- rw: EN/GCEN/CSEN/IE, SAD, SADM
-    constant I2CT_SLOT_SR  : natural := 1;   -- mixed: read-only levels plus W1C events
-    constant I2CT_SLOT_TX  : natural := 2;   -- rw: transmit byte (write loads)
-    constant I2CT_SLOT_RX  : natural := 3;   -- ro: last received byte
-    constant I2CT_SLOT_WDG : natural := 4;   -- rw: SCL-low watchdog timeout
+    -- Register slots
+    constant I2CT_SLOT_CR  : natural := 0;
+    constant I2CT_SLOT_SR  : natural := 1;
+    constant I2CT_SLOT_TX  : natural := 2;
+    constant I2CT_SLOT_RX  : natural := 3;
+    constant I2CT_SLOT_WDG : natural := 4;
 
-    -- ---- I2CTCR bit positions (slot 0) ------------------------------------
+    -- Control register bits
     constant I2CT_CR_EN     : natural := 0;
     constant I2CT_CR_GCEN   : natural := 1;
     constant I2CT_CR_CSEN   : natural := 2;
     constant I2CT_CR_AEIE   : natural := 3;
     constant I2CT_CR_DATAIE : natural := 4;
-    -- SAD[6:0] is bits 14:8 and SADM[6:0] is bits 22:16.
+
+    -- Lowest bit of the address and of the address mask
     constant I2CT_CR_SAD_LO  : natural := 8;
     constant I2CT_CR_SADM_LO : natural := 16;
 
-    -- ---- I2CTSR bit positions (slot 1) ------------------------------------
-    constant I2CT_SR_BUSY    : natural := 0;   -- r
-    constant I2CT_SR_TM      : natural := 1;   -- r  (1 = target-transmitter)
-    constant I2CT_SR_AMF     : natural := 2;   -- w1c
-    constant I2CT_SR_GCF     : natural := 3;   -- w1c
-    constant I2CT_SR_RXF     : natural := 4;   -- w1c (frees the RX buffer)
-    constant I2CT_SR_TXE     : natural := 5;   -- r
-    constant I2CT_SR_OVF     : natural := 6;   -- w1c
-    constant I2CT_SR_NACKF   : natural := 7;   -- w1c
-    constant I2CT_SR_STOPF   : natural := 8;   -- w1c
-    constant I2CT_SR_RSTARTF : natural := 9;   -- w1c
-    constant I2CT_SR_ERRF    : natural := 10;  -- w1c (watchdog or protocol error)
+    -- Status register bits
+    constant I2CT_SR_BUSY    : natural := 0;
+    constant I2CT_SR_TM      : natural := 1;
+    constant I2CT_SR_AMF     : natural := 2;
+    constant I2CT_SR_GCF     : natural := 3;
+    constant I2CT_SR_RXF     : natural := 4;
+    constant I2CT_SR_TXE     : natural := 5;
+    constant I2CT_SR_OVF     : natural := 6;
+    constant I2CT_SR_NACKF   : natural := 7;
+    constant I2CT_SR_STOPF   : natural := 8;
+    constant I2CT_SR_RSTARTF : natural := 9;
+    constant I2CT_SR_ERRF    : natural := 10;
 
     -- === Bench constants and types ===
-    -- ---- host-model transaction op codes ----------------------------------
-    constant I2CT_OP_XFER : natural := 0;   -- normal framed segment (S or Sr, data, STOP)
-    constant I2CT_OP_WDOG : natural := 1;   -- START plus address, hold SCL low, STOP (watchdog stimulus)
+    -- Host model operations: a normal transfer, or SCL held low
+    constant I2CT_OP_XFER : natural := 0;
+    constant I2CT_OP_WDOG : natural := 1;
 
-    -- ---- payload container ------------------------------------------------
+    -- Bytes of one transfer
     constant I2CT_MODEL_MAX_BYTES : natural := 8;
     type i2ct_byte_array is array (natural range <>) of std_logic_vector(7 downto 0);
 
-    -- ---- SCL timing, in clk ticks -----------------------------------------
-    constant I2CT_SCL_HALF_TICKS : natural := 16;  -- SCL half-period in clk ticks (ratio 32:1)
-    constant I2CT_SCL_SAMPLE_TICKS : natural := 8;  -- ticks into tHIGH where the host samples (mid-high)
-    -- Bounded guard for the host's wait-for-SCL-to-rise loop: clock stretch is honoured but flagged rather than waited on forever.
+    -- SCL timing in clocks; the target needs a clock much faster than SCL
+    constant I2CT_SCL_HALF_TICKS : natural := 16;
+    constant I2CT_SCL_SAMPLE_TICKS : natural := 8;
+
+    -- Limit on waiting for a stretched clock
     constant I2CT_STRETCH_GUARD  : natural := 20000;
 
-    -- Guard bound for the SR polls; one iteration is a bus_read of about 1 clk, so this trips well inside the tb watchdog.
+    -- Limit on polls, well inside the watchdog of the bench
     constant I2CT_POLL_GUARD : natural := 20000;
 
     -- === Function and procedure declarations ===
-    -- Build a full 32-bit I2CTCR word.
+    -- Control word
     function i2ct_mk_cr(
         en,
         gcen,
@@ -73,7 +72,7 @@ package i2ct_bfm_pkg is
         sadm   : std_logic_vector(6 downto 0))
         return std_logic_vector;
 
-    -- Bounded poll of a single I2CTSR flag bit until it reads exp_val.
+    -- Wait until one status bit has the expected value
     procedure i2ct_wait_flag(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -82,8 +81,7 @@ package i2ct_bfm_pkg is
         exp_val          : in    std_logic;
         done_ok          : out   boolean);
 
-    -- Bounded poll of I2CTSR.BUSY (bit 0) until it reads '0'; BUSY drops on STOP or watchdog abort.
-    -- done_ok comes back false, never a hang, if BUSY has not cleared within the guard count.
+    -- Wait until the bus is no longer busy
     procedure i2ct_wait_busy_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -92,10 +90,10 @@ package i2ct_bfm_pkg is
 
 end package i2ct_bfm_pkg;
 
-
 package body i2ct_bfm_pkg is
 
     -- === Package body ===
+    -- Control word
     function i2ct_mk_cr(
         en,
         gcen,
@@ -117,6 +115,7 @@ package body i2ct_bfm_pkg is
         return v;
     end function;
 
+    -- Wait for one status bit
     procedure i2ct_wait_flag(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -135,10 +134,11 @@ package body i2ct_bfm_pkg is
                 exit;
             end if;
             guard := guard + 1;
-            exit when guard > I2CT_POLL_GUARD;   -- bounded (never hangs)
+            exit when guard > I2CT_POLL_GUARD;
         end loop;
     end procedure;
 
+    -- Wait until not busy
     procedure i2ct_wait_busy_clear(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -155,7 +155,7 @@ package body i2ct_bfm_pkg is
                 exit;
             end if;
             guard := guard + 1;
-            exit when guard > I2CT_POLL_GUARD;   -- bounded (never hangs)
+            exit when guard > I2CT_POLL_GUARD;
         end loop;
     end procedure;
 

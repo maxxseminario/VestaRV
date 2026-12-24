@@ -1,12 +1,12 @@
--- verification/perf_mp: top wrapper. Binds the (timeout-patched) riscv_tb to one fixed image path so ONE snapshot
--- serves every run: each run's cwd supplies its own ../rcf/. perf_mon sits beside the testbench and is purely an
--- observer unless its STALL_D generic is set.
+-- VestaRV: top level for the multi-hart performance runs
+-- Runs riscv_tb with one fixed image name beside a performance monitor
 entity perf_top is
     generic (
+        -- Stall setting, and the address window that the monitor reports
         STALL_D  : natural := 0;
         PRINT_LO : natural;
         PRINT_HI : natural
-    );  -- window from layout.py via build.sh
+    );
 end perf_top;
 architecture behavioral of perf_top is
 begin

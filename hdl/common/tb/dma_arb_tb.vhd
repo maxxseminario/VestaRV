@@ -1,9 +1,6 @@
--- VestaRV: DMA-on-the-arbiter testbench
--- the real work.DMA engine as the fifth master on the shared fabric.
--- Four arb_lat_master BFMs (indices 0-3) sit behind an N_DELAY registered boundary; the DMA sits at index 4 at DEPTH 0, wired straight into the arb_*(4) slices, and ties arb_lock(4)='0' / arb_lrsc(9:8)="00" since it never grant-locks or LR/SCs.
--- The arbiter and RAM are 12-bit word-addressed while the DMA drives m_addr = byte_ptr(16:2); every pointer used here is word-aligned and below byte 0x4000, so m_addr(14:12)=0 and m_addr(11:0) is an exact truncation.
--- BREAK_MODE 1 (BFM drops lock early) and 2 (BFM req pipe skewed one stage) are the negative controls; the DMA itself never skews.
--- PASS banner: "ALL CHECKS PASSED".
+-- VestaRV: testbench of the DMA engine on the shared-memory arbiter
+-- The DMA is the last master, next to four bench masters behind boundary registers
+-- BREAK_MODE 1 and 2 are negative controls that must fail
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -13,19 +10,22 @@ use IEEE.MATH_REAL.ALL;
 
 entity dma_arb_tb is
     generic (
-        SEED       : positive := 1;  -- random multi-channel rounds
-        N_DELAY    : natural := 0;   -- BFM boundary-register stages, 0/1/2
-        BREAK_MODE : natural := 0    -- 0 clean; 1 early lock drop; 2 skewed addr pipe
+        -- Seed of the random copies
+        SEED       : positive := 1;
+        -- Register stages between the bench masters and the arbiter, 0 to 2
+        N_DELAY    : natural := 0;
+        -- 0 normal, 1 lock dropped early, 2 request ahead of its address
+        BREAK_MODE : natural := 0
     );
 end entity;
 
 architecture sim of dma_arb_tb is
 
     -- === Constants and helper functions ===
-    -- fabric shape: 5 masters total (4 BFM + 1 DMA), DMA is the highest index
-    constant N   : natural := 5;    -- total masters (arbiter N)
-    constant NB  : natural := 4;    -- BFM masters at indices 0..NB-1
-    constant DMA_IDX : natural := NB;  -- the DMA is index 4
+    -- Four bench masters, and the DMA at the highest index
+    constant N   : natural := 5;
+    constant NB  : natural := 4;
+    constant DMA_IDX : natural := NB;
 
     function clog2(v : natural) return natural is
         variable w : natural := 0;
@@ -46,12 +46,13 @@ architecture sim of dma_arb_tb is
         end if;
     end function;
 
-    constant MW  : natural := max2(1, clog2(N));   -- = 3 at N=5
-    constant AW  : natural := 12;   -- arbiter / RAM word-address width (template)
+    -- Bus widths; the DMA has the wider word address
+    constant MW  : natural := max2(1, clog2(N));
+    constant AW  : natural := 12;
     constant DW  : natural := 32;
-    constant AWD : natural := 15;   -- DMA master-port word-address width (SH_AW)
+    constant AWD : natural := 15;
 
-    -- BFM pass sizes (must match arb_lat_master; the DMA does none of these)
+    -- Work of each bench master, as in arb_lat_master
     constant NTX    : natural := 4;
     constant N_RND  : natural := 24;
     constant N_LRSC : natural := 6;
@@ -71,7 +72,7 @@ architecture sim of dma_arb_tb is
     type slv4_arr  is array(0 to NB-1) of std_logic_vector(3 downto 0);
     type slv2_arr  is array(0 to NB-1) of std_logic_vector(1 downto 0);
 
-    -- master-side (BFM) signals
+    -- Bench master side
     signal mb_req, mb_lock, mb_busy   : std_logic_vector(NB-1 downto 0);
     signal mb_gnt, mb_done, mb_scfail : std_logic_vector(NB-1 downto 0);
     signal mb_we    : slv4_arr;
@@ -81,15 +82,13 @@ architecture sim of dma_arb_tb is
     signal mb_rdata : std_logic_vector(DW-1 downto 0);
     signal mb_finished, mb_err : std_logic_vector(NB-1 downto 0) := (others => '0');
 
-    -- flattened BFM buses (pipe sources)
+    -- Joined buses of the bench masters
     signal f_we    : std_logic_vector(NB*4-1 downto 0);
     signal f_addr  : std_logic_vector(NB*AW-1 downto 0);
     signal f_wdata : std_logic_vector(NB*DW-1 downto 0);
     signal f_lrsc  : std_logic_vector(NB*2-1 downto 0);
 
-    /* BOUNDARY PIPES over the NB BFMs only (the DMA has NO boundary, depth 0).
-       outbound: [req NB][lock NB][lrsc 2NB][we 4NB][addr AW*NB][wdata DW*NB]
-       inbound : [gnt NB][done NB][scfail NB][rdata DW] */
+    -- Boundary registers of the bench masters; the DMA has none
     constant OBW : natural := NB + NB + NB*2 + NB*4 + NB*AW + NB*DW;
     constant IBW : natural := NB + NB + NB + DW;
     signal ob0, ob1, ob2 : std_logic_vector(OBW-1 downto 0) := (others => '0');
@@ -109,14 +108,14 @@ architecture sim of dma_arb_tb is
     constant IB_SCF  : natural := IB_DONE - NB;
     constant IB_RDA  : natural := 0;
 
-    -- piped BFM buses (post-boundary)
+    -- Bench master buses after the boundary
     signal ab_req, ab_lock : std_logic_vector(NB-1 downto 0);
     signal ab_we    : std_logic_vector(NB*4-1 downto 0);
     signal ab_addr  : std_logic_vector(NB*AW-1 downto 0);
     signal ab_wdata : std_logic_vector(NB*DW-1 downto 0);
     signal ab_lrsc  : std_logic_vector(NB*2-1 downto 0);
 
-    -- full N=5 arbiter-side buses (BFMs 0..3 from the pipe, DMA at the top slice)
+    -- Arbiter side, with the DMA in the top slice
     signal a_req, a_lock  : std_logic_vector(N-1 downto 0);
     signal a_we           : std_logic_vector(N*4-1 downto 0);
     signal a_addr         : std_logic_vector(N*AW-1 downto 0);
@@ -125,7 +124,7 @@ architecture sim of dma_arb_tb is
     signal arb_gnt, arb_done, arb_scfail : std_logic_vector(N-1 downto 0);
     signal arb_rdata      : std_logic_vector(DW-1 downto 0);
 
-    -- the DMA master-port signals (index 4, depth 0)
+    -- DMA master port
     signal dma_req     : std_logic;
     signal dma_we      : std_logic_vector(3 downto 0);
     signal dma_addr    : std_logic_vector(AWD-1 downto 0);
@@ -135,14 +134,14 @@ architecture sim of dma_arb_tb is
     signal dma_rdata_m : std_logic_vector(DW-1 downto 0);
     signal dma_irq_done, dma_irq_err : std_logic;
 
-    -- the DMA slave-port (register-bus) stimulus signals
-    signal en_mem      : std_logic := '1';                       -- ACTIVE-LOW select
-    signal wen_s       : std_logic_vector(3 downto 0) := "1111"; -- ACTIVE-LOW lanes
+    -- DMA register bus, active low
+    signal en_mem      : std_logic := '1';
+    signal wen_s       : std_logic_vector(3 downto 0) := "1111";
     signal dma_mab     : std_logic_vector(7 downto 2) := (others => '0');
     signal dma_wdata_s : std_logic_vector(31 downto 0) := (others => '0');
     signal dma_rdata_s : std_logic_vector(31 downto 0);
 
-    -- arbiter slave-side bus (RAM and mutex bank)
+    -- Arbiter slave side
     signal s_en      : std_logic;
     signal s_master  : std_logic_vector(MW-1 downto 0);
     signal s_we      : std_logic_vector(3 downto 0);
@@ -160,15 +159,16 @@ architecture sim of dma_arb_tb is
     signal ram_rdata : std_logic_vector(DW-1 downto 0) := (others => '0');
 
     -- === Test memory layout ===
-    -- DMA-owned RAM word indices (byte_ptr(13:2)), disjoint from the BFM private and contended words
+    -- DMA word addresses, apart from the words of the bench masters
     constant SRC_A_W : natural := 16#400#;
     constant SRC_B_W : natural := 16#500#;
     constant DST_W   : natural := 16#600#;
     constant SENT_W  : natural := 16#700#;
     constant SENTINEL : std_logic_vector(31 downto 0) := x"5EEDC0DE";
-    constant DMA_LEN  : natural := 8;   -- words per functional copy
+    -- Words in each checked copy
+    constant DMA_LEN  : natural := 8;
 
-    -- random rounds: 64 source and 64 destination words per channel
+    -- Source and destination areas of the random copies
     constant RSRC_W : natural := 16#800#;
     constant RDST_W : natural := 16#900#;
     constant RWORDS : natural := 64;
@@ -183,8 +183,7 @@ architecture sim of dma_arb_tb is
         return x"BB" & conv_std_logic_vector(k, 8) & x"11" & x"3C";
     end function;
 
-    -- shared single-port RAM, seeded with the DMA source patterns + sentinel.
-    -- ONE driver only (the slave process); the stimulus/monitors READ it.
+    -- Shared RAM with the source patterns; only the slave process drives it
     type ram_t is array(0 to 2**AW-1) of std_logic_vector(DW-1 downto 0);
     function ram_init return ram_t is
         variable r : ram_t := (others => (others => '0'));
@@ -201,15 +200,16 @@ architecture sim of dma_arb_tb is
     end function;
     signal shram : ram_t := ram_init;
 
-    -- error / status flags
-    signal mutex_err   : std_logic := '0';   -- inherited
-    signal cs_err      : std_logic := '0';   -- inherited
-    signal ghost_err   : std_logic := '0';   -- inherited BFM ghost-done
+    -- Error and status flags
+    signal mutex_err   : std_logic := '0';
+    signal cs_err      : std_logic := '0';
+    signal ghost_err   : std_logic := '0';
     signal dma_ghost_err : std_logic := '0';
     signal dma_proto_err : std_logic := '0';
     signal dma_data_err  : std_logic := '0';
-    signal dma_busy      : std_logic := '0';  -- derived DMA in-flight
-    signal dma_caused_scfail : std_logic := '0';  -- a DMA write killed a BFM reservation
+    signal dma_busy      : std_logic := '0';
+    -- A DMA write broke the reservation of a bench master
+    signal dma_caused_scfail : std_logic := '0';
     signal dma_stim_done : std_logic := '0';
 
     -- Word addresses the final checks read
@@ -218,7 +218,7 @@ architecture sim of dma_arb_tb is
     constant PROT_ADDR_I : natural := 16#D00#;
 
     -- === Component declaration ===
-    -- The DUT engine is a COMPONENT, so this bench analyzes standalone; default binding resolves it to work.DMA at elaboration.
+    -- Declared here so that the bench compiles without the DMA source
     component DMA is
         generic (
             NCH : natural := 4;
@@ -255,7 +255,7 @@ begin
     resetn <= '0', '1' after 3*CLK_PERIOD;
 
     -- === Masters and boundary pipes ===
-    -- four BFM masters at indices 0..3 (arb_lat_master from arb_lat_tb.vhd)
+    -- Bench masters
     gen_masters: for i in 0 to NB-1 generate
         mst: entity work.arb_lat_master
             generic map (
@@ -295,12 +295,12 @@ begin
         f_lrsc((i+1)*2-1 downto i*2)    <= mb_lrsc(i);
     end generate;
 
-    -- boundary pipes (BFMs only)
+    -- Pipe inputs
     ob0 <= mb_req & mb_lock & f_lrsc & f_we & f_addr & f_wdata;
     ib0 <= arb_gnt(NB-1 downto 0) & arb_done(NB-1 downto 0)
            & arb_scfail(NB-1 downto 0) & arb_rdata;
 
-    -- two register stages per direction; N_DELAY selects which one the arbiter sees
+    -- Two register stages in each direction
     pipes: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -317,10 +317,11 @@ begin
     end process;
 
     ob_t   <= ob0 when N_DELAY = 0 else ob1 when N_DELAY = 1 else ob2;
-    ob_tm1 <= ob0 when N_DELAY <= 1 else ob1;   -- one stage shallower (BREAK_MODE=2)
+    -- One stage shallower, for BREAK_MODE 2
+    ob_tm1 <= ob0 when N_DELAY <= 1 else ob1;
     ib_t   <= ib0 when N_DELAY = 0 else ib1 when N_DELAY = 1 else ib2;
 
-    -- piped BFM arbiter-side unslicing (req skews one stage early under BREAK_MODE=2)
+    -- Bench master requests at the arbiter
     ab_req  <= ob_t(OB_REQ+NB-1     downto OB_REQ) when BREAK_MODE /= 2 else
                ob_tm1(OB_REQ+NB-1   downto OB_REQ);
     ab_lock <= ob_t(OB_LOCK+NB-1    downto OB_LOCK);
@@ -329,28 +330,27 @@ begin
     ab_addr <= ob_t(OB_ADDR+NB*AW-1 downto OB_ADDR);
     ab_wdata<= ob_t(OB_WDA+NB*DW-1  downto OB_WDA);
 
-    -- master-side unslicing (BFM inbound)
+    -- Replies to the bench masters
     mb_gnt    <= ib_t(IB_GNT+NB-1  downto IB_GNT);
     mb_done   <= ib_t(IB_DONE+NB-1 downto IB_DONE);
     mb_scfail <= ib_t(IB_SCF+NB-1  downto IB_SCF);
     mb_rdata  <= ib_t(IB_RDA+DW-1  downto IB_RDA);
 
-    -- Assemble the N=5 arbiter-side buses: the DMA (index 4) is the TOP slice, wired directly at depth 0.
-    -- Its lock and lrsc slices are tied off; the DMA never grant-locks or LR/SCs.
+    -- All masters at the arbiter; the DMA never locks and never uses LR/SC
     a_req   <= dma_req & ab_req;
     a_lock  <= '0' & ab_lock;
     a_lrsc  <= "00" & ab_lrsc;
     a_we    <= dma_we & ab_we;
-    a_addr  <= dma_addr(AW-1 downto 0) & ab_addr;   -- m_addr(11:0); (14:12)=0 here
+    a_addr  <= dma_addr(AW-1 downto 0) & ab_addr;
     a_wdata <= dma_wdata & ab_wdata;
 
-    -- DMA inbound (depth 0)
+    -- Replies to the DMA
     dma_gnt     <= arb_gnt(DMA_IDX);
     dma_done    <= arb_done(DMA_IDX);
     dma_rdata_m <= arb_rdata;
 
     -- === Devices under test ===
-    -- DUT: the real arbiter, widened to N=5 / MW=3
+    -- Arbiter
     dut: entity work.mp_arbiter
         generic map (
             N          => N,
@@ -377,7 +377,7 @@ begin
             s_rdata  => s_rdata
         );
 
-    -- DUT: the real reservation unit, N=5 (kills matching resv on the DMA write)
+    -- Reservations, which a DMA write must also clear
     resv0: entity work.resv_unit
         generic map (
             N          => N,
@@ -395,7 +395,7 @@ begin
             sc_fail    => arb_scfail
         );
 
-    -- DUT: the real mutex bank at the page-3 slot-0 mirror (words 0xC00-0xC3F)
+    -- Mutex bank, in its own address window
     mtx_sel <= '1' when s_addr(11 downto 10) = "11" and s_addr(9 downto 6) = "0000"
                else '0';
     mtx_en  <= s_en and mtx_sel;
@@ -419,7 +419,7 @@ begin
         );
 
     -- === Shared RAM slave ===
-    -- shared single-port RAM slave: 1-cycle registered read, resv-GATED writes
+    -- RAM with a registered read and gated writes
     slave: process(clk)
         variable merged : std_logic_vector(DW-1 downto 0);
     begin
@@ -437,7 +437,7 @@ begin
         end if;
     end process;
 
-    -- remember which slave answered, so the read mux returns its data the next cycle
+    -- Remembers which slave answers the read
     rd_sel: process(clk, resetn)
     begin
         if resetn = '0' then
@@ -451,8 +451,7 @@ begin
     s_rdata <= mtx_rdata when rd_mtx = '1' else ram_rdata;
 
     -- === DMA engine and its stimulus ===
-    -- the REAL DMA engine, index 4, DEPTH 0
-    -- clk and ClkMem are the SAME mclk net and the triggers are tied '0' (mem-to-mem, TRIG=0).
+    -- DMA engine, without triggers
     dma0: DMA
         generic map (
             NCH => 4,
@@ -481,10 +480,9 @@ begin
             irq_err        => dma_irq_err
         );
 
-    -- DMA slave-port register-bus stimulus
-    -- Launches channel-0 mem-to-mem copies for the whole run, verifying each destination and W1C-ing CHnDONE, and repeatedly writes a sentinel onto LRSC_ADDR to interfere with the BFMs' LR/SC pass.
+    -- Drives the DMA: checked copies, and writes that disturb the LR/SC word
     dma_stim: process
-        -- slot numbers (word slot in the 0x6800 window = MABPart)
+        -- Register slots and values
         constant SLOT_CR    : natural := 0;
         constant SLOT_SR    : natural := 1;
         constant SLOT_C0SRC : natural := 2;
@@ -492,9 +490,9 @@ begin
         constant SLOT_C0LEN : natural := 4;
         constant SLOT_C0CFG : natural := 5;
         constant DMAEN      : std_logic_vector(31 downto 0) := x"00000001";
-        constant CH0GO      : std_logic_vector(31 downto 0) := x"00000003"; -- DMAEN|GO0
-        constant CH0DONE_W1C: std_logic_vector(31 downto 0) := x"00000002"; -- SR bit1
-        constant CFG_BLOCK  : std_logic_vector(31 downto 0) := x"00000003"; -- SINC|DINC
+        constant CH0GO      : std_logic_vector(31 downto 0) := x"00000003";
+        constant CH0DONE_W1C: std_logic_vector(31 downto 0) := x"00000002";
+        constant CFG_BLOCK  : std_logic_vector(31 downto 0) := x"00000003";
         constant CFG_FIXED  : std_logic_vector(31 downto 0) := x"00000000";
 
         -- Byte addresses of the copy buffers
@@ -503,8 +501,9 @@ begin
         constant DST_BYTE   : std_logic_vector(31 downto 0) := x"00001800";
         constant SENT_BYTE  : std_logic_vector(31 downto 0) := x"00001C00";
         constant LRSC_BYTE  : std_logic_vector(31 downto 0) := x"00003800";
-        constant N_FUNC     : natural := 6;      -- fewest functional verified copies
-        constant K_MAX      : natural := 1500;   -- sentinel-interference budget
+        -- Fewest checked copies, and the most rounds
+        constant N_FUNC     : natural := 6;
+        constant K_MAX      : natural := 1500;
         variable v        : std_logic_vector(31 downto 0);
         variable expw     : std_logic_vector(31 downto 0);
         variable attempts : natural;
@@ -520,8 +519,8 @@ begin
         begin
             dma_mab     <= conv_std_logic_vector(slot, 6);
             dma_wdata_s <= val;
-            wen_s       <= "0000";   -- active-low: write all lanes
-            en_mem      <= '0';      -- active-low select
+            wen_s       <= "0000";
+            en_mem      <= '0';
             wait until rising_edge(clk);
             en_mem      <= '1';
             wen_s       <= "1111";
@@ -536,14 +535,15 @@ begin
             dma_mab <= conv_std_logic_vector(slot, 6);
             wen_s   <= "1111";
             en_mem  <= '0';
-            wait until rising_edge(clk);    -- read registers into the mux
-            wait until rising_edge(clk);    -- registered rdata_out valid, idempotent
+            wait until rising_edge(clk);
+            -- Second cycle for the registered read data
+            wait until rising_edge(clk);
             val := To_X01(dma_rdata_s);
             en_mem <= '1';
             wait until rising_edge(clk);
         end procedure;
 
-        -- program + launch CH0, poll CHnDONE, W1C it (bounded)
+        -- Runs one copy on channel 0 and clears its done flag
         procedure run_copy(
             srcb,
             dstb,
@@ -554,11 +554,11 @@ begin
             reg_write(SLOT_C0DST, dstb);
             reg_write(SLOT_C0LEN, conv_std_logic_vector(lenw, 32));
             reg_write(SLOT_C0CFG, cfgv);
-            reg_write(SLOT_CR,    CH0GO);          -- DMAEN|CH0GO
+            reg_write(SLOT_CR,    CH0GO);
             attempts := 0;
             loop
                 reg_read(SLOT_SR, v);
-                exit when v(1) = '1';              -- CH0DONE (SR bit1)
+                exit when v(1) = '1';
                 attempts := attempts + 1;
                 if attempts > 4000 then
                     dma_data_err <= '1';
@@ -566,7 +566,7 @@ begin
                     exit;
                 end if;
             end loop;
-            reg_write(SLOT_SR, CH0DONE_W1C);       -- W1C CH0DONE via the slave port
+            reg_write(SLOT_SR, CH0DONE_W1C);
         end procedure;
 
         -- Random integer from lo to hi
@@ -579,8 +579,7 @@ begin
             return lo + integer(trunc(r * real(hi - lo + 1)));
         end function;
 
-        -- Random copies on all four channels at once, some aborted at a random cycle.
-        -- Every word the counters say was moved must be in place, and no other word may change.
+        -- Random copies on all channels, some aborted; nothing else may change
         procedure random_round is
             type nat4 is array (0 to 3) of natural;
             variable src, dst, len : nat4;
@@ -641,15 +640,14 @@ begin
         s2 := 7919;
         wait until resetn = '1';
         wait until rising_edge(clk);
-        reg_write(SLOT_CR, DMAEN);                 -- DMAEN=1
+        reg_write(SLOT_CR, DMAEN);
 
-        -- ONE interleaved loop for the WHOLE BFM run and at least N_FUNC copies, so it always overlaps the BFMs' LR/SC pass wherever that falls.
-        -- Per iteration: a dense fixed-address LEN=16 write burst onto LRSC_ADDR (so a DMA write is very likely to land inside some BFM's LR-to-SC gap and kill its reservation), then one verified copy with the source pattern alternated so a stale destination is caught.
+        -- Runs as long as the bench masters, so that it overlaps their LR/SC accesses
         it := 0;
         while (mb_finished /= (mb_finished'range => '1') or it < N_FUNC) and it < K_MAX loop
-            -- (1) dense interference: 16 plain writes onto LRSC_ADDR
+            -- Writes onto the LR/SC word
             run_copy(SENT_BYTE, LRSC_BYTE, CFG_FIXED, 16);
-            -- (2) functional verified copy, alternating source pattern
+            -- Checked copy, with a new pattern each time
             if (it mod 2) = 0 then
                 run_copy(SRC_A_BYTE, DST_BYTE, CFG_BLOCK, DMA_LEN);
             else
@@ -667,14 +665,15 @@ begin
                            " k=" & integer'image(k) severity error;
                 end if;
             end loop;
-            -- (3) now and then, all four channels at once
+            -- Sometimes all four channels at once
             if it mod 4 = 3 then
                 random_round;
             end if;
             it := it + 1;
         end loop;
 
-        for i in 1 to 200 loop                     -- and with the bus to itself
+        -- Random copies with the bus to itself
+        for i in 1 to 200 loop
             random_round;
         end loop;
 
@@ -683,9 +682,7 @@ begin
     end process;
 
     -- === DMA monitors ===
-    /* ===== DMA-specific monitors ======================================
-       (a) derived in-flight state: busy from the m_req rise to one cycle after m_done.
-       A done with no txn in flight is a ghost-done FAIL. */
+    -- Transfer in flight, from the request to one cycle after done
     dma_busy_mon: process(clk, resetn)
         variable done_d : std_logic;
     begin
@@ -695,13 +692,14 @@ begin
         elsif rising_edge(clk) then
             if dma_req = '1' then
                 dma_busy <= '1';
-            elsif done_d = '1' then          -- one cycle after done, req now low
+            elsif done_d = '1' then
                 dma_busy <= '0';
             end if;
             done_d := dma_done;
         end if;
     end process;
 
+    -- A done without a transfer is an error
     dma_ghost_chk: process(clk)
     begin
         if rising_edge(clk) then
@@ -713,7 +711,7 @@ begin
         end if;
     end process;
 
-    -- (b) protocol monitor: m_addr/m_we/m_wdata stable while m_req is high, and at least 1 observed-low cycle between txns (the wait-for-release contract).
+    -- A request holds its address and data, and drops for a cycle between transfers
     dma_proto_chk: process(clk, resetn)
         variable prev_req  : std_logic;
         variable gap_ok    : boolean;
@@ -736,7 +734,8 @@ begin
                         report "DMA PROTOCOL: m_* changed while m_req held high"
                             severity error;
                     end if;
-                else                          -- req rising edge = new txn
+                -- A new transfer
+                else
                     if not gap_ok then
                         dma_proto_err <= '1';
                         report "DMA PROTOCOL: no observed-low gap between txns"
@@ -748,18 +747,18 @@ begin
                 end if;
                 gap_ok := false;
             else
-                gap_ok := true;               -- observed >=1 low cycle
+                gap_ok := true;
             end if;
             prev_req := dma_req;
         end if;
     end process;
 
-    -- (c) LR/SC-kill scoreboard: shadow resv_unit's kill rule on LRSC_ADDR only, attributing each FAILED BFM SC to the master that LAST killed its reservation.
-    -- A killer of index 4 means the DMA's plain write caused the SC failure.
+    -- Notes which master broke a reservation, to see whether the DMA ever does
     lrsc_kill_chk: process(clk, resetn)
         type killer_arr is array(0 to NB-1) of integer range -1 to N-1;
         variable resv_open : std_logic_vector(NB-1 downto 0);
-        variable killer    : killer_arr;   -- -1 = none
+        -- Last master that broke it, -1 for none
+        variable killer    : killer_arr;
         variable m         : natural;
         variable tag       : std_logic_vector(1 downto 0);
         variable committed : boolean;
@@ -772,13 +771,15 @@ begin
                 m         := conv_integer(s_master);
                 tag       := a_lrsc((m+1)*2-1 downto m*2);
                 committed := (s_we_g /= "0000");
-                if tag = "01" then                       -- LR: place reservation
+                -- Load-reserved
+                if tag = "01" then
                     if m < NB then
                         resv_open(m) := '1';
                         killer(m) := -1;
                     end if;
-                elsif tag = "10" then                    -- SC attempt
-                    if committed then                    -- success: kills others
+                -- Store-conditional, which fails when it does not write
+                elsif tag = "10" then
+                    if committed then
                         for j in 0 to NB-1 loop
                             if j /= m and resv_open(j) = '1' then
                                 killer(j) := m;
@@ -786,7 +787,7 @@ begin
                             end if;
                         end loop;
                         if m < NB then resv_open(m) := '0'; end if;
-                    else                                 -- FAILED SC
+                    else
                         if m < NB then
                             if killer(m) = DMA_IDX then
                                 dma_caused_scfail <= '1';
@@ -795,8 +796,9 @@ begin
                             killer(m) := -1;
                         end if;
                     end if;
-                else                                     -- plain access (tag "00")
-                    if committed then                    -- plain write kills all
+                -- Plain access, where any write breaks the reservations
+                else
+                    if committed then
                         for j in 0 to NB-1 loop
                             if j /= m and resv_open(j) = '1' then
                                 killer(j) := m;
@@ -811,8 +813,7 @@ begin
     end process;
 
     -- === Fabric checkers ===
-    -- inherited checkers (over all 5 masters)
-    -- grant mutual exclusion: at most one arb_gnt may be high in any cycle
+    -- At most one grant
     mutex_chk: process(clk)
         variable cnt : natural;
     begin
@@ -828,7 +829,7 @@ begin
         end if;
     end process;
 
-    -- locked-pair critical section (BFM side only; the DMA never locks)
+    -- No other bench master gets in between a locked pair
     cs_chk: process(clk)
         variable cs_active : boolean := false;
         variable cs_owner  : natural range 0 to NB-1 := 0;
@@ -853,7 +854,7 @@ begin
         end if;
     end process;
 
-    -- BFM ghost-done detector
+    -- A bench master must not see a done it did not wait for
     ghost_chk: process(clk)
     begin
         if rising_edge(clk) then
@@ -869,12 +870,12 @@ begin
     end process;
 
     -- === Final checks ===
-    -- scoreboard / banner
+    -- Final results
     report_proc: process
         variable v : natural;
     begin
         wait until resetn = '1';
-        -- watchdog: all BFMs finished AND the DMA stimulus done (no starvation)
+        -- All masters must finish in time
         for t in 0 to 50000 * N loop
             wait until rising_edge(clk);
             exit when mb_finished = (mb_finished'range => '1')
@@ -892,22 +893,21 @@ begin
 
         wait for 5*CLK_PERIOD;
 
-        -- AMO pass (0xF00, DMA-untouched): NB BFMs, no lost updates
+        -- Counter kept by locked pairs: no update may be lost
         if shram(CTR_ADDR_I) /= conv_std_logic_vector(NB*N_RMW, 32) then
             v := conv_integer(shram(CTR_ADDR_I)(30 downto 0));
             report "GRANT-LOCK COUNTER MISMATCH: expected " &
                    integer'image(NB*N_RMW) & " got " & integer'image(v)
                 severity failure;
         end if;
-        -- mutex-protected pass (0xD00, DMA-untouched): NB BFMs
+        -- Counter guarded by a mutex
         if shram(PROT_ADDR_I) /= conv_std_logic_vector(NB*N_MTX, 32) then
             v := conv_integer(shram(PROT_ADDR_I)(30 downto 0));
             report "MUTEX-PROTECTED COUNTER MISMATCH: expected " &
                    integer'image(NB*N_MTX) & " got " & integer'image(v)
                 severity failure;
         end if;
-        -- No LR/SC value-equality check on 0xE00: the DMA sentinel corrupts that word by design.
-        -- Starvation-freedom stands in for it, proven by m_err=0 plus the watchdog, i.e. every BFM did its N_LRSC successful SCs with a DMA present.
+        -- The LR/SC word itself is not checked, because the DMA writes onto it
 
         report "LR/SC-KILL (i): all BFMs completed N_LRSC SCs (starvation-free)"
             severity note;

@@ -1,7 +1,5 @@
--- VestaRV: SPI flash XIP testbench
--- self-checking testbench for the SPI peripheral's extended-memory (flash XIP) path, SPI.vhd built with ENABLE_EXTENDED_MEM = true against the AT45DB021E behavioral model in tb/serial_flash.vhd, on the usual periph_tb_pkg scoreboard and register-bus BFM (en_mem and wen active-low, free-running clk_mem as at the MCU).
--- No core is present: the bench plays the tile's adddec, driving en_mem_flash, clk_mem_flash and mab and consuming rdata_flash and disable_clk_cpu exactly as adddec.vhd does for a data_addr in the flash window; the flash image ../rcf/spiflash_xiptest_a.rcf holds 32 binary chars per line, one 32-bit word MSB-first, word i being the expected XIP read at 0x20000+4*i.
--- Coverage: the deep-power-down wake handshake (a CS-framed 0xAB resume issued as a normal 8-bit transfer with spi_fen = 0, plus 35 us of tRDPD), the XIP read FSM (CS low, opcode 0x0B, 24-bit address of mab(23:0) plus SPIxFOS, dummy byte, 32-bit word), SPIxFOS = 0xFE0000 mapping XIP address 0x20000+4*i onto flash word i in the 24-bit adder, the SPIxCR rx-swap MSB-first 32-bit alignment back to a little-endian word, and the disable_clk_cpu core stall.
+-- Tests SPI flash execute-in-place reads against the serial_flash model
+-- The bench plays the address decoder and drives the flash request itself
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -18,24 +16,27 @@ architecture sim of SPI_flash_tb is
 
     -- === Constants ===
     -- Clock periods
-    constant SM_PERIOD : time := 100 ns;    -- smclk period, clocking the SPI core and its baud generator.
-    constant MC_PERIOD : time :=  40 ns;    -- mclk period, clocking the flash-clear synchronizer.
+    -- Serial clock and system clock
+    constant SM_PERIOD : time := 100 ns;
+    constant MC_PERIOD : time :=  40 ns;
 
     -- === Signal declarations ===
-    -- Clocks and reset.
+    -- Clocks and reset
     signal smclk   : std_logic := '0';
     signal mclk    : std_logic := '0';
     signal clk_mem : std_logic := '0';
-    signal resetn  : std_logic := '1';      -- Starts HIGH so the falling edge in the stimulus gives serial_flash a clean mem_reset.
 
-    -- Interrupt lines, observed but not central here.
+    -- Starts high, so that its fall loads the flash image
+    signal resetn  : std_logic := '1';
+
+    -- Interrupt lines, not checked here
     signal irq_tc, irq_te : std_logic;
 
-    -- Register bus: BFM record and the observed read_data.
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal read_data : std_logic_vector(31 downto 0);
 
-    -- SPI pad signals: each direction bundle as the peripheral presents it.
+    -- SPI pads
     signal cs_in    : std_logic := '1';
     signal sck_out, sck_dir, sck_ren : std_logic;
     signal sck_ren_in : std_logic := '0';
@@ -45,25 +46,27 @@ architecture sim of SPI_flash_tb is
     signal miso_out, miso_dir, miso_ren : std_logic;
     signal miso_ren_in : std_logic := '0';
 
-    -- SPI-flash XIP request interface, driven here exactly as adddec would drive it.
-    signal en_mem_flash     : std_logic := '1';   -- Active-low request.
+    -- Flash request, driven as the address decoder does; active low
+    signal en_mem_flash     : std_logic := '1';
     signal en_clk_mem_flash : std_logic;
     signal clk_mem_flash    : std_logic;
     signal mab              : std_logic_vector(31 downto 0) := (others => '0');
     signal rdata_flash      : std_logic_vector(31 downto 0);
     signal disable_clk_cpu  : std_logic;
 
-    -- SPI-flash chip select, driven by the XIP FSM.
+    -- Flash chip select from the peripheral
     signal cs_flash_out, cs_flash_dir, cs_flash_ren : std_logic;
 
-    -- Flash model pins.
+    -- Flash model pins
     signal flash_csb   : std_logic;
-    signal tb_flash_csn : std_logic := '1';   -- TB-driven CS, used only to frame the wake opcode.
+
+    -- Chip select of the bench, used only for the wake opcode
+    signal tb_flash_csn : std_logic := '1';
     signal flash_miso  : std_logic;
     signal flash_awake : std_logic;
     signal mem_reset   : std_logic;
 
-    -- Expected image, a mirror of the .rcf: word i is the content at XIP address 0x20000+4*i.
+    -- Expected image: must match the file loaded by the flash model
     type img_t is array (natural range <>) of std_logic_vector(31 downto 0);
     constant IMG : img_t := (
         0 => x"03020100",
@@ -88,23 +91,23 @@ architecture sim of SPI_flash_tb is
 begin
 
     -- === Clocks and flash wiring ===
-    -- Clock and reset infrastructure.
+    -- Clocks
     smclk   <= not smclk after SM_PERIOD / 2;
     mclk    <= not mclk  after MC_PERIOD / 2;
-    -- clk_mem FREE-RUNS, as mclk does at the MCU: SPIxSR and SPIxRX are carried into that domain by work.sync chains a gated clock would starve (Z1, 2026-09-15).
-    -- UNPROVEN: no bazel target builds this bench, so the change is by inspection against SPI_tb, which was re-run against the unchanged RTL under a free-running clock before the RTL moved.
+
+    -- The bus clock must run freely: status and data cross into it
     clk_mem <= smclk;
 
-    -- serial_flash reloads its image on the RISING edge of mem_reset, so resetn starts high and drops in the stimulus to give a clean edge while the DUT is in reset.
+    -- The model loads its image on the rising edge of mem_reset
     mem_reset <= not resetn;
 
-    -- Flash SCK and MOSI come from the SPI master, and MISO goes back into the core.
+    -- Serial data back into the peripheral
     miso_in <= flash_miso;
 
-    -- Flash CS is a wired-AND of the two active-low drivers: during the wake frame (spi_fen=0) the FSM parks cs_flash_out high and the tb frames the 0xAB with tb_flash_csn, and during XIP the tb releases and cs_flash_out owns the pin.
+    -- Either active-low driver selects the flash
     flash_csb <= cs_flash_out and tb_flash_csn;
 
-    -- clk_mem_flash mirrors adddec.vhd: a glitch-free gate off the inverted smclk, enabled while a flash request is asserted.
+    -- Flash clock, gated by the request as in the address decoder
     en_clk_mem_flash <= '1' when en_mem_flash = '0' else '0';
     cg_flash : entity work.ClkGate
         port map (
@@ -114,7 +117,7 @@ begin
         );
 
     -- === Device under test and flash model ===
-    -- DUT: the SPI peripheral with the extended-memory flash XIP path compiled in.
+    -- SPI peripheral with the flash path
     dut : entity work.SPI
         generic map ( ENABLE_EXTENDED_MEM => true )
         port map (
@@ -155,11 +158,11 @@ begin
             cs_flash_ren    => cs_flash_ren
         );
 
-    -- AT45DB021E behavioral flash model, loaded from the .rcf image at reset.
+    -- Flash model
     flash : entity work.serial_flash
         generic map (
             ProgramAddress       => 16#0000#,
-            RamSizeBytes         => 16#400#,     -- 256 words.
+            RamSizeBytes         => 16#400#,
             SwapBytesIn32BitWord => false
         )
         port map (
@@ -173,11 +176,11 @@ begin
         );
 
     -- === Test sequence ===
-    -- Stimulus: reset, wake the flash, configure XIP, then read the image back.
+    -- Wakes the flash, sets up the peripheral and reads the image back
     stim_proc : process
         variable rdw : std_logic_vector(31 downto 0);
 
-        -- Poll the master status register until BUSY clears (bounded).
+        -- Waits until the master is idle, with a limit
         procedure wait_master_done is
             variable s : std_logic_vector(31 downto 0);
             variable guard : natural := 0;
@@ -190,7 +193,7 @@ begin
             end loop;
         end procedure;
 
-        -- One XIP read: present a flash address the way adddec does, wait for the stall to assert then release, sample the word, and report in started whether the stall ever asserted.
+        -- One read; started tells whether the core stall was seen
         procedure xip_read(
             addr    : in  unsigned(31 downto 0);
             result  : out std_logic_vector(31 downto 0);
@@ -199,7 +202,8 @@ begin
         begin
             mab          <= std_logic_vector(addr);
             en_mem_flash <= '0';
-            -- Wait, bounded, until the XIP engine asserts the core stall.
+
+            -- Wait for the stall
             guard := 0;
             started := false;
             loop
@@ -211,7 +215,8 @@ begin
                 guard := guard + 1;
                 exit when guard > 200000;
             end loop;
-            -- Wait until the word has been clocked in and the stall releases.
+
+            -- Wait for the data
             guard := 0;
             loop
                 wait until rising_edge(mclk);
@@ -221,58 +226,64 @@ begin
             end loop;
             result := rdata_flash;
             en_mem_flash <= '1';
-            wait for 20 * SM_PERIOD;   -- Let the FSM settle back to CS-high idle.
+
+            -- Let the peripheral return to idle
+            wait for 20 * SM_PERIOD;
         end procedure;
 
         variable started : boolean;
     begin
         -- === Tests ===
-        -- Reset: dropping resetn low triggers the flash image load.
+        -- Reset
         resetn       <= '1';
         pbus         <= PERIPH_BUS_IDLE;
         en_mem_flash <= '1';
         tb_flash_csn <= '1';
         cs_in        <= '1';
         wait for 4 * SM_PERIOD;
-        resetn <= '0';                 -- Assert reset and load the flash image.
+        resetn <= '0';
         wait for 4 * SM_PERIOD;
         resetn <= '1';
         wait for 4 * SM_PERIOD;
 
-        -- GROUP 1: the flash boots ASLEEP, so an XIP read before the wake returns no data.
+        -- Group 1: the flash is asleep after reset
         report "=== GROUP 1: pre-wake (deep power-down) ===" severity note;
         sb.check_bit("flash asleep at reset", flash_awake, '0');
 
-        -- GROUP 2: wake-up handshake, a CS-framed 0xAB sent as a normal transfer.
+        -- Group 2: wake-up opcode as a normal transfer
         report "=== GROUP 2: deep-power-down wake-up ===" severity note;
 
-        -- Normal 8-bit master, MSB-first, mode 0, with spi_fen = 0.
+        -- Eight-bit master with the flash path off
         bus_write(smclk, pbus, RegSlotSPIxCR, x"000000C0");
-        tb_flash_csn <= '0';                              -- Frame the opcode.
+
+        -- Send the opcode in a chip-select frame; the wake starts at its end
+        tb_flash_csn <= '0';
         wait for 2 * SM_PERIOD;
-        bus_write(smclk, pbus, RegSlotSPIxTX, x"000000AB"); -- Resume opcode.
+        bus_write(smclk, pbus, RegSlotSPIxTX, x"000000AB");
         wait_master_done;
         wait for 2 * SM_PERIOD;
-        tb_flash_csn <= '1';                              -- The CS rising edge is what makes the wake take effect.
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000"); -- Park the SPI master.
+        tb_flash_csn <= '1';
 
-        -- tRDPD: the model asserts awake 35 us after the CS rising edge.
+        -- Turn the master off
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
+
+        -- Wait for the wake-up time
         wait until flash_awake = '1' for 60 us;
         sb.check_bit("flash awake after 0xAB + tRDPD", flash_awake, '1');
 
-        -- GROUP 3: configure the XIP engine.
+        -- Group 3: flash path setup
         report "=== GROUP 3: enable XIP ===" severity note;
 
-        -- Program SPIxFOS so that XIP address 0x20000 lands on flash word 0.
+        -- Offset that maps the window onto flash word 0
         bus_write(smclk, pbus, RegSlotSPIxFOS, FOS_VAL);
         bus_read(smclk, pbus, read_data, RegSlotSPIxFOS, rdw);
         sb.check_slv("SPIxFOS readback", rdw(23 downto 0), FOS_VAL(23 downto 0));
 
-        -- CR: spi_fen(19)=1, rx_swap(16)=1, en(7)=1, msb(6)=1, dl(3:2) selects 32-bit, master, mode 0; this alignment turns the MISO byte stream back into the stored little-endian word.
+        -- Flash path on, 32-bit words with the received bytes swapped
         bus_write(smclk, pbus, RegSlotSPIxCR, x"000900C8");
         sb.check_bit("no XIP stall while idle", disable_clk_cpu, '0');
 
-        -- GROUP 4: XIP reads across the known image.
+        -- Group 4: read the image
         report "=== GROUP 4: XIP reads ===" severity note;
 
         for i in IMG'range loop
@@ -281,12 +292,12 @@ begin
             sb.check_slv("XIP read 0x2000" & integer'image(i) & " == image", rdw, IMG(i));
         end loop;
 
-        -- GROUP 5: re-reading word 2 must return the same value, so the read is deterministic.
+        -- Group 5: a second read gives the same word
         report "=== GROUP 5: deterministic re-read ===" severity note;
         xip_read(XIP_BASE + to_unsigned(8, 32), rdw, started);
         sb.check_slv("XIP re-read word 2 stable", rdw, IMG(2));
 
-        -- GROUP 6: out-of-order addresses, proving each access re-issues its own opcode and address.
+        -- Group 6: addresses out of order
         report "=== GROUP 6: out-of-order reads ===" severity note;
         xip_read(XIP_BASE + to_unsigned(4 * 5, 32), rdw, started);
         sb.check_slv("XIP read word 5 (out of order)", rdw, IMG(5));
@@ -295,7 +306,7 @@ begin
         xip_read(XIP_BASE + to_unsigned(4 * 9, 32), rdw, started);
         sb.check_slv("XIP read word 9 (out of order)", rdw, IMG(9));
 
-        -- Final verdict: settle, print the scoreboard summary, then stop.
+        -- Summary
         wait for 1 us;
         sb.report_summary("SPI FLASH XIP TB");
         stop;

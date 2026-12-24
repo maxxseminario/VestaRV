@@ -1,11 +1,12 @@
--- VestaRV: directed bench for three fabric contracts
--- Covers mutex_bank claim atomicity, resv_unit foreign-write reservation break, and the arbiter's locked RMW window.
+-- VestaRV: directed test of the mutex, the reservation unit and the arbiter lock
+-- Its properties are in separate PSL files, which use the signal names below
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity fabric_formal_tb is
-    generic (N : natural := 4);   -- arbiter master count; the mutex and resv shapes below use masters 0..3 at every N
+    -- Number of arbiter masters, at least 4 because the tests use masters 0 to 3
+    generic (N : natural := 4);
 end entity;
 
 architecture tb of fabric_formal_tb is
@@ -17,9 +18,12 @@ architecture tb of fabric_formal_tb is
         while 2**w < v loop w := w + 1; end loop;
         return w;
     end function;
-    constant MW : natural := clog2(N);   -- s_master and mutex master width; every N here is at least 4
+
+    -- Widths of the master number and of the reservation address
+    constant MW : natural := clog2(N);
     constant AW : natural := 8;
-    -- Master index and one-hot grant at this N, so the stimulus text does not fix a width.
+
+    -- Master number and one-hot grant for any number of masters
     function mid(i : natural) return std_logic_vector is
     begin return std_logic_vector(to_unsigned(i, MW)); end function;
     function oh(i : natural) return std_logic_vector is
@@ -43,19 +47,20 @@ architecture tb of fabric_formal_tb is
     signal resetn : std_logic := '0';
     signal stopc  : boolean   := false;
 
-    -- mutex_bank
+    -- Mutex bank
     signal mx_en    : std_logic := '0';
     signal mx_we    : std_logic_vector(3 downto 0) := "0000";
     signal mx_addr  : std_logic_vector(3 downto 0) := (others => '0');
     signal mx_wdata : std_logic_vector(31 downto 0) := (others => '0');
     signal mx_master: std_logic_vector(MW-1 downto 0) := (others => '0');
     signal mx_rdata : std_logic_vector(31 downto 0);
-    -- reference model: what rdata MUST be on the cycle after a claim
+
+    -- Expected answer to a claim, and whether the mutex is already held
     signal mx_exp        : std_logic_vector(31 downto 0) := (others => '0');
     signal mx_exp_valid  : std_logic := '0';
-    signal mx_claim_held : std_logic := '0';   -- this claim targets a HELD mutex
+    signal mx_claim_held : std_logic := '0';
 
-    -- resv_unit
+    -- Reservation unit
     signal rv_lrsc   : std_logic_vector(N*2-1 downto 0) := (others => '0');
     signal rv_gnt    : std_logic_vector(N-1 downto 0)   := (others => '0');
     signal rv_sen    : std_logic := '0';
@@ -64,10 +69,11 @@ architecture tb of fabric_formal_tb is
     signal rv_weg    : std_logic_vector(3 downto 0);
     signal rv_scfail : std_logic_vector(N-1 downto 0);
     signal rv_valid  : std_logic_vector(N-1 downto 0);
-    signal foreign_write_done : std_logic := '0';  -- a foreign write hit m0's addr
 
-    -- mp_arbiter grant-locking window.
-    -- Lock residency is not inferable from a_lock at the ports: a master may assert lock long before it is granted, so the bench declares the window with a flag.
+    -- Set once another master has written the reserved address
+    signal foreign_write_done : std_logic := '0';
+
+    -- Arbiter
     signal ab_req   : std_logic_vector(N-1 downto 0) := (others => '0');
     signal ab_lock  : std_logic_vector(N-1 downto 0) := (others => '0');
     signal ab_we    : std_logic_vector(N*4-1 downto 0) := (others => '0');
@@ -80,16 +86,15 @@ architecture tb of fabric_formal_tb is
     signal ab_swe   : std_logic_vector(3 downto 0);
     signal ab_saddr : std_logic_vector(11 downto 0);
     signal ab_swdat : std_logic_vector(31 downto 0);
-    signal lock_window : std_logic := '0';   -- m0 holds the arbiter LOCKED
+
+    -- Set while master 0 holds the arbiter lock, which cannot be seen from the ports
+    signal lock_window : std_logic := '0';
 begin
+    -- Clock
     clk <= not clk after 5 ns when not stopc else '0';
 
     -- === Devices under test ===
-    -- NAMED association throughout, deliberately. These three were positional,
-    -- and mp_arbiter's later `s_stall` port (mp_arbiter.vhd:41, defaulted, so
-    -- adding it broke no named caller) slid every argument after s_en one place
-    -- along: the bench stopped analyzing altogether, which is how a formal
-    -- harness rots silently while its runner still exists.
+    -- Mutex bank
     mtx : entity work.mutex_bank
         generic map (
             NMUTEX => 16,
@@ -157,16 +162,18 @@ begin
     -- === Test sequence ===
     -- Drives the three blocks through the directed cases
     stim : process
+
+        -- Waits for one clock edge
         procedure tick is begin wait until rising_edge(clk); end procedure;
     begin
+        -- Reset
         resetn <= '0';
         tick;
         tick;
         resetn <= '1';
         tick;
 
-        -- mutex_bank: claim atomicity, steal-proof.
-        -- 1. master 1 claims a FREE mutex 0: rdata must be the OLD value (free = 0).
+        -- Mutex: a claim of a free mutex returns zero
         mx_addr <= "0000";
         mx_master <= mid(1);
         mx_we <= "0000";
@@ -180,8 +187,7 @@ begin
         mx_exp_valid <= '0';
         tick;
 
-        -- 2. master 2 claims the SAME, now-HELD mutex: must return the holder as id+1 = 2.
-        -- Ownership must NOT move; this is the steal-proof shape.
+        -- A claim of a held mutex returns the holder and does not move the ownership
         mx_master <= mid(2);
         mx_we <= "0000";
         mx_en <= '1';
@@ -195,7 +201,7 @@ begin
         mx_claim_held <= '0';
         tick;
 
-        -- 3. master 2 claims again: still master 1's, since a stolen mutex would read back as 3.
+        -- A second claim still returns the first holder
         mx_master <= mid(2);
         mx_we <= "0000";
         mx_en <= '1';
@@ -209,7 +215,7 @@ begin
         mx_claim_held <= '0';
         tick;
 
-        -- 4. owner releases (write 0), then a claim must see FREE again
+        -- After a release the next claim sees a free mutex
         mx_master <= mid(1);
         mx_we <= "1111";
         mx_wdata <= (others => '0');
@@ -228,11 +234,10 @@ begin
         mx_exp_valid <= '0';
         tick;
 
-        -- resv_unit: the foreign-write rule.
-        -- master 0 takes a reservation at address 0x20.
+        -- Reservation: master 0 reserves an address
         rv_addr <= x"20";
         rv_gnt <= oh(0);
-        rv_lrsc <= lr0("01");  -- m0 = LR
+        rv_lrsc <= lr0("01");
         rv_sen <= '1';
         rv_we <= "0000";
         tick;
@@ -241,7 +246,7 @@ begin
         rv_gnt <= (others => '0');
         tick;
 
-        -- master 1 WRITES the same address: this must break m0's reservation.
+        -- Master 1 writes the same address, which breaks the reservation
         rv_addr <= x"20";
         rv_gnt <= oh(1);
         rv_lrsc <= (others => '0');
@@ -255,10 +260,10 @@ begin
         tick;
         tick;
 
-        -- master 0 now attempts its SC at the same address: it MUST FAIL.
+        -- The store-conditional of master 0 must now fail
         rv_addr <= x"20";
         rv_gnt <= oh(0);
-        rv_lrsc <= lr0("10");  -- m0 = SC
+        rv_lrsc <= lr0("10");
         rv_sen <= '1';
         rv_we <= "1111";
         tick;
@@ -269,25 +274,24 @@ begin
         tick;
         tick;
 
-        /* mp_arbiter: grant-locked RMW window.
-           Masters 1..3 request throughout via the BFMs below, so the window is genuinely contended; this process drives master 0 only.
-           The full handshake is mandatory: a master's req must be observed low before the wait-for-release mask honors it again, the write out of LOCKED included. */
+        -- Arbiter: locked read and write of master 0, while the other masters keep requesting
         for k in 0 to 9 loop tick; end loop;
 
-        -- master 0's RMW, first half: a READ (we slice "0000") with lock high.
-        -- The arbiter enters LOCKED on its completion; no other master may be granted until master 0's write completes.
+        -- Read with the lock set, after which no other master may be granted
         ab_lock(0) <= '1';
         ab_we(3 downto 0) <= "0000";
         ab_req(0) <= '1';
         wait until rising_edge(clk) and ab_done(0) = '1';
 
-        lock_window <= '1';            -- the arbiter is now in LOCKED
+        -- Write; the request must first be low for a cycle
+        lock_window <= '1';
         ab_req(0) <= '0';
-        tick;        -- observed-low release window
+        tick;
         ab_we(3 downto 0) <= "1111";
-        ab_req(0) <= '1';   -- the RMW's WRITE half
+        ab_req(0) <= '1';
         wait until rising_edge(clk) and ab_done(0) = '1';
 
+        -- Release the lock
         lock_window <= '0';
         ab_lock(0) <= '0';
         ab_req(0) <= '0';
@@ -298,8 +302,7 @@ begin
         wait;
     end process;
 
-    -- Masters 1..3: full-handshake BFMs that request continuously, dropping req for one cycle after each done per the arbiter's ghost-txn rule.
-    -- They give master 0's locked window real contenders; without them the lock-atomicity check holds vacuously.
+    -- Other masters, which request all the time so that the lock has competition
     g_bfm_other : for i in 1 to N-1 generate
         bfm_other : process
         begin

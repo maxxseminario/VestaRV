@@ -1,9 +1,6 @@
 -- VestaRV: ST25DV model testbench
--- Self-checking testbench for st25dv_model.vhd, the ST25DV64KC dynamic NFC tag model: the BENCH is the I2C controller and the MODEL is the slave.
--- The controller is bit-banged here rather than reusing i2c_host_model.vhd, whose 8-byte segment cap carries neither the 2 address + 17 data byte present-password frame nor a device-select-only ACK probe.
--- SCL, SDA and GPO are open-drain nets with a weak 'H' pull: nobody drives an active high, and every sample of a resolved net is to_X01-normalized.
--- Timing is T_HALF = 500 ns plus a T_Q = 125 ns tail after every SCL falling edge, so SDA never changes in the same delta as an SCL edge (a coincident change parses as START/STOP); one bit is 1.125 us, about 890 kHz.
--- G-NEG is the mandatory negative control, so a healthy run reports EXACTLY ONE failure; the RF/ISO-15693 side, memory-area protection and the FTM watchdog are not modelled and are not proven here.
+-- Checks the dynamic NFC tag model over a bit-banged I2C bus
+-- One negative control must fail in a healthy run
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,7 +10,7 @@ use work.periph_tb_pkg.all;
 
 entity st25dv_model_tb is
     generic (
-        -- 1 = inject the deliberate wrong expectation; the negative control is always present and this generic only parks it.
+        -- 1 runs the negative control
         NEGCTRL : integer := 1
     );
 end entity st25dv_model_tb;
@@ -21,20 +18,20 @@ end entity st25dv_model_tb;
 architecture sim of st25dv_model_tb is
 
     -- === Types and constants ===
-    -- Bench-local byte container, deliberately not from i2ct_bfm_pkg: that package's I2CT_MODEL_MAX_BYTES=8 shape does not fit these frames.
+    -- Byte array
     type byte_arr is array (natural range <>) of std_logic_vector(7 downto 0);
 
-    -- I2C bit timing
-    constant T_HALF : time := 500 ns;    -- SCL half period
-    constant T_Q    : time := 125 ns;    -- post-falling-edge tail (SDA guard)
+    -- I2C bit timing: half period, and a gap that keeps SDA off the SCL edge
+    constant T_HALF : time := 500 ns;
+    constant T_Q    : time := 125 ns;
 
-    -- Device select codes at the factory I2C_CFG.
-    constant DS_UW : std_logic_vector(7 downto 0) := x"A6";  -- user/dyn/mailbox write
-    constant DS_UR : std_logic_vector(7 downto 0) := x"A7";  -- user/dyn/mailbox read
-    constant DS_SW : std_logic_vector(7 downto 0) := x"AE";  -- system write
-    constant DS_SR : std_logic_vector(7 downto 0) := x"AF";  -- system read
+    -- Device select codes: user write and read, system write and read
+    constant DS_UW : std_logic_vector(7 downto 0) := x"A6";
+    constant DS_UR : std_logic_vector(7 downto 0) := x"A7";
+    constant DS_SW : std_logic_vector(7 downto 0) := x"AE";
+    constant DS_SR : std_logic_vector(7 downto 0) := x"AF";
 
-    -- EEPROM write time for the model instance.
+    -- EEPROM write time
     constant TW_MODEL : time := 5 ms;
 
     -- Longest run allowed
@@ -81,21 +78,21 @@ architecture sim of st25dv_model_tb is
     end component;
 
     -- === Signal declarations ===
-    -- Master drive-enables (open drain).
+    -- Bus drive of the master
     signal m_scl_oe : std_logic := '0';
     signal m_sda_oe : std_logic := '0';
 
-    -- Model drive-enables.
+    -- Bus drive of the model
     signal d_sda_oe : std_logic;
     signal d_gpo_oe : std_logic;
     signal d_sda_out, d_gpo_out : std_logic;
 
-    -- Resolved nets (weak 'H' pull-ups).
+    -- Resolved bus lines
     signal scl : std_logic;
     signal sda : std_logic;
     signal gpo : std_logic;
 
-    -- Power and RF stimulus.
+    -- Power and RF stimulus
     signal resetn      : std_logic := '0';
     signal vcc_on      : std_logic := '1';
     signal rf_field    : std_logic := '0';
@@ -106,7 +103,7 @@ architecture sim of st25dv_model_tb is
     signal rf_write_ee : std_logic := '0';
     signal cfg_veh_ua  : natural   := 250;
 
-    -- Model observations.
+    -- Model observations
     signal eh_enabled   : std_logic;
     signal veh_active   : std_logic;
     signal veh_avail_ua : natural;
@@ -122,7 +119,7 @@ architecture sim of st25dv_model_tb is
     signal obs_i2c_sso     : std_logic;
     signal obs_rf_off      : std_logic;
 
-    -- GPO edge monitor, checker independence: counts falling edges off the RESOLVED net, never off a model internal.
+    -- Counts falling edges on the resolved GPO line
     signal gpo_rst   : std_logic := '0';
     signal gpo_falls : natural   := 0;
 
@@ -135,7 +132,7 @@ architecture sim of st25dv_model_tb is
 begin
 
     -- === Bus and device under test ===
-    -- Open-drain wired-AND with weak pull-ups.
+    -- Open-drain bus with pull-ups
     scl <= '0' when m_scl_oe = '1' else 'H';
     sda <= '0' when (m_sda_oe = '1' or d_sda_oe = '1') else 'H';
     gpo <= '0' when d_gpo_oe = '1' else 'H';
@@ -179,7 +176,7 @@ begin
             obs_rf_off      => obs_rf_off
         );
 
-    -- GPO falling-edge monitor: gpo_rst clears the count, every falling edge on the resolved net adds one.
+    -- Counts GPO pulses
     gpo_mon : process (gpo, gpo_rst)
     begin
         if to_X01(gpo_rst) = '1' then
@@ -200,7 +197,7 @@ begin
     end process watchdog;
 
     -- === Test sequence ===
-    -- Stimulus and checks, one thread, groups in order.
+    -- Runs all test groups in order
     stim : process
         variable ak    : std_logic;
         variable b     : std_logic_vector(7 downto 0);
@@ -211,35 +208,34 @@ begin
         variable nk    : natural;
         variable tries : natural;
 
-        -- ---- pin primitives ------------------------------------------------
+        -- Line drivers
         procedure scl_rel is begin m_scl_oe <= '0'; end procedure;
         procedure scl_low is begin m_scl_oe <= '1'; end procedure;
         procedure sda_rel is begin m_sda_oe <= '0'; end procedure;
         procedure sda_low is begin m_sda_oe <= '1'; end procedure;
 
-        -- ---- framing -------------------------------------------------------
+        -- START
         procedure i2c_start is
         begin
             sda_rel;
-            wait for T_Q;      -- bus idle high
+            wait for T_Q;
             scl_rel;
             wait for T_HALF;
             sda_low;
-            wait for T_HALF;   -- SDA falls while SCL is high, a START
+            wait for T_HALF;
             scl_low;
             wait for T_Q;
         end procedure;
 
-        -- Repeated START
+        -- Repeated START, entered with SCL low
         procedure i2c_rstart is
         begin
-            -- entered with SCL held low by the master
             sda_rel;
             wait for T_HALF;
             scl_rel;
             wait for T_HALF;
             sda_low;
-            wait for T_HALF;   -- repeated START
+            wait for T_HALF;
             scl_low;
             wait for T_Q;
         end procedure;
@@ -248,14 +244,14 @@ begin
         procedure i2c_stop is
         begin
             sda_low;
-            wait for T_HALF;   -- SCL low here
+            wait for T_HALF;
             scl_rel;
             wait for T_HALF;
             sda_rel;
-            wait for T_HALF;   -- SDA rises while SCL is high, a STOP
+            wait for T_HALF;
         end procedure;
 
-        -- ---- bit slots -----------------------------------------------------
+        -- Write one bit
         procedure wr_bit(v : in std_logic) is
         begin
             if v = '1' then
@@ -263,28 +259,27 @@ begin
             else
                 sda_low;
             end if;
-            wait for T_HALF;             -- setup while SCL low
+            wait for T_HALF;
             scl_rel;
-            wait for T_HALF;   -- tHIGH
+            wait for T_HALF;
             scl_low;
-            wait for T_Q;      -- guard: SDA never moves with the edge
+            wait for T_Q;
         end procedure;
 
         -- Reads one bit
         procedure rd_bit(v : out std_logic) is
         begin
             sda_rel;
-            wait for T_HALF;   -- release: the slave owns SDA
+            wait for T_HALF;
             scl_rel;
-            wait for T_HALF/2; -- sample mid-tHIGH
+            wait for T_HALF/2;
             v := to_X01(sda);
             wait for T_HALF/2;
             scl_low;
             wait for T_Q;
         end procedure;
 
-        -- ---- byte slots ----------------------------------------------------
-        -- acked = '1' when the SLAVE pulled SDA low in the 9th bit slot.
+        -- Write one byte, returning 1 when the slave acknowledges
         procedure wr_byte(
             d     : in  std_logic_vector(7 downto 0);
             acked : out std_logic) is
@@ -297,7 +292,7 @@ begin
             acked := not lv;
         end procedure;
 
-        -- do_ack = '1' makes the master ACK (continue), '0' makes it NACK (last byte).
+        -- Read one byte, then acknowledge it or not
         procedure rd_byte(
             do_ack : in  std_logic;
             d      : out std_logic_vector(7 downto 0)) is
@@ -308,12 +303,12 @@ begin
                 rd_bit(lv);
                 v(i) := lv;
             end loop;
-            wr_bit(not do_ack);          -- ACK = drive low
+            wr_bit(not do_ack);
             d := v;
         end procedure;
 
-        -- ---- transactions --------------------------------------------------
-        -- Device-select-only ACK probe: a read device select is followed by one consumed byte so the slave releases SDA before the STOP, since a slave still sourcing a data bit makes a STOP impossible.
+        -- Send a device select and report the acknowledge
+        -- A read select also takes one byte, so that the slave frees the bus
         procedure dev_probe(
             dsel  : in  std_logic_vector(7 downto 0);
             acked : out boolean) is
@@ -329,7 +324,7 @@ begin
             acked := (a = '1');
         end procedure;
 
-        -- Byte or sequential write: device select, the 2 address bytes, then n data bytes, counting every NACK seen.
+        -- Write bytes to an address and count the missing acknowledges
         procedure mem_write(
             dsel    : in  std_logic_vector(7 downto 0);
             addr    : in  natural;
@@ -371,7 +366,7 @@ begin
             nacks   := c;
         end procedure;
 
-        -- Random address read: dummy write of the 2 address bytes, repeated START, read device select, n bytes, master NACKs the last.
+        -- Read bytes from an address
         procedure mem_read(
             dw,
             dr   : in  std_logic_vector(7 downto 0);
@@ -405,7 +400,7 @@ begin
             ok := good;
         end procedure;
 
-        -- ACK polling of the internal write cycle.
+        -- Repeat a device select until the write cycle is over
         procedure poll_ready(
             dsel  : in  std_logic_vector(7 downto 0);
             maxn  : in  natural;
@@ -429,7 +424,7 @@ begin
             tries := c;
         end procedure;
 
-        -- I2C present/write password command: AEh, 09h, 00h, PWD[8], validation code, PWD[8].
+        -- Send a password command
         procedure pwd_cmd(
             p       : in  byte_arr;
             code    : in  std_logic_vector(7 downto 0);
@@ -443,7 +438,7 @@ begin
             mem_write(DS_SW, 16#0900#, dat, 17, all_ack, c);
         end procedure;
 
-        -- Zero the GPO falling-edge counter before a timed observation.
+        -- Clear the GPO pulse count
         procedure gpo_mon_reset is
         begin
             gpo_rst <= '1';
@@ -454,7 +449,7 @@ begin
 
     begin
         -- === Tests ===
-        -- G-INIT: power-on and boot state.
+        -- State after power-on
         report "=== GROUP G-INIT: reset / boot ===" severity note;
         resetn <= '0';
         wait for 2 us;
@@ -471,7 +466,7 @@ begin
         sb.check_bit("G-INIT 5: GPO released (no pending interrupt)", to_X01(gpo), '1');
         sb.check_bit("G-INIT 6: SDA released by the model at idle", to_X01(sda), '1');
 
-        -- G-ADDR: both device select codes plus the near misses; the code layout is 1010 E2 E1 E0 R/notW.
+        -- Device select codes, right and wrong
         report "=== GROUP G-ADDR: device select codes ===" severity note;
 
         dev_probe(DS_UW, okv);
@@ -493,7 +488,7 @@ begin
         dev_probe(x"50", okv);
         sb.check_true("G-ADDR 8: 50h (an unrelated EEPROM address) NACKs", not okv);
 
-        -- G-SYSRD: read-only device parameter registers; reads need no security session.
+        -- Read-only system registers
         report "=== GROUP G-SYSRD: system read-only registers ===" severity note;
 
         mem_read(DS_SW, DS_SR, 16#0017#, 1, rd, okv);
@@ -502,7 +497,7 @@ begin
         mem_read(DS_SW, DS_SR, 16#0016#, 1, rd, okv);
         sb.check_slv("G-SYSRD 2: BLK_SIZE (0016h) = 03h", rd(0), x"03");
 
-        -- Sequential read across two bytes: MEM_SIZE = 07FFh, LSB first.
+        -- Memory size, low byte first
         mem_read(DS_SW, DS_SR, 16#0014#, 2, rd, okv);
         sb.check_slv("G-SYSRD 3: MEM_SIZE LSB (0014h) = FFh", rd(0), x"FF");
         sb.check_slv(
@@ -510,13 +505,13 @@ begin
             rd(1),
             x"07");
 
-        -- UID bytes 5 to 7 are datasheet-defined: 51h 02h E0h.
+        -- Fixed bytes of the unique ID
         mem_read(DS_SW, DS_SR, 16#001D#, 3, rd, okv);
         sb.check_slv("G-SYSRD 5: UID byte 5 (ST product code) = 51h", rd(0), x"51");
         sb.check_slv("G-SYSRD 6: UID byte 6 (IC mfg code) = 02h", rd(1), x"02");
         sb.check_slv("G-SYSRD 7: UID byte 7 = E0h", rd(2), x"E0");
 
-        -- Factory values of GPO1, GPO2, EH_MODE and FTM.
+        -- Factory settings
         mem_read(DS_SW, DS_SR, 16#0000#, 2, rd, okv);
         sb.check_slv("G-SYSRD 8: GPO1 factory = 11h (GPO_EN + FIELD_CHANGE_EN)", rd(0), x"11");
         sb.check_slv("G-SYSRD 9: GPO2 factory = 0Ch (IT_TIME = 011b)", rd(1), x"0C");
@@ -528,10 +523,10 @@ begin
             rd(0),
             x"1A");
 
-        -- G-PWD: system configuration writes and the security session.
+        -- System writes and the security session
         report "=== GROUP G-PWD: security session / configuration write ===" severity note;
 
-        -- (a) System write with the session CLOSED: device select and both address bytes ACK, the DATA byte is NACKed.
+        -- A system write with the session closed is refused
         wd(0) := x"71";
         mem_write(DS_SW, 16#0000#, wd, 1, okv, nk);
         sb.check_true("G-PWD 1: system write with session closed is NACKed", not okv);
@@ -540,7 +535,7 @@ begin
         mem_read(DS_SW, DS_SR, 16#0000#, 1, rd, okv);
         sb.check_slv("G-PWD 3: GPO1 unchanged after the inhibited write", rd(0), x"11");
 
-        -- (b) Present a WRONG password: the session stays closed.
+        -- A wrong password keeps the session closed
         pw := (others => x"00");
         pw(0) := x"DE";
         pwd_cmd(pw, x"09", okv);
@@ -550,11 +545,12 @@ begin
             "G-PWD 5a: wrong password leaves the session CLOSED (obs)",
             to_X01(obs_i2c_sso),
             '0');
-        -- I2C_SSO_Dyn is a DYNAMIC register: E2=0 (A6h/A7h), not the system code.
+
+        -- This status is in the dynamic registers, not the system area
         mem_read(DS_UW, DS_UR, 16#2004#, 1, rd, okv);
         sb.check_slv("G-PWD 5b: I2C_SSO_Dyn (2004h) reads 00h", rd(0), x"00");
 
-        -- (c) Present the FACTORY password (all zeros): the session opens.
+        -- The factory password opens the session
         pw := (others => x"00");
         pwd_cmd(pw, x"09", okv);
         sb.check_true("G-PWD 6: present-password frame is fully ACKed", okv);
@@ -566,7 +562,7 @@ begin
         mem_read(DS_UW, DS_UR, 16#2004#, 1, rd, okv);
         sb.check_slv("G-PWD 8: I2C_SSO_Dyn (2004h, device select A7h) reads 01h", rd(0), x"01");
 
-        -- (d) Real configuration write: GPO1 = 71h (GPO_EN + FIELD_CHANGE + RF_PUT_MSG + RF_GET_MSG), then poll out the tW write cycle.
+        -- A real system write, polled until done
         wd(0) := x"71";
         mem_write(DS_SW, 16#0000#, wd, 1, okv, nk);
         sb.check_true("G-PWD 9: system write with session open is ACKed", okv);
@@ -576,14 +572,14 @@ begin
         mem_read(DS_SW, DS_SR, 16#0000#, 1, rd, okv);
         sb.check_slv("G-PWD 12: GPO1 reads back 71h", rd(0), x"71");
 
-        -- (e) A write to a READ-ONLY system register is NACKed even with the session open.
+        -- Read-only registers refuse writes even with the session open
         wd(0) := x"AA";
         mem_write(DS_SW, 16#0017#, wd, 1, okv, nk);
         sb.check_true("G-PWD 13: write to IC_REF (read-only) is NACKed", not okv);
         mem_read(DS_SW, DS_SR, 16#0017#, 1, rd, okv);
         sb.check_slv("G-PWD 14: IC_REF unchanged", rd(0), x"51");
 
-        -- (f) More than ONE byte in the system area is inhibited.
+        -- A system write of more than one byte is refused
         wd(0) := x"0C";
         wd(1) := x"01";
         mem_write(DS_SW, 16#0001#, wd, 2, okv, nk);
@@ -593,17 +589,18 @@ begin
         mem_read(DS_SW, DS_SR, 16#0001#, 1, rd, okv);
         sb.check_slv("G-PWD 16: GPO2 unchanged (whole write discarded)", rd(0), x"0C");
 
-        -- G-EE: user EEPROM write, write cycle and read back.
+        -- User EEPROM
         report "=== GROUP G-EE: user EEPROM ===" severity note;
 
         mem_read(DS_UW, DS_UR, 16#0100#, 1, rd, okv);
         sb.check_slv("G-EE 1: virgin user memory reads 00h", rd(0), x"00");
 
-        -- (a) Byte write followed by ACK polling.
+        -- One byte, then poll until written
         wd(0) := x"5A";
         mem_write(DS_UW, 16#0100#, wd, 1, okv, nk);
         sb.check_true("G-EE 2: user byte write is ACKed", okv);
-        -- The device must be UNRESPONSIVE immediately after the STOP.
+
+        -- No answer during the write cycle
         dev_probe(DS_UW, okv);
         sb.check_true("G-EE 3: device select NACKs during the internal write cycle", not okv);
         poll_ready(DS_UW, 2000, tries, okv);
@@ -613,7 +610,7 @@ begin
         mem_read(DS_UW, DS_UR, 16#0100#, 1, rd, okv);
         sb.check_slv("G-EE 6: byte reads back as 5Ah", rd(0), x"5A");
 
-        -- (b) Sequential write of 4 bytes inside one 16-byte row.
+        -- Several bytes in one row
         wd(0) := x"11";
         wd(1) := x"22";
         wd(2) := x"33";
@@ -628,7 +625,7 @@ begin
         sb.check_slv("G-EE 11: sequential read byte 2", rd(2), x"33");
         sb.check_slv("G-EE 12: sequential read byte 3", rd(3), x"44");
 
-        -- (c) A current-address read continues from the internal counter.
+        -- A read without address continues after the last one
         i2c_start;
         wr_byte(DS_UR, ak);
         sb.check_bit("G-EE 13: current-address read device select ACKs", ak, '1');
@@ -639,28 +636,28 @@ begin
             b,
             x"00");
 
-        -- (d) An unmapped E2=0 address reads FFh: an unsuccessful read returns all ones.
+        -- An unmapped address reads all ones
         mem_read(DS_UW, DS_UR, 16#3000#, 1, rd, okv);
         sb.check_slv("G-EE 15: unmapped address 3000h reads FFh", rd(0), x"FF");
 
-        -- G-MB: fast transfer mode mailbox.
+        -- Mailbox
         report "=== GROUP G-MB: fast transfer mode mailbox ===" severity note;
 
-        -- (a) MB_EN cannot be set while FTM.MB_MODE is 0.
+        -- Cannot be enabled while the system setting forbids it
         wd(0) := x"01";
         mem_write(DS_UW, 16#2006#, wd, 1, okv, nk);
         sb.check_true("G-MB 1: MB_CTRL_Dyn write is ACKed (dynamic register)", okv);
         mem_read(DS_UW, DS_UR, 16#2006#, 1, rd, okv);
         sb.check_slv("G-MB 2: MB_EN stays 0 while FTM.MB_MODE = 0", rd(0), x"00");
 
-        -- (b) Authorize FTM in the system area; this needs the open session.
+        -- Allow the mailbox in the system area
         wd(0) := x"01";
         mem_write(DS_SW, 16#000D#, wd, 1, okv, nk);
         sb.check_true("G-MB 3: FTM register write is ACKed", okv);
         poll_ready(DS_SW, 2000, tries, okv);
         sb.check_true("G-MB 4: FTM write cycle completes", okv);
 
-        -- (c) Now MB_EN sticks, and it is IMMEDIATE: no tW, no polling.
+        -- Enabling now works at once, without a write cycle
         wd(0) := x"01";
         mem_write(DS_UW, 16#2006#, wd, 1, okv, nk);
         dev_probe(DS_UW, okv);
@@ -669,13 +666,13 @@ begin
         mem_read(DS_UW, DS_UR, 16#2006#, 1, rd, okv);
         sb.check_slv("G-MB 6: MB_CTRL_Dyn = 01h (MB_EN set, mailbox empty)", rd(0), x"01");
 
-        -- (d) With FTM active, user-EEPROM writes are inhibited.
+        -- The EEPROM refuses writes while the mailbox is on
         wd(0) := x"99";
         mem_write(DS_UW, 16#0300#, wd, 1, okv, nk);
         sb.check_true("G-MB 7: user EEPROM write is NACKed while FTM is active",
                       (not okv) and nk = 1);
 
-        -- (e) An RF reader puts an 8-byte message in the mailbox.
+        -- The RF side leaves a message
         gpo_mon_reset;
         rf_put_len  <= 8;
         rf_put_seed <= x"40";
@@ -688,7 +685,8 @@ begin
             '0');
         sb.check_true("G-MB 9: exactly one GPO falling edge", gpo_falls = 1);
         rf_put_msg <= '0';
-        -- IT pulse = 301 us - 3*37.65 us = 188.05 us, well clear by 260 us.
+
+        -- Wait until the interrupt pulse is over
         wait for 260 us;
         sb.check_bit(
             "G-MB 10: GPO pulse has expired (interrupt self-clears)",
@@ -708,7 +706,7 @@ begin
         mem_read(DS_UW, DS_UR, 16#2007#, 1, rd, okv);
         sb.check_slv("G-MB 14: MB_LEN_Dyn = 07h (message length minus 1)", rd(0), x"07");
 
-        -- (f) Read the message out; RF_PUT_MSG clears at the STOP after the last message byte.
+        -- Read the message
         mem_read(DS_UW, DS_UR, 16#2008#, 8, rd, okv);
         sb.check_slv("G-MB 15: mailbox byte 0", rd(0), x"40");
         sb.check_slv("G-MB 16: mailbox byte 3", rd(3), x"43");
@@ -719,11 +717,11 @@ begin
             rd(0),
             x"81");
 
-        -- (g) Past the end of the message the mailbox reads FFh, with no rollover.
+        -- Reading past the message gives all ones
         mem_read(DS_UW, DS_UR, 16#2010#, 1, rd, okv);
         sb.check_slv("G-MB 19: mailbox read past the message end returns FFh", rd(0), x"FF");
 
-        -- (h) I2C puts a 4-byte message for the RF side.
+        -- Leave a message for the RF side
         wd(0) := x"C0";
         wd(1) := x"C1";
         wd(2) := x"C2";
@@ -738,19 +736,19 @@ begin
         mem_read(DS_UW, DS_UR, 16#2007#, 1, rd, okv);
         sb.check_slv("G-MB 22: MB_LEN_Dyn = 03h", rd(0), x"03");
 
-        -- (i) The mailbox is now BUSY: a second put is NACKed.
+        -- A second message is refused while one is pending
         wd(0) := x"EE";
         mem_write(DS_UW, 16#2008#, wd, 1, okv, nk);
         sb.check_true("G-MB 23: mailbox write while a message is pending is NACKed",
                       (not okv) and nk = 1);
 
-        -- (j) A mailbox write must start at 2008h.
+        -- A mailbox write must start at its first byte
         wd(0) := x"EE";
         mem_write(DS_UW, 16#2009#, wd, 1, okv, nk);
         sb.check_true("G-MB 24: mailbox write not starting at 2008h is NACKed",
                       (not okv) and nk = 1);
 
-        -- (k) The RF side collects the message: HOST_PUT_MSG clears and GPO pulses.
+        -- The RF side takes the message
         gpo_mon_reset;
         rf_get_msg <= '1';
         wait for 20 us;
@@ -766,16 +764,16 @@ begin
         mem_read(DS_UW, DS_UR, 16#2005#, 1, rd, okv);
         sb.check_slv("G-MB 28: IT_STS_Dyn reports RF_GET_MSG (bit 6)", rd(0), x"40");
 
-        -- (l) Turn FTM back off so the EEPROM groups below can write again.
+        -- Mailbox off, so that the EEPROM can be written again
         wd(0) := x"00";
         mem_write(DS_UW, 16#2006#, wd, 1, okv, nk);
         mem_read(DS_UW, DS_UR, 16#2006#, 1, rd, okv);
         sb.check_slv("G-MB 29: MB_CTRL_Dyn = 00h once FTM is disabled", rd(0), x"00");
 
-        -- G-GPO: GPO_CTRL_Dyn gating of the interrupt output.
+        -- GPO output control
         report "=== GROUP G-GPO: GPO output control ===" severity note;
 
-        -- (a) Field change with the output ENABLED.
+        -- A field change gives a pulse
         gpo_mon_reset;
         rf_field <= '1';
         wait for 20 us;
@@ -785,7 +783,7 @@ begin
         mem_read(DS_UW, DS_UR, 16#2005#, 1, rd, okv);
         sb.check_slv("G-GPO 3: IT_STS_Dyn reports FIELD_RISING (bit 4)", rd(0), x"10");
 
-        -- (b) Disable the GPO PIN via GPO_CTRL_Dyn; events must STILL be recorded in IT_STS_Dyn.
+        -- With the pin disabled, events are still recorded
         wd(0) := x"00";
         mem_write(DS_UW, 16#2000#, wd, 1, okv, nk);
         sb.check_true("G-GPO 4: GPO_CTRL_Dyn write is ACKed", okv);
@@ -800,7 +798,7 @@ begin
             rd(0),
             x"08");
 
-        -- (c) Re-enable the GPO pin.
+        -- Enable the pin again
         wd(0) := x"01";
         mem_write(DS_UW, 16#2000#, wd, 1, okv, nk);
         gpo_mon_reset;
@@ -812,12 +810,14 @@ begin
             '0');
         wait for 300 us;
 
-        -- (d) RF_WRITE interrupt source (GPO1 b7): an RF-side EEPROM write.
+        -- Pulse on an EEPROM write from the RF side
         wd(0) := x"F1";
         mem_write(DS_SW, 16#0000#, wd, 1, okv, nk);
         poll_ready(DS_SW, 2000, tries, okv);
         sb.check_true("G-GPO 9: GPO1 update (RF_WRITE_EN) completes", okv);
-        mem_read(DS_UW, DS_UR, 16#2005#, 1, rd, okv);   -- clear IT_STS_Dyn first
+
+        -- Clear the status by reading it
+        mem_read(DS_UW, DS_UR, 16#2005#, 1, rd, okv);
         gpo_mon_reset;
         rf_write_ee <= '1';
         wait for 20 us;
@@ -828,12 +828,14 @@ begin
         mem_read(DS_UW, DS_UR, 16#2005#, 1, rd, okv);
         sb.check_slv("G-GPO 12: IT_STS_Dyn reports RF_WRITE (bit 7)", rd(0), x"80");
 
-        -- (e) I2C_WRITE interrupt source (GPO2 b0): fires at the END of the internal write cycle, not at the STOP.
-        wd(0) := x"0D";                                  -- IT_TIME=011b + I2C_WRITE_EN
+        -- Pulse at the end of a write cycle, not at the STOP
+        wd(0) := x"0D";
         mem_write(DS_SW, 16#0001#, wd, 1, okv, nk);
         poll_ready(DS_SW, 2000, tries, okv);
         sb.check_true("G-GPO 13: GPO2 update (I2C_WRITE_EN) completes", okv);
-        wait for 400 us;                                 -- let that write's own pulse expire
+
+        -- Let the pulse of this write end
+        wait for 400 us;
         gpo_mon_reset;
         wd(0) := x"77";
         mem_write(DS_UW, 16#0400#, wd, 1, okv, nk);
@@ -845,18 +847,17 @@ begin
         sb.check_true("G-GPO 16: exactly one GPO pulse once the tW window closes",
                       gpo_falls = 1);
         wait for 300 us;
-        -- Restore GPO2 so the remaining EEPROM writes do not raise interrupts.
+
+        -- Turn this interrupt off again
         wd(0) := x"0C";
         mem_write(DS_SW, 16#0001#, wd, 1, okv, nk);
         poll_ready(DS_SW, 2000, tries, okv);
         wait for 400 us;
 
-        /*
-           G-EH: energy harvesting.
-           V_EH has no digital level encoding, so veh_avail_ua only echoes the bench's cfg_veh_ua. */
+        -- Energy harvesting
         report "=== GROUP G-EH: energy harvesting ===" severity note;
 
-        -- rf_field is currently '1' but EH_EN is still 0 (EH_MODE = 01h).
+        -- Field present but harvesting off
         sb.check_bit(
             "G-EH 1: RF field present but EH disabled -> V_EH High-Z",
             to_X01(veh_active),
@@ -869,7 +870,7 @@ begin
             rd(0),
             x"0C");
 
-        -- Enable EH on demand through the dynamic register.
+        -- Enable harvesting
         wd(0) := x"01";
         mem_write(DS_UW, 16#2002#, wd, 1, okv, nk);
         sb.check_true("G-EH 4: EH_CTRL_Dyn write is ACKed", okv);
@@ -886,9 +887,9 @@ begin
             rd(0),
             x"0F");
 
-        -- Remove the field: V_EH goes High-Z but EH_EN stays set.
+        -- Without the field the output stops but the enable stays
         rf_field <= '0';
-        wait for 400 us;                    -- let the field-change pulse expire
+        wait for 400 us;
         sb.check_bit("G-EH 8: no RF field -> V_EH High-Z again", to_X01(veh_active), '0');
         sb.check_bit(
             "G-EH 9: EH_EN is unaffected by the field going away",
@@ -900,13 +901,13 @@ begin
             rd(0),
             x"0B");
 
-        -- EH_MODE = 0 forces EH_EN to 1.
+        -- The mode setting can force the enable
         wd(0) := x"00";
-        mem_write(DS_UW, 16#2002#, wd, 1, okv, nk);   -- clear EH_EN first
+        mem_write(DS_UW, 16#2002#, wd, 1, okv, nk);
         wait for 1 us;
         sb.check_bit("G-EH 11: EH_EN cleared through EH_CTRL_Dyn", to_X01(eh_enabled), '0');
         wd(0) := x"00";
-        mem_write(DS_SW, 16#0002#, wd, 1, okv, nk);   -- EH_MODE = 0 (needs the session)
+        mem_write(DS_SW, 16#0002#, wd, 1, okv, nk);
         sb.check_true("G-EH 12: EH_MODE write is ACKed", okv);
         poll_ready(DS_SW, 2000, tries, okv);
         sb.check_true("G-EH 13: EH_MODE write cycle completes", okv);
@@ -915,7 +916,7 @@ begin
             to_X01(eh_enabled),
             '1');
 
-        -- A fresh boot now enables EH straight away.
+        -- With this setting a restart enables harvesting at once
         resetn <= '0';
         wait for 2 us;
         resetn <= '1';
@@ -931,7 +932,7 @@ begin
         mem_read(DS_UW, DS_UR, 16#0100#, 1, rd, okv);
         sb.check_slv("G-EE/POR: user EEPROM is nonvolatile across POR", rd(0), x"5A");
 
-        -- G-NEG: mandatory negative control, LAST: exactly ONE deliberately wrong expected value, so a healthy run ends with sb.errors = 1.
+        -- Negative control: this one check must fail
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
         mem_read(DS_SW, DS_SR, 16#0017#, 1, rd, okv);
         if NEGCTRL = 1 then
@@ -941,7 +942,7 @@ begin
                 severity warning;
         end if;
 
-        -- Final verdict: sb.errors must be EXACTLY 1, the negative control.
+        -- Pass only if the negative control is the single failure
         wait for 2 us;
         sb.report_summary("ST25DV MODEL TB");
 

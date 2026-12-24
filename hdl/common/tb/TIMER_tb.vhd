@@ -1,9 +1,5 @@
--- VestaRV: TIMER testbench
--- Standalone, self-checking testbench for the TIMER peripheral, focused on its four event-fabric taps.
--- evt_compare0 / evt_overflow are toggle producers in the timer_clock domain: they flip ONCE per compare0 match or overflow and are never touched by the flags' W1C clears, so a background monitor counts flips from the exported ports only.
--- task_start / task_stop are one-clk_mem consumer pulses that set or clear control_reg(6) OUTSIDE the en_mem gate, so clk_mem is tied to the free-running reference here; a task beats a coincident CPU CR write, and a coincident start plus stop resolves to STOP.
--- TIMER's ClockMuxGlitchFree defaults to the smclk slice and needs 3 smclk edges to release it, so every group that selects a source polls TIMxVAL until it visibly counts instead of assuming a fixed edge count.
--- Exact-count checks poll until the flip tally reaches the expected value, then disable the timer to freeze timer_clock and confirm the tally did not overshoot.
+-- Self-checking test of the TIMER peripheral, with its event outputs and tasks
+-- The clock switch of the timer takes time, so the tests wait until it counts
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -19,10 +15,10 @@ architecture sim of TIMER_tb is
 
     -- === Constants ===
     -- Clock period
-    constant PERIOD : time := 20 ns;   -- free-running reference clock
+    constant PERIOD : time := 20 ns;
 
     -- === Component declaration ===
-    -- DUT declared as a component so this bench compiles standalone; default binding resolves it once TIMER.vhd is analyzed into work.
+    -- The port list must match the entity, which default binding looks up by name
     component TIMER is
         port (
             mclk         : in  std_logic;
@@ -73,25 +69,24 @@ architecture sim of TIMER_tb is
     end component;
 
     -- === Signal declarations ===
-    -- ---- clocks / reset ----------------------------------------------------
-    -- ALL clock inputs tied to the SAME free-running reference, so the glitch-free mux's smclk release condition is met quickly whichever source CR(9:8) selects.
+    -- Clocks and reset
     signal clk      : std_logic := '0';
     signal mclk     : std_logic;
     signal smclk    : std_logic;
     signal clk_lfxt : std_logic;
     signal clk_hfxt : std_logic;
-    signal clk_mem  : std_logic;   -- free-running (task_start/stop act outside en_mem)
+    signal clk_mem  : std_logic;
     signal resetn   : std_logic := '0';
 
-    -- ---- register bus -------------------------------------------------------
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal read_data : std_logic_vector(31 downto 0);
 
-    -- ---- interrupts -----------------------------------------------------
+    -- Interrupts
     signal irq_cap0, irq_cap1, irq_ovf  : std_logic;
     signal irq_cmp0, irq_cmp1, irq_cmp2 : std_logic;
 
-    -- ---- compare/capture pins (tap bench: tie sensibly, capture pins '0') --
+    -- Compare and capture pins
     signal cmp0_ren_in, cmp1_ren_in     : std_logic := '0';
     signal cmp0_out, cmp0_dir, cmp0_ren : std_logic;
     signal cmp1_out, cmp1_dir, cmp1_ren : std_logic;
@@ -102,20 +97,19 @@ architecture sim of TIMER_tb is
     signal cap1_in     : std_logic := '0';
     signal cap1_dir, cap1_ren : std_logic;
 
-    -- ---- event-fabric taps -------------------------------------------------
+    -- Event outputs and task inputs
     signal evt_compare0 : std_logic;
     signal evt_overflow : std_logic;
-    signal task_start   : std_logic := '0';   -- tb-driven, default '0'
-    signal task_stop    : std_logic := '0';   -- tb-driven, default '0'
+    signal task_start   : std_logic := '0';
+    signal task_stop    : std_logic := '0';
 
-    -- ---- continuous tap flip monitor (checker independence) ---------------
-    -- Counts toggle FLIPS (XOR of consecutive `clk` samples) on each producer tap since the last evt_mon_clear pulse, reading only the exported ports and never a DUT internal.
+    -- Event monitor: level changes of each event output, and the time of the last overflow
     signal evt_cmp0_flips, evt_ovf_flips : natural := 0;
     signal evt_cmp0_prev, evt_ovf_prev   : std_logic := '0';
     signal evt_mon_clear : std_logic := '0';
-    signal evt_ovf_time  : time := 0 ns;   -- timer clock edge of the last overflow
+    signal evt_ovf_time  : time := 0 ns;
 
-    -- Stops the clock and the watchdog at the end
+    -- Stops the watchdog at the end
     signal tb_done : boolean := false;
 
     -- Pass and fail counts
@@ -124,8 +118,7 @@ architecture sim of TIMER_tb is
 begin
 
     -- === Clocks and monitor ===
-    -- One free-running reference drives every DUT clock input, the bus clock included.
-    -- clk_mem must free-run: task_start/task_stop act outside the en_mem gate and have to be observed with the bus idle.
+    -- One clock for all inputs; the bus clock must run freely for the tasks to act
     clk      <= not clk after PERIOD / 2;
     mclk     <= clk;
     smclk    <= clk;
@@ -133,7 +126,7 @@ begin
     clk_hfxt <= clk;
     clk_mem  <= clk;
 
-    -- Continuous flip monitor for the two producer taps.
+    -- Counts the level changes of the event outputs since the last clear
     evt_mon_proc : process(clk)
         variable c_lvl, o_lvl : std_logic;
     begin
@@ -141,13 +134,11 @@ begin
             c_lvl := to_X01(evt_compare0);
             o_lvl := to_X01(evt_overflow);
             if evt_mon_clear = '1' then
-                -- Start a fresh window: zero both tallies and re-baseline the previous levels.
                 evt_cmp0_flips <= 0;
                 evt_ovf_flips  <= 0;
                 evt_cmp0_prev  <= c_lvl;
                 evt_ovf_prev   <= o_lvl;
             else
-                -- Accumulate: a level change since the last sample is one flip.
                 if c_lvl /= evt_cmp0_prev then
                     evt_cmp0_flips <= evt_cmp0_flips + 1;
                 end if;
@@ -162,7 +153,7 @@ begin
     end process;
 
     -- === Device under test ===
-    -- DUT
+    -- TIMER peripheral
     dut : component TIMER
         port map (
             mclk         => mclk,
@@ -205,8 +196,7 @@ begin
         );
 
     -- === Test sequence ===
-    -- Watchdog: abort with a FAIL banner if the stimulus ever hangs.
-    -- The whole run is a handful of microseconds, so 20 ms is a huge margin.
+    -- Stops a run that hangs
     watchdog : process
     begin
         wait for 20 ms;
@@ -221,19 +211,24 @@ begin
         wait;
     end process;
 
-    -- stimulus
+    -- Runs all test groups
     stim_proc : process
+
+        -- Scratch variables
         variable rdw, rdw2 : std_logic_vector(31 downto 0);
         variable sr        : std_logic_vector(31 downto 0);
         variable first, last0, last1 : std_logic_vector(31 downto 0);
         variable ok        : boolean;
+
+        -- Time of the last clear, and events that fell just after one
         variable t_clr     : time;
         variable met       : natural := 0;
-        variable n_cmp0    : natural;                      -- GROUP G9: flags that software took
+
+        -- Flags that software took
+        variable n_cmp0    : natural;
         variable n_cmp2    : natural;
 
-        -- Reset pulse: resetn low for a few PERIODs, then back high.
-        -- Leaves the bus idle and the flip monitor un-cleared; callers call evt_mon_reset when they start a window of interest.
+        -- Resets the peripheral
         procedure reset_pulse is
         begin
             resetn     <= '0';
@@ -246,7 +241,7 @@ begin
             wait for 4 * PERIOD;
         end procedure;
 
-        -- Clear the flip monitor's accumulators; call only outside a timing-critical window.
+        -- Clears the event monitor; it takes time, so not inside a measurement
         procedure evt_mon_reset is
         begin
             wait until clk = '0';
@@ -256,7 +251,7 @@ begin
             evt_mon_clear <= '0';
         end procedure;
 
-        -- Let exactly `n` clk RISING edges pass, then settle on the following falling edge.
+        -- Waits n clock edges, then for the falling edge
         procedure wait_edges(n : natural) is
         begin
             for i in 1 to n loop
@@ -265,7 +260,7 @@ begin
             wait until clk = '0';
         end procedure;
 
-        -- Drive `sig` high across exactly one clk_mem rising edge (clk_mem = clk here), then drop it: the one-clk_mem task-pulse idiom.
+        -- Drives a task input one cycle long
         procedure pulse1(signal sig : out std_logic) is
         begin
             wait until clk = '0';
@@ -275,7 +270,7 @@ begin
             sig <= '0';
         end procedure;
 
-        -- Pulse task_start AND task_stop across the SAME clk_mem rising edge: the coincident start plus stop corner.
+        -- Drives both tasks in the same cycle
         procedure pulse_both_tasks is
         begin
             wait until clk = '0';
@@ -287,7 +282,7 @@ begin
             task_stop  <= '0';
         end procedure;
 
-        -- CPU CR write coincident with a task pulse on the SAME clk_mem rising edge: mirrors periph_tb_pkg.bus_write's timing with task_start/task_stop asserted across the capture edge.
+        -- Writes the control register in the same cycle as a task
         procedure coincident_cr_write_task(
             cr_word : std_logic_vector(31 downto 0);
             do_start,
@@ -308,7 +303,7 @@ begin
             task_stop   <= '0';
         end procedure;
 
-        -- Bounded poll until two TIMxVAL reads, a few clk apart, differ: never assume a fixed edge count before relying on the timer running.
+        -- Waits until the counter moves, with a limit
         procedure poll_val_counting(
             guard : natural;
             ok    : out boolean) is
@@ -330,7 +325,7 @@ begin
             end loop;
         end procedure;
 
-        -- Bounded poll of one TIMxSR bit until it reads `exp`.
+        -- Waits for a status bit, with a limit
         procedure poll_sr_bit(
             bit_idx : natural;
             exp     : std_logic;
@@ -351,7 +346,7 @@ begin
             end loop;
         end procedure;
 
-        -- Bounded poll until the given flip-count signal (evt_cmp0_flips or evt_ovf_flips) reaches at least `target`.
+        -- Waits until an event count is reached, with a limit
         procedure wait_flips_ge(
             signal cnt  : in  natural;
             target      : natural;
@@ -371,7 +366,7 @@ begin
             end loop;
         end procedure;
 
-        -- GROUP G9: takes the CMP0IF and CMP2IF interrupts for n clk cycles and counts them.
+        -- Takes the compare 0 and 2 interrupts for n cycles and counts them
         procedure take_ticks(n : natural) is
             variable took : std_logic_vector(31 downto 0);
         begin
@@ -400,34 +395,34 @@ begin
         -- Reset
         reset_pulse;
 
-        -- GROUP G1: baseline.
-        -- Select a fast source (CR 9:8=01, mclk) and a small compare0, poll until counting, then confirm the compare0 flag sets.
+        -- Group G1: the timer counts and sets the compare 0 flag
         report "=== GROUP G1: baseline (mux-release + compare0 flag) ===" severity note;
-        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000020");   -- compare0 = 32
-        bus_write(clk, pbus, RegSlotTIMxCR,   x"00000140");   -- enable(6) + src=01(9:8)=mclk
+        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000020");
+        bus_write(clk, pbus, RegSlotTIMxCR,   x"00000140");
         poll_val_counting(60, ok);
         sb.check_true("G1: TIMxVAL visibly counting after enable (mux-release gotcha, bounded poll)", ok);
         poll_sr_bit(0, '1', 80, ok);
         sb.check_true("G1: compare0 flag (SR bit0) sets (bounded poll)", ok);
 
-        -- GROUP G2: evt_compare0, exactly N toggle flips across N compare events, then zero flips while stopped.
-        -- Uses the compare2 auto-reset feature (CR bit7) to make compare0 re-lap on a short, bounded period (33 clks) rather than a full 32-bit wrap.
+        -- Group G2: compare 0 event; compare 2 restarts the counter for a short period
         report "=== GROUP G2: evt_compare0 flip count ===" severity note;
         reset_pulse;
-        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000010");   -- compare0 = 16
-        bus_write(clk, pbus, RegSlotTIMxCMP2, x"00000020");   -- compare2 = 32 (period = 33 clks)
+        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000010");
+        bus_write(clk, pbus, RegSlotTIMxCMP2, x"00000020");
         evt_mon_reset;
-        bus_write(clk, pbus, RegSlotTIMxCR, x"000001C0");     -- enable + cmp2_reset_en(7) + src=01
+        bus_write(clk, pbus, RegSlotTIMxCR, x"000001C0");
         poll_val_counting(60, ok);
         sb.check_true("G2: TIMxVAL visibly counting (mux-release gotcha, bounded poll)", ok);
 
         wait_flips_ge(evt_cmp0_flips, 3, 400, ok);
         sb.check_true("G2a: evt_compare0 reaches 3 flips across 3 compare events (bounded poll)", ok);
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");     -- disable immediately: freeze, no overshoot
+
+        -- Stop at once, so that no further event can come
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
         sb.check_true("G2a: evt_compare0 flip count is EXACTLY 3 (no overshoot after disable)",
                       evt_cmp0_flips = 3);
 
-        -- Stopped (CR(6)=0 via bus): zero flips over a bounded window.
+        -- A stopped timer gives no event
         evt_mon_reset;
         wait_edges(80);
         sb.check_true("G2b: STOPPED timer produces zero evt_compare0 flips over a bounded window",
@@ -435,44 +430,45 @@ begin
         sb.check_true("G2b: STOPPED timer produces zero evt_overflow flips over the same window",
                       evt_ovf_flips = 0);
 
-        -- GROUP G3: evt_overflow.
-        -- Set TIMxVAL near wrap through the VAL write path, run to wrap, then confirm exactly one flip and the overflow flag.
+        -- Group G3: overflow event, from a start value just before the wrap
         report "=== GROUP G3: evt_overflow flip count ===" severity note;
         reset_pulse;
-        -- compare0_reg resets to 0, which is exactly the wrap landing value, so leaving it there fires a spurious compare0 match one timer_clock after the wrap.
-        -- Park CMP0 out of reach of this group's post-wrap observation window instead.
-        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000100");   -- compare0 parked at 256 (unreachable here)
-        bus_write(clk, pbus, RegSlotTIMxVAL, x"FFFFFFF0");    -- one lap from wrap (16 counts to go)
+
+        -- Compare 0 out of reach, as its reset value matches right after the wrap
+        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000100");
+        bus_write(clk, pbus, RegSlotTIMxVAL, x"FFFFFFF0");
         evt_mon_reset;
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000140");     -- enable + src=01=mclk (no cmp2_reset_en)
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000140");
         poll_val_counting(60, ok);
         sb.check_true("G3: TIMxVAL visibly counting from the loaded value (mux-release gotcha, bounded poll)", ok);
 
         wait_flips_ge(evt_ovf_flips, 1, 80, ok);
         sb.check_true("G3a: evt_overflow reaches 1 flip after the wrap (bounded poll)", ok);
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");     -- disable immediately: freeze, no overshoot
+
+        -- Stop at once, so that no further event can come
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
         sb.check_true("G3a: evt_overflow flip count is EXACTLY 1 (no overshoot after disable)",
                       evt_ovf_flips = 1);
         sb.check_true("G3a: evt_compare0 did not spuriously flip on this run (never neared compare0)",
                       evt_cmp0_flips = 0);
 
+        -- Overflow flag
         poll_sr_bit(3, '1', 20, ok);
         sb.check_true("G3b: overflow flag (SR bit3) sets", ok);
 
-        -- GROUP G4: task_start / task_stop, the one-clk_mem consumer task pulses.
-        -- They act outside the en_mem gate, and clk_mem free-runs.
+        -- Group G4: start and stop tasks
         report "=== GROUP G4: task_start / task_stop ===" severity note;
         reset_pulse;
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000100");     -- src=01=mclk, enabled=0
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000100");
 
-        -- task_start: one pulse makes CR(6) read 1 and VAL start advancing.
+        -- Start
         pulse1(task_start);
         bus_read(clk, pbus, read_data, RegSlotTIMxCR, rdw);
         sb.check_bit("G4a: task_start sets CR(6) (timer enable)", to_X01(rdw(6)), '1');
         poll_val_counting(60, ok);
         sb.check_true("G4a: TIMxVAL visibly counting after task_start (bounded poll)", ok);
 
-        -- task_stop: one pulse makes CR(6) read 0 and VAL freeze.
+        -- Stop
         pulse1(task_stop);
         bus_read(clk, pbus, read_data, RegSlotTIMxCR, rdw);
         sb.check_bit("G4b: task_stop clears CR(6) (timer enable)", to_X01(rdw(6)), '0');
@@ -481,38 +477,35 @@ begin
         bus_read(clk, pbus, read_data, RegSlotTIMxVAL, rdw2);
         sb.check_true("G4b: TIMxVAL frozen after task_stop", rdw = rdw2);
 
-        -- Coincident task_start plus task_stop on the SAME clk_mem edge: STOP wins (CR(6)=0).
-        -- Prime CR(6)=1 first so the resolution is unambiguous.
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000140");     -- enable=1, src=01
+        -- Both in one cycle: the stop wins
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000140");
         pulse_both_tasks;
         bus_read(clk, pbus, read_data, RegSlotTIMxCR, rdw);
         sb.check_bit("G4c: coincident task_start+task_stop -> CR(6)=0 (stop wins)", to_X01(rdw(6)), '0');
 
-        -- Coincident CPU CR write plus task pulse: the task's bit value wins.
-        -- Direction 1: the CPU write sets CR=0 (bit6=0) while task_start pulses on the SAME edge, so CR(6) ends up 1 and the task wins over the write.
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");     -- baseline: disabled
-        coincident_cr_write_task(x"00000000", '1', '0');      -- CPU writes bit6=0, task_start=1
+        -- A start task wins over a write that disables the timer
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
+        coincident_cr_write_task(x"00000000", '1', '0');
         bus_read(clk, pbus, read_data, RegSlotTIMxCR, rdw);
         sb.check_bit(
             "G4d: coincident CPU write (bit6=0) + task_start -> CR(6)=1 (task wins)",
             to_X01(rdw(6)),
             '1');
 
-        -- Direction 2: the CPU write sets CR bit6=1 while task_stop pulses on the SAME edge, so CR(6) ends up 0 and the task wins in the other direction too.
-        coincident_cr_write_task(x"00000040", '0', '1');      -- CPU writes bit6=1, task_stop=1
+        -- A stop task wins over a write that enables the timer
+        coincident_cr_write_task(x"00000040", '0', '1');
         bus_read(clk, pbus, read_data, RegSlotTIMxCR, rdw);
         sb.check_bit(
             "G4e: coincident CPU write (bit6=1) + task_stop -> CR(6)=0 (task wins)",
             to_X01(rdw(6)),
             '0');
 
-        -- GROUP G5: discipline, evt_compare0 flips on a match even with the compare0 interrupt ENABLE masked.
-        -- Producer taps are derived from the flags' SET conditions, never from the post-mask IRQs.
+        -- Group G5: the event does not depend on the interrupt enable
         report "=== GROUP G5: evt_compare0 independent of the masked IRQ enable ===" severity note;
         reset_pulse;
-        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000020");   -- compare0 = 32
+        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000020");
         evt_mon_reset;
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000140");     -- enable + src=01; bit0 (cmp0 IE) = 0 (masked)
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000140");
         poll_val_counting(60, ok);
         sb.check_true("G5: TIMxVAL visibly counting (mux-release gotcha, bounded poll)", ok);
 
@@ -527,12 +520,9 @@ begin
             "G5c: the raw compare0 flag (SR bit0) is set even though the IRQ is masked",
             to_X01(rdw(0)),
             '1');
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");     -- disable
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
 
-        -- GROUP G6: the three registers no other group touches.
-        -- TIMxCMP1, TIMxCAP0 and TIMxCAP1 were never read or written by this bench, so
-        -- nothing here graded their decode. Added 2026-09-11 (R12a) BEFORE the periph_regs
-        -- migration, so the migration has an oracle for them rather than an assumption.
+        -- Group G6: compare 1 and the captures
         report "=== GROUP G6: TIMxCMP1 / TIMxCAP0 / TIMxCAP1 ===" severity note;
         reset_pulse;
 
@@ -543,18 +533,19 @@ begin
         bus_read(clk, pbus, read_data, RegSlotTIMxCMP1, rdw);
         sb.check_slv("G6b: TIMxCMP1 stores all four byte lanes", rdw, x"FFFFFFFF");
 
+        -- Captures read 0 before any edge
         bus_read(clk, pbus, read_data, RegSlotTIMxCAP0, rdw);
         sb.check_slv("G6c: TIMxCAP0 reads 0 before any capture", rdw, x"00000000");
         bus_read(clk, pbus, read_data, RegSlotTIMxCAP1, rdw);
         sb.check_slv("G6d: TIMxCAP1 reads 0 before any capture", rdw, x"00000000");
 
-        -- Enable the timer on mclk with both captures armed on the rising edge, let it
-        -- count, then present one edge per input.
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000D40");   -- TEN(6) + SSEL=01(9:8) + CAP0EN(10) + CAP1EN(11)
+        -- Both captures on the rising edge
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000D40");
         poll_val_counting(60, ok);
         sb.check_true("G6e: TIMxVAL visibly counting before the capture edge", ok);
         wait_edges(20);
 
+        -- Capture 0
         cap0_in <= '1';
         poll_sr_bit(4, '1', 80, ok);
         sb.check_true("G6f: a cap0 rising edge sets CAP0IF (SR bit 4)", ok);
@@ -562,6 +553,7 @@ begin
         sb.check_true("G6g: TIMxCAP0 holds a non-zero snapshot of the counter",
                       rdw /= x"00000000");
 
+        -- Capture 1
         cap1_in <= '1';
         poll_sr_bit(5, '1', 80, ok);
         sb.check_true("G6h: a cap1 rising edge sets CAP1IF (SR bit 5)", ok);
@@ -569,8 +561,8 @@ begin
         sb.check_true("G6i: TIMxCAP1 holds a non-zero snapshot of the counter",
                       rdw2 /= x"00000000");
 
-        -- The two capture flags are the write-1-to-clear bits no other group retires.
-        bus_write(clk, pbus, RegSlotTIMxSR, x"00000030");   -- W1C on CAP0IF + CAP1IF
+        -- Clear the capture flags
+        bus_write(clk, pbus, RegSlotTIMxSR, x"00000030");
         poll_sr_bit(4, '0', 20, ok);
         sb.check_true("G6j: a written 1 clears CAP0IF", ok);
         poll_sr_bit(5, '0', 20, ok);
@@ -578,34 +570,36 @@ begin
         bus_read(clk, pbus, read_data, RegSlotTIMxCAP0, rdw);
         sb.check_true("G6l: clearing the flag leaves TIMxCAP0 standing", rdw /= x"00000000");
 
-        -- G6m-G6p: the capture EDGE SELECT, a second capture, and the edge that must be
-        -- ignored. Added 2026-09-14 (Y2) as the oracle for moving the capture off the
-        -- pin-derived clock onto a timer_clock detector. cap0_in is parked high here, so
-        -- arming CAP0FE presents the detector with no edge of its own.
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00001D40");   -- the same, plus CAP0FE(12)
+        -- A switch to the falling edge while the pin is high captures nothing
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00001D40");
         wait_edges(20);
-        bus_write(clk, pbus, RegSlotTIMxSR, x"00000010");   -- retire CAP0IF
+        bus_write(clk, pbus, RegSlotTIMxSR, x"00000010");
         poll_sr_bit(4, '0', 20, ok);
         sb.check_true("G6m: arming CAP0FE with cap0_in already high raises no flag", ok);
 
-        cap0_in <= '0';                                     -- the SELECTED edge
+        -- The selected edge captures
+        cap0_in <= '0';
         poll_sr_bit(4, '1', 80, ok);
         sb.check_true("G6n: with CAP0FE set a FALLING cap0 edge sets CAP0IF", ok);
         bus_read(clk, pbus, read_data, RegSlotTIMxCAP0, rdw2);
         sb.check_true("G6o: the second capture takes a fresh, later snapshot",
                       rdw2 /= x"00000000" and rdw2 > rdw);
 
-        bus_write(clk, pbus, RegSlotTIMxSR, x"00000010");   -- retire it again
+        -- The other edge does not
+        bus_write(clk, pbus, RegSlotTIMxSR, x"00000010");
         poll_sr_bit(4, '0', 20, ok);
-        cap0_in <= '1';                                     -- the UNSELECTED edge
+        cap0_in <= '1';
         wait_edges(40);
         bus_read(clk, pbus, read_data, RegSlotTIMxSR, rdw);
         sb.check_bit("G6p: the unselected cap0 edge leaves CAP0IF clear", rdw(4), '0');
 
-        -- GROUP G7: a driver clears the capture flag, then reads the capture register. A capture on any cycle around
-        -- that clear is either the value read or raises the flag again.
+        -- Group G7: a capture around a clear is either read or flagged again
         report "=== GROUP G7: a capture around the clear of the one before ===" severity note;
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000D70");   -- both captures and their interrupts, rising edge
+
+        -- Both captures and their interrupts, rising edge
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000D70");
+
+        -- Second capture at every offset around the clear
         for d in 0 to 20 loop
             cap0_in <= '0';
             cap1_in <= '0';
@@ -632,12 +626,12 @@ begin
                           rdw2 = last1 or (sr(5) = '1' and irq_cap1 = '1'));
         end loop;
 
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");   -- disable
+        -- Disable the timer
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
         cap0_in <= '0';
         cap1_in <= '0';
 
-        -- GROUP G8: the three compares and the overflow match on one timer clock edge, swept across a clear. An event
-        -- after the clear must be flagged, and a flag that was readable before it must be gone. TEN = 0 clears CMP2IF.
+        -- Group G8: compares and overflow on one edge, swept across a clear
         report "=== GROUP G8: compare and overflow events around a clear ===" severity note;
         bus_write(clk, pbus, RegSlotTIMxCMP0, x"FFFFFFFF");
         bus_write(clk, pbus, RegSlotTIMxCMP1, x"FFFFFFFF");
@@ -647,12 +641,16 @@ begin
             wait_edges(4);
             bus_write(clk, pbus, RegSlotTIMxSR, x"0000000F");
             evt_mon_reset;
-            bus_write(clk, pbus, RegSlotTIMxCR, x"000001CF");   -- TEN, CMP2RST, mclk and the four interrupts
+
+            -- Enable the timer with the four interrupts
+            bus_write(clk, pbus, RegSlotTIMxCR, x"000001CF");
             wait_edges(25);
             bus_write(clk, pbus, RegSlotTIMxSR, x"0000000F");
             t_clr := now - PERIOD / 2;
             wait_edges(40);
             bus_read(clk, pbus, read_data, RegSlotTIMxSR, sr);
+
+            -- Events after the clear must be flagged, events before it must be gone
             sb.check_true("G8: one overflow at offset " & integer'image(d), evt_ovf_flips = 1);
             if evt_ovf_time > t_clr then
                 sb.check_true("G8: the events at offset " & integer'image(d) & " are flagged",
@@ -664,15 +662,15 @@ begin
             elsif evt_ovf_time < t_clr - 4 * PERIOD then
                 sb.check_true("G8: the events at offset " & integer'image(d) & " are cleared", sr(3 downto 0) = "0000");
             end if;
+
+            -- Stopping the timer clears the compare 2 flag only
             bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
             bus_read(clk, pbus, read_data, RegSlotTIMxSR, rdw);
             sb.check_slv("G8: stopping the timer clears CMP2IF only", rdw, sr and x"0000003B");
         end loop;
         sb.check_true("G8: some events fell just after the clear", met >= 2);
 
-        -- GROUP G9: a periodic tick of 1 and of 2 counts on a timer clock of clk / 64, where software has time for each.
-        -- The timer then stops right after an event, by TEN or by task_stop: that event is flagged without a timer clock,
-        -- and the restart brings no flag that has no event.
+        -- Group G9: short periods on a slow timer clock
         report "=== GROUP G9: a tick of 1 and 2 counts on a slow timer clock ===" severity note;
         for counts in 1 to 2 loop
             for by_task in boolean loop
@@ -682,7 +680,9 @@ begin
                 evt_mon_reset;
                 n_cmp0 := 0;
                 n_cmp2 := 0;
-                bus_write(clk, pbus, RegSlotTIMxCR, x"000601C5");   -- clk / 64, mclk, TEN, CMP2RST, CMP2IE, CMP0IE
+
+                -- Slow clock, restart at compare 2, and two interrupts
+                bus_write(clk, pbus, RegSlotTIMxCR, x"000601C5");
                 take_ticks(64 * 40);
                 sb.check_true(
                     "G9: tick of " & integer'image(counts) & ", " & integer'image(evt_cmp0_flips) & " compare 0 matches, "
@@ -690,6 +690,8 @@ begin
                     n_cmp0 = evt_cmp0_flips and evt_cmp0_flips > 15);
                 sb.check_true("G9: tick of " & integer'image(counts) & ", " & integer'image(n_cmp2) & " CMP2IF",
                               n_cmp2 <= n_cmp0 and n_cmp2 >= n_cmp0 - 1);
+
+                -- A stop right after an event keeps its flag, and the restart adds none
                 for n in 1 to 8 loop
                     wait until evt_compare0'event;
                     if by_task then
@@ -714,19 +716,18 @@ begin
             end loop;
         end loop;
 
-        -- GROUP G-NEG: NEGATIVE CONTROL (mandatory, LAST).
-        -- Exactly ONE deliberately wrong expected value (a wrong compare0 flip count), so the scoreboard proves it can fail.
+        -- Group G-NEG: negative control, one check that must fail
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
         reset_pulse;
-        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000008");   -- compare0 = 8
+        bus_write(clk, pbus, RegSlotTIMxCMP0, x"00000008");
         evt_mon_reset;
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000140");     -- enable + src=01
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000140");
         wait_flips_ge(evt_cmp0_flips, 1, 80, ok);
-        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");     -- disable: freeze
+        bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
         sb.check_true("NEGATIVE CONTROL: wrong expected evt_compare0 flip count (must FAIL)",
                       ok and evt_cmp0_flips = 2);
 
-        -- Final verdict: sb.errors must be EXACTLY 1 (the negative control).
+        -- Verdict: exactly one failure is expected
         wait for 1 us;
         sb.report_summary("TIMER TB");
 

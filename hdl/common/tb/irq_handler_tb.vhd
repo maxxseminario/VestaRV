@@ -1,10 +1,6 @@
--- Bench for irq_handler. A small core model runs the save, vector and return handshakes with vesta's timing: iret takes
--- EXECUTE, MEMORY_WAIT and IRQ_REST, isr_ret is the plain decode (so it also shows an iret that is only fetched), and
--- stalls stretch the other states while the handler keeps its clock. A stack of running ISRs is the reference.
--- Checked at all times: the vector is a requested source, it outranks the ISR it interrupts and is not already running,
--- the return handshakes match the irets, and a source that may run does so soon. First two and three levels by hand,
--- then random programs, each with irq_recursion_en at 1 and 0.
--- Not modelled: an iret that stalls or waits behind a pause; isr_ret alone cannot tell it from two irets.
+-- VestaRV: interrupt handler testbench
+-- Checks priority, nesting and return handshakes against a small core model with random programs
+-- Not covered: an iret that stalls, which isr_ret alone cannot tell from two irets
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -18,6 +14,7 @@ use work.periph_tb_pkg.all;
 
 entity irq_handler_tb is
     generic (
+        -- Random seed and number of random rounds
         SEED   : positive := 1;
         ROUNDS : positive := 300
     );
@@ -25,14 +22,18 @@ end entity;
 
 architecture sim of irq_handler_tb is
     -- === Constants and types ===
+    -- Number of sources and clock period
     constant N          : positive := 8;
     constant CLK_PERIOD : time := 10 ns;
+
     -- Longest wait of a source that may run, in unstalled core cycles
     constant MAX_WAIT   : positive := 40;
 
     subtype vec is std_logic_vector(N-1 downto 0);
+
     -- Core states, as in vesta
     type core_state is (EXECUTE, FENCE_WAIT, MEMORY_WAIT, IRQ_REST, IRQ_SV, IRQ_JUMP);
+
     -- BUSY cannot be interrupted at its end, FENCE has a wait state that can
     type instr_type is (PLAIN, BUSY, FENCE, IRET);
     type int_arr is array (natural range <>) of integer;
@@ -55,7 +56,7 @@ architecture sim of irq_handler_tb is
     signal finish                       : natural := 0;
     signal p_irq, p_drop, p_stall       : real := 0.0;
 
-    -- Core model state
+    -- Core model state and counters
     signal state                        : core_state := EXECUTE;
     signal depth                        : natural := 0;
     signal top                          : integer := N;
@@ -65,6 +66,7 @@ architecture sim of irq_handler_tb is
     signal max_depth                    : natural := 0;
     signal served                       : vec := (others => '0');
 
+    -- Check counter
     shared variable sb : scoreboard;
 
     -- Whether source a goes ahead of b; N is the main program
@@ -83,6 +85,7 @@ architecture sim of irq_handler_tb is
     end function;
 begin
     -- === Device under test ===
+    -- Interrupt handler
     dut: entity work.irq_handler
         generic map (
             NUM_IRQS   => N,
@@ -105,15 +108,18 @@ begin
             ivt_entry        => ivt_entry
         );
 
+    -- Clock
     clk <= not clk after CLK_PERIOD / 2;
 
     -- === Core model and checks ===
+    -- Runs a random program with the timing of vesta, and checks every handshake
     core: process(clk, resetn)
         variable s1        : positive := SEED;
         variable s2        : positive := 77;
         variable r         : real;
         variable st        : core_state;
         variable instr     : instr_type;
+
         -- Running ISRs, innermost last; entry 0 is the main program
         variable id        : int_arr(0 to N) := (others => N);
         variable left      : int_arr(0 to N) := (others => 0);
@@ -278,7 +284,7 @@ begin
                 expect("a source that may run is taken", not late);
             end if;
 
-            -- A return handshake belongs to an iret that has begun, and none is left out
+            -- A return handshake belongs to an iret that has begun
             expect("no return handshake without an iret", n_restore <= n_iret + 1);
 
             irq     <= req;
@@ -293,6 +299,7 @@ begin
             if st = IRQ_JUMP then
                 irq_save_ack <= '1';
             end if;
+
             -- After the store of the save, the bus may still show the word fetched before it
             if instr = IRET and (st /= IRQ_JUMP or chance(0.5)) then
                 isr_ret <= '1';
@@ -301,11 +308,13 @@ begin
     end process;
 
     -- === Test sequence ===
+    -- Runs three groups by hand, then random programs
     stim: process
         variable s1 : positive := SEED;
         variable s2 : positive := 55;
         variable r  : real;
 
+        -- Waits some clock cycles
         procedure tick(count : natural) is
         begin
             for i in 1 to count loop
@@ -313,7 +322,7 @@ begin
             end loop;
         end procedure;
 
-        -- Requests the sources in v for as long as nothing takes them
+        -- Requests the sources in v for one clock; the core model keeps them until taken
         procedure request(v : vec) is
         begin
             set_irq <= v;
@@ -375,6 +384,7 @@ begin
             end loop;
         end procedure;
 
+        -- Resets with all sources enabled, with or without recursion
         procedure restart(rec : std_logic) is
         begin
             tick(1);
@@ -489,9 +499,10 @@ begin
         end loop;
         sb.check_true("G4: the run nested deeply", max_depth >= 5);
 
-        -- NEGATIVE CONTROL, mandatory and last: one wrong expected value
+        -- Negative control: this check must fail, to prove that the scoreboard can
         sb.check_true("NEGATIVE CONTROL: no ISR ran (must FAIL)", n_entry = 0);
 
+        -- Verdict: exactly one error, from the negative control
         sb.report_summary("IRQ_HANDLER TB");
         if sb.errors = 1 then
             report "IRQ_HANDLER_TB PASS (1 expected negative-control failure)" severity note;

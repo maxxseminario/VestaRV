@@ -1,12 +1,10 @@
--- VestaRV: NPU XNOR/popcount testbench
--- XNOR/popcount mode (NPUCR.MODE = 2) for the NPU plus its staging-RAM model, at the chip generics (X_M=0, W_M=7, Y_M=7, N=24, RHO=2); the +/-1.0 output words are exact only there.
--- Cases come from golden files npu_xnor_<case>_{cfg,in,w,exp}.txt, symlinked into the run directory. The cfg header order is fixed: K N THRESH IVSAR WVSAR OVSAR, and NW = ceil(K/32) is derived, not a header field.
--- NEGCTRL=0 runs clean and banners ALL-PASS on 0 errors; NEGCTRL=1 corrupts one expected value and banners on exactly 1.
+-- Test of the XNOR and popcount mode of the NPU, with its staging memory
+-- Loads each case from npu_xnor_ files, runs it and compares every output
+-- The generics must match the chip, because the golden files are encoded for it
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
--- Standard libraries
 
 library std;
 use std.standard.all;
@@ -17,23 +15,23 @@ use work.periph_tb_pkg.all;
 
 entity NPU_xnor_tb is
 	generic (
+		-- Set to 1 to corrupt one expected value, so that exactly one check fails
 		NEGCTRL : integer := 0
 	);
 end NPU_xnor_tb;
 
 architecture testbench of NPU_xnor_tb is
-	----- Clock Information
-	-- 25 MHz / 40 ns matches the NPU synthesis close and its SDF; do not raise it.
-	constant CLK_FREQ   : integer 	:= 25e6;                 -- 25 MHz
-	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;     -- 40 ns
+	-- === Constants ===
+	-- Clock period; a gate-level netlist is timed for this rate
+	constant CLK_FREQ   : integer 	:= 25e6;
+	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
-
-	----- Constants
 
 	-- Memory port levels
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
-	-- MMR address constants, mirrored from MemoryMap.vhd rather than pulling that package in here.
+
+	-- Register addresses; offset 7 has no storage
 	constant MmrAddrNPUCR		: natural	:= 0;
 	constant MmrAddrNPUIVSAR	: natural	:= 1;
 	constant MmrAddrNPUWVSAR	: natural	:= 2;
@@ -41,19 +39,20 @@ architecture testbench of NPU_xnor_tb is
 	constant MmrAddrNPUSR		: natural	:= 4;
 	constant MmrAddrNPUCFG1		: natural	:= 5;
 	constant MmrAddrNPUCFG2		: natural	:= 6;
-	constant MmrAddrNPUCFG3		: natural	:= 7;	-- no storage; always reads 0
+	constant MmrAddrNPUCFG3		: natural	:= 7;
 
-	-- Chip generics, not the NPU entity's own Q0.15/Q3.15 defaults: the golden +/-1.0 word encoding only holds here.
+	-- Number format of the chip, not the defaults of the entity
 	constant X_M_BITS					: integer := 0;
     constant W_M_BITS					: integer := 7;
     constant Y_M_BITS					: integer := 7;
 	constant N_BITS						: integer := 24;
 	constant RHO						: integer := 2;
 
-	-- Bounded poll ceiling: the worst case is about 1539 NpuClk cycles, and this stays far short of the tb watchdog.
+	-- Limit for the completion poll, above the longest case
 	constant THINK_POLL_MAX				: natural := 20000;
 
-    ----- NPU Port Signals
+    -- === Signal declarations ===
+    -- Clock, register port and memory port of the NPU
     signal Clk			: std_logic;
     signal ResetN		: std_logic;
 	signal  MabMmrA		: std_logic_vector(3 downto 0)
@@ -75,14 +74,15 @@ architecture testbench of NPU_xnor_tb is
     signal NpuActive	: std_logic;
     signal ThinkDoneIrq	: std_logic;
 
-	-- Memory port from the NPU to the staging RAM
+	-- Memory port from the NPU to the staging memory
 	signal NpuSramA_out	: std_logic_vector(11 downto 0);
     signal NpuSramD_out	: std_logic_vector(31 downto 0);
     signal NpuSramCLK_out	: std_logic;
     signal NpuSramCEN_out	: std_logic;
     signal NpuSramGWEN_out	: std_logic;
     signal NpuSramWEN_out	: std_logic_vector(3 downto 0);
-    ----- MCU to SRAM Interface Signals (Testbench controlled)
+
+    -- Memory port that the bench drives through the NPU
     signal MabSramA		: std_logic_vector(11 downto 0)
 							:= (others => '0');
     signal MabSramD		: std_logic_vector(31 downto 0)
@@ -100,8 +100,8 @@ architecture testbench of NPU_xnor_tb is
 	shared variable sb : scoreboard;
 
 begin
-    ----- Component Instantiations
-    -- NPU instantiation without internal SRAM, at the chip generics.
+    -- === Devices under test and clocks ===
+    -- NPU, with its memory outside
     NPU_INST: entity work.NPU
     generic map(
         X_M_BITS	=> X_M_BITS,
@@ -140,7 +140,7 @@ begin
         ThinkDoneIrq => ThinkDoneIrq
     );
 
-    -- SRAM Clock Gate
+    -- Clock gate of the bench memory port
     SRAM_CLK_CG: entity work.ClkGate
     port map(
         ClkIn	=> Clk,
@@ -148,7 +148,7 @@ begin
         ClkOut	=> MabSramCLK
     );
 
-    -- Single-Port SRAM Instantiation (the NPU staging RAM)
+    -- Staging memory
     SRAM_INST: entity work.sram1p16k_hvt_pg
     port map(
         A		=> NpuSramA_out,
@@ -163,11 +163,11 @@ begin
         RETN	=> '1'
     );
 
-    -- Open the MCU-side SRAM clock gate only while CEN is asserted, and mirror the RAM read data back to the MCU port.
+    -- The memory clock runs only while the bench selects the memory
     SramClkEn <= '1' when (MabSramCEN = MEM_ASSERT) else '0';
     MabSramQ  <= NpuSramQ;
 
-	-- Clock Process
+	-- Free-running clock
 	CLK_PROCESS: process
 	begin
 		Clk	<= '0';
@@ -177,13 +177,14 @@ begin
 	end process CLK_PROCESS;
 	MabMmrCLK	<= Clk;
 
-	-- Main Test Simulation Process
+	-- === Test sequence ===
+	-- Runs all cases
 	SIM_PROCESS: process
 		variable rd			: std_logic_vector(31 downto 0);
 		variable ln			: line;
 		variable ival		: integer;
 
-		-- has_x: definedness check, hand-written with no Is_X dependency so it compiles under -V200X.
+		-- True when a vector holds an undefined bit
 		function has_x(v : std_logic_vector) return boolean is
 		begin
 			for i in v'range loop
@@ -195,8 +196,7 @@ begin
 			return false;
 		end function;
 
-		-- parse_u32: decimal string into a raw 32-bit vector via a 64-bit accumulator; the packed in/w words reach 2**32-1 and would overflow a std.textio read into INTEGER.
-		-- Must be a procedure, not a function: VHDL forbids an access type (line) as a function formal parameter.
+		-- Decimal text to 32 bits; the packed words do not fit an integer
 		procedure parse_u32(
             variable l_in : in  line;
             result        : out std_logic_vector(31 downto 0)) is
@@ -209,7 +209,6 @@ begin
 				if ch = '-' then
 					neg := true;
 				elsif ch >= '0' and ch <= '9' then
-					-- unsigned "*" returns a double-width result, so resize back to 64 before the "+"; every intermediate stays far below 2**64.
 					acc := resize(acc * to_unsigned(10, 64), 64) +
 					       to_unsigned(character'pos(ch) - character'pos('0'), 64);
 				end if;
@@ -221,8 +220,7 @@ begin
 			end if;
 		end procedure;
 
-		----- MMR primitives, all transitions on the falling MMR clock edge -----
-		-- mmr_write: one MMR register write.
+		-- Writes a register
 		procedure mmr_write(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -238,7 +236,7 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
-		-- mmr_read: one MMR register read; Q is sampled two falling edges after CEN asserts.
+		-- Reads a register
 		procedure mmr_read(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -252,9 +250,7 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		/* --- SRAM primitives: backdoor MCU-side access -----
-		   MabSramCLK is gated by MabSramCEN, so a burst must assert CEN off the free-running Clk, then wait on MabSramCLK edges per word, and only deassert CEN at the end.
-		   sram_burst_start: open the gate and land on the first gated clock edge. */
+		-- Opens a burst; select on the free clock first, as the gated clock stands still until then
 		procedure sram_burst_start is
 		begin
 			wait until falling_edge(Clk);
@@ -262,14 +258,14 @@ begin
 			wait until falling_edge(MabSramCLK);
 		end procedure;
 
-		-- sram_burst_stop: release the write enables and close the gate.
+		-- Ends a burst
 		procedure sram_burst_stop is
 		begin
 			MabSramWEN <= (others => MEM_DEASSERT);
 			MabSramCEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- sram_write_word: one word, assuming a burst is already open (CEN asserted, WEN set as the caller wants).
+		-- Writes one word in an open burst
 		procedure sram_write_word(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -282,7 +278,7 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- sram_read_word: one word out of an already-open burst; Q is valid on the second gated edge.
+		-- Reads one word in an open burst
 		procedure sram_read_word(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -293,8 +289,7 @@ begin
 			result := MabSramQ;
 		end procedure;
 
-		-- think_start: pokes IVSAR/WVSAR/OVSAR/NPUCFG1(THRESH)/NPUCFG2(K)/NPUCR for one case, deriving NW = ceil(K/32).
-		-- NPUCR gets MODE=XNOR, THINK=1, NI=NW-1, NN=N-1, with BEN=AEN=ACTF=TDIE=0 per the firmware contract.
+		-- Programs the addresses, threshold and sizes of a case and starts it
 		procedure think_start(
             k,
             n,
@@ -314,19 +309,20 @@ begin
 			mmr_write(MmrAddrNPUCFG1, std_logic_vector(to_signed(thresh, 32)));
 			mmr_write(MmrAddrNPUCFG2, (31 downto 16 => '0') & std_logic_vector(to_unsigned(k, 16)));
 
-			cr := std_logic_vector(to_unsigned(0, 6)) &          -- 31:26 unused
-			      std_logic_vector(to_unsigned(0, 3)) &          -- 25:23 ACTF=0
-			      "010" &                                        -- 22:20 MODE=XNOR
-			      '0' &                                          -- 19 TDIE
-			      '0' &                                          -- 18 BEN=0
-			      '0' &                                          -- 17 AEN=0
-			      '1' &                                          -- 16 THINK
-			      std_logic_vector(to_unsigned(nw - 1, 8)) &     -- 15:8 NI = NW-1
-			      std_logic_vector(to_unsigned(n - 1, 8));       -- 7:0  NN = N-1
+			-- Mode, start bit, and sizes minus one; no bias and no activation function
+			cr := std_logic_vector(to_unsigned(0, 6)) &
+			      std_logic_vector(to_unsigned(0, 3)) &
+			      "010" &
+			      '0' &
+			      '0' &
+			      '0' &
+			      '1' &
+			      std_logic_vector(to_unsigned(nw - 1, 8)) &
+			      std_logic_vector(to_unsigned(n - 1, 8));
 			mmr_write(MmrAddrNPUCR, cr);
 		end procedure;
 
-		-- think_poll: bounded poll of NPUCR bit16 (THINK).
+		-- Polls the start bit until it clears, with a limit
 		procedure think_poll(
             bound : natural;
             ok    : out boolean) is
@@ -347,8 +343,7 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- run_xnor_case: loads npu_xnor_<case_name>_{cfg,in,w,exp}.txt, runs the THINK, and compares every output.
-		--   corrupt_first : deliberately wrong first expected value; check_no_x : also assert each output is fully defined.
+		-- Runs one case; options corrupt the first value or check for undefined bits
 		procedure run_xnor_case(
             case_name     : string;
             corrupt_first : boolean := false;
@@ -391,7 +386,7 @@ begin
 			       " IVSAR=" & integer'image(ivsar_v) & " WVSAR=" & integer'image(wvsar_v) &
 			       " OVSAR=" & integer'image(ovsar_v) severity note;
 
-			-- load activations + weights in ONE SRAM burst
+			-- Load the inputs and the weights in one burst
 			sram_burst_start;
 			MabSramWEN <= (others => MEM_ASSERT);
 
@@ -423,7 +418,7 @@ begin
                 case_name & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
                 poll_ok);
 
-			-- compare outputs (flat neuron order n=0..N-1)
+			-- Compare the outputs, one for each neuron
 			file_open(exp_f, "npu_xnor_" & case_name & "_exp.txt", read_mode);
 			outc := 0;
 			sram_burst_start;
@@ -455,7 +450,8 @@ begin
 		end procedure;
 
 	begin
-		----- Reset NPU -----
+		-- === Tests ===
+		-- Reset
 		report "[NPU_XNOR_TB] Starting NPU XNOR testbench (NEGCTRL=" &
 		       integer'image(NEGCTRL) & ")..." severity note;
 		ResetN <= '0';
@@ -466,11 +462,10 @@ begin
 		wait for 1 us;
 		report "[NPU_XNOR_TB] Reset complete." severity note;
 
-		-- Base case runs first after reset with no CFG pokes ahead of it, so its definedness check proves the XNOR registers cannot drive X on the SRAM interface out of cold reset.
-		-- Keep it first; it is also the invocation NEGCTRL=1 corrupts.
+		-- Must stay first: it proves defined outputs from a cold start
 		run_xnor_case("base", corrupt_first => (NEGCTRL = 1), check_no_x => true);
 
-		-- NPUCFG1(THRESH)/NPUCFG2(K) readback smoke: the contract is an exact full write/read.
+		-- Register readback
 		report "[NPU_XNOR_TB] === NPUCFG1/NPUCFG2 readback ===" severity note;
 		mmr_write(MmrAddrNPUCFG1, std_logic_vector(to_signed(-12345, 32)));
 		mmr_read(MmrAddrNPUCFG1, rd);
@@ -486,7 +481,7 @@ begin
             rd,
             std_logic_vector(to_unsigned(4096, 32)));
 
-		-- Remaining groups: ordinary file-driven cases.
+		-- Other cases
 		run_xnor_case("tail40");
 		run_xnor_case("tail40_tailalt");
 		run_xnor_case("tail33");
@@ -497,7 +492,7 @@ begin
 		run_xnor_case("extremes_n256");
 		run_xnor_case("neuronorder");
 
-		----- Final verdict: banner polarity depends on NEGCTRL -----
+		-- Verdict: no failure in a clean run, exactly one with the negative control
 		wait for 1 us;
 		report "[NPU_XNOR_TB] All groups complete (" & integer'image(sb.errors) &
 		       " check(s) failed)." severity note;

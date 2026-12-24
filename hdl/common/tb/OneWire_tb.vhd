@@ -1,9 +1,6 @@
 -- VestaRV: 1-Wire testbench
--- Self-checking testbench for the 1-Wire master peripheral (periph/OneWire.vhd), declared here as a COMPONENT so the bench compiles standalone; VHDL default binding resolves it once OneWire.vhd is analyzed into the work library.
--- One clock family: clk, bound to MCLK at integration, hosts the whole protocol engine, and ClkMem is the gated register-bus clock (clk while pbus.en_mem = '0', else '0').
--- dq_bus is open-drain wired-AND: the DUT pulls low through OW_DQ_DIR (OW_DQ_OUT is fixed '0'), the model through its own dq_oe/dq_out, and a weak 'H' pull idles the net high.
--- The target model times the master's driven-low pulses off OW_DQ_DIR (its mon_dir input), never off the resolved net: in a READ slot the model may also be driving, so the net cannot say who pulled it low.
--- Groups run in order and end with the mandatory negative control, so a healthy run reports EXACTLY ONE failure.
+-- Checks the 1-Wire master against a device model on a shared open-drain line
+-- One negative control must fail in a healthy run
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -18,17 +15,16 @@ end entity OneWire_tb;
 architecture sim of OneWire_tb is
 
     -- === Constants ===
-    -- Clock period
-    constant PERIOD : time := 20 ns;   -- free-running clk and bus reference
+    -- Clock and bus period
+    constant PERIOD : time := 20 ns;
 
-    /* Compression divisor: must stay small for a fast bench but NON-ZERO.
-       At OW0DIV=0 one tick is one clk, so the DUT's fixed 2-FF DQ synchronizer costs two whole ticks and an overdrive read samples tMSR=3 ticks before the master's own tRL=2-tick drive-low has cleared the sync, making every OD bit read back the master's own low.
-       OW0DIV=3 keeps one tick at 4 clk (sync = 0.5 tick, sub-tick like silicon) with a full standard reset still only ~165 us, well under the 20 ms watchdog; cfg_tick_period tracks it so every model window scales with it. */
+    -- Clock divider: keep it small for speed but not 0
+    -- At 0 the input synchronizer is too slow for overdrive reads
     constant OW0DIV_VAL : natural := 3;
     constant TICKP      : time    := (OW0DIV_VAL + 1) * PERIOD;
 
     -- === Component declarations ===
-    -- DUT entity, declared as a component so the bench compiles standalone before OneWire.vhd exists.
+    -- Device under test
     component OneWire is
         port (
             clk         : in  std_logic;
@@ -46,7 +42,7 @@ architecture sim of OneWire_tb is
         );
     end component;
 
-    -- Behavioral 1-Wire device that answers the master
+    -- 1-Wire device model that answers the master
     component OneWire_target_model is
         port (
             mon_dir            : in  std_logic;
@@ -70,24 +66,24 @@ architecture sim of OneWire_tb is
     end component;
 
     -- === Signal declarations ===
-    -- Clocks and reset.
+    -- Clocks and reset
     signal clk    : std_logic := '0';
     signal ClkMem : std_logic := '0';
     signal resetn : std_logic := '0';
 
-    -- Interrupt output.
+    -- Interrupt output
     signal irq_ow : std_logic;
 
-    -- Register bus.
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal rdata_out : std_logic_vector(31 downto 0);
 
-    -- DQ pad (DUT side) plus the resolved shared net.
+    -- Data line: master side, resolved line and clean copy
     signal dut_dq_out, dut_dq_dir : std_logic;
     signal dq_bus                 : std_logic;
-    signal dq_bus_x01             : std_logic;   -- resolved net, to_X01-normalized
+    signal dq_bus_x01             : std_logic;
 
-    -- Target-model drive plus its per-operation config.
+    -- Model drive and settings for each operation
     signal model_dq_out, model_dq_oe : std_logic;
     signal cfg_op             : std_logic_vector(2 downto 0) := OW_OP_RESET;
     signal cfg_ods            : std_logic                    := '0';
@@ -97,7 +93,7 @@ architecture sim of OneWire_tb is
     signal cfg_corrupt_window : boolean                       := false;
     signal cfg_arm            : std_logic                     := '0';
 
-    -- Target-model observations.
+    -- What the model saw
     signal obs_wbyte     : std_logic_vector(7 downto 0);
     signal obs_wbits     : natural;
     signal obs_viol_rstl : std_logic;
@@ -114,19 +110,20 @@ architecture sim of OneWire_tb is
 begin
 
     -- === Clocks and shared line ===
-    -- Free-running clock and the gated register-bus clock.
+    -- Clock and gated register bus clock
     clk    <= not clk after PERIOD / 2;
     ClkMem <= clk when pbus.en_mem = '0' else '0';
 
-    -- dq_bus resolution: the DUT drives when OW_DQ_DIR='1' (OW_DQ_OUT is fixed '0'), the model when its own dq_oe='1', otherwise a weak 'H' pull holds the net (any '0' wins).
+    -- Open-drain line: any driver can pull it low
     dq_bus <= dut_dq_out   when dut_dq_dir = '1' else 'Z';
     dq_bus <= model_dq_out when model_dq_oe = '1' else 'Z';
     dq_bus <= 'H';
-    -- The DUT samples the resolved node to_X01-normalized; without this the idle weak 'H' is stored verbatim into rx_shift, where it fails an exact std_logic '1' compare.
+
+    -- The master compares against a strong 1, so remove the weak level
     dq_bus_x01 <= to_X01(dq_bus);
 
     -- === Device under test ===
-    -- DUT.
+    -- 1-Wire master
     dut : component OneWire
         port map (
             clk         => clk,
@@ -143,7 +140,7 @@ begin
             OW_DQ_DIR   => dut_dq_dir
         );
 
-    -- 1-Wire target model: its pulse-width reference is the DUT's own OW_DQ_DIR (mon_dir), never the resolved bus.
+    -- Device model, which times the pulses on the master drive enable, not on the line
     model : component OneWire_target_model
         port map (
             mon_dir            => dut_dq_dir,
@@ -166,7 +163,7 @@ begin
         );
 
     -- === Test sequence ===
-    -- Watchdog: abort with a FAIL banner if the stimulus hangs; the expected sim time is a small fraction of this budget, so it fires only on a true hang.
+    -- Stops the run if the test hangs
     watchdog : process
     begin
         wait for 20 ms;
@@ -181,12 +178,12 @@ begin
         wait;
     end process;
 
-    -- Stimulus and checks: one thread, groups in order.
+    -- Runs all test groups in order
     stim_proc : process
         variable rdw     : std_logic_vector(31 downto 0);
         variable ok      : boolean;
 
-        -- Re-arm the target model for the operation about to be launched; the configuration then holds until the next arm.
+        -- Set up the model for the next operation
         procedure ow_arm(
             op      : std_logic_vector(2 downto 0);
             ods     : std_logic;
@@ -208,7 +205,7 @@ begin
             wait for 2 ns;
         end procedure;
 
-        -- Launch: a single OW0CMD lane-0 write.
+        -- Start one operation
         procedure ow_launch(
             op     : std_logic_vector(2 downto 0);
             bitval : std_logic) is
@@ -216,7 +213,7 @@ begin
             bus_write(clk, pbus, OW_SLOT_CMD, ow_mk_cmd(op, bitval));
         end procedure;
 
-        -- Program OW0CR: enable, overdrive select and the two interrupt enables.
+        -- Write the control register
         procedure ow_set_cr(
             owen,
             ods,
@@ -226,7 +223,7 @@ begin
             bus_write(clk, pbus, OW_SLOT_CR, ow_mk_cr(owen, ods, '0', tcie, errie));
         end procedure;
 
-        -- A write with an explicit byte-lane pattern. The shared BFM always drives WEn = "0000" (a full-word write), so a lane is inexpressible through it and GROUP G-LANE needs this local copy.
+        -- Write with chosen byte lanes, active low
         procedure bus_write_lanes(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -243,7 +240,7 @@ begin
             pbus.wen    <= (others => '1');
         end procedure;
 
-        -- W1C the given SR mask, then wait out the clr_*_tgl 2-FF sync and edge detect before the caller relies on the flag being clear.
+        -- Clear status flags and wait until the clear has taken effect
         procedure ow_w1c(mask : std_logic_vector(31 downto 0)) is
         begin
             bus_write(clk, pbus, OW_SLOT_SR, mask);
@@ -252,7 +249,7 @@ begin
 
     begin
         -- === Tests ===
-        -- Reset.
+        -- Reset
         resetn <= '0';
         pbus   <= PERIPH_BUS_IDLE;
         wait for 12 * PERIOD;
@@ -260,6 +257,7 @@ begin
         resetn <= '1';
         wait for 8 * PERIOD;
 
+        -- Reset values
         report "=== GROUP G0: reset defaults ===" severity note;
         bus_read(clk, pbus, rdata_out, OW_SLOT_CR, rdw);
         sb.check_slv("G0: CR resets to 0", rdw, x"00000000");
@@ -275,9 +273,7 @@ begin
         sb.check_slv("G0: slot 7 reads 0", rdw, x"00000000");
         sb.check_bit("G0: irq_ow = 0 out of reset", to_X01(irq_ow), '0');
 
-        /* GROUP G-LANE: byte lanes on the four writable words. No other group in this bench ever drives a lane: every bus_write is a full-word WEn = "0000". OWEN stays 0 throughout, so no CMD write here launches.
-
-           OWxCMD and OWxDIV are WIDEWR words. The decode this bench graded qualified every write on WEn(0) alone and then wrote OWBITVAL at bit 8 and OWDIV at 15:0, both of which reach lane 1, so a lane-0 write moved them and a write with lane 0 masked off moved nothing at all. periph_regs spells that "any enabled lane writes the word whole": identical for lane 0 and any write including it, different only for a write that excludes it. The last two checks here therefore FAIL against the pre-migration RTL by design. */
+        -- Byte lanes, with the master disabled so that nothing starts
         report "=== GROUP G-LANE: byte lanes ===" severity note;
         bus_write_lanes(OW_SLOT_CMD, "1110", x"00000102");
         bus_read(clk, pbus, rdata_out, OW_SLOT_CMD, rdw);
@@ -294,10 +290,8 @@ begin
         bus_write_lanes(OW_SLOT_CR, "1101", x"0000FF00");
         bus_read(clk, pbus, rdata_out, OW_SLOT_CR, rdw);
         sb.check_slv("G-LANE: CR ignores lane 1, which holds no stored bit", rdw, x"0000001E");
-        -- Kept small (256, not a full lane-1 pattern) on purpose: OWxDIV feeds a
-        -- FREE-RUNNING reload down-counter, so whatever is written here has to
-        -- drain before the protocol groups get their time base back, and the
-        -- drain is waited out below.
+
+        -- Keep this value small: the running divider must count down before the next group
         bus_write_lanes(OW_SLOT_DIV, "1101", x"00000100");
         bus_read(clk, pbus, rdata_out, OW_SLOT_DIV, rdw);
         sb.check_slv(
@@ -310,17 +304,20 @@ begin
             "G-LANE: a lane-2 CMD write also moves the whole word (WIDEWR)",
             rdw,
             x"00000000");
-        ow_set_cr('0', '0', '0', '0');   -- back to the reset CR before the protocol groups
 
-        -- Program the compression divisor, after the reset-default checks that need DIV at 0 and before any protocol op, so every tick below is OW0DIV_VAL+1 clk and the DQ sync stays sub-tick even in overdrive.
+        -- Back to the reset setting
+        ow_set_cr('0', '0', '0', '0');
+
+        -- Set the divider before any bus operation
         bus_write(clk, pbus, OW_SLOT_DIV, std_logic_vector(to_unsigned(OW0DIV_VAL, 32)));
-        -- Drain the 256-count the lane check above left in the free-running time base, so the first protocol tick is already the programmed one.
+
+        -- Let the divider finish the old count
         wait for 300 * PERIOD;
 
-        -- Also proves the launch-suppress contract: command content is always captured, but launch (BUSY) is suppressed while OWEN=0.
+        -- Reset and presence
         report "=== GROUP G1: reset / presence ===" severity note;
 
-        -- OWEN=0: launch a distinctive WRBIT(1) command; the content is captured but nothing launches, so no BUSY and no bus activity.
+        -- A command written while disabled is stored but not started
         ow_set_cr('0', '0', '0', '0');
         ow_launch(OW_OP_WRBIT, '1');
         wait for 4 * PERIOD;
@@ -335,7 +332,7 @@ begin
             rdw,
             ow_mk_cmd(OW_OP_WRBIT, '1'));
 
-        -- Enable the master, then RESET with the model present.
+        -- Reset pulse with a device present
         ow_set_cr('1', '0', '0', '0');
         ow_arm(OW_OP_RESET, '0', true, false, x"00", false);
         ow_launch(OW_OP_RESET, '0');
@@ -353,9 +350,9 @@ begin
             "G1: model observed an in-window tRSTL pulse (STD)",
             to_X01(obs_viol_rstl),
             '0');
-        ow_w1c(x"00000002");   -- W1C TCIF
+        ow_w1c(x"00000002");
 
-        -- RESET with the model absent (no device).
+        -- Reset pulse with no device
         ow_arm(OW_OP_RESET, '0', false, false, x"00", false);
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -364,9 +361,9 @@ begin
         sb.check_bit("G1: PRES=0 with no device", to_X01(rdw(OW_SR_PRES)), '0');
         sb.check_bit("G1: NOPRES=1 with no device", to_X01(rdw(OW_SR_NOPRES)), '1');
         sb.check_bit("G1: TCIF=1 at completion (no-device leg)", to_X01(rdw(OW_SR_TCIF)), '1');
-        ow_w1c(x"0000000A");   -- W1C TCIF|NOPRES
+        ow_w1c(x"0000000A");
 
-        -- The asymmetric byte 0x0F proves LSB-first order: a reversed capture would read back 0xF0.
+        -- Write a byte: an asymmetric value shows the bit order
         report "=== GROUP G2: write byte ===" severity note;
         bus_write(clk, pbus, OW_SLOT_TX, x"0000000F");
         ow_arm(OW_OP_WRBYTE, '0', true, false, x"00", false);
@@ -384,7 +381,7 @@ begin
         sb.check_bit("G2: TCIF=1 at completion", to_X01(rdw(OW_SR_TCIF)), '1');
         ow_w1c(x"00000002");
 
-        -- The asymmetric pattern 0x3C proves LSB-first assembly.
+        -- Read a byte: an asymmetric value shows the bit order
         report "=== GROUP G3: read byte ===" severity note;
         ow_arm(OW_OP_RDBYTE, '0', true, false, x"3C", false);
         ow_launch(OW_OP_RDBYTE, '0');
@@ -399,9 +396,10 @@ begin
         sb.check_bit("G3: TCIF=1 at completion", to_X01(rdw(OW_SR_TCIF)), '1');
         ow_w1c(x"00000002");
 
+        -- Single bits
         report "=== GROUP G4: bit ops ===" severity note;
 
-        -- WRBIT 0 then WRBIT 1.
+        -- Write a 0 bit
         ow_arm(OW_OP_WRBIT, '0', true, false, x"00", false);
         ow_launch(OW_OP_WRBIT, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -410,7 +408,7 @@ begin
         sb.check_bit("G4: WRBIT(0) pulse in the standard tW0L window", to_X01(obs_viol_w0l), '0');
         ow_w1c(x"00000002");
 
-        -- WRBIT 1, the second value
+        -- Write a 1 bit
         ow_arm(OW_OP_WRBIT, '0', true, false, x"00", false);
         ow_launch(OW_OP_WRBIT, '1');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -419,7 +417,7 @@ begin
         sb.check_bit("G4: WRBIT(1) pulse in the standard tW1L window", to_X01(obs_viol_w1l), '0');
         ow_w1c(x"00000002");
 
-        -- RDBIT against a 0 pattern then a 1 pattern.
+        -- Read a 0 bit
         ow_arm(OW_OP_RDBIT, '0', true, false, x"00", false);
         ow_launch(OW_OP_RDBIT, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -428,7 +426,7 @@ begin
         sb.check_bit("G4: RDBIT result 0", to_X01(rdw(0)), '0');
         ow_w1c(x"00000002");
 
-        -- RDBIT against a 1 pattern
+        -- Read a 1 bit
         ow_arm(OW_OP_RDBIT, '0', true, false, x"01", false);
         ow_launch(OW_OP_RDBIT, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -437,10 +435,11 @@ begin
         sb.check_bit("G4: RDBIT result 1", to_X01(rdw(0)), '1');
         ow_w1c(x"00000002");
 
+        -- Overdrive speed
         report "=== GROUP G5: overdrive re-run ===" severity note;
-        ow_set_cr('1', '1', '0', '0');   -- ODS=1, latched at the next launch
+        ow_set_cr('1', '1', '0', '0');
 
-        -- RESET at overdrive speed
+        -- Reset pulse
         ow_arm(OW_OP_RESET, '1', true, false, x"00", false);
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -450,7 +449,7 @@ begin
         sb.check_bit("G5: OD RESET: tRSTL pulse in the OD window", to_X01(obs_viol_rstl), '0');
         ow_w1c(x"00000002");
 
-        -- WRBYTE at overdrive speed
+        -- Write a byte
         bus_write(clk, pbus, OW_SLOT_TX, x"000000A5");
         ow_arm(OW_OP_WRBYTE, '1', true, false, x"00", false);
         ow_launch(OW_OP_WRBYTE, '0');
@@ -461,7 +460,7 @@ begin
         sb.check_bit("G5: OD WRBYTE: write-1 pulses in the OD window", to_X01(obs_viol_w1l), '0');
         ow_w1c(x"00000002");
 
-        -- RDBYTE at overdrive speed
+        -- Read a byte
         ow_arm(OW_OP_RDBYTE, '1', true, false, x"5A", false);
         ow_launch(OW_OP_RDBYTE, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -471,11 +470,12 @@ begin
         sb.check_bit("G5: OD RDBYTE: read-initiate pulses in the OD window", to_X01(obs_viol_rl), '0');
         ow_w1c(x"00000002");
 
-        ow_set_cr('1', '0', '0', '0');   -- back to STD for the remaining groups
+        -- Back to standard speed
+        ow_set_cr('1', '0', '0', '0');
 
         report "=== GROUP G6: error / short ===" severity note;
 
-        -- SHORT: stuck-low onset after the tPRES sample window closes but before tRSTH's recovery check, so SHORT sets and NOPRES is suppressed.
+        -- Line stuck low: the short flag wins over the no-device flag
         ow_arm(OW_OP_RESET, '0', false, true, x"00", false);
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -487,9 +487,9 @@ begin
             to_X01(rdw(OW_SR_NOPRES)),
             '0');
         sb.check_bit("G6: TCIF=1 at completion (SHORT leg)", to_X01(rdw(OW_SR_TCIF)), '1');
-        ow_w1c(x"00000012");   -- W1C TCIF|SHORT
+        ow_w1c(x"00000012");
 
-        -- Corrupt-window self-test: proves the model's checker flag path fires, using a genuinely in-spec pulse that is deliberately mis-flagged.
+        -- Check that the timing checker of the model can fire
         ow_arm(OW_OP_RESET, '0', true, false, x"00", true);
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
@@ -505,10 +505,10 @@ begin
             '0');
         ow_w1c(x"00000002");
 
-        -- irq_ow = (TCIF & TCIE) or ((NOPRES|SHORT) & ERRIE), combinational.
+        -- === Interrupts ===
         report "=== GROUP G7: IRQ demux / W1C ===" severity note;
 
-        -- TCIE only.
+        -- Completion interrupt only
         ow_set_cr('1', '0', '1', '0');
         ow_arm(OW_OP_RESET, '0', true, false, x"00", false);
         ow_launch(OW_OP_RESET, '0');
@@ -519,32 +519,32 @@ begin
         wait for 2 * PERIOD;
         sb.check_bit("G7: irq_ow drops after W1C TCIF", to_X01(irq_ow), '0');
 
-        -- ERRIE only.
+        -- Error interrupt only
         ow_set_cr('1', '0', '0', '1');
         ow_arm(OW_OP_RESET, '0', false, false, x"00", false);
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
         wait for 2 * PERIOD;
         sb.check_bit("G7: irq_ow asserts (NOPRES & ERRIE)", to_X01(irq_ow), '1');
-        ow_w1c(x"0000000A");   -- W1C TCIF|NOPRES
+        ow_w1c(x"0000000A");
         wait for 2 * PERIOD;
         sb.check_bit("G7: irq_ow drops after clearing NOPRES", to_X01(irq_ow), '0');
 
-        -- Both TCIF and an error pending together: irq drops only when BOTH clear.
+        -- Both pending: the interrupt drops only when both flags are clear
         ow_set_cr('1', '0', '1', '1');
         ow_arm(OW_OP_RESET, '0', false, false, x"00", false);
         ow_launch(OW_OP_RESET, '0');
         ow_wait_busy_clear(clk, pbus, rdata_out, ok);
         wait for 2 * PERIOD;
         sb.check_bit("G7: irq_ow high with TCIF and NOPRES both pending", to_X01(irq_ow), '1');
-        ow_w1c(x"00000002");   -- W1C TCIF only
+        ow_w1c(x"00000002");
         wait for 2 * PERIOD;
         sb.check_bit("G7: irq_ow still high (NOPRES & ERRIE remains)", to_X01(irq_ow), '1');
-        ow_w1c(x"00000008");   -- W1C NOPRES
+        ow_w1c(x"00000008");
         wait for 2 * PERIOD;
         sb.check_bit("G7: irq_ow drops only once both sources are cleared", to_X01(irq_ow), '0');
 
-        -- Both IE=0: flags pending but masked.
+        -- Flags pending but both interrupts disabled
         ow_set_cr('1', '0', '0', '0');
         ow_arm(OW_OP_RESET, '0', false, false, x"00", false);
         ow_launch(OW_OP_RESET, '0');
@@ -559,7 +559,7 @@ begin
             '0');
         ow_w1c(x"0000000A");
 
-        -- Mandatory negative control, LAST: exactly ONE deliberately wrong expected value, PRES at the wrong polarity after a clean, present RESET.
+        -- Negative control: this one check must fail
         report "=== GROUP G-NEG: NEGATIVE CONTROL ===" severity note;
         ow_set_cr('1', '0', '0', '0');
         ow_arm(OW_OP_RESET, '0', true, false, x"00", false);
@@ -572,7 +572,7 @@ begin
             '0');
         ow_w1c(x"00000002");
 
-        -- Final verdict: sb.errors must be EXACTLY 1, the negative control.
+        -- Pass only if the negative control is the single failure
         wait for 1 us;
         sb.report_summary("ONEWIRE TB");
 

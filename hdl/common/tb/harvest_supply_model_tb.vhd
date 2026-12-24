@@ -1,9 +1,6 @@
--- VestaRV: harvesting PMIC model testbench
--- Self-checking bench for harvest_supply_model (a bq25570-class harvesting PMIC) and its companion supply_supervisor.
--- The pair drives the field-power PGOOD input on package pin 69 / P6.7, which feeds pwr_ctrl.pgood_pad.
--- Compile after periph_tb_pkg.vhd and harvest_supply_model.vhd; run xcelium/cots_test/harvest_supply/run_harvest_supply.sh.
--- Groups: G-INIT discharged board, G-COLD cold start to regulation, G-SIZE supercap sizing, G-BROWN droop and recover, G-UV VBAT_UV load shed, G-RAMP receiver chatter on a slow ramp, G-NEG negative control.
--- The bench never touches pwr_ctrl; with NEGCTRL set, exactly 1 tallied failure is the PASS condition.
+-- VestaRV: energy-harvesting supply testbench
+-- Checks the harvesting supply model and its supervisor against closed-form energy budgets
+-- With NEGCTRL set, one check fails on purpose and a pass means exactly one failure
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,11 +10,10 @@ use work.periph_tb_pkg.all;
 
 entity harvest_supply_model_tb is
     generic (
-        -- Selects the deliberately-wrong expectation; clear it to run the bench as a pure pass.
+        -- Adds the check that must fail
         NEGCTRL : boolean := true
     );
 end entity harvest_supply_model_tb;
-
 
 architecture tb of harvest_supply_model_tb is
 
@@ -25,44 +21,41 @@ architecture tb of harvest_supply_model_tb is
     -- Check counter shared by all groups
     shared variable sb : scoreboard;
 
-    -- Integer to text without a leading space
+    -- Integer to text
     function n2s(n : integer) return string is
     begin
         return integer'image(n);
     end function;
 
-    -- G-COLD / G-BROWN / G-RAMP / G-SIZE stimulus + observation nets
-    -- u_cold : realistic board, 4.7 uF CSTOR, supercap-free, buck at 3.3 V for the I/O rail and a companion switcher at 1.0 V for the core.
-    -- The split is forced by the bq25570 buck's 1.3 V floor.
+    -- Cold-start board: small storage capacitor, 3.3 V and 1.0 V rails
     signal cd_vin, cd_iin, cd_la, cd_lb : natural := 0;
     signal cd_vstor, cd_vout, cd_vaux, cd_okmv : natural;
     signal cd_ok, cd_cs, cd_chg, cd_ov, cd_ilim : std_logic;
     signal cd_pgood : std_logic;
 
-    -- u_size1 / u_size2 : the sizing experiment, idealized on purpose (dropout and the VBAT_UV load shed disabled) so it reproduces the plain arithmetic.
-    -- The part's real behavior is checked in the same group as an arithmetic comparison.
+    -- Sizing boards: ideal converters, so that the result matches plain arithmetic
     signal sz_la : natural := 0;
     signal s1_vstor, s1_estor, s1_eload : natural;
     signal s2_vstor : natural;
 
-    -- u_brown : 100 uF buffer, 1.8 V system rail, datasheet-default battery management thresholds.
+    -- Brownout board: 100 uF buffer and a 1.8 V rail
     signal br_vin, br_iin, br_la : natural := 0;
     signal br_vstor, br_okmv, br_vout : natural;
     signal br_ok, br_uv : std_logic;
     signal br_pgood : std_logic;
 
-    -- u_ramp : 10 uF charged slowly through a supervisor threshold, with converter ripple riding on it.
+    -- Ramp board: storage charged slowly past a threshold, watched by three supervisors
     signal rp_vin, rp_iin : natural := 0;
     signal rp_vstor : natural;
     signal pg_a, pg_b, pg_c : std_logic;
 
-    -- PGOOD edge counters and their arming controls
+    -- Edge counters of the supervisor outputs and their enables
     signal ramp_arm : std_logic := '0';
     signal br_arm   : std_logic := '0';
     signal n_a, n_b, n_c, n_br : natural := 0;
 
     -- === Constants ===
-    -- G-RAMP supervisor settings, shared so the three differ in ONE knob only
+    -- Supervisor settings shared by the three, so that they differ only in the fix under test
     constant RAMP_VTH   : natural := 2550;
     constant RAMP_NOISE : natural := 20;
     constant RAMP_SEED  : natural := 16#BEEF#;
@@ -70,14 +63,14 @@ architecture tb of harvest_supply_model_tb is
 begin
 
     -- === Supply models and supervisors ===
-    -- DUT instances
+    -- Cold-start board
     u_cold : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD     => 10 us,
-            CAP_UF          => 4.7,        -- datasheet CSTOR
+            CAP_UF          => 4.7,
             V_INIT_MV       => 0,
-            VOUT_A_MV       => 3300,       -- bq25570 buck, Castalia 3.3 V I/O rail
-            VOUT_B_MV       => 1000,       -- companion switcher, 1.0 V core rail
+            VOUT_A_MV       => 3300,
+            VOUT_B_MV       => 1000,
             AUX_IS_LDO      => false,
             AUX_EFF_PCT     => 85,
             VBAT_OV_MV      => 4200,
@@ -104,7 +97,7 @@ begin
             e_stor_uj   => open
         );
 
-    -- Castalia's receiving pad: Vih of a 3.3 V CMOS input, no Schmitt.
+    -- Supervisor with a plain input and no filter
     sup_cold : entity work.supply_supervisor
         generic map (
             V_RISE_MV => 2000,
@@ -115,20 +108,20 @@ begin
             pgood     => cd_pgood
         );
 
-    -- Sizing experiment, larger storage
+    -- Sizing board with 1 mF
     u_size1 : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD     => 10 us,
-            CAP_UF          => 1000.0,     -- the project's 1 mF supercap target
+            CAP_UF          => 1000.0,
             V_INIT_MV       => 2500,
             VOUT_A_MV       => 1800,
-            VDROP_MV        => 0,          -- idealized
+            VDROP_MV        => 0,
             BUCK_EFF_PCT    => 80,
-            VBAT_UV_MV      => 1000,       -- idealized: no load shed
+            VBAT_UV_MV      => 1000,
             VBAT_OK_PROG_MV => 1000,
             VBAT_OK_HYST_MV => 1100,
             VBAT_OV_MV      => 5000,
-            IQ_NA           => 0           -- idealized: pure arithmetic
+            IQ_NA           => 0
         )
         port map (
             load_ua     => sz_la,
@@ -147,11 +140,11 @@ begin
             e_stor_uj   => s1_estor
         );
 
-    -- Sizing experiment, smallest storage that should work
+    -- Sizing board with the smallest storage that should work
     u_size2 : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD     => 10 us,
-            CAP_UF          => 500.0,      -- the analytic minimum, to the mV
+            CAP_UF          => 500.0,
             V_INIT_MV       => 2500,
             VOUT_A_MV       => 1800,
             VDROP_MV        => 0,
@@ -211,7 +204,7 @@ begin
             e_stor_uj   => open
         );
 
-    -- Same receiver model as u_cold's, but with 200 mV of pad hysteresis.
+    -- Supervisor with 200 mV of hysteresis
     sup_brown : entity work.supply_supervisor
         generic map (
             V_RISE_MV => 2000,
@@ -222,13 +215,13 @@ begin
             pgood     => br_pgood
         );
 
-    -- Slow ramp with ripple
+    -- Ramp board with converter ripple
     u_ramp : entity work.harvest_supply_model
         generic map (
             TICK_PERIOD     => 10 us,
             CAP_UF          => 10.0,
             V_INIT_MV       => 2400,
-            RIPPLE_MV       => 30,         -- Table 6.6 buck ripple, 30 mVpp
+            RIPPLE_MV       => 30,
             VOUT_A_MV       => 1800,
             VBAT_UV_MV      => 1000,
             VBAT_OK_PROG_MV => 1000,
@@ -253,7 +246,7 @@ begin
             e_stor_uj   => open
         );
 
-    -- A: the pessimistic real receiver, no hysteresis and no filter.
+    -- A: no hysteresis and no filter
     sup_a : entity work.supply_supervisor
         generic map (
             V_RISE_MV  => RAMP_VTH,
@@ -266,7 +259,7 @@ begin
             pgood     => pg_a
         );
 
-    -- B: candidate fix 1, hysteresis wider than ripple plus noise.
+    -- B: hysteresis wider than ripple and noise together
     sup_b : entity work.supply_supervisor
         generic map (
             V_RISE_MV  => RAMP_VTH,
@@ -279,7 +272,7 @@ begin
             pgood     => pg_b
         );
 
-    -- C: candidate fix 2, de-glitch longer than the crossing takes.
+    -- C: filter longer than the time of the crossing
     sup_c : entity work.supply_supervisor
         generic map (
             V_RISE_MV  => RAMP_VTH,
@@ -295,7 +288,7 @@ begin
         );
 
     -- === Edge counters ===
-    -- edge counters (armed by the bench so earlier groups cannot pollute)
+    -- Edges of supervisor A, counted only while armed
     cnt_a : process (pg_a, ramp_arm)
     begin
         if ramp_arm = '0' then
@@ -305,6 +298,7 @@ begin
         end if;
     end process cnt_a;
 
+    -- Edges of supervisor B
     cnt_b : process (pg_b, ramp_arm)
     begin
         if ramp_arm = '0' then
@@ -314,6 +308,7 @@ begin
         end if;
     end process cnt_b;
 
+    -- Edges of supervisor C
     cnt_c : process (pg_c, ramp_arm)
     begin
         if ramp_arm = '0' then
@@ -323,7 +318,7 @@ begin
         end if;
     end process cnt_c;
 
-    -- The G-BROWN counter watches the brownout supervisor, not the G-RAMP trio.
+    -- Edges of the brownout supervisor
     cnt_br : process (br_pgood, br_arm)
     begin
         if br_arm = '0' then
@@ -334,7 +329,7 @@ begin
     end process cnt_br;
 
     -- === Tests ===
-    -- stimulus / checks
+    -- Runs every test group in order
     stim : process
         variable t0, t1  : time;
         variable lag_us  : integer;
@@ -345,6 +340,7 @@ begin
         variable v_hold  : natural;
         variable exp_err : natural;
     begin
+        -- G-INIT: discharged board
         report "G-INIT: discharged board";
         wait for 100 us;
         sb.check_true("G-INIT u_cold cold_start asserted (VSTOR = 0)", cd_cs = '1');
@@ -353,8 +349,10 @@ begin
         sb.check_true("G-INIT u_cold vbat_ok deasserted", cd_ok = '0');
         sb.check_true("G-INIT u_cold PGOOD deasserted", cd_pgood = '0');
 
+        -- G-COLD: cold start, main charger, flag and rails
         report "G-COLD: cold start, boost takeover, VBAT_OK, rails, OV, ilim";
-        -- 500 mV is below VIN(CS) = 600 mV, while 2.5 mW is 166x the 15 uW PIN(CS) floor: voltage is the gate here, not power.
+
+        -- The voltage is too low for cold start although the power is enough
         cd_vin <= 500;
         cd_iin <= 5000;
         wait for 5 ms;
@@ -363,15 +361,14 @@ begin
             cd_vstor = 0);
         sb.check_true("G-COLD charging deasserted below VIN(CS)", cd_chg = '0');
 
-        -- at VIN(CS) the cold-start pump engages
+        -- Cold start begins at its minimum voltage
         t0 := now;
         cd_vin <= 600;
         wait for 100 us;
         sb.check_true("G-COLD charging asserted at VIN(CS) = 600 mV", cd_chg = '1');
         sb.check_true("G-COLD still in cold start", cd_cs = '1');
 
-        -- VSTOR(CHGEN) = 1730 mV ends cold start.
-        -- Analytic budget: 0.5*4.7uF*1.73^2 = 7.03 uJ at 5% of 3 mW = 150 uW, so 46.9 ms.
+        -- Cold start ends at 1730 mV, after about 47 ms from the energy budget
         ok := true;
         if cd_cs /= '0' then
             wait until cd_cs = '0' for 120 ms;
@@ -387,7 +384,7 @@ begin
             "G-COLD VSTOR at cold-start exit >= 1730 mV, got " & n2s(cd_vstor),
             cd_vstor >= 1730);
 
-        -- main boost charger (80%) now runs; VBAT_OK asserts at 2800 mV
+        -- The main charger runs until the storage-good flag rises
         ok := true;
         if cd_ok /= '1' then
             wait until cd_ok = '1' for 50 ms;
@@ -398,7 +395,7 @@ begin
         sb.check_true("G-COLD VSTOR at VBAT_OK >= 2800 mV, got " & n2s(cd_vstor),
                       cd_vstor >= 2800);
 
-        -- the flag PIN is VSTOR through ~20 kOhm (7.3.4): PGOOD lags
+        -- The flag pin follows later, through its series resistor
         ok := true;
         if cd_pgood /= '1' then
             wait until cd_pgood = '1' for 5 ms;
@@ -411,7 +408,7 @@ begin
                       & " us -- the 20 k / 10 nF flag-pin RC, expect [100,1000]",
                       lag_us >= 100 and lag_us <= 1000);
 
-        -- charge on to the programmed overvoltage clamp
+        -- Charge on to the overvoltage limit
         ok := true;
         if cd_ov /= '1' then
             wait until cd_ov = '1' for 50 ms;
@@ -426,7 +423,7 @@ begin
             "G-COLD companion rail regulates at 1000 mV, got " & n2s(cd_vaux),
             cd_vaux >= 995 and cd_vaux <= 1005);
 
-        -- buck peak output current is 110 mA (feature list); ask for 200 mA
+        -- Draw more than the current limit of the rail
         cd_la <= 200000;
         wait for 30 us;
         sb.check_true("G-COLD ilim flags a 200 mA demand on a 110 mA buck",
@@ -435,8 +432,8 @@ begin
         wait for 50 us;
         sb.check_true("G-COLD ilim clears when the demand goes away", cd_ilim = '0');
 
-        -- G-SIZE: 3333 uA on a 1.8 V rail is 6.00 mW of load, 7.50 mW out of storage at eta = 0.8, so 0.750 mJ per 100 ms transaction window.
-        -- Closed form C_min = 2E / (Vhi^2 - Vlo^2); both instances start at 2500 mV, u_size1 at the 1 mF target and u_size2 at the 500 uF analytic minimum, which lands exactly on the 1.8 V floor.
+        -- G-SIZE: a fixed energy drawn from two storage sizes, compared with the closed form
+        -- The smaller one must end exactly at the 1800 mV floor
         report "G-SIZE: supercap sizing";
         sz_la <= 3333;
         wait for 100 ms;
@@ -456,6 +453,7 @@ begin
                       & " mV -- the analytic minimum lands ON the 1800 mV floor",
                       s2_vstor >= 1798 and s2_vstor <= 1808);
 
+        -- Smallest capacitor for a floor of 1.8 V and of 2.0 V
         e_j     := 0.75e-3;
         c_ideal := 2.0 * e_j / (2.5 * 2.5 - 1.8 * 1.8);
         c_real  := 2.0 * e_j / (2.5 * 2.5 - 2.0 * 2.0);
@@ -467,12 +465,14 @@ begin
                       & "droop is " & n2s(integer(c_ideal * 1.0e6))
                       & " uF, matching the simulated 500 uF result",
                       c_ideal >= 490.0e-6 and c_ideal <= 510.0e-6);
-        -- The part will not let the storage node reach 1.8 V with a 1.8 V rail up: the buck needs VSTOR at or above VOUT + 0.2 V and VBAT_UV is internally set at 1.95 V, so the honest floor is 2.0 V.
+
+        -- The real chip stops at 2.0 V, so the target size must cover that floor as well
         sb.check_true("G-SIZE 1 mF still covers the bq25570's REAL floor "
                       & "(2.0 V, needing " & n2s(integer(c_real * 1.0e6))
                       & " uF) -- but at 1.5x margin, not 2x",
                       1000.0e-6 >= c_real);
 
+        -- G-BROWN: brownout and recovery
         report "G-BROWN: brownout and recover";
         br_arm <= '1';
         wait for 100 us;
@@ -480,7 +480,7 @@ begin
                       br_pgood = '1');
         sb.check_true("G-BROWN precondition: not in undervoltage", br_uv = '0');
 
-        -- all-harts-awake, 12.3 mW on the 1.8 V rail, harvest absent
+        -- Full load without harvest
         br_la <= 6833;
         ok := true;
         wait until br_pgood = '0' for 60 ms;
@@ -490,7 +490,7 @@ begin
                       & "vstor = " & n2s(br_vstor) & " mV (threshold 2400)",
                       br_ok = '0' and br_vstor <= 2450);
 
-        -- harvest returns and the chip drops to its parked 5.45 mW draw
+        -- Harvest returns and the load drops
         br_la  <= 3028;
         br_vin <= 2000;
         br_iin <= 10000;
@@ -507,21 +507,20 @@ begin
                       n_br = 2);
         br_la <= 0;
 
-        -- G-UV: the VBAT_UV load shed. VBAT_UV is internally set at 1.95 V typ and is not programmable, so it must be exercised, not merely configured.
-        -- Every check pins the threshold value in one direction or the other: UV asserts at 1950 mV shedding rail A, the storage node then holds under an unchanged 12.3 mW demand, and UV clears 15 mV higher by VBAT_UV_HYST.
+        -- G-UV: load shed at undervoltage, and its hysteresis
         report "G-UV: VBAT_UV load shed and its 15 mV rising hysteresis";
         br_vin <= 0;
         br_iin <= 0;
-        br_la  <= 6833;                 -- all-harts-awake, 12.3 mW, no harvest
+        br_la  <= 6833;
 
-        -- checkpoint ABOVE VBAT_UV: still regulating, nothing shed
+        -- Above the threshold the rail is still up
         wait until br_vstor <= 2150 for 60 ms;
         sb.check_true("G-UV at " & n2s(br_vstor) & " mV (above VBAT_UV = 1950) "
                       & "the rails are still up and UV is clear, vout = "
                       & n2s(br_vout) & " mV",
                       br_uv = '0' and br_vout >= 1795 and br_vout <= 1805);
 
-        -- the crossing
+        -- Undervoltage switches the rail off
         ok := true;
         if br_uv /= '1' then
             wait until br_uv = '1' for 40 ms;
@@ -536,7 +535,7 @@ begin
             "G-UV rail A is shed at UV, vout = " & n2s(br_vout) & " mV",
             br_vout = 0);
 
-        -- Hold the 12.3 mW demand: the shed must leave only the 488 nA Iq, so the storage node stops falling.
+        -- With the load still requested, the storage voltage must stop falling
         v_hold := br_vstor;
         wait for 5 ms;
         sb.check_true("G-UV the shed really removes the load: VSTOR held at "
@@ -544,7 +543,7 @@ begin
                       & "demand (was " & n2s(v_hold) & " mV)",
                       br_vstor >= v_hold - 2 and br_vstor <= v_hold);
 
-        -- release: VBAT_UV_HYST = 15 mV, so recovery is at 1965, not 1950
+        -- The flag clears only above the threshold plus its hysteresis
         br_la  <= 0;
         br_vin <= 2000;
         br_iin <= 10000;
@@ -565,8 +564,8 @@ begin
         br_vin <= 0;
         br_iin <= 0;
 
-        -- G-RAMP: one storage node ramping at ~27 mV/ms (10 uF charged at ~270 uA) with 30 mVpp of converter ripple on it.
-        -- Three supervisors share ONE noise realization (same seed, same 20 mV pk-pk) and differ only in the fix under test.
+        -- G-RAMP: slow ramp through the threshold, with ripple
+        -- All three supervisors see the same noise
         report "G-RAMP: slow ramp through the PGOOD threshold";
         ramp_arm <= '1';
         wait for 100 us;
@@ -602,6 +601,7 @@ begin
         sb.check_true("G-RAMP all three end asserted",
                       pg_a = '1' and pg_b = '1' and pg_c = '1');
 
+        -- G-NEG: negative control, which must fail
         report "G-NEG: negative control (this failure is EXPECTED)";
         if NEGCTRL then
             sb.check_true(
@@ -609,7 +609,7 @@ begin
                 s1_vstor = 9999);
         end if;
 
-        -- verdict
+        -- Verdict
         if NEGCTRL then
             exp_err := 1;
         else

@@ -1,37 +1,35 @@
--- VestaRV: PTX30W wireless-power model
--- Behavioral model of the Renesas PTX30W NFC wireless-charging (WLC) listener IC: I2C target at 0x4B, dedicated host IRQ, HIP frames carrying the NSC layer and the transparent data channel (TDC).
--- Board context: Castalia is the I2C master on I2C0 (chip pins 37/38) and takes the PTX30W IRQ pin on a GPIO.
--- Power path, charger and rails are an ABSTRACTION: integer engineering units (mV, uA, mW) recomputed every G_PWR_TICK, no electrical simulation, never an accuracy or sign-off claim.
--- The RF link is not modelled; the ports under the BENCH ABSTRACTION headings are bench stimulus (poller side of the TDC, analog environment), not device pins.
--- In standby the first addressed transfer is address-NACKed and arms a 100 ms wake window; the retry inside that window is ACKed.
+-- VestaRV: model of the PTX30W wireless-power chip on I2C
+-- The power path is a simple tick model in whole mV, uA and mW, not an electrical one
+-- Several ports are bench stimulus, not device pins
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- Support package, kept in this file so the model and its bench are the whole deliverable.
+-- === Shared package ===
 package ptx30w_pkg is
 
     type ptx_byte_array is array (natural range <>) of std_logic_vector(7 downto 0);
 
-    -- Buffer and geometry constants.
-    constant PTX_TDC_BUF_SIZE : natural := 64;    -- the two TDC buffers are 64 bytes each
-    constant PTX_NSC_DATA_MAX : natural := 63;    -- NSC_DATA_MSG 6-bit length field
-    constant PTX_MSG_MAX      : natural := 264;   -- message buffer, 256+8 bytes
-    constant PTX_FRAME_MAX    : natural := 300;   -- HIP frame staging (LEN+FCB+payload+CRC)
-    constant PTX_RSS_LEN      : natural := 21;    -- status block 1+1+2+16+1
+    -- Buffer sizes in bytes
+    constant PTX_TDC_BUF_SIZE : natural := 64;
+    constant PTX_NSC_DATA_MAX : natural := 63;
+    constant PTX_MSG_MAX      : natural := 264;
+    -- Longest host frame and the length of the status block
+    constant PTX_FRAME_MAX    : natural := 300;
+    constant PTX_RSS_LEN      : natural := 21;
 
     subtype ptx_msg_t   is ptx_byte_array(0 to PTX_MSG_MAX - 1);
     subtype ptx_buf64_t is ptx_byte_array(0 to PTX_TDC_BUF_SIZE - 1);
 
-    -- HIP opcodes: reset, read system status, write message, read message, read message length.
+    -- Host opcodes: reset, read status, write message, read message, read length
     constant PTX_OP_RST  : natural := 16#1#;
     constant PTX_OP_RSS  : natural := 16#2#;
     constant PTX_OP_WMSG : natural := 16#7#;
     constant PTX_OP_RMSG : natural := 16#8#;
     constant PTX_OP_RML  : natural := 16#9#;
 
-    -- HIP ACK/NAK values; the NAK is stored and reads back as the first byte of the next RSS response.
+    -- Error codes of a command, read back as the first byte of the next status
     constant PTX_NAK_NONE  : std_logic_vector(7 downto 0) := x"00";
     constant PTX_NAK_CMD   : std_logic_vector(7 downto 0) := x"01";
     constant PTX_NAK_LEN   : std_logic_vector(7 downto 0) := x"02";
@@ -39,7 +37,7 @@ package ptx30w_pkg is
     constant PTX_NAK_PARAM : std_logic_vector(7 downto 0) := x"04";
     constant PTX_NAK_FULL  : std_logic_vector(7 downto 0) := x"05";
 
-    -- NSC opcodes; 0x80 plus a 6-bit length is NSC_DATA_MSG, and 0x80 alone is NSC_DATA_ACK.
+    -- NSC opcodes; 0x80 plus a length is a data message, and 0x80 alone its acknowledge
     constant PTX_NSC_CONFIG    : std_logic_vector(7 downto 0) := x"01";
     constant PTX_NSC_SET_PARAM : std_logic_vector(7 downto 0) := x"02";
     constant PTX_NSC_GET_PARAM : std_logic_vector(7 downto 0) := x"03";
@@ -64,7 +62,7 @@ package ptx30w_pkg is
     constant PTX_NTC_HOT    : natural := 16#04#;
     constant PTX_NTC_EHOT   : natural := 16#0C#;
 
-    -- ERROR_STATUS values actually produced: one enumerated value, never a bitfield (the defined values overlap bitwise).
+    -- Error status: one value at a time, not a set of bits
     constant PTX_ERR_NONE    : natural := 16#00#;
     constant PTX_ERR_ICTEMP  : natural := 16#01#;
     constant PTX_ERR_NOBAT   : natural := 16#04#;
@@ -84,18 +82,17 @@ package ptx30w_pkg is
     constant PTX_ID_NFC_EN    : natural := 16#0B#;
     constant PTX_ID_LIM_TH    : natural := 16#0C#;
 
-    -- CRC_B, ISO/IEC 14443-3 Type B: poly 0x8408 reflected, init 0xFFFF, final inversion, over LEN+FCB+payload.
-    -- Returns the 16-bit value; G_CRC_MSB_FIRST picks the byte order it goes into the frame with.
+    -- Frame checksum: ISO 14443-3 CRC_B
     function ptx_crc_b(d : ptx_byte_array) return std_logic_vector;
 
-    -- Charger threshold and current decode tables.
-    function ptx_vterm_mv(code : natural) return natural;   -- BC_VTERM_CTRL, 32 entries
-    function ptx_vtrk_mv (code : natural) return natural;   -- BC_VTRK_CTRL,   8 entries
-    function ptx_vrchg_mv(code : natural) return natural;   -- BC_VRCHG_CTRL, 16 entries
-    function ptx_limth_mv(code : natural) return natural;   -- LIM_TH_SEL,    16 entries
-    function ptx_ichg_ua (code : natural) return natural;   -- 1.96mA*code + 1.92mA
-    function ptx_iterm_ua(code : natural) return natural;   -- 1.39mA*code - 0.34mA
-    function ptx_ichg_pct(code : natural) return natural;   -- BC_ICHG_PCT_{COLD,HOT}
+    -- Charger settings as voltages, currents and percent
+    function ptx_vterm_mv(code : natural) return natural;
+    function ptx_vtrk_mv (code : natural) return natural;
+    function ptx_vrchg_mv(code : natural) return natural;
+    function ptx_limth_mv(code : natural) return natural;
+    function ptx_ichg_ua (code : natural) return natural;
+    function ptx_iterm_ua(code : natural) return natural;
+    function ptx_ichg_pct(code : natural) return natural;
 
 end package ptx30w_pkg;
 
@@ -119,7 +116,7 @@ package body ptx30w_pkg is
         return not crc;
     end function;
 
-    -- BC_VTERM_CTRL table, millivolts, codes 0x00 to 0x1F.
+    -- Termination voltages in mV
     type mv_tbl32 is array (0 to 31) of natural;
     constant VTERM_TBL : mv_tbl32 :=
         (3590, 3620, 3650, 3670, 3700, 3730, 3750, 3810,
@@ -127,51 +124,49 @@ package body ptx30w_pkg is
          4160, 4180, 4240, 4260, 4290, 4320, 4340, 4400,
          4420, 4450, 4510, 4530, 4560, 4590, 4610, 4650);
 
-    -- Table types for the shorter decode tables
     type mv_tbl8 is array (0 to 7) of natural;
-    -- BC_VTRK_CTRL table, millivolts; note the non-monotonic code order.
+    -- Trickle voltages in mV, not in rising order
     constant VTRK_TBL : mv_tbl8 := (3000, 2500, 2600, 2700, 2800, 2900, 3100, 3200);
 
     type mv_tbl16 is array (0 to 15) of natural;
-    -- BC_VRCHG_CTRL table, millivolts.
+    -- Recharge voltages in mV
     constant VRCHG_TBL : mv_tbl16 :=
         (2910, 3020, 3130, 3230, 3340, 3440, 3550, 3660,
          3730, 3770, 3820, 3870, 4040, 4200, 4300, 4420);
-    -- LIM_TH_SEL table, millivolts; codes 0 to 2 and 13 to 15 are invalid and read as the 5.2 V default.
+    -- Limiter voltages in mV; the unused codes read as the default
     constant LIMTH_TBL : mv_tbl16 :=
         (5200, 5200, 5200, 3400, 3600, 3800, 4000, 4200,
          4400, 4600, 4800, 5000, 5200, 5200, 5200, 5200);
 
-    -- The table lookups below clamp an out-of-range code to a defined entry rather than failing an index check.
+    -- Termination voltage; a code out of range reads as a defined entry, here and below
     function ptx_vterm_mv(code : natural) return natural is
     begin
-        if code > 31 then return VTERM_TBL(31); end if;   -- clamp to the top entry
+        if code > 31 then return VTERM_TBL(31); end if;
         return VTERM_TBL(code);
     end function;
 
     -- Trickle threshold in millivolts
     function ptx_vtrk_mv(code : natural) return natural is
     begin
-        if code > 7 then return VTRK_TBL(0); end if;      -- clamp to the 3.00 V reset entry
+        if code > 7 then return VTRK_TBL(0); end if;
         return VTRK_TBL(code);
     end function;
 
     -- Recharge threshold in millivolts
     function ptx_vrchg_mv(code : natural) return natural is
     begin
-        if code > 15 then return VRCHG_TBL(11); end if;   -- clamp to the 3.87 V reset entry
+        if code > 15 then return VRCHG_TBL(11); end if;
         return VRCHG_TBL(code);
     end function;
 
     -- Limiter threshold in millivolts
     function ptx_limth_mv(code : natural) return natural is
     begin
-        if code > 15 then return LIMTH_TBL(12); end if;   -- clamp to the 5.2 V default
+        if code > 15 then return LIMTH_TBL(12); end if;
         return LIMTH_TBL(code);
     end function;
 
-    -- BC_ICHG_CTRL: ICHG = 1.96 mA * code + 1.92 mA, code 0x02 to 0x7F.
-    -- Returned in microamps so the 10% trickle current and the percentage scaling do not round away to nothing.
+    -- Charge current in uA
     function ptx_ichg_ua(code : natural) return natural is
         variable c : natural := code;
     begin
@@ -180,7 +175,7 @@ package body ptx30w_pkg is
         return 1960 * c + 1920;
     end function;
 
-    -- BC_ITERM_CTRL: ITERM = 1.39 mA * code - 0.34 mA, code 4 to 59.
+    -- Termination current in uA
     function ptx_iterm_ua(code : natural) return natural is
         variable c : natural := code;
     begin
@@ -189,7 +184,7 @@ package body ptx30w_pkg is
         return 1390 * c - 340;
     end function;
 
-    -- BC_ICHG_PCT_COLD / BC_ICHG_PCT_HOT: 0=100, 1=75, 2=50, 3=25, 4=0 percent; every other code is RFU and reads as 0.
+    -- Current percentage when cold or hot; an unknown code reads as 0
     function ptx_ichg_pct(code : natural) return natural is
     begin
         case code is
@@ -204,7 +199,7 @@ package body ptx30w_pkg is
 end package body ptx30w_pkg;
 
 
--- The device
+-- === Model ===
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -213,98 +208,105 @@ use work.ptx30w_pkg.all;
 
 entity ptx30w_model is
     generic (
-        -- ---- identity / interface -------------------------------------
-        G_I2C_ADDR        : std_logic_vector(6 downto 0) := "1001011";  -- 0x4B, the I2C_ADDR default
-        G_IRQ_ACTIVE_HIGH : boolean := true;                            -- IRQ_POLARITY = 0b0 default
-        G_CRC_MSB_FIRST   : boolean := false;                           -- CRC_B byte order in the frame; LSB byte first by default
+        -- Bus address, interrupt level and identity
+        G_I2C_ADDR        : std_logic_vector(6 downto 0) := "1001011";
+        G_IRQ_ACTIVE_HIGH : boolean := true;
+        -- Byte order of the CRC in a frame
+        G_CRC_MSB_FIRST   : boolean := false;
         G_HW_VERSION      : std_logic_vector(7 downto 0)  := x"30";
-        G_FW_VERSION      : std_logic_vector(15 downto 0) := x"148B";   -- 5259 decimal
-        G_DIE_INFO_SEED   : std_logic_vector(7 downto 0)  := x"D0";     -- DIE_INFO[k] = seed + k
-        G_OEM_VALID       : boolean := true;                            -- OEM_VALID_FLAG in the RSS block
+        G_FW_VERSION      : std_logic_vector(15 downto 0) := x"148B";
+        -- First byte of the die information
+        G_DIE_INFO_SEED   : std_logic_vector(7 downto 0)  := x"D0";
+        G_OEM_VALID       : boolean := true;
 
-        -- ---- standby / wake -------------------------------------------
+        -- Standby and wake-up
         G_STANDBY_EN      : boolean := true;
         G_WAKE_HOLD       : time    := 100 ms;
 
-        -- ---- power model tick + battery -------------------------------
+        -- Power model step and battery
         G_PWR_TICK        : time    := 100 us;
-        G_BAT_CAP_MAH     : real    := 40.0;    -- scale DOWN in a bench that wants a full charge
+        -- Make this small in a bench that needs a full charge
+        G_BAT_CAP_MAH     : real    := 40.0;
         G_VBAT_INIT_MV    : natural := 2800;
-        G_VBAT_EMPTY_MV   : natural := 2400;    -- soc=0.0 terminal voltage
-        G_VBAT_FULL_MV    : natural := 4400;    -- soc=1.0 terminal voltage
-        G_CV_DECAY        : real    := 0.97;    -- CV current taper per tick
+        -- Battery voltage when empty and full
+        G_VBAT_EMPTY_MV   : natural := 2400;
+        G_VBAT_FULL_MV    : natural := 4400;
+        -- Current left after each step at constant voltage
+        G_CV_DECAY        : real    := 0.97;
 
-        -- ---- rails ----------------------------------------------------
-        G_VDDC_BOD_SET_MV : natural := 2500;    -- VVDDC_BOD_SET, spec range 2.2-2.8 V
-        G_VDDC_BOD_RST_MV : natural := 2800;    -- VVDDC_BOD_RESET, spec range 2.30-3.25 V
+        -- Supply rails
+        G_VDDC_BOD_SET_MV : natural := 2500;
+        G_VDDC_BOD_RST_MV : natural := 2800;
         G_LDO_DROPOUT_MV  : natural := 200;
-        G_VDMCU_ILIM_MA   : natural := 50;      -- IVDMCU output current limit
+        G_VDMCU_ILIM_MA   : natural := 50;
 
-        -- ---- OEM/reset defaults for the parameters we act on ----------
-        G_VDMCU_MODE      : std_logic_vector(1 downto 0) := "10";  -- 0b10 = 3.3 V out
-        G_GPO0_CONFIG     : natural := 6;       -- 0b0110 startup circuit enable (OEM default)
-        G_GPO1_CONFIG     : natural := 0;       -- 0b0000 GPO disabled (OEM default)
-        G_SM_HOLD         : time    := 5 sec    -- SM low for >5 s toggles shipping mode
+        -- Reset values of settings
+        G_VDMCU_MODE      : std_logic_vector(1 downto 0) := "10";
+        G_GPO0_CONFIG     : natural := 6;
+        G_GPO1_CONFIG     : natural := 0;
+        -- Press time of the shipping-mode button
+        G_SM_HOLD         : time    := 5 sec
     );
     port (
-        /*
-           REAL DEVICE PINS
-           I2C, open drain: scl/sda_in are the RESOLVED nets, so the bench ties the master's and the model's open-drain drivers together with a weak 'H' pull-up.
-           '1' on a *_oe means THIS model is pulling that pin low; the model never drives an active high. */
+        -- I2C pins: xx_oe high pulls the line low, and the bench adds the pull-ups
         scl     : in  std_logic;
         sda_in  : in  std_logic;
         sda_out : out std_logic := '0';
         sda_oe  : out std_logic := '0';
         scl_out : out std_logic := '0';
-        scl_oe  : out std_logic := '0';   -- tied '0': this part never stretches
+        scl_oe  : out std_logic := '0';
 
-        irq     : out std_logic;          -- dedicated host IRQ, push-pull
-        gpo0_oe : out std_logic := '0';   -- GPO_0, open drain active low
-        gpo1_oe : out std_logic := '0';   -- GPO_1, open drain active low
-        sm_n    : in  std_logic := '1';   -- SM push button to GND, active low
+        -- Interrupt, open-drain outputs and the shipping-mode button
+        irq     : out std_logic;
+        gpo0_oe : out std_logic := '0';
+        gpo1_oe : out std_logic := '0';
+        sm_n    : in  std_logic := '1';
 
-        --    BENCH ABSTRACTION: the analog environment the bench drives; none of these are device pins.
-        rf_field_present : in boolean := false;  -- poller field on the antenna
-        rf_available_mw  : in natural := 0;      -- DC power the rectifier can deliver
-        vddc_load_ma     : in natural := 0;      -- host load taken straight off VDDC
-        vdmcu_load_ma    : in natural := 0;      -- host load on the MCU LDO
-        vdmcu_ext_mv     : in natural := 0;      -- only when VDMCU_MODE = 0b11 (input)
-        ntc_mv           : in natural := 1400;   -- voltage on the NTC pin
-        tj_degc          : in natural := 25;     -- junction temperature
-        bat_connected    : in boolean := true;   -- a cell is present on VDBAT
-        gpo_poller_ctl   : in std_logic := '0';  -- the "controlled by poller" GPO source, GPO_x_CONFIG 0b0101
+        -- Surroundings set by the bench, not device pins
+        rf_field_present : in boolean := false;
+        -- Power from the field, and loads on the rails
+        rf_available_mw  : in natural := 0;
+        vddc_load_ma     : in natural := 0;
+        vdmcu_load_ma    : in natural := 0;
+        -- Used only when the MCU supply is an input
+        vdmcu_ext_mv     : in natural := 0;
+        ntc_mv           : in natural := 1400;
+        -- Junction temperature, battery and the output level chosen by the poller
+        tj_degc          : in natural := 25;
+        bat_connected    : in boolean := true;
+        gpo_poller_ctl   : in std_logic := '0';
 
-        /*
-           Reported power/charger state, in engineering units.
-           vdmcu_good is a modelled supply-supervisor flag, not a pin: '1' only when the LDO is out of dropout (VDDC at least G_LDO_DROPOUT_MV above target) or the external VDMCU is inside 1.6-3.6 V, the brownout detector is clear, and the load is within the 50 mA limit.
-           It drops the instant any of that stops holding, so gate power-on-reset with it and read vdmcu_mv for the actual millivolts. */
+        -- Power and charger state; vdmcu_good is a model flag for a bench power-on reset
         vdmcu_good   : out std_logic := '0';
         vdmcu_mv     : out natural := 0;
         vddc_mv      : out natural := 0;
         vbat_mv      : out natural := 0;
-        ibat_ua      : out natural := 0;   -- charge current INTO the battery
-        charge_state : out natural := PTX_BC_DISABLED;  -- BC_STATUS
-        ntc_state    : out natural := PTX_NTC_NORMAL;   -- NTC_STATUS
-        error_state  : out natural := PTX_ERR_NONE;     -- ERROR_STATUS latch
-        bod_reset    : out std_logic := '0';            -- VDDC brownout asserted
+        -- Charge current into the battery
+        ibat_ua      : out natural := 0;
+        charge_state : out natural := PTX_BC_DISABLED;
+        ntc_state    : out natural := PTX_NTC_NORMAL;
+        error_state  : out natural := PTX_ERR_NONE;
+        -- Supply below the brownout level
+        bod_reset    : out std_logic := '0';
         shipping     : out std_logic := '0';
 
-        --    BENCH ABSTRACTION: the poller side of the transparent data channel, standing in for the NFC link.
-        --    Both *_go ports are RISING-EDGE triggered.
-        tdc_pol_go    : in  std_logic := '0';   -- "poller wrote tdc_pol_len bytes"
+        -- Poller side of the data channel; both go inputs act on a rising edge
+        tdc_pol_go    : in  std_logic := '0';
         tdc_pol_len   : in  natural   := 0;
         tdc_pol_data  : in  ptx_msg_t := (others => (others => '0'));
-        tdc_lis_rd_go : in  std_logic := '0';   -- "poller read TDC_BUF_LIS"
-        obs_lis_valid : out std_logic := '0';   -- TDC_BUF_LIS[0][7]
+        tdc_lis_rd_go : in  std_logic := '0';
+        obs_lis_valid : out std_logic := '0';
         obs_lis_len   : out natural   := 0;
         obs_lis_data  : out ptx_buf64_t := (others => (others => '0'));
-        obs_lis_msgs  : out natural   := 0;     -- listener-to-poller messages completed
+        -- Messages to the poller that were read
+        obs_lis_msgs  : out natural   := 0;
 
-        -- Observability for the bench scoreboard.
-        obs_frames     : out natural := 0;      -- HIP command frames ACCEPTED
+        -- Counts for the checks of the bench
+        obs_frames     : out natural := 0;
         obs_last_nak   : out std_logic_vector(7 downto 0) := PTX_NAK_NONE;
-        obs_addr_nack  : out natural := 0;      -- address NACKs (standby / dead)
-        obs_msg_out    : out natural := 0       -- messages delivered to the host
+        -- Address refusals, and messages read by the host
+        obs_addr_nack  : out natural := 0;
+        obs_msg_out    : out natural := 0
     );
 end entity ptx30w_model;
 
@@ -312,29 +314,30 @@ end entity ptx30w_model;
 architecture behavioral of ptx30w_model is
 
     -- === Signal declarations ===
-    -- Configuration written by the host interface (process hip, the single driver of each) and consumed by the power model (process pwr).
-    signal s_bc_enable   : std_logic := '1';                 -- BC_ENABLE default 0b1
-    signal s_ichg_code   : natural := 16#02#;                -- 6 mA
-    signal s_iterm_code  : natural := 16#0E#;                -- 19 mA
-    signal s_vterm_code  : natural := 16#11#;                -- 4.18 V
-    signal s_vtrk_code   : natural := 0;                     -- 3.00 V
-    signal s_vrchg_code  : natural := 16#0B#;                -- 3.87 V
-    signal s_pct_cold    : natural := 0;                     -- 100%
-    signal s_pct_hot     : natural := 0;                     -- 100%
-    signal s_voff_cold   : natural := 0;                     -- VTERM code offset
+    -- Settings, written by the host interface and read by the power model
+    signal s_bc_enable   : std_logic := '1';
+    signal s_ichg_code   : natural := 16#02#;
+    signal s_iterm_code  : natural := 16#0E#;
+    signal s_vterm_code  : natural := 16#11#;
+    signal s_vtrk_code   : natural := 0;
+    signal s_vrchg_code  : natural := 16#0B#;
+    signal s_pct_cold    : natural := 0;
+    signal s_pct_hot     : natural := 0;
+    signal s_voff_cold   : natural := 0;
     signal s_voff_hot    : natural := 0;
     signal s_vdmcu_mode  : std_logic_vector(1 downto 0) := G_VDMCU_MODE;
-    signal s_limth_code  : natural := 12;                    -- 5.2 V
-    signal s_vdbat_off_h : natural := 16#40#;                -- 0.8 V (12.5 mV steps)
-    signal s_vddc_th_low : natural := 16#60#;                -- 3.6 V
-    signal s_ship_req    : std_logic := '0';                 -- SHIPPING_MODE_ENABLE
-    signal s_batoff_en   : std_logic := '0';                 -- BC_LO_BATOFF_EN
+    signal s_limth_code  : natural := 12;
+    signal s_vdbat_off_h : natural := 16#40#;
+    signal s_vddc_th_low : natural := 16#60#;
+    signal s_ship_req    : std_logic := '0';
+    signal s_batoff_en   : std_logic := '0';
     signal s_gpo0_cfg    : natural := G_GPO0_CONFIG;
     signal s_gpo1_cfg    : natural := G_GPO1_CONFIG;
-    signal s_err_ack     : std_logic := '0';                 -- toggled when ERROR_STATUS is read
-    signal s_rst_tog     : std_logic := '0';                 -- toggled by a HIP RST
+    -- Toggle on a read of the error status and on a host reset
+    signal s_err_ack     : std_logic := '0';
+    signal s_rst_tog     : std_logic := '0';
 
-    -- State published by the power model (process pwr), read by `hip`.
+    -- State of the power model, read by the host interface
     signal s_bc_status : natural := PTX_BC_DISABLED;
     signal s_ntc_stat  : natural := PTX_NTC_NORMAL;
     signal s_err_stat  : natural := PTX_ERR_NONE;
@@ -348,7 +351,7 @@ architecture behavioral of ptx30w_model is
     signal s_irq : std_logic := '0';
 
     -- === Helper functions ===
-    -- A boolean condition as a single std_logic level.
+    -- Condition as a bit
     function to_sl(c : boolean) return std_logic is
     begin
         if c then
@@ -358,13 +361,13 @@ architecture behavioral of ptx30w_model is
         end if;
     end function;
 
-    -- An integer as one byte, wrapped modulo 256.
+    -- Number as one byte
     function u8(n : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(n mod 256, 8));
     end function;
 
-    -- VDBAT_ADC_VAL / VDDC_ADC_VAL: V = 12.5 mV * code + 2.4 V, and the code reads 0 when the ADC cannot measure (below the 2.4 V floor).
+    -- Voltage as an ADC code, 0 when too low to measure
     function adc_code(mv : natural) return natural is
         variable c : natural;
     begin
@@ -377,17 +380,17 @@ architecture behavioral of ptx30w_model is
 begin
 
     -- === Pin drive ===
-    -- Pin drives that are pure functions of state.
-    sda_out <= '0';           -- open drain: only ever pulls low
+    -- I2C outputs only pull low, and the clock is never stretched
+    sda_out <= '0';
     scl_out <= '0';
-    scl_oe  <= '0';           -- this part does not clock-stretch
+    scl_oe  <= '0';
 
     irq <= s_irq when G_IRQ_ACTIVE_HIGH else not s_irq;
 
     shipping  <= s_ship;
     bod_reset <= s_bod;
 
-    -- GPO_0 / GPO_1, open drain and active low: the pin is PULLED LOW when the selected GPO_x_CONFIG condition is true.
+    -- General outputs: pulled low when the selected condition is true
     gpo_proc : process (
         s_gpo0_cfg,
         s_gpo1_cfg,
@@ -409,14 +412,14 @@ begin
             field  : boolean) return std_logic is
         begin
             case cfg is
-                when 1      => return to_sl(err /= PTX_ERR_NONE);          -- error status
+                when 1      => return to_sl(err /= PTX_ERR_NONE);
                 when 2      => return to_sl(bc = PTX_BC_TCM or bc = PTX_BC_CCM
-                                            or bc = PTX_BC_CVM);           -- charging status
-                when 3      => return to_sl(field);                        -- RF field present
-                when 4      => return to_sl(wlcp /= 0);                    -- poller connected
-                when 5      => return poller;                              -- controlled by poller
-                when 6      => return not ship;                            -- startup circuit enable
-                when others => return '0';                                 -- disabled / RFU
+                                            or bc = PTX_BC_CVM);
+                when 3      => return to_sl(field);
+                when 4      => return to_sl(wlcp /= 0);
+                when 5      => return poller;
+                when 6      => return not ship;
+                when others => return '0';
             end case;
         end function;
     begin
@@ -428,7 +431,7 @@ begin
             s_ship,
             gpo_poller_ctl,
             rf_field_present);
-        -- GPO_1 has no startup-circuit-enable option: cfg 6 is RFU there and reads as disabled.
+        -- The second output has no startup function
         if s_gpo1_cfg = 6 then
             gpo1_oe <= '0';
         else
@@ -445,9 +448,10 @@ begin
 
 
     -- === Power and charger model ===
-    -- POWER / CHARGER MODEL: fixed-tick, integer engineering units, no electrical simulation.
+    -- One step of the battery, rails and charger at each tick
     pwr : process
-        constant TICK_H : real := real(G_PWR_TICK / 1 ns) / 3.6e12;  -- tick in hours
+        -- Tick in hours
+        constant TICK_H : real := real(G_PWR_TICK / 1 ns) / 3.6e12;
 
         variable soc      : real := 0.0;
         variable vbat     : natural := G_VBAT_INIT_MV;
@@ -462,10 +466,11 @@ begin
 
         variable bc       : natural := PTX_BC_DISABLED;
         variable i_cv_ua  : real := 0.0;
-        variable i_chg    : natural := 0;   -- uA into the battery
-        variable i_out    : natural := 0;   -- uA out of the battery
-        variable i_avail  : natural := 0;   -- uA the field can supply at vddc
-        variable i_load   : natural := 0;   -- uA the host system draws
+        -- Currents in uA: into and out of the battery, from the field, and to the host
+        variable i_chg    : natural := 0;
+        variable i_out    : natural := 0;
+        variable i_avail  : natural := 0;
+        variable i_load   : natural := 0;
         variable i_budget : natural := 0;
         variable i_target : natural := 0;
 
@@ -485,7 +490,7 @@ begin
 
         constant SM_TICKS_REQ : natural := (G_SM_HOLD / G_PWR_TICK);
 
-        -- State of charge to terminal voltage: a straight line between the two generics.
+        -- Battery voltage from its charge
         function v_of_soc(s : real) return natural is
             variable v : real;
         begin
@@ -495,14 +500,14 @@ begin
             return natural(v);
         end function;
 
-        -- Terminal voltage back to state of charge, the inverse of v_of_soc.
+        -- Battery charge from its voltage
         function soc_of_v(mv : natural) return real is
         begin
             return (real(mv) - real(G_VBAT_EMPTY_MV))
                    / real(G_VBAT_FULL_MV - G_VBAT_EMPTY_MV);
         end function;
     begin
-        -- power-on initial state
+        -- Starting charge
         soc  := soc_of_v(G_VBAT_INIT_MV);
         if soc < 0.0 then soc := 0.0; end if;
         if soc > 1.0 then soc := 1.0; end if;
@@ -510,7 +515,7 @@ begin
         loop
             wait for G_PWR_TICK;
 
-            -- HIP system reset: back to the OEM/reset charger state.
+            -- Host reset
             if s_rst_tog /= rst_tog_l then
                 rst_tog_l := s_rst_tog;
                 bc        := PTX_BC_DISABLED;
@@ -519,7 +524,7 @@ begin
                 started   := false;
             end if;
 
-            -- NTC state with set/reset hysteresis; the NTC voltage FALLS as the cell gets hotter (constant 69 uA source into the thermistor).
+            -- Battery temperature with hysteresis; the sense voltage falls as it gets hotter
             if ntc_mv >= 1785 then
                 ecold := true;
             elsif ntc_mv <  1717 then
@@ -548,12 +553,11 @@ begin
             else             ntc := PTX_NTC_NORMAL;
             end if;
 
-            -- Chip over-temperature, set 120 C and reset 100 C: the RF interface detunes, so no harvest, while the host supply keeps running.
+            -- Too hot: no power from the field
             if tj_degc >= 120 then overtemp := true;
             elsif tj_degc < 100 then overtemp := false; end if;
 
-            -- Shipping mode: entered by the host parameter or a >5 s SM press, left by the RF field appearing or another >5 s SM press, and it isolates the battery so an unfielded part is dead.
-            -- Entry on VDBAT below VBAT_LOW_TH is deliberately not modelled: it would fire during every low-battery trickle-charge test.
+            -- Shipping mode: entered by the host or a long press, left by the field or a long press
             if to_X01(sm_n) = '0' then
                 if sm_ticks < SM_TICKS_REQ then sm_ticks := sm_ticks + 1; end if;
                 if sm_ticks >= SM_TICKS_REQ and sm_armed then
@@ -567,7 +571,7 @@ begin
             if s_ship_req = '1' then ship := '1'; end if;
             if rf_field_present and not overtemp then ship := '0'; end if;
 
-            -- Charger parameter decode.
+            -- Charger settings
             ichg_ua  := ptx_ichg_ua(s_ichg_code);
             iterm_ua := ptx_iterm_ua(s_iterm_code);
             limth    := ptx_limth_mv(s_limth_code);
@@ -586,10 +590,10 @@ begin
                 pct   := 100;
             end if;
 
-            -- ERROR_STATUS, one enumerated value: battery temperature first, then battery absent, then IC temperature.
+            -- Error status by priority, cleared when read
             if s_err_ack /= err_ack_l then
                 err_ack_l := s_err_ack;
-                err := PTX_ERR_NONE;        -- cleared when read
+                err := PTX_ERR_NONE;
             end if;
             if ecold or ehot or (pct = 0 and (cold or hot)) then
                 err := PTX_ERR_BATTEMP;
@@ -599,8 +603,7 @@ begin
                 err := PTX_ERR_ICTEMP;
             end if;
 
-            -- Harvest and power selection: the system supply comes first and the battery is charged from the residual, or makes up the shortfall when the field cannot cover the load.
-            -- VDDC target is VDBAT + VDBAT_OFFSET_HIGH clamped between VDDC_TH_LOW and LIM_TH, and the available current is rf_available_mw / VDDC.
+            -- The field feeds the host first; the battery gets the rest or fills the gap
             i_load := (vddc_load_ma + vdmcu_load_ma) * 1000;
 
             if rf_field_present and not overtemp then
@@ -617,12 +620,12 @@ begin
             end if;
 
             if i_avail >= i_load then
-                -- field covers the system: the battery gets the residual
+                -- The field covers the load
                 i_budget := i_avail - i_load;
                 i_out    := 0;
                 vddc     := vddc_tgt;
             elsif bat_connected and ship = '0' and vbat > 0 then
-                -- battery makes up the difference; VDDC falls back to VDBAT
+                -- The battery helps
                 i_budget := 0;
                 i_out    := i_load - i_avail;
                 if vddc_tgt > vbat then
@@ -631,7 +634,7 @@ begin
                     vddc := vddc_tgt;
                 end if;
             else
-                -- no battery help: the rail collapses in proportion
+                -- No battery: the rail drops
                 i_budget := 0;
                 i_out    := 0;
                 if i_load = 0 then
@@ -641,18 +644,18 @@ begin
                 end if;
             end if;
 
-            -- Charger phase machine: TCM below VTRICKLE at 10% of ICHG, CCM at ICHG up to VTERM, CVM tapering until ITERM, DONE until vbat falls below VRCHG.
+            -- Charger phases: trickle, constant current, constant voltage, done
             if s_bc_enable = '0' or (not rf_field_present) or overtemp
                or ship = '1' or pct = 0 or ecold or ehot
                or ((not bat_connected) and s_batoff_en = '0') then
-                -- With the RF field off BC_STATUS reads 0 (disabled) unless the battery is full, which keeps reading 4 (done).
+                -- A full battery still reads as done
                 if bc /= PTX_BC_DONE then bc := PTX_BC_DISABLED; end if;
                 i_target := 0;
                 i_cv_ua  := 0.0;
             else
                 case bc is
                     when PTX_BC_DISABLED =>
-                        -- Entry arm: pick the phase that matches the present cell voltage, no current this tick.
+                        -- Start in the phase that fits the battery voltage
                         if vbat < vtrk then
                             bc := PTX_BC_TCM;
                         elsif vbat < vterm then
@@ -664,12 +667,12 @@ begin
                         i_target := 0;
 
                     when PTX_BC_TCM =>
-                        -- Trickle charge below VTRICKLE.
-                        i_target := (ichg_ua * pct / 100) / 10;   -- ITRICKLE = 10% of ICHG
+                        -- Trickle charge
+                        i_target := (ichg_ua * pct / 100) / 10;
                         if vbat >= vtrk then bc := PTX_BC_CCM; end if;
 
                     when PTX_BC_CCM =>
-                        -- Constant current at ICHG until the cell reaches VTERM.
+                        -- Constant current until the termination voltage
                         i_target := ichg_ua * pct / 100;
                         if vbat >= vterm then
                             bc      := PTX_BC_CVM;
@@ -677,7 +680,7 @@ begin
                         end if;
 
                     when PTX_BC_CVM =>
-                        -- Constant voltage: the current tapers until it falls under ITERM.
+                        -- Constant voltage: the current falls until it is low enough
                         i_cv_ua  := i_cv_ua * G_CV_DECAY;
                         i_target := natural(i_cv_ua);
                         if i_target < iterm_ua then
@@ -685,7 +688,8 @@ begin
                             i_target := 0;
                         end if;
 
-                    when others =>   -- PTX_BC_DONE: charging complete, watch for the recharge threshold
+                    -- Done until the battery drops to the recharge voltage
+                    when others =>
                         i_target := 0;
                         if vbat < vrchg then
                             if vbat < vtrk then bc := PTX_BC_TCM;
@@ -697,16 +701,16 @@ begin
                 end if;
             end if;
 
-            -- The charge current can never exceed the residual the field left over.
+            -- No more current than the field has left
             if i_target > i_budget then
                 i_chg := i_budget;
             else
                 i_chg := i_target;
             end if;
 
-            -- Battery integration.
+            -- Battery charge
             if bc = PTX_BC_CVM or bc = PTX_BC_DONE then
-                -- CV holds the terminal voltage at VTERM while the current tapers: pin soc there so the linear soc model cannot push vbat past VTERM.
+                -- Hold the termination voltage, which the linear model would pass
                 if i_out = 0 then
                     soc := soc_of_v(vterm);
                 else
@@ -723,18 +727,18 @@ begin
                 vbat := 0;
             end if;
 
-            -- Brownout detector with hysteresis; while it holds, the I2C target does not answer.
+            -- Brownout with hysteresis; the I2C side does not answer during one
             if vddc < G_VDDC_BOD_SET_MV then
                 bod := '1';
             elsif vddc >= G_VDDC_BOD_RST_MV then
                 bod := '0';
             end if;
 
-            -- MCU LDO: VDMCU_MODE 0b01 gives 1.8 V out, 0b10 gives 3.3 V out, 0b11 takes VDMCU as an input; over the 50 mA limit the rail folds back.
+            -- MCU supply: a fixed output, or an input from the board
             case s_vdmcu_mode is
                 when "01"   => vdmcu_t := 1800;
                 when "10"   => vdmcu_t := 3300;
-                when others => vdmcu_t := 0;      -- 0b11 input, 0b00 RFU
+                when others => vdmcu_t := 0;
             end case;
 
             if vdmcu_t = 0 then
@@ -746,14 +750,15 @@ begin
                 if vdmcu > vdmcu_t then vdmcu := vdmcu_t; end if;
                 good := '0';
             elsif vdmcu_load_ma > G_VDMCU_ILIM_MA then
-                vdmcu := (vdmcu_t * G_VDMCU_ILIM_MA) / vdmcu_load_ma;  -- foldback
+                -- Overload: the rail drops
+                vdmcu := (vdmcu_t * G_VDMCU_ILIM_MA) / vdmcu_load_ma;
                 good  := '0';
             else
                 vdmcu := vdmcu_t;
                 good  := '1';
             end if;
 
-            -- WLCP_CONNECTED is derived, not driven: 0 with no field, 1 with a field, 3 once the charger has actually started a phase.
+            -- Link state: 0 no field, 1 field, 3 charging has started
             if not rf_field_present then
                 wlcp    := 0;
                 started := false;
@@ -763,7 +768,7 @@ begin
                 wlcp := 1;
             end if;
 
-            -- Publish.
+            -- Results
             s_vbat_mv   <= vbat;
             s_vddc_mv   <= vddc;
             s_bc_status <= bc;
@@ -786,50 +791,48 @@ begin
 
 
     -- === Host interface ===
-    -- I2C TARGET + HOST INTERFACE PROTOCOL + NSC LAYER + TDC; no timing minima are imposed, so the bench picks the bit rate.
-    -- Bit engine: `edge` counts SCL rising edges since the last START, so group g = edge/9 and bit-in-group bp = edge mod 9 (group 0 is address+RnW+ACK, group N>=1 is data byte N-1 plus its ACK).
-    -- Sample on the rising edge, set this model's own drive up on the falling edge.
+    -- I2C target, host frames and messages
+    -- edge counts SCL edges since START, nine to a byte with its acknowledge
     hip : process (
         scl,
         sda_in,
         tdc_pol_go,
         tdc_lis_rd_go)
 
-        ---- I2C bit/frame state -----------------------------------------
+        -- I2C state
         variable active   : boolean := false;
         variable edge     : natural := 0;
         variable shift    : std_logic_vector(7 downto 0) := (others => '0');
         variable is_read  : boolean := false;
         variable addr_ok  : boolean := false;
         variable rd_bytes : natural := 0;
-        -- Once the master has NACKed a read byte the model must RELEASE SDA for the rest of the frame.
-        -- Otherwise the phantom next byte's MSB=0 holds SDA low across the master's STOP and the STOP is never seen.
+        -- After the last read byte the model must release SDA, or the STOP is lost
         variable read_done : boolean := false;
         variable g, bp, bidx : natural;
         variable bitv     : std_logic;
 
-        ---- standby / wake ----------------------------------------------
+        -- Wake-up window
         variable wake_deadline : time    := 0 ns;
         variable nack_cnt      : natural := 0;
 
-        ---- HIP staging -------------------------------------------------
+        -- Host frames
         variable rx_buf  : ptx_byte_array(0 to PTX_FRAME_MAX - 1) := (others => (others => '0'));
         variable rx_len  : natural := 0;
         variable tx_buf  : ptx_byte_array(0 to PTX_FRAME_MAX - 1) := (others => (others => '0'));
         variable tx_len  : natural := 0;
-        variable tx_ptr  : natural := 0;   -- build cursor
+        variable tx_ptr  : natural := 0;
         variable crc_en  : boolean := false;
         variable last_nak : std_logic_vector(7 downto 0) := PTX_NAK_NONE;
         variable frames   : natural := 0;
         variable pend_consume : boolean := false;
 
-        ---- NSC output message (what RML/RMSG serve) --------------------
+        -- Message waiting for the host
         variable out_buf   : ptx_msg_t := (others => (others => '0'));
         variable out_len   : natural := 0;
         variable out_valid : boolean := false;
         variable msg_out   : natural := 0;
 
-        ---- TDC ---------------------------------------------------------
+        -- Data channel in both directions
         variable pol_msg : ptx_msg_t := (others => (others => '0'));
         variable pol_len : natural := 0;
         variable pol_ptr : natural := 0;
@@ -841,15 +844,11 @@ begin
         variable pol_go_l  : std_logic := '0';
         variable lis_rd_l  : std_logic := '0';
 
-        ---- device state ------------------------------------------------
+        -- Device state
         variable oem_done : boolean := false;
         variable n        : natural := 0;
-        -- 0-based copy of a WMSG data payload: an unconstrained formal takes the ACTUAL's index range, so a raw rx_buf slice would arrive indexed from p0+1 and every d(0) below would be out of range.
+        -- Copy that starts at index 0, because a slice would keep its own range
         variable nsc_tmp  : ptx_msg_t := (others => (others => '0'));
-
-        /*
-           Output-message helpers
-           Drop whatever was being built in the output message. */
 
         -- Empties the output message
         procedure out_clear is
@@ -857,7 +856,7 @@ begin
             out_len := 0;
         end procedure;
 
-        -- Append one byte to the output message, silently ignoring an overflow past PTX_MSG_MAX.
+        -- Adds one byte to the output message
         procedure out_put(b : std_logic_vector(7 downto 0)) is
         begin
             if out_len < PTX_MSG_MAX then
@@ -866,13 +865,13 @@ begin
             end if;
         end procedure;
 
-        -- Publish the built message to the host, which also raises IRQ.
+        -- Offers the message to the host, which raises the interrupt
         procedure out_commit is
         begin
             out_valid := true;
         end procedure;
 
-        -- Stage the next NSC_DATA_MSG chunk of a poller message: at most 63 payload bytes, the 64-byte TDC_BUF_POL minus its H1 header, so a 70-byte poller message arrives as 63 then 7.
+        -- Takes the next part of a poller message, which may need several
         procedure stage_pol_chunk is
             variable c : natural;
         begin
@@ -887,7 +886,7 @@ begin
             out_commit;
         end procedure;
 
-        -- Called once the host has finished reading the pending message: free the output buffer and immediately hand over whatever was queued behind it (the next poller chunk, or a pending NSC_DATA_ACK).
+        -- Frees the output message and offers whatever waits behind it
         procedure retire_out_msg is
         begin
             out_valid := false;
@@ -896,29 +895,29 @@ begin
             if ack_pend then
                 ack_pend := false;
                 out_clear;
-                out_put(x"80");          -- NSC_DATA_ACK: opcode "10", length 0
+                -- Data acknowledge
+                out_put(x"80");
                 out_commit;
             elsif pol_ptr < pol_len then
                 stage_pol_chunk;
             end if;
         end procedure;
 
-        /*
-           HIP response builders
-           Open a response frame: FCB goes at byte 2, the payload builds from byte 3, LEN is filled in by resp_end. */
+        -- Starts a response; its length is filled in at the end
         procedure resp_begin(
             op  : natural;
             ack : boolean) is
             variable fcb : std_logic_vector(7 downto 0);
         begin
-            fcb := std_logic_vector(to_unsigned(op * 16, 8));   -- OPCODE in [7:4]
-            if ack    then fcb(2) := '1'; end if;   -- FCB.RAK
-            if crc_en then fcb(1) := '1'; end if;   -- FCB.CRC
+            -- Opcode, acknowledge and CRC bits
+            fcb := std_logic_vector(to_unsigned(op * 16, 8));
+            if ack    then fcb(2) := '1'; end if;
+            if crc_en then fcb(1) := '1'; end if;
             tx_buf(2) := fcb;
             tx_ptr    := 3;
         end procedure;
 
-        -- Append one byte to the response frame being built.
+        -- Adds one byte to the response
         procedure resp_put(b : std_logic_vector(7 downto 0)) is
         begin
             if tx_ptr < PTX_FRAME_MAX then
@@ -927,13 +926,13 @@ begin
             end if;
         end procedure;
 
-        -- Close the response frame: write LEN and append the CRC when the command asked for one.
+        -- Ends the response with its length and CRC
         procedure resp_end is
             variable lf : natural;
             variable c  : std_logic_vector(15 downto 0);
         begin
-            lf := tx_ptr - 2;                       -- FCB + payload
-            if crc_en then lf := lf + 2; end if;    -- plus the CRC bytes
+            lf := tx_ptr - 2;
+            if crc_en then lf := lf + 2; end if;
             tx_buf(0) := u8(lf / 256);
             tx_buf(1) := u8(lf mod 256);
             if crc_en then
@@ -949,7 +948,7 @@ begin
             tx_len := tx_ptr;
         end procedure;
 
-        --    NSC layer: `d` is the WMSG data payload and `dn` its length.
+        -- Carries out one message from the host
         procedure nsc_handle(
             d  : ptx_byte_array;
             dn : natural) is
@@ -964,29 +963,29 @@ begin
             op := d(0);
 
             if op(7 downto 6) = "10" then
-                -- NSC_DATA_MSG from the host: copied into TDC_BUF_LIS with bit 7 of H1 set, which marks the buffer full until the poller reads it.
+                -- Data for the poller; the buffer stays full until the poller reads it
                 dlen := to_integer(unsigned(op(5 downto 0)));
                 if dlen = 0 then
-                    return;                              -- NSC_DATA_ACK; nothing to do
+                    return;
                 end if;
                 if dlen > dn - 1 then dlen := dn - 1; end if;
                 lis_buf := (others => (others => '0'));
-                lis_buf(0) := std_logic_vector(to_unsigned(16#80# + dlen, 8));  -- H1, bit7 set
+                lis_buf(0) := std_logic_vector(to_unsigned(16#80# + dlen, 8));
                 for i in 0 to dlen - 1 loop
                     lis_buf(i + 1) := d(i + 1);
                 end loop;
                 lis_len   := dlen;
                 lis_valid := true;
-                return;                                  -- the ACK comes after the poller read
+                return;
 
             elsif op = PTX_NSC_CONFIG then
-                -- NSC_CONFIG_CMD: one-shot OEM block, a replay is answered invalid-command.
+                -- Factory settings, accepted only once
                 if oem_done then
-                    ec := PTX_EC_CMD;                    -- already executed once
+                    ec := PTX_EC_CMD;
                 else
                     ec := PTX_EC_NONE;
                     oem_done := true;
-                    -- OEM block: parameter #k lives at d(k), and the indices not decoded here have no modelled effect.
+                    -- Settings that the model uses; the rest have no effect
                     if dn > 3  then s_vdbat_off_h <= to_integer(unsigned(d(3))); end if;
                     if dn > 10 then s_bc_enable   <= d(10)(0); end if;
                     if dn > 11 then s_voff_cold   <= to_integer(unsigned(d(11)(2 downto 0))); end if;
@@ -1011,14 +1010,14 @@ begin
                 out_commit;
 
             elsif op = PTX_NSC_SET_PARAM then
-                -- NSC_SET_PARAM_CMD: (ID,value) pairs terminated by the EoC byte 0.
+                -- Pairs of parameter and value, ended by 0
                 ec  := PTX_EC_NONE;
                 idx := 1;
                 while idx < dn loop
                     id := to_integer(unsigned(d(idx)));
-                    exit when id = 0;                    -- EoC
+                    exit when id = 0;
                     if idx + 1 >= dn then
-                        ec := PTX_EC_PARAM;              -- truncated pair
+                        ec := PTX_EC_PARAM;
                         exit;
                     end if;
                     val := d(idx + 1);
@@ -1028,14 +1027,15 @@ begin
                         when PTX_ID_VTRK     => s_vtrk_code  <= to_integer(unsigned(val(7 downto 5)));
                         when PTX_ID_VRCHG    => s_vrchg_code <= to_integer(unsigned(val(3 downto 0)));
                         when PTX_ID_BC_EN    => s_bc_enable  <= val(0);
-                        when PTX_ID_HOST_WPT => null;    -- stored inertly (no WPT timing here)
+                        -- Accepted without effect
+                        when PTX_ID_HOST_WPT => null;
                         when PTX_ID_SHIP     => s_ship_req   <= val(0);
                         when PTX_ID_WPT_REQ  => null;
                         when PTX_ID_DETUNE   => null;
                         when PTX_ID_NFC_EN   => null;
                         when PTX_ID_LIM_TH   => s_limth_code <= to_integer(unsigned(val(3 downto 0)));
                         when PTX_ID_NDEF     =>
-                            -- CUSTOM_NDEF_MSG: the value is a length byte followed by that many payload bytes.
+                            -- A length byte and that many payload bytes
                             idx := idx + to_integer(unsigned(val));
                         when others          => ec := PTX_EC_PARAM;
                     end case;
@@ -1048,23 +1048,24 @@ begin
                 out_commit;
 
             elsif op = PTX_NSC_GET_PARAM then
-                -- NSC_GET_PARAM_CMD: opcode, EC, then the eight RD parameters in order, so the message length reads 10 bytes.
+                -- Reads all eight status parameters in order
                 out_clear;
                 out_put(PTX_NSC_GET_PARAM);
                 out_put(PTX_EC_NONE);
-                out_put("0000000" & s_bc_enable);                       -- 1 BC_ENABLE
-                out_put("0000000" & to_sl(rf_field_present));           -- 2 RFF_STATUS
-                out_put(u8(s_err_stat));                                -- 3 ERROR_STATUS
-                out_put(u8(s_bc_status));                               -- 4 BC_STATUS
-                out_put(u8(adc_code(s_vbat_mv)));                       -- 5 VDBAT_ADC_VAL
-                out_put(u8(adc_code(s_vddc_mv)));                       -- 6 VDDC_ADC_VAL
-                out_put(u8(s_ntc_stat));                                -- 7 NTC_STATUS
-                out_put(u8(s_wlcp));                                    -- 8 WLCP_CONNECTED
+                out_put("0000000" & s_bc_enable);
+                out_put("0000000" & to_sl(rf_field_present));
+                out_put(u8(s_err_stat));
+                out_put(u8(s_bc_status));
+                out_put(u8(adc_code(s_vbat_mv)));
+                out_put(u8(adc_code(s_vddc_mv)));
+                out_put(u8(s_ntc_stat));
+                out_put(u8(s_wlcp));
                 out_commit;
-                s_err_ack <= not s_err_ack;   -- ERROR_STATUS is cleared when read
+                -- Reading clears the error status
+                s_err_ack <= not s_err_ack;
 
             else
-                -- Unknown NSC opcode: answered {opcode, invalid command}.
+                -- Unknown opcode
                 out_clear;
                 out_put(op);
                 out_put(PTX_EC_CMD);
@@ -1072,8 +1073,7 @@ begin
             end if;
         end procedure;
 
-        -- HIP frame parse and dispatch: LEN(2, MSB first) then FCB, payload, optional CRC and padding, with the I2C START standing in for the SOF byte.
-        -- LEN counts FCB + payload + CRC only and must be 1 to 4095; FCB is [7:4] opcode, [2] RAK, [1] CRC, and the response mirrors both the opcode and the CRC bit.
+        -- Checks and runs one host frame: length, control byte, payload and optional CRC
         procedure process_frame is
             variable lenf, opcode, np : natural;
             variable fcb  : std_logic_vector(7 downto 0);
@@ -1087,7 +1087,7 @@ begin
             pend_consume := false;
             crc_en       := false;
 
-            -- LEN + FCB is the minimum readable frame.
+            -- Shortest frame
             if rx_len < 3 then
                 last_nak := PTX_NAK_LEN;
                 return;
@@ -1111,7 +1111,7 @@ begin
                     return;
                 end if;
                 plen := plen - 2;
-                -- Inverted CRC_B over LEN + FCB + payload, i.e. the whole frame except SOF and padding.
+                -- Checksum over all but the padding
                 if G_CRC_MSB_FIRST then
                     rxc := rx_buf(lenf) & rx_buf(lenf + 1);
                 else
@@ -1125,7 +1125,8 @@ begin
             end if;
 
             case opcode is
-                when PTX_OP_RST =>          -- System Reset: payload must be the single byte 0x01
+                -- Reset
+                when PTX_OP_RST =>
                     if plen /= 1 or rx_buf(p0) /= x"01" then
                         last_nak := PTX_NAK_PARAM;
                         return;
@@ -1134,10 +1135,10 @@ begin
                     frames   := frames + 1;
                     if rak then
                         resp_begin(PTX_OP_RST, true);
-                        resp_put(x"00");                       -- an ACK frame is RAK plus the single byte 0x00
+                        resp_put(x"00");
                         resp_end;
                     end if;
-                    -- The reset happens after the ACK is sent, so state is cleared here with the ACK frame already staged in tx_buf.
+                    -- The acknowledge is already staged, so the state can be cleared
                     out_valid := false;
                     out_len := 0;
                     pol_len := 0;
@@ -1148,7 +1149,8 @@ begin
                     s_ship_req <= '0';
                     s_rst_tog  <= not s_rst_tog;
 
-                when PTX_OP_RSS =>          -- Read System Status: N bytes of the 21-byte status block, truncated or zero-padded
+                -- Read status, cut or padded to the length asked for
+                when PTX_OP_RSS =>
                     if plen /= 1 then
                         last_nak := PTX_NAK_LEN;
                         return;
@@ -1158,7 +1160,8 @@ begin
                         last_nak := PTX_NAK_PARAM;
                         return;
                     end if;
-                    status(0) := last_nak;                     -- ACK/NAK of the PREVIOUS command
+                    -- Error code of the previous command
+                    status(0) := last_nak;
                     status(1) := G_HW_VERSION;
                     status(2) := G_FW_VERSION(15 downto 8);
                     status(3) := G_FW_VERSION(7 downto 0);
@@ -1174,28 +1177,29 @@ begin
                     resp_begin(PTX_OP_RSS, false);
                     for i in 0 to np - 1 loop
                         if i < PTX_RSS_LEN then resp_put(status(i));
-                        else                    resp_put(x"00");   -- padded past the end of the block
+                        else                    resp_put(x"00");
                         end if;
                     end loop;
                     resp_end;
                     last_nak := PTX_NAK_NONE;
                     frames   := frames + 1;
 
-                when PTX_OP_WMSG =>         -- Write Message: payload is the buffer address then the data
+                -- Write message: buffer address, then data
+                when PTX_OP_WMSG =>
                     if plen < 1 then
                         last_nak := PTX_NAK_LEN;
                         return;
                     end if;
                     if rx_buf(p0) /= x"00" then
-                        last_nak := PTX_NAK_PARAM;             -- only input buffer 0 exists
+                        last_nak := PTX_NAK_PARAM;
                         return;
                     end if;
-                    n := plen - 1;                             -- data length
+                    n := plen - 1;
                     if n > PTX_MSG_MAX then
-                        last_nak := PTX_NAK_LEN;               -- exceeds the input buffer
+                        last_nak := PTX_NAK_LEN;
                         return;
                     end if;
-                    -- Write buffer full: a data message arriving while TDC_BUF_LIS still holds an unread one; control commands are never rejected this way.
+                    -- A data message is refused while the last one is unread
                     if n >= 1 and lis_valid then
                         if rx_buf(p0 + 1)(7 downto 6) = "10"
                            and rx_buf(p0 + 1)(5 downto 0) /= "000000" then
@@ -1216,7 +1220,8 @@ begin
                     end loop;
                     nsc_handle(nsc_tmp, n);
 
-                when PTX_OP_RML =>          -- Read Message Length: 0 when nothing is pending
+                -- Read message length, 0 when nothing waits
+                when PTX_OP_RML =>
                     if plen /= 0 then
                         last_nak := PTX_NAK_LEN;
                         return;
@@ -1233,14 +1238,16 @@ begin
                     last_nak := PTX_NAK_NONE;
                     frames   := frames + 1;
 
-                when PTX_OP_RMSG =>         -- Read Message: N bytes, zero-padded
+                -- Read message, padded with zeros
+                when PTX_OP_RMSG =>
                     if plen /= 2 then
                         last_nak := PTX_NAK_LEN;
                         return;
                     end if;
                     np := to_integer(unsigned(rx_buf(p0))) * 256
                           + to_integer(unsigned(rx_buf(p0 + 1)));
-                    if np = 0 then np := out_len; end if;      -- N=0 means the whole message
+                    -- A length of 0 asks for the whole message
+                    if np = 0 then np := out_len; end if;
                     resp_begin(PTX_OP_RMSG, false);
                     for i in 0 to np - 1 loop
                         if out_valid and i < out_len then resp_put(out_buf(i));
@@ -1248,17 +1255,18 @@ begin
                         end if;
                     end loop;
                     resp_end;
-                    -- Retire the message only once it has really been clocked out, and only on a full-length read; a short read leaves it pending with IRQ asserted.
+                    -- Only a full read retires the message
                     pend_consume := out_valid and (np >= out_len);
                     last_nak := PTX_NAK_NONE;
                     frames   := frames + 1;
 
                 when others =>
-                    last_nak := PTX_NAK_CMD;                   -- undefined opcode
+                    -- Unknown opcode
+                    last_nak := PTX_NAK_CMD;
             end case;
         end procedure;
 
-        -- End of a write phase (repeated START or STOP closes the command).
+        -- Runs the frame at the end of a write
         procedure end_write_phase is
         begin
             if rx_len > 0 then
@@ -1269,7 +1277,7 @@ begin
             rx_len := 0;
         end procedure;
 
-        -- End of a read phase; the pending message retires only after a full-length read.
+        -- Retires the message after a full read
         procedure end_read_phase is
         begin
             if pend_consume and rd_bytes >= tx_len then
@@ -1279,7 +1287,7 @@ begin
             pend_consume := false;
         end procedure;
 
-        -- Mirror the listener-buffer state onto the observation ports.
+        -- Shows the data channel on the observation ports
         procedure publish_tdc is
         begin
             obs_lis_valid <= to_sl(lis_valid);
@@ -1288,7 +1296,7 @@ begin
             obs_lis_msgs  <= lis_msgs;
         end procedure;
 
-        -- Can the I2C target answer at all: the standby rule plus the brownout and shipping-mode dead cases.
+        -- True when the I2C side can answer
         impure function awake return boolean is
         begin
             if s_bod = '1' then return false; end if;
@@ -1300,7 +1308,7 @@ begin
 
     begin
         -- === Poller side ===
-        -- BENCH ABSTRACTION: the poller wrote TDC_BUF_POL.
+        -- The poller wrote a message
         if tdc_pol_go'event and to_X01(tdc_pol_go) = '1' and pol_go_l = '0' then
             pol_go_l := '1';
             pol_msg  := tdc_pol_data;
@@ -1312,8 +1320,7 @@ begin
         elsif tdc_pol_go'event and to_X01(tdc_pol_go) = '0' then
             pol_go_l := '0';
 
-        -- BENCH ABSTRACTION: the poller read TDC_BUF_LIS.
-        -- Clear TDC_BUF_LIS[0][7], then send the host the NSC_DATA_ACK that licences its next chunk.
+        -- The poller read the buffer: free it and tell the host
         elsif tdc_lis_rd_go'event and to_X01(tdc_lis_rd_go) = '1' and lis_rd_l = '0' then
             lis_rd_l := '1';
             if lis_valid then
@@ -1321,10 +1328,11 @@ begin
                 lis_buf(0) := lis_buf(0) and x"7F";
                 lis_msgs   := lis_msgs + 1;
                 if out_valid then
-                    ack_pend := true;          -- delivered when the buffer frees
+                    -- Sent when the output message is free
+                    ack_pend := true;
                 else
                     out_clear;
-                    out_put(x"80");            -- NSC_DATA_ACK
+                    out_put(x"80");
                     out_commit;
                 end if;
             end if;
@@ -1332,10 +1340,10 @@ begin
         elsif tdc_lis_rd_go'event and to_X01(tdc_lis_rd_go) = '0' then
             lis_rd_l := '0';
 
-        -- START / repeated START / STOP: SDA moves while SCL is high.
+        -- START or STOP: SDA moves while SCL is high
         elsif sda_in'event and to_X01(scl) = '1' then
             if to_X01(sda_in) = '0' then
-                -- START or repeated START: close whatever phase was running.
+                -- START ends the phase before it
                 if active then
                     if is_read then
                         end_read_phase;
@@ -1364,7 +1372,7 @@ begin
                 sda_oe <= '0';
             end if;
 
-        -- SCL RISING EDGE: sample.
+        -- SCL rises: sample
         elsif active and scl'event and to_X01(scl) = '1' then
             g  := edge / 9;
             bp := edge mod 9;
@@ -1374,22 +1382,23 @@ begin
                 end if;
             else
                 if g = 0 then
-                    null;                       -- our address ACK, already driven
+                    null;
                 elsif not is_read then
                     if addr_ok and rx_len < PTX_FRAME_MAX then
                         rx_buf(rx_len) := shift;
                         rx_len := rx_len + 1;
                     end if;
                 else
-                    rd_bytes := rd_bytes + 1;   -- master's ACK/NACK on our byte
+                    -- Acknowledge from the master; a refusal ends the read
+                    rd_bytes := rd_bytes + 1;
                     if to_X01(sda_in) = '1' then
-                        read_done := true;      -- NACK: release for the rest of the frame
+                        read_done := true;
                     end if;
                 end if;
             end if;
             edge := edge + 1;
 
-        -- SCL FALLING EDGE: set up this model's drive for the NEXT sample, since edge has already been incremented past that sample's index.
+        -- SCL falls: drive the next bit
         elsif active and scl'event and to_X01(scl) = '0' then
             g  := edge / 9;
             bp := edge mod 9;
@@ -1399,11 +1408,11 @@ begin
 
             elsif g = 0 then
                 if bp = 8 then
-                    -- Address decision.
+                    -- Own address?
                     is_read := (shift(0) = '1');
                     addr_ok := (shift(7 downto 1) = G_I2C_ADDR) and awake;
                     if shift(7 downto 1) = G_I2C_ADDR then
-                        -- Even a NACKed command wakes the device for at least 100 ms so the host can resend it.
+                        -- Even a refused transfer wakes the device for a while
                         wake_deadline := now + G_WAKE_HOLD;
                         if not addr_ok then
                             nack_cnt := nack_cnt + 1;
@@ -1411,34 +1420,36 @@ begin
                         end if;
                     end if;
                     if addr_ok then
-                        sda_oe <= '1';                       -- ACK: pull SDA low
+                        sda_oe <= '1';
                         if is_read then rd_bytes := 0; end if;
                     else
-                        sda_oe <= '0';                       -- NACK: release
+                        sda_oe <= '0';
                     end if;
                 else
-                    sda_oe <= '0';                           -- master drives the address bits
+                    -- The master drives the address
+                    sda_oe <= '0';
                 end if;
 
             else
                 bidx := g - 1;
                 if bp < 8 then
                     if is_read and addr_ok then
-                        -- Past the end of the staged response the model streams 0xFF; it must not address-NACK, since that is the standby indication.
+                        -- Past the end of the response the model sends ones
                         if bidx < tx_len then bitv := tx_buf(bidx)(7 - bp);
                         else                  bitv := '1';
                         end if;
-                        if bitv = '0' then sda_oe <= '1';    -- open drain: pull low
-                        else               sda_oe <= '0';    -- release, pull-up wins
+                        if bitv = '0' then sda_oe <= '1';
+                        else               sda_oe <= '0';
                         end if;
                     else
-                        sda_oe <= '0';                       -- master drives write data
+                        sda_oe <= '0';
                     end if;
                 else
+                    -- Acknowledge each byte that the master writes
                     if is_read then
-                        sda_oe <= '0';                       -- master drives ACK/NACK
+                        sda_oe <= '0';
                     elsif addr_ok then
-                        sda_oe <= '1';                       -- we ACK every accepted byte
+                        sda_oe <= '1';
                     else
                         sda_oe <= '0';
                     end if;
@@ -1446,7 +1457,7 @@ begin
             end if;
         end if;
 
-        -- IRQ tracks "a message is pending for the host": it drops when that message has been clocked out and re-asserts at once if another chunk or ACK is queued behind it.
+        -- The interrupt stays high while a message waits
         s_irq <= to_sl(out_valid);
         obs_lis_valid <= to_sl(lis_valid);
         obs_lis_len   <= lis_len;

@@ -1,8 +1,5 @@
--- VestaRV: ISA-regression testbench for the vesta core
--- Self-driving, one test image per run given by the TEST_FILE generic (RV32IMAC+Zb*, multicycle, single unified bus).
--- It terminates itself: a0 = 0xCAFEBABE reports TEST PASSED and exits 0, a0 = 0xDEADBEEF reports TEST FAILED, and the watchdog reports TEST TIMED OUT, both failures exiting nonzero. Those sentinels are the riscv-tests values RVTEST_PASS and RVTEST_FAIL write to x10 (a0), the only pass/fail convention this core exports (no tohost).
--- Memory map: rcf word 0 is memory[0x8000], so RAM base is 0x8000 and PC_RST_VAL is 0x8200 (_start); this bare-core harness has no boot ROM.
--- Bus timing: mask = data_addr(1:0), mem_ready = '1', byte-lane writes on wen (ACTIVE-LOW per lane), and EXACTLY one cycle of read latency because the multicycle FSM has no fetch-wait state.
+-- VestaRV: ISA testbench for the bare vesta core, one test image per run
+-- The core writes 0xCAFEBABE to a0 on a pass and 0xDEADBEEF on a failure
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -14,17 +11,14 @@ use std.env.all;
 
 entity vesta_isa_tb is
     generic (
-        -- Unconstrained string, so a path can be passed with no fixed-length padding.
+        -- Test image path
         TEST_FILE     : string  := "";
-        -- Behavioral clock period, no timing meaning (about 100 MHz).
+        -- Clock period
         CLK_PERIOD_NS : time    := 10 ns;
-        -- Watchdog in clock cycles: 300,000 is about 8x the longest passing test here, and short enough to fire inside the runner's per-test wall timeout.
-        -- A hung test then ends as a reported sim timeout with a nonzero exit rather than as a wall kill.
+        -- Longest run in clocks
         WATCHDOG_CYCLES : natural := 300_000;
-        -- The selectable ISA set, hoisted to the bench boundary so the CORNER-TILE polarity can be run on this harness.
-        -- EVERY DEFAULT BELOW IS THE VALUE THIS BENCH PREVIOUSLY HARD-CODED ON THE `vesta` INSTANCE, so every pre-existing target elaborates exactly what it did before and overriding them is opt-in.
-        -- That includes the two that are FALSE (Zihpm, Zawrs) and are false for harness reasons, not chip reasons; the comments at the instance say why.
-        -- The set is wider than M and B because isa.minimalTiles is: the generator emits a TILE_ENABLE_<X> for every isa.* and priv.* knob, and a minimal tile drops all of them (A and C excepted, which are the 'a' and 'c' of rv32iac and are not hoisted here at all -- a tile never drops them).
+        -- ISA features of the core, which must match the image build defines
+        -- ZIHPM and ZAWRS are off because a single bare core cannot complete their tests
         ENABLE_MUL      : boolean := true;
         ENABLE_DIV      : boolean := true;
         ENABLE_BITMANIP : boolean := true;
@@ -50,10 +44,9 @@ end entity vesta_isa_tb;
 architecture sim of vesta_isa_tb is
 
     -- === Constants ===
-    -- rcf word 0 lives at RAM_BASE.
-    -- RAM spans the full padded image (0x14000 bytes = 20480 words), so no in-range access can index past the array.
+    -- RAM window, large enough for the whole padded image
     constant RAM_BASE  : unsigned(31 downto 0) := x"00008000";
-    constant RAM_WORDS : natural := 16#14000# / 4;  -- 20480
+    constant RAM_WORDS : natural := 16#14000# / 4;
 
     -- === Signal declarations ===
     -- Clock, reset and run control
@@ -61,7 +54,7 @@ architecture sim of vesta_isa_tb is
     signal resetn : std_logic := '0';
     signal running : boolean  := true;
 
-    -- core-to-RAM bus
+    -- Core-to-RAM bus
     signal data_addr  : std_logic_vector(31 downto 0);
     signal wen        : std_logic_vector(3 downto 0);
     signal write_data : std_logic_vector(31 downto 0);
@@ -76,8 +69,8 @@ architecture sim of vesta_isa_tb is
     -- === Memory image ===
     type ram_t is array (0 to RAM_WORDS-1) of std_logic_vector(31 downto 0);
 
-    -- Loads the rcf (one 32-bit ASCII-binary word per line) into the RAM image at ELABORATION, where a `severity failure` assert does NOT stop the simulator.
-    -- On a missing or empty TEST_FILE it must RETURN EARLY with zero RAM instead of entering the read loop; the clean abort is the runtime file_guard process below.
+    -- Loads the image, one binary word per line
+    -- Returns zeros for a bad file: file_guard reports it, asserts here do not stop
     impure function load_rcf return ram_t is
         variable r     : ram_t := (others => (others => '0'));
         file     f     : text;
@@ -87,15 +80,16 @@ architecture sim of vesta_isa_tb is
         variable idx   : natural := 0;
     begin
         if TEST_FILE = "" then
-            return r;                          -- file_guard will abort at t=0
+            return r;
         end if;
         file_open(status, f, TEST_FILE, read_mode);
         if status /= open_ok then
-            return r;                          -- file_guard will abort at t=0
+            return r;
         end if;
         while not endfile(f) and idx < RAM_WORDS loop
             readline(f, ln);
-            next when ln'length = 0;           -- tolerate a trailing blank line
+            -- Skips blank lines
+            next when ln'length = 0;
             read(ln, bv);
             r(idx) := to_stdlogicvector(bv);
             idx := idx + 1;
@@ -109,7 +103,7 @@ architecture sim of vesta_isa_tb is
     signal ram   : ram_t := load_rcf;
     signal rdata : std_logic_vector(31 downto 0) := (others => '0');
 
-    -- Word index into the RAM image for a byte address on the bus.
+    -- Word index of a bus address
     function ram_idx(addr : std_logic_vector(31 downto 0)) return natural is
         variable a : unsigned(31 downto 0);
     begin
@@ -120,8 +114,7 @@ architecture sim of vesta_isa_tb is
 begin
 
     -- === Clock, reset and file check ===
-    -- Authoritative TEST_FILE validation at t=0: unlike the elaboration-time loader, a runtime `severity failure` here stops the simulator at once with a nonzero exit.
-    -- A missing or empty file therefore fails fast instead of running an empty RAM out to the watchdog.
+    -- Stops at time zero when the image is missing or empty
     file_guard : process
         file     f  : text;
         variable st : file_open_status;
@@ -140,7 +133,7 @@ begin
         wait;
     end process;
 
-    -- Free-running clock until the test process stops the sim.
+    -- Clock until the test ends
     clk_gen : process
     begin
         while running loop
@@ -152,7 +145,7 @@ begin
         wait;
     end process;
 
-    -- Reset: hold resetn low for a few cycles, then release (async, active-low).
+    -- Reset for a few cycles
     rst_gen : process
     begin
         resetn <= '0';
@@ -163,10 +156,10 @@ begin
     end process;
 
     -- === Memory ===
-    -- Byte position within the word: the same data_addr(1:0) slice the address decoder drives.
+    -- Byte position within the word
     mask <= data_addr(1 downto 0);
 
-    -- Synchronous, 1-cycle-latency RAM. Byte-masked writes, wen active-LOW.
+    -- RAM with a registered read and active-low byte writes
     ram_proc : process (clk)
         variable idx : natural;
     begin
@@ -183,31 +176,29 @@ begin
     read_data <= rdata;
 
     -- === Device under test ===
-    -- Device under test: bare core at _start (PC_RST_VAL = 0x8200) with every extension that is functionally verifiable on a single bare core enabled; the entity defaults the optional ones FALSE, RV32IMAC and Zb* TRUE.
-    -- The ISA ext-probe tests dispatch their result-checking arm on -DCORE_ENABLE_<EXT> at build time, so the image build must use exactly the -D set matching the TRUE generics below or probe polarity disagrees with the RTL.
+    -- Bare core that starts at the image entry point
     dut : entity work.vesta
         generic map (
             PC_RST_VAL    => x"00008200",
-            -- Every selectable extension comes from this bench's own generics, so a corner-tile polarity is a -g override and not an edit here; the generic DEFAULTS carry the values that used to be written on this instance, and the reasons are kept beside them.
             ENABLE_MUL    => ENABLE_MUL,
             ENABLE_DIV    => ENABLE_DIV,
             ENABLE_BITMANIP => ENABLE_BITMANIP,
-            ENABLE_ZICOND => ENABLE_ZICOND,   -- Zicond  : czero.eqz/nez
-            ENABLE_ZCB    => ENABLE_ZCB,      -- Zcb     : extra compressed (c.mul/c.zext/...)
-            ENABLE_ZIMOP  => ENABLE_ZIMOP,    -- Zimop   : may-be-operation placeholders
-            ENABLE_ZIHINT => ENABLE_ZIHINT,   -- Zihint  : hint NOPs (pause/ntl)
-            ENABLE_ZIHPM  => ENABLE_ZIHPM,    -- Zihpm   : hpm counters; default OFF because the probe dispatches on an mhpmcounter advancing, which a bare core does not do
-            ENABLE_ZAWRS  => ENABLE_ZAWRS,    -- Zawrs   : default OFF because wrs.nto/sto block until another master clears the reservation, so a single hart never retires them
-            ENABLE_ZABHA  => ENABLE_ZABHA,    -- Zabha   : byte/halfword AMOs
-            ENABLE_ZACAS  => ENABLE_ZACAS,    -- Zacas   : amocas.w/b/h compare-and-swap
-            ENABLE_ZICBOZ => ENABLE_ZICBOZ,   -- Zicboz  : cbo.zero block-zero
-            ENABLE_ZCMP   => ENABLE_ZCMP,     -- Zcmp    : cm.push/pop/mv
-            ENABLE_ZCMT   => ENABLE_ZCMT,     -- Zcmt    : cm.jt table jump + jvt CSR
-            ENABLE_ZBKB   => ENABLE_ZBKB,     -- Zbkb    : crypto bit-manip (pack/brev8/...)
-            ENABLE_ZBKC   => ENABLE_ZBKC,     -- Zbkc    : carry-less multiply (clmul/clmulh)
-            ENABLE_ZBKX   => ENABLE_ZBKX,     -- Zbkx    : crossbar permute (xperm8/xperm4)
-            ENABLE_ZKN    => ENABLE_ZKN,      -- Zkn     : scalar crypto AES + SHA
-            ENABLE_ZFINX  => ENABLE_ZFINX     -- Zfinx   : single-precision FP in x-registers; needs fpu.vhd and fpu_simple.vhd in the source list, or the unbound component floats fpu_done and every FP op hangs
+            ENABLE_ZICOND => ENABLE_ZICOND,
+            ENABLE_ZCB    => ENABLE_ZCB,
+            ENABLE_ZIMOP  => ENABLE_ZIMOP,
+            ENABLE_ZIHINT => ENABLE_ZIHINT,
+            ENABLE_ZIHPM  => ENABLE_ZIHPM,
+            ENABLE_ZAWRS  => ENABLE_ZAWRS,
+            ENABLE_ZABHA  => ENABLE_ZABHA,
+            ENABLE_ZACAS  => ENABLE_ZACAS,
+            ENABLE_ZICBOZ => ENABLE_ZICBOZ,
+            ENABLE_ZCMP   => ENABLE_ZCMP,
+            ENABLE_ZCMT   => ENABLE_ZCMT,
+            ENABLE_ZBKB   => ENABLE_ZBKB,
+            ENABLE_ZBKC   => ENABLE_ZBKC,
+            ENABLE_ZBKX   => ENABLE_ZBKX,
+            ENABLE_ZKN    => ENABLE_ZKN,
+            ENABLE_ZFINX  => ENABLE_ZFINX
         )
         port map (
             clk              => clk,
@@ -238,7 +229,7 @@ begin
         );
 
     -- === Verdict ===
-    -- a0 monitor and watchdog: sample a0 once reset is released; the core writes the sentinel then self-loops, so the value latches.
+    -- Watches a0 and the time limit
     monitor : process
         variable cycles : natural := 0;
     begin

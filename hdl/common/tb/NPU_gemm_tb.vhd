@@ -1,14 +1,10 @@
--- VestaRV: NPU GEMM testbench
--- GEMM mode (NPUCR.MODE = 3), a separate leg from the mode-1 and mode-2 fixtures NPU_conv_tb and NPU_xnor_tb.
--- Instantiates the NPU and staging-RAM model at the MCU/chip generics (X_M=0, W_M=7, Y_M=7, N=24, RHO=2), NOT the entity's own bench defaults, which would diverge from silicon and from gen_gemm_vectors.py's golden model.
--- Golden files npu_gemm_<case>_{cfg,in,w,exp}.txt come from verification/npu/gen_gemm_vectors.py as symlinks; each case also writes npu_gemm_<case>_act.txt, one actual per line in exp.txt order.
--- File layout: cfg is M K N BEN AEN ACTF IVSAR WVSAR OVSAR in that FROZEN order; in.txt is A row-major (A[m][k] at line m*K+k, Q0.24 signed); w.txt is B COLUMN-MAJOR (B[k][n] at line n*K+k, Q7.24 signed) so one column's K weights are contiguous; exp.txt is C row-major. Every value fits the 32-bit signed range exactly, so a plain `read` into INTEGER is safe.
--- NEGCTRL=0 is a clean run whose ALL-PASS banner needs a zero error tally; NEGCTRL=1 corrupts the mid-position word of the index/transpose-discriminant "asym" case, and its banner needs a tally of exactly 1.
+-- Test of the matrix-multiply mode of the NPU, with its staging memory
+-- Loads each case from npu_gemm_ files, runs it and compares every output
+-- The generics must match the chip, because the golden files are encoded for it
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
--- Standard libraries
 
 library std;
 use std.standard.all;
@@ -19,23 +15,23 @@ use work.periph_tb_pkg.all;
 
 entity NPU_gemm_tb is
 	generic (
+		-- Set to 1 to corrupt one expected value, so that exactly one check fails
 		NEGCTRL : integer := 0
 	);
 end NPU_gemm_tb;
 
 architecture testbench of NPU_gemm_tb is
-	----- Clock Information
-	-- 25 MHz / 40 ns is the bench-driven closure rate: the NPU synthesis close and its SDF are at 40 ns, so the tb must drive the rate the netlist was closed at.
-	constant CLK_FREQ   : integer 	:= 25e6;                 -- 25 MHz
-	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;     -- 40 ns
+	-- === Constants ===
+	-- Clock period; a gate-level netlist is timed for this rate
+	constant CLK_FREQ   : integer 	:= 25e6;
+	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
-
-	----- Constants
 
 	-- Memory port levels
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
-	-- Memory address bus constants, defined locally rather than pulling in work.MemoryMap.
+
+	-- Register addresses; offset 7 has no storage
 	constant MmrAddrNPUCR		: natural	:= 0;
 	constant MmrAddrNPUIVSAR	: natural	:= 1;
 	constant MmrAddrNPUWVSAR	: natural	:= 2;
@@ -43,19 +39,20 @@ architecture testbench of NPU_gemm_tb is
 	constant MmrAddrNPUSR		: natural	:= 4;
 	constant MmrAddrNPUCFG1		: natural	:= 5;
 	constant MmrAddrNPUCFG2		: natural	:= 6;
-	constant MmrAddrNPUCFG3		: natural	:= 7;	-- no storage; always reads 0
+	constant MmrAddrNPUCFG3		: natural	:= 7;
 
-	-- FROZEN MCU/chip generics: the NPU entity's own defaults are the bench config Q0.15/Q3.15, and using those here would diverge from silicon and from the fixed-point encoding of gen_gemm_vectors.py's golden model.
+	-- Number format of the chip, not the defaults of the entity
 	constant X_M_BITS					: integer := 0;
     constant W_M_BITS					: integer := 7;
     constant Y_M_BITS					: integer := 7;
 	constant N_BITS						: integer := 24;
 	constant RHO						: integer := 2;
 
-	-- Bounded poll ceiling: the largest case (maxfit, M=K=N=36) takes 1 + 1296*181 + 2 = 234579 NpuClk cycles, so this clears it with ~11% margin while staying far short of the 100 ms / 2.4M-cycle tb watchdog.
+	-- Limit for the completion poll, above the longest case
 	constant THINK_POLL_MAX				: natural := 260000;
 
-    ----- NPU Port Signals
+    -- === Signal declarations ===
+    -- Clock, register port and memory port of the NPU
     signal Clk			: std_logic;
     signal ResetN		: std_logic;
 	signal  MabMmrA		: std_logic_vector(3 downto 0)
@@ -77,14 +74,15 @@ architecture testbench of NPU_gemm_tb is
     signal NpuActive	: std_logic;
     signal ThinkDoneIrq	: std_logic;
 
-	-- Memory port from the NPU to the staging RAM
+	-- Memory port from the NPU to the staging memory
 	signal NpuSramA_out	: std_logic_vector(11 downto 0);
     signal NpuSramD_out	: std_logic_vector(31 downto 0);
     signal NpuSramCLK_out	: std_logic;
     signal NpuSramCEN_out	: std_logic;
     signal NpuSramGWEN_out	: std_logic;
     signal NpuSramWEN_out	: std_logic_vector(3 downto 0);
-    ----- MCU to SRAM Interface Signals (Testbench controlled)
+
+    -- Memory port that the bench drives through the NPU
     signal MabSramA		: std_logic_vector(11 downto 0)
 							:= (others => '0');
     signal MabSramD		: std_logic_vector(31 downto 0)
@@ -102,8 +100,8 @@ architecture testbench of NPU_gemm_tb is
 	shared variable sb : scoreboard;
 
 begin
-    ----- Component Instantiations
-    -- NPU instantiation (without internal SRAM), at the MCU/chip generics.
+    -- === Devices under test and clocks ===
+    -- NPU, with its memory outside
     NPU_INST: entity work.NPU
     generic map(
         X_M_BITS	=> X_M_BITS,
@@ -142,7 +140,7 @@ begin
         ThinkDoneIrq => ThinkDoneIrq
     );
 
-    -- SRAM Clock Gate
+    -- Clock gate of the bench memory port
     SRAM_CLK_CG: entity work.ClkGate
     port map(
         ClkIn	=> Clk,
@@ -150,7 +148,7 @@ begin
         ClkOut	=> MabSramCLK
     );
 
-    -- Single-Port SRAM Instantiation (the NPU staging RAM)
+    -- Staging memory
     SRAM_INST: entity work.sram1p16k_hvt_pg
     port map(
         A		=> NpuSramA_out,
@@ -165,11 +163,11 @@ begin
         RETN	=> '1'
     );
 
-    -- SRAM clock runs only while the bench selects the RAM
+    -- The memory clock runs only while the bench selects the memory
     SramClkEn <= '1' when (MabSramCEN = MEM_ASSERT) else '0';
     MabSramQ  <= NpuSramQ;
 
-	-- Clock Process
+	-- Free-running clock
 	CLK_PROCESS: process
 	begin
 		Clk	<= '0';
@@ -179,13 +177,14 @@ begin
 	end process CLK_PROCESS;
 	MabMmrCLK	<= Clk;
 
-	-- Main Test Simulation Process
+	-- === Test sequence ===
+	-- Runs all cases
 	SIM_PROCESS: process
 		variable rd			: std_logic_vector(31 downto 0);
 		variable ln			: line;
 		variable ival		: integer;
 
-		-- has_x: definedness check, hand-written with no Is_X dependency so it compiles cleanly under -V200X.
+		-- True when a vector holds an undefined bit
 		function has_x(v : std_logic_vector) return boolean is
 		begin
 			for i in v'range loop
@@ -197,7 +196,7 @@ begin
 			return false;
 		end function;
 
-		-- to_sl: integer 0/1 to std_logic, for packing the single-bit NPUCR fields.
+		-- Integer 0 or 1 to std_logic
 		function to_sl(v : integer) return std_logic is
 		begin
             if v = 0 then
@@ -207,9 +206,7 @@ begin
             end if;
 		end function;
 
-		----- MMR primitives (falling-edge idiom) -----
-
-		-- Writes a memory-mapped register
+		-- Writes a register
 		procedure mmr_write(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -225,7 +222,7 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
-		-- Reads a memory-mapped register
+		-- Reads a register
 		procedure mmr_read(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -239,9 +236,7 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		/* --- SRAM primitives (backdoor MCU-side access) -----
-		   MabSramCLK is a GATED clock: SramClkEn follows MabSramCEN = ASSERT through ClkGate, so it only toggles once CEN is already asserted.
-		   A burst is therefore: assert CEN off the FREE-RUNNING Clk to open the gate, wait on MabSramCLK edges for every word, and deassert CEN only when the burst is done; waiting on MabSramCLK before CEN is asserted hangs forever. */
+		-- Opens a burst; select on the free clock first, as the gated clock stands still until then
 		procedure sram_burst_start is
 		begin
 			wait until falling_edge(Clk);
@@ -249,14 +244,14 @@ begin
 			wait until falling_edge(MabSramCLK);
 		end procedure;
 
-		-- Releases the write enables and closes the SRAM clock gate
+		-- Ends a burst
 		procedure sram_burst_stop is
 		begin
 			MabSramWEN <= (others => MEM_DEASSERT);
 			MabSramCEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- One word, assuming a burst is already open (CEN asserted, WEN as the caller wants it).
+		-- Writes one word in an open burst
 		procedure sram_write_word(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -269,7 +264,7 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- One word out of an open burst
+		-- Reads one word in an open burst
 		procedure sram_read_word(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -280,8 +275,7 @@ begin
 			result := MabSramQ;
 		end procedure;
 
-		-- think_start: pokes IVSAR/WVSAR/OVSAR/NPUCFG1(M-1)/NPUCR for one case.
-		-- NPUCR is written with MODE=GEMM, THINK=1, NI=K-1, NN=N-1 and BEN/AEN/ACTF as given.
+		-- Programs the addresses and sizes of a case and starts it
 		procedure think_start(
             m,
             k,
@@ -299,22 +293,23 @@ begin
 			mmr_write(MmrAddrNPUOVSAR, (31 downto 12 => '0') & std_logic_vector(to_unsigned(ovsar, 12)));
 
 			cfg1 := std_logic_vector(to_unsigned(0, 24)) &
-			        std_logic_vector(to_unsigned(m - 1, 8));   -- NPUCFG1[7:0] = M-1
+			        std_logic_vector(to_unsigned(m - 1, 8));
 			mmr_write(MmrAddrNPUCFG1, cfg1);
 
-			cr := std_logic_vector(to_unsigned(0, 6)) &          -- 31:26 unused
-			      std_logic_vector(to_unsigned(actf, 3)) &       -- 25:23 ACTF
-			      "011" &                                       -- 22:20 MODE=GEMM
-			      '0' &                                         -- 19 TDIE
-			      to_sl(ben) &                                  -- 18 BEN
-			      to_sl(aen) &                                  -- 17 AEN
-			      '1' &                                         -- 16 THINK
-			      std_logic_vector(to_unsigned(k - 1, 8)) &     -- 15:8 NI = K-1
-			      std_logic_vector(to_unsigned(n - 1, 8));      -- 7:0  NN = N-1
+			-- Activation, mode, bias and activation enables, start bit, and sizes minus one
+			cr := std_logic_vector(to_unsigned(0, 6)) &
+			      std_logic_vector(to_unsigned(actf, 3)) &
+			      "011" &
+			      '0' &
+			      to_sl(ben) &
+			      to_sl(aen) &
+			      '1' &
+			      std_logic_vector(to_unsigned(k - 1, 8)) &
+			      std_logic_vector(to_unsigned(n - 1, 8));
 			mmr_write(MmrAddrNPUCR, cr);
 		end procedure;
 
-		-- think_poll: bounded poll of NPUCR bit 16 (THINK); GEMM has no zero-iteration path, so there is no "zero writes" side-channel to sample.
+		-- Polls the start bit until it clears, with a limit
 		procedure think_poll(
             bound : natural;
             ok    : out boolean) is
@@ -335,9 +330,7 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		/* run_gemm_case: loads npu_gemm_<case_name>_{cfg,in,w,exp}.txt, runs the THINK, compares every output, and writes npu_gemm_<case_name>_act.txt with the actuals for post-mortem.
-		     check_no_x : also assert each output is fully defined.  corrupt_mid : deliberately corrupt the MID-POSITION expected value, index (M*N)/2 with integer division, for the negative control.
-		     force_actf >= 0 overrides the cfg file's ACTF, and a non-empty exp_file_name overrides the default expected file, so an ACTF re-run compares against the matching golden. */
+		-- Runs one case; options corrupt a value, check for undefined bits, or change the activation
 		procedure run_gemm_case(
             case_name     : string;
             check_no_x    : boolean := false;
@@ -384,6 +377,7 @@ begin
             read(ln, ovsar_v);
 			file_close(cfg_f);
 
+			-- Activation function, and the index of the value that can be corrupted
 			if force_actf >= 0 then
 				actf_use := force_actf;
 			else
@@ -398,7 +392,7 @@ begin
 			       " IVSAR=" & integer'image(ivsar_v) & " WVSAR=" & integer'image(wvsar_v) &
 			       " OVSAR=" & integer'image(ovsar_v) severity note;
 
-			-- Load A (row-major M*K, from IVSAR) and B (column-major K*N, from WVSAR) in ONE SRAM burst.
+			-- Load the inputs by rows and the weights by columns in one burst
 			sram_burst_start;
 			MabSramWEN <= (others => MEM_ASSERT);
 
@@ -430,7 +424,7 @@ begin
                 case_name & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
                 poll_ok);
 
-			-- Compare outputs in flat row-major m*N+n order, writing the actuals out for post-mortem.
+			-- Compare the outputs by rows, and write the actual values to a file
 			if exp_file_name'length > 0 then
 				file_open(exp_f, exp_file_name, read_mode);
 			else
@@ -471,7 +465,8 @@ begin
 		end procedure;
 
 	begin
-		----- Reset NPU -----
+		-- === Tests ===
+		-- Reset
 		report "[NPU_GEMM_TB] Starting NPU GEMM testbench (NEGCTRL=" &
 		       integer'image(NEGCTRL) & ")..." severity note;
 		ResetN <= '0';
@@ -482,12 +477,10 @@ begin
 		wait for 1 us;
 		report "[NPU_GEMM_TB] Reset complete." severity note;
 
-		-- The base case runs FIRST after reset, with no other CFG pokes ahead of it and every output checked for definedness.
-		-- That proves the GEMM registers (gemm_m, mK, gemm_yptr, M_m1_run) resolve to defined outputs from a cold, X-filled staging RAM once CFG is written.
+		-- Must stay first: it proves defined outputs from a cold start
 		run_gemm_case("base", check_no_x => true);
 
-		-- NPUCFG1 and reserved-offset readback smoke: GEMM reuses NPUCFG1[7:0] only, and offsets 7 (NPUCFG3, no storage) and 8 (reserved) must read 0.
-		-- Placed after base so base stays the first bus transaction, and harmless to any case since think_start fully overwrites NPUCFG1/NPUCR every time.
+		-- Register readback; offsets without storage read 0
 		report "[NPU_GEMM_TB] === NPUCFG1/reserved-offset readback ===" severity note;
 		mmr_write(MmrAddrNPUCFG1, std_logic_vector(to_signed(-12345, 32)));
 		mmr_read(MmrAddrNPUCFG1, rd);
@@ -504,8 +497,7 @@ begin
 		mmr_read(8, rd);
 		sb.check_slv("offset 8 (reserved) reads 0", rd, x"00000000");
 
-		-- Remaining groups: ordinary file-driven cases.
-		-- NEGCTRL=1 corrupts the MID-POSITION expected value of "asym", the index/transpose/order-discriminant case, which is a stronger single-error target than base's output 0.
+		-- Other cases; the negative control corrupts a value in the middle of one
 		run_gemm_case("asym", corrupt_mid => (NEGCTRL = 1));
 		run_gemm_case("sat");
 		run_gemm_case("degen_m1");
@@ -514,17 +506,16 @@ begin
 		run_gemm_case("degen_111");
 		run_gemm_case("maxfit");
 
-		-- The aen case runs twice: ACTF=0 (sigmoid), then a fallback poke with ACTF=1 (live ReLU) over the SAME cfg/in/w data.
-		-- Its accumulators are mixed-sign, so ReLU differs from sigmoid on every negative one and the re-run compares against the aen_relu golden, not the case's own sigmoid exp file.
+		-- The same data with the sigmoid and then with the rectifier
 		run_gemm_case("aen");
 		run_gemm_case("aen", force_actf => 1, exp_file_name => "npu_gemm_aen_relu_exp.txt");
 
-		----- Final verdict: the banner demanded depends on NEGCTRL -----
+		-- Verdict
 		wait for 1 us;
 		report "[NPU_GEMM_TB] All groups complete (" & integer'image(sb.errors) &
 		       " check(s) failed)." severity note;
 
-		-- Clean run: PASS demands a zero tally.
+		-- Clean run: no failure allowed
 		if NEGCTRL = 0 then
 			if sb.errors = 0 then
 				report LF & LF &
@@ -545,7 +536,7 @@ begin
 					severity warning;
 			end if;
 		else
-			-- Negative control: PASS demands exactly the one injected failure.
+			-- Negative control: exactly one failure
 			if sb.errors = 1 then
 				report LF & LF &
 					"    ##################################################" & LF &

@@ -1,7 +1,5 @@
--- VestaRV: formal harness for pmp_unit, against an independently written reference.
--- pmp_unit decides NAPOT by masking and walks entries with a hit flag. The reference here computes each region as a byte range [base, base+size) from the Privileged spec's definition, counting trailing ones, so a shared misreading of the mask trick does not cancel.
--- Purely combinational: viol = 0 for all inputs is the claim. Jasper proves it; pmp_fv_tb drives random vectors through it under GHDL, which is SIMULATION.
--- Hart-count independent: one core's checker.
+-- Formal harness: compares pmp_unit with an independently written reference
+-- Combinational: viol must be 0 for every input
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -20,9 +18,11 @@ entity pmp_fv is
         d_priv_m  : in  std_logic;
         d_read    : in  std_logic;
         d_write   : in  std_logic;
-        -- 0 f16, 1 d16, 2 f8, 3 d8 disagree with the reference; 4 foff, 5 doff not stuck at grant.
+
+        -- One bit per mismatch: f16, d16, f8, d8, foff, doff
         viol      : out std_logic_vector(5 downto 0);
-        -- 0 a U-mode grant, 1 a U-mode deny, 2 entry 0 did not decide, 3 a locked entry constrained M.
+
+        -- User grant, user deny, entry 0 not deciding, locked entry limiting machine mode
         cov       : out std_logic_vector(3 downto 0)
     );
 end entity;
@@ -33,7 +33,7 @@ architecture fv of pmp_fv is
     signal f16, d16, f8, d8, foff, doff : std_logic;
 
     -- === Reference model ===
-    -- Is byte address a inside entry i's region?  Everything is 34-bit byte math.
+    -- Is byte address a inside the region of entry i
     function in_region(
         cfg : std_logic_vector(127 downto 0);
         adr : std_logic_vector(479 downto 0);
@@ -64,7 +64,7 @@ architecture fv of pmp_fv is
 
             -- Power-of-two region
             when "11" =>
-                -- Trailing ones of pmpaddr give a 2**(t+3)-byte region.
+                -- Trailing ones of the address give the region size
                 t := 0;
                 for b in 0 to 29 loop
                     exit when p(b) = '0';
@@ -184,7 +184,7 @@ begin
         );
 
     -- === Checks and coverage ===
-    -- Entries 8..15 are not masked here for dut8: `count` is the whole statement of the truncation.
+    -- Each unit against the reference; the last two must always grant
     viol(0) <= '1' when f16 /= grant(cfg_flat, addr_flat, f_addr, f_priv_m, '0', '0', '1', 16) else '0';
     viol(1) <= '1' when d16 /= grant(cfg_flat, addr_flat, d_addr, d_priv_m, d_read, d_write, '0', 16) else '0';
     viol(2) <= '1' when f8  /= grant(cfg_flat, addr_flat, f_addr, f_priv_m, '0', '0', '1', 8) else '0';

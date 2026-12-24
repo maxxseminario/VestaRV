@@ -1,7 +1,6 @@
 -- VestaRV: TRNG bench support package
--- bench-support helpers for the TRNG peripheral testbench: register-map constants, bus plumbing, bounded SR polls, the reference SEED and TAPS, and a pure single-step Galois LFSR function.
--- Checker independence: TRNG_REF_SEED, TRNG_REF_TAPS and the sel-perturbation formula reproduce TrngRoEnsemble_sim.vhd's deterministic model exactly but are TB-owned copies, never read from the DUT, so any change to that stub must be mirrored here or the contract silently breaks.
--- The cycle-accurate reference replay (2-FF sync, decimator, 32-bit assembler, consume-and-pending mirror) needs live signals, so it lives as a process in TRNG_tb.vhd that reads only the bench's own shadow copies of EN, ROSEL and DECIM, clk, resetn and its record of qualifying TRNG0DR reads, never a DUT internal such as dr_word, word_valid or asm_reg.
+-- Register map, status polls and a reference model for the TRNG bench
+-- The reference copies the simulation model of the ring oscillators; change both together
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -10,37 +9,36 @@ use work.periph_tb_pkg.all;
 
 package trng_bfm_pkg is
 
-    -- ---- Register word-slot map, LOCAL to this bench: TRNG0 lives at 0x6900 and MemoryMap.vhd carries no slot constants for it. ----
-    constant TRNG_SLOT_CR : natural := 0;   -- rw: EN, DRDYIE, ALMIE, ROSEL, DECIM.
-    constant TRNG_SLOT_SR : natural := 1;   -- Mixed: DRDY and RUN are ro, ALMF is write-1-to-clear.
-    constant TRNG_SLOT_DR : natural := 2;   -- ro: the entropy word, and READING IT CONSUMES it.
-    constant TRNG_SLOT_HT : natural := 3;   -- Mixed: RCTC is rw, RUNLEN is an ro diagnostic.
+    -- Register slots; reading the data register consumes the word
+    constant TRNG_SLOT_CR : natural := 0;
+    constant TRNG_SLOT_SR : natural := 1;
+    constant TRNG_SLOT_DR : natural := 2;
+    constant TRNG_SLOT_HT : natural := 3;
 
-    -- ---- TRNG0CR bit positions, slot 0. ----------------------------------
+    -- Control register bits
     constant TRNG_CR_EN        : natural := 0;
     constant TRNG_CR_DRDYIE    : natural := 1;
     constant TRNG_CR_ALMIE     : natural := 2;
-    constant TRNG_CR_ROSEL_LO  : natural := 4;   -- Field [7:4].
-    constant TRNG_CR_DECIM_LO  : natural := 8;   -- Field [11:8].
+    constant TRNG_CR_ROSEL_LO  : natural := 4;
+    constant TRNG_CR_DECIM_LO  : natural := 8;
 
-    -- ---- TRNG0SR bit positions, slot 1. ----------------------------------
-    constant TRNG_SR_DRDY : natural := 0;   -- Read-only, corrected for the consume blind window.
-    constant TRNG_SR_ALMF : natural := 1;   -- Write-1-to-clear.
-    constant TRNG_SR_RUN  : natural := 2;   -- Read-only.
+    -- Status register bits
+    constant TRNG_SR_DRDY : natural := 0;
+    constant TRNG_SR_ALMF : natural := 1;
+    constant TRNG_SR_RUN  : natural := 2;
 
-    -- ---- TRNG0HT field positions, slot 3. --------------------------------
-    constant TRNG_HT_RCTC_LO   : natural := 0;    -- Field [7:0], rw.
-    constant TRNG_HT_RUNLEN_LO : natural := 16;   -- Field [21:16], ro diagnostic.
+    -- Health test register fields
+    constant TRNG_HT_RCTC_LO   : natural := 0;
+    constant TRNG_HT_RUNLEN_LO : natural := 16;
 
-    -- Guard bound for the SR and DRDY polls: one bus_read per iteration, about one clk, so the bound trips well inside the tb watchdog.
+    -- Limit on polls, well inside the watchdog of the bench
     constant TRNG_POLL_GUARD : natural := 20000;
 
-    -- ---- Sim-RO reference constants, which MUST match TrngRoEnsemble_sim.vhd. ---
-    -- Independent copies, never read from the DUT or from the sim stub itself.
+    -- Reference seed and taps, which must match TrngRoEnsemble_sim.vhd
     constant TRNG_REF_SEED : std_logic_vector(31 downto 0) := x"ACE1ACE1";
     constant TRNG_REF_TAPS : std_logic_vector(31 downto 0) := x"A3000000";
 
-    -- Build a TRNG0CR word in the field layout above, where bits 31:12 are reserved and left 0.
+    -- Build a control register word
     function trng_mk_cr(
         en,
         drdyie,
@@ -49,16 +47,15 @@ package trng_bfm_pkg is
         decim : std_logic_vector(3 downto 0))
         return std_logic_vector;
 
-    -- One Galois LFSR step, reproducing TrngRoEnsemble_sim's recurrence exactly.
-    -- Pure: the reference-replay process seeds itself with it and then advances the SAME way once per clk edge.
+    -- One step of the reference LFSR
     function trng_ref_lfsr_step(state : std_logic_vector(31 downto 0))
         return std_logic_vector;
 
-    -- The sel-perturbed seed the sim arch holds at while enable='0'.
+    -- Seed for a given oscillator selection
     function trng_seed_perturbed(sel : std_logic_vector(3 downto 0))
         return std_logic_vector;
 
-    -- Bounded poll of a single TRNG0SR flag bit until it reads exp_val.
+    -- Poll one status bit until it has the expected value, with a limit
     procedure trng_wait_flag(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -67,7 +64,7 @@ package trng_bfm_pkg is
         exp_val          : in    std_logic;
         done_ok          : out   boolean);
 
-    -- Bounded poll of TRNG0SR.DRDY (bit 0) until it reads '1'.
+    -- Poll until a word is ready, with a limit
     procedure trng_wait_drdy(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -76,11 +73,10 @@ package trng_bfm_pkg is
 
 end package trng_bfm_pkg;
 
-
 package body trng_bfm_pkg is
 
     -- === Register and reference helpers ===
-    -- Place each control field at its bit position, leaving the reserved bits at 0.
+    -- Build a control register word
     function trng_mk_cr(
         en,
         drdyie,
@@ -98,7 +94,7 @@ package body trng_bfm_pkg is
         return v;
     end function;
 
-    -- Shift right by one, and fold in the taps whenever the bit shifted out was set.
+    -- Shift right and apply the taps when a 1 leaves
     function trng_ref_lfsr_step(state : std_logic_vector(31 downto 0))
         return std_logic_vector is
     begin
@@ -109,7 +105,7 @@ package body trng_bfm_pkg is
         end if;
     end function;
 
-    -- The sel nibble is XORed into the low bits of the seed, matching the sim arch exactly.
+    -- The selection changes the low bits of the seed
     function trng_seed_perturbed(sel : std_logic_vector(3 downto 0))
         return std_logic_vector is
     begin
@@ -117,7 +113,7 @@ package body trng_bfm_pkg is
     end function;
 
     -- === Status polls ===
-    -- Re-read TRNG0SR until the named bit matches, or until the guard bound expires.
+    -- Read the status until the bit matches or the limit is reached
     procedure trng_wait_flag(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
@@ -136,11 +132,11 @@ package body trng_bfm_pkg is
                 exit;
             end if;
             guard := guard + 1;
-            exit when guard > TRNG_POLL_GUARD;   -- Bounded, so the poll can never hang; done_ok stays false on timeout.
+            exit when guard > TRNG_POLL_GUARD;
         end loop;
     end procedure;
 
-    -- Convenience wrapper: the DRDY case of trng_wait_flag.
+    -- Poll the ready bit
     procedure trng_wait_drdy(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;

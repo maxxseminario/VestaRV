@@ -1,14 +1,10 @@
 -- VestaRV: NPU packed-operand testbench
--- Bench for NPUCR.NPUWPK and NPUCR.NPUXPK at the MCU/chip generics (X_M=0, W_M=7, Y_M=7, N=24, RHO=2), where the unpacked input is Q0.24 and the unpacked weight Q7.24.
--- Method is DIFFERENTIAL, no golden files: every case runs twice over the same numbers, once with both mode bits clear over one-element-per-word staging and once with the bits under test set over packed staging, and the two output vectors must be BIT-IDENTICAL.
--- That is a fair demand only because the test data is exactly representable in both formats: each input is a 16-bit Q0.15 value scaled to Q0.24 and each weight a 16-bit Q3.12 value scaled to Q7.24. Magnitudes are bounded to +-0.5 and +-4.0 so no accumulator saturates, which would compare equal for the wrong reason.
--- Coverage is every mode with a packed walker: MLP with an odd input count, MLP with NPUBEN, MLP with the activation on, GEMM with odd K, CONV1D with its per-filter reload, plus XNOR, which must IGNORE both bits, plus the NPUCR readback of the two new bits.
--- NEGCTRL=0 is a clean run whose ALL-PASS banner needs a zero error tally; NEGCTRL=1 perturbs one packed weight half in the wpk-only MLP case, reaching exactly one neuron, so its banner needs a tally of exactly 1.
+-- Runs each case with unpacked and with packed operands and compares the outputs bit by bit
+-- Test data is exact in both formats; with NEGCTRL=1 exactly one check must fail
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
--- Standard libraries
 
 library std;
 use std.standard.all;
@@ -24,18 +20,17 @@ entity NPU_pack_tb is
 end NPU_pack_tb;
 
 architecture testbench of NPU_pack_tb is
-	----- Clock Information
-	-- 25 MHz / 40 ns: the rate the NPU netlist is closed at, kept here so this bench can be re-run against the gate netlist unchanged.
+	-- === Constants ===
+	-- Clock rate that the gate netlist also meets
 	constant CLK_FREQ   : integer 	:= 25e6;
 	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
 
-	----- Constants
-
-	-- Memory port levels
+	-- Active-low memory strobes
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
-	-- Memory address bus constants, defined locally rather than pulling in work.MemoryMap.
+
+	-- Register addresses
 	constant MmrAddrNPUCR		: natural	:= 0;
 	constant MmrAddrNPUIVSAR	: natural	:= 1;
 	constant MmrAddrNPUWVSAR	: natural	:= 2;
@@ -44,29 +39,30 @@ architecture testbench of NPU_pack_tb is
 	constant MmrAddrNPUCFG1		: natural	:= 5;
 	constant MmrAddrNPUCFG2		: natural	:= 6;
 
-	-- FROZEN MCU/chip generics.
+	-- Fixed point formats of the chip NPU
 	constant X_M_BITS					: integer := 0;
 	constant W_M_BITS					: integer := 7;
 	constant Y_M_BITS					: integer := 7;
 	constant N_BITS						: integer := 24;
 	constant RHO						: integer := 2;
 
-	-- Scale factors from the packed formats to the datapath formats: the SAME shifts the RTL applies when it widens a packed half.
-	constant XPK_SCALE					: integer := 2**(N_BITS - 15);	-- Q0.15  -> Q0.24
-	constant WPK_SCALE					: integer := 2**(N_BITS - 12);	-- Q3.12  -> Q7.24
+	-- Scale from a packed value to the datapath format
+	constant XPK_SCALE					: integer := 2**(N_BITS - 15);
+	constant WPK_SCALE					: integer := 2**(N_BITS - 12);
 
-	-- Staging-RAM layout (word indices).  Unpacked and packed copies of the same vectors live side by side so one case can run both ways with no re-staging in between.
-	constant IX_U		: natural := 0;			-- inputs, one element per word
-	constant IX_P		: natural := 256;		-- inputs, two per word
-	constant IW_U		: natural := 512;		-- weights, one element per word
-	constant IW_P		: natural := 1536;		-- weights, two per word
-	constant OY_REF		: natural := 2048;		-- reference (unpacked) outputs
-	constant OY_DUT		: natural := 2304;		-- packed-run outputs
+	-- Staging RAM layout: unpacked and packed copies, then both output vectors
+	constant IX_U		: natural := 0;
+	constant IX_P		: natural := 256;
+	constant IW_U		: natural := 512;
+	constant IW_P		: natural := 1536;
+	constant OY_REF		: natural := 2048;
+	constant OY_DUT		: natural := 2304;
 
 	-- Limit on waiting for a run to finish
 	constant THINK_POLL_MAX				: natural := 200000;
 
-	----- NPU Port Signals
+	-- === Signal declarations ===
+	-- NPU registers and status
 	signal Clk			: std_logic;
 	signal ResetN		: std_logic;
 	signal MabMmrA		: std_logic_vector(3 downto 0)
@@ -82,14 +78,15 @@ architecture testbench of NPU_pack_tb is
 	signal NpuActive	: std_logic;
 	signal ThinkDoneIrq	: std_logic;
 
-	-- Memory port from the NPU to the staging RAM
+	-- SRAM port of the NPU
 	signal NpuSramA_out	: std_logic_vector(11 downto 0);
 	signal NpuSramD_out	: std_logic_vector(31 downto 0);
 	signal NpuSramCLK_out	: std_logic;
 	signal NpuSramCEN_out	: std_logic;
 	signal NpuSramGWEN_out	: std_logic;
 	signal NpuSramWEN_out	: std_logic_vector(3 downto 0);
-	----- MCU to SRAM Interface Signals (Testbench controlled)
+
+	-- SRAM port driven by this bench
 	signal MabSramA		: std_logic_vector(11 downto 0)
 							:= (others => '0');
 	signal MabSramD		: std_logic_vector(31 downto 0)
@@ -107,7 +104,7 @@ architecture testbench of NPU_pack_tb is
 	shared variable sb : scoreboard;
 
 begin
-	----- Component Instantiations
+	-- === Device under test ===
 
 	-- NPU under test
 	NPU_INST: entity work.NPU
@@ -148,7 +145,7 @@ begin
 		ThinkDoneIrq => ThinkDoneIrq
 	);
 
-	-- SRAM Clock Gate
+	-- Gated SRAM clock
 	SRAM_CLK_CG: entity work.ClkGate
 	port map(
 		ClkIn	=> Clk,
@@ -156,7 +153,7 @@ begin
 		ClkOut	=> MabSramCLK
 	);
 
-	-- Single-Port SRAM Instantiation (the NPU staging RAM)
+	-- Staging RAM of the NPU
 	SRAM_INST: entity work.sram1p16k_hvt_pg
 	port map(
 		A		=> NpuSramA_out,
@@ -175,7 +172,7 @@ begin
 	SramClkEn <= '1' when (MabSramCEN = MEM_ASSERT) else '0';
 	MabSramQ  <= NpuSramQ;
 
-	-- Clock Process
+	-- Main clock
 	CLK_PROCESS: process
 	begin
 		Clk	<= '0';
@@ -185,17 +182,19 @@ begin
 	end process CLK_PROCESS;
 	MabMmrCLK	<= Clk;
 
-	-- Main Test Simulation Process
+	-- === Test sequence ===
+	-- Runs all cases
 	SIM_PROCESS: process
 		type int_array is array (natural range <>) of integer;
 
 		variable rd			: std_logic_vector(31 downto 0);
-		-- Packed 16-bit test operands, as plain signed integers.  The unpacked copies are these times XPK_SCALE / WPK_SCALE, so every value is exact in both layouts.
+
+		-- Test operands as signed integers
 		variable xs			: int_array(0 to 63);
 		variable ws			: int_array(0 to 63);
 		variable lfsr		: std_logic_vector(31 downto 0) := x"ACE1BEEF";
 
-		/* Signed decimal image of a word.  NOT periph_tb_pkg's img(), which converts through UNSIGNED and hits INTEGER'HIGH -- aborting the run -- on any word with bit 31 set; these outputs are signed Q7.24 and are negative about half the time. */
+		-- Signed decimal image, needed because outputs can be negative
 		function simg(v : std_logic_vector) return string is
 		begin
 			for i in v'range loop
@@ -206,7 +205,7 @@ begin
 			return integer'image(to_integer(signed(v)));
 		end function;
 
-		-- to_sl: integer 0/1 to std_logic, for packing the single-bit NPUCR fields.
+		-- Integer flag to a bit
 		function to_sl(v : integer) return std_logic is
 		begin
             if v = 0 then
@@ -216,8 +215,8 @@ begin
             end if;
 		end function;
 
-		/* One step of a maximal-length 32-bit LFSR, sixteen shifts at a time so consecutive draws are uncorrelated.
-		   Deliberately NOT an integer LCG: a 32-bit multiply overflows VHDL's INTEGER and aborts the run. */
+		-- Advance the random generator
+		-- Not a multiply, which would overflow INTEGER
 		procedure step_lfsr(variable r : inout std_logic_vector(31 downto 0)) is
 			variable fb : std_logic;
 		begin
@@ -227,9 +226,7 @@ begin
 			end loop;
 		end procedure;
 
-		/* A pseudo-random packed operand with a magnitude FLOOR.
-		   The floor matters: a near-zero weight makes its neuron insensitive to that weight, which would let a packing bug pass unnoticed, and it is also what makes the negative control's single perturbation guaranteed-visible.
-		   Magnitude lands in [2048, 16383], i.e. +-0.5 for a Q0.15 input and +-4.0 for a Q3.12 weight. */
+		-- Random operand, never near zero so that every weight affects its output
 		procedure rand_operand(
             variable r : inout std_logic_vector(31 downto 0);
             result     : out   integer) is
@@ -246,9 +243,7 @@ begin
 			result := m;
 		end procedure;
 
-		----- MMR primitives (falling-edge idiom, identical to the other NPU benches) -----
-
-		-- Writes a memory-mapped register
+		-- Write one register
 		procedure mmr_write(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -264,7 +259,7 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
-		-- Reads a memory-mapped register
+		-- Read one register
 		procedure mmr_read(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -278,8 +273,8 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		/* SRAM primitives (backdoor MCU-side access).
-		   MabSramCLK is a GATED clock: it only toggles once MabSramCEN is already asserted, so a burst must open CEN off the FREE-RUNNING Clk and wait on MabSramCLK only after that. */
+		-- Open an SRAM burst
+		-- The SRAM clock runs only while the chip enable is low, so wait on the main clock first
 		procedure sram_burst_start is
 		begin
 			wait until falling_edge(Clk);
@@ -287,14 +282,14 @@ begin
 			wait until falling_edge(MabSramCLK);
 		end procedure;
 
-		-- Releases the write enables and closes the SRAM clock gate
+		-- Close an SRAM burst
 		procedure sram_burst_stop is
 		begin
 			MabSramWEN <= (others => MEM_DEASSERT);
 			MabSramCEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- One word into an open burst
+		-- Write one word in an open burst
 		procedure sram_write_word(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -307,7 +302,7 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- One word out of an open burst
+		-- Read one word in an open burst
 		procedure sram_read_word(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -318,7 +313,7 @@ begin
 			result := MabSramQ;
 		end procedure;
 
-		-- One NPUCR word.  The two new bits ride byte lane 3 with ACTF, which is why the lane-3 write in the RTL had to widen from 25:24 to 27:24.
+		-- Build a control register word, highest field first
 		function cr_word(
             mode,
             ben,
@@ -331,20 +326,24 @@ begin
             nn_m1 : integer)
 			return std_logic_vector is
 		begin
-			return "0000" &									-- 31:28 unimplemented, read 0
-			       to_sl(xpk) &								-- 27 NPUXPK
-			       to_sl(wpk) &								-- 26 NPUWPK
-			       std_logic_vector(to_unsigned(actf, 3)) &	-- 25:23 ACTF
-			       std_logic_vector(to_unsigned(mode, 3)) &	-- 22:20 MODE
-			       '0' &									-- 19 TDIE
-			       to_sl(ben) &								-- 18 BEN
-			       to_sl(aen) &								-- 17 AEN
-			       to_sl(think) &							-- 16 THINK
-			       std_logic_vector(to_unsigned(ni_m1, 8)) &-- 15:8 NI
-			       std_logic_vector(to_unsigned(nn_m1, 8));	-- 7:0  NN
+			return "0000" &
+			       -- Input and weight packing
+			       to_sl(xpk) &
+			       to_sl(wpk) &
+			       -- Activation function and mode
+			       std_logic_vector(to_unsigned(actf, 3)) &
+			       std_logic_vector(to_unsigned(mode, 3)) &
+			       -- Interrupt enable, bias, activation and start
+			       '0' &
+			       to_sl(ben) &
+			       to_sl(aen) &
+			       to_sl(think) &
+			       -- Input and neuron counts
+			       std_logic_vector(to_unsigned(ni_m1, 8)) &
+			       std_logic_vector(to_unsigned(nn_m1, 8));
 		end function;
 
-		-- Bounded poll of NPUCR bit 16 (THINK).  Bit 16 is the NPUTHINK flop re-inserted into the readback; if that re-insertion ever regressed, every case here would time out rather than silently pass.
+		-- Wait for the start bit to clear, with a limit
 		procedure think_poll(
             bound : natural;
             ok    : out boolean) is
@@ -365,7 +364,7 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- Program the address registers, the per-mode config words and NPUCR (with THINK), then wait for completion.
+		-- Program one run, start it and wait for the end
 		procedure run_think(
             tag   : string;
             mode,
@@ -395,8 +394,8 @@ begin
                 poll_ok);
 		end procedure;
 
-		/* Stage nx inputs and nw weights in BOTH layouts.
-		   corrupt_w >= 0 perturbs that one weight ELEMENT in the PACKED copy only (bit 12 of the 16-bit half, i.e. exactly 1.0 in Q3.12) and leaves the unpacked copy alone -- the negative control. */
+		-- Store inputs and weights in both layouts
+		-- A corrupt_w of 0 or more changes that weight in the packed copy only
 		procedure stage_operands(
             nx,
             nw        : natural;
@@ -407,7 +406,7 @@ begin
 			sram_burst_start;
 			MabSramWEN <= (others => MEM_ASSERT);
 
-			-- Inputs: one Q0.24 element per word, then two Q0.15 elements per word.
+			-- Inputs, unpacked then packed
 			for i in 0 to nx - 1 loop
 				sram_write_word(IX_U + i, std_logic_vector(to_signed(xs(i) * XPK_SCALE, 32)));
 			end loop;
@@ -421,7 +420,7 @@ begin
 				sram_write_word(IX_P + i, hi & lo);
 			end loop;
 
-			-- Weights: one Q7.24 element per word, then two Q3.12 elements per word.
+			-- Weights, unpacked then packed
 			for j in 0 to nw - 1 loop
 				sram_write_word(IW_U + j, std_logic_vector(to_signed(ws(j) * WPK_SCALE, 32)));
 			end loop;
@@ -432,6 +431,8 @@ begin
 				else
 					hi := (others => '0');
 				end if;
+
+				-- Negative control
 				if corrupt_w >= 0 then
 					if corrupt_w = 2*j then
                         h := lo;
@@ -448,8 +449,8 @@ begin
 			sram_burst_stop;
 		end procedure;
 
-		/* One differential case: run unpacked into OY_REF, run packed into OY_DUT, demand equality on nout words.
-		   Also demands that the reference is not identically zero, so a DUT that wrote nothing (or wrote zeros) cannot pass vacuously. */
+		-- Run one case both ways and compare
+		-- The reference must not be all zero, so an idle NPU cannot pass
 		procedure run_case(
             case_name : string;
             mode,
@@ -476,7 +477,7 @@ begin
 
 			stage_operands(nx, nw, corrupt_w);
 
-			-- Reference leg: both bits CLEAR, one element per word.
+			-- Reference run with unpacked operands
 			run_think(
                 case_name & "/ref",
                 mode,
@@ -493,7 +494,7 @@ begin
                 IW_U,
                 OY_REF);
 
-			-- Device leg: the bits under test, over the packed copies of the same numbers.
+			-- Same run with packed operands
             if use_xpk = 1 then
                 iv := IX_P;
             else
@@ -542,7 +543,7 @@ begin
 		variable ref_w, dut_w   : std_logic_vector(31 downto 0);
 		variable corrupt_idx    : integer := -1;
 	begin
-		----- Reset NPU -----
+		-- Reset the NPU
 		report "[NPU_PACK_TB] Starting NPU packed-operand testbench (NEGCTRL=" &
 		       integer'image(NEGCTRL) & ")..." severity note;
 		ResetN <= '0';
@@ -553,15 +554,14 @@ begin
 		wait for 1 us;
 		report "[NPU_PACK_TB] Reset complete." severity note;
 
-		/* Negative control: perturb weight ELEMENT 0 of the packed copy only.  Weights are neuron-major, so element 0 belongs to neuron 0 alone and exactly one of mlp_wpk's five outputs can move.
-		   The perturbation is bit 12 of the Q3.12 half, i.e. exactly 1.0, and rand_operand's magnitude floor guarantees the paired input is at least 0.0625, so the accumulator shift is far larger than a rounding step and cannot vanish. */
+		-- The negative control changes one weight, which belongs to one neuron only
 		if NEGCTRL = 1 then
 			corrupt_idx := 0;
 		else
 			corrupt_idx := -1;
 		end if;
 
-		-- Deterministic operand set, generated once and reused by every case.
+		-- One set of operands for all cases
 		for i in xs'range loop
 			rand_operand(lfsr, xs(i));
 		end loop;
@@ -569,8 +569,8 @@ begin
 			rand_operand(lfsr, ws(j));
 		end loop;
 
-		-- NPUCR readback: the two new bits must be readable, the bits above them must still read 0, and NPUTHINK must still appear at bit 16.
-		-- That last check is a standing regression guard: NPUTHINK is a separate flop re-inserted into the readback word, and widening that word is exactly the edit that could drop it again.
+		-- === Tests ===
+		-- Packing bits read back and the start bit stays in place
 		report "[NPU_PACK_TB] === NPUCR readback ===" severity note;
 		mmr_write(MmrAddrNPUCR, cr_word(0, 0, 0, 0, 0, 1, 1, 16#5A#, 16#3C#));
 		mmr_read(MmrAddrNPUCR, rd);
@@ -586,7 +586,7 @@ begin
 		mmr_read(MmrAddrNPUCR, rd);
 		sb.check_slv("NPUCR pack bits clear again", rd(27 downto 26), "00");
 
-		-- MLP, K=7 (ODD): the input walk crosses packed-word boundaries inside a neuron and restarts at element 0 for the next neuron, so a walker that packed the ADDRESS rather than the ELEMENT index would drift on the second neuron.
+		-- Fully connected, odd input count, so neurons cross packed words
 		cfg1_v := (others => '0');
 		cfg2_v := (others => '0');
 		run_case("mlp_xpk", 0, 0, 0, 0, 6, 4, cfg1_v, cfg2_v, 7, 35, 5, 0, 1);
@@ -608,33 +608,29 @@ begin
             corrupt_w => corrupt_idx);
 		run_case("mlp_both", 0, 0, 0, 0, 6, 4, cfg1_v, cfg2_v, 7, 35, 5, 1, 1);
 
-		-- MLP with NPUBEN: each neuron's weight block is 1+K = 5 elements, an ODD count, so neuron n's block starts in the low half for even n and the high half for odd n.
-		-- The bias element is fetched from the weight stream with no input fetch, which is the one place the two walkers advance at different rates.
+		-- With bias, so that weight blocks start in either half of a word
 		run_case("mlp_ben", 0, 1, 0, 0, 3, 2, cfg1_v, cfg2_v, 4, 15, 3, 1, 1);
 
-		-- Activation on (sigmoid): proves the packed operands reach the activation path unchanged.
+		-- With the sigmoid activation
 		run_case("mlp_aen_sig", 0, 0, 1, 0, 6, 4, cfg1_v, cfg2_v, 7, 35, 5, 1, 1);
-		-- ReLU, whose output word shape differs from the sigmoid's.
+
+		-- With the ReLU activation
 		run_case("mlp_aen_relu", 0, 0, 1, 1, 6, 4, cfg1_v, cfg2_v, 7, 35, 5, 1, 1);
 
-		-- GEMM, M=3 x K=3 x N=2 with an ODD K: the input row base mK advances by 3 elements per row, so rows 0/1/2 start in the low, high and low halves respectively -- the straddle a word-domain row pointer could not express.
-		-- The weight walk reloads to element 0 of the B block once per row.
-		cfg1_v := std_logic_vector(to_unsigned(2, 32));		-- M-1
+		-- Matrix multiply with an odd row length
+		cfg1_v := std_logic_vector(to_unsigned(2, 32));
 		cfg2_v := (others => '0');
 		run_case("gemm_odd_k", 3, 0, 0, 0, 2, 1, cfg1_v, cfg2_v, 9, 6, 6, 1, 1);
 
-		-- CONV1D: Cin=2, L=8, taps K=3, S=1, D=1, Lout=6, Cout=2, bias on.
-		-- This is the walker-heavy case: the input address is the four-term sum IVSAR + c*L + j*S + k*D (all in the ELEMENT domain under packing), and the weight offset RELOADS to the filter base for every output j, then snapshots the next filter's base at the filter boundary.  The per-filter block is 1 + Cin*K = 7 elements, ODD, so filter 1 starts in the other half.
-		cfg1_v := std_logic_vector(to_unsigned(1, 8)) &		-- 31:24 Cin-1
-		          std_logic_vector(to_unsigned(8, 16)) &	-- 23:8  L
-		          x"1" &									-- 7:4   D
-		          x"1";										-- 3:0   S
-		cfg2_v := std_logic_vector(to_unsigned(6, 32));		-- Lout
+		-- Convolution with bias, where each filter block has an odd length
+		cfg1_v := std_logic_vector(to_unsigned(1, 8)) &
+		          std_logic_vector(to_unsigned(8, 16)) &
+		          x"1" &
+		          x"1";
+		cfg2_v := std_logic_vector(to_unsigned(6, 32));
 		run_case("conv_c2", 1, 1, 0, 0, 2, 1, cfg1_v, cfg2_v, 16, 14, 12, 1, 1);
 
-		-- XNOR must IGNORE both bits: it already packs 32 one-bit operands per word and walks whole words, so the run shadows are forced off for MODE 2.
-		-- Same problem run with the bits clear and with both set; the two output vectors must agree.
-		-- K=40 over 2 words per neuron (NPUNI=1), 3 neurons, THRESH=0.
+		-- The binary mode must ignore both packing bits
 		report "[NPU_PACK_TB] === case: xnor_bits_inert ===" severity note;
 		sram_burst_start;
 		MabSramWEN <= (others => MEM_ASSERT);
@@ -647,8 +643,10 @@ begin
 		sram_write_word(IW_U + 4, x"00000000");
 		sram_write_word(IW_U + 5, x"00000000");
 		sram_burst_stop;
-		cfg1_v := (others => '0');							-- THRESH = 0
-		cfg2_v := std_logic_vector(to_unsigned(40, 32));	-- K = 40
+
+		-- Zero threshold
+		cfg1_v := (others => '0');
+		cfg2_v := std_logic_vector(to_unsigned(40, 32));
 		run_think(
             "xnor/bits-clear",
             2,
@@ -694,7 +692,7 @@ begin
 		end loop;
 		sram_burst_stop;
 
-		----- Final verdict -----
+		-- === Verdict ===
 		wait for 1 us;
 		report "[NPU_PACK_TB] All groups complete (" & integer'image(sb.errors) &
 		       " check(s) failed)." severity note;
@@ -717,7 +715,7 @@ begin
 					severity warning;
 			end if;
 		else
-			-- Negative control: exactly one packed weight half was perturbed, and weights are neuron-major, so exactly one of mlp_wpk's five outputs must disagree.
+			-- The changed weight must fail exactly one check
 			if sb.errors = 1 then
 				report LF & LF &
 					"    ##################################################" & LF &

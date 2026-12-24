@@ -1,6 +1,5 @@
--- VestaRV: serial flash model
--- Behavioural AT45DB021E-class DataFlash on the SPI boot path: it serves the program image, re-read from the .rcf file on every flash reset, as binary ASCII words one per line.
--- The device starts in DEEP POWER-DOWN, so boot code must issue a correctly framed ABh wake-up; ABh and B9h take effect only on the RISING edge of CSb after the opcode is shifted in.
+-- Serial flash model for the SPI boot path, like the AT45DB021E
+-- It starts in deep power-down; a power command acts only when CSb rises
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -18,28 +17,29 @@ entity serial_flash is
 	);
 	port
 	( 
-		CSb		: in	std_logic;	-- Chip select, active low
+		-- SPI bus
+		CSb		: in	std_logic;
 		SPCLK	: in	std_logic;
 		MOSI	: in	std_logic;
 		MISO	: out	std_logic;
 
-		-- For Testing Only
+		-- For the bench: reload the image, awake flag, and image file
 		mem_reset 	: in 	std_logic; 
-		awake 		: out 	std_logic; -- For testing only, indicates the flash is awake
+		awake 		: out 	std_logic;
 		RAM_FILE_PATH : in string(1 to 29) := "../rcf/xxxrv32ui-p-simple.rcf"
 	);
 end serial_flash;
 
 architecture behavioral of serial_flash is
 
-	-- Automatically offset the code from the RCF file to match the MCU memory map.
-	-- In the real hardware the linker script does this.
-
 	-- === Types and signal declarations ===
+	-- Memory
 	constant RamSizeWords : natural := RamSizeBytes / 4;
 
 	type memoryt is array (0 to RamSizeWords - 1) of std_logic_vector(31 downto 0);
 	signal mem : memoryt;
+
+	-- Command state
 	type stateT is (
         Idle,
         RXAdd1,
@@ -49,11 +49,13 @@ architecture behavioral of serial_flash is
         ReadStatus
     );
 	signal state : stateT;
+
+	-- Shift registers
 	signal bitcount : natural range 0 to 8;
 	signal RXSr : std_logic_vector(7 downto 0);
 	signal TXSr : std_logic_vector(7 downto 0);
-	-- Power-state model of the AT45DB021E (DataFlash family): the device starts in deep power-down, so boot code must issue a correctly framed ABh wake-up.
-	-- ABh (resume) and B9h (deep power-down) take effect only on the RISING edge of CSb after the opcode is shifted in, and the tRDPD wake-up timer starts at that CSb edge.
+
+	-- Power state, and commands that wait for CSb to rise
 	signal PowerOn : boolean := false;
 	signal WakePending : boolean := false;
 	signal SleepPending : boolean := false;
@@ -61,8 +63,7 @@ architecture behavioral of serial_flash is
 begin
 
 	-- === Image loading ===
-	-- The rcf image is re-read on every flash reset: a simulation convenience, not physical-chip behaviour.
-	-- It expects the flash contents as binary ASCII strings, one 32-bit word per line.
+	-- Loads the image at each reset; the file has one word per line, as binary text
 	read_file: process(mem_reset)
     file ROM_File : text;
     variable ROM_File_line : LINE;
@@ -73,17 +74,17 @@ begin
     variable file_status : FILE_OPEN_STATUS;
 begin
     if rising_edge(mem_reset) then
-        -- Open the file specified by RAM_FILE_PATH
         file_open(file_status, ROM_File, RAM_FILE_PATH, READ_MODE);
 
         if file_status = OPEN_OK then
             i := 0;
-            -- Clear the memory array before loading new data
+
+            -- Clear the old contents
             for j in 0 to RamSizeWords - 1 loop
-                mem(j) <= (others => '0'); -- Optional: Clear memory to avoid stale data
+                mem(j) <= (others => '0');
             end loop;
 
-            -- Read the file line by line
+            -- Load line by line
             while not endfile(ROM_File) loop
                 readline(ROM_File, ROM_File_line);
                 read(ROM_File_line, data, GOOD);
@@ -106,7 +107,6 @@ begin
                     i := i + 1;
                 end if;
             end loop;
-            -- Close the file after reading
             file_close(ROM_File);
         else
         end if;
@@ -114,11 +114,11 @@ begin
 end process read_file;
 
 	-- === Serial port ===
-	-- SPI slave shift engine: samples MOSI on the rising SPCLK edge, drives MISO on the falling edge, and runs the opcode/address/read state machine.
+	-- Samples MOSI on the rising clock edge and drives MISO on the falling edge
 	process(CSb, SPCLK)
-		-- The memory map address.
+
+		-- Address on the bus, and its position in the memory
 		variable Address : std_logic_vector(23 downto 0) := (others=>'0');
-		-- The memory map address shifted so the RAM data begins at address 0.
 		variable AddressInt : natural;
 		variable AddressOffset : natural;
 		variable AddressShifted : natural;
@@ -128,7 +128,7 @@ end process read_file;
 				bitcount <= bitcount + 1;
 				RXSr <= RXSr(6 downto 0) & MOSI;
 
-				-- Once a power-mode opcode has been latched, the real device ignores everything else on the bus until CSb is deasserted.
+				-- After a power command, all others are ignored until CSb rises
 				if state = Idle and bitcount = 7 and (WakePending or SleepPending) then
 					if RXSr(6 downto 0) & MOSI = X"03" or RXSr(6 downto 0) & MOSI = X"0B"
 							or RXSr(6 downto 0) & MOSI = X"D7" then
@@ -138,14 +138,14 @@ end process read_file;
 							severity warning;
 					end if;
 				elsif state = Idle and bitcount = 7 then
+					-- Wake up
 					if RXSr(6 downto 0) & MOSI = X"AB" then
-						-- Resume from Deep Power-Down, taking effect only after CSb deassertion (see the CSb = '1' branch below).
 						WakePending <= true;
 					elsif RXSr(6 downto 0) & MOSI = X"B9" then
-						-- Deep Power-Down. Also deferred until CSb deassertion.
+						-- Deep power-down
 						SleepPending <= true;
 					elsif RXSr(6 downto 0) & MOSI = X"D7" and PowerOn then
-						-- Status register read command (D7h).
+						-- Read the status register
 						state <= ReadStatus;
 					elsif (RXSr(6 downto 0) & MOSI = X"03" or RXSr(6 downto 0) & MOSI = X"0B"
 							or RXSr(6 downto 0) & MOSI = X"D7") and not PowerOn then
@@ -160,7 +160,8 @@ end process read_file;
 					bitcount <= 0;
 					if PowerOn and ReadyBit = '1' then
 						if state = Idle then
-							if (RXSr = X"03") or (RXSr = X"0B") then	-- Read Low Frequency or Read High Frequency command
+							-- Read command
+							if (RXSr = X"03") or (RXSr = X"0B") then
 								state <= RXAdd1;
 							end if;
 						elsif state = RXAdd1 then
@@ -175,6 +176,7 @@ end process read_file;
 							end if;
 							state <= Reading;
 						elsif state = Reading then
+							-- Send bytes from the memory
 							AddressInt := to_integer(unsigned(Address(Address'high downto 2)));
 							AddressOffset := ProgramAddress / 4;
 							AddressShifted := AddressInt - AddressOffset;
@@ -196,6 +198,7 @@ end process read_file;
 							end if;
 							Address := std_logic_vector(unsigned(Address) + 1);
 						elsif state = ReadStatus then
+							-- Send the status
 							TXSr <= (
                                 7      => ReadyBit,
                                 others => '0'
@@ -207,8 +210,7 @@ end process read_file;
 				end if;
 			end if;
 		else
-			-- CSb deasserted: a pending power-mode opcode takes effect NOW.
-			-- For a wake-up this is the point where the real part starts its tRDPD timer, and the ReadyBit process below adds that delay.
+			-- CSb is high: a waiting power command acts now
 			if WakePending then
 				PowerOn <= true;
 				WakePending <= false;
@@ -221,21 +223,23 @@ end process read_file;
 			bitcount <= 0;
 		end if;
 	end process;
-	MISO <= TXSr(7);   -- MISO is the top bit of the transmit shift register
 
-	-- tRDPD wake-up timer: the device only answers reads once this delay has elapsed after the resume took effect.
+	-- High bit first
+	MISO <= TXSr(7);
+
+	-- Reads work only after the wake-up time
 	process
 	begin
 		ReadyBit <= '0';
 		wait until PowerOn = true;
-		wait for 35 us;	-- AT45DB021E tRDPD max: exit-deep-power-down time, measured from CSb deassertion
+		wait for 35 us;
 		if PowerOn = true then
 			ReadyBit <= '1';
 			wait until PowerOn = false;
 		end if;
 	end process;
 
-	awake <= ReadyBit; -- For testing only, indicates the flash is awake
+	-- Awake flag
+	awake <= ReadyBit;
 
 end behavioral;
-

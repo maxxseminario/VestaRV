@@ -1,9 +1,6 @@
 -- VestaRV: NPU CONV1D testbench
--- CONV1D mode (NPUCR.MODE = 1), a separate leg from the mode-0 MLP fixture NPU_tb.
--- Instantiates the NPU and staging-RAM model at the MCU/chip generics (X_M=0, W_M=7, Y_M=7, N=24, RHO=2), NOT the entity's own bench defaults, and drives file-driven cases.
--- Golden files npu_conv_<case>_{cfg,in,w,exp}.txt come from verification/npu/gen_conv_vectors.py and reach the run directory as symlinks.
--- The base case runs first after ResetN deasserts, with no warm-up CFG pokes ahead of it, and every output is checked for definedness before the numeric compare.
--- NEGCTRL=0 is a clean run whose ALL-PASS banner needs a zero error tally; NEGCTRL=1 corrupts exactly one expected value of the base case, and its banner needs a tally of exactly 1.
+-- Runs convolution cases from files made by verification/npu/gen_conv_vectors.py
+-- NEGCTRL=1 corrupts one expected value and must give exactly one failure
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -16,7 +13,7 @@ use std.textio.all;
 use std.env.all;
 library work;
 use work.periph_tb_pkg.all;
--- Synthesizable Fixed Point libraries created by David Bishop for VHDL 2008
+-- Fixed-point libraries
 use work.fixed_float_types.all;
 use work.fixed_pkg.all;
 
@@ -27,18 +24,16 @@ entity NPU_conv_tb is
 end NPU_conv_tb;
 
 architecture testbench of NPU_conv_tb is
-	----- Clock Information
-	-- 25 MHz / 40 ns is the bench-driven closure rate: the NPU synthesis close and its SDF are at 40 ns, so the tb must drive the rate the netlist was closed at.
-	constant CLK_FREQ   : integer 	:= 25e6;                 -- 25 MHz
-	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;     -- 40 ns
+	-- === Constants ===
+	-- Clock, at the rate the netlist is closed at
+	constant CLK_FREQ   : integer 	:= 25e6;
+	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
-
-	----- Constants
 
 	-- Memory port levels
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
-	-- Memory address bus constants, defined locally rather than pulling in work.MemoryMap.
+	-- Register offsets
 	constant MmrAddrNPUCR		: natural	:= 0;
 	constant MmrAddrNPUIVSAR	: natural	:= 1;
 	constant MmrAddrNPUWVSAR	: natural	:= 2;
@@ -46,19 +41,21 @@ architecture testbench of NPU_conv_tb is
 	constant MmrAddrNPUSR		: natural	:= 4;
 	constant MmrAddrNPUCFG1		: natural	:= 5;
 	constant MmrAddrNPUCFG2		: natural	:= 6;
-	constant MmrAddrNPUCFG3		: natural	:= 7;	-- no storage; always reads 0
+	-- No storage, reads zero
+	constant MmrAddrNPUCFG3		: natural	:= 7;
 
-	-- FROZEN MCU/chip generics: the NPU entity's own defaults are the bench config Q0.15/Q3.15, and using those here would diverge from silicon and from gen_conv_vectors.py's golden model.
+	-- Chip generics, as used by the vector generator, not the NPU defaults
 	constant X_M_BITS					: integer := 0;
     constant W_M_BITS					: integer := 7;
     constant Y_M_BITS					: integer := 7;
 	constant N_BITS						: integer := 24;
 	constant RHO						: integer := 2;
 
-	-- Bounded poll ceiling: the largest case (multi) is ~10.3k NpuClk cycles, so this clears every case with margin while staying far short of the 100 ms / 2.4M-cycle tb watchdog.
+	-- Longest wait for a case to finish, in clocks
 	constant THINK_POLL_MAX				: natural := 100000;
 
-    ----- NPU Port Signals
+    -- === Signal declarations ===
+    -- NPU ports
     signal Clk			: std_logic;
     signal ResetN		: std_logic;
 	signal  MabMmrA		: std_logic_vector(3 downto 0)
@@ -87,7 +84,7 @@ architecture testbench of NPU_conv_tb is
     signal NpuSramCEN_out	: std_logic;
     signal NpuSramGWEN_out	: std_logic;
     signal NpuSramWEN_out	: std_logic_vector(3 downto 0);
-    ----- MCU to SRAM Interface Signals (Testbench controlled)
+    -- Bench side of the SRAM port
     signal MabSramA		: std_logic_vector(11 downto 0)
 							:= (others => '0');
     signal MabSramD		: std_logic_vector(31 downto 0)
@@ -105,8 +102,8 @@ architecture testbench of NPU_conv_tb is
 	shared variable sb : scoreboard;
 
 begin
-    ----- Component Instantiations
-    -- NPU instantiation (without internal SRAM), at the MCU/chip generics.
+    -- === Device under test ===
+    -- NPU without its SRAM
     NPU_INST: entity work.NPU
     generic map(
         X_M_BITS	=> X_M_BITS,
@@ -145,7 +142,7 @@ begin
         ThinkDoneIrq => ThinkDoneIrq
     );
 
-    -- SRAM Clock Gate
+    -- SRAM clock gate
     SRAM_CLK_CG: entity work.ClkGate
     port map(
         ClkIn	=> Clk,
@@ -153,7 +150,7 @@ begin
         ClkOut	=> MabSramCLK
     );
 
-    -- Single-Port SRAM Instantiation (the NPU staging RAM)
+    -- Staging RAM
     SRAM_INST: entity work.sram1p16k_hvt_pg
     port map(
         A		=> NpuSramA_out,
@@ -172,7 +169,8 @@ begin
     SramClkEn <= '1' when (MabSramCEN = MEM_ASSERT) else '0';
     MabSramQ  <= NpuSramQ;
 
-	-- Clock Process
+	-- === Clock ===
+	-- Free-running clock
 	CLK_PROCESS: process
 	begin
 		Clk	<= '0';
@@ -182,13 +180,14 @@ begin
 	end process CLK_PROCESS;
 	MabMmrCLK	<= Clk;
 
-	-- Main Test Simulation Process
+	-- === Test sequence ===
+	-- Main test
 	SIM_PROCESS: process
 		variable rd			: std_logic_vector(31 downto 0);
 		variable ln			: line;
 		variable ival		: integer;
 
-		-- has_x: definedness check, hand-written with no Is_X dependency so it compiles cleanly under -V200X.
+		-- True when any bit is undefined
 		function has_x(v : std_logic_vector) return boolean is
 		begin
 			for i in v'range loop
@@ -200,7 +199,7 @@ begin
 			return false;
 		end function;
 
-		-- to_sl: integer 0/1 to std_logic, for packing the single-bit NPUCR fields.
+		-- Integer 0 or 1 to a bit
 		function to_sl(v : integer) return std_logic is
 		begin
             if v = 0 then
@@ -210,7 +209,7 @@ begin
             end if;
 		end function;
 
-		-- calc_L: the "exact valid conv, no padding" input length; L is not stored in the cfg file, so it is derived here exactly as gen_conv_vectors.py does.
+		-- Input length for a convolution without padding, as in the vector generator
 		function calc_L(
             k,
             s,
@@ -219,8 +218,6 @@ begin
 		begin
 			return d * (k - 1) + 1 + (lout - 1) * s;
 		end function;
-
-		----- MMR primitives (falling-edge idiom) -----
 
 		-- Writes a memory-mapped register
 		procedure mmr_write(
@@ -252,9 +249,8 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		/* --- SRAM primitives (backdoor MCU-side access) -----
-		   MabSramCLK is a GATED clock: SramClkEn follows MabSramCEN = ASSERT through ClkGate, so it only toggles once CEN is already asserted.
-		   A burst is therefore: assert CEN off the FREE-RUNNING Clk to open the gate, wait on MabSramCLK edges for every word, and deassert CEN only when the burst is done; waiting on MabSramCLK before CEN is asserted hangs forever. */
+		-- Opens an SRAM burst: the SRAM clock runs only while CEN is low,
+		-- so CEN must drop on the free clock first
 		procedure sram_burst_start is
 		begin
 			wait until falling_edge(Clk);
@@ -269,7 +265,7 @@ begin
 			MabSramCEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- One word, assuming a burst is already open (CEN asserted, WEN as the caller wants it).
+		-- Writes one word in an open burst
 		procedure sram_write_word(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -282,7 +278,7 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- One word out of an open burst
+		-- Reads one word in an open burst
 		procedure sram_read_word(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -293,8 +289,7 @@ begin
 			result := MabSramQ;
 		end procedure;
 
-		-- think_start: pokes IVSAR/WVSAR/OVSAR/NPUCFG1/NPUCFG2/NPUCR (MODE=CONV, THINK=1) for one case.
-		-- l_calc is the derived input length.
+		-- Sets the registers for one convolution and starts it
 		procedure think_start(
             k,
             cin,
@@ -325,19 +320,20 @@ begin
 			cfg2 := (31 downto 16 => '0') & std_logic_vector(to_unsigned(lout, 16));
 			mmr_write(MmrAddrNPUCFG2, cfg2);
 
-			cr := std_logic_vector(to_unsigned(0, 6)) &          -- 31:26 unused
-			      std_logic_vector(to_unsigned(actf, 3)) &       -- 25:23 ACTF
-			      "001" &                                       -- 22:20 MODE=CONV
-			      '0' &                                         -- 19 TDIE
-			      to_sl(ben) &                                  -- 18 BEN
-			      to_sl(aen) &                                  -- 17 AEN
-			      '1' &                                         -- 16 THINK
-			      std_logic_vector(to_unsigned(k - 1, 8)) &      -- 15:8 NI = K-1
-			      std_logic_vector(to_unsigned(cout - 1, 8));    -- 7:0  NN = Cout-1
+			-- Activation, convolution mode, bias and activation enables, start, sizes
+			cr := std_logic_vector(to_unsigned(0, 6)) &
+			      std_logic_vector(to_unsigned(actf, 3)) &
+			      "001" &
+			      '0' &
+			      to_sl(ben) &
+			      to_sl(aen) &
+			      '1' &
+			      std_logic_vector(to_unsigned(k - 1, 8)) &
+			      std_logic_vector(to_unsigned(cout - 1, 8));
 			mmr_write(MmrAddrNPUCR, cr);
 		end procedure;
 
-		-- think_poll: bounded poll of NPUCR bit 16, also sampling the DUT's own NpuSramGWEN_out each cycle for the Lout=0 "zero writes" check.
+		-- Waits for the end of a run and notes any staging-RAM write
 		procedure think_poll(
             bound : natural;
             ok    : out boolean;
@@ -363,9 +359,8 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		/* run_conv_case: loads npu_conv_<case_name>_{cfg,in,w,exp}.txt, runs the THINK and compares every output.
-		     corrupt_first : deliberately wrong first expected value, for the negative control.  check_no_x : also assert each output is fully defined.
-		     force_actf >= 0 overrides the cfg file's ACTF, and a non-empty exp_file_name overrides the default expected file, so an ACTF re-run compares against the matching golden. */
+		-- Runs one case from its files and compares every output
+		-- force_actf and exp_file_name replace the activation and the expected file
 		procedure run_conv_case(
             case_name     : string;
             corrupt_first : boolean := false;
@@ -430,7 +425,7 @@ begin
 			       " OVSAR=" & integer'image(ovsar_v) severity note;
 
 			if lout_v = 0 then
-				-- Lout=0: zero outputs, immediate done, NO staging-RAM writes.
+				-- No outputs asked for: done at once, with no RAM writes
 				think_start(
                     k_v,
                     cin_v,
@@ -450,7 +445,7 @@ begin
 				return;
 			end if;
 
-			-- Load inputs and weights in ONE SRAM burst: channel-major inputs from IVSAR, then filter-major weights from WVSAR.
+			-- Load inputs, then weights, in one burst
 			sram_burst_start;
 			MabSramWEN <= (others => MEM_ASSERT);
 
@@ -494,7 +489,7 @@ begin
                 case_name & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
                 poll_ok);
 
-			-- Compare outputs, in flat f*Lout+j order.
+			-- Compare outputs
 			if exp_file_name'length > 0 then
 				file_open(exp_f, exp_file_name, read_mode);
 			else
@@ -530,7 +525,7 @@ begin
 		end procedure;
 
 	begin
-		----- Reset NPU -----
+		-- Reset
 		report "[NPU_CONV_TB] Starting NPU CONV1D testbench (NEGCTRL=" &
 		       integer'image(NEGCTRL) & ")..." severity note;
 		ResetN <= '0';
@@ -541,13 +536,11 @@ begin
 		wait for 1 us;
 		report "[NPU_CONV_TB] Reset complete." severity note;
 
-		-- The base conv case runs FIRST after reset, with no other CFG pokes ahead of it and every output checked for definedness, proving the conv registers cannot produce X on the SRAM interface after a cold reset.
-		-- With NEGCTRL=1 this same invocation also corrupts exactly one expected value.
+		-- The first case runs right after reset, so undefined registers would show
 		run_conv_case("base", corrupt_first => (NEGCTRL = 1), check_no_x => true);
 
-		-- NPUCFG1/NPUCFG2/offset-7/offsets-8-15 readback pokes
+		-- Configuration registers and reserved offsets read back
 		report "[NPU_CONV_TB] === NPUCFG1/NPUCFG2/reserved-offset readback ===" severity note;
-		-- Pattern: Cin-1=6, L=1234, D=9, S=5 (packed exactly as think_start does)
 		mmr_write(
             MmrAddrNPUCFG1,
             std_logic_vector(to_unsigned(6, 8)) &
@@ -579,7 +572,7 @@ begin
 		mmr_read(15, rd);
 		sb.check_slv("offset 15 (reserved) reads 0", rd, x"00000000");
 
-		-- Remaining groups: ordinary file-driven cases.
+		-- Remaining cases
 		run_conv_case("asym");
 		run_conv_case("stride_s2");
 		run_conv_case("stride_s4");
@@ -589,8 +582,7 @@ begin
 		run_conv_case("stride_dil");
 		run_conv_case("ben");
 
-		-- The aen case runs twice: ACTF=0 (sigmoid), then a fallback poke with ACTF=1 (live ReLU) over the SAME cfg/in/w data.
-		-- Its accumulators are mixed-sign, so ReLU differs from sigmoid on every negative one and the re-run compares against the aen_relu golden, not the case's own sigmoid exp file.
+		-- Same data with sigmoid, then ReLU against its own expected file
 		run_conv_case("aen");
 		run_conv_case("aen", force_actf => 1, exp_file_name => "npu_conv_aen_relu_exp.txt");
 
@@ -599,12 +591,12 @@ begin
 		run_conv_case("degen_l1");
 		run_conv_case("degen_l0");
 
-		----- Final verdict: the banner demanded depends on NEGCTRL -----
+		-- Verdict, which depends on NEGCTRL
 		wait for 1 us;
 		report "[NPU_CONV_TB] All groups complete (" & integer'image(sb.errors) &
 		       " check(s) failed)." severity note;
 
-		-- Clean run: PASS demands a zero tally.
+		-- Clean run: no failure allowed
 		if NEGCTRL = 0 then
 			if sb.errors = 0 then
 				report LF & LF &
@@ -625,7 +617,7 @@ begin
 					severity warning;
 			end if;
 		else
-			-- Negative control: PASS demands exactly the one injected failure.
+			-- Negative control: exactly the one injected failure
 			if sb.errors = 1 then
 				report LF & LF &
 					"    ##################################################" & LF &

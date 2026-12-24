@@ -1,13 +1,10 @@
--- VestaRV: NPU activation-mux testbench
--- ACTF bench (NPUCR.MODE = 0 MLP, ACTF = NPUCR(25:23)) at the chip generics X_M=0, W_M=7, Y_M=7, N=24, RHO=2.
--- MLP with NI=0 and BEN=0 makes each neuron a single MAC tap, acc = X_HALF * w_neuron, so the golden generator can stage any exact Q7.24 accumulator by picking w_neuron = 2*target.
--- Cases come from npu_actf_<case>_{cfg,in,w,exp}.txt, symlinked into the run directory. The cfg header order is fixed: NI NN BEN AEN ACTF IVSAR WVSAR OVSAR; in.txt is NI+1 Q0.24 words, w.txt is (NN+1)*(NI+1+BEN) Q7.24 words, exp.txt is NN+1 post-activation words (the raw accumulator when AEN=0).
--- NEGCTRL=0 runs clean and banners ALL-PASS on 0 errors; NEGCTRL=1 corrupts one expected value in the final case and banners on exactly 1.
+-- VestaRV: NPU activation testbench
+-- Runs each activation function on cases read from files and compares the outputs
+-- With NEGCTRL=1 exactly one check must fail
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
--- Standard libraries
 
 library std;
 use std.standard.all;
@@ -23,18 +20,17 @@ entity NPU_actf_tb is
 end NPU_actf_tb;
 
 architecture testbench of NPU_actf_tb is
-	----- Clock Information
-	-- 25 MHz / 40 ns matches the NPU synthesis close and its SDF; do not raise it.
-	constant CLK_FREQ   : integer 	:= 25e6;                 -- 25 MHz
-	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;     -- 40 ns
+	-- === Constants ===
+	-- Clock rate of the NPU netlist; do not raise it
+	constant CLK_FREQ   : integer 	:= 25e6;
+	constant CLK_PERIOD : time		:= 1 sec / CLK_FREQ;
 	constant CLK_DELAY	: time 		:= CLK_PERIOD/2;
 
-	----- Constants
-
-	-- Memory port levels
+	-- Active-low memory strobes
 	constant MEM_ASSERT			: std_logic	:= '0';
 	constant MEM_DEASSERT		: std_logic	:= '1';
-	-- MMR address constants, mirrored from MemoryMap.vhd rather than pulling that package in here.
+
+	-- Register addresses
 	constant MmrAddrNPUCR		: natural	:= 0;
 	constant MmrAddrNPUIVSAR	: natural	:= 1;
 	constant MmrAddrNPUWVSAR	: natural	:= 2;
@@ -42,19 +38,20 @@ architecture testbench of NPU_actf_tb is
 	constant MmrAddrNPUSR		: natural	:= 4;
 	constant MmrAddrNPUCFG1		: natural	:= 5;
 	constant MmrAddrNPUCFG2		: natural	:= 6;
-	constant MmrAddrNPUCFG3		: natural	:= 7;	-- no storage; always reads 0
+	constant MmrAddrNPUCFG3		: natural	:= 7;
 
-	-- Chip generics, not the NPU entity's own bench defaults: they must match the golden generator's fixed-point encoding.
+	-- Fixed point formats, which must match the generator of the case files
 	constant X_M_BITS					: integer := 0;
     constant W_M_BITS					: integer := 7;
     constant Y_M_BITS					: integer := 7;
 	constant N_BITS						: integer := 24;
 	constant RHO						: integer := 2;
 
-	-- Bounded poll ceiling, deliberately generous: T = 1 + NN*(5*NI + 3*B + 1) + 2, so with NI=B=0 the largest case needs 10 cycles.
+	-- Limit on waiting for a run to finish
 	constant THINK_POLL_MAX				: natural := 500;
 
-    ----- NPU Port Signals
+    -- === Signal declarations ===
+    -- NPU registers and status
     signal Clk			: std_logic;
     signal ResetN		: std_logic;
 	signal  MabMmrA		: std_logic_vector(3 downto 0)
@@ -76,14 +73,15 @@ architecture testbench of NPU_actf_tb is
     signal NpuActive	: std_logic;
     signal ThinkDoneIrq	: std_logic;
 
-	-- Memory port from the NPU to the staging RAM
+	-- SRAM port of the NPU after its mux
 	signal NpuSramA_out	: std_logic_vector(11 downto 0);
     signal NpuSramD_out	: std_logic_vector(31 downto 0);
     signal NpuSramCLK_out	: std_logic;
     signal NpuSramCEN_out	: std_logic;
     signal NpuSramGWEN_out	: std_logic;
     signal NpuSramWEN_out	: std_logic_vector(3 downto 0);
-    ----- MCU to SRAM Interface Signals (Testbench controlled)
+
+    -- SRAM port driven by this bench
     signal MabSramA		: std_logic_vector(11 downto 0)
 							:= (others => '0');
     signal MabSramD		: std_logic_vector(31 downto 0)
@@ -101,8 +99,8 @@ architecture testbench of NPU_actf_tb is
 	shared variable sb : scoreboard;
 
 begin
-    ----- Component Instantiations
-    -- NPU instantiation without internal SRAM, at the chip generics.
+    -- === Device under test ===
+    -- NPU with its SRAM outside
     NPU_INST: entity work.NPU
     generic map(
         X_M_BITS	=> X_M_BITS,
@@ -141,7 +139,7 @@ begin
         ThinkDoneIrq => ThinkDoneIrq
     );
 
-    -- SRAM Clock Gate
+    -- Gated SRAM clock
     SRAM_CLK_CG: entity work.ClkGate
     port map(
         ClkIn	=> Clk,
@@ -149,7 +147,7 @@ begin
         ClkOut	=> MabSramCLK
     );
 
-    -- Single-Port SRAM Instantiation (the NPU staging RAM)
+    -- Staging RAM of the NPU
     SRAM_INST: entity work.sram1p16k_hvt_pg
     port map(
         A		=> NpuSramA_out,
@@ -164,11 +162,11 @@ begin
         RETN	=> '1'
     );
 
-    -- Open the MCU-side SRAM clock gate only while CEN is asserted, and mirror the RAM read data back to the MCU port.
+    -- SRAM clock runs only while the bench selects the RAM
     SramClkEn <= '1' when (MabSramCEN = MEM_ASSERT) else '0';
     MabSramQ  <= NpuSramQ;
 
-	-- Clock Process
+	-- Main clock
 	CLK_PROCESS: process
 	begin
 		Clk	<= '0';
@@ -178,13 +176,14 @@ begin
 	end process CLK_PROCESS;
 	MabMmrCLK	<= Clk;
 
-	-- Main Test Simulation Process
+	-- === Test sequence ===
+	-- Runs all cases
 	SIM_PROCESS: process
 		variable rd			: std_logic_vector(31 downto 0);
 		variable ln			: line;
 		variable ival		: integer;
 
-		-- has_x: definedness check, hand-written with no Is_X dependency so it compiles under -V200X.
+		-- True if any bit is undefined
 		function has_x(v : std_logic_vector) return boolean is
 		begin
 			for i in v'range loop
@@ -196,7 +195,7 @@ begin
 			return false;
 		end function;
 
-		-- to_sl: integer flag to a single bit, 0 gives '0' and anything else gives '1'.
+		-- Integer flag to a bit
 		function to_sl(v : integer) return std_logic is
 		begin
             if v = 0 then
@@ -206,8 +205,7 @@ begin
             end if;
 		end function;
 
-		----- MMR primitives, all transitions on the falling MMR clock edge -----
-		-- mmr_write: one MMR register write.
+		-- Write one register
 		procedure mmr_write(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -223,7 +221,7 @@ begin
 			MabMmrWEN <= (others => MEM_DEASSERT);
 		end procedure;
 
-		-- mmr_read: one MMR register read; Q is sampled two falling edges after CEN asserts.
+		-- Read one register
 		procedure mmr_read(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -237,9 +235,8 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		/* --- SRAM primitives: backdoor MCU-side access -----
-		   MabSramCLK is a GATED clock that only toggles once CEN is asserted, so a burst opens the gate first, clocks every word, and closes it at the end.
-		   sram_burst_start: open the gate and land on the first gated clock edge. */
+		-- Open an SRAM burst
+		-- The SRAM clock runs only while the chip enable is low, so wait on the main clock first
 		procedure sram_burst_start is
 		begin
 			wait until falling_edge(Clk);
@@ -247,14 +244,14 @@ begin
 			wait until falling_edge(MabSramCLK);
 		end procedure;
 
-		-- sram_burst_stop: release the write enables and close the gate.
+		-- Close an SRAM burst
 		procedure sram_burst_stop is
 		begin
 			MabSramWEN <= (others => MEM_DEASSERT);
 			MabSramCEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- sram_write_word: one word, assuming a burst is already open (CEN asserted, WEN set as the caller wants).
+		-- Write one word in an open burst
 		procedure sram_write_word(
             addr : natural;
             data : std_logic_vector(31 downto 0)) is
@@ -267,7 +264,7 @@ begin
 			MabSramGWEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- sram_read_word: one word out of an already-open burst; Q is valid on the second gated edge.
+		-- Read one word in an open burst
 		procedure sram_read_word(
             addr   : natural;
             result : out std_logic_vector(31 downto 0)) is
@@ -278,7 +275,7 @@ begin
 			result := MabSramQ;
 		end procedure;
 
-		-- think_start: pokes IVSAR/WVSAR/OVSAR/NPUCR for one case, with MODE=MLP, THINK=1 and NI/NN/BEN/AEN/ACTF as given.
+		-- Program one run and start it
 		procedure think_start(
             ni,
             nn,
@@ -294,19 +291,20 @@ begin
 			mmr_write(MmrAddrNPUWVSAR, (31 downto 12 => '0') & std_logic_vector(to_unsigned(wvsar, 12)));
 			mmr_write(MmrAddrNPUOVSAR, (31 downto 12 => '0') & std_logic_vector(to_unsigned(ovsar, 12)));
 
-			cr := std_logic_vector(to_unsigned(0, 6)) &          -- 31:26 unused
-			      std_logic_vector(to_unsigned(actf, 3)) &       -- 25:23 ACTF
-			      "000" &                                       -- 22:20 MODE=MLP
-			      '0' &                                         -- 19 TDIE
-			      to_sl(ben) &                                  -- 18 BEN
-			      to_sl(aen) &                                  -- 17 AEN
-			      '1' &                                         -- 16 THINK
-			      std_logic_vector(to_unsigned(ni, 8)) &        -- 15:8 NI
-			      std_logic_vector(to_unsigned(nn, 8));         -- 7:0  NN
+			-- Control register, highest field first: activation, mode, enables, start, sizes
+			cr := std_logic_vector(to_unsigned(0, 6)) &
+			      std_logic_vector(to_unsigned(actf, 3)) &
+			      "000" &
+			      '0' &
+			      to_sl(ben) &
+			      to_sl(aen) &
+			      '1' &
+			      std_logic_vector(to_unsigned(ni, 8)) &
+			      std_logic_vector(to_unsigned(nn, 8));
 			mmr_write(MmrAddrNPUCR, cr);
 		end procedure;
 
-		-- think_poll: bounded poll of NPUCR bit16 (THINK).
+		-- Wait for the start bit to clear, with a limit
 		procedure think_poll(
             bound : natural;
             ok    : out boolean) is
@@ -327,8 +325,8 @@ begin
 			MabMmrCEN <= MEM_DEASSERT;
 		end procedure;
 
-		-- run_actf_case: loads npu_actf_<case_name>_{cfg,in,w,exp}.txt, runs the THINK, and compares every output.
-		--   check_no_x : also assert each output is fully defined; corrupt_mid : corrupt the mid-position expected value ((NN+1)/2); force_actf : a value >= 0 overrides the cfg file's ACTF.
+		-- Run one case from its files and compare every output
+		-- Can also check for undefined bits, corrupt one expected value or override the activation
 		procedure run_actf_case(
             case_name   : string;
             check_no_x  : boolean := false;
@@ -350,7 +348,7 @@ begin
 		begin
 			report "[NPU_ACTF_TB] === case: " & case_name & " ===" severity note;
 
-			-- Read the case settings
+			-- Read the case settings in their fixed order
 			file_open(cfg_f, "npu_actf_" & case_name & "_cfg.txt", read_mode);
             readline(cfg_f, ln);
             read(ln, ni_v);
@@ -384,7 +382,7 @@ begin
 			       " IVSAR=" & integer'image(ivsar_v) & " WVSAR=" & integer'image(wvsar_v) &
 			       " OVSAR=" & integer'image(ovsar_v) severity note;
 
-			-- load X input(s) + weights in ONE SRAM burst
+			-- Load inputs and weights in one burst
 			sram_burst_start;
 			MabSramWEN <= (others => MEM_ASSERT);
 
@@ -416,7 +414,7 @@ begin
                 case_name & ": THINK completes within " & integer'image(THINK_POLL_MAX) & "-cycle bound",
                 poll_ok);
 
-			-- compare outputs (flat neuron order)
+			-- Compare the outputs
 			file_open(exp_f, "npu_actf_" & case_name & "_exp.txt", read_mode);
 			outc := 0;
 			sram_burst_start;
@@ -449,7 +447,7 @@ begin
 		end procedure;
 
 	begin
-		----- Reset NPU -----
+		-- Reset the NPU
 		report "[NPU_ACTF_TB] Starting NPU ACTF testbench (NEGCTRL=" &
 		       integer'image(NEGCTRL) & ")..." severity note;
 		ResetN <= '0';
@@ -460,47 +458,46 @@ begin
 		wait for 1 us;
 		report "[NPU_ACTF_TB] Reset complete." severity note;
 
-		-- sigregress runs first after reset with no CFG pokes ahead of it, so its definedness check proves actf_run and the act_out/relu/tanh/clamp/exp nets cannot drive X on the SRAM interface out of cold reset.
-		-- It is also the ACTF=0 mux-collapse compatibility anchor; keep it first.
+		-- === Tests ===
+		-- Must stay first: checks that nothing undefined leaves the NPU after reset
 		run_actf_case("sigregress", check_no_x => true);
 
-		-- NPUCR ACTF-field readback smoke: a raw poke with THINK=0 confirms bits 25:23 store and read back exactly.
-		-- Harmless to any case's correctness, since think_start fully overwrites NPUCR every time.
+		-- Activation field reads back, without starting a run
 		report "[NPU_ACTF_TB] === NPUCR ACTF-field readback ===" severity note;
 		mmr_write(MmrAddrNPUCR,
-		          std_logic_vector(to_unsigned(0, 6)) &   -- 31:26 unused
-		          "110" &                                 -- 25:23 ACTF probe = 6 (reserved)
-		          "000" &                                 -- 22:20 MODE=MLP
-		          "0000" &                                -- 19 TDIE, 18 BEN, 17 AEN, 16 THINK=0 (no launch)
-		          std_logic_vector(to_unsigned(0, 8)) &   -- 15:8 NI
-		          std_logic_vector(to_unsigned(0, 8)));   -- 7:0 NN
+		          std_logic_vector(to_unsigned(0, 6)) &
+		          "110" &
+		          "000" &
+		          "0000" &
+		          std_logic_vector(to_unsigned(0, 8)) &
+		          std_logic_vector(to_unsigned(0, 8)));
 		mmr_read(MmrAddrNPUCR, rd);
 		sb.check_slv(
             "NPUCR ACTF field readback (bits 25:23, THINK=0 no launch)",
             rd(25 downto 23),
             "110");
 
-		-- Remaining groups: ordinary file-driven cases.
+		-- Other activation functions
 		run_actf_case("relu");
 		run_actf_case("tanh");
 		run_actf_case("clamp");
 		run_actf_case("expa");
 
-		-- Reserved ACTF codes 5 and 7 must both produce the same sigmoid golden.
+		-- Reserved codes must act as the sigmoid
 		run_actf_case("reserved");
 		run_actf_case("reserved", force_actf => 7);
 
-		-- AEN=0 is the activation master disable: with ACTF swept 0 to 4 the output must stay the raw accumulator.
+		-- With activation off, the code must not matter
 		run_actf_case("aen0", force_actf => 0);
 		run_actf_case("aen0", force_actf => 1);
 		run_actf_case("aen0", force_actf => 2);
 		run_actf_case("aen0", force_actf => 3);
 		run_actf_case("aen0", force_actf => 4);
 
-		-- Negative control, and it must stay the last action in this process: a rerun of "tanh" whose mid-position expected output is corrupted once when NEGCTRL=1.
+		-- Negative control, which must stay the last case
 		run_actf_case("tanh", corrupt_mid => (NEGCTRL = 1));
 
-		----- Final verdict: banner polarity depends on NEGCTRL -----
+		-- === Verdict ===
 		wait for 1 us;
 		report "[NPU_ACTF_TB] All groups complete (" & integer'image(sb.errors) &
 		       " check(s) failed)." severity note;

@@ -1,9 +1,6 @@
 -- VestaRV: NTAG 5 model testbench
--- Standalone, self-checking testbench for ntag5_model.vhd, the behavioral NXP NTAG 5 (NTP5332 / NTA5332) model, exercised from its I2C SLAVE side with this bench as the I2C MASTER.
--- The bench carries its own bit-banged master: every SCL edge, setup point and sample point comes from the bench's quarter-bit constant and NEVER from anything the model drives, so the model is judged, not trusted.
--- Two bit rates are exercised, 400 kHz fast mode in most groups and 100 kHz standard mode in G-SPEED, to prove the model carries no internal timing assumption.
--- OPEN-DRAIN BUS: model and master both drive *_oe ('1' pulls that pin low) onto ONE resolved net per pin with a weak 'H' release level; the model never stretches SCL, and ed_n resolves the same way.
--- The run ends on the mandatory negative control, so a pass is "ALL CHECKS PASSED plus exactly 1 expected negative-control failure".
+-- Checks the NFC tag model over a bit-banged I2C bus at two speeds
+-- One negative control must fail in a healthy run
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,7 +10,7 @@ use work.periph_tb_pkg.all;
 
 entity ntag5_model_tb is
     generic (
-        -- Set false to silence the mandatory negative control, so a clean run reports 0 failures instead of exactly 1; armed by default.
+        -- False turns off the negative control
         NEGCTRL : boolean := true
     );
 end entity ntag5_model_tb;
@@ -21,39 +18,39 @@ end entity ntag5_model_tb;
 architecture sim of ntag5_model_tb is
 
     -- === Constants and types ===
-    -- quarter-bit times: 400 kHz fast mode and 100 kHz standard mode
+    -- Quarter bit times of fast and standard mode
     constant TQ_FAST : time := 625 ns;
     constant TQ_STD  : time := 2500 ns;
 
-    -- Programming-cycle length: no number is specified for the part, so pick one longer than a whole 400 kHz I2C frame (~160 us) so G-ERR can catch an access landing inside the cycle, and short enough not to slow the run down.
+    -- EEPROM write time, longer than one I2C frame so that an access can fall inside it
     constant T_PROG      : time := 400 us;
-    constant T_PROG_WAIT : time := 450 us;   -- always > T_PROG
+    constant T_PROG_WAIT : time := 450 us;
 
     -- The address of the tag, and one it must ignore
-    constant DEV_ADDR : std_logic_vector(6 downto 0) := "1010100";   -- 54h
-    constant BAD_ADDR : std_logic_vector(6 downto 0) := "0101010";  -- 2Ah
+    constant DEV_ADDR : std_logic_vector(6 downto 0) := "1010100";
+    constant BAD_ADDR : std_logic_vector(6 downto 0) := "0101010";
 
     -- Byte array for frames
     type u8_arr is array (natural range <>) of std_logic_vector(7 downto 0);
 
     -- === Signal declarations ===
-    -- resolved open-drain nets
+    -- Resolved open-drain lines
     signal sda : std_logic;
     signal scl : std_logic;
     signal ed_n : std_logic;
 
-    -- master (this bench) drive
+    -- Bus drive of this bench
     signal m_sda_oe : std_logic := '0';
     signal m_scl_oe : std_logic := '0';
 
-    -- model drive
+    -- Bus drive of the model
     signal d_sda_oe  : std_logic;
     signal d_sda_out : std_logic;
     signal d_scl_oe  : std_logic;
     signal d_scl_out : std_logic;
     signal d_ed_oe   : std_logic;
 
-    -- RF-side bench abstraction
+    -- RF side
     signal rf_field       : std_logic := '0';
     signal rf_power_ok    : std_logic := '1';
     signal rf_write_sram  : std_logic := '0';
@@ -62,14 +59,14 @@ architecture sim of ntag5_model_tb is
     signal rf_sram_len    : natural range 0 to 256 := 256;
     signal rf_disable_i2c : std_logic := '0';
 
-    -- decoded EH outputs
+    -- Energy harvesting outputs
     signal eh_enabled    : std_logic;
     signal eh_vout_on    : std_logic;
     signal eh_vout_mv    : natural;
     signal eh_iout_ua    : natural;
     signal eh_vout_rfu_v : std_logic;
 
-    -- observation
+    -- Model observations
     signal obs_variant_ok      : std_logic;
     signal obs_txn_count       : natural;
     signal obs_addr_acked      : std_logic;
@@ -87,10 +84,7 @@ architecture sim of ntag5_model_tb is
     shared variable sb : scoreboard;
 
     -- === Bus and frame helpers ===
-    /*
-       Bench-owned bit-banged I2C MASTER.
-       Cell shape, entered and left with SCL LOW: set SDA, tq, release SCL, tq, sample, tq, pull SCL, tq.
-       Release both lines and hold the bus idle for one quarter bit. */
+    -- Bus idle; the I2C steps below start and end with SCL low
     procedure i2c_idle(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -101,7 +95,7 @@ architecture sim of ntag5_model_tb is
         wait for tq;
     end procedure;
 
-    -- START from an idle (both released) bus; leaves SCL low.
+    -- START
     procedure i2c_start(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -109,45 +103,45 @@ architecture sim of ntag5_model_tb is
     begin
         sdao <= '0';
         sclo <= '0';
-        wait for tq;   -- both high
+        wait for tq;
         sdao <= '1';
-        wait for tq;  -- SDA falls while SCL is high: START
+        wait for tq;
         sclo <= '1';
-        wait for tq;  -- SCL low
+        wait for tq;
     end procedure;
 
-    -- repeated-START from SCL low; leaves SCL low.
+    -- Repeated START
     procedure i2c_rstart(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
         tq          : in  time) is
     begin
         sdao <= '0';
-        wait for tq;                -- release SDA while SCL low
+        wait for tq;
         sclo <= '0';
-        wait for tq;                -- SCL high
+        wait for tq;
         sdao <= '1';
-        wait for tq;                -- SDA falls while SCL is high: repeated START
+        wait for tq;
         sclo <= '1';
-        wait for tq;                -- SCL low
+        wait for tq;
     end procedure;
 
-    -- STOP from SCL low; leaves the bus idle.
+    -- STOP
     procedure i2c_stop(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
         tq          : in  time) is
     begin
         sdao <= '1';
-        wait for tq;                -- SDA low while SCL low
+        wait for tq;
         sclo <= '0';
-        wait for tq;                -- SCL high
+        wait for tq;
         sdao <= '0';
-        wait for tq;                -- SDA rises while SCL is high: STOP
+        wait for tq;
                      wait for tq;
     end procedure;
 
-    -- Write one byte MSB-first and sample the slave's ACK; ack is true on ACK.
+    -- Write one byte and read the acknowledge
     procedure i2c_wbyte(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -164,22 +158,22 @@ architecture sim of ntag5_model_tb is
             end if;
             wait for tq;
             sclo <= '0';
-            wait for tq;            -- SCL rises: slave samples
+            wait for tq;
                          wait for tq;
             sclo <= '1';
-            wait for tq;            -- SCL falls: slave sets up
+            wait for tq;
         end loop;
         sdao <= '0';
-        wait for tq;             -- release for the ACK slot
+        wait for tq;
         sclo <= '0';
-        wait for tq;             -- SCL high
-        ack := (to_X01(sdai) = '0');             -- mid-high sample
+        wait for tq;
+        ack := (to_X01(sdai) = '0');
                         wait for tq;
         sclo <= '1';
         wait for tq;
     end procedure;
 
-    -- Read one byte MSB-first; send ACK (ack=true) or NACK (false) afterwards.
+    -- Read one byte and acknowledge it or not
     procedure i2c_rbyte(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -189,12 +183,12 @@ architecture sim of ntag5_model_tb is
         b           : out std_logic_vector(7 downto 0)) is
         variable v : std_logic_vector(7 downto 0) := (others => '0');
     begin
-        sdao <= '0';                             -- released for the whole byte
+        sdao <= '0';
         for i in 7 downto 0 loop
             wait for tq;
             sclo <= '0';
-            wait for tq;            -- SCL high
-            v(i) := to_X01(sdai);                -- mid-high sample
+            wait for tq;
+            v(i) := to_X01(sdai);
                          wait for tq;
             sclo <= '1';
             wait for tq;
@@ -214,8 +208,8 @@ architecture sim of ntag5_model_tb is
         b := v;
     end procedure;
 
-    --    Frame helpers: data(0) is BL_AD1, data(1) is BL_AD0, then the payload.
-    --    nack_idx is the index into `data` of the FIRST byte the model NACKed, or -1 when every byte was ACKed.
+    -- Write a frame that starts with the block address
+    -- nack_idx is the index of the first refused byte, or -1
     procedure i2c_write_frame(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -243,7 +237,7 @@ architecture sim of ntag5_model_tb is
         nack_idx := ni;
     end procedure;
 
-    -- Read n bytes into d(0 .. n-1); the last byte is NACKed by the master.
+    -- Read n bytes and refuse the last one
     procedure i2c_read_frame(
         signal sdao : out std_logic;
         signal sclo : out std_logic;
@@ -267,19 +261,19 @@ architecture sim of ntag5_model_tb is
         i2c_stop(sdao, sclo, tq);
     end procedure;
 
-    -- The 16-bit block address as the two leading frame bytes; blk_hi is BL_AD1.
+    -- High byte of a block address
     function blk_hi(blk : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(blk / 256, 8));
     end function;
 
-    -- blk_lo is BL_AD0.
+    -- Low byte of a block address
     function blk_lo(blk : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(blk mod 256, 8));
     end function;
 
-    -- A natural as a 16-bit vector, so integer quantities can go through the scoreboard's check_slv.
+    -- Number as a 16-bit word, for the checks
     function nat16(v : natural) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(v, 16));
@@ -288,7 +282,7 @@ architecture sim of ntag5_model_tb is
 begin
 
     -- === Device under test ===
-    -- wired-AND resolution with a weak 'H' release level
+    -- Open-drain bus with pull-ups
     sda <= '0' when (m_sda_oe = '1') or (d_sda_oe = '1' and d_sda_out = '0')
            else 'H';
     scl <= '0' when (m_scl_oe = '1') or (d_scl_oe = '1' and d_scl_out = '0')
@@ -340,17 +334,17 @@ begin
         );
 
     -- === Test sequence ===
-    -- The whole test program: every group runs in sequence in this one process.
+    -- Runs all test groups in order
     stim : process
         variable aack   : boolean;
         variable ni     : integer;
         variable rd4    : u8_arr(0 to 3);
         variable rd8    : u8_arr(0 to 7);
-        variable rv     : std_logic_vector(7 downto 0);   -- register scratch
-        variable f6     : u8_arr(0 to 5);                 -- G-SPEED frames
+        variable rv     : std_logic_vector(7 downto 0);
+        variable f6     : u8_arr(0 to 5);
         variable f2     : u8_arr(0 to 1);
 
-        -- write one 4-byte block (EEPROM / configuration)
+        -- Write one memory block
         procedure wr_block(
             blk : in  natural;
             b0,
@@ -370,7 +364,7 @@ begin
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
-        -- set the MEMORY read pointer (BL_AD1/BL_AD0 then STOP)
+        -- Set the memory read address
         procedure set_ptr(
             blk : in  natural;
             aa  : out boolean;
@@ -382,7 +376,7 @@ begin
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
-        -- set the REGISTER read pointer (BL_AD1/BL_AD0/REGA then STOP)
+        -- Set the register read address
         procedure set_reg_ptr(
             blk  : in  natural;
             rega : in  natural;
@@ -396,7 +390,7 @@ begin
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
-        -- WRITE REGISTER: BL_AD1 BL_AD0 REGA MASK REGDAT
+        -- Write one register under a mask
         procedure wr_reg(
             blk  : in  natural;
             rega : in  natural;
@@ -414,7 +408,7 @@ begin
             i2c_write_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, f, aa, nn);
         end procedure;
 
-        -- READ REGISTER round trip: pointer frame then a 1-byte read frame
+        -- Read one register
         procedure rd_reg(
             blk  : in  natural;
             rega : in  natural;
@@ -434,7 +428,7 @@ begin
         i2c_idle(m_sda_oe, m_scl_oe, TQ_FAST);
         wait for 5 us;
 
-        -- G-INIT: variant recognition, EH reset decode, ED released, and the delivery content of user EEPROM block 00h.
+        -- State after reset
         report "=== G-INIT: reset state ===" severity note;
         sb.check_bit("G-INIT: VARIANT recognized", obs_variant_ok, '1');
         sb.check_bit("G-INIT: EH disabled at reset", eh_enabled, '0');
@@ -444,7 +438,7 @@ begin
         sb.check_bit("G-INIT: EH RFU voltage code clear", eh_vout_rfu_v, '0');
         sb.check_bit("G-INIT: ED pin released", ed_n, 'H');
 
-        -- delivery content of user EEPROM block 00h: E1 40 80 09
+        -- Factory content of the first block
         set_ptr(16#0000#, aack, ni);
         sb.check_true("G-INIT: pointer frame addressed", aack);
         sb.check_true("G-INIT: pointer frame fully ACKed", ni = -1);
@@ -454,23 +448,23 @@ begin
         sb.check_slv("G-INIT: block 0 byte 2 (80h)",    rd4(2), x"80");
         sb.check_slv("G-INIT: block 0 byte 3 (09h)",    rd4(3), x"09");
 
-        -- G-ADDR: address match ACK and wrong-address NACK.
+        -- Own address is acknowledged
         report "=== G-ADDR: address match / mismatch ===" severity note;
         sb.check_bit("G-ADDR: matching address was ACKed", obs_addr_acked, '1');
         sb.check_slv("G-ADDR: captured address = 54h", ('0' & obs_last_addr), ('0' & DEV_ADDR));
 
-        -- wrong address: must NACK and deselect
+        -- A wrong address is refused
         i2c_start(m_sda_oe, m_scl_oe, TQ_FAST);
         i2c_wbyte(m_sda_oe, m_scl_oe, sda, TQ_FAST, BAD_ADDR & '0', aack);
         sb.check_true("G-ADDR: wrong address 2Ah NACKed", not aack);
         i2c_stop(m_sda_oe, m_scl_oe, TQ_FAST);
         sb.check_bit("G-ADDR: obs_addr_acked cleared on mismatch", obs_addr_acked, '0');
 
-        -- and the model still answers its own address afterwards
+        -- The own address still works afterwards
         set_ptr(16#0000#, aack, ni);
         sb.check_true("G-ADDR: own address still ACKed after a mismatch", aack);
 
-        -- G-MEM: WRITE MEMORY / READ MEMORY on the 16-bit BLOCK address, plus the read auto-increment across a block boundary.
+        -- Memory write and read
         report "=== G-MEM: block-addressed memory access ===" severity note;
         wr_block(16#0010#, x"A1", x"A2", x"A3", x"A4", aack, ni);
         sb.check_true("G-MEM: EEPROM block write fully ACKed", ni = -1);
@@ -486,7 +480,7 @@ begin
         sb.check_true("G-MEM: second block write fully ACKed", ni = -1);
         wait for T_PROG_WAIT;
 
-        -- read 8 bytes: proves the auto-increment crosses the block boundary
+        -- A read continues into the next block
         set_ptr(16#0010#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 8, aack, rd8);
         sb.check_slv("G-MEM: 0010h.0 = A1h", rd8(0), x"A1");
@@ -498,26 +492,26 @@ begin
             nat16(obs_rbyte_count),
             nat16(8));
 
-        -- the counter block 01FFh is not accessible from I2C
+        -- The counter block cannot be read over I2C
         set_ptr(16#01FF#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-MEM: counter block reads FFh from I2C", rd4(0), x"FF");
 
-        -- G-REG: the REGISTER frame shape (REGA + MASK), the masked write, and the live STATUS0_REG NFC_FIELD_OK bit.
+        -- Registers
         report "=== G-REG: READ/WRITE REGISTER ===" severity note;
 
-        -- SYNC_DATA_BLOCK_REG (10A2h byte 0) is R/W from both interfaces
+        -- Write and read back
         wr_reg(16#10A2#, 0, x"FF", x"5A", aack, ni);
         sb.check_true("G-REG: register write fully ACKed", ni = -1);
         rd_reg(16#10A2#, 0, rv);
         sb.check_slv("G-REG: register round trip 5Ah", rv, x"5A");
 
-        -- masked write: only the bits set in MASK change
+        -- Only the bits in the mask change
         wr_reg(16#10A2#, 0, x"0F", x"F3", aack, ni);
         rd_reg(16#10A2#, 0, rv);
         sb.check_slv("G-REG: masked write kept the upper nibble", rv, x"53");
 
-        -- STATUS0_REG NFC_FIELD_OK follows the RF-side stimulus
+        -- The field status follows the RF field
         rd_reg(16#10A0#, 0, rv);
         sb.check_bit("G-REG: STATUS0 NFC_FIELD_OK = 0 (no field)", rv(0), '0');
         sb.check_bit("G-REG: STATUS0 VCC_SUPPLY_OK = 1", rv(1), '1');
@@ -526,11 +520,10 @@ begin
         rd_reg(16#10A0#, 0, rv);
         sb.check_bit("G-REG: STATUS0 NFC_FIELD_OK = 1 (field present)", rv(0), '1');
 
-        -- G-EH: the EH_CONFIG V/I encoding walk on the decoded output ports, including DISABLE_POWER_CHECK and the RFU code.
-        -- EH_CONFIG is config block 103Dh byte 0; byte 2 is ED_CONFIG and is kept 00h here so the ED pin stays out of the way.
+        -- Energy harvesting: voltage and current settings
         report "=== G-EH: energy-harvesting decode ===" severity note;
 
-        -- 000/1.8V/enabled, power check ON, field strong: VOUT comes up
+        -- Lowest settings, field strong enough
         wr_block(16#103D#, x"01", x"00", x"00", x"00", aack, ni);
         sb.check_true("G-EH: EH_CONFIG write ACKed", ni = -1);
         wait for T_PROG_WAIT;
@@ -539,65 +532,65 @@ begin
         sb.check_slv("G-EH: >0.4 mA", nat16(eh_iout_ua), nat16(400));
         sb.check_bit("G-EH: VOUT on (field ok)", eh_vout_on, '1');
 
-        -- power check ON but the field is too weak: VOUT must stay off
+        -- Field too weak: the output stays off
         rf_power_ok <= '0';
         wait for 2 us;
         sb.check_bit("G-EH: VOUT off when field too weak", eh_vout_on, '0');
 
-        -- DISABLE_POWER_CHECK = 1 (bit 3): VOUT enabled regardless
+        -- With the power check disabled the output is always on
         wr_block(16#103D#, x"09", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         sb.check_bit("G-EH: DISABLE_POWER_CHECK forces VOUT on", eh_vout_on, '1');
         rf_power_ok <= '1';
         wait for 2 us;
 
-        -- 2.4 V, >2.7 mA (I_SEL=011b in bits 6:4, V_SEL=01b in bits 2:1)
+        -- 2.4 V, 2.7 mA
         wr_block(16#103D#, x"33", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         sb.check_slv("G-EH: 2.4 V", nat16(eh_vout_mv), nat16(2400));
         sb.check_slv("G-EH: >2.7 mA", nat16(eh_iout_ua), nat16(2700));
 
-        -- 3.0 V, >12.5 mA (I_SEL=111b, V_SEL=10b)
+        -- 3.0 V, 12.5 mA
         wr_block(16#103D#, x"75", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         sb.check_slv("G-EH: 3.0 V", nat16(eh_vout_mv), nat16(3000));
         sb.check_slv("G-EH: >12.5 mA", nat16(eh_iout_ua), nat16(12500));
 
-        -- >6.5 mA (I_SEL=101b) with 1.8 V
+        -- 1.8 V, 6.5 mA
         wr_block(16#103D#, x"51", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         sb.check_slv("G-EH: >6.5 mA", nat16(eh_iout_ua), nat16(6500));
         sb.check_slv("G-EH: back to 1.8 V", nat16(eh_vout_mv), nat16(1800));
 
-        -- >9.0 mA (I_SEL=110b) with the RFU voltage code 11b
+        -- 9.0 mA with the reserved voltage code
         wr_block(16#103D#, x"67", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         sb.check_slv("G-EH: >9.0 mA", nat16(eh_iout_ua), nat16(9000));
         sb.check_bit("G-EH: RFU voltage code flagged", eh_vout_rfu_v, '1');
         sb.check_slv("G-EH: RFU voltage code -> 0 mV", nat16(eh_vout_mv), nat16(0));
 
-        -- >1.4 mA (I_SEL=010b), 1.8 V, EH disabled again
+        -- 1.4 mA, harvesting off
         wr_block(16#103D#, x"20", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         sb.check_slv("G-EH: >1.4 mA", nat16(eh_iout_ua), nat16(1400));
         sb.check_bit("G-EH: EH_ENABLE cleared", eh_enabled, '0');
         sb.check_bit("G-EH: VOUT off when EH disabled", eh_vout_on, '0');
 
-        -- and >0.6 mA (I_SEL=001b) for completeness
+        -- 0.6 mA
         wr_block(16#103D#, x"10", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         sb.check_slv("G-EH: >0.6 mA", nat16(eh_iout_ua), nat16(600));
 
-        -- >4.0 mA (I_SEL=100b)
+        -- 4.0 mA, harvesting on again
         wr_block(16#103D#, x"41", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         sb.check_slv("G-EH: >4.0 mA", nat16(eh_iout_ua), nat16(4000));
         sb.check_bit("G-EH: EH re-enabled", eh_enabled, '1');
 
-        -- G-ED: the event-detection pin, its field-detect and software-interrupt sources, and the ED_INTR_CLEAR_REG release.
+        -- Event pin
         report "=== G-ED: event detection pin ===" severity note;
 
-        -- source 1h = NFC field detect; write ED_CONFIG_REG
+        -- Source: field present
         wr_reg(16#10A8#, 0, x"0F", x"01", aack, ni);
         sb.check_true("G-ED: ED_CONFIG_REG write ACKed", ni = -1);
         wait for 2 us;
@@ -609,39 +602,38 @@ begin
         wait for 2 us;
         sb.check_bit("G-ED: ED re-asserted on the next field", ed_n, '0');
 
-        -- source Dh = software interrupt: it latches, and only ED_INTR_CLEAR_REG releases it
+        -- Source: software interrupt, which stays until it is cleared
         wr_reg(16#10A8#, 0, x"0F", x"0D", aack, ni);
         wait for 2 us;
         sb.check_bit("G-ED: software interrupt asserted ED", ed_n, '0');
         rf_field <= '0';
         wait for 2 us;
         sb.check_bit("G-ED: software interrupt survives field removal", ed_n, '0');
-        wr_reg(16#10AB#, 0, x"01", x"01", aack, ni);   -- ED_INTR_CLEAR_REG
+        wr_reg(16#10AB#, 0, x"01", x"01", aack, ni);
         wait for 2 us;
         sb.check_bit("G-ED: ED_INTR_CLEAR released the pin", ed_n, 'H');
         rd_reg(16#10AB#, 0, rv);
         sb.check_bit("G-ED: ED_INTR_CLEAR bit self-cleared", rv(0), '0');
 
-        -- park the source at 0h (disabled) for the next groups
+        -- Source off for the next groups
         wr_reg(16#10A8#, 0, x"0F", x"00", aack, ni);
         wait for 2 us;
         sb.check_bit("G-ED: ED disabled source keeps the pin released", ed_n, 'H');
 
-        -- G-PT: SRAM enable through CONFIG_1 plus a system reset, then a pass-through transfer with SRAM_DATA_READY and the ED pin.
-        -- SRAM_ENABLE lives in the CONFIG_1 configuration byte (block 1037h byte 1) and reaches the session register only through a POR or system reset, so this group writes the config byte and then triggers RESET_GEN_REG.
+        -- Pass-through memory, which needs a configuration write and a reset
         report "=== G-PT: SRAM pass-through ===" severity note;
 
-        -- SRAM is not accessible before the reset
+        -- Not readable before the reset
         set_ptr(16#2000#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-PT: SRAM reads FFh while SRAM_ENABLE=0", rd4(0), x"FF");
 
-        -- CONFIG_1 = 0Ah: ARBITER_MODE=10b (pass-through), SRAM_ENABLE=1
+        -- Turn on the memory in pass-through mode
         wr_block(16#1037#, x"08", x"0A", x"0F", x"00", aack, ni);
         sb.check_true("G-PT: CONFIG block write ACKed", ni = -1);
         wait for T_PROG_WAIT;
 
-        -- RESET_GEN_REG = E7h: the DATA byte is NACKed by design
+        -- The reset command refuses its last byte by design
         wr_reg(16#10AA#, 0, x"FF", x"E7", aack, ni);
         sb.check_true("G-PT: RESET_GEN_REG E7h NACKs the DATA byte", ni = 4);
         wait for 5 us;
@@ -650,12 +642,12 @@ begin
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-PT: SRAM readable after the reset", rd4(0), x"00");
 
-        -- PT_TRANSFER_DIR = 1 (NFC to I2C), writable in CONFIG_1_REG
+        -- Direction from the RF side to I2C
         wr_reg(16#10A1#, 1, x"01", x"01", aack, ni);
         wait for 2 us;
         sb.check_bit("G-PT: PT direction set to NFC->I2C", obs_pt_dir, '1');
 
-        -- ED source 4h = NFC-to-I2C pass-through, field present
+        -- Event pin shows that data is ready
         wr_reg(16#10A8#, 0, x"0F", x"04", aack, ni);
         rf_field <= '1';
         wait for 2 us;
@@ -665,7 +657,7 @@ begin
             obs_sram_data_ready,
             '0');
 
-        -- "a reader showed up and wrote the SRAM"
+        -- A reader writes the memory
         rf_data      <= x"30";
         rf_sram_len  <= 256;
         wait for 1 us;
@@ -683,7 +675,7 @@ begin
         sb.check_bit("G-PT: STATUS0 SRAM_DATA_READY bit 5 set", rv(5), '1');
         sb.check_bit("G-PT: STATUS0 PT_TRANSFER_DIR bit 2 set", rv(2), '1');
 
-        -- the host reads the payload the reader deposited
+        -- Read what the reader wrote
         set_ptr(16#2000#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-PT: SRAM byte 0 = seed 30h", rd4(0), x"30");
@@ -694,7 +686,7 @@ begin
             obs_sram_data_ready,
             '1');
 
-        -- reading the terminator block 203Fh completes the handshake
+        -- Reading the last block ends the transfer
         set_ptr(16#203F#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-PT: terminator byte 0 = 2Ch", rd4(0), x"2C");
@@ -704,7 +696,7 @@ begin
             '0');
         sb.check_bit("G-PT: ED released after the handshake", ed_n, 'H');
 
-        -- SRAM is volatile and writable from I2C too (no programming cycle)
+        -- The memory can also be written over I2C, without a write cycle
         wr_block(16#2001#, x"11", x"22", x"33", x"44", aack, ni);
         sb.check_true("G-PT: SRAM block write fully ACKed", ni = -1);
         sb.check_bit(
@@ -716,25 +708,24 @@ begin
         sb.check_slv("G-PT: SRAM write round trip byte 0", rd4(0), x"11");
         sb.check_slv("G-PT: SRAM write round trip byte 3", rd4(3), x"44");
 
-        -- park ED again
+        -- Event source off again
         wr_reg(16#10A8#, 0, x"0F", x"00", aack, ni);
         wait for 2 us;
 
-        -- G-LOCK: the I2C_LOCK_BLOCK write lock and its one-time-programmable behavior, plus a dropped write to the I2C-read-only EH_CONFIG_REG.
+        -- === Write protection ===
         report "=== G-LOCK: write protection ===" severity note;
 
-        -- baseline: user block 0002h is writable
+        -- The block can be written before it is locked
         wr_block(16#0002#, x"C1", x"C2", x"C3", x"C4", aack, ni);
         sb.check_true("G-LOCK: block 2 writable before locking", ni = -1);
         wait for T_PROG_WAIT;
 
-        -- I2C_LOCK_BL00 bit 0 locks user blocks 0,1,2,3
+        -- Lock the first four blocks
         wr_block(16#108A#, x"01", x"00", x"00", x"00", aack, ni);
         sb.check_true("G-LOCK: lock-byte write ACKed", ni = -1);
         wait for T_PROG_WAIT;
 
-        -- Now the write must be ACKed for the first three data bytes and NACKed on THE FOURTH.
-        -- Frame indices: 0,1 are BL_AD1/BL_AD0 and 2 to 5 are the four data bytes, so the NACK lands on index 5.
+        -- A locked block refuses the last data byte
         wr_block(16#0002#, x"D1", x"D2", x"D3", x"D4", aack, ni);
         sb.check_true("G-LOCK: locked block NACKs on the 4th data byte", ni = 5);
         wait for T_PROG_WAIT;
@@ -743,19 +734,19 @@ begin
         sb.check_slv("G-LOCK: locked block content unchanged (C1h)", rd4(0), x"C1");
         sb.check_slv("G-LOCK: locked block content unchanged (C4h)", rd4(3), x"C4");
 
-        -- a neighbouring unlocked block (0004h belongs to lock bit 1) still writes
+        -- A block outside the lock still takes writes
         wr_block(16#0004#, x"E1", x"E2", x"E3", x"E4", aack, ni);
         sb.check_true("G-LOCK: unlocked block 4 still writable", ni = -1);
         wait for T_PROG_WAIT;
 
-        -- the lock bits are ONE-TIME PROGRAMMABLE: writing 00h cannot clear
+        -- Lock bits cannot be cleared
         wr_block(16#108A#, x"00", x"00", x"00", x"00", aack, ni);
         wait for T_PROG_WAIT;
         set_ptr(16#108A#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-LOCK: lock bit is OTP (still 01h)", rd4(0), x"01");
 
-        -- EH_CONFIG_REG is read-only from I2C in every bit: the write is accepted on the wire but must not change anything.
+        -- A read-only register accepts the frame but does not change
         rd_reg(16#10A7#, 0, rv);
         sb.check_bit("G-LOCK: EH_CONFIG_REG EH_ENABLE reads 0", rv(0), '0');
         wr_reg(16#10A7#, 0, x"FF", x"FF", aack, ni);
@@ -767,10 +758,10 @@ begin
             rv(0),
             '0');
 
-        -- G-ERR: unmapped-block read and write, access during the EEPROM programming cycle, and DISABLE_I2C.
+        -- === Error cases ===
         report "=== G-ERR: error handling ===" severity note;
 
-        -- unmapped block: read FFh, write NACKed
+        -- An unmapped block reads all ones and refuses writes
         set_ptr(16#0800#, aack, ni);
         i2c_read_frame(m_sda_oe, m_scl_oe, sda, TQ_FAST, 4, aack, rd4);
         sb.check_slv("G-ERR: unmapped block reads FFh", rd4(0), x"FF");
@@ -778,7 +769,7 @@ begin
         sb.check_true("G-ERR: unmapped block write NACKs on the 1st data byte",
                       ni = 2);
 
-        -- a memory access while the EEPROM programming cycle is running must NACK on BL_AD0 (frame index 1)
+        -- Memory is refused during a write cycle
         wr_block(16#0014#, x"77", x"77", x"77", x"77", aack, ni);
         sb.check_true("G-ERR: setup write ACKed", ni = -1);
         sb.check_bit("G-ERR: programming cycle running", obs_eep_busy, '1');
@@ -787,14 +778,14 @@ begin
                       ni = 1);
         wait for T_PROG_WAIT;
 
-        -- registers stay "always accessible" during the cycle: re-arm one and prove a register frame still completes
+        -- Registers still work during a write cycle
         wr_block(16#0015#, x"88", x"88", x"88", x"88", aack, ni);
         set_reg_ptr(16#10A2#, 0, aack, ni);
         sb.check_true("G-ERR: register access during EEP cycle still ACKs",
                       ni = -1);
         wait for T_PROG_WAIT;
 
-        -- DISABLE_I2C, which only the NFC side can set, NACKs on BL_AD0
+        -- The RF side can turn I2C off
         rf_disable_i2c <= '1';
         wait for 2 us;
         set_ptr(16#0000#, aack, ni);
@@ -804,7 +795,7 @@ begin
         set_ptr(16#0000#, aack, ni);
         sb.check_true("G-ERR: access restored when DISABLE_I2C clears", ni = -1);
 
-        -- G-SPEED: the same round trip at 100 kHz standard mode
+        -- The same round trip in standard mode
         report "=== G-SPEED: 100 kHz standard mode ===" severity note;
         f6(0) := blk_hi(16#0018#);
         f6(1) := blk_lo(16#0018#);
@@ -822,8 +813,7 @@ begin
         sb.check_slv("G-SPEED: 100 kHz read byte 0", rd4(0), x"5A");
         sb.check_slv("G-SPEED: 100 kHz read byte 3", rd4(3), x"C3");
 
-        -- G-NEG: the MANDATORY NEGATIVE CONTROL, run last: user block 0018h byte 0 really holds 5Ah and this check demands 5Bh.
-        -- It MUST fail, proving the checker path fires; exactly one failure is expected over the whole run.
+        -- Negative control: this one check must fail
         report "=== G-NEG: NEGATIVE CONTROL ===" severity note;
         if NEGCTRL then
             sb.check_slv(
@@ -832,13 +822,12 @@ begin
                 std_logic_vector(unsigned(rd4(0)) + 1));
         end if;
 
-        -- verdict
+        -- === Verdict ===
         wait for 5 us;
         sb.report_summary("NTAG5 MODEL TB");
 
         if (NEGCTRL and sb.errors = 1) or ((not NEGCTRL) and sb.errors = 0) then
-            -- With the negative control armed the scoreboard always tallies 1 error, so report_summary above prints "1 CHECK(S) FAILED" rather than the "ALL CHECKS PASSED" token the periph-suite runner greps for.
-            -- Emit that token HERE on a genuine pass; a real failure takes the else branch and never prints it.
+            -- The summary counts the negative control as a failure, so print the pass text here
             report LF & LF &
                 "    ##################################################" & LF &
                 "    ##   NTAG5_MODEL_TB PASS (1 expected negative-control failure)" & LF &

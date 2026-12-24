@@ -1,12 +1,13 @@
--- The Myshkin clock multiplexer: input 0 is selected, then input 1, then input 0 again after a while.
--- Graded: no phase of the output is shorter than the shortest phase of an input.
+-- VestaRV: testbench of the Myshkin clock multiplexer
+-- Switches to the other clock and back, and counts output phases shorter than the inputs allow
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.math_real.all;
 
 entity clock_mux_tb is
     generic (
-        SETTLE : natural := 0       -- periods of the slower clock before the select is taken back; 0 is 0 to 3 at random
+        -- Periods of the slower clock before the select is taken back, or 0 for a random time
+        SETTLE : natural := 0
     );
 end entity;
 
@@ -75,12 +76,17 @@ begin
         wait for 3 us;
         resetn <= '1';
         for i in 1 to EPISODES loop
+            -- Random period of the second clock
             episode <= i;
             uniform(s1, s2, r);
             half(1) <= 50 ns + r * 1 us;
             wait for 8 * half(1);
-            wait until rising_edge(clk(0));       -- a register write
+
+            -- Select the second clock, as a register write would
+            wait until rising_edge(clk(0));
             sel <= "1";
+
+            -- Wait the chosen time, then switch back
             uniform(s1, s2, r);
             if SETTLE = 0 then
                 wait for r * 6.0 * half(1);
@@ -91,6 +97,8 @@ begin
             sel <= "0";
             wait for 12 * half(1);
         end loop;
+
+        -- Result
         report "END SETTLE " & integer'image(SETTLE) & ": " & integer'image(bad) & " of " & integer'image(EPISODES)
                & " passes with a short phase, " & integer'image(shorts) & " short phases" severity note;
         running <= false;

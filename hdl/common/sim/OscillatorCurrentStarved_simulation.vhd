@@ -1,4 +1,4 @@
--- Behavioural current-starved ring oscillator and DCO. Simulation only: the real cells are analog macros.
+-- Behavioural ring oscillator and DCO, for simulation only
 
 -- === Current-starved oscillator ===
 library ieee;

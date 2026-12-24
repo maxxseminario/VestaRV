@@ -1,8 +1,5 @@
 -- VestaRV: external TCM port testbench
--- Unit bench for the hart_tile external TCM slave port. It drives a REAL hart_tile (real vesta core, adddec and SRAM macro) through tcm_ext_* while the core genuinely executes out of a shared-window BFM; the only models are that BFM (one master, so no arbiter) and the external requester.
--- The core must be RUNNING for any of this to mean anything, since the port borrows an SRAM port out from under a core that is using it. PC_RST_VAL = 0 and core_rst_stretch hold the core in reset until its first boot fetch LANDS, so the BFM must serve address 0 or the core never starts.
--- The hand-assembled PROG_IMG runs from the shared window: fill TCM words 0..15 with 0xA5A50000+i, poison TCM word 100 with 0xDEADBEEF, publish READY at shared 0x10000, then re-check the planted words forever, publishing iterations at 0x10004 and mismatches at 0x10008. Those two words are the core's own verdict on its memory, and the poison value appears nowhere in the checked range, so any leak of external read data into the core's load path is a guaranteed mismatch.
--- PASS iff the log prints "ALL CHECKS PASSED" and contains no "CHECK FAILED"; severity is WARNING, so one failing test does not stop the rest.
+-- Reads the TCM of a real hart_tile through its external port while the core runs a check program
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
@@ -19,76 +16,82 @@ architecture sim of tcm_port_tb is
 
     -- === Constants and types ===
     -- Bus clock and shared address width
-    constant MCLK_PERIOD : time    := 41.667 ns;   -- 24 MHz, the chip mclk
-    constant SH_AW_C     : natural := 15;          -- the Castalia shape
+    constant MCLK_PERIOD : time    := 41.667 ns;
+    constant SH_AW_C     : natural := 15;
 
-    /* Shared-window BFM geometry: two disjoint regions, anything else reads zeros and swallows writes like the real unmapped gap.
-         word 0..63          = byte 0x0..0xFF        : the instruction stream
-         word 0x4000..0x400F = byte 0x10000..0x1003F : the core's report words */
+    -- Bus model regions: the program at 0x0 and the core's report words at 0x10000
     constant SH_RPT_BASE : integer := 16#4000#;
-    constant RPT_READY   : integer := 0;           -- 0x10000
-    constant RPT_ITERS   : integer := 1;           -- 0x10004
-    constant RPT_ERRS    : integer := 2;           -- 0x10008
+    constant RPT_READY   : integer := 0;
+    constant RPT_ITERS   : integer := 1;
+    constant RPT_ERRS    : integer := 2;
     constant READY_MAGIC : std_logic_vector(31 downto 0) := x"11111111";
 
-    -- TCM plant
-    constant N_PLANT     : integer := 16;          -- words 0..15
+    -- Words the core writes to its TCM
+    constant N_PLANT     : integer := 16;
     constant PLANT_BASE  : std_logic_vector(31 downto 0) := x"a5a50000";
-    constant POISON_IDX  : integer := 100;         -- TCM word 100 = byte 0x8190
+    constant POISON_IDX  : integer := 100;
     constant POISON_VAL  : std_logic_vector(31 downto 0) := x"deadbeef";
 
     -- Shared memory of the bus model
     type mem_t is array (0 to 63) of std_logic_vector(31 downto 0);
 
-    -- The instruction stream, built with riscv-none-elf-as -march=rv32i -mabi=ilp32 and .option norvc.
-    -- Compressed execute-from-shared is UNTESTED chip-wide, so this stream is all 32-bit.
+    -- Program run from shared memory, without compressed instructions
     constant PROG_IMG : mem_t := (
-        16#00# => x"000082b7",   -- lui   t0,0x8            ; t0 = 0x8000 TCM base
-        16#01# => x"a5a50337",   -- lui   t1,0xa5a50        ; t1 = 0xa5a50000
-        16#02# => x"00000393",   -- li    t2,0              ; i
-        16#03# => x"01000e93",   -- li    t4,16             ; N
-        -- fill:
-        16#04# => x"00730e33",   -- add   t3,t1,t2
-        16#05# => x"01c2a023",   -- sw    t3,0(t0)
-        16#06# => x"00428293",   -- addi  t0,t0,4
-        16#07# => x"00138393",   -- addi  t2,t2,1
-        16#08# => x"ffd398e3",   -- bne   t2,t4,fill
-        -- poison:
-        16#09# => x"deadce37",   -- lui   t3,0xdeadc
-        16#0a# => x"eefe0e13",   -- addi  t3,t3,-273        ; t3 = 0xdeadbeef
-        16#0b# => x"000082b7",   -- lui   t0,0x8
-        16#0c# => x"19028293",   -- addi  t0,t0,400         ; t0 = 0x8190 (word 100)
-        16#0d# => x"01c2a023",   -- sw    t3,0(t0)
-        -- ready:
-        16#0e# => x"000105b7",   -- lui   a1,0x10           ; a1 = 0x10000
-        16#0f# => x"11111637",   -- lui   a2,0x11111
-        16#10# => x"11160613",   -- addi  a2,a2,273         ; a2 = 0x11111111
-        16#11# => x"00c5a023",   -- sw    a2,0(a1)          ; READY
-        16#12# => x"00000693",   -- li    a3,0              ; errors
-        16#13# => x"00000713",   -- li    a4,0              ; iterations
-        -- loop:
-        16#14# => x"000082b7",   -- lui   t0,0x8
-        16#15# => x"00000393",   -- li    t2,0
-        -- inner:
-        16#16# => x"0002ae03",   -- lw    t3,0(t0)          ; THE victim load
-        16#17# => x"00730f33",   -- add   t5,t1,t2          ; expected
-        16#18# => x"01ee0463",   -- beq   t3,t5,ok
-        16#19# => x"00168693",   -- addi  a3,a3,1           ; MISMATCH
-        -- ok:
-        16#1a# => x"00428293",   -- addi  t0,t0,4
-        16#1b# => x"00138393",   -- addi  t2,t2,1
-        16#1c# => x"ffd394e3",   -- bne   t2,t4,inner
-        16#1d# => x"00170713",   -- addi  a4,a4,1
-        16#1e# => x"00e5a223",   -- sw    a4,4(a1)          ; publish iterations
-        16#1f# => x"00d5a423",   -- sw    a3,8(a1)          ; publish errors
-        16#20# => x"fd1ff06f",   -- j     loop
+        -- Load the TCM base and the pattern
+        16#00# => x"000082b7",
+        16#01# => x"a5a50337",
+        16#02# => x"00000393",
+        16#03# => x"01000e93",
+
+        -- Fill the TCM words with the pattern
+        16#04# => x"00730e33",
+        16#05# => x"01c2a023",
+        16#06# => x"00428293",
+        16#07# => x"00138393",
+        16#08# => x"ffd398e3",
+
+        -- Write the poison word, which lies outside the checked range
+        16#09# => x"deadce37",
+        16#0a# => x"eefe0e13",
+        16#0b# => x"000082b7",
+        16#0c# => x"19028293",
+        16#0d# => x"01c2a023",
+
+        -- Publish ready and clear the counters
+        16#0e# => x"000105b7",
+        16#0f# => x"11111637",
+        16#10# => x"11160613",
+        16#11# => x"00c5a023",
+        16#12# => x"00000693",
+        16#13# => x"00000713",
+
+        -- Check loop
+        16#14# => x"000082b7",
+        16#15# => x"00000393",
+
+        -- Load each word and count a mismatch
+        16#16# => x"0002ae03",
+        16#17# => x"00730f33",
+        16#18# => x"01ee0463",
+        16#19# => x"00168693",
+
+        -- Next word
+        16#1a# => x"00428293",
+        16#1b# => x"00138393",
+        16#1c# => x"ffd394e3",
+
+        -- Publish the iteration and mismatch counts
+        16#1d# => x"00170713",
+        16#1e# => x"00e5a223",
+        16#1f# => x"00d5a423",
+        16#20# => x"fd1ff06f",
         others => x"00000000"
     );
 
-    -- Budgets, in mclk, generous on purpose: what is under test is "eventually" versus "never" and "bounded" versus "livelock", so a tight budget would be a calibration rather than a check.
-    constant W_BOOT   : integer := 60000;   -- READY must appear within
-    constant W_XACT   : integer := 200;     -- one external read must complete within
-    constant W_PROG   : integer := 60000;   -- the core must advance an iteration within
+    -- Limits in mclk, wide because only a hang should reach them
+    constant W_BOOT   : integer := 60000;
+    constant W_XACT   : integer := 200;
+    constant W_PROG   : integer := 60000;
 
     -- === Signal declarations ===
     -- Clock, reset and failure count
@@ -97,7 +100,7 @@ architecture sim of tcm_port_tb is
     signal tb_end : boolean   := false;
     signal fails  : integer   := 0;
 
-    -- shared-window BFM to tile
+    -- Shared bus between the model and the tile
     signal sh_req    : std_logic;
     signal sh_we     : std_logic_vector(3 downto 0);
     signal sh_addr   : std_logic_vector(SH_AW_C-1 downto 0);
@@ -108,37 +111,36 @@ architecture sim of tcm_port_tb is
     signal sh_lrsc   : std_logic_vector(1 downto 0);
     signal sh_lock   : std_logic;
 
-    -- the tile's other ports
+    -- Other ports of the tile
     signal t_a0      : std_logic_vector(31 downto 0);
     signal t_trap    : std_logic;
     signal t_fmen    : std_logic;
     signal t_fclk    : std_logic;
     signal t_fmab    : std_logic_vector(31 downto 0);
 
-    -- THE PORT UNDER TEST
+    -- External TCM port, which is what this bench tests
     signal x_req     : std_logic := '0';
     signal x_addr    : std_logic_vector(10 downto 0) := (others => '0');
     signal x_rdata   : std_logic_vector(31 downto 0);
     signal x_done    : std_logic;
 
-    -- BFM state
+    -- Bus model state
     signal shram     : mem_t := (others => (others => '0'));
     constant R_IDLE  : std_logic_vector(1 downto 0) := "00";
     constant R_SERVE : std_logic_vector(1 downto 0) := "01";
     constant R_REL   : std_logic_vector(1 downto 0) := "10";
-    constant R_STALL : std_logic_vector(1 downto 0) := "11";   -- T6
+    constant R_STALL : std_logic_vector(1 downto 0) := "11";
     signal rstate    : std_logic_vector(1 downto 0) := R_IDLE;
 
-    -- The BFM stall knob for T6: STALL_WORD is the instruction the core fetches while it sits in MEMORY_WAIT on the victim TCM load, word 0x17 (`add t5,t1,t2`), immediately after `lw t3,0(t0)` at 0x16.
-    -- Stalling THAT fetch is what makes the core's freeze long, the only structural difference from T2; STALL_N is comfortably longer than a whole external transaction (6 mclk to done plus the rearm gap).
+    -- Stall of the fetch that follows the core's TCM load, longer than one external read
     constant STALL_WORD : integer := 16#17#;
     constant STALL_N    : integer := 24;
-    signal stall_arm : std_logic := '0';   -- tb tells the BFM to stall the next such fetch
-    signal stall_win : std_logic := '0';   -- BFM tells the tb a stalled fetch is in flight
+    signal stall_arm : std_logic := '0';
+    signal stall_win : std_logic := '0';
     signal stall_cnt : integer   := 0;
-    signal stall_len : integer   := 0;     -- measured length of the last stall, mclk
+    signal stall_len : integer   := 0;
 
-    -- Trap latch: a trapped core is a dead bench, so say so rather than time out.
+    -- Remembers any trap of the core
     signal trap_seen : std_logic := '0';
 
     -- === Helper procedures ===
@@ -169,8 +171,7 @@ architecture sim of tcm_port_tb is
         return s;
     end function;
 
-    -- The external requester: req is held until done AND THEN RETURNS LOW FOR AT LEAST ONE mclk, because the tile's one-shot (tx_served) rearms on req being low; the trailing wait guarantees that gap so back-to-back calls stay legal.
-    -- `cyc` counts mclk edges from the first edge after req was raised to the edge on which done was sampled, which is the latency the port is pinned by.
+    -- One external read, with its delay in mclk; request must then be low for a cycle
     procedure ext_read(
         signal clk_s     : in  std_logic;
         signal req_s     : out std_logic;
@@ -198,7 +199,7 @@ architecture sim of tcm_port_tb is
         d   := rdata_s;
         cyc := n;
         req_s <= '0';
-        wait until rising_edge(clk_s);   -- the mandatory one-cycle rearm gap
+        wait until rising_edge(clk_s);
     end procedure;
 
     -- Word planted at a given address
@@ -207,8 +208,7 @@ architecture sim of tcm_port_tb is
         return PLANT_BASE + conv_std_logic_vector(i, 32);
     end function;
 
-    -- STD_LOGIC_ARITH's conv_integer warns on any 32-bit argument regardless of VALUE ("argument too large") and buries the checks, so read the small report counters through a 16-bit slice.
-    -- They never reach 65536 here, and every progress check is a strict-greater-than over a few hundred microseconds, so a wrap would show as "no progress", a FAIL, not a false pass.
+    -- Low half of a counter, since conv_integer warns on 32-bit values
     function ctr(v : std_logic_vector(31 downto 0)) return integer is
     begin
         return conv_integer('0' & v(15 downto 0));
@@ -216,26 +216,26 @@ architecture sim of tcm_port_tb is
 
 begin
 
+    -- Clock
     mclk <= not mclk after MCLK_PERIOD / 2 when not tb_end else '0';
 
     -- === Bus model and trap monitor ===
-    -- Shared-window BFM: ONE master, so no arbitration to model, but it does implement the arbiter's WAIT-FOR-RELEASE handshake (R_REL).
-    -- The tile's req is stale-high for a couple of cycles after its done, since the ack flop clears it through the registered boundary, and a BFM that re-serves on that tail manufactures a ghost transaction, which for a STORE would silently double-apply it.
+    -- Shared bus model with one master, which waits for the request to fall before a new grant
     bfm: process(mclk)
         variable wa : integer;
     begin
         if rising_edge(mclk) then
             sh_done <= '0';
             case rstate is
+                -- Idle: grant a request
                 when R_IDLE =>
-                    -- Nothing in flight: grant as soon as the tile raises req.
+                    -- Nothing in flight: grant as soon as the tile raises req
                     if sh_req = '1' then
                         sh_gnt <= '1';
                         rstate <= R_SERVE;
                     end if;
                 when R_STALL =>
-                    -- T6: hold the transaction open.
-                    -- sh_rdata was already computed in R_SERVE and holds; the core is frozen on mem_ready_sh the entire time, exactly as behind a real stalled aperture transaction.
+                    -- Stalled: hold the access open
                     stall_len <= stall_len + 1;
                     if stall_cnt = 0 then
                         stall_win <= '0';
@@ -247,7 +247,7 @@ begin
                     end if;
 
                 when R_SERVE =>
-                    -- Serve the access: reads take the program image or the report words, writes land only in the report words.
+                    -- Serve: read the program or the report words, write only the report words
                     wa := conv_integer(sh_addr);
                     if sh_we = "0000" then
                         if wa <= 63 then
@@ -268,7 +268,7 @@ begin
                         end if;
                     end if;
                     if stall_arm = '1' and sh_we = "0000" and wa = STALL_WORD then
-                        -- T6: do NOT complete yet.
+                        -- Start the armed stall instead of completing
                         stall_cnt <= STALL_N;
                         stall_len <= 1;
                         stall_win <= '1';
@@ -278,7 +278,9 @@ begin
                         sh_gnt  <= '0';
                         rstate  <= R_REL;
                     end if;
-                when others =>            -- R_REL: wait for the tile's req to go low before another grant (no ghost transaction)
+
+                -- Release: wait for the request to fall
+                when others =>
                     if sh_req = '0' then
                         rstate <= R_IDLE;
                     end if;
@@ -286,7 +288,7 @@ begin
         end if;
     end process;
 
-    -- Latch any trap the core takes; checked at every stage so a dead core is reported, not timed out.
+    -- Latches a trap
     trap_mon: process(mclk)
     begin
         if rising_edge(mclk) then
@@ -296,9 +298,7 @@ begin
         end if;
     end process;
 
-    -- === Device under test ===
-    -- THE DUT: a real hart_tile.
-    -- pd_sleep, pd_iso_en, tcm_pgen, tcm_retn, msip/mtip/meip and the debug trio are deliberately left at their entity defaults, which is the shape MCU.vhd instantiates.
+    -- Hart tile, with its power, interrupt and debug inputs at their defaults
     tile: entity work.hart_tile
         generic map (
             PC_RST_VAL => x"00000000",
@@ -347,8 +347,7 @@ begin
     begin
         report "tcm_port_tb: CPR2 external TCM slave port bench starting" severity note;
 
-        -- T5a  REQUEST DURING RESET IS IGNORED: no done pulse, and rdata parked at its reset value.
-        -- Done FIRST, while resetn is still low, because it is the only check that needs the reset state and re-resetting later would restart the core.
+        -- T5a: a request during reset is ignored, checked here because a later reset restarts the core
         resetn <= '0';
         x_req  <= '1';
         x_addr <= conv_std_logic_vector(POISON_IDX, 11);
@@ -368,8 +367,7 @@ begin
         wait until rising_edge(mclk);
         wait until rising_edge(mclk);
 
-        -- BOOT.  Release reset and wait for the core to publish READY.
-        -- Not decoration: the core is held in reset until its boot fetch lands, so a READY that never arrives means every later check is vacuously green against a dead core.
+        -- Boot: wait for the core to report ready, or the later checks mean nothing
         resetn <= '1';
         boot_ok := false;
         for n in 0 to W_BOOT-1 loop
@@ -389,7 +387,7 @@ begin
                 severity warning;
         end if;
 
-        -- T1  BASIC.  Read the 16 planted words plus the poison word back through the external port and compare against what the program wrote.
+        -- T1: every word reads back as the core wrote it
         n_bad   := 0;
         n_to    := 0;
         cyc_min := 1000000;
@@ -408,6 +406,8 @@ begin
                 end if;
             end if;
         end loop;
+
+        -- Read the poison word
         ext_read(mclk, x_req, x_addr, x_done, x_rdata, POISON_IDX, d, cyc, to_flag);
         if to_flag then
             n_to := n_to + 1;
@@ -434,8 +434,7 @@ begin
                 & "port does not depend on what the core happens to be doing",
             fails);
 
-        -- T2  CONTENTION.  Same sweep against a core running its check loop, asserting BOTH sides at once: every external word still correct, and the core's mismatch count still 0 with its iteration count advancing.
-        -- The core side catches the interesting bug, since an external read that clobbers the SRAM Q a frozen core still held is invisible from out here; its negative control is an RTL mutation (drop the Q shadow, or switch the ram0 mux on the raw request) re-run against T2.
+        -- T2: external reads and the running core do not disturb each other
         it0   := ctr(shram(RPT_ITERS));
         n_bad := 0;
         n_to  := 0;
@@ -475,8 +474,7 @@ begin
             fails);
         chk(trap_seen = '0', "T2: the core did not trap under contention", fails);
 
-        -- T3  SELF-PROGRESS / NO LIVELOCK.  ext_read issues the minimum legal cadence (one idle mclk between transactions), the worst case the port can be driven at.
-        -- The claim under test is that the stall is BOUNDED: tx_busy must go low for a full cycle before the next request registers, so the core gets at least one clk_cpu edge per transaction and its iteration counter must move DURING the hammer, not merely after it.
+        -- T3: the core makes progress under back-to-back reads
         it0 := ctr(shram(RPT_ITERS));
         i   := 0;
         n_to := 0;
@@ -484,7 +482,7 @@ begin
             ext_read(mclk, x_req, x_addr, x_done, x_rdata, POISON_IDX, d, cyc, to_flag);
             if to_flag then n_to := n_to + 1; end if;
             if d /= POISON_VAL then n_bad := n_bad + 1; end if;
-            i := i + 10;    -- ext_read burns ~7-8 mclk; this bounds the loop
+            i := i + 10;
         end loop;
         it1 := ctr(shram(RPT_ITERS));
         chk(it1 > it0,
@@ -495,7 +493,7 @@ begin
         chk(n_to = 0, "T3: no external read timed out during the hammer", fails);
         chk(n_bad = 0, "T3: every hammer read returned the poison word", fails);
 
-        -- The core must also resume cleanly once the hammering stops.
+        -- The core keeps running after the reads stop
         it0 := ctr(shram(RPT_ITERS));
         boot_ok := false;
         for n in 0 to W_PROG-1 loop
@@ -514,8 +512,7 @@ begin
             "T3: still no core-side mismatches after the hammer -- got " & hex8(shram(RPT_ERRS)),
             fails);
 
-        -- T5  HANDSHAKE DETAIL.
-        -- T5b: done is exactly ONE mclk wide, and rdata is valid with it.
+        -- T5b: done lasts one cycle and the data is valid with it
         x_req  <= '1';
         x_addr <= conv_std_logic_vector(POISON_IDX, 11);
         n_bad  := 0;
@@ -535,7 +532,8 @@ begin
             x_done = '0',
             "T5b: tcm_ext_done is exactly ONE mclk wide",
             fails);
-        -- T5c: rdata HOLDS after done, with the request dropped and the core still running underneath.
+
+        -- T5c: the data holds after done
         x_req <= '0';
         stable := true;
         for n in 0 to 199 loop
@@ -552,8 +550,7 @@ begin
                 & "spurious done fired with the request low",
             fails);
 
-        -- T5d: back-to-back transactions to DIFFERENT addresses, so rdata must actually change.
-        -- That is what rules out a bench which would pass T5c against a port that never updates at all.
+        -- T5d: two reads in a row, at different addresses so that the data must change
         ext_read(mclk, x_req, x_addr, x_done, x_rdata, 3, d, cyc, to_flag);
         chk(
             (not to_flag) and d = plant_val(3),
@@ -570,14 +567,13 @@ begin
             "T5: the core never trapped anywhere in this run",
             fails);
 
-        -- T6  SELF-ACCESS / LONG FREEZE.  Each pass arms the BFM to stall the fetch the core issues while it is in MEMORY_WAIT on `lw t3,0(t0)`, waits for that stall to start, lets a few more mclk pass so the external read lands at a different phase of the freeze each time, then fires ONE external read of the poison word.
-        -- The external transaction is ~7 mclk and the freeze is STALL_N+1, so the freeze OUTLASTS it by construction: a Q-shadow hold that expires inside the freeze lets the core consume the external word as its load result, and the core grades that itself (t3 must be 0xA5A50000+i, and 0xDEADBEEF appears nowhere in that range), so any leak is a published mismatch.
+        -- T6: an external read during a long core stall does not reach the core's own load
         it0    := ctr(shram(RPT_ITERS));
         n_bad  := 0;
         n_to   := 0;
         for k in 0 to 17 loop
+            -- Wait for the stalled fetch
             stall_arm <= '1';
-            -- Wait for the stalled fetch to start; bounded, because the core is in its loop and passes STALL_WORD every iteration.
             to_flag := true;
             for n in 0 to W_PROG-1 loop
                 wait until rising_edge(mclk);
@@ -590,7 +586,9 @@ begin
                 report "T6: the BFM never saw the stalled fetch" severity warning;
                 exit;
             end if;
-            stall_arm <= '0';           -- one stalled fetch per pass
+            stall_arm <= '0';
+
+            -- Move the read to a different point of the stall on each pass
             for n in 0 to (k mod 6) loop
                 wait until rising_edge(mclk);
             end loop;
@@ -609,13 +607,15 @@ begin
             elsif d /= POISON_VAL then
                 n_bad := n_bad + 1;
             end if;
-            -- Let the stall finish and the core resume before the next pass.
+
+            -- Let the core resume before the next pass
             for n in 0 to 60 loop
                 wait until rising_edge(mclk);
             end loop;
         end loop;
         stall_arm <= '0';
 
+        -- The stall must be longer than the external read
         report "tcm_port_tb: T6 stall window measured " &
             integer'image(stall_len) & " mclk (external transaction is ~7)"
             severity note;
@@ -650,6 +650,7 @@ begin
             & "and the chip-level flavour of this bug was a PC excursion)",
             fails);
 
+        -- Verdict
         wait for 1 us;
         report "tcm_port_tb: failures = " & integer'image(fails) severity note;
         if fails = 0 then

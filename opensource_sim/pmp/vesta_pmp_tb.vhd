@@ -1,7 +1,6 @@
--- VestaRV: privileged-polarity ISA testbench, one PMP test image per run
--- It is opensource_sim/isa/vesta_isa_tb.vhd's bus contract with three more generics on, so the core under test differs from the one that harness proves ONLY in ENABLE_TRAPCSR, ENABLE_UMODE and ENABLE_PMP: RAM base 0x8000, mem_ready = '1', byte-lane writes on wen active-LOW, exactly one cycle of read latency, and the same 0xCAFEBABE / 0xDEADBEEF sentinels in a0 plus a watchdog timeout.
--- The IF_AHEAD generic drives the core's ENABLE_IF_AHEAD, so the same image runs against both polarities of the fetch-ahead path. Fetch-ahead moves a straddling instruction's upper-half fetch one cycle earlier, which is the motion the PMP instruction-fetch check point is sensitive to: pmp_f_deny_r and pmp_f_addr_r must still describe the fetch the immediately preceding core cycle issued. A regression on that path is visible only at IF_AHEAD = true, so a run at one polarity is not a gate.
--- A failing run prints the privileged state the core trapped with, taken through VHDL-2008 external names into csr_unit. Those are read-only taps on signals that already exist, so no RTL port is added and no netlist changes.
+-- VestaRV: privileged ISA testbench, one PMP test image per run
+-- The core writes 0xCAFEBABE to a0 on a pass and 0xDEADBEEF on a failure
+-- Run both IF_AHEAD values: some fetch checks can only fail with it on
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -13,14 +12,13 @@ use std.env.all;
 
 entity vesta_pmp_tb is
     generic (
-        -- Unconstrained string, so a path can be passed with no fixed-length padding.
+        -- Test image path
         TEST_FILE     : string  := "";
-        -- Fetch-ahead polarity of the core under test.
+        -- Fetch-ahead setting of the core
         IF_AHEAD      : boolean := false;
-        -- Behavioral clock period, no timing meaning (about 100 MHz).
+        -- Clock period
         CLK_PERIOD_NS : time    := 10 ns;
-        -- Watchdog in clock cycles, matching the ISA harness.
-        -- A hung test then ends as a reported sim timeout with a nonzero exit rather than as a wall kill.
+        -- Longest run in clocks
         WATCHDOG_CYCLES : natural := 300_000
     );
 end entity vesta_pmp_tb;
@@ -28,10 +26,9 @@ end entity vesta_pmp_tb;
 architecture sim of vesta_pmp_tb is
 
     -- === Constants ===
-    -- rcf word 0 lives at RAM_BASE.
-    -- RAM spans the full padded image (0x14000 bytes = 20480 words), so no in-range access can index past the array.
+    -- RAM window, large enough for the whole padded image
     constant RAM_BASE  : unsigned(31 downto 0) := x"00008000";
-    constant RAM_WORDS : natural := 16#14000# / 4;  -- 20480
+    constant RAM_WORDS : natural := 16#14000# / 4;
 
     -- === Signal declarations ===
     -- Clock, reset and run control
@@ -39,7 +36,7 @@ architecture sim of vesta_pmp_tb is
     signal resetn : std_logic := '0';
     signal running : boolean  := true;
 
-    -- core-to-RAM bus
+    -- Core-to-RAM bus
     signal data_addr  : std_logic_vector(31 downto 0);
     signal wen        : std_logic_vector(3 downto 0);
     signal write_data : std_logic_vector(31 downto 0);
@@ -54,8 +51,8 @@ architecture sim of vesta_pmp_tb is
     -- === Memory image ===
     type ram_t is array (0 to RAM_WORDS-1) of std_logic_vector(31 downto 0);
 
-    -- Loads the rcf (one 32-bit ASCII-binary word per line) into the RAM image at ELABORATION, where a `severity failure` assert does NOT stop the simulator.
-    -- On a missing or empty TEST_FILE it must RETURN EARLY with zero RAM instead of entering the read loop; the clean abort is the runtime file_guard process below.
+    -- Loads the image, one binary word per line
+    -- Returns zeros for a bad file: file_guard reports it, asserts here do not stop
     impure function load_rcf return ram_t is
         variable r     : ram_t := (others => (others => '0'));
         file     f     : text;
@@ -65,15 +62,16 @@ architecture sim of vesta_pmp_tb is
         variable idx   : natural := 0;
     begin
         if TEST_FILE = "" then
-            return r;                          -- file_guard will abort at t=0
+            return r;
         end if;
         file_open(status, f, TEST_FILE, read_mode);
         if status /= open_ok then
-            return r;                          -- file_guard will abort at t=0
+            return r;
         end if;
         while not endfile(f) and idx < RAM_WORDS loop
             readline(f, ln);
-            next when ln'length = 0;           -- tolerate a trailing blank line
+            -- Skips blank lines
+            next when ln'length = 0;
             read(ln, bv);
             r(idx) := to_stdlogicvector(bv);
             idx := idx + 1;
@@ -87,7 +85,7 @@ architecture sim of vesta_pmp_tb is
     signal ram   : ram_t := load_rcf;
     signal rdata : std_logic_vector(31 downto 0) := (others => '0');
 
-    -- Word index into the RAM image for a byte address on the bus.
+    -- Word index of a bus address
     function ram_idx(addr : std_logic_vector(31 downto 0)) return natural is
         variable a : unsigned(31 downto 0);
     begin
@@ -95,7 +93,7 @@ architecture sim of vesta_pmp_tb is
         return to_integer(a(a'high downto 2)) mod RAM_WORDS;
     end function;
 
-    -- Polarity word for the reports, so a log line names the core it ran against without the reader consulting the target name.
+    -- Fetch-ahead setting as text for the reports
     function polarity_str return string is
     begin
         if IF_AHEAD then
@@ -121,8 +119,7 @@ architecture sim of vesta_pmp_tb is
 begin
 
     -- === Clock, reset and file check ===
-    -- Authoritative TEST_FILE validation at t=0: unlike the elaboration-time loader, a runtime `severity failure` here stops the simulator at once with a nonzero exit.
-    -- A missing or empty file therefore fails fast instead of running an empty RAM out to the watchdog.
+    -- Stops at time zero when the image is missing or empty
     file_guard : process
         file     f  : text;
         variable st : file_open_status;
@@ -141,7 +138,7 @@ begin
         wait;
     end process;
 
-    -- Free-running clock until the test process stops the sim.
+    -- Clock until the test ends
     clk_gen : process
     begin
         while running loop
@@ -153,7 +150,7 @@ begin
         wait;
     end process;
 
-    -- Reset: hold resetn low for a few cycles, then release (async, active-low).
+    -- Reset for a few cycles
     rst_gen : process
     begin
         resetn <= '0';
@@ -164,10 +161,10 @@ begin
     end process;
 
     -- === Memory ===
-    -- Byte position within the word: the same data_addr(1:0) slice the address decoder drives.
+    -- Byte position within the word
     mask <= data_addr(1 downto 0);
 
-    -- Synchronous, 1-cycle-latency RAM. Byte-masked writes, wen active-LOW.
+    -- RAM with a registered read and active-low byte writes
     ram_proc : process (clk)
         variable idx : natural;
     begin
@@ -183,32 +180,33 @@ begin
 
     read_data <= rdata;
 
-    /* Device under test: the ISA harness core plus the privileged trio.
-       The extension generics below are the ISA harness's set, unchanged, because verification/isa builds these images with _PMP_DEFINES, which is OS_CORE_ENABLE_DEFINES plus the three privileged defines.
-       An image whose build defines disagree with the generics here dispatches the wrong arm of its own probe, so the two lists move together or not at all. */
+    -- === Device under test ===
+    -- Core with the privileged features; the generics must match the image build defines
     dut : entity work.vesta
         generic map (
             PC_RST_VAL     => x"00008200",
-            ENABLE_IF_AHEAD => IF_AHEAD,  -- the polarity under test
-            ENABLE_ZICOND  => true,   -- Zicond  : czero.eqz/nez
-            ENABLE_ZCB     => true,   -- Zcb     : extra compressed (c.mul/c.zext/...)
-            ENABLE_ZIMOP   => true,   -- Zimop   : may-be-operation placeholders
-            ENABLE_ZIHINT  => true,   -- Zihint  : hint NOPs (pause/ntl)
-            ENABLE_ZIHPM   => false,  -- Zihpm   : hpm counters; OFF because the probe dispatches on an mhpmcounter advancing, which a bare core does not do
-            ENABLE_ZAWRS   => false,  -- Zawrs   : OFF because wrs.nto/sto block until another master clears the reservation, so a single hart never retires them
-            ENABLE_ZABHA   => true,   -- Zabha   : byte/halfword AMOs
-            ENABLE_ZACAS   => true,   -- Zacas   : amocas.w/b/h compare-and-swap
-            ENABLE_ZICBOZ  => true,   -- Zicboz  : cbo.zero block-zero
-            ENABLE_ZCMP    => true,   -- Zcmp    : cm.push/pop/mv
-            ENABLE_ZCMT    => true,   -- Zcmt    : cm.jt table jump + jvt CSR
-            ENABLE_ZBKB    => true,   -- Zbkb    : crypto bit-manip (pack/brev8/...)
-            ENABLE_ZBKC    => true,   -- Zbkc    : carry-less multiply (clmul/clmulh)
-            ENABLE_ZBKX    => true,   -- Zbkx    : crossbar permute (xperm8/xperm4)
-            ENABLE_ZKN     => true,   -- Zkn     : scalar crypto AES + SHA
-            ENABLE_ZFINX   => true,   -- Zfinx   : single-precision FP in x-registers; needs fpu.vhd and fpu_simple.vhd in the source list
-            ENABLE_TRAPCSR => true,   -- trap CSRs + MRET, the base of the privileged set
-            ENABLE_UMODE   => true,   -- U-mode, required by PMP
-            ENABLE_PMP     => true,   -- PMP/Smpmp, the block under test; needs pmp_unit.vhd in the source list
+            ENABLE_IF_AHEAD => IF_AHEAD,
+            ENABLE_ZICOND  => true,
+            ENABLE_ZCB     => true,
+            ENABLE_ZIMOP   => true,
+            ENABLE_ZIHINT  => true,
+            -- Off: needs a counter that a bare core does not advance
+            ENABLE_ZIHPM   => false,
+            -- Off: a single hart would wait forever
+            ENABLE_ZAWRS   => false,
+            ENABLE_ZABHA   => true,
+            ENABLE_ZACAS   => true,
+            ENABLE_ZICBOZ  => true,
+            ENABLE_ZCMP    => true,
+            ENABLE_ZCMT    => true,
+            ENABLE_ZBKB    => true,
+            ENABLE_ZBKC    => true,
+            ENABLE_ZBKX    => true,
+            ENABLE_ZKN     => true,
+            ENABLE_ZFINX   => true,
+            ENABLE_TRAPCSR => true,
+            ENABLE_UMODE   => true,
+            ENABLE_PMP     => true,
             PMP_ENTRIES    => 16
         )
         port map (
@@ -240,22 +238,19 @@ begin
         );
 
     -- === Verdict ===
-    /* a0 monitor and watchdog: sample a0 once reset is released; the core writes the sentinel then self-loops, so the value latches.
-       On a failure the privileged CSR state is printed alongside the sentinel, because for this suite the interesting question is always which trap fired and where.
-       mepc_r holds bits 31 downto 1 with bit 0 hardwired '0', so it is re-widened before printing. */
+    -- Watches a0 and the time limit, and prints the trap state on a failure
     monitor : process
         alias mepc_x     is << signal dut.csr_unit_inst.mepc_r      : std_logic_vector(31 downto 1) >>;
         alias mtval_x    is << signal dut.csr_unit_inst.mtval_r     : std_logic_vector(31 downto 0) >>;
         alias mcause_i_x is << signal dut.csr_unit_inst.mcause_int  : std_logic >>;
         alias mcause_c_x is << signal dut.csr_unit_inst.mcause_code : std_logic_vector(3 downto 0) >>;
         alias priv_m_x   is << signal dut.csr_unit_inst.priv_m      : std_logic >>;
-        /* Trap entries so far. trap_entry_we_sig is the free-clk ONE-SHOT of MTRAP_SV that commits mepc, mcause and mtval, so one high cycle is exactly one trap entry.
-           The trap_flag PORT is not that count: it marks only the unrecoverable TRAP_STATE, and a PMP fault is recoverable. */
+        -- One pulse per trap; the trap_flag port marks only unrecoverable traps
         alias trap_we_x  is << signal dut.trap_entry_we_sig         : std_logic >>;
         variable cycles : natural := 0;
         variable traps  : natural := 0;
 
-        -- The privileged state as one line, for the failure and timeout reports.
+        -- Privileged state as text for the reports
         impure function priv_state return string is
             variable mepc_full : std_logic_vector(31 downto 0);
         begin

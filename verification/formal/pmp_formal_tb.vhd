@@ -1,6 +1,5 @@
--- VestaRV: wrapper bench for pmp_unit's grant-function PSL properties
--- It exposes a settled flag and a post-settle sample pulse the unclocked properties qualify on.
--- Three instances: 16-entry enabled, 8-entry enabled, disabled.
+-- VestaRV: wrapper bench for the grant properties of pmp_unit
+-- Drives three PMP configurations and marks when the outputs are settled
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -21,18 +20,23 @@ architecture tb of pmp_formal_tb is
 
     -- Fetch and data grants of the three instances
     signal f16, d16, f8, d8, foff, doff : std_logic;
-    signal settled   : std_logic := '0';   -- guard: low until the first pattern has propagated past the time-0 'U' outputs
-    -- Sampling strobe: pmp_unit is combinational, so inputs and outputs settle in different deltas and any continuous unclocked invariant is transiently false while they do.
-    -- `sample` pulses only after each input change has propagated; qualify every property on it.
+
+    -- Low until the first pattern has settled
+    signal settled   : std_logic := '0';
+
+    -- High only when inputs and outputs are settled; every property must check it
     signal sample    : std_logic := '0';
-    -- Stimulus-shape flags telling the properties which region shape the current address is in, so a decode property need not restate pmp_check tautologically.
-    signal napot_in  : std_logic := '0';   -- d_addr is inside the NAPOT region
-    signal napot_out : std_logic := '0';   -- d_addr is OUTSIDE it (explicitly flagged)
-    signal tor_in    : std_logic := '0';   -- d_addr is inside the TOR region
-    signal tor_at_hi : std_logic := '0';   -- d_addr == TOR hi (the boundary)
+
+    -- Tell the properties where the data address lies in the tested region
+    signal napot_in  : std_logic := '0';
+    signal napot_out : std_logic := '0';
+    signal tor_in    : std_logic := '0';
+    signal tor_at_hi : std_logic := '0';
+
+    -- Region limits
     signal napot_lo, napot_hi, tor_hi : std_logic_vector(31 downto 0) := (others=>'0');
 
-    -- cfg byte: [7]=L [4:3]=A (0 OFF, 1 TOR, 2 NA4, 3 NAPOT) [2]=X [1]=W [0]=R
+    -- Address matching modes of an entry
     constant A_TOR   : std_logic_vector(1 downto 0) := "01";
     constant A_NAPOT : std_logic_vector(1 downto 0) := "11";
 
@@ -114,14 +118,15 @@ begin
     -- Steps through the directed cases
     stim : process
         procedure step is begin
-            wait for 700 ps;            -- let the combinational tree settle
+            -- Let the outputs settle, then pulse the sample signal
+            wait for 700 ps;
             sample <= '1';
             wait for 100 ps;
             sample <= '0';
             wait for 200 ps;
         end procedure;
     begin
-        -- t=0 pattern, then declare settled once outputs have resolved.
+        -- First pattern, then outputs are settled
         cfg_flat <= (others => '0');
         addr_flat <= (others => '0');
         d_read <= '1';
@@ -132,30 +137,35 @@ begin
         settled <= '1';
         step;
 
-        -- 1. EMPTY BANK, M-MODE: must GRANT.
+        -- No entries, machine mode: granted
         d_priv_m <= '1';
         f_priv_m <= '1';
         step;
-        -- 2. EMPTY BANK, U-MODE: must DENY (the security half).
+
+        -- No entries, user mode: denied
         d_priv_m <= '0';
         f_priv_m <= '0';
         step;
-        -- 3. NAPOT entry 0, no permissions, U-mode: DENY on a match.
+
+        -- Matching entry without permissions: denied
         set_e0(cfg_flat, A_NAPOT, '0', '0', '0');
         addr_flat(31 downto 0) <= x"00000FFF";
         d_addr <= x"00001000";
         step;
-        -- 4. NAPOT entry 0 WITH R, U-mode read: the permitted shape.
+
+        -- Matching entry with permissions: granted
         set_e0(cfg_flat, A_NAPOT, '1', '1', '1');
         step;
-        -- 5. TOR entry 0, U-mode
+
+        -- The same two cases with a top-of-range entry
         set_e0(cfg_flat, A_TOR, '0', '0', '0');
         addr_flat(31 downto 0) <= x"00001000";
         d_addr <= x"00000004";
         step;
         set_e0(cfg_flat, A_TOR, '1', '1', '1');
         step;
-        -- 6. write and fetch shapes
+
+        -- Write, read with write, and fetch
         d_read <= '0';
         d_write <= '1';
         step;
@@ -164,8 +174,8 @@ begin
         step;
         f_addr <= x"00000004";
         step;
-        -- 7. Upper-half-only config: lower 8 entries zero, entry 8 NAPOT-permissive.
-        -- dut8 must ignore it entirely and deny in U-mode.
+
+        -- Only upper entries set: the smaller unit must ignore them
         cfg_flat <= (others => '0');
         cfg_flat(68 downto 67) <= A_NAPOT;
         cfg_flat(66) <= '1';
@@ -175,23 +185,25 @@ begin
         f_priv_m <= '0';
         step;
         step;
-        -- 8. back to M-mode with the empty bank
+
+        -- Back to machine mode with no entries
         cfg_flat <= (others => '0');
         d_priv_m <= '1';
         f_priv_m <= '1';
         step;
 
-        -- Decode-sensitive stimulus: matched in-region and out-of-region addresses, so a wrong decode must change an observable grant.
-        -- NAPOT region base 0x1000, size 16 bytes: pmpaddr = 0x400|0x1, the word encoding with one trailing 1, covering 0x1000..0x100F.
+        -- === Region limits ===
+        -- Power-of-two region with all permissions
         napot_lo <= x"00001000";
         napot_hi <= x"0000100F";
-        set_e0(cfg_flat, A_NAPOT, '1', '1', '1');     -- RWX permitted
-        addr_flat(29 downto 0) <= "00" & x"0000401";  -- NAPOT: 0x1000/16B
+        set_e0(cfg_flat, A_NAPOT, '1', '1', '1');
+        addr_flat(29 downto 0) <= "00" & x"0000401";
         d_priv_m <= '0';
         f_priv_m <= '0';
         d_read <= '1';
         d_write <= '0';
-        -- IN region (must GRANT under U-mode because the entry permits R)
+
+        -- Inside: granted
         d_addr <= x"00001000";
         napot_in <= '1';
         step;
@@ -199,7 +211,8 @@ begin
         step;
         d_addr <= x"0000100C";
         step;
-        -- OUT of region (must DENY: no other entry matches, U-mode)
+
+        -- Outside: denied
         napot_in <= '0';
         napot_out <= '1';
         d_addr <= x"00000FFC";
@@ -210,19 +223,21 @@ begin
         step;
         napot_out <= '0';
 
-        -- TOR entry 0: lo = 0, hi = 0x1000.  Region is [0, 0x1000).
+        -- Top-of-range region that starts at address 0
         cfg_flat <= (others => '0');
         step;
         set_e0(cfg_flat, A_TOR, '1', '1', '1');
-        addr_flat(29 downto 0) <= "00" & x"0000400";  -- hi = 0x1000 (word addr)
+        addr_flat(29 downto 0) <= "00" & x"0000400";
         tor_hi <= x"00001000";
-        -- inside
+
+        -- Inside
         tor_in <= '1';
         d_addr <= x"00000000";
         step;
         d_addr <= x"00000FFC";
         step;
-        -- The boundary a = hi: RISC-V TOR is [lo,hi), so this address is OUTSIDE the region and must be denied.
+
+        -- The top address itself is outside the region
         tor_in <= '0';
         tor_at_hi <= '1';
         d_addr <= x"00001000";

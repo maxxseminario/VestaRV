@@ -1,11 +1,6 @@
 -- VestaRV: SPI testbench
--- standalone self-checking testbench for the SPI peripheral in its base configuration (ENABLE_EXTENDED_MEM = false), with the flash-side ports tied off inactive.
--- Coverage: register read/write, master transfers at 8/16/32 bits checked by MISO-driven-from-MOSI loopback, MSB-first and LSB-first ordering, CPOL idle level, busy/TC/TE flags with their interrupt lines and clear paths, a basic slave-mode receive, a 32-bit slave receive at an asynchronous SCK ratio, and a 32-bit slave TRANSMIT graded on the MISO bits an external master would latch.
--- GROUPS 1 to 11 all pass on the sck_slave-clocked slave and on the oversampled one alike, at the SCK rates this file now drives: the extended bench was run green on the pin-clocked RTL first, and GROUP 11's expected MISO stream is that run's recording.
--- Support packages: periph_tb_pkg (scoreboard and register-bus BFM) and spi_bfm_pkg (external-master byte driver).
--- One free-running smclk drives both the SPI core and the register bus.
--- clk_mem must FREE-RUN here, as it does in the integration: MCU.vhd wires every peripheral's ClkMem to the ungated mclk, and SR and RX are carried into that domain by work.sync chains a gated clock would starve. The gated form this bench used until 2026-09-15 advanced clk_mem once per access and is not a shape the chip ever presents.
--- Bus contract: en_mem and the per-lane wen are active-low, SR and RX return a clk_mem copy captured by periph_regs' read register on the rising clk_mem edge of the access, and reading RX also clears the transmit-complete flag.
+-- Tests registers, master and slave transfers, flags and interrupts
+-- The bus clock must never stop, as on the chip, because status crosses into it
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -25,41 +20,31 @@ architecture sim of SPI_tb is
     -- List of sweep settings
     type int_arr is array (natural range <>) of natural;
 
-    constant PERIOD   : time := 100 ns;     -- smclk period
-    /* Slave SCK phase time. The BFM spends three phases per bit (set MOSI, SCK
-       high, SCK low), so one SCK period is 3 * SCK_*, and the phase between the
-       leading and the trailing edge -- the window in which the slave must have
-       launched MISO -- is one SCK_*.
-
-       Both were shorter until 2026-09-15 (250 ns and 137 ns, the latter 1.4
-       smclk periods per phase). The oversampled slave needs four peripheral
-       clock periods in that window, so they are now 450 ns and 417 ns, which
-       are 4.5 and 4.2. The change is stimulus only: the unchanged RTL was run
-       green at these SCK rates before the sampler moved.
-
-       SCK_ASY still shares no common factor with the smclk period, so the
-       sck_slave edges walk through every phase of smclk over one word instead
-       of repeating one alignment. */
-    constant SCK_HALF : time := 450 ns;     -- slave-drive SCK phase, 4.5 smclk periods
-    constant SCK_ASY  : time := 417 ns;     -- asynchronous slave-drive SCK phase, 4.17 smclk periods
+    -- Peripheral clock period
+    constant PERIOD   : time := 100 ns;
+    -- Length of one SCK phase in slave mode, longer than four peripheral clocks
+    -- SCK_ASY shares no factor with the clock period, so the edges drift
+    constant SCK_HALF : time := 450 ns;
+    constant SCK_ASY  : time := 417 ns;
 
     -- === Signal declarations ===
-    -- clocks / reset
+    -- Clocks and reset; mem_per is the bus clock period, or zero to use smclk
     signal smclk    : std_logic := '0';
     signal clk_mem  : std_logic := '0';
     signal resetn   : std_logic := '0';
-    signal mem_per     : time      := 0 ns;   -- clk_mem period, 0 for smclk itself
+    signal mem_per     : time      := 0 ns;
     signal clk_mem_alt : std_logic := '0';
+    -- SCK edge count, and the first edge after a pause of gap_min
     signal sck_edges   : natural   := 0;
     signal gap_min     : time      := 2 * PERIOD;
-    signal sck_start   : time      := 0 ns;   -- first SCK edge after a pause of gap_min
+    signal sck_start   : time      := 0 ns;
     signal sck_last    : time      := 0 ns;
     signal mosi_bits   : std_logic_vector(15 downto 0);
 
-    -- interrupts
+    -- Interrupts
     signal irq_tc, irq_te : std_logic;
 
-    -- register bus (BFM record + observed read_data)
+    -- Register bus
     signal pbus      : periph_bus_t := PERIPH_BUS_IDLE;
     signal read_data : std_logic_vector(31 downto 0);
 
@@ -73,19 +58,19 @@ architecture sim of SPI_tb is
     signal miso_out, miso_dir, miso_ren : std_logic;
     signal miso_ren_in : std_logic := '0';
 
-    -- TB-as-external-master lines into the DUT slave port (sck_in / mosi_in)
+    -- Lines driven by the bench as an external master
     signal spie : spi_ext_master_t := SPI_EXT_MASTER_IDLE;
 
-    -- loopback control: when '1', MISO mirrors MOSI (master talks to itself)
+    -- Loopback: when high, MISO follows MOSI
     signal mloop    : std_logic := '0';
     signal miso_drv : std_logic := '0';
 
-    -- flash ports (tied off; ENABLE_EXTENDED_MEM=false)
+    -- Flash ports, not used
     signal rdata_flash     : word;
     signal disable_clk_cpu : std_logic;
     signal cs_flash_out, cs_flash_dir, cs_flash_ren : std_logic;
 
-    -- GROUP 10: sticky record of SPITEIF (through irq_te, i.e. the flag ANDed with SPITEIE) while the monitor is armed. TEIF is a register and stays set once set, so a mid-word set would still be visible on a later bus read; the monitor catches WHEN it set, which a bus read cannot.
+    -- Monitor that notes whether the TX-empty flag ever sets while it is armed
     signal teif_mon_en  : std_logic := '0';
     signal teif_mon_hit : std_logic := '0';
 
@@ -98,9 +83,7 @@ begin
     -- Peripheral clock
     smclk   <= not smclk after PERIOD / 2;
 
-    -- Armed only across the middle of a slave word; irq_te there means SPITEIF set while
-    -- the word was still shifting, which is the failure the sck_slave-domain s_gap exists
-    -- to prevent.
+    -- Catches a TX-empty flag that sets in the middle of a slave word
     teif_mon : process(smclk)
     begin
         if rising_edge(smclk) then
@@ -112,7 +95,7 @@ begin
         end if;
     end process teif_mon;
 
-    -- Register-bus clock free-runs, as mclk does at the MCU.
+    -- Register-bus clock
     clk_mem <= smclk when mem_per = 0 ns else clk_mem_alt;
 
     -- Bus clock with its own period, used by the clock sweeps
@@ -148,13 +131,9 @@ begin
     miso_in <= mosi_out when mloop = '1' else miso_drv;
 
     -- === Device under test ===
-    -- DUT in base configuration; the flash-side ports are held inactive
+    -- SPI without extended memory
     dut : entity work.SPI
-        -- PCLK_HZ / SCK_SLAVE_MAX_HZ are this bench's own numbers. clk is 10 MHz
-        -- here, and the tightest MISO launch window any group drives is SCK_ASY,
-        -- 417 ns, which is the half period of a 1.2 MHz SCK with an even duty.
-        -- The ratio is therefore 8.3 against the minimum of 8, so the elaboration
-        -- assert is graded at the limit rather than with slack.
+        -- Clock figures of this bench, close to the fastest slave SCK allowed
         generic map (
             ENABLE_EXTENDED_MEM => false,
             PCLK_HZ             => 10000000,
@@ -199,23 +178,16 @@ begin
         );
 
     -- === Test sequence ===
-    -- Directed stimulus: nine check groups, then the scoreboard verdict
+    -- Main test
     stim_proc : process
         variable rdw : std_logic_vector(31 downto 0);
 
-        -- GROUP 10 payloads: dense bit patterns, so a word taken one carry early or one
-        -- bit misaligned reads back wrong rather than by luck the same.
+        -- Received words with mixed bits, so that a slip by one bit shows
         type slave_word_arr is array (0 to 1) of std_logic_vector(31 downto 0);
         constant SLAVE_WORDS : slave_word_arr := (x"C3A55A3C", x"0F7E81F0");
         variable sword : std_logic_vector(31 downto 0);
 
-        -- GROUP 11: the word the slave transmits, and the 32 MISO bits an external
-        -- master latches for it. SLAVE_TX_MISO is a RECORDING of the pin-clocked
-        -- slave at this SCK rate, not a derivation. It comes out equal to the
-        -- transmit word because the shift register's reload branch has priority
-        -- over its shift branch while the slave counter reads zero, so bit 0 is
-        -- held through the first bit period and bit k is presented in period k.
-        -- That priority is load-bearing and the oversampled rewrite keeps it.
+        -- Word the slave sends and the MISO bits the master must read
         constant SLAVE_TX_WORD : std_logic_vector(31 downto 0) := x"5AC33C5A";
         constant SLAVE_TX_MISO : std_logic_vector(31 downto 0) := x"5AC33C5A";
         variable misobit   : std_logic;
@@ -235,9 +207,9 @@ begin
             (0, 6),
             (255, 0),
             (0, 40)
-        );  -- old and new divider
+        );
 
-        -- Only a failure prints, so a sweep stays readable.
+        -- Counts a sweep check and prints only a failure
         procedure swept(
             ok   : boolean;
             k,
@@ -254,7 +226,7 @@ begin
             end if;
         end procedure;
 
-        -- MCLK from 8 times faster to 64 times slower than SMCLK, never a whole ratio, so the phases drift.
+        -- Sets the bus clock from faster to slower than smclk, never a whole ratio
         procedure set_ratio(k : natural) is
         begin
             mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;
@@ -262,7 +234,7 @@ begin
             step := maximum(PERIOD, mem_per) / 3;
         end procedure;
 
-        -- Read SR on every clk_mem edge from the one after the access just made until BUSY reads 0.
+        -- Reads SR on every bus clock until BUSY is 0
         procedure hold_sr_until_idle(ok : out boolean) is
         begin
             pbus.addr_periph <= std_logic_vector(to_unsigned(RegSlotSPIxSR, 6));
@@ -280,7 +252,7 @@ begin
             pbus.en_mem <= '1';
         end procedure;
 
-        -- One frame in loopback, not swept: it takes the baud counter to the divider just written.
+        -- One loopback frame, which brings the baud counter to the new divider
         procedure warm_up(
             k,
             i : natural) is
@@ -296,7 +268,7 @@ begin
             swept(ok and d = x"0000005B", k, i, 0, "the warm-up frame reads back");
         end procedure;
 
-        -- Poll the status register until the master clears BUSY (bounded).
+        -- Waits until the master is no longer busy
         procedure wait_master_done is
             variable s : std_logic_vector(31 downto 0);
             variable guard : natural := 0;
@@ -309,9 +281,7 @@ begin
             end loop;
         end procedure;
 
-        -- Write with only SOME byte lanes enabled. periph_tb_pkg.bus_write always
-        -- drives all four, so it cannot grade a lane at all; this is the same
-        -- access shape with WEn under the caller's control.
+        -- Register write with chosen byte lanes
         procedure bus_write_lanes(
             slot  : in natural;
             lanes : in std_logic_vector(3 downto 0);
@@ -328,16 +298,14 @@ begin
             pbus.wen    <= (others => '1');
         end procedure;
 
-        -- One 8-bit master transfer in loopback, to arm SPITCIF / SPITEIF.
+        -- One master transfer in loopback, to set the flags
         procedure arm_flags(d : in std_logic_vector(7 downto 0)) is
         begin
             bus_write(smclk, pbus, RegSlotSPIxTX, x"000000" & d);
             wait_master_done;
         end procedure;
 
-        -- One SCK period driving a single bit into the slave port, the same shape
-        -- spi_ext_send_byte uses. GROUP 10 needs bit granularity because it has to stop
-        -- one bit short of the word boundary, where SPITEIF is allowed to set.
+        -- Sends one bit to the slave
         procedure spi_ext_send_bit(
             signal e : inout spi_ext_master_t;
             b        : in    std_logic;
@@ -346,15 +314,12 @@ begin
             e.mosi <= b;
             wait for half;
             e.sck  <= '1';
-            wait for half;   -- leading edge (slave shifts out)
+            wait for half;
             e.sck  <= '0';
-            wait for half;   -- trailing edge (slave samples MOSI)
+            wait for half;
         end procedure;
 
-        -- The same bit, with the MISO sample a real master would take. The slave
-        -- launches MISO from the LEADING edge and the master reads it at the
-        -- TRAILING edge, so q is what an external master would latch and the check
-        -- on it is a check on the launch latency: exactly what oversampling costs.
+        -- Sends one bit and samples MISO at the trailing edge, as a real master does
         procedure spi_ext_xfer_bit(
             signal e    : inout spi_ext_master_t;
             b           : in    std_logic;
@@ -365,10 +330,10 @@ begin
             e.mosi <= b;
             wait for half;
             e.sck  <= '1';
-            wait for half;   -- leading edge (slave shifts out)
-            q := miso;                      -- the master samples at the trailing edge
+            wait for half;
+            q := miso;
             e.sck  <= '0';
-            wait for half;   -- trailing edge (slave samples MOSI)
+            wait for half;
         end procedure;
 
     begin
@@ -384,7 +349,7 @@ begin
         resetn <= '1';
         wait for 4 * PERIOD;
 
-        -- GROUP 1: reset / defaults / pad directions
+        -- Group 1: reset values and pad directions
         report "=== GROUP 1: reset & defaults ===" severity note;
 
         bus_read(smclk, pbus, read_data, RegSlotSPIxCR, rdw);
@@ -394,7 +359,7 @@ begin
         bus_read(smclk, pbus, read_data, RegSlotSPIxTX, rdw);
         sb.check_slv("TX resets to 0", rdw, x"00000000");
 
-        sb.check_bit("master drives SCK dir", sck_dir, '1');   -- spi_mode=0
+        sb.check_bit("master drives SCK dir", sck_dir, '1');
         sb.check_bit("master drives MOSI dir", mosi_dir, '1');
         sb.check_bit("MISO tri-stated (master)", miso_dir, '0');
         sb.check_bit("irq_tc low at reset", irq_tc, '0');
@@ -411,7 +376,7 @@ begin
         mosi_ren_in <= '0';
         miso_ren_in <= '0';
 
-        -- GROUP 2: control register read/write
+        -- Group 2: control register
         report "=== GROUP 2: control register ===" severity note;
 
         bus_write(smclk, pbus, RegSlotSPIxCR, x"000ABCDE");
@@ -420,14 +385,14 @@ begin
         sb.check_slv("CR upper bits read 0", rdw(31 downto 20), x"000");
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
 
-        -- GROUP 3: master 8-bit transfer (loopback)
+        -- Group 3: 8-bit master transfer in loopback
         report "=== GROUP 3: master 8-bit ===" severity note;
 
         mloop <= '1';
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000080");   -- en, master, 8-bit, mode0, LSB, br=0
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000080");
         sb.check_bit("SCK idles low (CPOL=0)", sck_out, '0');
 
-        bus_write(smclk, pbus, RegSlotSPIxTX, x"000000A5");   -- start transfer of 0xA5
+        bus_write(smclk, pbus, RegSlotSPIxTX, x"000000A5");
         bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
         sb.check_bit("busy asserted during transfer", rdw(2), '1');
 
@@ -441,53 +406,55 @@ begin
         bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
         sb.check_slv("RX == TX via loopback (0xA5)", rdw(7 downto 0), x"A5");
 
-        -- GROUP 4: master 16-bit and 32-bit transfers (loopback)
+        -- Group 4: 16-bit and 32-bit master transfers in loopback
         report "=== GROUP 4: master 16/32-bit ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000084");   -- 16-bit
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000084");
         bus_write(smclk, pbus, RegSlotSPIxTX, x"00001234");
         wait_master_done;
         bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
         sb.check_slv("RX == TX 16-bit (0x1234)", rdw(15 downto 0), x"1234");
 
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000088");   -- 32-bit
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000088");
         bus_write(smclk, pbus, RegSlotSPIxTX, x"DEADBEEF");
         wait_master_done;
         bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
         sb.check_slv("RX == TX 32-bit (0xDEADBEEF)", rdw, x"DEADBEEF");
 
-        -- GROUP 5: MSB-first ordering (loopback should still echo)
+        -- Group 5: MSB first
         report "=== GROUP 5: MSB-first ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"000000C0");   -- en, master, 8-bit, MSB-first
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"000000C0");
         bus_write(smclk, pbus, RegSlotSPIxTX, x"0000005A");
         wait_master_done;
         bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
         sb.check_slv("RX == TX MSB-first (0x5A)", rdw(7 downto 0), x"5A");
 
-        -- GROUP 6: CPOL idle level
+        -- Group 6: SCK idle level
         report "=== GROUP 6: CPOL ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000082");   -- en, master, CPOL=1
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000082");
         wait for 4 * PERIOD;
         sb.check_bit("SCK idles high (CPOL=1)", sck_out, '1');
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000080");   -- back to CPOL=0
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000080");
         wait for 4 * PERIOD;
         sb.check_bit("SCK idles low (CPOL=0)", sck_out, '0');
 
-        -- GROUP 7: interrupt lines + flag clearing
+        -- Group 7: interrupts and how their flags clear
         report "=== GROUP 7: interrupts ===" severity note;
 
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"000000B0");   -- en, master, 8-bit, TCIE+TEIE
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"000000B0");
         bus_write(smclk, pbus, RegSlotSPIxTX, x"00000077");
         wait_master_done;
         sb.check_bit("irq_tc asserted (TCIF & TCIE)", irq_tc, '1');
         sb.check_bit("irq_te asserted (TEIF & TEIE)", irq_te, '1');
 
-        bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw); -- reading RX clears TC flag
+        -- Reading RX clears the TC flag
+        bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
         sb.check_bit("irq_tc cleared by RX read", irq_tc, '0');
 
-        bus_write(smclk, pbus, RegSlotSPIxSR, x"00000001");   -- write bit0 clears TE flag
+        -- Writing a 1 clears the TE flag
+        bus_write(smclk, pbus, RegSlotSPIxSR, x"00000001");
         bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
         sb.check_bit("TX-empty flag cleared", rdw(0), '0');
         sb.check_bit("irq_te cleared", irq_te, '0');
@@ -495,14 +462,14 @@ begin
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
         mloop <= '0';
 
-        -- GROUP 8: slave-mode receive
+        -- Group 8: slave receive
         report "=== GROUP 8: slave receive ===" severity note;
 
         cs_in <= '1';
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00040080");   -- en, slave, 8-bit, mode0, LSB
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00040080");
         sb.check_bit("MISO dir input while deselected", miso_dir, '0');
 
-        cs_in <= '0';                                    -- select slave
+        cs_in <= '0';
         wait for PERIOD;
         bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
         sb.check_bit("slave busy while CS low", rdw(2), '1');
@@ -514,25 +481,19 @@ begin
         bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
         sb.check_slv("slave received 0x3C", rdw(7 downto 0), x"3C");
 
-        cs_in <= '1';                                    -- deselect
+        cs_in <= '1';
         wait for PERIOD;
         bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
         sb.check_bit("slave not busy while CS high", rdw(2), '0');
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
 
-        -- GROUP 9: byte lanes, unimplemented bits and the access side effects.
-        -- Added 2026-09-11 (R12d) BEFORE the periph_regs migration: bus_write
-        -- drives all four lanes, so nothing here had ever graded a lane; nothing
-        -- had written a 1 into a bit a register does not implement; nothing had
-        -- touched SPIxFOS, which SPI1 must ignore; and the SPITCIF clear had only
-        -- ever been exercised by a READ of SPIxRX, not by a write, although the
-        -- decode retires it on ANY access to that slot.
+        -- Group 9: byte lanes, unused bits and side effects of an access
         report "=== GROUP 9: lanes, unimplemented bits, access side effects ===" severity note;
 
         mloop <= '1';
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000080");   -- en, master, 8-bit, mode0, LSB
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00000080");
 
-        -- SPIxTX is the only 32-bit-wide store here; grade every lane on it.
+        -- TX byte lanes
         arm_flags(x"00");
         bus_write(smclk, pbus, RegSlotSPIxTX, x"00000000");
         wait_master_done;
@@ -549,7 +510,7 @@ begin
         bus_read(smclk, pbus, read_data, RegSlotSPIxTX, rdw);
         sb.check_slv("TX lane 3 alone moves bits 31:24", rdw, x"33220011");
 
-        -- Writing SPIxRX retires SPITCIF exactly as reading it does.
+        -- A write to RX clears the TC flag, as a read does
         arm_flags(x"6B");
         bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
         sb.check_bit("TC flag set before the RX write", rdw(1), '1');
@@ -559,7 +520,7 @@ begin
         bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
         sb.check_slv("RX is read-only: the write stored nothing", rdw(7 downto 0), x"6B");
 
-        -- The SPIxSR write-1-to-clear arm is lane-0 qualified, and SPIBUSY ignores writes.
+        -- Flags clear only through byte lane 0, and BUSY ignores writes
         arm_flags(x"7C");
         bus_write_lanes(RegSlotSPIxSR, "1101", x"00000002");
         bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
@@ -576,7 +537,7 @@ begin
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
         mloop <= '0';
 
-        -- SPIxCR byte lanes and the bits above SPIFEN.
+        -- CR byte lanes and unused bits
         bus_write_lanes(RegSlotSPIxCR, "1110", x"FFFFFF5A");
         bus_read(smclk, pbus, read_data, RegSlotSPIxCR, rdw);
         sb.check_slv("CR lane 0 alone moves bits 7:0", rdw, x"0000005A");
@@ -594,39 +555,25 @@ begin
         sb.check_slv("CR implements exactly bits 19:0", rdw, x"000FFFFF");
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
 
-        -- SPIxFOS exists on SPI0 only; this DUT is ENABLE_EXTENDED_MEM = false.
+        -- The flash offset register does not exist without extended memory
         bus_read(smclk, pbus, read_data, RegSlotSPIxFOS, rdw);
         sb.check_slv("FOS reads 0 without extended memory", rdw, x"00000000");
         bus_write(smclk, pbus, RegSlotSPIxFOS, x"00ABCDEF");
         bus_read(smclk, pbus, read_data, RegSlotSPIxFOS, rdw);
         sb.check_slv("FOS still reads 0 after a write", rdw, x"00000000");
 
-        -- A slot past the register set reads 0.
+        -- An unused slot reads 0
         bus_read(smclk, pbus, read_data, 17, rdw);
         sb.check_slv("an unmapped slot reads 0", rdw, x"00000000");
 
-        /* GROUP 10: 32-bit slave transfers at an asynchronous SCK ratio, grading that
-           SPITEIF never sets mid-word.
-           SPITEIF means "the transmit shift register may be refilled", and the hardware
-           condition for that is the inter-transfer gap. Until W10 the gap was read on
-           clk as the combinational zero decode of s_counter, a six-bit BINARY counter
-           clocked by the external SCK pad. At a carry the falling bits can reach the
-           decode before the rising one (000111 -> 001000 passes through 000000), so a
-           clk edge inside that window set the flag in the middle of a word and firmware
-           refilled SPIxTX a word early (W5b-2). 8-bit mode never carries; 16-bit mode
-           carries once per word and 32-bit twice, so 32-bit is the case to drive.
-           The gap is now a flop in the sck_slave domain carried through work.sync, so
-           what clk samples is one bit that changes only on an SCK edge.
-           SCK_ASY shares no factor with the smclk period, so the 32 sample edges land at
-           32 different phases of smclk and the second word starts a further 23 ns off.
-           The monitor is armed from one bit into the word to one bit short of its end;
-           both the 8 and the 16 and the 24 carries fall inside that window. */
+        -- Group 10: the TX-empty flag never sets in the middle of a 32-bit slave word
+        -- The monitor is armed from the second bit to one bit before the end
         report "=== GROUP 10: slave 32-bit, async SCK, TEIF never mid-word ===" severity note;
 
         cs_in <= '1';
         spie  <= SPI_EXT_MASTER_IDLE;
         wait for PERIOD;
-        -- en, slave, 32-bit, mode0, LSB-first, TEIE so irq_te mirrors SPITEIF
+        -- Slave, 32-bit, with the TX-empty interrupt on to show the flag
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00040098");
         cs_in <= '0';
         wait for PERIOD;
@@ -634,10 +581,9 @@ begin
         for w in 0 to 1 loop
             sword := SLAVE_WORDS(w);
 
-            -- Bit 0 first: it takes the slave counter off zero, so the gap flag drops
-            -- and SPITEIF can be cleared without immediately setting again.
+            -- The first bit ends the gap between words, so the flag can be cleared
             spi_ext_send_bit(spie, sword(0), SCK_ASY);
-            bus_write(smclk, pbus, RegSlotSPIxSR, x"00000001");   -- W1C SPITEIF
+            bus_write(smclk, pbus, RegSlotSPIxSR, x"00000001");
             bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
             sb.check_bit(
                 "GROUP10 word " & integer'image(w) & ": TEIF cleared one bit into the word",
@@ -662,7 +608,7 @@ begin
             teif_mon_en <= '0';
             wait until smclk = '0';
 
-            -- The last bit closes the word: the gap opens and SPITEIF is due.
+            -- The last bit ends the word, so the flag must set
             spi_ext_send_bit(spie, sword(31), SCK_ASY);
             wait for 8 * PERIOD;
             bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
@@ -679,33 +625,22 @@ begin
                 "GROUP10 word " & integer'image(w) & ": slave received the word",
                 rdw,
                 sword);
-            bus_write(smclk, pbus, RegSlotSPIxSR, x"00000003");   -- retire TEIF and TCIF
-            wait for 23 ns;                                       -- shift the next word's phase
+            -- Clear both flags and shift the phase of the next word
+            bus_write(smclk, pbus, RegSlotSPIxSR, x"00000003");
+            wait for 23 ns;
         end loop;
 
         cs_in <= '1';
         wait for PERIOD;
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
 
-        /* GROUP 11: slave TRANSMIT at the asynchronous SCK ratio.
-           Nothing in this bench graded MISO before, and MISO is the half of the
-           slave that oversampling puts at risk: the shift register is launched
-           from the SCK leading edge and the master reads it at the trailing
-           edge, so the slave has one SCK phase to get the bit out. A pin-clocked
-           slave launches at the edge; an oversampled one launches two
-           synchroniser edges and one edge-decode edge later, which is what fixes
-           the maximum slave SCK at an eighth of the peripheral clock rather than
-           the quarter the receive path alone would allow.
-           The expected MISO stream is the ORACLE: it was recorded from the
-           pin-clocked slave at this SCK rate before the sampler moved, and the
-           oversampled slave must reproduce it bit for bit. Both words are dense,
-           so one bit of slip reads back wrong rather than by luck the same. */
+        -- Group 11: slave transmit, with each MISO bit ready by the trailing edge
         report "=== GROUP 11: slave transmit, MISO launched from the SCK edge ===" severity note;
 
         cs_in <= '1';
         spie  <= SPI_EXT_MASTER_IDLE;
         wait for PERIOD;
-        bus_write(smclk, pbus, RegSlotSPIxCR, x"00040098");   -- en, slave, 32-bit, mode0, LSB
+        bus_write(smclk, pbus, RegSlotSPIxCR, x"00040098");
         bus_write(smclk, pbus, RegSlotSPIxTX, SLAVE_TX_WORD);
         cs_in <= '0';
         wait for PERIOD;
@@ -724,7 +659,7 @@ begin
             SLAVE_TX_MISO);
         bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
         sb.check_bit("GROUP11: TCIF set at the end of the word", rdw(1), '1');
-        -- RX last: any access to that slot retires SPITCIF.
+        -- RX last, because reading it clears the TC flag
         bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
         sb.check_slv("GROUP11: the same transfer still receives the word", rdw, sword);
 
@@ -733,8 +668,7 @@ begin
         bus_write(smclk, pbus, RegSlotSPIxSR, x"00000003");
         bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
 
-        -- GROUP 12: BUSY reads 1 from a TX write to the end of its frame, wherever the write lands around the end of the
-        -- frame before.
+        -- Group 12: BUSY covers each frame, for TX writes around the end of the last one
         report "=== GROUP 12: a TX write on every cycle around the end of a frame ===" severity note;
         cs_in <= '1';
         mloop <= '1';
@@ -746,7 +680,8 @@ begin
                     pbus,
                     RegSlotSPIxCR,
                     x"00000080" or std_logic_vector(to_unsigned(BR_C(i) * 2 ** SPIBR_LSB, 32)));
-                frame := 18 * (BR_C(i) + 1) * PERIOD;   -- 16 SCK edges, the launch and the return to idle
+                -- Length of a frame, with its launch and return to idle
+                frame := 18 * (BR_C(i) + 1) * PERIOD;
                 warm_up(k, i);
                 for d in -12 to 12 loop
                     edges := sck_edges;
@@ -765,7 +700,7 @@ begin
         end loop;
         sb.check_true("GROUP12: " & integer'image(checks) & " swept checks", checks > 0);
 
-        -- GROUP 15: with SPICPHA set and no divider, SCK starts at the baud edge that takes the word.
+        -- Group 15: with CPHA set and no divider, SCK starts as soon as the word is taken
         report "=== GROUP 15: a TX write reaches the framer after two SMCLK edges ===" severity note;
         checks := 0;
         for k in 0 to 9 loop
@@ -789,14 +724,14 @@ begin
 
         sb.check_true("GROUP15: " & integer'image(checks) & " swept checks", checks > 0);
 
-        -- GROUP 16: two words around a change of the divider, the second one written as the manual says. The first frame
-        -- still waits for the old baud count.
+        -- Group 16: two frames after a divider change; the first still waits for the old count
         report "=== GROUP 16: the first two frames after a divider change ===" severity note;
         checks := 0;
         for k in 0 to 9 loop
             set_ratio(k);
             for i in DIV_C'range loop
-                for m in 0 to 1 loop                                   -- after SPITEIF, after SPIBUSY = 0
+                -- Second write after the TX-empty flag, then after BUSY clears
+                for m in 0 to 1 loop
                     bus_write(
                         clk_mem,
                         pbus,
@@ -844,7 +779,7 @@ begin
         end loop;
         sb.check_true("GROUP16: " & integer'image(checks) & " swept checks", checks > 0);
 
-        -- GROUP 13: each word written right after SPITEIF goes out, at any divider.
+        -- Group 13: a word written right after the TX-empty flag is always sent
         report "=== GROUP 13: a TX write right after SPITEIF ===" severity note;
         checks := 0;
         for k in 0 to 9 loop
@@ -874,12 +809,12 @@ begin
         end loop;
         sb.check_true("GROUP13: " & integer'image(checks) & " swept checks", checks > 0);
 
-        -- GROUP 14: an RX read around the end of the second of two frames in a row. It clears SPITCIF, so the flag must
-        -- be left at 1 exactly when the read returned the first frame.
+        -- Group 14: RX reads around the end of a frame; the TC flag must match the frame read
         report "=== GROUP 14: an RX read on every cycle around the end of a frame ===" severity note;
         checks := 0;
         bus_write(clk_mem, pbus, RegSlotSPIxSR, x"00000003");
-        for m in 0 to 1 loop            -- master, slave
+        -- Master, then slave
+        for m in 0 to 1 loop
             for k in 0 to 5 loop
                 set_ratio(k);
                 bus_write(clk_mem, pbus, RegSlotSPIxCR, x"00000000");

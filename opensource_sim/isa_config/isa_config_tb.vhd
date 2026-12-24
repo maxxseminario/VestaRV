@@ -1,5 +1,5 @@
 -- VestaRV: decode probe for the ISA switches
--- Sends one encoding per optional feature through c_dec and maindec and prints whether it was accepted.
+-- Prints whether the decoders accept one instruction of each optional feature
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
