@@ -206,8 +206,7 @@ begin
         end procedure;
 
         -- Serves the access, and sometimes stalls a later one
-        procedure serve_access is
-            constant a : natural := to_integer(unsigned(s_addr));
+        procedure serve_access(a : natural) is
         begin
             merge(mem, a, s_we, s_wdata);
             s_rdata <= mem(a);
@@ -220,9 +219,8 @@ begin
             end if;
         end procedure;
 
-        -- A new access reaches the slave
-        procedure start_access is
-            constant w : natural := to_integer(unsigned(s_master));
+        -- A new access of master w reaches the slave
+        procedure start_access(w : natural) is
         begin
             -- The peripheral registers rely on idle cycles between accesses
             ok(since >= 3, "two idle cycles between accesses");
@@ -234,7 +232,7 @@ begin
                "the slave sees the master's own access");
             m(w).starts := m(w).starts + 1;
             check_fairness(w);
-            serve_access;
+            serve_access(to_integer(unsigned(s_addr)));
         end procedure;
 
         -- An access of master i is done
@@ -367,7 +365,7 @@ begin
             end if;
             since := since + 1;
             if s_en = '1' then
-                start_access;
+                start_access(to_integer(unsigned(s_master)));
             end if;
             for i in m'range loop
                 step_master(i);
