@@ -146,7 +146,8 @@ architecture behavioral of OneWire is
     signal tick    : std_logic;
 
     -- Protocol engine state
-    signal phase_cnt                                     : natural range 0 to 4095;
+    signal phase_cnt, phase_len                          : natural range 0 to 4095;
+    signal phase_end                                     : boolean;
     signal bit_idx                                       : natural range 0 to 7;
     signal bit_total                                     : natural range 0 to 8;
     signal latched_op                                    : std_logic_vector(2 downto 0);
@@ -324,14 +325,55 @@ begin
     end process;
 
     -- === Protocol engine ===
+    -- Length of the current phase
+    phase_length: process(all)
+    begin
+        case ow_state is
+            when R_LOW          => phase_len <= pick(T_RST_LOW, latched_ods);
+            when R_REL          => phase_len <= pick(T_PRESENCE, latched_ods);
+            when R_HIGH         => phase_len <= pick(T_RST_HIGH, latched_ods);
+            when W_LOW =>
+                if wr_bit_val = '1' then
+                    phase_len <= pick(T_W1_LOW, latched_ods);
+                else
+                    phase_len <= pick(T_W0_LOW, latched_ods);
+                end if;
+            when W_REL =>
+                if wr_bit_val = '1' then
+                    phase_len <= pick(T_W1_REL, latched_ods);
+                else
+                    phase_len <= pick(T_W0_REL, latched_ods);
+                end if;
+            when RD_LOW         => phase_len <= pick(T_RD_LOW, latched_ods);
+            when RD_REL         => phase_len <= pick(T_RD_REL, latched_ods);
+            when RD_FILL        => phase_len <= pick(T_RD_FILL, latched_ods);
+            when W_REC | RD_REC => phase_len <= pick(T_REC, latched_ods);
+            when others         => phase_len <= 1;
+        end case;
+    end process;
+
+    -- The phase ends on its last tick
+    phase_end <= tick = '1' and phase_cnt = phase_len - 1;
+
+    -- Counts the ticks of a phase
+    phase_timer: process(resetn, clk)
+    begin
+        if resetn = '0' then
+            phase_cnt <= 0;
+        elsif rising_edge(clk) then
+            if phase_end then
+                phase_cnt <= 0;
+            elsif tick = '1' then
+                phase_cnt <= phase_cnt + 1;
+            end if;
+        end if;
+    end process;
+
     -- Runs reset, write and read slots on DQ
     fsm: process(resetn, clk)
-        variable target    : natural range 0 to 4095;
-        variable phase_end : boolean;
     begin
         if resetn = '0' then
             ow_state       <= OW_IDLE;
-            phase_cnt      <= 0;
             bit_idx        <= 0;
             bit_total      <= 0;
             latched_op     <= (others => '0');
@@ -347,38 +389,6 @@ begin
             short_flag     <= '0';
             nopres_pending <= '0';
         elsif rising_edge(clk) then
-
-            -- Length of the current phase
-            case ow_state is
-                when R_LOW          => target := pick(T_RST_LOW, latched_ods);
-                when R_REL          => target := pick(T_PRESENCE, latched_ods);
-                when R_HIGH         => target := pick(T_RST_HIGH, latched_ods);
-                when W_LOW =>
-                    if wr_bit_val = '1' then
-                        target := pick(T_W1_LOW, latched_ods);
-                    else
-                        target := pick(T_W0_LOW, latched_ods);
-                    end if;
-                when W_REL =>
-                    if wr_bit_val = '1' then
-                        target := pick(T_W1_REL, latched_ods);
-                    else
-                        target := pick(T_W0_REL, latched_ods);
-                    end if;
-                when RD_LOW         => target := pick(T_RD_LOW, latched_ods);
-                when RD_REL         => target := pick(T_RD_REL, latched_ods);
-                when RD_FILL        => target := pick(T_RD_FILL, latched_ods);
-                when W_REC | RD_REC => target := pick(T_REC, latched_ods);
-                when others         => target := 1;
-            end case;
-
-            -- Phase timer
-            phase_end := tick = '1' and phase_cnt = target - 1;
-            if phase_end then
-                phase_cnt <= 0;
-            elsif tick = '1' then
-                phase_cnt <= phase_cnt + 1;
-            end if;
 
             -- The clears come first so a coincident set below wins.
             if req_tgl_q(1) /= clrtcif_prev   then tcif_flag   <= '0'; end if;
