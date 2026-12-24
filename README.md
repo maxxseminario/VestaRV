@@ -22,7 +22,7 @@ headers, linker scripts, pad ring and Technical Reference Manual together. About
 Bazel tests hold every configuration to its sources, from register-description
 versus RTL comparisons through a license-free GHDL regression of the core.
 
-> **[Technical Reference Manual - Castalia, revised December 24, 2026](implementations/asic/castalia/docs/TRM.pdf)** (411 pages, build `6322df35`)  
+> **[Technical Reference Manual - Castalia, revised December 24, 2026](implementations/asic/castalia/docs/TRM.pdf)** (411 pages)  
 > Register reference, system architecture, debug/JTAG chapter, analog front-end
 > chapter and programming guide for the five-hart chip, generated from the chip
 > configuration by [`platform/common`](platform/common/README.md).  
