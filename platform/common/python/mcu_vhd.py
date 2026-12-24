@@ -10,7 +10,7 @@ import os
 import re
 
 from vhdl_comments import addComments
-from vhdl_lists import onePerLine
+from vhdl_lists import oneNamePerLine, onePerLine
 
 EMDASH = '—'
 
@@ -4202,7 +4202,7 @@ def generateMcuVhd(gen, templatePath, outPath):
 
 	text = re.sub(r'\n{3,}', '\n\n', '\n'.join(out))
 	with open(outPath, 'w', newline='\n') as f:
-		f.write(text if emitter.isArgusFamily() else addComments(onePerLine(text)))
+		f.write(text if emitter.isArgusFamily() else oneNamePerLine(addComments(onePerLine(text))))
 
 	print('VHDL MCU top-level saved to ' + outPath)
 	return
