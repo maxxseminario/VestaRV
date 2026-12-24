@@ -1121,6 +1121,53 @@ RTL for subsequent chips.
 	not cleared by the ROM) and request an external reset (the watchdog cannot, see above).
 \end{itemize}
 
+\subsection*{I2C master and compressed shift defects}
+The five defects below were found after tape-out. All were reproduced by simulating the tape-out RTL and
+the tape-out netlist with sign-off timing, with the mask ROM, and every workaround given for the I2C
+defects was checked in the same runs. None has been tested on silicon. All are corrected in the RTL for
+subsequent chips. In master mode one SCL period is four master clocks, and one master clock is
+$2^\mathrm{I2CMDIV}$ SMCLK periods. Read the I2C flags with \asminline{lr.w} (see above).
+
+\begin{itemize}
+	\item \textbf{The I2C master ignores a slave that holds SCL low during the master's acknowledge.}
+	When the master answers a byte that it has read, it does not wait for SCL to rise. If the slave holds
+	SCL low at that time, the acknowledge clock is missing on the bus, and the next byte is received wrong:
+	in simulation \texttt{0x3C} was read as \texttt{0x9E}. No flag shows it. SCL held low in the
+	address and data bits, or in the acknowledge of the slave, is handled correctly. With a slave that
+	stretches the clock after a byte, wait after \bitfield{I2CMXC} for the longest time that the slave can
+	hold SCL, and only then set \bitfield{I2CMRB}, \bitfield{I2CMSP} or \bitfield{I2CMST}.
+
+	\item \textbf{\bitfield{I2CMNR} also sets when the master ends a read.}
+	The master ends a read with a NACK of its own, before the STOP or repeated START, and this sets
+	\bitfield{I2CMNR} as if the slave had refused a byte. With \bitfield{I2CMNRIE} set there is also an
+	interrupt. Check \bitfield{I2CMNR} only after an address or a written byte. After a read, ignore it and
+	clear it once \bitfield{I2CMSPS} or \bitfield{I2CMSTS} has set.
+
+	\item \textbf{A STOP or repeated START is lost while a slave holds SCL low.}
+	The master does not wait for SCL to rise before it sends either condition. If the slave still holds SCL
+	low after an acknowledge, nothing appears on the bus, but \bitfield{I2CMSPS} or \bitfield{I2CMSTS}
+	sets. After a lost STOP, \bitfield{I2CBS} stays 1 and the next START waits forever. After
+	\bitfield{I2CMXC} of an address or a written byte, wait for the longest time that the slave can hold
+	SCL before setting \bitfield{I2CMSP} or \bitfield{I2CMST}. After a read there is no place for this
+	wait, so check the result: clear \bitfield{I2CSPR} and \bitfield{I2CSTR} before the command. They show what was seen on the
+	bus, so \bitfield{I2CSPR} must set with \bitfield{I2CMSPS}, and \bitfield{I2CSTR} with
+	\bitfield{I2CMSTS}. If it does not, wait until the slave has released SCL, clear \bitfield{I2CMEN}, set it
+	again and send a new START.
+
+	\item \textbf{After losing arbitration the I2C master pulls SDA low for two more master clocks.}
+	The master releases SDA when it sets \bitfield{I2CMARB}, but one master clock later it pulls SDA low
+	again for two master clocks. This can turn a 1 of the winning master into a 0. In simulation it
+	happened when the other master was twice as fast. If there are other masters on the bus, set \bitfield{I2CMDIV} so that the SCL
+	period of this master is at most half that of every other master.
+
+	\item \textbf{Compressed shifts with instruction bit 12 set execute.}
+	\asminline{c.slli}, \asminline{c.srli} and \asminline{c.srai} with this bit set are reserved for custom
+	extensions on RV32. The core ignores the bit and shifts by the low five bits of the shift amount, where
+	it should halt on an illegal instruction. Compilers and assemblers do not emit these encodings, and the
+	recommended build without the C extension contains no compressed instructions. Do not rely on an illegal
+	instruction halt to catch bad code.
+\end{itemize}
+
 
 \end{document}
 
