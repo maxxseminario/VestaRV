@@ -1,9 +1,5 @@
 -- I2C1 blocks of MCU.template.vhd, spliced by python/mcu_vhd.py when peripherals.i2c1 is true.
 
---@I2C1BLOCK:i2c1-pad-decls@
-    signal sda1_in, sda1_out, sda1_dir, sda1_ren, sda1_ren_in : std_logic;
-    signal scl1_in, scl1_out, scl1_dir, scl1_ren, scl1_ren_in : std_logic;
-
 --@I2C1BLOCK:i2c1-instance@
     i2c1: entity work.I2C
         generic map (

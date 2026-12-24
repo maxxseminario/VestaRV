@@ -9,6 +9,7 @@ import datetime
 import os
 import re
 
+from pin_functions_vhd import PinFunctions, writeFiles
 from vhdl_comments import addComments
 from vhdl_lists import oneNamePerLine, onePerLine
 
@@ -138,12 +139,7 @@ SHIM_GROUPS = [
 	(['SYSTEM', 'GPIO0', 'SPI0'], 14),
 ]
 
-# I2C1 is a config-droppable peripheral instance. The four regions below are transcribed
-# verbatim from the golden master; each emitter returns them unchanged when I2C1 is present
-# and degrades the I2C1 rows when it is dropped (aggregate choices become the '0' hi-Z
-# idiom, muxes and declarations are removed). The two pure-verbatim
-# blocks, the pad declarations and the i2c1 instance, live in
-# hdl_templates/MCU.template.i2c1.vhd instead.
+# The I2C fabric nets; the I2C1 rows leave with the instance.
 I2C_FABRIC_DECLS = [
 	'    signal shslv_i2c0_sel,  shslv_i2c0_en   : std_logic;',
 	'    signal shslv_i2c1_sel,  shslv_i2c1_en   : std_logic;',
@@ -158,143 +154,8 @@ I2C_FABRIC_DECLS = [
 	"    signal i2c0_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');",
 	"    signal i2c1_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');",
 ]
-GPIO2_AF1_PLANES = [
-	'    afunc3_af1_out <= (',
-	'        pnum_gpio2_af1_scl0 => scl0_out,',
-	'        pnum_gpio2_af1_sda0 => sda0_out,',
-	'        pnum_gpio2_af1_rx0  => rx0_out,',
-	'        pnum_gpio2_af1_tx0  => tx0_out,',
-	'        pnum_gpio2_af1_scl1 => scl1_out,',
-	'        pnum_gpio2_af1_sda1 => sda1_out,',
-	'        pnum_gpio2_af1_rx1  => rx1_out,',
-	'        pnum_gpio2_af1_tx1  => tx1_out',
-	'    );',
-	'    afunc3_af1_dir <= (',
-	'        pnum_gpio2_af1_scl0 => scl0_dir,',
-	'        pnum_gpio2_af1_sda0 => sda0_dir,',
-	'        pnum_gpio2_af1_rx0  => rx0_dir,',
-	'        pnum_gpio2_af1_tx0  => tx0_dir,',
-	'        pnum_gpio2_af1_scl1 => scl1_dir,',
-	'        pnum_gpio2_af1_sda1 => sda1_dir,',
-	'        pnum_gpio2_af1_rx1  => rx1_dir,',
-	'        pnum_gpio2_af1_tx1  => tx1_dir',
-	'    );',
-	'    afunc3_af1_ren <= (',
-	'        pnum_gpio2_af1_scl0 => scl0_ren,',
-	'        pnum_gpio2_af1_sda0 => sda0_ren,',
-	'        pnum_gpio2_af1_rx0  => rx0_ren,',
-	'        pnum_gpio2_af1_tx0  => tx0_ren,',
-	'        pnum_gpio2_af1_scl1 => scl1_ren,',
-	'        pnum_gpio2_af1_sda1 => sda1_ren,',
-	'        pnum_gpio2_af1_rx1  => rx1_ren,',
-	'        pnum_gpio2_af1_tx1  => tx1_ren',
-	'    );',
-]
-I2C_INPUT_MUXES = [
-	'    sda0_ren_in <= p3_ren(pnum_gpio2_af1_sda0)',
-	'                   when p3_afs((3 * pnum_gpio2_af1_sda0) + 2 downto 3 * pnum_gpio2_af1_sda0) = "001"',
-	'                   else p2_ren(pnum_gpio1_af1_sda0)',
-	'                   when p2_afs((3 * pnum_gpio1_af1_sda0) + 2 downto 3 * pnum_gpio1_af1_sda0) = "001"',
-	'                   else p4_ren(pnum_gpio3_sda0);',
-	'    scl0_ren_in <= p3_ren(pnum_gpio2_af1_scl0)',
-	'                   when p3_afs((3 * pnum_gpio2_af1_scl0) + 2 downto 3 * pnum_gpio2_af1_scl0) = "001"',
-	'                   else p2_ren(pnum_gpio1_af1_scl0)',
-	'                   when p2_afs((3 * pnum_gpio1_af1_scl0) + 2 downto 3 * pnum_gpio1_af1_scl0) = "001"',
-	'                   else p4_ren(pnum_gpio3_scl0);',
-	'    sda1_ren_in <= p2_ren(pnum_gpio1_af1_sda1)',
-	'                   when p2_afs((3 * pnum_gpio1_af1_sda1) + 2 downto 3 * pnum_gpio1_af1_sda1) = "001"',
-	'                   else p3_ren(pnum_gpio2_af1_sda1)',
-	'                   when p3_afs((3 * pnum_gpio2_af1_sda1) + 2 downto 3 * pnum_gpio2_af1_sda1) = "001"',
-	'                   else p4_ren(pnum_gpio3_sda1);',
-	'    scl1_ren_in <= p2_ren(pnum_gpio1_af1_scl1)',
-	'                   when p2_afs((3 * pnum_gpio1_af1_scl1) + 2 downto 3 * pnum_gpio1_af1_scl1) = "001"',
-	'                   else p3_ren(pnum_gpio2_af1_scl1)',
-	'                   when p3_afs((3 * pnum_gpio2_af1_scl1) + 2 downto 3 * pnum_gpio2_af1_scl1) = "001"',
-	'                   else p4_ren(pnum_gpio3_scl1);',
-	'',
-	'    sda0_in <= prt3_in(pnum_gpio2_af1_sda0)',
-	'               when p3_afs((3 * pnum_gpio2_af1_sda0) + 2 downto 3 * pnum_gpio2_af1_sda0) = "001"',
-	'               else prt2_in(pnum_gpio1_af1_sda0)',
-	'               when p2_afs((3 * pnum_gpio1_af1_sda0) + 2 downto 3 * pnum_gpio1_af1_sda0) = "001"',
-	'               else prt4_in(pnum_gpio3_sda0);',
-	'    scl0_in <= prt3_in(pnum_gpio2_af1_scl0)',
-	'               when p3_afs((3 * pnum_gpio2_af1_scl0) + 2 downto 3 * pnum_gpio2_af1_scl0) = "001"',
-	'               else prt2_in(pnum_gpio1_af1_scl0)',
-	'               when p2_afs((3 * pnum_gpio1_af1_scl0) + 2 downto 3 * pnum_gpio1_af1_scl0) = "001"',
-	'               else prt4_in(pnum_gpio3_scl0);',
-	'    sda1_in <= prt2_in(pnum_gpio1_af1_sda1)',
-	'               when p2_afs((3 * pnum_gpio1_af1_sda1) + 2 downto 3 * pnum_gpio1_af1_sda1) = "001"',
-	'               else prt3_in(pnum_gpio2_af1_sda1)',
-	'               when p3_afs((3 * pnum_gpio2_af1_sda1) + 2 downto 3 * pnum_gpio2_af1_sda1) = "001"',
-	'               else prt4_in(pnum_gpio3_sda1);',
-	'    scl1_in <= prt2_in(pnum_gpio1_af1_scl1)',
-	'               when p2_afs((3 * pnum_gpio1_af1_scl1) + 2 downto 3 * pnum_gpio1_af1_scl1) = "001"',
-	'               else prt3_in(pnum_gpio2_af1_scl1)',
-	'               when p3_afs((3 * pnum_gpio2_af1_scl1) + 2 downto 3 * pnum_gpio2_af1_scl1) = "001"',
-	'               else prt4_in(pnum_gpio3_scl1);',
-]
-GPIO3_PRIMARY_PLANES = [
-	'    afunc4_out <= (',
-	'        pnum_gpio3_dtp3     => dtp3_out,',
-	'        pnum_gpio3_dtp2     => dtp2_out,',
-	'        pnum_gpio3_dtp1     => dtp1_out,',
-	'        pnum_gpio3_dtp0     => dtp0_out,',
-	'        pnum_gpio3_scl1     => scl1_out,',
-	'        pnum_gpio3_sda1     => sda1_out,',
-	'        pnum_gpio3_scl0     => scl0_out,',
-	'        pnum_gpio3_sda0     => sda0_out',
-	'    );',
-	'    afunc4_dir <= (',
-	'        pnum_gpio3_dtp3 => dtp3_dir,',
-	'        pnum_gpio3_dtp2 => dtp2_dir,',
-	'        pnum_gpio3_dtp1 => dtp1_dir,',
-	'        pnum_gpio3_dtp0 => dtp0_dir,',
-	'        pnum_gpio3_scl1 => scl1_dir,',
-	'        pnum_gpio3_sda1 => sda1_dir,',
-	'        pnum_gpio3_scl0 => scl0_dir,',
-	'        pnum_gpio3_sda0 => sda0_dir',
-	'    );',
-	'    afunc4_ren <= (',
-	'        pnum_gpio3_dtp3 => dtp3_ren,',
-	'        pnum_gpio3_dtp2 => dtp2_ren,',
-	'        pnum_gpio3_dtp1 => dtp1_ren,',
-	'        pnum_gpio3_dtp0 => dtp0_ren,',
-	'        pnum_gpio3_scl1 => scl1_ren,',
-	'        pnum_gpio3_sda1 => sda1_ren,',
-	'        pnum_gpio3_scl0 => scl0_ren,',
-	'        pnum_gpio3_sda0 => sda0_ren',
-	'    );',
-]
 
-# UART1, SPI1 and TIMER1 join I2C1 as config-droppable instances, on the same machinery:
-# the mixed fixed and config regions below are transcribed verbatim from the golden master
-# and degrade line by line when an instance is dropped. The pure-verbatim pad-declaration
-# and instance blocks live in hdl_templates/MCU.template.{uart1,spi1,timer1}.vhd.
-# The AF2-AF7 output-spread planes are not transcribed: they are emitted from the
-# description's FromSpread altFuncs, which generate.py filters by configuration first, with
-# SPREAD_SIG below owning the RTL signal spellings. check_mcu_vhd.py STRICT at defaults is
-# the transcription proof.
-# SPREAD_SIG is the shared timer, UART and SPI output pool's RTL signal spellings. Spread
-# planes wire literal pin indices, and a plane slot with no surviving function reads '0'.
-SPREAD_SIG = {
-	'TX0': 'tx0', 'TX1': 'tx1', 'SCK1': 'sck1', 'MOSI1': 'mosi1',
-	'T0CMP0': 't0_cmp0', 'T0CMP1': 't0_cmp1', 'T1CMP0': 't1_cmp0', 'T1CMP1': 't1_cmp1',
-	# io slots carried by the spread planes. Their input side is a separate relocation mux,
-	# RX0 in the fixed template and MISO1 in SPI1_INPUT_TAPS, keyed on the pin's PxAFS.
-	'RX0': 'rx0', 'MISO1': 'miso1',
-	# PWM0 outputs replace the P2.2 and P2.3 AF2 redundant timer-compare spread copies;
-	# generate.py gates this on peripherals.pwm. The pwm0 and pwm1 output-alias scalars are
-	# emitted in the gated PWM instance region (emitPwmInstance), and the keys are harmless
-	# when PWM is off because nothing references them.
-	'PWM0': 'pwm0', 'PWM1': 'pwm1',
-	# OW0's open-drain DQ replaces the redundant T0CMP1 spread copy on P4.7 AF2; generate.py
-	# gates this on peripherals.onewire. It is an io slot like RX0 and MISO1: the out and dir
-	# planes come from the OneWire entity's OW_DQ_OUT and OW_DQ_DIR, the ren plane from the
-	# pad's own PxREN preference (ow0_dq_ren, aliased in the gated OW0 instance region), and
-	# the pad input is a separate AFS-keyed relocation mux there too.
-	'OW_DQ': 'ow0_dq',
-}
-# PINMUX_FN is SPREAD_SIG's counterpart for the pin multiplexer: one row per MENU FUNCTION
+# The functions of the pin multiplexer: one row per MENU FUNCTION
 # NAME that platform/common/config/pinmux.json may list, giving the RTL spelling of the four
 # nets the mux needs and the output-enable policy the pad must take.
 #
@@ -304,8 +165,8 @@ SPREAD_SIG = {
 #                     needs no policy bit.
 #   in                the peripheral's pad-input net, or absent for an output-only function.
 #                     PINMUX returns the pad level on this function's slot and its IDLE level
-#                     on every unselected slot, and the merge below ORs or ANDs that
-#                     reduction onto the net's existing relocation mux.
+#                     on every unselected slot, and PINMUX_MERGE joins
+#                     that with the input from the ports.
 #   pol               'pp' push-pull (the function's own oen decides), 'in' never drives,
 #                     'od' drive low only. 'od' is the block's generic third policy, for a
 #                     function that presents DATA rather than a drive-low enable; no Castalia
@@ -377,8 +238,8 @@ PINMUX_FN = {
 }
 for _b in range(4):
 	PINMUX_FN['QSPI0_IO' + str(_b)] = {
-		'out': 'qspi_io_out(%d)' % _b, 'oen': 'qspi_io_dir(%d)' % _b,
-		'in': 'qspi_io_in', 'inbit': _b, 'pol': 'pp', 'idle': '0', 'needs': 'qspi'}
+		'out': 'qspi_io%d_out' % _b, 'oen': 'qspi_io%d_dir' % _b,
+		'in': 'qspi_io%d_in' % _b, 'pol': 'pp', 'idle': '0', 'needs': 'qspi'}
 # The GPIO mirrors. A pmx pad selecting GPIO<p>_<b> repeats port p+1 bit b's OUTPUT level,
 # direction and resistor enable; the port keeps reading its own DEDICATED pad, so there is no
 # input row and no pin interrupt on the pmx pad. PMXIN is how the pmx pad is read.
@@ -388,21 +249,21 @@ for _p in range(6):
 			'out': 'p%d_out(%d)' % (_p + 1, _b), 'oen': 'p%d_dir(%d)' % (_p + 1, _b),
 			'ren': 'p%d_ren(%d)' % (_p + 1, _b), 'pol': 'pp', 'idle': '0'}
 
-# The pad-input nets PINMUX may merge onto, with their width and the reduction. A net listed
-# here has exactly ONE concurrent assignment in the generated entity; the emitter renames that
-# assignment's target to <net>_home and drives <net> from the reduction, so with the pin mux
-# absent not one character of the file moves. `bits` is the per-bit spelling a vector net is
-# assigned in (qspi_io_in(0) <= ... through (3)), or None for a scalar.
+# The pad-input nets PINMUX may merge onto, with their idle level: <net> is <net>_home, the input
+# from pin_functions.vhd, joined with the reduction over the pmx pads.
 PINMUX_MERGE = {
-	'rx0_in':        {'width': 1, 'idle': '1', 'bits': None},
-	'rx1_in':        {'width': 1, 'idle': '1', 'bits': None},
-	'miso_flash_in': {'width': 1, 'idle': '0', 'bits': None},
-	'miso1_in':      {'width': 1, 'idle': '0', 'bits': None},
-	'sda0_in':       {'width': 1, 'idle': '1', 'bits': None},
-	'scl0_in':       {'width': 1, 'idle': '1', 'bits': None},
-	'sda1_in':       {'width': 1, 'idle': '1', 'bits': None},
-	'scl1_in':       {'width': 1, 'idle': '1', 'bits': None},
-	'qspi_io_in':    {'width': 4, 'idle': '0', 'bits': 4},
+	'rx0_in': '1',
+	'rx1_in': '1',
+	'miso_flash_in': '0',
+	'miso1_in': '0',
+	'sda0_in': '1',
+	'scl0_in': '1',
+	'sda1_in': '1',
+	'scl1_in': '1',
+	'qspi_io0_in': '0',
+	'qspi_io1_in': '0',
+	'qspi_io2_in': '0',
+	'qspi_io3_in': '0',
 }
 
 MOVER_FABRIC_DECLS = [
@@ -441,214 +302,6 @@ MOVER_FABRIC_DECLS = [
 	'    signal spi1_sh_rdata    : std_logic_vector(31 downto 0);',
 	'    signal uart1_sh_rdata   : std_logic_vector(31 downto 0);',
 ]
-SPI1_INPUT_TAPS = [
-	'    cs1_in   <= prt2_in(pnum_gpio1_cs1);',
-	'    miso1_in <= prt4_in(6)',
-	'                when p4_afs((3 * 6) + 2 downto 3 * 6) = "111"',
-	'                else prt2_in(pnum_gpio1_miso1);',
-	'    mosi1_in <= prt2_in(pnum_gpio1_mosi1);',
-	'    sck1_in  <= prt2_in(pnum_gpio1_sck1);',
-	'    sck1_ren_in <= p2_ren(pnum_gpio1_sck1);',
-	'    mosi1_ren_in <= p2_ren(pnum_gpio1_mosi1);',
-	'    miso1_ren_in <= p4_ren(6)',
-	'                    when p4_afs((3 * 6) + 2 downto 3 * 6) = "111"',
-	'                    else p2_ren(pnum_gpio1_miso1);',
-]
-UART1_INPUT_MUXES = [
-	'    tx1_ren_in <= p3_ren(pnum_gpio2_af1_tx1)',
-	'                  when p3_afs((3 * pnum_gpio2_af1_tx1) + 2 downto 3 * pnum_gpio2_af1_tx1) = "001"',
-	'                  else p2_ren(pnum_gpio1_tx1);',
-	'    rx1_ren_in <= p3_ren(pnum_gpio2_af1_rx1)',
-	'                  when p3_afs((3 * pnum_gpio2_af1_rx1) + 2 downto 3 * pnum_gpio2_af1_rx1) = "001"',
-	'                  else p2_ren(pnum_gpio1_rx1);',
-	'    rx1_in <= prt3_in(pnum_gpio2_af1_rx1)',
-	'              when p3_afs((3 * pnum_gpio2_af1_rx1) + 2 downto 3 * pnum_gpio2_af1_rx1) = "001"',
-	'              else prt2_in(pnum_gpio1_rx1);',
-]
-GPIO1_PRIMARY_PLANES = [
-	'    afunc2_out <= (',
-	'        pnum_gpio1_rx1 => rx1_out,',
-	'        pnum_gpio1_tx1 => tx1_out,',
-	'        pnum_gpio1_rx0 => rx0_out,',
-	'        pnum_gpio1_tx0 => tx0_out,',
-	'        pnum_gpio1_sck1 => sck1_out,',
-	'        pnum_gpio1_mosi1 => mosi1_out,',
-	'        pnum_gpio1_miso1 => miso1_out,',
-	'        0 => p2_out(0)',
-	'    );',
-	'    afunc2_dir <= (',
-	'        pnum_gpio1_rx1 => rx1_dir,',
-	'        pnum_gpio1_tx1 => tx1_dir,',
-	'        pnum_gpio1_rx0 => rx0_dir,',
-	'        pnum_gpio1_tx0 => tx0_dir,',
-	'        pnum_gpio1_sck1 => sck1_dir,',
-	'        pnum_gpio1_mosi1 => mosi1_dir,',
-	'        pnum_gpio1_miso1 => miso1_dir,',
-	'        0 => p2_dir(0)',
-	'    );',
-	'    afunc2_ren <= (',
-	'        pnum_gpio1_rx1 => rx1_ren,',
-	'        pnum_gpio1_tx1 => tx1_ren,',
-	'        pnum_gpio1_rx0 => rx0_ren,',
-	'        pnum_gpio1_tx0 => tx0_ren,',
-	'        pnum_gpio1_sck1 => sck1_ren,',
-	'        pnum_gpio1_mosi1 => mosi1_ren,',
-	'        pnum_gpio1_miso1 => miso1_ren,',
-	'        0 => p2_ren(0)',
-	'    );',
-]
-GPIO1_AF1_PLANES = [
-	'    afunc2_af1_out <= (',
-	'        pnum_gpio1_af1_scl0 => scl0_out,',
-	'        pnum_gpio1_af1_sda0 => sda0_out,',
-	'        pnum_gpio1_af1_scl1 => scl1_out,',
-	'        pnum_gpio1_af1_sda1 => sda1_out,',
-	'        pnum_gpio1_af1_t1_cmp1 => t1_cmp1_out,',
-	'        pnum_gpio1_af1_t1_cmp0 => t1_cmp0_out,',
-	'        pnum_gpio1_af1_t0_cmp1 => t0_cmp1_out,',
-	'        pnum_gpio1_af1_t0_cmp0 => t0_cmp0_out',
-	'    );',
-	'    afunc2_af1_dir <= (',
-	'        pnum_gpio1_af1_scl0 => scl0_dir,',
-	'        pnum_gpio1_af1_sda0 => sda0_dir,',
-	'        pnum_gpio1_af1_scl1 => scl1_dir,',
-	'        pnum_gpio1_af1_sda1 => sda1_dir,',
-	'        pnum_gpio1_af1_t1_cmp1 => t1_cmp1_dir,',
-	'        pnum_gpio1_af1_t1_cmp0 => t1_cmp0_dir,',
-	'        pnum_gpio1_af1_t0_cmp1 => t0_cmp1_dir,',
-	'        pnum_gpio1_af1_t0_cmp0 => t0_cmp0_dir',
-	'    );',
-	'    afunc2_af1_ren <= (',
-	'        pnum_gpio1_af1_scl0 => scl0_ren,',
-	'        pnum_gpio1_af1_sda0 => sda0_ren,',
-	'        pnum_gpio1_af1_scl1 => scl1_ren,',
-	'        pnum_gpio1_af1_sda1 => sda1_ren,',
-	'        pnum_gpio1_af1_t1_cmp1 => t1_cmp1_ren,',
-	'        pnum_gpio1_af1_t1_cmp0 => t1_cmp0_ren,',
-	'        pnum_gpio1_af1_t0_cmp1 => t0_cmp1_ren,',
-	'        pnum_gpio1_af1_t0_cmp0 => t0_cmp0_ren',
-	'    );',
-]
-GPIO2_TIMER_MUXES = [
-	'    t0_cmp0_ren_in  <= p2_ren(pnum_gpio1_af1_t0_cmp0)',
-	'                       when p2_afs((3 * pnum_gpio1_af1_t0_cmp0) + 2 downto 3 * pnum_gpio1_af1_t0_cmp0) = "001"',
-	'                       else p4_ren(pnum_gpio3_af1_t0_cmp0)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cmp0) + 2 downto 3 * pnum_gpio3_af1_t0_cmp0) = "001"',
-	'                       else p3_ren(pnum_gpio2_t0_cmp0);',
-	'    t0_cmp1_ren_in  <= p2_ren(pnum_gpio1_af1_t0_cmp1)',
-	'                       when p2_afs((3 * pnum_gpio1_af1_t0_cmp1) + 2 downto 3 * pnum_gpio1_af1_t0_cmp1) = "001"',
-	'                       else p4_ren(pnum_gpio3_af1_t0_cmp1)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cmp1) + 2 downto 3 * pnum_gpio3_af1_t0_cmp1) = "001"',
-	'                       else p3_ren(pnum_gpio2_t0_cmp1);',
-	'    t1_cmp0_ren_in  <= p2_ren(pnum_gpio1_af1_t1_cmp0)',
-	'                       when p2_afs((3 * pnum_gpio1_af1_t1_cmp0) + 2 downto 3 * pnum_gpio1_af1_t1_cmp0) = "001"',
-	'                       else p4_ren(pnum_gpio3_af1_t1_cmp0)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cmp0) + 2 downto 3 * pnum_gpio3_af1_t1_cmp0) = "001"',
-	'                       else p3_ren(pnum_gpio2_t1_cmp0);',
-	'    t1_cmp1_ren_in  <= p2_ren(pnum_gpio1_af1_t1_cmp1)',
-	'                       when p2_afs((3 * pnum_gpio1_af1_t1_cmp1) + 2 downto 3 * pnum_gpio1_af1_t1_cmp1) = "001"',
-	'                       else p4_ren(pnum_gpio3_af1_t1_cmp1)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cmp1) + 2 downto 3 * pnum_gpio3_af1_t1_cmp1) = "001"',
-	'                       else p3_ren(pnum_gpio2_t1_cmp1);',
-	'',
-	'    t0_cap0_in      <= prt4_in(pnum_gpio3_af1_t0_cap0)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cap0) + 2 downto 3 * pnum_gpio3_af1_t0_cap0) = "001"',
-	'                       else prt3_in(pnum_gpio2_t0_cap0);',
-	'    t0_cap1_in      <= prt4_in(pnum_gpio3_af1_t0_cap1)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cap1) + 2 downto 3 * pnum_gpio3_af1_t0_cap1) = "001"',
-	'                       else prt3_in(pnum_gpio2_t0_cap1);',
-	'    t1_cap0_in      <= prt4_in(pnum_gpio3_af1_t1_cap0)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cap0) + 2 downto 3 * pnum_gpio3_af1_t1_cap0) = "001"',
-	'                       else prt3_in(pnum_gpio2_t1_cap0);',
-	'    t1_cap1_in      <= prt4_in(pnum_gpio3_af1_t1_cap1)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cap1) + 2 downto 3 * pnum_gpio3_af1_t1_cap1) = "001"',
-	'                       else prt3_in(pnum_gpio2_t1_cap1);',
-	'    t0_cap0_ren_in  <= p4_ren(pnum_gpio3_af1_t0_cap0)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cap0) + 2 downto 3 * pnum_gpio3_af1_t0_cap0) = "001"',
-	'                       else p3_ren(pnum_gpio2_t0_cap0);',
-	'    t1_cap0_ren_in  <= p4_ren(pnum_gpio3_af1_t1_cap0)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cap0) + 2 downto 3 * pnum_gpio3_af1_t1_cap0) = "001"',
-	'                       else p3_ren(pnum_gpio2_t1_cap0);',
-	'    t0_cap1_ren_in  <= p4_ren(pnum_gpio3_af1_t0_cap1)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t0_cap1) + 2 downto 3 * pnum_gpio3_af1_t0_cap1) = "001"',
-	'                       else p3_ren(pnum_gpio2_t0_cap1);',
-	'    t1_cap1_ren_in  <= p4_ren(pnum_gpio3_af1_t1_cap1)',
-	'                       when p4_afs((3 * pnum_gpio3_af1_t1_cap1) + 2 downto 3 * pnum_gpio3_af1_t1_cap1) = "001"',
-	'                       else p3_ren(pnum_gpio2_t1_cap1);',
-]
-GPIO2_PRIMARY_PLANES = [
-	'    afunc3_out <= (',
-	'        pnum_gpio2_t1_cap1 => t1_cap1_out,',
-	'        pnum_gpio2_t1_cap0 => p3_out(pnum_gpio2_t1_cap0),',
-	'        pnum_gpio2_t1_cmp1 => t1_cmp1_out,',
-	'        pnum_gpio2_t1_cmp0 => t1_cmp0_out,',
-	'        pnum_gpio2_t0_cap1 => t0_cap1_out,',
-	'        pnum_gpio2_t0_cap0 => p3_out(pnum_gpio2_t0_cap0),',
-	'        pnum_gpio2_t0_cmp1 => t0_cmp1_out,',
-	'        pnum_gpio2_t0_cmp0 => t0_cmp0_out',
-	'    );',
-	'    afunc3_dir <= (',
-	'        pnum_gpio2_t1_cap1 => t1_cap1_dir,',
-	'        pnum_gpio2_t1_cap0 => t1_cap0_dir,',
-	'        pnum_gpio2_t1_cmp1 => t1_cmp1_dir,',
-	'        pnum_gpio2_t1_cmp0 => t1_cmp0_dir,',
-	'        pnum_gpio2_t0_cap1 => t0_cap1_dir,',
-	'        pnum_gpio2_t0_cap0 => t0_cap0_dir,',
-	'        pnum_gpio2_t0_cmp1 => t0_cmp1_dir,',
-	'        pnum_gpio2_t0_cmp0 => t0_cmp0_dir',
-	'    );',
-	'    afunc3_ren <= (',
-	'        pnum_gpio2_t1_cap1 => t1_cap1_ren,',
-	'        pnum_gpio2_t1_cap0 => t1_cap0_ren,',
-	'        pnum_gpio2_t1_cmp1 => t1_cmp1_ren,',
-	'        pnum_gpio2_t1_cmp0 => t1_cmp0_ren,',
-	'        pnum_gpio2_t0_cap1 => t0_cap1_ren,',
-	'        pnum_gpio2_t0_cap0 => t0_cap0_ren,',
-	'        pnum_gpio2_t0_cmp1 => t0_cmp1_ren,',
-	'        pnum_gpio2_t0_cmp0 => t0_cmp0_ren',
-	'    );',
-]
-GPIO3_AF1_PLANES = [
-	'    afunc4_af1_out <= (',
-	'        pnum_gpio3_af1_t1_cmp1 => t1_cmp1_out,',
-	'        pnum_gpio3_af1_t1_cmp0 => t1_cmp0_out,',
-	'        pnum_gpio3_af1_t0_cmp1 => t0_cmp1_out,',
-	'        pnum_gpio3_af1_t0_cmp0 => t0_cmp0_out,',
-	"        pnum_gpio3_af1_t1_cap1 => '0',",
-	"        pnum_gpio3_af1_t1_cap0 => '0',",
-	"        pnum_gpio3_af1_t0_cap1 => '0',",
-	"        pnum_gpio3_af1_t0_cap0 => '0'",
-	'    );',
-	'    afunc4_af1_dir <= (',
-	'        pnum_gpio3_af1_t1_cmp1 => t1_cmp1_dir,',
-	'        pnum_gpio3_af1_t1_cmp0 => t1_cmp0_dir,',
-	'        pnum_gpio3_af1_t0_cmp1 => t0_cmp1_dir,',
-	'        pnum_gpio3_af1_t0_cmp0 => t0_cmp0_dir,',
-	'        pnum_gpio3_af1_t1_cap1 => t1_cap1_dir,',
-	'        pnum_gpio3_af1_t1_cap0 => t1_cap0_dir,',
-	'        pnum_gpio3_af1_t0_cap1 => t0_cap1_dir,',
-	'        pnum_gpio3_af1_t0_cap0 => t0_cap0_dir',
-	'    );',
-	'    afunc4_af1_ren <= (',
-	'        pnum_gpio3_af1_t1_cmp1 => t1_cmp1_ren,',
-	'        pnum_gpio3_af1_t1_cmp0 => t1_cmp0_ren,',
-	'        pnum_gpio3_af1_t0_cmp1 => t0_cmp1_ren,',
-	'        pnum_gpio3_af1_t0_cmp0 => t0_cmp0_ren,',
-	'        pnum_gpio3_af1_t1_cap1 => t1_cap1_ren,',
-	'        pnum_gpio3_af1_t1_cap0 => t1_cap0_ren,',
-	'        pnum_gpio3_af1_t0_cap1 => t0_cap1_ren,',
-	'        pnum_gpio3_af1_t0_cap0 => t0_cap0_ren',
-	'    );',
-]
-ANALOG_TIE_OFFS = [
-	"    t0_cap1_out <= '0';",
-	"    t1_cap1_out <= '0';",
-	"    dtp0_out <= '0';  dtp0_dir <= '0';  dtp0_ren <= '0';",
-	"    dtp1_out <= '0';  dtp1_dir <= '0';  dtp1_ren <= '0';",
-	"    dtp2_out <= '0';  dtp2_dir <= '0';  dtp2_ren <= '0';",
-	"    dtp3_out <= '0';  dtp3_dir <= '0';  dtp3_ren <= '0';",
-]
-
 # Page-0 slot 12 (0x4C00) is shared real estate. Under geo['afeStubs'] the four AFE register
 # stubs and the shared EIS engine stub occupy it, transcribed verbatim below; under
 # geo['qspi'] the QSPI0 controller claims the slot instead. The two are mutually exclusive.
@@ -738,7 +391,7 @@ IRQROUTER_BASE = 0x7000
 
 class McuVhdEmitter():
 	def __init__(self, gen, npuBlocks=None, i2c1Blocks=None, uart1Blocks=None,
-			spi1Blocks=None, timer1Blocks=None):
+			spi1Blocks=None, timer1Blocks=None, argusPinBlocks=None):
 		self.gen = gen
 		self.periphsByName = {}
 		for p in gen.Peripherals:
@@ -804,16 +457,10 @@ class McuVhdEmitter():
 		# CAPTURE_CLOCK en_q. It is the first library block clean of both.
 		self.rtc = geo.get('rtc', False)
 		# PWM0 in mutex-page sub-slot 6 at 0x6600, the same native-slave shape as RTC0 on a plain
-		# raw-strobe en shim. Zero input pins: the two outputs pwm_out(0) and (1) are aliased into
-		# the AF spread at P2.2 and P2.3 AF2, and when PWM is off those two slots keep their
-		# T0CMP0 and T0CMP1 copies.
+		# raw-strobe en shim. No input pins.
 		self.pwm = geo.get('pwm', False)
 		# OW0, the 1-Wire master, in mutex-page sub-slot 7 at 0x6700, the same native-slave shape
-		# as RTC0 and PWM0 on a plain raw-strobe en shim. One pad: DQ on P4.7/GPIO31 AF2,
-		# open-drain, rstREN=1, through the replaced-spread-slot mechanism. The out, dir and ren
-		# planes fall out of the GPIO3 AF spread emitter via SPREAD_SIG['OW_DQ'], and the pad input
-		# mux and the ren alias are emitted with the gated instance. When OneWire is off the P4.7
-		# AF2 slot keeps its T0CMP1 spread copy.
+		# as RTC0 and PWM0 on a plain raw-strobe en shim. One open-drain pad, DQ.
 		self.onewire = geo.get('onewire', False)
 		# Field-powered mode. True wires pwr0's supervision inputs (pgood_pad => prt6_in(7),
 		# strap_pad => prt6_in(6), field_detect => nfc0_field_detect or '0'); False ties all three
@@ -834,11 +481,7 @@ class McuVhdEmitter():
 			raise Exception('MCU.vhd emitter: dmaChannels must be 2 or 4, got ' + str(self.dmaChannels))
 		# I2CT0, the hardware-autonomous I2C target, in mutex-page sub-slot 10 at 0x6A00, the same
 		# native-slave shape as RTC0, PWM0 and OW0 on a plain raw-strobe en shim. No new pins:
-		# I2CT0 shares I2C0's SDA0/SCL0 pad planes. The instance fans out the existing sda0_in and
-		# scl0_in inputs to its SDA_IN and SCL_IN, and drives the new open-drain DIR scalars
-		# i2ct0_sda_dir and i2ct0_scl_dir from its SDA_DIR and SCL_DIR ports. The wired-AND merge
-		# of those into the sda0 and scl0 DIR planes is a separate shared-RTL edit, so those
-		# scalars are consumed nowhere in this emitter and an unused-signal state is expected.
+		# I2CT0 shares the SDA0 and SCL0 pins of I2C0: both read the pads, and either pulls low.
 		self.i2ctarget = geo.get('i2ctarget', False)
 		# TRNG0, the ring-oscillator entropy source and harvest engine, in mutex-page sub-slot 9
 		# at 0x6900, the same native-slave shape as RTC0, PWM0, OW0, DMA0 and I2CT0 on a plain
@@ -1054,7 +697,9 @@ class McuVhdEmitter():
 			+ nativeOrder + self.pg0SelOrder
 		self.rdOrder = list(self.enOrder)
 
+		self.argusPinBlocks = argusPinBlocks or {}
 		self.crossCheck()
+		self.pins = None if self.isArgusFamily() else PinFunctions(self)
 
 	def periph(self, name):
 		if name not in self.periphsByName:
@@ -1140,15 +785,6 @@ class McuVhdEmitter():
 				raise Exception('MCU.vhd emitter: ' + tpl.upper() + ' present but MCU.template.'
 					+ tpl + '.vhd blocks were not loaded')
 
-		# 6. Every FromSpread altFunc must be a known output-pool member; SPREAD_SIG owns the RTL
-		# signal spelling the spread planes wire.
-		for gi in range(4):
-			for pin in self.periph('GPIO' + str(gi)).Pins:
-				for af in pin.AltFuncs:
-					if getattr(af, 'FromSpread', False) and af.Name not in SPREAD_SIG:
-						raise Exception('MCU.vhd emitter: spread function ' + af.Name
-							+ ' (GPIO' + str(gi) + ' pin ' + str(pin.BitNumber) + ' AF'
-							+ str(af.Index) + ') has no SPREAD_SIG spelling')
 
 	def winSlot(self, name):
 		'''Peripheral-window page-0 slot (the LEGACY 0x4000-page slot number).'''
@@ -1422,11 +1058,6 @@ class McuVhdEmitter():
 				'    signal qspi0_sh_rdata   : std_logic_vector(31 downto 0);',
 				'    signal qspi0_sh_en_n    : std_logic;',
 				'    signal shslv_qspi0_en_q : std_logic;',
-				'    signal qspi_sck_out, qspi_sck_dir : std_logic;',
-				'    signal qspi_cs_out,  qspi_cs_dir  : std_logic;',
-				'    signal qspi_io_in       : std_logic_vector(3 downto 0);',
-				'    signal qspi_io_out      : std_logic_vector(3 downto 0);',
-				'    signal qspi_io_dir      : std_logic_vector(3 downto 0);',
 			]
 		return []
 
@@ -1439,6 +1070,8 @@ class McuVhdEmitter():
 				return list(AFE_SLOT12_INSTANCES)
 			return self.afeStubsOrchOwners()
 		if self.qspi:
+			io = ['            io_%s(%d)%s => qspi_io%d_%s' % (sfx, b, ' ' * (6 - len(sfx)), b, sfx)
+				for sfx in ('in', 'out', 'dir') for b in range(4)]
 			return [
 				'    qspi0: entity work.QSPI',
 				'        port map (',
@@ -1456,9 +1089,7 @@ class McuVhdEmitter():
 				'            sck_dir     => qspi_sck_dir,',
 				'            cs_out      => qspi_cs_out,',
 				'            cs_dir      => qspi_cs_dir,',
-				'            io_in       => qspi_io_in,',
-				'            io_out      => qspi_io_out,',
-				'            io_dir      => qspi_io_dir);',
+				',\n'.join(io) + ');',
 			]
 		return []
 
@@ -1495,8 +1126,6 @@ class McuVhdEmitter():
 			'    signal i3c0_sh_rdata    : std_logic_vector(31 downto 0);',
 			'    signal i3c0_sh_en_n     : std_logic;',
 			'    signal shslv_i3c0_en_q  : std_logic;',
-			'    signal i3c0_sda_out, i3c0_sda_dir : std_logic;',
-			'    signal i3c0_scl_out, i3c0_scl_dir : std_logic;',
 		]
 
 	def emitI3cInstance(self):
@@ -1552,8 +1181,7 @@ class McuVhdEmitter():
 			'    signal nfc0_sh_rdata    : std_logic_vector(31 downto 0);',
 			'    signal nfc0_sh_en_n     : std_logic;',
 			'    signal shslv_nfc0_en_q  : std_logic;',
-			'    signal nfc0_rf_txmod, nfc0_rf_tx_en, nfc0_afe_en : std_logic;',
-		]
+		] + self.argusPins('nfc-pin-decls')
 
 	def emitNfcInstance(self):
 		'''NFC0 instance region: the active-low en shim, the NFC entity and the placeholder AFE ties;
@@ -1635,8 +1263,7 @@ class McuVhdEmitter():
 
 	def emitPwmDecls(self):
 		'''PWM0 (page-2 sub-slot 6, 0x6600) declarative region: fabric nets for the raw-strobe shim
-		plus the two output-alias scalars fed into the AF spread. No en_q register and no
-		placeholder input pins; the only external signals are the two aliased outputs.
+		only: no en_q register and no input pins.
 		'''
 		if not self.pwm:
 			return []
@@ -1645,14 +1272,11 @@ class McuVhdEmitter():
 			"    signal shslv_rd_pwm0    : std_logic := '0';",
 			'    signal pwm0_sh_rdata    : std_logic_vector(31 downto 0);',
 			'    signal pwm0_sh_en_n     : std_logic;',
-			'    signal pwm0_pwm_out     : std_logic_vector(1 downto 0);',
-			'    signal pwm0_out, pwm0_dir, pwm0_ren : std_logic;',
-			'    signal pwm1_out, pwm1_dir, pwm1_ren : std_logic;',
 		]
 
 	def emitPwmInstance(self):
-		'''PWM0 instance region: the plain raw-strobe active-low en shim, the PWM entity and the two
-		output-alias assignments into the AF spread. No en_q process, no input ties.
+		'''PWM0 instance region: the plain raw-strobe active-low en shim and the PWM entity. No en_q
+		process, no input ties.
 		'''
 		if not self.pwm:
 			return []
@@ -1665,27 +1289,21 @@ class McuVhdEmitter():
 			'            resetn      => resetn,',
 			'            irq_fault   => irq_pwm0_fault,',
 			'            irq_evt     => irq_pwm0_evt,',
-			'            pwm_out     => pwm0_pwm_out,',
+			'            pwm_out(0)  => pwm0_out,',
+			'            pwm_out(1)  => pwm1_out,',
 			'            ClkMem      => mclk,',
 			'            EnMemPeriph => pwm0_sh_en_n,',
 			'            WEn         => sh_wen_n,',
 			'            MABPart     => sh_addr(5 downto 0),',
 			'            wdata       => sh_wdata,',
 			'            rdata_out   => pwm0_sh_rdata);',
-			'    pwm0_out <= pwm0_pwm_out(0);',
-			"    pwm0_dir <= '1';",
-			"    pwm0_ren <= '0';",
-			'    pwm1_out <= pwm0_pwm_out(1);',
-			"    pwm1_dir <= '1';",
-			"    pwm1_ren <= '0';",
 		]
 		# EVFAB: the EV2/EV3 producer taps and the T4 fault-trip task
 		return self.evfabInsertTaps(lines, '            irq_evt     => irq_pwm0_evt,', 'pwm0')
 
 	def emitOwDecls(self):
 		'''OW0 (1-Wire master, page-2 sub-slot 7, 0x6700) declarative region: fabric nets for the
-		raw-strobe shim plus the DQ pad scalar group, out/dir/ren driven into the P4.7 AF2 spread
-		slot and in tapped from the pad by the relocation mux. No en_q register.
+		raw-strobe shim. No en_q register.
 		'''
 		if not self.onewire:
 			return []
@@ -1694,24 +1312,16 @@ class McuVhdEmitter():
 			"    signal shslv_rd_ow0     : std_logic := '0';",
 			'    signal ow0_sh_rdata     : std_logic_vector(31 downto 0);',
 			'    signal ow0_sh_en_n      : std_logic;',
-			'    signal ow0_dq_out, ow0_dq_dir, ow0_dq_ren : std_logic;',
-			'    signal ow0_dq_in        : std_logic;',
 		]
 
 	def emitOwInstance(self):
-		'''OW0 instance region: the plain raw-strobe active-low en shim and the OneWire entity. The DQ
-		output group crosses to the P4.7 AF2 spread slot emitted by emitAfSpread(3); the input tap
-		is the AFS-keyed relocation mux emitted here.
+		'''OW0 instance region: the plain raw-strobe active-low en shim and the OneWire entity.
 		'''
 		if not self.onewire:
 			return []
 		return [
 			'',
 			'    ow0_sh_en_n <= not shslv_ow0_en;',
-			'    ow0_dq_ren <= p4_ren(7);',
-			'    ow0_dq_in  <= prt4_in(7)',
-			'                  when p4_afs((3 * 7) + 2 downto 3 * 7) = "010"',
-			"                  else '1';",
 			'    ow0: entity work.OneWire',
 			'        port map (',
 			'            clk         => mclk,',
@@ -1805,13 +1415,12 @@ class McuVhdEmitter():
 			'    signal i2ct0_sh_rdata   : std_logic_vector(31 downto 0);',
 			'    signal i2ct0_sh_en_n    : std_logic;',
 			'    signal i2ct0_sda_dir, i2ct0_scl_dir : std_logic;',
-			'    signal sda0_dir_mrg,  scl0_dir_mrg  : std_logic;',
+			'    signal sda0_dir,      scl0_dir      : std_logic;',
 		]
 
 	def emitI2ctInstance(self):
 		'''I2CT0 instance region: the raw-strobe active-low en shim and the I2CTarget entity.
-		SDA_IN/SCL_IN are pure fanout from sda0_in/scl0_in; SDA_DIR/SCL_DIR drive the new dir
-		scalars, whose wired-AND merge into the sda0/scl0 planes is a separate shared-RTL edit.
+		It shares the pads of I2C0: a pin is driven low when either block asks for it.
 		'''
 		if not self.i2ctarget:
 			return []
@@ -1841,11 +1450,9 @@ class McuVhdEmitter():
 		# EV14 producer tap
 		return self.evfabInsertTaps(lines, '            irq_data    => irq_i2ct0_data,', 'i2ct0')
 
-	# PINMUX, the spare-pad pin multiplexer at the IRQ-router page top quarter (0x7C00). Three regions and
-	# one text rewrite: the pad port group, the declarations, the instance with its slot
-	# aggregates, and the rename that lets the block's input reductions merge onto the
-	# peripherals' existing pad-input relocation muxes. Every one of them emits NOTHING when
-	# the knob is off, which is what keeps a pin-mux-less configuration byte-identical.
+	# PINMUX, the spare-pad pin multiplexer at the IRQ-router page top quarter (0x7C00): the pad port
+	# group, the declarations, and the instance with its slot aggregates and the merge of its
+	# inputs with the pads of the ports. All of them emit nothing when the knob is off.
 
 	def pinmuxFnRow(self, name):
 		"""One PINMUX_FN row with its conditional spellings resolved against this configuration."""
@@ -1870,9 +1477,11 @@ class McuVhdEmitter():
 		return ''.join('1' if b in ones else '0' for b in range(width - 1, -1, -1))
 
 	def pinmuxMergeNets(self):
-		"""The pad-input nets at least one pad's menu reaches, in PINMUX_MERGE order, each with
-		the list of (slot, pad, bit) triples whose slot_in bit carries it.
+		"""The pad-input nets at least one pad's menu reaches, in PINMUX_MERGE order, each with its
+		idle level and the (slot, pad) pairs whose slot_in bit carries it.
 		"""
+		if not self.pinmux:
+			return []
 		out = []
 		for net in PINMUX_MERGE:
 			taps = []
@@ -1880,7 +1489,7 @@ class McuVhdEmitter():
 				for slot, name in enumerate(row):
 					fn = self.pinmuxFnRow(name)
 					if fn.get('in') == net:
-						taps.append((slot, pad, fn.get('inbit')))
+						taps.append((slot, pad))
 			if taps:
 				out.append((net, PINMUX_MERGE[net], taps))
 		return out
@@ -1904,8 +1513,7 @@ class McuVhdEmitter():
 
 	def emitPinmuxDecls(self):
 		"""PINMUX declarative region: the native-slave fabric nets, the four slot vectors, the
-		five configuration constants, and one `<net>_home` plus one reduction scalar per merged
-		pad-input net.
+		five configuration constants, and each merged pad-input net with its reduction.
 		"""
 		if not self.pinmux:
 			return []
@@ -1953,16 +1561,9 @@ class McuVhdEmitter():
 			'    constant PMX_SLOT_IDLE  : std_logic_vector(' + str(w - 1) + ' downto 0) :=',
 			'        "' + self.pinmuxBits(w, idle) + '";',
 		]
-		merges = self.pinmuxMergeNets()
-		if merges:
-			for net, spec, _taps in merges:
-				if spec['width'] == 1:
-					lines.append('    signal ' + (net + '_home').ljust(17) + ' : std_logic;')
-					lines.append('    signal ' + ('pmx_' + net).ljust(17) + ' : std_logic;')
-				else:
-					rng = ' : std_logic_vector(' + str(spec['width'] - 1) + ' downto 0);'
-					lines.append('    signal ' + (net + '_home').ljust(17) + rng)
-					lines.append('    signal ' + ('pmx_' + net).ljust(17) + rng)
+		for net, _idle, _taps in self.pinmuxMergeNets():
+			lines.append('    signal ' + net.ljust(17) + ' : std_logic;')
+			lines.append('    signal ' + ('pmx_' + net).ljust(17) + ' : std_logic;')
 		return lines
 
 	def emitPinmuxInstance(self):
@@ -2025,58 +1626,12 @@ class McuVhdEmitter():
 			'            slot_in_out => pmx_slot_in,',
 			'            PMXSEL_out  => pmx_sel);',
 		])
-		merges = self.pinmuxMergeNets()
-		if merges:
-			for net, spec, taps in merges:
-				op = ' and ' if spec['idle'] == '1' else ' or '
-				if spec['width'] == 1:
-					terms = ['pmx_slot_in(%d)' % self.pinmuxSlotBit(sl, pd) for sl, pd, _ in taps]
-					lines.extend(wrapAssign('    pmx_' + net + ' <= ' + op.join(terms) + ';'))
-					lines.append('    ' + net + ' <= ' + net + '_home ' + op.strip()
-						+ ' pmx_' + net + ';')
-				else:
-					for bit in range(spec['width']):
-						terms = ['pmx_slot_in(%d)' % self.pinmuxSlotBit(sl, pd)
-							for sl, pd, ib in taps if ib == bit]
-						if terms:
-							lines.extend(wrapAssign('    pmx_%s(%d) <= %s;' % (net, bit, op.join(terms))))
-						else:
-							lines.append("    pmx_%s(%d) <= '%s';" % (net, bit, spec['idle']))
-					lines.append('    ' + net + ' <= ' + net + '_home ' + op.strip()
-						+ ' pmx_' + net + ';')
+		for net, idle, taps in self.pinmuxMergeNets():
+			op = ' and ' if idle == '1' else ' or '
+			terms = ['pmx_slot_in(%d)' % self.pinmuxSlotBit(sl, pd) for sl, pd in taps]
+			lines.extend(wrapAssign('    pmx_' + net + ' <= ' + op.join(terms) + ';'))
+			lines.append('    ' + net + ' <= ' + net + '_home' + op + 'pmx_' + net + ';')
 		return lines
-
-	def pinmuxRenameHomes(self, lines):
-		"""Rename the one concurrent assignment of each merged pad-input net to <net>_home, so
-		the pin mux can drive the net itself from the reduction. EXACTLY one assignment per net
-		(per bit, for a vector) must match, and the method raises rather than guessing: a silent
-		miss would leave the pin mux's contribution unreachable and the peripheral reading only
-		its home pad. With the knob off nothing is renamed and the file is unchanged.
-		"""
-		if not self.pinmux:
-			return lines
-		out = list(lines)
-		for net, spec, _taps in self.pinmuxMergeNets():
-			targets = ([net] if spec['bits'] is None
-				else ['%s(%d)' % (net, b) for b in range(spec['bits'])])
-			for target in targets:
-				pat = re.compile(r'^(\s*)' + re.escape(target) + r'(\s*<=)')
-				# The pin mux's OWN merge line assigns the same target from <net>_home; it is
-				# the consumer of this rename, not a candidate for it.
-				hits = [i for i, l in enumerate(out)
-					if pat.match(l) and (net + '_home') not in l]
-				if len(hits) != 1:
-					raise Exception('mcu_vhd: the PINMUX input merge expects exactly one '
-						'concurrent assignment of %s in the generated entity, found %d; '
-						'PINMUX_MERGE and the relocation mux that drives it have drifted.'
-						% (target, len(hits)))
-				i = hits[0]
-				if spec['bits'] is None:
-					repl = net + '_home'
-				else:
-					repl = target.replace(net, net + '_home', 1)
-				out[i] = pat.sub(lambda m, r=repl: m.group(1) + r + m.group(2), out[i], count=1)
-		return out
 
 	def emitTrngDecls(self):
 		'''TRNG0 (ring-oscillator entropy source, page-2 sub-slot 9, 0x6900) declarative region:
@@ -2333,43 +1888,21 @@ class McuVhdEmitter():
 		at = lines.index(anchor)
 		return lines[:at + 1] + self.emitEvfabTaps(instKey) + lines[at + 1:]
 
-	def emitGpio45Decls(self, port):
-		'''Mission B: GPIO4 (port 5) / GPIO5 (port 6) declarative region — the
-		registered-read shim nets, the register/AF-plane signals, and (in configs
-		that route them) the peripheral-input nets GPIO4/5 drive from the pads.'''
-		gi = port - 1
-		lines = [
+	def emitGpio45Decls(self, gi):
+		'''GPIO4 (port 5) and GPIO5 (port 6) declarative region: the registered-read shim nets.'''
+		return [
 			'    signal shslv_gpio%d_sel, shslv_gpio%d_en : std_logic;' % (gi, gi),
 			"    signal shslv_rd_gpio%d   : std_logic := '0';" % gi,
 			'    signal gpio%d_sh_rdata   : std_logic_vector(31 downto 0);' % gi,
 			'    signal gpio%d_sh_en_n    : std_logic;' % gi,
-			'    signal p%d_out, p%d_dir, p%d_ren : std_logic_vector(7 downto 0);' % (port, port, port),
-			'    signal p%d_afs           : std_logic_vector(23 downto 0);' % port,
-			'    signal afunc%d_out, afunc%d_dir, afunc%d_ren : std_logic_vector(7 downto 0);' % (port, port, port),
-			'    signal afunc%d_af1_out, afunc%d_af1_dir, afunc%d_af1_ren : std_logic_vector(7 downto 0);' % (port, port, port),
-			'    signal afunc%d_all_out   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
-			'    signal afunc%d_all_dir   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
-			'    signal afunc%d_all_ren   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);' % port,
-		]
-		if port == 5 and self.i3c:
-			lines.append('    signal i3c0_sda_in, i3c0_scl_in : std_logic;')
-		if port == 6 and self.nfc:
-			lines.append('    signal nfc0_rf_clk, nfc0_rf_rx, nfc0_field_detect : std_logic;')
-		return lines
+		] + self.argusPins('gpio%d-pin-decls' % gi)
 
-	def emitGpioBusInstance(self, port, af1Lines, muxLines):
-		'''Common tail: AF-plane flatten + the GPIO instance + shim.'''
-		gi = port - 1
-		flat = lambda sfx: wrapAssign('    afunc%d_all_%s <= ' % (port, sfx)
-			+ ' & '.join(['afunc_none'] * 6 + ['afunc%d_af1_%s' % (port, sfx), 'afunc%d_%s' % (port, sfx)]) + ';')
-		lines = []
-		lines.append('    gpio%d_sh_en_n <= not shslv_gpio%d_en;' % (gi, gi))
-		lines.append('    afunc%d_out <= p%d_out;' % (port, port))
-		lines.append('    afunc%d_dir <= p%d_dir;' % (port, port))
-		lines.append('    afunc%d_ren <= p%d_ren;' % (port, port))
-		lines += af1Lines
-		lines += flat('out') + flat('dir') + flat('ren')
-		lines += muxLines
+	def emitGpio45Instance(self, gi):
+		'''GPIO4 (port 5) and GPIO5 (port 6) instance region: the active-low en shim and the GPIO
+		entity.'''
+		port = gi + 1
+		lines = ['', '    gpio%d_sh_en_n <= not shslv_gpio%d_en;' % (gi, gi)]
+		lines += self.argusPins('gpio%d-planes' % gi)
 		lines.append('    gpio%d: entity work.GPIO' % gi)
 		lines.append('        generic map (')
 		lines.append('            num_pins        => 8,')
@@ -2409,104 +1942,6 @@ class McuVhdEmitter():
 		lines.append('            alt_func_ren_in => afunc%d_all_ren' % port)
 		lines.append('    );')
 		return lines
-
-	def emitGpio4Instance(self):
-		'''Mission B: GPIO4 (port 5) instance — AF1 = QSPI0 (P5.0-5) + I3C0 (P5.6/7)
-		when present, Hi-Z otherwise; the P5 input muxes route the QSPI IO and I3C
-		SDA/SCL pad inputs back to the controllers (D4).'''
-		af1 = []
-		mux = []
-		if self.qspi or self.i3c:
-			# AF1 output plane
-			def cell(idx, sig, note):
-				return "            %d => %s," % (idx, sig) if idx != 0 else "            %d => %s" % (idx, sig)
-			# out
-			outMap = {
-				7: 'i3c0_scl_out' if self.i3c else "'0'",
-				6: 'i3c0_sda_out' if self.i3c else "'0'",
-				5: 'qspi_io_out(3)' if self.qspi else "'0'",
-				4: 'qspi_io_out(2)' if self.qspi else "'0'",
-				3: 'qspi_io_out(1)' if self.qspi else "'0'",
-				2: 'qspi_io_out(0)' if self.qspi else "'0'",
-				1: 'qspi_cs_out' if self.qspi else "'0'",
-				0: 'qspi_sck_out' if self.qspi else "'0'",
-			}
-			dirMap = {
-				7: 'i3c0_scl_dir' if self.i3c else "'0'",
-				6: 'i3c0_sda_dir' if self.i3c else "'0'",
-				5: 'qspi_io_dir(3)' if self.qspi else "'0'",
-				4: 'qspi_io_dir(2)' if self.qspi else "'0'",
-				3: 'qspi_io_dir(1)' if self.qspi else "'0'",
-				2: 'qspi_io_dir(0)' if self.qspi else "'0'",
-				1: 'qspi_cs_dir' if self.qspi else "'0'",
-				0: 'qspi_sck_dir' if self.qspi else "'0'",
-			}
-			af1.append('    afunc5_af1_out <= (')
-			for b in range(7, -1, -1):
-				af1.append('        %d => %s%s' % (b, outMap[b], '' if b == 0 else ','))
-			af1.append('    );')
-			af1.append('    afunc5_af1_dir <= (')
-			for b in range(7, -1, -1):
-				af1.append('        %d => %s%s' % (b, dirMap[b], '' if b == 0 else ','))
-			af1.append('    );')
-			# The ren plane follows the register pull preference PxREN; I3C pull-ups reach the pads
-			# this way when the pin is in AF1 mode.
-			af1.append('    afunc5_af1_ren <= p5_ren;')
-			# Input muxes, AFS-keyed and always visible, like the I2C relocations
-			if self.qspi:
-				for k in range(4):
-					pin = 2 + k
-					mux.append('    qspi_io_in(%d) <= prt5_in(%d) when p5_afs((3 * %d) + 2 downto 3 * %d) = "001" else \'0\';' % (k, pin, pin, pin))
-			if self.i3c:
-				mux.append('    i3c0_sda_in <= prt5_in(6) when p5_afs((3 * 6) + 2 downto 3 * 6) = "001" else \'1\';')
-				mux.append('    i3c0_scl_in <= prt5_in(7) when p5_afs((3 * 7) + 2 downto 3 * 7) = "001" else \'1\';')
-		else:
-			af1.append('    afunc5_af1_out <= afunc_none;')
-			af1.append('    afunc5_af1_dir <= afunc_none;')
-			af1.append('    afunc5_af1_ren <= afunc_none;')
-		head = [
-			'',
-		]
-		return head + self.emitGpioBusInstance(5, af1, mux)
-
-	def emitGpio5Instance(self):
-		'''GPIO5 (port 6) instance: AF1 is the NFC0 digital AFE on P6.0-5 when present, Hi-Z otherwise.
-		P6.0-2 are NFC inputs, P6.3-5 NFC outputs, P6.6/7 spare plain GPIO carrying the PGOOD and
-		strap direct taps when fieldPower is on.
-		'''
-		af1 = []
-		mux = []
-		if self.nfc:
-			outMap = {
-				7: "'0'", 6: "'0'",
-				5: 'nfc0_afe_en',
-				4: 'nfc0_rf_tx_en',
-				3: 'nfc0_rf_txmod',
-				2: "'0'", 1: "'0'", 0: "'0'",
-			}
-			# P6.0-2 are inputs, so AF dir is '0'; P6.3-5 are outputs, so AF dir is '1'.
-			dirMap = {7: "'0'", 6: "'0'", 5: "'1'", 4: "'1'", 3: "'1'",
-				2: "'0'", 1: "'0'", 0: "'0'"}
-			af1.append('    afunc6_af1_out <= (')
-			for b in range(7, -1, -1):
-				af1.append('        %d => %s%s' % (b, outMap[b], '' if b == 0 else ','))
-			af1.append('    );')
-			af1.append('    afunc6_af1_dir <= (')
-			for b in range(7, -1, -1):
-				af1.append('        %d => %s%s' % (b, dirMap[b], '' if b == 0 else ','))
-			af1.append('    );')
-			af1.append('    afunc6_af1_ren <= p6_ren;')
-			mux.append('    nfc0_rf_clk       <= prt6_in(0) when p6_afs((3 * 0) + 2 downto 3 * 0) = "001" else \'0\';')
-			mux.append('    nfc0_rf_rx        <= prt6_in(1) when p6_afs((3 * 1) + 2 downto 3 * 1) = "001" else \'1\';')
-			mux.append('    nfc0_field_detect <= prt6_in(2) when p6_afs((3 * 2) + 2 downto 3 * 2) = "001" else \'0\';')
-		else:
-			af1.append('    afunc6_af1_out <= afunc_none;')
-			af1.append('    afunc6_af1_dir <= afunc_none;')
-			af1.append('    afunc6_af1_ren <= afunc_none;')
-		head = [
-			'',
-		]
-		return head + self.emitGpioBusInstance(6, af1, mux)
 
 	def gfCount(self):
 		'''Number of 32-bit GlitchFilter instances = ceil(NUM_IRQ_SRCS / 32).
@@ -3128,6 +2563,18 @@ class McuVhdEmitter():
 				lines.append(line)
 		return lines
 
+	def argusPins(self, name):
+		'''Pin block of the Argus output from MCU.template.argus_pins.vhd; empty for every other chip.'''
+		if not self.isArgusFamily():
+			return []
+		return self.spliceSideBlock(self.argusPinBlocks, 'MCU.template.argus_pins.vhd', name)
+
+	def emitPins(self, name):
+		'''The pin signals and the pin_functions instance; the frozen Argus output has its own text.'''
+		if self.isArgusFamily():
+			return self.argusPins(name)
+		return {'pin-decls': self.pins.emitDecls, 'pins': self.pins.emitInstance}.get(name, list)()
+
 	def npuBlock(self, name):
 		'''Verbatim NPU-conditional block from MCU.template.npu.vhd (empty
 		when the config drops the NPU).'''
@@ -3147,68 +2594,6 @@ class McuVhdEmitter():
 		if not self.i2c1:
 			lines = [l for l in lines if 'i2c1' not in l]
 		return lines
-
-	def i2ctMergeDirRows(self, lines):
-		'''With I2CT0 present, the sda0 and scl0 DIR-plane rows bind the wired-AND merge scalars so
-		either engine's drive-low wins on the shared open-drain pads, at all three plane locations.
-		OUT rows stay tied '0' and REN rows keep I2C0's pull policy; byte-exact when the knob is off.
-		'''
-		if not self.i2ctarget:
-			return lines
-		return [re.sub(r'^(\s*pnum_\w+_(?:sda0|scl0)\s*=> (?:sda0|scl0)_dir)(,?)$', r'\1_mrg\2', l)
-			for l in lines]
-
-	def dropRows(self, lines, prefix, drops):
-		'''Degrade the aggregate rows of dropped alt functions to '0'. `drops` maps the pnum suffix
-		after `prefix` to the literal pin index to select instead, or to None to keep the pnum
-		constant because it is not gated with its owner.
-		'''
-		out = []
-		for l in lines:
-			m = re.match(r"^(\s*)(" + prefix + r"(\w+))\s*=> [\w']+(,?)$", l)
-			if m and m.group(3) in drops:
-				l = m.group(1) + (drops[m.group(3)] or m.group(2)) + " => '0'" + m.group(4)
-			out.append(l)
-		return out
-
-	def emitGpio2Af1Planes(self):
-		'''The P3 (GPIO2) AF1 relocation-plane aggregates. Dropped I2C1 and UART1 rows degrade to the
-		unassigned hi-Z idiom with a literal pin index, since those pnum constants are gated with
-		their owner. The two knobs gate independently; I2CT0 rebinds the DIR rows to the merge.
-		'''
-		drops = {}
-		if not self.i2c1:
-			drops.update({'scl1': '3', 'sda1': '2'})
-		if not self.uart1:
-			drops.update({'rx1': '1', 'tx1': '0'})
-		return self.i2ctMergeDirRows(self.dropRows(GPIO2_AF1_PLANES, 'pnum_gpio2_af1_', drops))
-
-	def emitI2cInputMuxes(self):
-		'''The I2C input/REN AF-selection muxes (fixed priority: v2 pad > AF1
-		pad > home). The I2C1 muxes disappear with the instance.'''
-		lines = list(I2C_INPUT_MUXES)
-		if not self.i2c1:
-			out = []
-			skip = 0
-			for l in lines:
-				if skip:
-					if l.rstrip().endswith(';'):
-						skip = 0
-					continue
-				s = l.strip()
-				if s.startswith(('sda1_ren_in <=', 'scl1_ren_in <=', 'sda1_in <=', 'scl1_in <=')):
-					skip = 1	# each mux runs to its terminating ';'
-					continue
-				out.append(l)
-			lines = out
-		return lines
-
-	def emitGpio3PrimaryPlanes(self):
-		'''The P4 (GPIO3) primary alt-function aggregates. Dropped I2C1 rows
-		keep their pnum choice (the AF0 pnum constants are transcription,
-		not gated) but drive the hi-Z '0' idiom.'''
-		drops = {} if self.i2c1 else {'scl1': None, 'sda1': None}
-		return self.i2ctMergeDirRows(self.dropRows(GPIO3_PRIMARY_PLANES, 'pnum_gpio3_', drops))
 
 	# UART1, SPI1 and TIMER1 config-droppable regions
 
@@ -3236,121 +2621,6 @@ class McuVhdEmitter():
 		dropped = [tag for tag, present in (('tim1', self.timer1), ('uart1', self.uart1),
 			('spi1', self.spi1)) if not present]
 		return [l for l in MOVER_FABRIC_DECLS if not any(tag in l for tag in dropped)]
-
-	def emitSpi1InputTaps(self):
-		'''The SPI1 pad input taps on P2.0-3 (disappear with the instance).'''
-		return list(SPI1_INPUT_TAPS) if self.spi1 else []
-
-	def emitUart1InputMuxes(self):
-		'''The UART1 relocatable-input muxes (RX1/ren; disappear with the
-		instance — the pnum_gpio2_af1_tx1/rx1 constants they read are gated).'''
-		return list(UART1_INPUT_MUXES) if self.uart1 else []
-
-	def emitGpio1PrimaryPlanes(self):
-		'''The P2 (GPIO1) primary alt-function aggregates. Dropped UART1 and SPI1 rows keep their pnum
-		choice, AF0 pnum constants being transcription rather than gated, and drive the hi-Z '0'
-		idiom; the CS1 manual-toggle passthrough survives an SPI1 drop as a plain-GPIO passthrough.
-		'''
-		drops = {}
-		if not self.uart1:
-			drops.update({'rx1': None, 'tx1': None})
-		if not self.spi1:
-			drops.update({'sck1': None, 'mosi1': None, 'miso1': None})
-		return self.dropRows(GPIO1_PRIMARY_PLANES, 'pnum_gpio1_', drops)
-
-	def emitGpio1Af1Planes(self):
-		'''The P2 (GPIO1) AF1 relocation-plane aggregates. TIMER1's compare relocations on P2.2/3 and
-		I2C1's on P2.4/5 degrade to the '0' idiom with a literal pin index, since those pnum
-		constants are gated with their owner.
-		'''
-		drops = {}
-		if not self.timer1:
-			drops.update({'t1_cmp0': '2', 't1_cmp1': '3'})
-		if not self.i2c1:
-			drops.update({'sda1': '4', 'scl1': '5'})
-		return self.i2ctMergeDirRows(self.dropRows(GPIO1_AF1_PLANES, 'pnum_gpio1_af1_', drops))
-
-	def emitGpio2TimerMuxes(self):
-		'''The TIMER compare-ren / capture-input AF-selection muxes. TIMER1's
-		muxes disappear with the instance (their pnum_gpio*_af1_t1_* and
-		peripheral-side signals are gated).'''
-		lines = list(GPIO2_TIMER_MUXES)
-		if self.timer1:
-			return lines
-		out = []
-		skip = 0
-		for l in lines:
-			if skip:
-				skip -= 1
-				continue
-			s = l.strip()
-			if s.startswith(('t1_cmp0_ren_in', 't1_cmp1_ren_in')):
-				skip = 4	# 5-line two-stage conditional assignment
-				continue
-			if s.startswith(('t1_cap0_in', 't1_cap1_in', 't1_cap0_ren_in', 't1_cap1_ren_in')):
-				skip = 2	# 3-line conditional assignment
-				continue
-			out.append(l)
-		return out
-
-	def emitGpio2PrimaryPlanes(self):
-		'''The P3 (GPIO2) primary alt-function aggregates. Dropped TIMER1 rows keep their pnum choice
-		and drive '0'; the t1_cap0 out-plane passthrough survives, referencing no TIMER1 signal.
-		'''
-		if self.timer1:
-			return list(GPIO2_PRIMARY_PLANES)
-		return self.dropRows(GPIO2_PRIMARY_PLANES, 'pnum_gpio2_',
-			dict.fromkeys(('t1_cmp0', 't1_cmp1', 't1_cap0', 't1_cap1')))
-
-	def emitGpio3Af1Planes(self):
-		'''The P4 (GPIO3) AF1 relocation-plane aggregates. TIMER1's capture
-		relocations (P4.2/3) and compare relocations (P4.6/7) degrade to the
-		'0' idiom with literal pin indices (their pnums are gated).'''
-		if self.timer1:
-			return list(GPIO3_AF1_PLANES)
-		return self.dropRows(GPIO3_AF1_PLANES, 'pnum_gpio3_af1_',
-			{'t1_cap0': '2', 't1_cap1': '3', 't1_cmp0': '6', 't1_cmp1': '7'})
-
-	def emitAfSpread(self, gi):
-		'''One GPIO port's AF output-spread block: the AF1..AF7 or AF2..AF7 plane aggregates and the
-		8-plane flatten, emitted from the description's FromSpread altFuncs, so a dropped source's
-		slots read '0'. SPREAD_SIG owns the RTL signal spellings.
-		'''
-		port = self.periph('GPIO' + str(gi))
-		n = gi + 1
-		byPin = {}
-		for pin in port.Pins:
-			byPin[pin.BitNumber] = pin
-		lines = []
-		planes = range(1, 8) if gi == 0 else range(2, 8)
-		for k in planes:
-			for sfx in ('out', 'dir', 'ren'):
-				srcs = []
-				for b in range(7, -1, -1):
-					src = "'0'"
-					for af in byPin[b].AltFuncs:
-						if af.Index == k and getattr(af, 'FromSpread', False):
-							src = SPREAD_SIG[af.Name] + '_' + sfx
-					srcs.append(src)
-				# Positional, pin 7 first; "others" when the port has nothing on this plane.
-				if srcs == ["'0'"] * 8:
-					lines.append("    afunc%d_af%d_%s <= (others => '0');" % (n, k, sfx))
-				else:
-					lines.append('    afunc%d_af%d_%s <= (' % (n, k, sfx) + ', '.join(srcs[:4]) + ',')
-					lines.append(' ' * 22 + ', '.join(srcs[4:]) + ');')
-		for sfx in ('out', 'dir', 'ren'):
-			parts = ['afunc%d_af%d_%s' % (n, k, sfx) for k in range(7, 0, -1)]
-			parts.append('afunc%d_%s' % (n, sfx))
-			lines.extend(wrapAssign('    afunc%d_all_%s <= ' % (n, sfx) + ' & '.join(parts) + ';'))
-		return lines
-
-	def emitAnalogTieOffs(self):
-		'''The ex-SARADC/AFE alt-function tie-offs. t1_cap1_out's tie leaves
-		with TIMER1 (its declaration lives in the TIMER1 pad-decl block).'''
-		lines = list(ANALOG_TIE_OFFS)
-		if not self.timer1:
-			lines = [l for l in lines if not l.strip().startswith('t1_cap1_out')]
-		return lines
 
 	def romSize(self):
 		'''memory.romSize in bytes: the size of the shared boot ROM slave.'''
@@ -3913,44 +3183,22 @@ class McuVhdEmitter():
 		if name in ('npu-fabric-decls', 'npu-mux-decls',
 				'npu-sleep-comment', 'npu-instance', 'npuram-instance'):
 			return self.npuBlock(name)
-		if name in ('i2c1-pad-decls', 'i2c1-instance'):
+		if name == 'i2c1-instance':
 			return self.i2c1Block(name)
 		if name == 'i2c-fabric-decls':
 			return self.emitI2cFabricDecls()
-		if name == 'gpio2-af1-planes':
-			return self.emitGpio2Af1Planes()
-		if name == 'i2c-input-muxes':
-			return self.emitI2cInputMuxes()
-		if name == 'gpio3-primary-planes':
-			return self.emitGpio3PrimaryPlanes()
-		if name in ('uart1-pad-decls', 'uart1-instance'):
+		if name == 'uart1-instance':
 			return self.uart1Block(name)
-		if name in ('spi1-pad-decls', 'spi1-instance'):
+		if name == 'spi1-instance':
 			return self.spi1Block(name)
-		if name in ('timer1-pad-decls', 'timer1-instance'):
+		if name == 'timer1-instance':
 			return self.timer1Block(name)
 		if name == 'timer1-clk-req':
 			return ['            tim1_clk_req  => tim1_clk_req,'] if self.timer1 else []
 		if name == 'mover-fabric-decls':
 			return self.emitMoverFabricDecls()
-		if name == 'spi1-input-taps':
-			return self.emitSpi1InputTaps()
-		if name == 'uart1-input-muxes':
-			return self.emitUart1InputMuxes()
-		if name == 'gpio1-primary-planes':
-			return self.emitGpio1PrimaryPlanes()
-		if name == 'gpio1-af1-planes':
-			return self.emitGpio1Af1Planes()
-		if name == 'gpio2-timer-muxes':
-			return self.emitGpio2TimerMuxes()
-		if name == 'gpio2-primary-planes':
-			return self.emitGpio2PrimaryPlanes()
-		if name == 'gpio3-af1-planes':
-			return self.emitGpio3Af1Planes()
-		if name in ('gpio0-af-spread', 'gpio1-af-spread', 'gpio2-af-spread', 'gpio3-af-spread'):
-			return self.emitAfSpread(int(name[4]))
-		if name == 'analog-tie-offs':
-			return self.emitAnalogTieOffs()
+		if name in ('pin-decls', 'pins', 'analog-tie-offs'):
+			return self.emitPins(name)
 		if name == 'tile-rstn':
 			return self.emitTileRstn()
 		if name == 'iso-clamps':
@@ -3996,6 +3244,8 @@ class McuVhdEmitter():
 		if name == 'arith-libs':
 			# Only the frozen Argus output keeps the Synopsys packages.
 			return ['use ieee.std_logic_arith.all;', 'use ieee.std_logic_unsigned.all;'] if self.isArgusFamily() else []
+		if name == 'types':
+			return [] if self.isArgusFamily() else ['use work.mcu_types.all;']
 		if name == 'dmi-ports':
 			return self.emitDmiPorts()
 		if name == 'jtag-ports':
@@ -4032,14 +3282,10 @@ class McuVhdEmitter():
 			return self.emitEvfabInstance()
 		if name.startswith('evfab-taps:'):
 			return self.emitEvfabTaps(name[len('evfab-taps:'):])
-		if name == 'gpio4-decls':
-			return self.emitGpio45Decls(5)
-		if name == 'gpio5-decls':
-			return self.emitGpio45Decls(6)
-		if name == 'gpio4-instance':
-			return self.emitGpio4Instance()
-		if name == 'gpio5-instance':
-			return self.emitGpio5Instance()
+		if name in ('gpio4-decls', 'gpio5-decls'):
+			return self.emitGpio45Decls(int(name[4]))
+		if name in ('gpio4-instance', 'gpio5-instance'):
+			return self.emitGpio45Instance(int(name[4]))
 		if name == 'irq-gf-decls':
 			return self.emitIrqGfDecls()
 		if name == 'irq-gf-instances':
@@ -4094,7 +3340,8 @@ def generateMcuVhd(gen, templatePath, outPath):
 		i2c1Blocks=loadSideBlocks(os.path.join(tplDir, 'MCU.template.i2c1.vhd'), 'I2C1BLOCK'),
 		uart1Blocks=loadSideBlocks(os.path.join(tplDir, 'MCU.template.uart1.vhd'), 'UART1BLOCK'),
 		spi1Blocks=loadSideBlocks(os.path.join(tplDir, 'MCU.template.spi1.vhd'), 'SPI1BLOCK'),
-		timer1Blocks=loadSideBlocks(os.path.join(tplDir, 'MCU.template.timer1.vhd'), 'TIMER1BLOCK'))
+		timer1Blocks=loadSideBlocks(os.path.join(tplDir, 'MCU.template.timer1.vhd'), 'TIMER1BLOCK'),
+		argusPinBlocks=loadSideBlocks(os.path.join(tplDir, 'MCU.template.argus_pins.vhd'), 'ARGUSPINS'))
 
 	with open(templatePath, 'r', newline='') as f:
 		templateLines = f.read().split('\n')
@@ -4117,12 +3364,6 @@ def generateMcuVhd(gen, templatePath, outPath):
 			raise Exception('MCU.vhd emitter: duplicate region marker "' + name + '" in template')
 		seen.add(name)
 		out.extend(emitter.emitRegion(name))
-
-	# The PINMUX input merge: rename each merged pad-input net's own relocation mux to
-	# <net>_home so the pin mux can drive the net from its reduction. Done on the ASSEMBLED
-	# text, because the drivers live in several different regions and in the fixed template,
-	# and skipped entirely when the pin mux is absent.
-	out = emitter.pinmuxRenameHomes(out)
 
 	expected = set(['irq-signal-decls', 'irq-comb', 'shslv-subdecode', 'shslv-rd-sel', 'rdata-bridge',
 		'sh-rdata-mux', 'polarity-shims',
@@ -4147,7 +3388,7 @@ def generateMcuVhd(gen, templatePath, outPath):
 		# debug.enable is off. The same knob adds the JTAG port group, which becomes the last entity
 		# port group and so carries the no-trailing-semicolon responsibility, with the DTM instance
 		# riding the debug-instance marker beside dm0.
-		'arith-libs', 'dmi-ports', 'jtag-ports', 'debug-decls', 'debug-instance',
+		'arith-libs', 'types', 'dmi-ports', 'jtag-ports', 'debug-decls', 'debug-instance',
 		# Overlay: three generic extension markers, being an entity port group (last in the entity,
 		# after jtag-ports), architecture declarations and architecture body. All three emit nothing
 		# with no overlay.
@@ -4162,8 +3403,7 @@ def generateMcuVhd(gen, templatePath, outPath):
 		# template's seen set.
 		'evfab-decls', 'evfab-instance',
 		# PINMUX in the IRQ-router page top quarter at 0x7C00, plus the pmx pad port group. All three
-		# emit nothing when peripherals.pinmux is off, and the input-merge rename below is
-		# skipped with them, so a pin-mux-less configuration is byte-identical.
+		# emit nothing when peripherals.pinmux is off.
 		'pinmux-ports', 'pinmux-decls', 'pinmux-instance',
 		'evfab-taps:gpio0', 'evfab-taps:uart0', 'evfab-taps:timer0',
 		# GPIO4 and GPIO5 in mutex-page sub-slots 3 and 4 at 0x6300 and 0x6400
@@ -4180,20 +3420,11 @@ def generateMcuVhd(gen, templatePath, outPath):
 		'sh-window-const', 'memslv-decls', 'pgen-decls', 'shslv-banner', 'shared-ram-banks',
 		'npu-fabric-decls', 'npu-mux-decls', 'npu-sleep-comment',
 		'npu-instance', 'npuram-instance',
-		# I2C1-conditional regions. i2c1-pad-decls and i2c1-instance are side-template verbatim;
-		# the other four are transcribed emitters that degrade the I2C1 rows to the hi-Z idiom when
-		# the configuration drops the instance.
-		'i2c1-pad-decls', 'i2c1-instance', 'i2c-fabric-decls', 'gpio2-af1-planes',
-		'i2c-input-muxes', 'gpio3-primary-planes',
-		# UART1, SPI1 and TIMER1 conditional regions. The pad declarations and instances are
-		# side-template verbatim; the rest are transcribed emitters, except the four *-af-spread
-		# blocks, which emit from the FromSpread altFuncs.
-		'uart1-pad-decls', 'uart1-instance', 'spi1-pad-decls', 'spi1-instance',
-		'timer1-pad-decls', 'timer1-instance', 'timer1-clk-req', 'mover-fabric-decls',
-		'spi1-input-taps', 'uart1-input-muxes', 'gpio1-primary-planes',
-		'gpio1-af1-planes', 'gpio2-timer-muxes', 'gpio2-primary-planes',
-		'gpio3-af1-planes', 'gpio0-af-spread', 'gpio1-af-spread',
-		'gpio2-af-spread', 'gpio3-af-spread', 'analog-tie-offs']
+		# I2C1, UART1, SPI1 and TIMER1 conditional regions. The instances are side-template verbatim.
+		'i2c1-instance', 'i2c-fabric-decls', 'uart1-instance', 'spi1-instance', 'timer1-instance',
+		'timer1-clk-req', 'mover-fabric-decls',
+		# Pins: the pin_functions signals and instance, or the Argus text
+		'pin-decls', 'pins', 'analog-tie-offs']
 		# bus:npu0, i2c1, uart1, spi1 and timer1 live inside their instance side blocks
 		+ ['bus:' + k for k in emitter.busSpecs if k not in ('npu0', 'i2c1', 'uart1', 'spi1', 'timer1')])
 	if seen != expected:
@@ -4201,8 +3432,13 @@ def generateMcuVhd(gen, templatePath, outPath):
 			+ ' do not match the expected set ' + str(sorted(expected)))
 
 	text = re.sub(r'\n{3,}', '\n\n', '\n'.join(out))
+	if not emitter.isArgusFamily():
+		text = emitter.pins.renameSignals(text)
+		text = oneNamePerLine(addComments(onePerLine(text)))
+		outDir = os.path.dirname(outPath)
+		writeFiles(emitter.pins, os.path.join(outDir, 'mcu_types.vhd'), os.path.join(outDir, 'pin_functions.vhd'))
 	with open(outPath, 'w', newline='\n') as f:
-		f.write(text if emitter.isArgusFamily() else oneNamePerLine(addComments(onePerLine(text))))
+		f.write(text)
 
 	print('VHDL MCU top-level saved to ' + outPath)
 	return

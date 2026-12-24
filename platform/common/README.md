@@ -55,7 +55,7 @@ regression.
 | `//platform/common:castalia_*` | Single-file filegroups: `_mcu_vhd`, `_memorymap_vhd`, `_memorymap_h`, `_periph_s`, `_linker_scripts`, `_padring_tcl`, `_chip_data_js`, `_resolved_config`, … |
 | `//platform/common:trm_latex_tree` | Generated TRM LaTeX tree |
 | `//platform/common/latex/bazel:trm_pdf_local` | TRM PDF (host TeX, tagged `manual`) |
-| `out/hdl/MCU.vhd`, `MemoryMap.vhd` | Generated RTL, drop-in for `hdl/common/` |
+| `out/hdl/MCU.vhd`, `mcu_types.vhd`, `pin_functions.vhd`, `MemoryMap.vhd` | Generated RTL, drop-in for `hdl/common/`; Argus has its pins and types in `MCU.vhd` |
 | `out/software/include/MemoryMap.h`, `periph.S` | C and assembly register definitions |
 | `out/linker-scripts/` | `memory.x`, `periph.x`, ROM/RAM size files |
 | `out/pnr/chip_top_padring.tcl` | Pad ring for the Innovus chip-top flow |
@@ -68,6 +68,7 @@ regression.
 | Test (`//platform/common:` unless noted) | Proves |
 |---|---|
 | `check_mcu_vhd_test`, `check_memorymap_vhd_test` | Generated `MCU.vhd` / `MemoryMap.vhd` equal the tracked `hdl/common/` files |
+| `check_{common,castalia}_{mcu_types,pin_functions}_vhd_test` | The same for the parts of the top level |
 | `check_castalia_mcu_vhd_test`, `check_castalia_memorymap_vhd_test` | The same for the copies in `hdl/castalia/` |
 | `check_riscv_tb_vhd_test`, `check_castalia_riscv_tb_vhd_test` | Generated `riscv_tb.vhd` equals the tracked copies in `hdl/common/tb/` and `hdl/castalia/tb/` |
 | `check_memorymap_h_test` | `MemoryMap.h` compiles with the hermetic riscv-gcc |

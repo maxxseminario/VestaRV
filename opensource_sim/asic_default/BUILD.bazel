@@ -80,7 +80,7 @@ _RTL = [
     ":asic_default_head_srcs",
     "//platform/common:asic_default_memorymap_vhd",
     ":asic_default_mid_srcs",
-    "//platform/common:asic_default_mcu_vhd",
+    "//platform/common:asic_default_top_rtl",
 ]
 
 _FLAGS = [

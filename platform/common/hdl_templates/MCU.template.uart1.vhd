@@ -1,9 +1,5 @@
 -- UART1 blocks of MCU.template.vhd, spliced by python/mcu_vhd.py when peripherals.uart1 is true.
 
---@UART1BLOCK:uart1-pad-decls@
-    signal tx1_out, tx1_dir, tx1_ren, tx1_ren_in : std_logic;
-    signal rx1_in, rx1_out, rx1_dir, rx1_ren, rx1_ren_in : std_logic;
-
 --@UART1BLOCK:uart1-instance@
     uart1: entity work.UART
         port map (

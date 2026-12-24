@@ -59,7 +59,7 @@ _RTL = [
     ":castalia_b_head_srcs",
     "//platform/common:castalia_b_memorymap_vhd",
     ":castalia_b_mid_srcs",
-    "//platform/common:castalia_b_mcu_vhd",
+    "//platform/common:castalia_b_top_rtl",
 ]
 
 _FLAGS = [

@@ -47,7 +47,7 @@ vhdl_source_set(
             ":head_srcs",
             "//platform/common:castalia_bench_memorymap_vhd",
             ":mid_srcs",
-            "//platform/common:castalia_bench_mcu_vhd",
+            "//platform/common:castalia_bench_top_rtl",
             "//opensource_sim/rv4th:pads_sim.vhd",
             ":%s_srcs" % bench,
         ],

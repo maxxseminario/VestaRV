@@ -8,7 +8,7 @@ than appended to, exactly as //opensource_sim/asic_default and //opensource_sim/
 castalia_b do it: MemoryMap.vhd is the SECOND file analyzed (everything below it
 reads the package) and MCU.vhd is the LAST.
 
-    HEAD  +  generated MemoryMap.vhd  +  MID  +  generated MCU.vhd
+    HEAD  +  generated MemoryMap.vhd  +  MID  +  generated top level
 
 WHAT IS SUBSTITUTED, and it is why this package exists. hdl/common/sim/ and
 hdl/fpga/ declare the same entities, and EXACTLY ONE of the two may appear in
@@ -43,10 +43,10 @@ optional peripheral false, so its MCU.vhd instantiates a subset of the shared
 spine and never a superset.
 """
 
-load("//opensource_sim/mcu:defs.bzl", "VESTA_MCU_RTL")
+load("//opensource_sim/mcu:defs.bzl", "MCU_TOP_RTL", "VESTA_MCU_RTL")
 
 _MEMORY_MAP = "hdl/common/MemoryMap.vhd"
-_MCU = "hdl/common/MCU.vhd"
+_TOP = len(MCU_TOP_RTL)
 _NPU = "hdl/common/periph/NPU.vhd"
 
 # Sources for blocks fpga_default.json pins false. _NPU is checked for presence below
@@ -106,22 +106,22 @@ def _split():
              (VESTA_MCU_RTL[1], _MEMORY_MAP) +
              "The generated memory-map package has to be spliced in at that " +
              "position; re-anchor this file.")
-    if VESTA_MCU_RTL[-1] != _MCU:
-        fail("opensource_sim/fpga_default/defs.bzl: VESTA_MCU_RTL no longer ends at %s, " % _MCU +
-             "so the generated MCU top can no longer simply replace the last " +
-             "entry; re-anchor this file.")
+    if VESTA_MCU_RTL[-_TOP:] != MCU_TOP_RTL:
+        fail("opensource_sim/fpga_default/defs.bzl: VESTA_MCU_RTL no longer ends at MCU_TOP_RTL, " +
+             "so the generated top level can no longer simply replace it; " +
+             "re-anchor this file.")
     if _NPU not in VESTA_MCU_RTL:
         fail("opensource_sim/fpga_default/defs.bzl: %s is no longer in VESTA_MCU_RTL, " % _NPU +
              "so this list's reason for dropping it is stale. Delete the drop.")
     for sim in _FPGA_SUBS:
-        if sim not in VESTA_MCU_RTL[2:-1]:
+        if sim not in VESTA_MCU_RTL[2:-_TOP]:
             fail("opensource_sim/fpga_default/defs.bzl: %s is no longer in VESTA_MCU_RTL " % sim +
                  "between MemoryMap.vhd and MCU.vhd, so the hdl/fpga/ cell that " +
                  "replaces it would be analyzed on top of nothing; re-anchor this " +
                  "file against hdl/fpga/README.md.")
 
     mid = []
-    for f in VESTA_MCU_RTL[2:-1]:
+    for f in VESTA_MCU_RTL[2:-_TOP]:
         if f in _FPGA_DROP:
             continue
         if f in _FPGA_SUBS:

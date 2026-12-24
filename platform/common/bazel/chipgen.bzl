@@ -31,6 +31,12 @@ CHIP_OUT_FILES = [
     "config/PadRing.json",
 ]
 
+# The parts of the top level, in analysis order. Argus has no separate parts.
+MCU_PARTS = [
+    "out/hdl/mcu_types.vhd",
+    "out/hdl/pin_functions.vhd",
+]
+
 # out/web/MemoryMap.json is the Makefile's `web-copy` step, not something
 # generate.py writes; the action reproduces that copy so the
 # web export has one canonical label.
@@ -54,11 +60,21 @@ def chip_artifact(name, rel_path, target):
         output_group = outputGroupName(rel_path),
     )
 
+def chip_top_rtl(name, target):
+    """The top level of a chip_artifacts target with its parts, in analysis order."""
+    native.filegroup(
+        name = name,
+        srcs = [target],
+        output_group = "top_rtl",
+    )
+
 def _chip_artifacts_impl(ctx):
     name = ctx.label.name
 
+    parts = MCU_PARTS if ctx.attr.mcu_parts else []
+    files = CHIP_OUT_FILES + parts
     outs = {}
-    for rel in CHIP_OUT_FILES:
+    for rel in files:
         outs[rel] = ctx.actions.declare_file(name + "/" + rel)
     trmDir = ctx.actions.declare_directory(name + "/latex/TRM")
     runLog = ctx.actions.declare_file(name + "/generate.log")
@@ -88,7 +104,7 @@ def _chip_artifacts_impl(ctx):
         args.add("--config", ctx.file.config.path)
     for spec in _POST_COPY:
         args.add("--post-copy", spec)
-    for rel in CHIP_OUT_FILES:
+    for rel in files:
         args.add("--out", rel + "=" + outs[rel].path)
     args.add("--out-dir", "latex/TRM=" + trmDir.path)
     args.add_all(inputs, before_each = "--input")
@@ -107,8 +123,9 @@ def _chip_artifacts_impl(ctx):
     )
 
     groups = {}
-    for rel in CHIP_OUT_FILES:
+    for rel in files:
         groups[outputGroupName(rel)] = depset([outs[rel]])
+    groups["top_rtl"] = depset([outs[rel] for rel in parts + ["out/hdl/MCU.vhd"]], order = "preorder")
     groups["trm"] = depset([trmDir])
     groups["log"] = depset([runLog])
 
@@ -140,6 +157,10 @@ chip_artifacts = rule(
         "config": attr.label(
             allow_single_file = [".json"],
             doc = "Optional CHIP_CONFIG json; omitted means the built-in Castalia default.",
+        ),
+        "mcu_parts": attr.bool(
+            default = True,
+            doc = "Whether the configuration emits MCU_PARTS beside MCU.vhd.",
         ),
         "chip_name": attr.string(default = ""),
         "chip_root": attr.string(default = "platform/common"),

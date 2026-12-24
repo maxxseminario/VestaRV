@@ -4,6 +4,7 @@ use ieee.std_logic_1164.all;
 library work;
 use work.constants.all;
 use work.MemoryMap.all;
+--@GEN:types@
 
 entity MCU is
     port (
@@ -149,82 +150,7 @@ architecture behav of MCU is
     signal DCO1_BIAS        : std_logic_vector(11 downto 0);
     signal reset_dco        : std_logic;
 
-    constant afunc_none             : std_logic_vector(7 downto 0) := (others => '0');
-
-    signal afunc1_af1_out, afunc1_af1_dir, afunc1_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af2_out, afunc1_af2_dir, afunc1_af2_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af3_out, afunc1_af3_dir, afunc1_af3_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af4_out, afunc1_af4_dir, afunc1_af4_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af5_out, afunc1_af5_dir, afunc1_af5_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af6_out, afunc1_af6_dir, afunc1_af6_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af7_out, afunc1_af7_dir, afunc1_af7_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af2_out, afunc2_af2_dir, afunc2_af2_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af3_out, afunc2_af3_dir, afunc2_af3_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af4_out, afunc2_af4_dir, afunc2_af4_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af5_out, afunc2_af5_dir, afunc2_af5_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af6_out, afunc2_af6_dir, afunc2_af6_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af7_out, afunc2_af7_dir, afunc2_af7_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af2_out, afunc3_af2_dir, afunc3_af2_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af3_out, afunc3_af3_dir, afunc3_af3_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af4_out, afunc3_af4_dir, afunc3_af4_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af5_out, afunc3_af5_dir, afunc3_af5_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af6_out, afunc3_af6_dir, afunc3_af6_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af7_out, afunc3_af7_dir, afunc3_af7_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af2_out, afunc4_af2_dir, afunc4_af2_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af3_out, afunc4_af3_dir, afunc4_af3_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af4_out, afunc4_af4_dir, afunc4_af4_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af5_out, afunc4_af5_dir, afunc4_af5_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af6_out, afunc4_af6_dir, afunc4_af6_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af7_out, afunc4_af7_dir, afunc4_af7_ren : std_logic_vector(7 downto 0);
-    signal p1_out, p1_dir, p1_ren : std_logic_vector(7 downto 0);
-    signal afunc1_out, afunc1_dir, afunc1_ren : std_logic_vector(7 downto 0);
-    signal afunc1_all_out, afunc1_all_dir, afunc1_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal cs_flash_in, cs_flash_out, cs_flash_dir, cs_flash_ren : std_logic;
-    signal miso_flash_in, miso_flash_out, miso_flash_dir, miso_flash_ren, miso_flash_ren_in : std_logic;
-    signal mosi_flash_in, mosi_flash_out, mosi_flash_dir, mosi_flash_ren, mosi_flash_ren_in : std_logic;
-    signal sck_flash_out, sck_flash_dir, sck_flash_ren, sck_flash_in, sck_flash_ren_in : std_logic;
-    signal lfxt_in, lfxt_out, lfxt_dir, lfxt_ren, lfxt_ren_in : std_logic;
-    signal hfxt_in, hfxt_out, hfxt_dir, hfxt_ren, hfxt_ren_in : std_logic;
-    signal trap_out, trap_dir, trap_ren_in : std_logic;
-    signal p2_out, p2_dir, p2_ren : std_logic_vector(7 downto 0);
-    signal afunc2_out, afunc2_dir, afunc2_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af1_out, afunc2_af1_dir, afunc2_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc2_all_out, afunc2_all_dir, afunc2_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal p2_afs           : std_logic_vector(23 downto 0);
-
-    --@GEN:spi1-pad-decls@
-
-    signal tx0_out, tx0_dir, tx0_ren, tx0_ren_in : std_logic;
-    signal rx0_in, rx0_out, rx0_dir, rx0_ren, rx0_ren_in : std_logic;
-
-    --@GEN:uart1-pad-decls@
-
-    signal p3_out, p3_dir, p3_ren : std_logic_vector(7 downto 0);
-    signal afunc3_out, afunc3_dir, afunc3_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af1_out, afunc3_af1_dir, afunc3_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc3_all_out, afunc3_all_dir, afunc3_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal p3_afs           : std_logic_vector(23 downto 0);
-    signal t0_cmp0_out, t0_cmp0_dir, t0_cmp0_ren, t0_cmp0_ren_in : std_logic;
-    signal t0_cmp1_out, t0_cmp1_dir, t0_cmp1_ren, t0_cmp1_ren_in : std_logic;
-    signal t0_cap0_in, t0_cap0_dir, t0_cap0_ren, t0_cap0_ren_in : std_logic;
-    signal t0_cap1_in, t0_cap1_dir, t0_cap1_ren, t0_cap1_ren_in, t0_cap1_out : std_logic;
-
-    --@GEN:timer1-pad-decls@
-
-    signal p4_out, p4_dir, p4_ren : std_logic_vector(7 downto 0);
-    signal afunc4_out, afunc4_dir, afunc4_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af1_out, afunc4_af1_dir, afunc4_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc4_all_out, afunc4_all_dir, afunc4_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal p4_afs           : std_logic_vector(23 downto 0);
-    signal sda0_in, sda0_out, sda0_dir, sda0_ren, sda0_ren_in : std_logic;
-    signal scl0_in, scl0_out, scl0_dir, scl0_ren, scl0_ren_in : std_logic;
-
-    --@GEN:i2c1-pad-decls@
-
-    signal dtp0_out, dtp0_dir, dtp0_ren : std_logic;
-    signal dtp1_out, dtp1_dir, dtp1_ren : std_logic;
-    signal dtp2_out, dtp2_dir, dtp2_ren : std_logic;
-    signal dtp3_out, dtp3_dir, dtp3_ren : std_logic;
+    --@GEN:pin-decls@
 
     --@GEN:gpio4-decls@
 
@@ -236,103 +162,7 @@ begin
     resetn_dir <= PAD_DIR_INPUT_LEVEL;
     resetn_ren <= PAD_REN_ENABLE_LEVEL;
 
-    lfxt_out <= '1';
-    lfxt_dir <= PAD_DIR_INPUT_LEVEL;
-    lfxt_ren <= PAD_REN_DISABLE_LEVEL;
-
-    hfxt_out <= '1';
-    hfxt_dir <= PAD_DIR_INPUT_LEVEL;
-    hfxt_ren <= PAD_REN_DISABLE_LEVEL;
-
-    trap_dir <= PAD_DIR_OUTPUT_LEVEL;
-
-    cs_flash_in <= prt1_in(pnum_gpio0_cs_flash);
-    miso_flash_in <= prt1_in(pnum_gpio0_miso);
-    mosi_flash_in <= prt1_in(pnum_gpio0_mosi);
-    sck_flash_in <= prt1_in(pnum_gpio0_spi_clk);
-    sck_flash_ren_in <= p1_ren(pnum_gpio0_spi_clk);
-    mosi_flash_ren_in <= p1_ren(pnum_gpio0_mosi);
-    miso_flash_ren_in <= p1_ren(pnum_gpio0_miso);
-    lfxt_in <= prt1_in(pnum_gpio0_lfxt);
-    lfxt_ren_in <= p1_ren(pnum_gpio0_lfxt);
-    hfxt_in <= prt1_in(pnum_gpio0_hfxt);
-    hfxt_ren_in <= p1_ren(pnum_gpio0_hfxt);
-    trap_ren_in <= p1_ren(pnum_gpio0_trap);
-
-    afunc1_out <= (
-        7 => p1_out(7),
-        pnum_gpio0_trap => trap_out,
-        pnum_gpio0_hfxt => hfxt_out,
-        pnum_gpio0_lfxt => lfxt_out,
-        pnum_gpio0_spi_clk => sck_flash_out,
-        pnum_gpio0_mosi => mosi_flash_out,
-        pnum_gpio0_miso => miso_flash_out,
-        pnum_gpio0_cs_flash => cs_flash_out
-    );
-
-    afunc1_dir <= (
-        7 => p1_dir(7),
-        pnum_gpio0_trap => not trap_dir,
-        pnum_gpio0_hfxt => not hfxt_dir,
-        pnum_gpio0_lfxt => not lfxt_dir,
-        pnum_gpio0_spi_clk => sck_flash_dir,
-        pnum_gpio0_mosi => mosi_flash_dir,
-        pnum_gpio0_miso => miso_flash_dir,
-        pnum_gpio0_cs_flash => cs_flash_dir
-    );
-
-    afunc1_ren <= (
-        7 => p1_ren(7),
-        pnum_gpio0_trap => trap_ren_in,
-        pnum_gpio0_hfxt => hfxt_ren,
-        pnum_gpio0_lfxt => lfxt_ren,
-        pnum_gpio0_spi_clk => sck_flash_ren,
-        pnum_gpio0_mosi => mosi_flash_ren,
-        pnum_gpio0_miso => miso_flash_ren,
-        pnum_gpio0_cs_flash => cs_flash_ren
-    );
-
-    --@GEN:gpio0-af-spread@
-
-    --@GEN:spi1-input-taps@
-
-    tx0_ren_in <= p3_ren(pnum_gpio2_af1_tx0)
-                  when p3_afs((3 * pnum_gpio2_af1_tx0) + 2 downto 3 * pnum_gpio2_af1_tx0) = "001"
-                  else p2_ren(pnum_gpio1_tx0);
-    rx0_ren_in <= p4_ren(5)
-                  when p4_afs((3 * 5) + 2 downto 3 * 5) = "010"
-                  else p3_ren(pnum_gpio2_af1_rx0)
-                  when p3_afs((3 * pnum_gpio2_af1_rx0) + 2 downto 3 * pnum_gpio2_af1_rx0) = "001"
-                  else p2_ren(pnum_gpio1_rx0);
-    rx0_in <= prt4_in(5)
-              when p4_afs((3 * 5) + 2 downto 3 * 5) = "010"
-              else prt3_in(pnum_gpio2_af1_rx0)
-              when p3_afs((3 * pnum_gpio2_af1_rx0) + 2 downto 3 * pnum_gpio2_af1_rx0) = "001"
-              else prt2_in(pnum_gpio1_rx0);
-
-    --@GEN:uart1-input-muxes@
-
-    --@GEN:gpio1-primary-planes@
-
-    --@GEN:gpio1-af1-planes@
-
-    --@GEN:gpio1-af-spread@
-
-    --@GEN:gpio2-timer-muxes@
-
-    --@GEN:gpio2-primary-planes@
-
-    --@GEN:gpio2-af1-planes@
-
-    --@GEN:gpio2-af-spread@
-
-    --@GEN:i2c-input-muxes@
-
-    --@GEN:gpio3-primary-planes@
-
-    --@GEN:gpio3-af1-planes@
-
-    --@GEN:gpio3-af-spread@
+    --@GEN:pins@
 
         --@GEN:irq-comb@
 

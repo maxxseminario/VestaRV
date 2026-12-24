@@ -71,6 +71,8 @@ $VESTA_TSMC65_IP/tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v
 ../../../hdl/common/jtag_dtm.vhd
 ../../../hdl/common/orch_tile.vhd
 ../../../hdl/common/periph/PINMUX.vhd
+../../../hdl/common/mcu_types.vhd
+../../../hdl/common/pin_functions.vhd
 ../../../hdl/common/MCU.vhd
 ../../../hdl/common/tb/tb_defs.vhd
 ../../../hdl/common/tb/riscv_tb.vhd

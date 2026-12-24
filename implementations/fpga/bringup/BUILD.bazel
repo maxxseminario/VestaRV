@@ -88,7 +88,7 @@ _BENCH_SRCS = [
     ":head_srcs",
     "//opensource_sim/fpga_default:fpga_default_memorymap_vhd",
     ":mid_srcs",
-    "//opensource_sim/fpga_default:fpga_default_mcu_vhd",
+    "//opensource_sim/fpga_default:fpga_default_top_rtl",
     ":tb_srcs",
     "//opensource_sim/rv4th:pads_sim.vhd",
     "fpga_flash_boot_tb.vhd",

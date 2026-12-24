@@ -64,7 +64,10 @@ jobs:
       # hdl/common/MCU.vhd is the generator product; a hand-edit cannot merge.
       - name: MCU.vhd identity gate (STRICT)
         working-directory: platform/common
-        run: python3 python/check_mcu_vhd.py
+        run: |
+          for f in MCU mcu_types pin_functions; do
+            python3 python/check_mcu_vhd.py out/hdl/$f.vhd ../../hdl/common/$f.vhd
+          done
 
       # Paths are explicit: the script's default resolves to the bench checkout.
       - name: MemoryMap.vhd drop-in gate

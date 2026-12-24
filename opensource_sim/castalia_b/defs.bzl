@@ -8,7 +8,7 @@ than appended to, exactly as //opensource_sim/asic_default does it:
 MemoryMap.vhd is the SECOND file analyzed (everything below it reads the
 package) and MCU.vhd is the LAST.
 
-    HEAD  +  generated MemoryMap.vhd  +  MID  +  generated MCU.vhd
+    HEAD  +  generated MemoryMap.vhd  +  MID  +  generated top level
 
 Nothing is dropped from the shared spine here. asic_default drops
 hdl/common/periph/NPU.vhd because that configuration sets peripherals.npu
@@ -22,7 +22,7 @@ TRACKED MCU.vhd and that generation instantiated neither DMA0 nor TRNG0. The
 tracked pair is now config/castalia.json, which sets peripherals.dma and
 peripherals.trng true, so those five files are in VESTA_MCU_RTL and the extra
 list would be a double analysis. The splice is therefore HEAD + generated
-MemoryMap.vhd + MID + generated MCU.vhd, with nothing between MID and the top.
+MemoryMap.vhd + MID + generated top level, with nothing between MID and the top.
 
 WHAT THIS PACKAGE IS FOR. CastaliaB differs from the tape-out configuration in
 exactly one axis, the hart-0 ISA and privilege set, and that axis is the one
@@ -33,10 +33,10 @@ generation never does, and until this target existed nothing bound them into a
 design.
 """
 
-load("//opensource_sim/mcu:defs.bzl", "VESTA_MCU_RTL")
+load("//opensource_sim/mcu:defs.bzl", "MCU_TOP_RTL", "VESTA_MCU_RTL")
 
 _MEMORY_MAP = "hdl/common/MemoryMap.vhd"
-_MCU = "hdl/common/MCU.vhd"
+_TOP = len(MCU_TOP_RTL)
 
 def _split():
     if VESTA_MCU_RTL[1] != _MEMORY_MAP:
@@ -44,10 +44,10 @@ def _split():
              (VESTA_MCU_RTL[1], _MEMORY_MAP) +
              "The generated memory-map package has to be spliced in at that " +
              "position; re-anchor this file.")
-    if VESTA_MCU_RTL[-1] != _MCU:
-        fail("opensource_sim/castalia_b/defs.bzl: VESTA_MCU_RTL no longer ends at %s, " % _MCU +
-             "so the generated MCU top can no longer simply replace the last " +
-             "entry; re-anchor this file.")
-    return VESTA_MCU_RTL[:1], VESTA_MCU_RTL[2:-1]
+    if VESTA_MCU_RTL[-_TOP:] != MCU_TOP_RTL:
+        fail("opensource_sim/castalia_b/defs.bzl: VESTA_MCU_RTL no longer ends at MCU_TOP_RTL, " +
+             "so the generated top level can no longer simply replace it; " +
+             "re-anchor this file.")
+    return VESTA_MCU_RTL[:1], VESTA_MCU_RTL[2:-_TOP]
 
 CASTALIA_B_HEAD, CASTALIA_B_MID = _split()

@@ -1,5 +1,5 @@
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
-load("//platform/common/bazel:chipgen.bzl", "chip_artifact", "chip_artifacts")
+load("//platform/common/bazel:chipgen.bzl", "chip_artifact", "chip_artifacts", "chip_top_rtl")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -121,6 +121,7 @@ chip_artifacts(
     srcs = ["//platform/common/python:generator_srcs"],
     chip_root_srcs = CHIP_ROOT_SRCS,
     config = "config/argus.json",
+    mcu_parts = False,
     out_of_tree_srcs = ["//hdl:vhdl_sources"],
 )
 
@@ -131,6 +132,7 @@ chip_artifacts(
     srcs = ["//platform/common/python:generator_srcs"],
     chip_root_srcs = CHIP_ROOT_SRCS,
     config = "config/argus_debug.json",
+    mcu_parts = False,
     out_of_tree_srcs = ["//hdl:vhdl_sources"],
 )
 
@@ -196,6 +198,18 @@ chip_artifact(
     rel_path = "out/hdl/MCU.vhd",
     target = ":chip_artifacts_castalia",
 )
+
+[
+    chip_artifact(
+        name = "castalia_" + part + "_vhd",
+        rel_path = "out/hdl/" + part + ".vhd",
+        target = ":chip_artifacts_castalia",
+    )
+    for part in [
+        "mcu_types",
+        "pin_functions",
+    ]
+]
 
 chip_artifact(
     name = "castalia_memorymap_vhd",
@@ -444,6 +458,35 @@ py_test(
     main = "check_runner.py",
 )
 
+# Same byte comparison for the parts of the top level, in both folders.
+[
+    py_test(
+        name = "check_%s_%s_vhd_test" % (chip, part),
+        size = "small",
+        srcs = [CHECK_RUNNER],
+        args = [
+            "--script=platform/common/python/check_mcu_vhd.py",
+            "--",
+            "$(rootpath :castalia_%s_vhd)" % part,
+            "hdl/%s/%s.vhd" % (chip, part),
+        ],
+        data = [
+            ":castalia_%s_vhd" % part,
+            "//hdl:vhdl_sources",
+            "//platform/common/python:check_mcu_vhd.py",
+        ],
+        main = "check_runner.py",
+    )
+    for chip in [
+        "castalia",
+        "common",
+    ]
+    for part in [
+        "mcu_types",
+        "pin_functions",
+    ]
+]
+
 # Same byte comparison for the memory map package.
 py_test(
     name = "check_castalia_memorymap_vhd_test",
@@ -542,9 +585,8 @@ py_test(
 
 # The single-hart RTL, as the two labels //opensource_sim/asic_default splices
 # into the MCU analysis order in place of the tracked five-hart pair.
-chip_artifact(
-    name = "asic_default_mcu_vhd",
-    rel_path = "out/hdl/MCU.vhd",
+chip_top_rtl(
+    name = "asic_default_top_rtl",
     target = ":chip_artifacts_asic_default",
 )
 
@@ -815,9 +857,8 @@ chip_artifact(
 
 # The generated RTL pair, as the two labels //opensource_sim/castalia_b splices
 # into the MCU analysis order in place of the tracked default-knob pair.
-chip_artifact(
-    name = "castalia_b_mcu_vhd",
-    rel_path = "out/hdl/MCU.vhd",
+chip_top_rtl(
+    name = "castalia_b_top_rtl",
     target = ":chip_artifacts_castalia_b",
 )
 
@@ -859,9 +900,8 @@ chip_artifact(
 )
 
 # The RTL pair of //opensource_sim/castalia_bench
-chip_artifact(
-    name = "castalia_bench_mcu_vhd",
-    rel_path = "out/hdl/MCU.vhd",
+chip_top_rtl(
+    name = "castalia_bench_top_rtl",
     target = ":chip_artifacts_castalia_bench",
 )
 

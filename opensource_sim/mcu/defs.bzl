@@ -39,6 +39,14 @@ load("//opensource_sim/isa:defs.bzl", "VESTA_ISA_RTL")
 # rather than silently analyzing the MCU blocks in front of their dependencies.
 _CORE_ANCHOR = "hdl/common/vesta/vesta.vhd"
 
+# The generated top level: its types, its parts and MCU.vhd. A configuration of its own
+# replaces these files, so its list ends in front of them.
+MCU_TOP_RTL = [
+    "hdl/common/mcu_types.vhd",
+    "hdl/common/pin_functions.vhd",
+    "hdl/common/MCU.vhd",
+]
+
 # Everything the MCU adds on top of the bare core, in analysis order.
 # Direct `entity work.x` instantiation binds at ANALYSIS, so every unit here
 # must precede the unit that names it; MCU.vhd is last for that reason.
@@ -130,8 +138,7 @@ _MCU_EXTRA = [
     "hdl/common/debug_module.vhd",
     "hdl/common/jtag_dtm.vhd",
     "hdl/common/orch_tile.vhd",
-    "hdl/common/MCU.vhd",
-]
+] + MCU_TOP_RTL
 
 def _derive():
     if VESTA_ISA_RTL[-1] != _CORE_ANCHOR:

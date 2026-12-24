@@ -11,7 +11,7 @@ files go in at exactly those two positions.
 ASIC_DEFAULT_HEAD and ASIC_DEFAULT_MID are the two runs of tracked files
 either side of them. The BUILD file interleaves:
 
-    HEAD  +  generated MemoryMap.vhd  +  MID  +  generated MCU.vhd
+    HEAD  +  generated MemoryMap.vhd  +  MID  +  generated top level
 
 hdl/common/periph/NPU.vhd is the one file dropped from the shared spine, and it
 is dropped because of the configuration and not for convenience: asic_default
@@ -20,10 +20,10 @@ and NPU.vhd does not ANALYZE against it. Nothing instantiates the NPU on this
 chip, so the file has no business in this build.
 """
 
-load("//opensource_sim/mcu:defs.bzl", "VESTA_MCU_RTL")
+load("//opensource_sim/mcu:defs.bzl", "MCU_TOP_RTL", "VESTA_MCU_RTL")
 
 _MEMORY_MAP = "hdl/common/MemoryMap.vhd"
-_MCU = "hdl/common/MCU.vhd"
+_TOP = len(MCU_TOP_RTL)
 _NPU = "hdl/common/periph/NPU.vhd"
 
 # The testbench spine, on top of the MCU. macros.vhd has to precede everything
@@ -41,14 +41,14 @@ def _split():
              (VESTA_MCU_RTL[1], _MEMORY_MAP) +
              "The generated memory-map package has to be spliced in at that " +
              "position; re-anchor this file.")
-    if VESTA_MCU_RTL[-1] != _MCU:
-        fail("opensource_sim/asic_default/defs.bzl: VESTA_MCU_RTL no longer ends at %s, " % _MCU +
-             "so the generated MCU top can no longer simply replace the last " +
-             "entry; re-anchor this file.")
+    if VESTA_MCU_RTL[-_TOP:] != MCU_TOP_RTL:
+        fail("opensource_sim/asic_default/defs.bzl: VESTA_MCU_RTL no longer ends at MCU_TOP_RTL, " +
+             "so the generated top level can no longer simply replace it; " +
+             "re-anchor this file.")
     if _NPU not in VESTA_MCU_RTL:
         fail("opensource_sim/asic_default/defs.bzl: %s is no longer in VESTA_MCU_RTL, " % _NPU +
              "so this list's reason for dropping it is stale. Delete the drop.")
-    mid = [f for f in VESTA_MCU_RTL[2:-1] if f != _NPU]
+    mid = [f for f in VESTA_MCU_RTL[2:-_TOP] if f != _NPU]
     return [ASIC_DEFAULT_MACROS] + VESTA_MCU_RTL[:1], mid
 
 ASIC_DEFAULT_HEAD, ASIC_DEFAULT_MID = _split()

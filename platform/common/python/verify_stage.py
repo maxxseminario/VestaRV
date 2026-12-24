@@ -948,8 +948,12 @@ def main():
             shutil.rmtree(d)
     os.makedirs(os.path.join(stage, 'hdl'))
 
-    # staged RTL: the generated MCU + MemoryMap + testbench
+    # staged RTL: the generated MCU + its parts (Argus has none) + MemoryMap + testbench
     out_hdl = os.path.join(PC_ROOT, 'out', 'hdl')
+    parts = [fn for fn in ('mcu_types.vhd', 'pin_functions.vhd')
+             if os.path.isfile(os.path.join(out_hdl, fn))]
+    for fn in parts:
+        shutil.copy(os.path.join(out_hdl, fn), os.path.join(stage, 'hdl', fn))
     for fn in ('MCU.vhd', 'MemoryMap.vhd', 'riscv_tb.vhd'):
         src = os.path.join(out_hdl, fn)
         if not os.path.isfile(src):
@@ -1002,6 +1006,9 @@ def main():
             p = raw.strip()
             if not p:
                 continue
+            if p.endswith(('hdl/mcu_types.vhd', 'hdl/pin_functions.vhd',
+                           'hdl/common/mcu_types.vhd', 'hdl/common/pin_functions.vhd')):
+                continue    # the generated parts go in front of the staged MCU.vhd below
             if p in already:
                 # the base list already carries the post-swap spelling
                 if p == 'hdl/MCU.vhd':
@@ -1132,6 +1139,9 @@ def main():
         if 'hdl/MCU.vhd' not in lines:
             raise SystemExit('cqAfeStubs config but hdl/MCU.vhd not in the staged list')
         lines.insert(lines.index('hdl/MCU.vhd'), '../../../hdl/common/afe_stub.vhd')
+    if parts:
+        at = lines.index('hdl/MCU.vhd')
+        lines[at:at] = ['hdl/' + fn for fn in parts]
     if 'dma' in have and not dma_seen:
         dma_cell = '../../../hdl/common/periph/DMA.vhd'
         if crc16_idx is None:

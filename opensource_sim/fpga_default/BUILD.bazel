@@ -23,7 +23,7 @@
 # the file set binds and its size contracts hold, not that Vivado infers block
 # RAM from it.
 
-load("//platform/common/bazel:chipgen.bzl", "chip_artifact")
+load("//platform/common/bazel:chipgen.bzl", "chip_artifact", "chip_top_rtl")
 load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_manifest", "vhdl_source_set")
 load("//opensource_sim/mcu:defs.bzl", "rom_image_pkg")
 load(":defs.bzl", "FPGA_DEFAULT_HEAD", "FPGA_DEFAULT_MACROS", "FPGA_DEFAULT_MID", "FPGA_DEFAULT_MID_VIVADO")
@@ -34,6 +34,11 @@ package(default_visibility = ["//visibility:public"])
 chip_artifact(
     name = "fpga_default_mcu_vhd",
     rel_path = "out/hdl/MCU.vhd",
+    target = "//platform/common:chip_artifacts_fpga_default",
+)
+
+chip_top_rtl(
+    name = "fpga_default_top_rtl",
     target = "//platform/common:chip_artifacts_fpga_default",
 )
 
@@ -87,7 +92,7 @@ _RTL = [
     ":fpga_default_head_srcs",
     ":fpga_default_memorymap_vhd",
     ":fpga_default_mid_srcs",
-    ":fpga_default_mcu_vhd",
+    ":fpga_default_top_rtl",
 ]
 
 _FLAGS = [
@@ -123,6 +128,6 @@ vhdl_source_manifest(
         ":fpga_default_head_srcs",
         ":fpga_default_memorymap_vhd",
         ":fpga_default_mid_vivado_srcs",
-        ":fpga_default_mcu_vhd",
+        ":fpga_default_top_rtl",
     ],
 )

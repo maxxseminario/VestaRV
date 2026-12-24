@@ -25,6 +25,7 @@ py_library(
         "TabbedTable.py",
         "mcu_vhd.py",
         "overlay.py",
+        "pin_functions_vhd.py",
         "tb_vhd.py",
         "vhdl_comments.py",
         "vhdl_lists.py",

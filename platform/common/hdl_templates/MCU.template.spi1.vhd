@@ -1,11 +1,5 @@
 -- SPI1 blocks of MCU.template.vhd, spliced by python/mcu_vhd.py when peripherals.spi1 is true.
 
---@SPI1BLOCK:spi1-pad-decls@
-    signal cs1_in           : std_logic;
-    signal miso1_in, miso1_out, miso1_dir, miso1_ren, miso1_ren_in : std_logic;
-    signal mosi1_in, mosi1_out, mosi1_dir, mosi1_ren, mosi1_ren_in : std_logic;
-    signal sck1_in, sck1_out, sck1_dir, sck1_ren, sck1_ren_in : std_logic;
-
 --@SPI1BLOCK:spi1-instance@
     spi1: entity work.SPI
         generic map (

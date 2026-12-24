@@ -98,6 +98,8 @@ hdl/ARM_IP_RAM.vhd
 ../../../hdl/common/afe_stub.vhd
 ../../../hdl/common/regs/vhdl/pinmux_regs_pkg.vhd
 ../../../hdl/common/periph/PINMUX.vhd
+../../../hdl/common/mcu_types.vhd
+../../../hdl/common/pin_functions.vhd
 ../../../hdl/common/MCU.vhd
 ../../../hdl/common/tb/tb_defs.vhd
 hdl/riscv_tb_perf.vhd
