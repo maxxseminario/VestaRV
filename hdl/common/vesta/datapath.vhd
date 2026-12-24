@@ -52,6 +52,7 @@ entity datapath is
         ALU_result      : out std_logic_vector(XLEN-1 downto 0);
         ALU_result_base : out std_logic_vector(XLEN-1 downto 0);
         rs1_value       : out std_logic_vector(XLEN-1 downto 0);
+        mem_addr        : out std_logic_vector(XLEN-1 downto 0);
         amo_addr_low    : out std_logic_vector(1 downto 0);
         cas_match       : out std_logic;
         alu_done        : out std_logic;
@@ -233,6 +234,11 @@ begin
 
     -- LR/SC compares this instead of ALU_result, which would close a combinational loop in SC_CHECK.
     rs1_value <= src_a;
+
+    -- Address of a load, a store or an AMO write; an adder of its own keeps the ALU out of the half-cycle address path.
+    -- Bit 0 of amo_phase comes late, and phase 010 needs no address.
+    mem_addr <= amo_addr_reg when amo_phase(2 downto 1) = "01" else
+                std_logic_vector(unsigned(src_a) + unsigned(imm_ext));
 
     -- CSR operand: the immediate field or rs1
     csr_wdata <= (XLEN-1 downto 5 => '0') & instr(19 downto 15) when csr_valid = '1' and funct3(2) = '1' else src_a;

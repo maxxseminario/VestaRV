@@ -248,6 +248,7 @@ architecture struct of vesta is
     signal ALU_result            : std_logic_vector(XLEN-1 downto 0);
     signal ALU_result_base       : std_logic_vector(XLEN-1 downto 0);
     signal rs1_value             : std_logic_vector(XLEN-1 downto 0);
+    signal mem_addr              : std_logic_vector(XLEN-1 downto 0);
     signal write_data_dp         : std_logic_vector(XLEN-1 downto 0);
     signal alu_done              : std_logic;
     signal is_div_op             : std_logic;
@@ -801,15 +802,15 @@ begin
     -- The tile requests on the address alone, so a denied or locally failed access must drop out of this mux.
     -- Nothing asynchronous may reach it: an interrupt or halt that moved the address of an outstanding shared request
     -- would leave it without a matching ack, and the arbiter waiting for its release.
-    -- ALU_result_base excludes the multiplier: this is a half-cycle path.
+    -- This is a half-cycle path: mem_addr has an adder of its own.
     data_addr <= cboz_zero_addr when current_state = CBOZ_WRITE and d_fault = '0' else
                  zcm_mem_addr when (current_state = ZCM_PUSH_ST or current_state = ZCM_POP_LD) and d_fault = '0' else
                  zcm_jt_addr when current_state = ZCM_JT_LD and d_fault = '0' else
                  rs1_value when (current_state = SC_CHECK and sc_local_ok = '1') or current_state = LR_READ or
+                                current_state = AMO_READ or
                                 (current_state = EXECUTE and (amo_op = '1' or lr_op = '1') and
                                  mem_access_instr = '1') else
-                 ALU_result_base when mem_access_instr = '1' or current_state = AMO_READ or
-                                      current_state = AMO_WRITE else
+                 mem_addr when mem_access_instr = '1' or current_state = AMO_WRITE else
                  std_logic_vector(unsigned(stack_pointer) - 4) when current_state = IRQ_SV else
                  stack_pointer when current_state = MEMORY_WAIT and isr_ret = '1' else
                  PC_RST_VAL when pmp_if_park = '1' else
@@ -1027,7 +1028,7 @@ begin
                   zcm_mem_addr when current_state = ZCM_PUSH_ST or current_state = ZCM_POP_LD else
                   zcm_jt_addr when current_state = ZCM_JT_LD else
                   rs1_value when current_state = EXECUTE and (amo_op = '1' or sc_op = '1' or lr_op = '1') else
-                  ALU_result_base;
+                  mem_addr;
     st_lanes_dec <= '1' when (opcode = S_OPCODE and (funct3 = "000" or funct3 = "001" or funct3 = "010")) or
                              (opcode = AMO_OPCODE and (sc_op = '1' or amo_op = '1')) else '0';
 
@@ -1047,10 +1048,10 @@ begin
     -- and the entry page behind them.
     dbg_area_access <= '1' when ENABLE_PMP and ENABLE_DEBUG and debug_mode = '1' and current_state = EXECUTE and
                                 amo_op = '0' and sc_op = '0' and lr_op = '0' and
-                                (ALU_result_base(31 downto 7) = DBG_PROGBUF or
-                                 ALU_result_base(31 downto 7) = DBG_FLAGS or
-                                 ALU_result_base(31 downto 7) = DEBUG_ENTRY_ADDR(31 downto 7) or
-                                 ALU_result_base(31 downto 7) = DBG_PAGE_HI) else '0';
+                                (mem_addr(31 downto 7) = DBG_PROGBUF or
+                                 mem_addr(31 downto 7) = DBG_FLAGS or
+                                 mem_addr(31 downto 7) = DEBUG_ENTRY_ADDR(31 downto 7) or
+                                 mem_addr(31 downto 7) = DBG_PAGE_HI) else '0';
     pmp_d_deny   <= '1' when ENABLE_PMP and pmp_d_active = '1' and pmp_d_grant = '0' and dbg_area_access = '0' else '0';
     mis_d_fault  <= '1' when ENABLE_TRAPCSR and pmp_d_active = '1' and
                              ((current_state = EXECUTE and funct3(1 downto 0) = "01" and pmp_d_addr(0) = '1') or
@@ -1475,6 +1476,7 @@ begin
             ALU_result      => ALU_result,
             ALU_result_base => ALU_result_base,
             rs1_value       => rs1_value,
+            mem_addr        => mem_addr,
             amo_addr_low    => amo_addr_low,
             cas_match       => cas_match_reg,
             alu_done        => alu_done,
@@ -1724,6 +1726,11 @@ begin
             assert not (resetn = '1' and ALU_result /= ALU_result_base
                         and (mem_access_instr = '1' or current_state = AMO_READ or current_state = AMO_WRITE))
                 report "COLD ASSERT: ALU_result differs from ALU_result_base in an ALU-addressed memory cycle"
+                severity error;
+            assert not (resetn = '1' and mem_addr /= ALU_result_base
+                        and ((current_state = EXECUTE and exec_mem = '1' and lr_op = '0' and amo_op = '0')
+                             or current_state = AMO_WRITE))
+                report "COLD ASSERT: mem_addr differs from the ALU in a memory cycle"
                 severity error;
             assert not (resetn = '1' and ((st_lanes_dec = '1') /= (wen_controller /= "1111")))
                 report "COLD ASSERT: st_lanes_dec disagrees with wen_controller /= 1111"
