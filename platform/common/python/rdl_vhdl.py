@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from vhdl_comments import addRegsComments
+from vhdl_lists import oneNamePerLine
 
 # The generator access codes software may write.
 _STORED_ACCESS = ('rw', 'rw0', 'rw1', 'w', 'w0', 'w1')
@@ -1239,8 +1240,8 @@ def emitString(block, packageName=None, spec=None):
     # The untracked out/rdl/ files, which every chip gets, pass no spec and stay as they are.
     if not spec:
         return text
-    return addRegsComments(text, [(rt.NameTemplate, rt.Description or rt.NameTemplate)
-                                  for rt in block.RegisterTemplates])
+    return oneNamePerLine(addRegsComments(text, [(rt.NameTemplate, rt.Description or rt.NameTemplate)
+                                                 for rt in block.RegisterTemplates]))
 
 
 def emit(block, outPath, packageName=None):

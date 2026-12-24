@@ -115,6 +115,14 @@ py_test(
     main = "check_config_defaults.py",
 )
 
+# The layout step of the generated VHDL that gives each name its own declaration.
+py_test(
+    name = "vhdl_lists_test",
+    size = "small",
+    srcs = ["vhdl_lists_test.py"],
+    deps = [":chipgen_lib"],
+)
+
 # SystemRDL (tools/rdl/README.md). rdl_model.py compiles a .rdl description into
 # the generator's own RegisterTemplate/BitField objects, and every emitter below
 # consumes those, so an .rdl peripheral reaches the TRM, the C header, the RTL

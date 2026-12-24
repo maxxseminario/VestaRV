@@ -100,9 +100,13 @@ end component;
     end component;
 
     -- Clock, reset and register a0 of each hart
-    signal clk, resetn : std_logic := '1';
-    signal a0 : std_logic_vector(31 downto 0);
-    signal a0_1, a0_2, a0_3, a0_4 : std_logic_vector(31 downto 0);
+    signal clk    : std_logic := '1';
+    signal resetn : std_logic := '1';
+    signal a0     : std_logic_vector(31 downto 0);
+    signal a0_1   : std_logic_vector(31 downto 0);
+    signal a0_2   : std_logic_vector(31 downto 0);
+    signal a0_3   : std_logic_vector(31 downto 0);
+    signal a0_4   : std_logic_vector(31 downto 0);
 
     -- Crystal clocks
     signal clk_hfxt : std_logic;
@@ -113,9 +117,15 @@ end component;
 
     signal a0_reached_fail : boolean := false;
     signal a0_reached_pass : boolean := false;
-    signal h1_pass, h2_pass, h3_pass, h4_pass : boolean := false;
-    signal h1_fail, h2_fail, h3_fail, h4_fail : boolean := false;
-    signal flash_awake : std_logic := '0';
+    signal h1_pass         : boolean := false;
+    signal h2_pass         : boolean := false;
+    signal h3_pass         : boolean := false;
+    signal h4_pass         : boolean := false;
+    signal h1_fail         : boolean := false;
+    signal h2_fail         : boolean := false;
+    signal h3_fail         : boolean := false;
+    signal h4_fail         : boolean := false;
+    signal flash_awake     : std_logic := '0';
 
     -- Test program in the flash
     signal ram_file_name : string(1 to 29) := TEST_FILE;
@@ -127,15 +137,36 @@ end component;
     signal spi_miso     : std_logic;
 
     -- Port signals between the chip and the pads
-    signal prt1_in, prt1_out, prt1_dir, prt1_ren : std_logic_vector(7 downto 0);
-    signal prt2_in, prt2_out, prt2_dir, prt2_ren : std_logic_vector(7 downto 0);
-    signal prt3_in, prt3_out, prt3_dir, prt3_ren : std_logic_vector(7 downto 0);
-    signal prt4_in, prt4_out, prt4_dir, prt4_ren : std_logic_vector(7 downto 0);
-    signal prt5_in, prt5_out, prt5_dir, prt5_ren : std_logic_vector(7 downto 0);
-    signal prt6_in, prt6_out, prt6_dir, prt6_ren : std_logic_vector(7 downto 0);
+    signal prt1_in  : std_logic_vector(7 downto 0);
+    signal prt1_out : std_logic_vector(7 downto 0);
+    signal prt1_dir : std_logic_vector(7 downto 0);
+    signal prt1_ren : std_logic_vector(7 downto 0);
+    signal prt2_in  : std_logic_vector(7 downto 0);
+    signal prt2_out : std_logic_vector(7 downto 0);
+    signal prt2_dir : std_logic_vector(7 downto 0);
+    signal prt2_ren : std_logic_vector(7 downto 0);
+    signal prt3_in  : std_logic_vector(7 downto 0);
+    signal prt3_out : std_logic_vector(7 downto 0);
+    signal prt3_dir : std_logic_vector(7 downto 0);
+    signal prt3_ren : std_logic_vector(7 downto 0);
+    signal prt4_in  : std_logic_vector(7 downto 0);
+    signal prt4_out : std_logic_vector(7 downto 0);
+    signal prt4_dir : std_logic_vector(7 downto 0);
+    signal prt4_ren : std_logic_vector(7 downto 0);
+    signal prt5_in  : std_logic_vector(7 downto 0);
+    signal prt5_out : std_logic_vector(7 downto 0);
+    signal prt5_dir : std_logic_vector(7 downto 0);
+    signal prt5_ren : std_logic_vector(7 downto 0);
+    signal prt6_in  : std_logic_vector(7 downto 0);
+    signal prt6_out : std_logic_vector(7 downto 0);
+    signal prt6_dir : std_logic_vector(7 downto 0);
+    signal prt6_ren : std_logic_vector(7 downto 0);
 
     -- Reset signals between the chip and the pad
-    signal resetn_out, resetn_dir, resetn_ren, resetn_in : std_logic;
+    signal resetn_out : std_logic;
+    signal resetn_dir : std_logic;
+    signal resetn_ren : std_logic;
+    signal resetn_in  : std_logic;
 
     -- Kind of test
     signal gpio2_test : std_logic := '0';

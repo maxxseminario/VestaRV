@@ -109,32 +109,32 @@ package mutex_bank_regs_pkg is
     -- === Register tables ===
     -- periph_regs tables, as functions of this block's own generics
     function NWORDS (
-        NMUTEX,
-        MW : natural) return natural;
+        NMUTEX : natural;
+        MW     : natural) return natural;
     function RSTVAL (
-        NMUTEX,
-        MW : natural) return word_array;
+        NMUTEX : natural;
+        MW     : natural) return word_array;
     function IMPL (
-        NMUTEX,
-        MW : natural) return word_array;
+        NMUTEX : natural;
+        MW     : natural) return word_array;
     function W1C (
-        NMUTEX,
-        MW : natural) return word_array;
+        NMUTEX : natural;
+        MW     : natural) return word_array;
     function WOSET (
-        NMUTEX,
-        MW : natural) return word_array;
+        NMUTEX : natural;
+        MW     : natural) return word_array;
     function WOT (
-        NMUTEX,
-        MW : natural) return word_array;
+        NMUTEX : natural;
+        MW     : natural) return word_array;
     function PULSE (
-        NMUTEX,
-        MW : natural) return word_array;
+        NMUTEX : natural;
+        MW     : natural) return word_array;
     function RCLR (
-        NMUTEX,
-        MW : natural) return word_array;
+        NMUTEX : natural;
+        MW     : natural) return word_array;
     function HWOWN (
-        NMUTEX,
-        MW : natural) return word_array;
+        NMUTEX : natural;
+        MW     : natural) return word_array;
 
 end package mutex_bank_regs_pkg;
 
@@ -142,16 +142,16 @@ package body mutex_bank_regs_pkg is
 
     -- Number of words
     function NWORDS (
-        NMUTEX,
-        MW : natural) return natural is
+        NMUTEX : natural;
+        MW     : natural) return natural is
     begin
         return NMUTEX;
     end function NWORDS;
 
     -- Reset values
     function RSTVAL (
-        NMUTEX,
-        MW : natural) return word_array is
+        NMUTEX : natural;
+        MW     : natural) return word_array is
         variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
     begin
         for k in 0 to NMUTEX - 1 loop
@@ -162,8 +162,8 @@ package body mutex_bank_regs_pkg is
 
     -- Bits that software writes and a flop holds
     function IMPL (
-        NMUTEX,
-        MW : natural) return word_array is
+        NMUTEX : natural;
+        MW     : natural) return word_array is
         variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
     begin
         for k in 0 to NMUTEX - 1 loop
@@ -174,30 +174,30 @@ package body mutex_bank_regs_pkg is
 
     -- Bits with a side effect when written or read
     function W1C (
-        NMUTEX,
-        MW : natural) return word_array is
+        NMUTEX : natural;
+        MW     : natural) return word_array is
     begin return zero_table(NWORDS(NMUTEX, MW)); end function;
     function WOSET (
-        NMUTEX,
-        MW : natural) return word_array is
+        NMUTEX : natural;
+        MW     : natural) return word_array is
     begin return zero_table(NWORDS(NMUTEX, MW)); end function;
     function WOT (
-        NMUTEX,
-        MW : natural) return word_array is
+        NMUTEX : natural;
+        MW     : natural) return word_array is
     begin return zero_table(NWORDS(NMUTEX, MW)); end function;
     function PULSE (
-        NMUTEX,
-        MW : natural) return word_array is
+        NMUTEX : natural;
+        MW     : natural) return word_array is
     begin return zero_table(NWORDS(NMUTEX, MW)); end function;
     function RCLR (
-        NMUTEX,
-        MW : natural) return word_array is
+        NMUTEX : natural;
+        MW     : natural) return word_array is
     begin return zero_table(NWORDS(NMUTEX, MW)); end function;
 
     -- Bits that hardware drives
     function HWOWN (
-        NMUTEX,
-        MW : natural) return word_array is
+        NMUTEX : natural;
+        MW     : natural) return word_array is
         variable r : word_array(0 to NWORDS(NMUTEX, MW) - 1) := (others => (others => '0'));
     begin
         for k in 0 to NMUTEX - 1 loop

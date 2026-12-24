@@ -50,41 +50,41 @@ package clint_regs_pkg is
     -- === Register tables ===
     -- periph_regs tables, as functions of this block's own generics
     function NWORDS (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return natural;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return natural;
     function RSTVAL (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array;
     function IMPL (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array;
     function W1C (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array;
     function WOSET (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array;
     function WOT (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array;
     function PULSE (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array;
     function RCLR (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array;
     function HWOWN (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array;
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array;
 
 end package clint_regs_pkg;
 
@@ -92,18 +92,18 @@ package body clint_regs_pkg is
 
     -- Number of words
     function NWORDS (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return natural is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return natural is
     begin
         return CMP_W + 2*NHARTS;
     end function NWORDS;
 
     -- Reset values
     function RSTVAL (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array is
         variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));
     begin
         for k in 0 to NHARTS - 1 loop
@@ -120,9 +120,9 @@ package body clint_regs_pkg is
 
     -- Bits that software writes and a flop holds
     function IMPL (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array is
         variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));
     begin
         for k in 0 to NHARTS - 1 loop
@@ -139,36 +139,36 @@ package body clint_regs_pkg is
 
     -- Bits with a side effect when written or read
     function W1C (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array is
     begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
     function WOSET (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array is
     begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
     function WOT (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array is
     begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
     function PULSE (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array is
     begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
     function RCLR (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array is
     begin return zero_table(NWORDS(NHARTS, MTIME_W, CMP_W)); end function;
 
     -- Bits that hardware drives
     function HWOWN (
-        NHARTS,
-        MTIME_W,
-        CMP_W : natural) return word_array is
+        NHARTS  : natural;
+        MTIME_W : natural;
+        CMP_W   : natural) return word_array is
         variable r : word_array(0 to NWORDS(NHARTS, MTIME_W, CMP_W) - 1) := (others => (others => '0'));
     begin
         r(MTIME_W) := MTIMEL_IMPL;

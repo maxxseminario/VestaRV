@@ -170,16 +170,18 @@ architecture behav of MCU is
 
     -- === Shared bus signals ===
     -- Bus arbiter
-    signal arb_lrsc         : std_logic_vector(7*2-1 downto 0);
-    signal arb_scfail       : std_logic_vector(6 downto 0);
-    signal arb_resvvld      : std_logic_vector(6 downto 0);
-    signal sh_we_raw        : std_logic_vector(3 downto 0);
-    signal arb_req, arb_gnt, arb_done : std_logic_vector(6 downto 0);
-    signal arb_lock         : std_logic_vector(6 downto 0);
-    signal arb_we           : std_logic_vector(7*4-1 downto 0);
-    signal arb_addr         : std_logic_vector(7*SH_AW-1 downto 0);
-    signal arb_wdata        : std_logic_vector(7*32-1 downto 0);
-    signal arb_rdata        : std_logic_vector(31 downto 0);
+    signal arb_lrsc    : std_logic_vector(7*2-1 downto 0);
+    signal arb_scfail  : std_logic_vector(6 downto 0);
+    signal arb_resvvld : std_logic_vector(6 downto 0);
+    signal sh_we_raw   : std_logic_vector(3 downto 0);
+    signal arb_req     : std_logic_vector(6 downto 0);
+    signal arb_gnt     : std_logic_vector(6 downto 0);
+    signal arb_done    : std_logic_vector(6 downto 0);
+    signal arb_lock    : std_logic_vector(6 downto 0);
+    signal arb_we      : std_logic_vector(7*4-1 downto 0);
+    signal arb_addr    : std_logic_vector(7*SH_AW-1 downto 0);
+    signal arb_wdata   : std_logic_vector(7*32-1 downto 0);
+    signal arb_rdata   : std_logic_vector(31 downto 0);
 
     -- Granted access
     signal sh_en            : std_logic;
@@ -333,34 +335,41 @@ architecture behav of MCU is
     signal a0_4             : std_logic_vector(31 downto 0);
 
     -- Timer and GPIO1 to GPIO3 bus
-    signal shslv_tim0_sel,  shslv_tim0_en   : std_logic;
-    signal shslv_tim1_sel,  shslv_tim1_en   : std_logic;
-    signal shslv_gpio1_sel, shslv_gpio1_en  : std_logic;
-    signal shslv_gpio2_sel, shslv_gpio2_en  : std_logic;
-    signal shslv_gpio3_sel, shslv_gpio3_en  : std_logic;
-    signal shslv_rd_tim0    : std_logic := '0';
-    signal shslv_rd_tim1    : std_logic := '0';
-    signal shslv_rd_gpio1   : std_logic := '0';
-    signal shslv_rd_gpio2   : std_logic := '0';
-    signal shslv_rd_gpio3   : std_logic := '0';
-    signal tim0_sh_en_n     : std_logic;
-    signal tim1_sh_en_n     : std_logic;
-    signal shslv_tim0_en_q  : std_logic;
-    signal shslv_tim1_en_q  : std_logic;
-    signal gpio1_sh_en_n    : std_logic;
-    signal gpio2_sh_en_n    : std_logic;
-    signal gpio3_sh_en_n    : std_logic;
-    signal tim0_sh_rdata    : std_logic_vector(31 downto 0);
-    signal tim1_sh_rdata    : std_logic_vector(31 downto 0);
-    signal tim0_clk_req     : std_logic_vector(2 downto 0);
-    signal tim1_clk_req     : std_logic_vector(2 downto 0);
-    signal gpio1_sh_rdata   : std_logic_vector(31 downto 0);
-    signal gpio2_sh_rdata   : std_logic_vector(31 downto 0);
-    signal gpio3_sh_rdata   : std_logic_vector(31 downto 0);
+    signal shslv_tim0_sel  : std_logic;
+    signal shslv_tim0_en   : std_logic;
+    signal shslv_tim1_sel  : std_logic;
+    signal shslv_tim1_en   : std_logic;
+    signal shslv_gpio1_sel : std_logic;
+    signal shslv_gpio1_en  : std_logic;
+    signal shslv_gpio2_sel : std_logic;
+    signal shslv_gpio2_en  : std_logic;
+    signal shslv_gpio3_sel : std_logic;
+    signal shslv_gpio3_en  : std_logic;
+    signal shslv_rd_tim0   : std_logic := '0';
+    signal shslv_rd_tim1   : std_logic := '0';
+    signal shslv_rd_gpio1  : std_logic := '0';
+    signal shslv_rd_gpio2  : std_logic := '0';
+    signal shslv_rd_gpio3  : std_logic := '0';
+    signal tim0_sh_en_n    : std_logic;
+    signal tim1_sh_en_n    : std_logic;
+    signal shslv_tim0_en_q : std_logic;
+    signal shslv_tim1_en_q : std_logic;
+    signal gpio1_sh_en_n   : std_logic;
+    signal gpio2_sh_en_n   : std_logic;
+    signal gpio3_sh_en_n   : std_logic;
+    signal tim0_sh_rdata   : std_logic_vector(31 downto 0);
+    signal tim1_sh_rdata   : std_logic_vector(31 downto 0);
+    signal tim0_clk_req    : std_logic_vector(2 downto 0);
+    signal tim1_clk_req    : std_logic_vector(2 downto 0);
+    signal gpio1_sh_rdata  : std_logic_vector(31 downto 0);
+    signal gpio2_sh_rdata  : std_logic_vector(31 downto 0);
+    signal gpio3_sh_rdata  : std_logic_vector(31 downto 0);
 
     -- SPI1 and UART1 bus
-    signal shslv_spi1_sel,  shslv_spi1_en   : std_logic;
-    signal shslv_uart1_sel, shslv_uart1_en  : std_logic;
+    signal shslv_spi1_sel   : std_logic;
+    signal shslv_spi1_en    : std_logic;
+    signal shslv_uart1_sel  : std_logic;
+    signal shslv_uart1_en   : std_logic;
     signal shslv_rd_spi1    : std_logic := '0';
     signal shslv_rd_uart1   : std_logic := '0';
     signal spi1_sh_en_n     : std_logic;
@@ -371,131 +380,163 @@ architecture behav of MCU is
     signal uart1_sh_rdata   : std_logic_vector(31 downto 0);
 
     -- I2C bus
-    signal shslv_i2c0_sel,  shslv_i2c0_en   : std_logic;
-    signal shslv_i2c1_sel,  shslv_i2c1_en   : std_logic;
-    signal shslv_rd_i2c0    : std_logic := '0';
-    signal shslv_rd_i2c1    : std_logic := '0';
-    signal i2c0_sh_en_n     : std_logic;
-    signal i2c1_sh_en_n     : std_logic;
-    signal shslv_i2c0_en_q  : std_logic;
-    signal shslv_i2c1_en_q  : std_logic;
-    signal i2c0_sh_rdata_c  : std_logic_vector(31 downto 0);
-    signal i2c1_sh_rdata_c  : std_logic_vector(31 downto 0);
-    signal i2c0_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');
-    signal i2c1_sh_rdata    : std_logic_vector(31 downto 0) := (others => '0');
+    signal shslv_i2c0_sel  : std_logic;
+    signal shslv_i2c0_en   : std_logic;
+    signal shslv_i2c1_sel  : std_logic;
+    signal shslv_i2c1_en   : std_logic;
+    signal shslv_rd_i2c0   : std_logic := '0';
+    signal shslv_rd_i2c1   : std_logic := '0';
+    signal i2c0_sh_en_n    : std_logic;
+    signal i2c1_sh_en_n    : std_logic;
+    signal shslv_i2c0_en_q : std_logic;
+    signal shslv_i2c1_en_q : std_logic;
+    signal i2c0_sh_rdata_c : std_logic_vector(31 downto 0);
+    signal i2c1_sh_rdata_c : std_logic_vector(31 downto 0);
+    signal i2c0_sh_rdata   : std_logic_vector(31 downto 0) := (others => '0');
+    signal i2c1_sh_rdata   : std_logic_vector(31 downto 0) := (others => '0');
 
     -- NPU bus
-    signal shslv_npu_sel,   shslv_npu_en    : std_logic;
-    signal shslv_rd_npu     : std_logic := '0';
-    signal npu_sh_en_n      : std_logic;
-    signal npu_sh_rdata_c   : std_logic_vector(31 downto 0);
-    signal npu_sh_rdata     : std_logic_vector(31 downto 0) := (others => '0');
+    signal shslv_npu_sel  : std_logic;
+    signal shslv_npu_en   : std_logic;
+    signal shslv_rd_npu   : std_logic := '0';
+    signal npu_sh_en_n    : std_logic;
+    signal npu_sh_rdata_c : std_logic_vector(31 downto 0);
+    signal npu_sh_rdata   : std_logic_vector(31 downto 0) := (others => '0');
 
     -- SYSTEM, GPIO0 and SPI0 bus
-    signal shslv_sys_sel,   shslv_sys_en    : std_logic;
-    signal shslv_gpio0_sel, shslv_gpio0_en  : std_logic;
-    signal shslv_spi0_sel,  shslv_spi0_en   : std_logic;
-    signal shslv_rd_sys     : std_logic := '0';
-    signal shslv_rd_gpio0   : std_logic := '0';
-    signal shslv_rd_spi0    : std_logic := '0';
-    signal sys_sh_en_n      : std_logic;
-    signal gpio0_sh_en_n    : std_logic;
-    signal spi0_sh_en_n     : std_logic;
-    signal shslv_spi0_en_q  : std_logic;
-    signal sys_sh_rdata     : std_logic_vector(31 downto 0);
-    signal gpio0_sh_rdata   : std_logic_vector(31 downto 0);
-    signal spi0_sh_rdata    : std_logic_vector(31 downto 0);
+    signal shslv_sys_sel   : std_logic;
+    signal shslv_sys_en    : std_logic;
+    signal shslv_gpio0_sel : std_logic;
+    signal shslv_gpio0_en  : std_logic;
+    signal shslv_spi0_sel  : std_logic;
+    signal shslv_spi0_en   : std_logic;
+    signal shslv_rd_sys    : std_logic := '0';
+    signal shslv_rd_gpio0  : std_logic := '0';
+    signal shslv_rd_spi0   : std_logic := '0';
+    signal sys_sh_en_n     : std_logic;
+    signal gpio0_sh_en_n   : std_logic;
+    signal spi0_sh_en_n    : std_logic;
+    signal shslv_spi0_en_q : std_logic;
+    signal sys_sh_rdata    : std_logic_vector(31 downto 0);
+    signal gpio0_sh_rdata  : std_logic_vector(31 downto 0);
+    signal spi0_sh_rdata   : std_logic_vector(31 downto 0);
 
     -- Mutex bank
-    signal shslv_mtx_sel,   shslv_mtx_en    : std_logic;
-    signal shslv_rd_mtx     : std_logic := '0';
-    signal mtx_rdata        : std_logic_vector(31 downto 0);
+    signal shslv_mtx_sel : std_logic;
+    signal shslv_mtx_en  : std_logic;
+    signal shslv_rd_mtx  : std_logic := '0';
+    signal mtx_rdata     : std_logic_vector(31 downto 0);
 
     -- I3C
-    signal shslv_i3c0_sel, shslv_i3c0_en : std_logic;
-    signal shslv_rd_i3c0    : std_logic := '0';
-    signal i3c0_sh_rdata    : std_logic_vector(31 downto 0);
-    signal i3c0_sh_en_n     : std_logic;
-    signal shslv_i3c0_en_q  : std_logic;
-    signal i3c0_sda_out, i3c0_sda_dir : std_logic;
-    signal i3c0_scl_out, i3c0_scl_dir : std_logic;
+    signal shslv_i3c0_sel  : std_logic;
+    signal shslv_i3c0_en   : std_logic;
+    signal shslv_rd_i3c0   : std_logic := '0';
+    signal i3c0_sh_rdata   : std_logic_vector(31 downto 0);
+    signal i3c0_sh_en_n    : std_logic;
+    signal shslv_i3c0_en_q : std_logic;
+    signal i3c0_sda_out    : std_logic;
+    signal i3c0_sda_dir    : std_logic;
+    signal i3c0_scl_out    : std_logic;
+    signal i3c0_scl_dir    : std_logic;
 
     -- NFC
-    signal shslv_nfc0_sel, shslv_nfc0_en : std_logic;
-    signal shslv_rd_nfc0    : std_logic := '0';
-    signal nfc0_sh_rdata    : std_logic_vector(31 downto 0);
-    signal nfc0_sh_en_n     : std_logic;
-    signal shslv_nfc0_en_q  : std_logic;
-    signal nfc0_rf_txmod, nfc0_rf_tx_en, nfc0_afe_en : std_logic;
+    signal shslv_nfc0_sel  : std_logic;
+    signal shslv_nfc0_en   : std_logic;
+    signal shslv_rd_nfc0   : std_logic := '0';
+    signal nfc0_sh_rdata   : std_logic_vector(31 downto 0);
+    signal nfc0_sh_en_n    : std_logic;
+    signal shslv_nfc0_en_q : std_logic;
+    signal nfc0_rf_txmod   : std_logic;
+    signal nfc0_rf_tx_en   : std_logic;
+    signal nfc0_afe_en     : std_logic;
 
     -- Real-time clock
-    signal shslv_rtc0_sel, shslv_rtc0_en : std_logic;
-    signal shslv_rd_rtc0    : std_logic := '0';
-    signal rtc0_sh_rdata    : std_logic_vector(31 downto 0);
-    signal rtc0_sh_en_n     : std_logic;
+    signal shslv_rtc0_sel : std_logic;
+    signal shslv_rtc0_en  : std_logic;
+    signal shslv_rd_rtc0  : std_logic := '0';
+    signal rtc0_sh_rdata  : std_logic_vector(31 downto 0);
+    signal rtc0_sh_en_n   : std_logic;
 
     -- PWM
-    signal shslv_pwm0_sel, shslv_pwm0_en : std_logic;
-    signal shslv_rd_pwm0    : std_logic := '0';
-    signal pwm0_sh_rdata    : std_logic_vector(31 downto 0);
-    signal pwm0_sh_en_n     : std_logic;
-    signal pwm0_pwm_out     : std_logic_vector(1 downto 0);
-    signal pwm0_out, pwm0_dir, pwm0_ren : std_logic;
-    signal pwm1_out, pwm1_dir, pwm1_ren : std_logic;
+    signal shslv_pwm0_sel : std_logic;
+    signal shslv_pwm0_en  : std_logic;
+    signal shslv_rd_pwm0  : std_logic := '0';
+    signal pwm0_sh_rdata  : std_logic_vector(31 downto 0);
+    signal pwm0_sh_en_n   : std_logic;
+    signal pwm0_pwm_out   : std_logic_vector(1 downto 0);
+    signal pwm0_out       : std_logic;
+    signal pwm0_dir       : std_logic;
+    signal pwm0_ren       : std_logic;
+    signal pwm1_out       : std_logic;
+    signal pwm1_dir       : std_logic;
+    signal pwm1_ren       : std_logic;
 
     -- OneWire
-    signal shslv_ow0_sel, shslv_ow0_en : std_logic;
-    signal shslv_rd_ow0     : std_logic := '0';
-    signal ow0_sh_rdata     : std_logic_vector(31 downto 0);
-    signal ow0_sh_en_n      : std_logic;
-    signal ow0_dq_out, ow0_dq_dir, ow0_dq_ren : std_logic;
-    signal ow0_dq_in        : std_logic;
+    signal shslv_ow0_sel : std_logic;
+    signal shslv_ow0_en  : std_logic;
+    signal shslv_rd_ow0  : std_logic := '0';
+    signal ow0_sh_rdata  : std_logic_vector(31 downto 0);
+    signal ow0_sh_en_n   : std_logic;
+    signal ow0_dq_out    : std_logic;
+    signal ow0_dq_dir    : std_logic;
+    signal ow0_dq_ren    : std_logic;
+    signal ow0_dq_in     : std_logic;
 
     -- DMA
-    signal shslv_dma0_sel, shslv_dma0_en : std_logic;
-    signal shslv_rd_dma0    : std_logic := '0';
-    signal dma0_sh_rdata    : std_logic_vector(31 downto 0);
-    signal dma0_sh_en_n     : std_logic;
+    signal shslv_dma0_sel : std_logic;
+    signal shslv_dma0_en  : std_logic;
+    signal shslv_rd_dma0  : std_logic := '0';
+    signal dma0_sh_rdata  : std_logic_vector(31 downto 0);
+    signal dma0_sh_en_n   : std_logic;
 
     -- Random number generator
-    signal shslv_trng0_sel, shslv_trng0_en : std_logic;
-    signal shslv_rd_trng0   : std_logic := '0';
-    signal trng0_sh_rdata   : std_logic_vector(31 downto 0);
-    signal trng0_sh_en_n    : std_logic;
-    signal trng0_ro_enable  : std_logic;
-    signal trng0_ro_sel     : std_logic_vector(3 downto 0);
-    signal trng0_ro_sclk    : std_logic;
-    signal trng0_ro_raw     : std_logic;
+    signal shslv_trng0_sel : std_logic;
+    signal shslv_trng0_en  : std_logic;
+    signal shslv_rd_trng0  : std_logic := '0';
+    signal trng0_sh_rdata  : std_logic_vector(31 downto 0);
+    signal trng0_sh_en_n   : std_logic;
+    signal trng0_ro_enable : std_logic;
+    signal trng0_ro_sel    : std_logic_vector(3 downto 0);
+    signal trng0_ro_sclk   : std_logic;
+    signal trng0_ro_raw    : std_logic;
 
     -- I2C target
-    signal shslv_i2ct0_sel, shslv_i2ct0_en : std_logic;
-    signal shslv_rd_i2ct0   : std_logic := '0';
-    signal i2ct0_sh_rdata   : std_logic_vector(31 downto 0);
-    signal i2ct0_sh_en_n    : std_logic;
-    signal i2ct0_sda_dir, i2ct0_scl_dir : std_logic;
-    signal sda0_dir_mrg,  scl0_dir_mrg  : std_logic;
+    signal shslv_i2ct0_sel : std_logic;
+    signal shslv_i2ct0_en  : std_logic;
+    signal shslv_rd_i2ct0  : std_logic := '0';
+    signal i2ct0_sh_rdata  : std_logic_vector(31 downto 0);
+    signal i2ct0_sh_en_n   : std_logic;
+    signal i2ct0_sda_dir   : std_logic;
+    signal i2ct0_scl_dir   : std_logic;
+    signal sda0_dir_mrg    : std_logic;
+    signal scl0_dir_mrg    : std_logic;
 
     -- Event fabric
-    signal shslv_evfab0_sel, shslv_evfab0_en : std_logic;
-    signal shslv_rd_evfab0  : std_logic := '0';
-    signal evfab0_sh_rdata  : std_logic_vector(31 downto 0);
-    signal evfab0_sh_en_n   : std_logic;
-    signal evfab0_ev_in     : std_logic_vector(15 downto 0);
-    signal evfab0_gpio0_evin : std_logic_vector(7 downto 0);
-    signal evfab0_task_busy : std_logic_vector(9 downto 0);
-    signal evfab0_task_pulse : std_logic_vector(9 downto 0);
-    signal evfab0_rtc0_tick, evfab0_rtc0_alarm : std_logic;
-    signal evfab0_pwm0_period, evfab0_pwm0_fault : std_logic;
-    signal evfab0_tim0_cmp0, evfab0_tim0_ovf : std_logic;
-    signal evfab0_tim1_cmp0 : std_logic;
-    signal evfab0_uart0_rx  : std_logic;
-    signal evfab0_nfc0_field, evfab0_nfc0_rxframe : std_logic;
+    signal shslv_evfab0_sel     : std_logic;
+    signal shslv_evfab0_en      : std_logic;
+    signal shslv_rd_evfab0      : std_logic := '0';
+    signal evfab0_sh_rdata      : std_logic_vector(31 downto 0);
+    signal evfab0_sh_en_n       : std_logic;
+    signal evfab0_ev_in         : std_logic_vector(15 downto 0);
+    signal evfab0_gpio0_evin    : std_logic_vector(7 downto 0);
+    signal evfab0_task_busy     : std_logic_vector(9 downto 0);
+    signal evfab0_task_pulse    : std_logic_vector(9 downto 0);
+    signal evfab0_rtc0_tick     : std_logic;
+    signal evfab0_rtc0_alarm    : std_logic;
+    signal evfab0_pwm0_period   : std_logic;
+    signal evfab0_pwm0_fault    : std_logic;
+    signal evfab0_tim0_cmp0     : std_logic;
+    signal evfab0_tim0_ovf      : std_logic;
+    signal evfab0_tim1_cmp0     : std_logic;
+    signal evfab0_uart0_rx      : std_logic;
+    signal evfab0_nfc0_field    : std_logic;
+    signal evfab0_nfc0_rxframe  : std_logic;
     signal evfab0_dma0_evt_done : std_logic_vector(3 downto 0);
     signal evfab0_dma0_evt_err  : std_logic;
     signal evfab0_dma0_ch_busy  : std_logic_vector(3 downto 0);
     signal evfab0_dma0_task_go  : std_logic_vector(3 downto 0);
-    signal evfab0_trng0_drdy : std_logic;
-    signal evfab0_i2ct0_amf : std_logic;
+    signal evfab0_trng0_drdy    : std_logic;
+    signal evfab0_i2ct0_amf     : std_logic;
 
     -- Debug requests and hart state
     signal dbg_haltreq      : std_logic_vector(4 downto 0);
@@ -515,13 +556,16 @@ architecture behav of MCU is
     signal dm_rsp_op        : std_logic_vector(1 downto 0);
 
     -- QSPI
-    signal shslv_qspi0_sel, shslv_qspi0_en : std_logic;
+    signal shslv_qspi0_sel  : std_logic;
+    signal shslv_qspi0_en   : std_logic;
     signal shslv_rd_qspi0   : std_logic := '0';
     signal qspi0_sh_rdata   : std_logic_vector(31 downto 0);
     signal qspi0_sh_en_n    : std_logic;
     signal shslv_qspi0_en_q : std_logic;
-    signal qspi_sck_out, qspi_sck_dir : std_logic;
-    signal qspi_cs_out,  qspi_cs_dir  : std_logic;
+    signal qspi_sck_out     : std_logic;
+    signal qspi_sck_dir     : std_logic;
+    signal qspi_cs_out      : std_logic;
+    signal qspi_cs_dir      : std_logic;
     signal qspi_io_in       : std_logic_vector(3 downto 0);
     signal qspi_io_out      : std_logic_vector(3 downto 0);
     signal qspi_io_dir      : std_logic_vector(3 downto 0);
@@ -560,144 +604,342 @@ architecture behav of MCU is
     constant afunc_none             : std_logic_vector(7 downto 0) := (others => '0');
 
     -- Alternate function planes
-    signal afunc1_af1_out, afunc1_af1_dir, afunc1_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af2_out, afunc1_af2_dir, afunc1_af2_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af3_out, afunc1_af3_dir, afunc1_af3_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af4_out, afunc1_af4_dir, afunc1_af4_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af5_out, afunc1_af5_dir, afunc1_af5_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af6_out, afunc1_af6_dir, afunc1_af6_ren : std_logic_vector(7 downto 0);
-    signal afunc1_af7_out, afunc1_af7_dir, afunc1_af7_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af2_out, afunc2_af2_dir, afunc2_af2_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af3_out, afunc2_af3_dir, afunc2_af3_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af4_out, afunc2_af4_dir, afunc2_af4_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af5_out, afunc2_af5_dir, afunc2_af5_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af6_out, afunc2_af6_dir, afunc2_af6_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af7_out, afunc2_af7_dir, afunc2_af7_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af2_out, afunc3_af2_dir, afunc3_af2_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af3_out, afunc3_af3_dir, afunc3_af3_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af4_out, afunc3_af4_dir, afunc3_af4_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af5_out, afunc3_af5_dir, afunc3_af5_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af6_out, afunc3_af6_dir, afunc3_af6_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af7_out, afunc3_af7_dir, afunc3_af7_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af2_out, afunc4_af2_dir, afunc4_af2_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af3_out, afunc4_af3_dir, afunc4_af3_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af4_out, afunc4_af4_dir, afunc4_af4_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af5_out, afunc4_af5_dir, afunc4_af5_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af6_out, afunc4_af6_dir, afunc4_af6_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af7_out, afunc4_af7_dir, afunc4_af7_ren : std_logic_vector(7 downto 0);
+    signal afunc1_af1_out : std_logic_vector(7 downto 0);
+    signal afunc1_af1_dir : std_logic_vector(7 downto 0);
+    signal afunc1_af1_ren : std_logic_vector(7 downto 0);
+    signal afunc1_af2_out : std_logic_vector(7 downto 0);
+    signal afunc1_af2_dir : std_logic_vector(7 downto 0);
+    signal afunc1_af2_ren : std_logic_vector(7 downto 0);
+    signal afunc1_af3_out : std_logic_vector(7 downto 0);
+    signal afunc1_af3_dir : std_logic_vector(7 downto 0);
+    signal afunc1_af3_ren : std_logic_vector(7 downto 0);
+    signal afunc1_af4_out : std_logic_vector(7 downto 0);
+    signal afunc1_af4_dir : std_logic_vector(7 downto 0);
+    signal afunc1_af4_ren : std_logic_vector(7 downto 0);
+    signal afunc1_af5_out : std_logic_vector(7 downto 0);
+    signal afunc1_af5_dir : std_logic_vector(7 downto 0);
+    signal afunc1_af5_ren : std_logic_vector(7 downto 0);
+    signal afunc1_af6_out : std_logic_vector(7 downto 0);
+    signal afunc1_af6_dir : std_logic_vector(7 downto 0);
+    signal afunc1_af6_ren : std_logic_vector(7 downto 0);
+    signal afunc1_af7_out : std_logic_vector(7 downto 0);
+    signal afunc1_af7_dir : std_logic_vector(7 downto 0);
+    signal afunc1_af7_ren : std_logic_vector(7 downto 0);
+    signal afunc2_af2_out : std_logic_vector(7 downto 0);
+    signal afunc2_af2_dir : std_logic_vector(7 downto 0);
+    signal afunc2_af2_ren : std_logic_vector(7 downto 0);
+    signal afunc2_af3_out : std_logic_vector(7 downto 0);
+    signal afunc2_af3_dir : std_logic_vector(7 downto 0);
+    signal afunc2_af3_ren : std_logic_vector(7 downto 0);
+    signal afunc2_af4_out : std_logic_vector(7 downto 0);
+    signal afunc2_af4_dir : std_logic_vector(7 downto 0);
+    signal afunc2_af4_ren : std_logic_vector(7 downto 0);
+    signal afunc2_af5_out : std_logic_vector(7 downto 0);
+    signal afunc2_af5_dir : std_logic_vector(7 downto 0);
+    signal afunc2_af5_ren : std_logic_vector(7 downto 0);
+    signal afunc2_af6_out : std_logic_vector(7 downto 0);
+    signal afunc2_af6_dir : std_logic_vector(7 downto 0);
+    signal afunc2_af6_ren : std_logic_vector(7 downto 0);
+    signal afunc2_af7_out : std_logic_vector(7 downto 0);
+    signal afunc2_af7_dir : std_logic_vector(7 downto 0);
+    signal afunc2_af7_ren : std_logic_vector(7 downto 0);
+    signal afunc3_af2_out : std_logic_vector(7 downto 0);
+    signal afunc3_af2_dir : std_logic_vector(7 downto 0);
+    signal afunc3_af2_ren : std_logic_vector(7 downto 0);
+    signal afunc3_af3_out : std_logic_vector(7 downto 0);
+    signal afunc3_af3_dir : std_logic_vector(7 downto 0);
+    signal afunc3_af3_ren : std_logic_vector(7 downto 0);
+    signal afunc3_af4_out : std_logic_vector(7 downto 0);
+    signal afunc3_af4_dir : std_logic_vector(7 downto 0);
+    signal afunc3_af4_ren : std_logic_vector(7 downto 0);
+    signal afunc3_af5_out : std_logic_vector(7 downto 0);
+    signal afunc3_af5_dir : std_logic_vector(7 downto 0);
+    signal afunc3_af5_ren : std_logic_vector(7 downto 0);
+    signal afunc3_af6_out : std_logic_vector(7 downto 0);
+    signal afunc3_af6_dir : std_logic_vector(7 downto 0);
+    signal afunc3_af6_ren : std_logic_vector(7 downto 0);
+    signal afunc3_af7_out : std_logic_vector(7 downto 0);
+    signal afunc3_af7_dir : std_logic_vector(7 downto 0);
+    signal afunc3_af7_ren : std_logic_vector(7 downto 0);
+    signal afunc4_af2_out : std_logic_vector(7 downto 0);
+    signal afunc4_af2_dir : std_logic_vector(7 downto 0);
+    signal afunc4_af2_ren : std_logic_vector(7 downto 0);
+    signal afunc4_af3_out : std_logic_vector(7 downto 0);
+    signal afunc4_af3_dir : std_logic_vector(7 downto 0);
+    signal afunc4_af3_ren : std_logic_vector(7 downto 0);
+    signal afunc4_af4_out : std_logic_vector(7 downto 0);
+    signal afunc4_af4_dir : std_logic_vector(7 downto 0);
+    signal afunc4_af4_ren : std_logic_vector(7 downto 0);
+    signal afunc4_af5_out : std_logic_vector(7 downto 0);
+    signal afunc4_af5_dir : std_logic_vector(7 downto 0);
+    signal afunc4_af5_ren : std_logic_vector(7 downto 0);
+    signal afunc4_af6_out : std_logic_vector(7 downto 0);
+    signal afunc4_af6_dir : std_logic_vector(7 downto 0);
+    signal afunc4_af6_ren : std_logic_vector(7 downto 0);
+    signal afunc4_af7_out : std_logic_vector(7 downto 0);
+    signal afunc4_af7_dir : std_logic_vector(7 downto 0);
+    signal afunc4_af7_ren : std_logic_vector(7 downto 0);
 
     -- Port 1
-    signal p1_out, p1_dir, p1_ren : std_logic_vector(7 downto 0);
-    signal afunc1_out, afunc1_dir, afunc1_ren : std_logic_vector(7 downto 0);
-    signal afunc1_all_out, afunc1_all_dir, afunc1_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal p1_out         : std_logic_vector(7 downto 0);
+    signal p1_dir         : std_logic_vector(7 downto 0);
+    signal p1_ren         : std_logic_vector(7 downto 0);
+    signal afunc1_out     : std_logic_vector(7 downto 0);
+    signal afunc1_dir     : std_logic_vector(7 downto 0);
+    signal afunc1_ren     : std_logic_vector(7 downto 0);
+    signal afunc1_all_out : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc1_all_dir : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc1_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
 
     -- SPI0 flash pins
-    signal cs_flash_in, cs_flash_out, cs_flash_dir, cs_flash_ren : std_logic;
-    signal miso_flash_in, miso_flash_out, miso_flash_dir, miso_flash_ren, miso_flash_ren_in : std_logic;
-    signal mosi_flash_in, mosi_flash_out, mosi_flash_dir, mosi_flash_ren, mosi_flash_ren_in : std_logic;
-    signal sck_flash_out, sck_flash_dir, sck_flash_ren, sck_flash_in, sck_flash_ren_in : std_logic;
+    signal cs_flash_in       : std_logic;
+    signal cs_flash_out      : std_logic;
+    signal cs_flash_dir      : std_logic;
+    signal cs_flash_ren      : std_logic;
+    signal miso_flash_in     : std_logic;
+    signal miso_flash_out    : std_logic;
+    signal miso_flash_dir    : std_logic;
+    signal miso_flash_ren    : std_logic;
+    signal miso_flash_ren_in : std_logic;
+    signal mosi_flash_in     : std_logic;
+    signal mosi_flash_out    : std_logic;
+    signal mosi_flash_dir    : std_logic;
+    signal mosi_flash_ren    : std_logic;
+    signal mosi_flash_ren_in : std_logic;
+    signal sck_flash_out     : std_logic;
+    signal sck_flash_dir     : std_logic;
+    signal sck_flash_ren     : std_logic;
+    signal sck_flash_in      : std_logic;
+    signal sck_flash_ren_in  : std_logic;
 
     -- Crystal and trap pins
-    signal lfxt_in, lfxt_out, lfxt_dir, lfxt_ren, lfxt_ren_in : std_logic;
-    signal hfxt_in, hfxt_out, hfxt_dir, hfxt_ren, hfxt_ren_in : std_logic;
-    signal trap_out, trap_dir, trap_ren_in : std_logic;
+    signal lfxt_in     : std_logic;
+    signal lfxt_out    : std_logic;
+    signal lfxt_dir    : std_logic;
+    signal lfxt_ren    : std_logic;
+    signal lfxt_ren_in : std_logic;
+    signal hfxt_in     : std_logic;
+    signal hfxt_out    : std_logic;
+    signal hfxt_dir    : std_logic;
+    signal hfxt_ren    : std_logic;
+    signal hfxt_ren_in : std_logic;
+    signal trap_out    : std_logic;
+    signal trap_dir    : std_logic;
+    signal trap_ren_in : std_logic;
 
     -- Port 2
-    signal p2_out, p2_dir, p2_ren : std_logic_vector(7 downto 0);
-    signal afunc2_out, afunc2_dir, afunc2_ren : std_logic_vector(7 downto 0);
-    signal afunc2_af1_out, afunc2_af1_dir, afunc2_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc2_all_out, afunc2_all_dir, afunc2_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal p2_afs           : std_logic_vector(23 downto 0);
+    signal p2_out         : std_logic_vector(7 downto 0);
+    signal p2_dir         : std_logic_vector(7 downto 0);
+    signal p2_ren         : std_logic_vector(7 downto 0);
+    signal afunc2_out     : std_logic_vector(7 downto 0);
+    signal afunc2_dir     : std_logic_vector(7 downto 0);
+    signal afunc2_ren     : std_logic_vector(7 downto 0);
+    signal afunc2_af1_out : std_logic_vector(7 downto 0);
+    signal afunc2_af1_dir : std_logic_vector(7 downto 0);
+    signal afunc2_af1_ren : std_logic_vector(7 downto 0);
+    signal afunc2_all_out : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc2_all_dir : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc2_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal p2_afs         : std_logic_vector(23 downto 0);
 
     -- SPI1 pins
-    signal cs1_in           : std_logic;
-    signal miso1_in, miso1_out, miso1_dir, miso1_ren, miso1_ren_in : std_logic;
-    signal mosi1_in, mosi1_out, mosi1_dir, mosi1_ren, mosi1_ren_in : std_logic;
-    signal sck1_in, sck1_out, sck1_dir, sck1_ren, sck1_ren_in : std_logic;
+    signal cs1_in       : std_logic;
+    signal miso1_in     : std_logic;
+    signal miso1_out    : std_logic;
+    signal miso1_dir    : std_logic;
+    signal miso1_ren    : std_logic;
+    signal miso1_ren_in : std_logic;
+    signal mosi1_in     : std_logic;
+    signal mosi1_out    : std_logic;
+    signal mosi1_dir    : std_logic;
+    signal mosi1_ren    : std_logic;
+    signal mosi1_ren_in : std_logic;
+    signal sck1_in      : std_logic;
+    signal sck1_out     : std_logic;
+    signal sck1_dir     : std_logic;
+    signal sck1_ren     : std_logic;
+    signal sck1_ren_in  : std_logic;
 
     -- UART0 pins
-    signal tx0_out, tx0_dir, tx0_ren, tx0_ren_in : std_logic;
-    signal rx0_in, rx0_out, rx0_dir, rx0_ren, rx0_ren_in : std_logic;
+    signal tx0_out    : std_logic;
+    signal tx0_dir    : std_logic;
+    signal tx0_ren    : std_logic;
+    signal tx0_ren_in : std_logic;
+    signal rx0_in     : std_logic;
+    signal rx0_out    : std_logic;
+    signal rx0_dir    : std_logic;
+    signal rx0_ren    : std_logic;
+    signal rx0_ren_in : std_logic;
 
     -- UART1 pins
-    signal tx1_out, tx1_dir, tx1_ren, tx1_ren_in : std_logic;
-    signal rx1_in, rx1_out, rx1_dir, rx1_ren, rx1_ren_in : std_logic;
+    signal tx1_out    : std_logic;
+    signal tx1_dir    : std_logic;
+    signal tx1_ren    : std_logic;
+    signal tx1_ren_in : std_logic;
+    signal rx1_in     : std_logic;
+    signal rx1_out    : std_logic;
+    signal rx1_dir    : std_logic;
+    signal rx1_ren    : std_logic;
+    signal rx1_ren_in : std_logic;
 
     -- Port 3
-    signal p3_out, p3_dir, p3_ren : std_logic_vector(7 downto 0);
-    signal afunc3_out, afunc3_dir, afunc3_ren : std_logic_vector(7 downto 0);
-    signal afunc3_af1_out, afunc3_af1_dir, afunc3_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc3_all_out, afunc3_all_dir, afunc3_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal p3_afs           : std_logic_vector(23 downto 0);
+    signal p3_out         : std_logic_vector(7 downto 0);
+    signal p3_dir         : std_logic_vector(7 downto 0);
+    signal p3_ren         : std_logic_vector(7 downto 0);
+    signal afunc3_out     : std_logic_vector(7 downto 0);
+    signal afunc3_dir     : std_logic_vector(7 downto 0);
+    signal afunc3_ren     : std_logic_vector(7 downto 0);
+    signal afunc3_af1_out : std_logic_vector(7 downto 0);
+    signal afunc3_af1_dir : std_logic_vector(7 downto 0);
+    signal afunc3_af1_ren : std_logic_vector(7 downto 0);
+    signal afunc3_all_out : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc3_all_dir : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc3_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal p3_afs         : std_logic_vector(23 downto 0);
 
     -- TIMER0 pins
-    signal t0_cmp0_out, t0_cmp0_dir, t0_cmp0_ren, t0_cmp0_ren_in : std_logic;
-    signal t0_cmp1_out, t0_cmp1_dir, t0_cmp1_ren, t0_cmp1_ren_in : std_logic;
-    signal t0_cap0_in, t0_cap0_dir, t0_cap0_ren, t0_cap0_ren_in : std_logic;
-    signal t0_cap1_in, t0_cap1_dir, t0_cap1_ren, t0_cap1_ren_in, t0_cap1_out : std_logic;
+    signal t0_cmp0_out    : std_logic;
+    signal t0_cmp0_dir    : std_logic;
+    signal t0_cmp0_ren    : std_logic;
+    signal t0_cmp0_ren_in : std_logic;
+    signal t0_cmp1_out    : std_logic;
+    signal t0_cmp1_dir    : std_logic;
+    signal t0_cmp1_ren    : std_logic;
+    signal t0_cmp1_ren_in : std_logic;
+    signal t0_cap0_in     : std_logic;
+    signal t0_cap0_dir    : std_logic;
+    signal t0_cap0_ren    : std_logic;
+    signal t0_cap0_ren_in : std_logic;
+    signal t0_cap1_in     : std_logic;
+    signal t0_cap1_dir    : std_logic;
+    signal t0_cap1_ren    : std_logic;
+    signal t0_cap1_ren_in : std_logic;
+    signal t0_cap1_out    : std_logic;
 
     -- TIMER1 pins
-    signal t1_cmp0_out, t1_cmp0_dir, t1_cmp0_ren, t1_cmp0_ren_in : std_logic;
-    signal t1_cmp1_out, t1_cmp1_dir, t1_cmp1_ren, t1_cmp1_ren_in : std_logic;
-    signal t1_cap0_in, t1_cap0_dir, t1_cap0_ren, t1_cap0_ren_in : std_logic;
-    signal t1_cap1_in, t1_cap1_dir, t1_cap1_ren, t1_cap1_ren_in, t1_cap1_out : std_logic;
+    signal t1_cmp0_out    : std_logic;
+    signal t1_cmp0_dir    : std_logic;
+    signal t1_cmp0_ren    : std_logic;
+    signal t1_cmp0_ren_in : std_logic;
+    signal t1_cmp1_out    : std_logic;
+    signal t1_cmp1_dir    : std_logic;
+    signal t1_cmp1_ren    : std_logic;
+    signal t1_cmp1_ren_in : std_logic;
+    signal t1_cap0_in     : std_logic;
+    signal t1_cap0_dir    : std_logic;
+    signal t1_cap0_ren    : std_logic;
+    signal t1_cap0_ren_in : std_logic;
+    signal t1_cap1_in     : std_logic;
+    signal t1_cap1_dir    : std_logic;
+    signal t1_cap1_ren    : std_logic;
+    signal t1_cap1_ren_in : std_logic;
+    signal t1_cap1_out    : std_logic;
 
     -- Port 4
-    signal p4_out, p4_dir, p4_ren : std_logic_vector(7 downto 0);
-    signal afunc4_out, afunc4_dir, afunc4_ren : std_logic_vector(7 downto 0);
-    signal afunc4_af1_out, afunc4_af1_dir, afunc4_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc4_all_out, afunc4_all_dir, afunc4_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal p4_afs           : std_logic_vector(23 downto 0);
+    signal p4_out         : std_logic_vector(7 downto 0);
+    signal p4_dir         : std_logic_vector(7 downto 0);
+    signal p4_ren         : std_logic_vector(7 downto 0);
+    signal afunc4_out     : std_logic_vector(7 downto 0);
+    signal afunc4_dir     : std_logic_vector(7 downto 0);
+    signal afunc4_ren     : std_logic_vector(7 downto 0);
+    signal afunc4_af1_out : std_logic_vector(7 downto 0);
+    signal afunc4_af1_dir : std_logic_vector(7 downto 0);
+    signal afunc4_af1_ren : std_logic_vector(7 downto 0);
+    signal afunc4_all_out : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc4_all_dir : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc4_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal p4_afs         : std_logic_vector(23 downto 0);
 
     -- I2C0 pins
-    signal sda0_in, sda0_out, sda0_dir, sda0_ren, sda0_ren_in : std_logic;
-    signal scl0_in, scl0_out, scl0_dir, scl0_ren, scl0_ren_in : std_logic;
+    signal sda0_in     : std_logic;
+    signal sda0_out    : std_logic;
+    signal sda0_dir    : std_logic;
+    signal sda0_ren    : std_logic;
+    signal sda0_ren_in : std_logic;
+    signal scl0_in     : std_logic;
+    signal scl0_out    : std_logic;
+    signal scl0_dir    : std_logic;
+    signal scl0_ren    : std_logic;
+    signal scl0_ren_in : std_logic;
 
     -- I2C1 pins
-    signal sda1_in, sda1_out, sda1_dir, sda1_ren, sda1_ren_in : std_logic;
-    signal scl1_in, scl1_out, scl1_dir, scl1_ren, scl1_ren_in : std_logic;
+    signal sda1_in     : std_logic;
+    signal sda1_out    : std_logic;
+    signal sda1_dir    : std_logic;
+    signal sda1_ren    : std_logic;
+    signal sda1_ren_in : std_logic;
+    signal scl1_in     : std_logic;
+    signal scl1_out    : std_logic;
+    signal scl1_dir    : std_logic;
+    signal scl1_ren    : std_logic;
+    signal scl1_ren_in : std_logic;
 
     -- Test pins
-    signal dtp0_out, dtp0_dir, dtp0_ren : std_logic;
-    signal dtp1_out, dtp1_dir, dtp1_ren : std_logic;
-    signal dtp2_out, dtp2_dir, dtp2_ren : std_logic;
-    signal dtp3_out, dtp3_dir, dtp3_ren : std_logic;
+    signal dtp0_out : std_logic;
+    signal dtp0_dir : std_logic;
+    signal dtp0_ren : std_logic;
+    signal dtp1_out : std_logic;
+    signal dtp1_dir : std_logic;
+    signal dtp1_ren : std_logic;
+    signal dtp2_out : std_logic;
+    signal dtp2_dir : std_logic;
+    signal dtp2_ren : std_logic;
+    signal dtp3_out : std_logic;
+    signal dtp3_dir : std_logic;
+    signal dtp3_ren : std_logic;
 
     -- GPIO4 bus
-    signal shslv_gpio4_sel, shslv_gpio4_en : std_logic;
-    signal shslv_rd_gpio4   : std_logic := '0';
-    signal gpio4_sh_rdata   : std_logic_vector(31 downto 0);
-    signal gpio4_sh_en_n    : std_logic;
+    signal shslv_gpio4_sel : std_logic;
+    signal shslv_gpio4_en  : std_logic;
+    signal shslv_rd_gpio4  : std_logic := '0';
+    signal gpio4_sh_rdata  : std_logic_vector(31 downto 0);
+    signal gpio4_sh_en_n   : std_logic;
 
     -- Port 5
-    signal p5_out, p5_dir, p5_ren : std_logic_vector(7 downto 0);
-    signal p5_afs           : std_logic_vector(23 downto 0);
-    signal afunc5_out, afunc5_dir, afunc5_ren : std_logic_vector(7 downto 0);
-    signal afunc5_af1_out, afunc5_af1_dir, afunc5_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc5_all_out   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal afunc5_all_dir   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal afunc5_all_ren   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal p5_out         : std_logic_vector(7 downto 0);
+    signal p5_dir         : std_logic_vector(7 downto 0);
+    signal p5_ren         : std_logic_vector(7 downto 0);
+    signal p5_afs         : std_logic_vector(23 downto 0);
+    signal afunc5_out     : std_logic_vector(7 downto 0);
+    signal afunc5_dir     : std_logic_vector(7 downto 0);
+    signal afunc5_ren     : std_logic_vector(7 downto 0);
+    signal afunc5_af1_out : std_logic_vector(7 downto 0);
+    signal afunc5_af1_dir : std_logic_vector(7 downto 0);
+    signal afunc5_af1_ren : std_logic_vector(7 downto 0);
+    signal afunc5_all_out : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc5_all_dir : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc5_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
 
     -- I3C pin inputs
-    signal i3c0_sda_in, i3c0_scl_in : std_logic;
+    signal i3c0_sda_in : std_logic;
+    signal i3c0_scl_in : std_logic;
 
     -- GPIO5 bus
-    signal shslv_gpio5_sel, shslv_gpio5_en : std_logic;
-    signal shslv_rd_gpio5   : std_logic := '0';
-    signal gpio5_sh_rdata   : std_logic_vector(31 downto 0);
-    signal gpio5_sh_en_n    : std_logic;
+    signal shslv_gpio5_sel : std_logic;
+    signal shslv_gpio5_en  : std_logic;
+    signal shslv_rd_gpio5  : std_logic := '0';
+    signal gpio5_sh_rdata  : std_logic_vector(31 downto 0);
+    signal gpio5_sh_en_n   : std_logic;
 
     -- Port 6
-    signal p6_out, p6_dir, p6_ren : std_logic_vector(7 downto 0);
-    signal p6_afs           : std_logic_vector(23 downto 0);
-    signal afunc6_out, afunc6_dir, afunc6_ren : std_logic_vector(7 downto 0);
-    signal afunc6_af1_out, afunc6_af1_dir, afunc6_af1_ren : std_logic_vector(7 downto 0);
-    signal afunc6_all_out   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal afunc6_all_dir   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
-    signal afunc6_all_ren   : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal p6_out         : std_logic_vector(7 downto 0);
+    signal p6_dir         : std_logic_vector(7 downto 0);
+    signal p6_ren         : std_logic_vector(7 downto 0);
+    signal p6_afs         : std_logic_vector(23 downto 0);
+    signal afunc6_out     : std_logic_vector(7 downto 0);
+    signal afunc6_dir     : std_logic_vector(7 downto 0);
+    signal afunc6_ren     : std_logic_vector(7 downto 0);
+    signal afunc6_af1_out : std_logic_vector(7 downto 0);
+    signal afunc6_af1_dir : std_logic_vector(7 downto 0);
+    signal afunc6_af1_ren : std_logic_vector(7 downto 0);
+    signal afunc6_all_out : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc6_all_dir : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
+    signal afunc6_all_ren : std_logic_vector(GPIO_NUM_AFS * 8 - 1 downto 0);
 
     -- NFC pin inputs
-    signal nfc0_rf_clk, nfc0_rf_rx, nfc0_field_detect : std_logic;
+    signal nfc0_rf_clk       : std_logic;
+    signal nfc0_rf_rx        : std_logic;
+    signal nfc0_field_detect : std_logic;
 
 begin
 
