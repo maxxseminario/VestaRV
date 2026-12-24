@@ -62,8 +62,8 @@ themselves. In a worktree, `SIM_MODELS` and `ROM_ABS` point the runner at a ROM 
 ## Current numbers (2026-12-05)
 
 Catalog (194 rows) plus the `dbgcovmp` harness row, `merge --tag cov,dbg`, 195 databases, 0 shape
-mismatches. Reachable = 42 minus the config-dead states (orch 18, tile 20) minus INITIALIZE (dead in
-every config; the tool's own count includes its time-zero hit).
+mismatches. Reachable = 41 minus the config-dead states (orch 18, tile 20). The run still had the state
+INITIALIZE, which no core ever entered; it has since been removed, and its one transition is counted below.
 
 | `cpu_state` | hart 0 (orch) | harts 1-4 (tile) |
 |---|---|---|

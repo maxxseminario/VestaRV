@@ -15,8 +15,7 @@
 # S3 PERM is the best first core proof: the claim is combinational in
 # (current_state, decode), so it may hold for ALL states with no reachability
 # argument. If it fails on an unreachable state, that is an invariant to add, not
-# a bug: an assertion on an unreachable encoding is why INITIALIZE needs care
-# (finding SN-1).
+# a bug.
 
 set here [file dirname [file normalize [info script]]]
 set root [file normalize "$here/../../.."]

@@ -4,7 +4,7 @@ index 445af88..b69ab40 100644
 +++ b/hdl/common/vesta/vesta.vhd
 @@ -1468,7 +1468,7 @@ begin
          reg_write_ctrl and exec_commit when EXECUTE,
-         reg_write_ctrl when INITIALIZE | MEMORY_WAIT | DIV_DONE | FPU_DONE,
+         reg_write_ctrl when MEMORY_WAIT | DIV_DONE | FPU_DONE,
          '1'            when AMO_WRITEBACK | LR_READ | SC_CHECK | ZCM_POP_WB | ZCM_A0Z | ZCM_MV1 | ZCM_MV2,
 -        zcm_jt_link    when ZCM_JT_WB,
 +        '1'            when ZCM_JT_WB,  -- NEGCTRL: cm.jt wrongly links ra

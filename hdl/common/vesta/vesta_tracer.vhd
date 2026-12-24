@@ -80,7 +80,6 @@ architecture behav of vesta_tracer is
     -- === Types and constants ===
     -- Same order as cpu_state in vesta_pkg.vhd.
     type trace_state_t is (
-        ST_INITIALIZE,
         ST_SLEEPING,
         ST_EXECUTE,
         ST_MEMORY_WAIT,
@@ -229,7 +228,6 @@ begin
         variable t_epc     : word;
         variable wfi_armed : boolean := false;
         variable ts_count  : natural := 0;
-        variable init_seen : boolean := false;
 
         -- Values used within one cycle
         variable is_disp : boolean;
@@ -633,12 +631,6 @@ begin
                         rec("# SLEEPEXIT", "unarmed");
                     end if;
                     wfi_armed := false;
-                end if;
-
-                -- First visit to the initial state
-                if st = ST_INITIALIZE and not init_seen then
-                    rec("# INIT", "INITIALIZE entered");
-                    init_seen := true;
                 end if;
             end if;
             cyc := cyc + 1;

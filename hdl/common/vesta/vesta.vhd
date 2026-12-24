@@ -131,7 +131,7 @@ architecture struct of vesta is
 
     -- === State machine ===
     -- State, and what EXECUTE decides
-    signal current_state : cpu_state;
+    signal current_state : cpu_state := EXECUTE;
     signal next_state    : cpu_state;
     signal fault_state   : cpu_state;
     signal divert_state  : cpu_state;
@@ -155,7 +155,6 @@ architecture struct of vesta is
     -- States that may write rd
     constant rd_commit_allowed : commit_perm_t := (
         EXECUTE       => '1',
-        INITIALIZE    => '1',
         MEMORY_WAIT   => '1',
         DIV_DONE      => '1',
         FPU_DONE      => '1',
@@ -181,7 +180,6 @@ architecture struct of vesta is
     -- States that may store
     constant st_commit_allowed : lanes_perm_t := (
         EXECUTE     => "1111",
-        INITIALIZE  => "1111",
         AMO_WRITE   => "1111",
         SC_CHECK    => "1111",
         CBOZ_WRITE  => "1111",
@@ -732,7 +730,7 @@ begin
     -- With PMP, is_compressed is a latch: it holds while no fetch is accepted.
     is_compressed_proc: process(all)
     begin
-        if resetn = '0' or current_state = INITIALIZE then
+        if resetn = '0' then
             is_compressed <= '0';
         elsif fetch_ok = '1' then
             is_compressed <= not (instr_is_32 or fetch_bubble);
@@ -772,7 +770,7 @@ begin
                        instr;
 
     -- verification/formal/run_core_commit.py deletes the FPU_DONE line as a mutant: keep it verbatim.
-    instr_curr <= nop when resetn = '0' or current_state = INITIALIZE else
+    instr_curr <= nop when resetn = '0' else
                   instr when current_state = IRQ_SV else
                   instr when current_state = EXECUTE and pc(1) = '0' and quadrant_lower = "11" else
                   instr_curr_prev when current_state = EXECUTE and fetch_bubble = '1' else
@@ -781,7 +779,7 @@ begin
                   instr_decomp;
 
     -- Next PC in normal flow
-    pc_next_trad <= PC_RST_VAL when resetn = '0' or current_state = INITIALIZE else
+    pc_next_trad <= PC_RST_VAL when resetn = '0' else
                     pc_plus_2 when current_state = EXECUTE and fetch_bubble = '1' else
                     pc_target when pc_src = '1' and (current_state = EXECUTE or
                                                      (current_state = IRQ_SV and instr_is_32 = '1')) else
@@ -1295,7 +1293,7 @@ begin
     -- Write of rd
     with current_state select ci_rd_commit <=
         reg_write_ctrl and exec_commit when EXECUTE,
-        reg_write_ctrl when INITIALIZE | MEMORY_WAIT | DIV_DONE | FPU_DONE,
+        reg_write_ctrl when MEMORY_WAIT | DIV_DONE | FPU_DONE,
         '1'            when AMO_WRITEBACK | LR_READ | SC_CHECK | ZCM_POP_WB | ZCM_A0Z | ZCM_MV1 | ZCM_MV2,
         zcm_jt_link    when ZCM_JT_WB,
         '0'            when others;
@@ -1303,7 +1301,6 @@ begin
     -- Byte lanes to store
     with current_state select ci_st_lanes <=
         not wen_controller and (3 downto 0 => exec_store) when EXECUTE,
-        not wen_controller          when INITIALIZE,
         not amo_wen                 when AMO_WRITE,
         (3 downto 0 => sc_local_ok) when SC_CHECK,
         (3 downto 0 => not d_fault) when CBOZ_WRITE | ZCM_PUSH_ST,
@@ -1645,8 +1642,8 @@ begin
     -- === Trace and checks ===
     -- Retire-event tracer
     gen_trace: if TRACE_ENABLE generate
-        signal trc_state      : natural range 0 to 63;
-        signal trc_next_state : natural range 0 to 63;
+        signal trc_state      : natural;
+        signal trc_next_state : natural;
     begin
         trc_state      <= cpu_state'pos(current_state);
         trc_next_state <= cpu_state'pos(next_state);

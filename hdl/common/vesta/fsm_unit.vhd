@@ -178,7 +178,7 @@ begin
             step_to(divert_state);
         end if;
         if resetn = '0' then
-            next_state <= INITIALIZE;
+            next_state <= EXECUTE;
         end if;
     end process;
 end architecture behave;

@@ -49,7 +49,6 @@ The type is `cpu_state` in `vesta_pkg.vhd`. `exec_dispatch` in `vesta.vhd` decid
 | State | D | What the core does | Leaves |
 |---|---|---|---|
 | **Run** | | | |
-| `INITIALIZE` | | Nothing: reset puts the core straight into `EXECUTE` | Never entered |
 | `EXECUTE` | D | Decodes the fetched instruction; finishes it, or starts it | After one cycle: to itself, or to the first state of a longer instruction |
 | `MEMORY_WAIT` | D | Writes load data to `rd`; last cycle of loads, stores and some sequences | To `EXECUTE`; `iret` to `IRQ_REST` |
 | **Divide and floating point** | | | |

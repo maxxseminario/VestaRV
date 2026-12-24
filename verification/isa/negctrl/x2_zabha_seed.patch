@@ -3,9 +3,9 @@ index 445af88..476b55f 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
 @@ -1339,7 +1339,7 @@ begin
+     -- Byte lanes to store
      with current_state select ci_st_lanes <=
          not wen_controller and (3 downto 0 => exec_store) when EXECUTE,
-         not wen_controller          when INITIALIZE,
 -        not amo_wen                 when AMO_WRITE,
 +        "1111"                      when AMO_WRITE,  -- NEGCTRL SEED (x2_zabha): full-word strobe, sub-word AMO clobbers all four lanes
          (3 downto 0 => sc_local_ok) when SC_CHECK,

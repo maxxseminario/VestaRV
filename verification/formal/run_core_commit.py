@@ -34,11 +34,6 @@ FLAGS = ["--std=08", "-fsynopsys", "-fpsl"]
 TABLES = [("rd", "rd_commit_allowed", "rd commit"),
           ("sp", "sp_commit_allowed", "sp commit"),
           ("st", "st_commit_allowed", "store lanes")]
-# The rows the bare bench cannot reach, stated up front so a silent one is judged
-# against a reason and not just tolerated.
-EXPECTED_SILENT = {
-    "INITIALIZE": "finding SN-1: unreachable by design",
-}
 
 
 def rtl_list():
@@ -216,9 +211,7 @@ def main():
     bad = 0
     for name, verdict, info in out:
         print("%-9s %-24s %s" % (verdict, name, info))
-        if verdict == "ESCAPE":
-            bad = 1
-        if verdict == "UNREACHED" and name.split("_", 1)[1] not in EXPECTED_SILENT:
+        if verdict != "KILL":
             bad = 1
     return bad
 
