@@ -340,7 +340,7 @@ begin
     end process;
 
     -- === Test sequence ===
-    -- Runs three groups by hand, then random programs
+    -- Runs three groups by hand, then random programs, then one more group by hand
     stim: process
         variable rand : random_gen;
 
@@ -529,12 +529,32 @@ begin
             end loop;
             sb.check_true("G4: the run nested deeply", max_depth >= 5);
         end procedure;
+
+        -- Group 5: without recursion, a request that goes away in the last clock of an ISR is not taken
+        procedure test_withdrawn is
+        begin
+            restart('0');
+            request(x"20");
+            runs("G5: source 5 runs", 5, 1);
+            request(x"DF");
+            n_ret <= n_ret + 1;
+
+            -- The handler ends in the clock after the return handshake
+            wait until irq_restore = '0';
+            drop_irq <= x"FF";
+            wait_falling(clk, 2);
+            sb.check_true("G5: the handler has ended the ISR", irq_active = '0');
+            drop_irq <= x"00";
+            runs("G5: no other source runs", N, 0);
+            all_free("G5");
+        end procedure;
     begin
         rand.seed(SEED, 55);
         test_two_levels;
         test_three_levels;
         test_no_recursion;
         test_random;
+        test_withdrawn;
 
         -- Negative control: this check must fail, to prove that the scoreboard can
         sb.check_true("NEGATIVE CONTROL: no ISR ran (must FAIL)", n_entry = 0);

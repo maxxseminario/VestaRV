@@ -12,6 +12,7 @@ entity tile_pmp_tb is
         SEED     : positive := 1;
         IF_AHEAD : boolean  := true;
         -- Resets, each with a new program, and trap handler visits in each
+        -- Every kind of event must happen, so a short run may fail for want of one
         RUNS     : natural  := 24;
         VISITS   : positive := 20;
         -- Withholds one kind of event, so that the run must fail
@@ -327,6 +328,7 @@ begin
 
     -- === Memory and requests ===
     -- Program, data and bench registers, interrupts and halts
+    -- One random draw per statement: simulators differ in the order inside an expression
     memory: process
         variable rand    : random_gen;
         variable ram     : words_t(0 to 63) := (others => x"00000000");
@@ -347,13 +349,16 @@ begin
 
         -- Random setting: low entries cover the debugger, the next ones guard the handlers
         impure function rnd_cfg(i : natural) return byte_t is
-            variable x : byte_t;
+            variable x : byte_t := x"00";
         begin
             if i >= ENTRIES then
                 return x"00";
             end if;
             if i < 3 then
-                x := one_in(3) & "00" & u(rand.int(0, 3), 2) & one_in(4) & u(rand.int(0, 3), 2);
+                x(4 downto 3) := u(rand.int(0, 3), 2);
+                x(1 downto 0) := u(rand.int(0, 3), 2);
+                x(7) := one_in(3);
+                x(2) := one_in(4);
                 if i = 0 and x(4 downto 3) = "01" then
                     -- A range from 0 would cover the trap handler
                     x(4 downto 3) := "10";
@@ -436,7 +441,8 @@ begin
                     end if;
                 end loop;
             end if;
-            return starts(rand.int(0, n_starts - 1)) + TCM * rand.int(0, 1);
+            from := starts(rand.int(0, n_starts - 1));
+            return from + TCM * rand.int(0, 1);
         end function;
 
         -- Random interrupts and halt requests
@@ -459,6 +465,7 @@ begin
 
         -- Read data of the program, the shared data and the bench registers
         procedure read_word(a : natural) is
+            variable offset : natural;
         begin
             if a < 16#1000# then
                 s_rdata <= fetch(image, a);
@@ -498,24 +505,24 @@ begin
             elsif a = IO + R_MEPC then
                 s_rdata <= u(rnd_pc, 32);
             elsif a = IO + R_MSTATUS then
-                s_rdata <= (
-                    17      => one_in(4),
-                    12 | 11 => one_in(3),
-                    7       => not one_in(4),
-                    others  => '0'
-                );
+                s_rdata     <= (others => '0');
+                s_rdata(17) <= one_in(4);
+                s_rdata(12) <= one_in(3);
+                s_rdata(11) <= one_in(3);
+                s_rdata(7)  <= not one_in(4);
             elsif a = IO + R_POINTER then
-                s_rdata <= u(DATA_AT + 4 * rand.int(0, 63) + rand.int(0, 1) * (TCM - 16#C00#), 32);
+                offset := rand.int(0, 1) * (TCM - 16#C00#);
+                s_rdata <= u(DATA_AT + 4 * rand.int(0, 63) + offset, 32);
                 if rand.int(0, 1) = 0 then
                     s_rdata <= u(4 * rand.int(AREA_AT / 4 - 1, DEBUG_END / 4), 32);
                 end if;
             elsif a = IO + R_DCSR then
-                s_rdata <= (
-                    15 | 12 => one_in(2),
-                    2       => one_in(4),
-                    1 | 0   => one_in(2),
-                    others  => '0'
-                );
+                s_rdata     <= (others => '0');
+                s_rdata(15) <= one_in(2);
+                s_rdata(12) <= one_in(2);
+                s_rdata(2)  <= one_in(4);
+                s_rdata(1)  <= one_in(2);
+                s_rdata(0)  <= one_in(2);
                 if NO_DRETM then
                     s_rdata(1 downto 0) <= "00";
                 end if;
@@ -1025,7 +1032,12 @@ begin
 
         -- Field of random instructions, with a list of their addresses
         procedure write_field is
-            variable n : natural := 0;
+            variable n   : natural := 0;
+            variable rd  : natural;
+            variable r1  : natural;
+            variable r2  : natural;
+            variable f3  : natural;
+            variable imm : natural;
         begin
             pc := FIELD_AT;
             while pc < FIELD_AT + FIELD_LEN - 24 loop
@@ -1033,11 +1045,30 @@ begin
                 n := n + 1;
                 case rand.int(0, 23) is
                     -- c.addi and addi
-                    when 0 to 8   => op("0000" & u(rand.int(10, 15), 5) & u(rand.int(0, 31), 5) & "01");
-                    when 9 to 13  => op(itype(rand.int(0, 2047), rand.int(10, 15), 0, rand.int(10, 15)));
-                    when 14 | 15  => op(lw(rand.int(10, 15), rand.int(16, 17), 4 * rand.int(0, 63)));
-                    when 16       => op(sw(rand.int(10, 15), rand.int(16, 17), 4 * rand.int(0, 63)));
-                    when 17       => op(branch(rand.int(4, 7), rand.int(10, 15), rand.int(10, 15), 4));
+                    when 0 to 8 =>
+                        rd  := rand.int(10, 15);
+                        imm := rand.int(0, 31);
+                        op("0000" & u(rd, 5) & u(imm, 5) & "01");
+                    when 9 to 13 =>
+                        r1  := rand.int(10, 15);
+                        rd  := rand.int(10, 15);
+                        imm := rand.int(0, 2047);
+                        op(addi(rd, r1, imm));
+                    when 14 | 15 =>
+                        rd  := rand.int(10, 15);
+                        r1  := rand.int(16, 17);
+                        imm := 4 * rand.int(0, 63);
+                        op(lw(rd, r1, imm));
+                    when 16 =>
+                        rd  := rand.int(10, 15);
+                        r1  := rand.int(16, 17);
+                        imm := 4 * rand.int(0, 63);
+                        op(sw(rd, r1, imm));
+                    when 17 =>
+                        f3 := rand.int(4, 7);
+                        r1 := rand.int(10, 15);
+                        r2 := rand.int(10, 15);
+                        op(branch(f3, r1, r2, 4));
                     when 18       => op(ECALL);
                     when 19       => op(EBREAK);
                     when 20       => op(FENCE);

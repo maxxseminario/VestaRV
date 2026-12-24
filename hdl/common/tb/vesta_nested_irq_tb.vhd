@@ -116,7 +116,8 @@ architecture sim of vesta_nested_irq_tb is
     signal irq_recursion_en : std_logic := '1';
 
     -- Test controls
-    signal set_irq : vec := (others => '0');
+    signal set_irq  : vec := (others => '0');
+    signal drop_irq : vec := (others => '0');
     signal p_irq   : real := 0.0;
     signal p_stall : real := 0.0;
     signal p_nap   : real := 0.0;
@@ -128,6 +129,12 @@ architecture sim of vesta_nested_irq_tb is
     signal failed    : boolean := false;
     signal n_main    : natural := 0;
     signal n_nap     : natural := 0;
+    signal n_isr     : natural := 0;
+
+    -- Return handshake inside the core
+    signal irq_restore : std_logic;
+
+    -- Deepest nesting so far
     signal max_depth : natural := 0;
 
     -- Check counter
@@ -162,6 +169,8 @@ begin
             trap_flag        => open,
             a0               => open
         );
+
+    irq_restore <= << signal .vesta_nested_irq_tb.dut.irq_restore : std_logic >>;
 
     -- Clock
     clock_gen(clk, CLK_PERIOD);
@@ -244,6 +253,7 @@ begin
                 d := d + 1;
             end if;
             id(d) := i;
+            n_isr <= n_isr + 1;
         end procedure;
 
         -- ISR i is about to return
@@ -328,8 +338,8 @@ begin
             if resetn = '0' then
                 clear;
             elsif rising_edge(clk) then
-                -- Requests: levels that the ISR clears on entry
-                req := irq or set_irq;
+                -- Requests: levels that the ISR clears on entry, or that the test withdraws
+                req := (irq or set_irq) and not drop_irq;
                 for k in vec'range loop
                     if rand.frac < p_irq then
                         req(k) := '1';
@@ -354,7 +364,7 @@ begin
     end process;
 
     -- === Test sequence ===
-    -- Four groups of random rounds
+    -- Four groups of random rounds, and one by hand
     stim: process
         variable rand : random_gen;
 
@@ -437,6 +447,34 @@ begin
             end loop;
             report "vesta_nested_irq_tb: " & tag & ": " & integer'image(sb.errors - before) & " failed";
         end procedure;
+
+        -- Without recursion, a request that goes away in the last clock of an ISR is not taken
+        procedure test_withdrawn is
+            variable before : natural;
+        begin
+            p_irq   <= 0.0;
+            p_stall <= 0.0;
+            p_nap   <= 0.0;
+            for i in vec'range loop
+                before  := n_isr;
+                set_irq <= u(2 ** i, N);
+                tick(1);
+                set_irq <= (others => '0');
+                wait until depth = 1 for 100 * CLK_PERIOD;
+                tick(1);
+                set_irq <= not u(2 ** i, N);
+                tick(1);
+                set_irq <= (others => '0');
+
+                -- The handler ends in the clock after the return handshake
+                wait until irq_restore = '0' for MAX_ISR * CLK_PERIOD;
+                drop_irq <= (others => '1');
+                tick(2);
+                drop_irq <= (others => '0');
+                settle("G5 not nested, withdrawn requests");
+                sb.check(n_isr = before + 1, "G5: only source " & integer'image(i) & " runs");
+            end loop;
+        end procedure;
     begin
         rand.seed(SEED, 55);
         group_of("G1 nested, bus stalls", '1', true, false);
@@ -445,6 +483,7 @@ begin
         sb.check_true("the ISRs nested deeply", max_depth >= 5);
         group_of("G4 not nested, bus stalls and sleep", '0', true, true);
         sb.check_true("the main program slept", n_nap > ROUNDS);
+        test_withdrawn;
 
         sb.finish("VESTA_NESTED_IRQ_TB");
         wait;

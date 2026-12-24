@@ -247,6 +247,8 @@ begin
             variable retired : unsigned(31 downto 0) := (others => '0');
             variable enabled : boolean := true;
             variable source  : natural := 0;
+            -- The hart halted for the halt request that is still high
+            variable served  : boolean := false;
 
             -- Read data of the program, the data and the bench registers
             procedure read_word(a : natural) is
@@ -283,10 +285,12 @@ begin
                 end loop;
             end procedure;
 
-            -- A halt has cause 3, or 4 after a step
+            -- A halt has cause 3, or 4 after a step; one request halts once
             procedure check_cause(cause : std_logic_vector(2 downto 0)) is
             begin
                 sb.check(cause = "011" or (cause = "100" and stepped), "halt with cause " & img(cause));
+                sb.check(cause /= "011" or not served, "one request halted the hart twice");
+                served := served or cause = "011";
             end procedure;
 
             -- A step retires one instruction; the rest are from the debug handler
@@ -350,6 +354,7 @@ begin
             loop
                 wait until rising_edge(clk);
                 ack <= "000" when t = 0 else "ZZZ";
+                served := served and halt_in = '1';
                 if resetn(t) = '0' then
                     started(t)   <= '0';
                     finished(t)  <= '0';
@@ -820,7 +825,8 @@ begin
                 if event = HALT then
                     haltreq <= '1';
                     wait until halted(0) = '1' for 20 us;
-                    haltreq <= '0';
+                    -- A legacy program holds the request until its end
+                    haltreq <= to_sl(legacy);
                 else
                     line(event) <= '1';
                     wait until ack(event) = '1' for 20 us;
@@ -832,6 +838,7 @@ begin
                 end if;
                 since := accesses(0) - before;
                 wait until finished(0) = '1' for 20 us;
+                haltreq <= '0';
                 exit when finished(0) = '1' or kind /= 7;
             end loop;
 
