@@ -229,7 +229,11 @@ ghdl_test(
 # PMP rules, on the same kind of tile. About 50 s each.
 vhdl_source_set(
     name = "tile_pmp_tb_srcs",
-    paths = ["hdl/common/tb/tile_pmp_tb.vhd"],
+    paths = [
+        "hdl/common/tb/periph_tb_pkg.vhd",
+        "hdl/common/tb/prog_tb_pkg.vhd",
+        "hdl/common/tb/tile_pmp_tb.vhd",
+    ],
     pool = ["//hdl:vhdl_sources"],
 )
 
@@ -278,7 +282,7 @@ ghdl_test(
         "NO_DRETM": "true",
         "RUNS": "8",
     },
-    pass_pattern = "tile_pmp_tb: seed 1, 1 failed",
+    pass_pattern = "TILE_PMP_TB PASS (1 expected negative-control failure)",
     sim_timeout_s = 240,
     tags = ["ghdl"],
 )
