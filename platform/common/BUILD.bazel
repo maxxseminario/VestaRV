@@ -279,6 +279,27 @@ chip_artifact(
     ]
 ]
 
+# What a program is linked with, for the other configurations that boot from the shared ROM
+[
+    chip_artifact(
+        name = chip + "_" + f.split("/")[-1].replace(".", "_").lower(),
+        rel_path = "out/" + f,
+        target = ":chip_artifacts_" + chip,
+    )
+    for chip in [
+        "asic_default",
+        "castalia_b",
+        "fpga_default",
+    ]
+    for f in [
+        "linker-scripts/memory.x",
+        "linker-scripts/periph.x",
+        "software/include/MemoryMap.h",
+        "software/include/periph.S",
+    ]
+    if (chip, f) != ("castalia_b", "software/include/MemoryMap.h")
+]
+
 # The generated drop-in RTL, as one group.
 filegroup(
     name = "castalia_hdl",

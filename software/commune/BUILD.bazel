@@ -12,7 +12,10 @@ load("@rules_python//python:defs.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["src/start.S"])
+exports_files([
+    "include/myshkin_s.h",
+    "src/start.S",
+])
 
 # Headers that bootrom_mp compiles against. myshkin.h is the C register view
 # and myshkin_s.h is the assembler view that start.S includes.

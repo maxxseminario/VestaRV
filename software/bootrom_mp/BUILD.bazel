@@ -107,7 +107,10 @@ rv32_firmware(
 # fabricates on the next COSIM_BOOT=1 run, which is the re-measurement.
 # ~/chips/myshkin/ip/rom2k_hvt_pg IS THREE CUTS BEHIND THIS IMAGE. Recompiling it
 # is a signoff_mp job and the plate is stale until it is done.
-exports_files(["rom_rcf.md5"])
+exports_files([
+    "rom_rcf.md5",
+    "src/start.S",
+])
 
 # Proves the hermetic bazel build still reproduces the pinned ROM content. If
 # this fails, either the toolchain pin moved or a source under src/ changed:

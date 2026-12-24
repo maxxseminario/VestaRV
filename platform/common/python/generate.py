@@ -52,6 +52,7 @@ outputRootDirectory = os.path.abspath(_outArg) if _outArg else chipRootDirectory
 
 
 from ChipGenerator import ChipGenerator
+from mcu_vhd import isArgusFamily
 from Peripheral import PeripheralTemplate, Peripheral
 from Register import RegisterTemplate, Register
 from BitField import BitField
@@ -1333,6 +1334,8 @@ m = ChipGenerator(
 	ramMemorySlotsUsed=[2],
 	ramMemorySlotsMuxed={},
 	spiFlashProgramAddress=0x8200,
+	# The boot ROM jumps here (PROG_BASE_ADDR). The files of Argus are frozen with an earlier start.
+	ramProgramStartAddress=None if isArgusFamily(numHarts, _cfg('chipName', None)) else 0x8200,
 	nativeSpiFlashMemoryReadAccess=True,
 	nativeSpiFlashMemoryWriteAccess=False,
 	stackPointerInit=_stackPointerInit,	# top of the private TCM, derived from memory.tcmSizePerHart
