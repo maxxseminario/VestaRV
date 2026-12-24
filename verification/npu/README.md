@@ -17,6 +17,7 @@ tools/bin/bazel test //verification/npu/...     # from the repo root
 | `:validate_mlp_test` | reproduces the chip-config MLP golden set (`verification/isa/tests/periph/NPU_data`) bit-exactly, 201/201 |
 | `:regen_{actf,conv,gemm,xnor}_vectors_test` | tracked `*_vectors/` equal what the generators produce now (regenerated in a scratch tree) |
 | `:gen_{wactf,wgemm,wnpuconv,wxnpu}_golden_test` | firmware-smoke golden generators agree with `npu_golden_model` |
+| `:mlp_bench_vectors` | the vector files of `hdl/common/tb/NPU_tb.vhd`: `NPU_data` in the bench format |
 | `:validate_mlp` | runner binary; `bazel run` with an absolute `--data-dir` for the mismatch trace |
 | `:npu_golden_model`, `:xnor_gen_lib` | libraries: fixed-point arithmetic, XNOR encoders |
 

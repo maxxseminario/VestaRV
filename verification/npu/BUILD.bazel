@@ -59,6 +59,41 @@ _REGEN = {
     for kind, extra in _REGEN.items()
 ]
 
+# The vector files of each mode, for the NPU benches in //hdl/common/tb.
+[
+    filegroup(
+        name = "%s_vectors" % kind,
+        srcs = glob(["%s_vectors/*.txt" % kind], allow_empty = False),
+    )
+    for kind in _REGEN
+]
+
+# The same network as NPU_data in the fixed-point format of hdl/common/tb/NPU_tb.vhd.
+py_binary(
+    name = "gen_mlp_bench_vectors",
+    srcs = [
+        "gen_mlp_bench_vectors.py",
+        "validate_mlp.py",
+    ],
+    main = "gen_mlp_bench_vectors.py",
+    deps = [":npu_golden_model"],
+)
+
+genrule(
+    name = "mlp_bench_vectors",
+    srcs = [
+        "//verification/isa:tests/periph/NPU_data/npu_fp_inputs.txt",
+        "//verification/isa:tests/periph/NPU_data/npu_fp_weights.txt",
+    ],
+    outs = [
+        "npu_fp_inputs.txt",
+        "npu_fp_weights.txt",
+        "npu_expected_fp_outputs.txt",
+    ],
+    cmd = "$(location :gen_mlp_bench_vectors) $(SRCS) $(OUTS)",
+    tools = [":gen_mlp_bench_vectors"],
+)
+
 # The firmware-smoke golden generators. These write nothing: each computes the
 # expected words for its wNNN.S smoke through npu_golden_model and then runs its own
 # self-checks, so a non-zero exit is a real arithmetic disagreement.
