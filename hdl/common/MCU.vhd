@@ -116,7 +116,6 @@ architecture behav of MCU is
     -- Select, enable and read data of each slave
     signal slave_sel        : slave_bits_t;
     signal slave_en         : slave_bits_t;
-    signal slave_en_held    : slave_bits_t;
     signal slave_en_n       : slave_bits_t;
     signal slave_read       : slave_bits_t := (others => '0');
     signal slave_rdata      : slave_words_t;
@@ -341,6 +340,19 @@ begin
             af_ren      => af_ren
         );
 
+    -- Levels, directions and pull resistors that no peripheral drives
+    unused: for f in pin_function_t generate
+        level: if OUT_FROM(f) /= FROM_PERIPH generate
+            pin_out(f) <= '0';
+        end generate;
+        direction: if DIR_FROM(f) /= FROM_PERIPH generate
+            pin_dir(f) <= '0';
+        end generate;
+        pull: if REN_FROM(f) /= FROM_PERIPH generate
+            pin_ren(f) <= '0';
+        end generate;
+    end generate;
+
     -- === Interrupts ===
     -- Interrupts that no block drives directly
     irq_comb(IRQB_CLINT_MSIP) <= irq_tielow;
@@ -517,8 +529,25 @@ begin
 
     -- Enable of each slave, active high and active low
     enables: for s in bus_slave_t generate
-        slave_en(s)   <= sh_en and slave_sel(s);
-        slave_en_n(s) <= not slave_en_held(s) when HOLD_ENABLE(s) else not slave_en(s);
+        slave_en(s) <= sh_en and slave_sel(s);
+
+        direct: if not HOLD_ENABLE(s) generate
+            slave_en_n(s) <= not slave_en(s);
+        end generate;
+
+        -- Enables that change on the falling edge
+        held: if HOLD_ENABLE(s) generate
+            signal en_held : std_logic;
+        begin
+            hold: process(mclk)
+            begin
+                if falling_edge(mclk) then
+                    en_held <= slave_en(s);
+                end if;
+            end process;
+
+            slave_en_n(s) <= not en_held;
+        end generate;
     end generate;
 
     -- Remembers which slave was read
@@ -568,18 +597,6 @@ begin
     window_reads: for s in SLV_TCMW0 to SLV_TCMW4 generate
         slave_rdata(s) <= tcmw_rdata;
     end generate;
-
-    -- Enables that change on the falling edge
-    hold_enables: process(mclk)
-    begin
-        if falling_edge(mclk) then
-            for s in bus_slave_t loop
-                if HOLD_ENABLE(s) then
-                    slave_en_held(s) <= slave_en(s);
-                end if;
-            end loop;
-        end if;
-    end process;
 
     -- Active-low write enables
     sh_wen_n <= not sh_we;

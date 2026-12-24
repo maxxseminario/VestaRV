@@ -98,38 +98,6 @@ architecture rtl of pin_functions is
         )
     );
 
-    -- === Sources ===
-    -- A constant, the GPIO register, that register only for the primary function, or the peripheral
-    type source_t is (FROM_LOW, FROM_HIGH, FROM_GPIO, FROM_FIRST, FROM_PERIPH);
-    type source_table_t is array (pin_function_t) of source_t;
-
-    -- Output level
-    constant OUT_FROM : source_table_t := (
-        FN_GPIO | FN_CS1 => FROM_GPIO,
-        FN_T0CAP0 | FN_T1CAP0 => FROM_FIRST,
-        FN_NONE | FN_PULL | FN_NFC_CLK | FN_NFC_RX | FN_NFC_FIELD | FN_T0CAP1 | FN_T1CAP1 => FROM_LOW,
-        FN_LFXT | FN_HFXT => FROM_HIGH,
-        others => FROM_PERIPH
-    );
-
-    -- Output enable
-    constant DIR_FROM : source_table_t := (
-        FN_GPIO | FN_CS1 => FROM_GPIO,
-        FN_NONE | FN_PULL | FN_LFXT | FN_HFXT | FN_NFC_CLK | FN_NFC_RX | FN_NFC_FIELD => FROM_LOW,
-        FN_TRAP | FN_PWM0 | FN_PWM1 | FN_NFC_TXMOD | FN_NFC_TX_EN | FN_NFC_AFE_EN => FROM_HIGH,
-        others => FROM_PERIPH
-    );
-
-    -- Pull resistor
-    constant REN_FROM : source_table_t := (
-        FN_GPIO | FN_PULL | FN_TRAP | FN_QSPI_SCK | FN_QSPI_CS | FN_NFC_TXMOD | FN_NFC_TX_EN | FN_NFC_AFE_EN |
-        FN_NFC_CLK | FN_NFC_RX | FN_NFC_FIELD | FN_QSPI_IO0 | FN_QSPI_IO1 | FN_QSPI_IO2 | FN_QSPI_IO3 |
-        FN_I3C_SDA | FN_I3C_SCL | FN_OW_DQ | FN_CS1 => FROM_GPIO,
-        FN_NONE | FN_PWM0 | FN_PWM1 => FROM_LOW,
-        FN_LFXT | FN_HFXT => FROM_HIGH,
-        others => FROM_PERIPH
-    );
-
     -- The value from the selected source
     function pick (
         source  : source_t;

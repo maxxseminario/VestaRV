@@ -189,7 +189,13 @@ class PinFunctions():
 		out += ['            pad_in(%d)   => prt%d_in,' % (n, n) for n in range(1, NUM_PORTS + 1)]
 		ports = ['gpio_out', 'gpio_dir', 'gpio_ren', 'gpio_afs', 'pin_out', 'pin_dir', 'pin_ren', 'pin_in',
 			'pin_ren_in', 'af_out', 'af_dir', 'af_ren']
-		return out + ['            %-11s => %s,' % (p, p) for p in ports[:-1]] + ['            af_ren      => af_ren', '        );']
+		out += ['            %-11s => %s,' % (p, p) for p in ports[:-1]] + ['            af_ren      => af_ren', '        );']
+		out += ['', '    -- Levels, directions and pull resistors that no peripheral drives',
+			'    unused: for f in pin_function_t generate']
+		for label, net, table in (('level', 'pin_out', 'OUT_FROM'), ('direction', 'pin_dir', 'DIR_FROM'), ('pull', 'pin_ren', 'REN_FROM')):
+			out += ['        %s: if %s(f) /= FROM_PERIPH generate' % (label, table),
+				"            %s(f) <= '0';" % net, '        end generate;']
+		return out + ['    end generate;']
 
 	def emitTypes(self):
 		'''The declarations of mcu_types.vhd that the pins need.'''
@@ -199,7 +205,7 @@ class PinFunctions():
 			out.append('        -- ' + title)
 			out += _wrap(['FN_' + f for f in names], ' ' * 8, last='' if n == len(groups) - 1 else ',') + ['']
 		out[-1] = '    );'
-		return out + [
+		out += [
 			'',
 			'    -- One bit for each function',
 			'    type pin_levels_t is array (pin_function_t) of std_logic;',
@@ -208,7 +214,15 @@ class PinFunctions():
 			'    type port_bytes_t is array (1 to %d) of std_logic_vector(7 downto 0);' % NUM_PORTS,
 			'    type port_selects_t is array (1 to %d) of std_logic_vector(23 downto 0);' % NUM_PORTS,
 			'    type port_functions_t is array (1 to %d) of std_logic_vector(8 * GPIO_NUM_AFS - 1 downto 0);' % NUM_PORTS,
+			'',
+			'    -- === Pin sources ===',
+			'    -- A constant, the GPIO register, that register only for the primary function, or the peripheral',
+			'    type source_t is (FROM_LOW, FROM_HIGH, FROM_GPIO, FROM_FIRST, FROM_PERIPH);',
+			'    type source_table_t is array (pin_function_t) of source_t;',
 		]
+		out += self.emitSources('OUT_FROM', 'Output level', OUT_FROM)
+		out += self.emitSources('DIR_FROM', 'Output enable', DIR_FROM)
+		return out + self.emitSources('REN_FROM', 'Pull resistor', REN_FROM)
 
 	def emitTable(self):
 		width = 4 + max(len(f) for (port, _), row in self.rows.items() if port < 5 for f in row)
@@ -291,15 +305,7 @@ class PinFunctions():
 			'    type function_table_t is array (0 to GPIO_NUM_AFS - 1) of pin_row_t;',
 			'    type port_table_t is array (1 to %d) of function_table_t;' % NUM_PORTS,
 		] + self.emitTable() + [
-			'',
-			'    -- === Sources ===',
-			'    -- A constant, the GPIO register, that register only for the primary function, or the peripheral',
-			'    type source_t is (FROM_LOW, FROM_HIGH, FROM_GPIO, FROM_FIRST, FROM_PERIPH);',
-			'    type source_table_t is array (pin_function_t) of source_t;',
 		]
-		out += self.emitSources('OUT_FROM', 'Output level', OUT_FROM)
-		out += self.emitSources('DIR_FROM', 'Output enable', DIR_FROM)
-		out += self.emitSources('REN_FROM', 'Pull resistor', REN_FROM)
 		out += [
 			'',
 			'    -- The value from the selected source',

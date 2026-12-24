@@ -74,7 +74,6 @@ COMMENTS = [
 	(r'i2c_rdata_bridge: ', 'Registers read data that is combinational'),
 	(r'read_mux: ', 'Read data mux; the first slave of the type has priority'),
 	(r'window_reads: ', 'The windows into the hart memories share one read register'),
-	(r'hold_enables: ', 'Enables that change on the falling edge'),
 	(r'sh_wen_n +<=', 'Active-low write enables'),
 
 	# Shared peripherals

@@ -10,7 +10,6 @@ SIGNALS = [
 	('sh_rdata_mux', 'std_logic_vector(31 downto 0)', ''),
 	('slave_sel', 'slave_bits_t', ''),
 	('slave_en', 'slave_bits_t', ''),
-	('slave_en_held', 'slave_bits_t', ''),
 	('slave_en_n', 'slave_bits_t', ''),
 	('slave_read', 'slave_bits_t', " := (others => '0')"),
 	('slave_rdata', 'slave_words_t', ''),
@@ -21,21 +20,26 @@ RENAMED = {'shslv_perwin_sel': 'window_sel', 'shslv_pg0_sel': 'page0_sel', 'shsl
 
 ENABLES = '''\
     enables: for s in bus_slave_t generate
-        slave_en(s)   <= sh_en and slave_sel(s);
-        slave_en_n(s) <= not slave_en_held(s) when HOLD_ENABLE(s) else not slave_en(s);
-    end generate;'''
+        slave_en(s) <= sh_en and slave_sel(s);
 
-HOLD = '''\
-    hold_enables: process(mclk)
-    begin
-        if falling_edge(mclk) then
-            for s in bus_slave_t loop
-                if HOLD_ENABLE(s) then
-                    slave_en_held(s) <= slave_en(s);
+        direct: if not HOLD_ENABLE(s) generate
+            slave_en_n(s) <= not slave_en(s);
+        end generate;
+
+        -- Enables that change on the falling edge
+        held: if HOLD_ENABLE(s) generate
+            signal en_held : std_logic;
+        begin
+            hold: process(mclk)
+            begin
+                if falling_edge(mclk) then
+                    en_held <= slave_en(s);
                 end if;
-            end loop;
-        end if;
-    end process;'''
+            end process;
+
+            slave_en_n(s) <= not en_held;
+        end generate;
+    end generate;'''
 
 READ_SELECT = '''\
     read_select: process(mclk, resetn)
@@ -85,7 +89,6 @@ class SlaveBus(object):
 		for net, sel in mux:
 			names['shslv_' + sel + '_sel'] = 'slave_sel(' + slot[sel] + ')'
 			names['shslv_' + sel + '_en'] = 'slave_en(' + slot[sel] + ')'
-			names['shslv_' + sel + '_en_q'] = 'slave_en_held(' + slot[sel] + ')'
 			names['shslv_rd_' + sel] = 'slave_read(' + slot[sel] + ')'
 			if [n for n, _ in mux].count(net) == 1:
 				names[net] = 'slave_rdata(' + slot[sel] + ')'
@@ -93,10 +96,11 @@ class SlaveBus(object):
 			names[net] = 'slave_en_n(' + slot[sel] + ')'
 
 		moved = names.keys() | set(name for name, _, _ in SIGNALS)
+		moved |= set('shslv_' + sel + '_en_q' for _, sel in mux)
 		text = self.dropDecls(text, moved, ['    signal %-16s : %s%s;' % row for row in SIGNALS])
 		text = self.replace(text, r"    shslv_\w+_en +<= sh_en and shslv_\w+_sel;\n", ENABLES + '\n')
 		text = self.replace(text, r'    shslv_rd_sel: process.*?end process;\n', READ_SELECT + '\n')
-		text = self.replace(text, r'    (?:snapshot_strobe_reg|\w+_enq_reg): process.*?end process;\n', HOLD + '\n')
+		text = self.replace(text, r'    (?:snapshot_strobe_reg|\w+_enq_reg): process.*?end process;\n', '')
 		text = self.replace(text, r"    \w+ +<= not shslv_\w+_en(?:_q)?;\n", '')
 		text = self.replace(text, r"    sh_rdata_mux <= .*?\(others => '0'\);\n", READ_MUX + '\n' + self.windowReads(mux, slot))
 		names.update(RENAMED)
