@@ -34,6 +34,9 @@ package i3c_bfm_pkg is
     constant SrBitIBIP    : natural := 9;
     constant SrBitIBIWON  : natural := 10;
 
+    -- Every SR flag that a write of 1 clears
+    constant SR_ALL_FLAGS : std_logic_vector(31 downto 0) := x"000003FE";
+
     -- === Target model types ===
     -- Bytes that the target model holds for one transaction
     constant I3C_MODEL_MAX_BYTES : natural := 16;
@@ -50,57 +53,133 @@ package i3c_bfm_pkg is
         byte_idx    : natural)
         return std_logic_vector;
 
+    -- SR word with one bit set
+    function sr_mask(bit_idx : natural) return std_logic_vector;
+
     -- Builds an I3CxCR word; reserved bits stay zero
     function i3c_mk_cr(
-        i3cen   : std_logic;
-        busmode : std_logic;
-        sdapp   : std_logic;
-        ibien   : std_logic;
-        tcie    : std_logic;
-        errie   : std_logic;
-        daaie   : std_logic;
-        ibiie   : std_logic;
-        rxfie   : std_logic;
-        txeie   : std_logic;
-        odbr    : std_logic_vector(7 downto 0);
-        ppbr    : std_logic_vector(7 downto 0))
+        i3cen   : std_logic := '1';
+        busmode : std_logic := '0';
+        sdapp   : std_logic := '1';
+        ibien   : std_logic := '0';
+        tcie    : std_logic := '0';
+        errie   : std_logic := '0';
+        daaie   : std_logic := '0';
+        ibiie   : std_logic := '0';
+        rxfie   : std_logic := '0';
+        txeie   : std_logic := '0';
+        odbr    : std_logic_vector(7 downto 0) := x"04";
+        ppbr    : std_logic_vector(7 downto 0) := x"01")
         return std_logic_vector;
 
     -- Builds an I3CxCMD word; writing it starts the transaction
     function i3c_mk_cmd(
-        addr   : std_logic_vector(6 downto 0);
-        rnw    : std_logic;
-        sr     : std_logic;
-        stopen : std_logic;
-        ccc    : std_logic;
-        cccdir : std_logic;
-        daarun : std_logic;
-        dasa   : std_logic;
-        dlen   : std_logic_vector(7 downto 0);
+        addr   : std_logic_vector(6 downto 0) := "0000000";
+        rnw    : std_logic := '0';
+        sr     : std_logic := '0';
+        stopen : std_logic := '1';
+        ccc    : std_logic := '0';
+        cccdir : std_logic := '0';
+        daarun : std_logic := '0';
+        dasa   : std_logic := '0';
+        dlen   : std_logic_vector(7 downto 0) := x"00";
         ccop   : std_logic_vector(7 downto 0) := (others => '0'))
         return std_logic_vector;
 
-    -- Waits until BUSY is low, for a limited time; done_ok is false on a timeout
-    procedure i3c_wait_busy_clear(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean);
+    -- Builds an I3CxDAT word, which selects and fills one entry of the device table
+    function i3c_mk_dat(
+        idx       : natural;
+        evalid    : std_logic;
+        dynaddr   : std_logic_vector(6 downto 0) := "0000000";
+        dynvalid  : std_logic := '0';
+        stataddr  : std_logic_vector(6 downto 0) := "0000000";
+        statvalid : std_logic := '0')
+        return std_logic_vector;
 
-    -- Waits until BUSY is high; use it first when the bus starts an IBI by itself
-    procedure i3c_wait_busy_set(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean);
+    -- I3CxIBI after an accepted IBI with a data byte
+    function i3c_ibi_word(
+        addr : std_logic_vector(6 downto 0);
+        mdb  : std_logic_vector(7 downto 0))
+        return std_logic_vector;
 
-    -- Waits until one status bit is set
-    procedure i3c_wait_sr_bit_set(
+    -- === Transactions ===
+    -- One transaction, with the CR settings it needs
+    type i3c_txn_t is record
+        addr    : std_logic_vector(6 downto 0);
+        rnw     : std_logic;
+        stop    : std_logic;
+        legacy  : std_logic;
+        sdapp   : std_logic;
+        ibien   : std_logic;
+        ccc     : std_logic;
+        cccdir  : std_logic;
+        daarun  : std_logic;
+        dasa    : std_logic;
+        op      : std_logic_vector(7 downto 0);
+        n       : natural;
+        od      : natural;
+        pp      : natural;
+        -- Largest software delay, and unrelated accesses while it runs
+        gap     : natural;
+        noise   : boolean;
+        -- Clear I3CEN this many cycles after the launch
+        stop_at : integer;
+    end record;
+
+    -- A plain write that tests start from
+    constant TXN0 : i3c_txn_t := (
+        addr    => "1010000",
+        rnw     => '0',
+        stop    => '1',
+        legacy  => '0',
+        sdapp   => '1',
+        ibien   => '1',
+        ccc     => '0',
+        cccdir  => '0',
+        daarun  => '0',
+        dasa    => '0',
+        op      => x"00",
+        n       => 1,
+        od      => 0,
+        pp      => 0,
+        gap     => 0,
+        noise   => false,
+        stop_at => -1
+    );
+
+    -- A plain write with one divider for both phases, and a dynamic address assignment
+    function write_txn(
+        div  : natural;
+        addr : std_logic_vector(6 downto 0) := "1010000") return i3c_txn_t;
+    function entdaa_txn return i3c_txn_t;
+
+    -- Control and command words for a transaction
+    function cr_of(
+        t  : i3c_txn_t;
+        en : std_logic := '1') return std_logic_vector;
+    function cmd_of(
+        t  : i3c_txn_t;
+        sr : std_logic := '0') return std_logic_vector;
+
+    -- Cycle scale set by the slower of the two dividers
+    function slow(t : i3c_txn_t) return natural;
+
+    -- === Bus procedures ===
+    -- Polls one status bit until it has the value, for a limited time; done_ok is false on a timeout
+    procedure i3c_wait_sr_bit(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
         signal read_data : in    std_logic_vector(31 downto 0);
         bit_idx          : in    natural;
+        value            : in    std_logic;
         done_ok          : out   boolean);
+
+    -- Length of the next low phase of SCL; got is false if none ends in time
+    procedure i3c_measure_low(
+        signal scl : in  std_logic;
+        guard      : in  time;
+        got        : out boolean;
+        dur        : out time);
 
 end package i3c_bfm_pkg;
 
@@ -129,20 +208,28 @@ package body i3c_bfm_pkg is
         return seed xor std_logic_vector(addr8 + byte_idx);
     end function;
 
+    -- SR word with one bit set
+    function sr_mask(bit_idx : natural) return std_logic_vector is
+        variable v : std_logic_vector(31 downto 0) := (others => '0');
+    begin
+        v(bit_idx) := '1';
+        return v;
+    end function;
+
     -- Builds an I3CxCR word
     function i3c_mk_cr(
-        i3cen   : std_logic;
-        busmode : std_logic;
-        sdapp   : std_logic;
-        ibien   : std_logic;
-        tcie    : std_logic;
-        errie   : std_logic;
-        daaie   : std_logic;
-        ibiie   : std_logic;
-        rxfie   : std_logic;
-        txeie   : std_logic;
-        odbr    : std_logic_vector(7 downto 0);
-        ppbr    : std_logic_vector(7 downto 0))
+        i3cen   : std_logic := '1';
+        busmode : std_logic := '0';
+        sdapp   : std_logic := '1';
+        ibien   : std_logic := '0';
+        tcie    : std_logic := '0';
+        errie   : std_logic := '0';
+        daaie   : std_logic := '0';
+        ibiie   : std_logic := '0';
+        rxfie   : std_logic := '0';
+        txeie   : std_logic := '0';
+        odbr    : std_logic_vector(7 downto 0) := x"04";
+        ppbr    : std_logic_vector(7 downto 0) := x"01")
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -163,15 +250,15 @@ package body i3c_bfm_pkg is
 
     -- Builds an I3CxCMD word
     function i3c_mk_cmd(
-        addr   : std_logic_vector(6 downto 0);
-        rnw    : std_logic;
-        sr     : std_logic;
-        stopen : std_logic;
-        ccc    : std_logic;
-        cccdir : std_logic;
-        daarun : std_logic;
-        dasa   : std_logic;
-        dlen   : std_logic_vector(7 downto 0);
+        addr   : std_logic_vector(6 downto 0) := "0000000";
+        rnw    : std_logic := '0';
+        sr     : std_logic := '0';
+        stopen : std_logic := '1';
+        ccc    : std_logic := '0';
+        cccdir : std_logic := '0';
+        daarun : std_logic := '0';
+        dasa   : std_logic := '0';
+        dlen   : std_logic_vector(7 downto 0) := x"00";
         ccop   : std_logic_vector(7 downto 0) := (others => '0'))
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
@@ -189,70 +276,144 @@ package body i3c_bfm_pkg is
         return v;
     end function;
 
-    -- Waits until BUSY is low
-    procedure i3c_wait_busy_clear(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
+    -- Builds an I3CxDAT word
+    function i3c_mk_dat(
+        idx       : natural;
+        evalid    : std_logic;
+        dynaddr   : std_logic_vector(6 downto 0) := "0000000";
+        dynvalid  : std_logic := '0';
+        stataddr  : std_logic_vector(6 downto 0) := "0000000";
+        statvalid : std_logic := '0')
+        return std_logic_vector is
+        variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, SlotI3CxSR, s);
-            if s(SrBitBUSY) = '0' then
-                done_ok := true;
-                exit;
-            end if;
-            guard := guard + 1;
+        v(2 downto 0)   := std_logic_vector(to_unsigned(idx, 3));
+        v(3)            := evalid;
+        v(10 downto 4)  := dynaddr;
+        v(11)           := dynvalid;
+        v(18 downto 12) := stataddr;
+        v(19)           := statvalid;
+        return v;
+    end function;
 
-            -- Long enough for address assignment, which takes far longer than one byte
-            exit when guard > 4000;
-        end loop;
-    end procedure;
+    -- Address, valid, data byte, has data, accepted
+    function i3c_ibi_word(
+        addr : std_logic_vector(6 downto 0);
+        mdb  : std_logic_vector(7 downto 0))
+        return std_logic_vector is
+    begin
+        return x"0003" & mdb & '1' & addr;
+    end function;
 
-    -- Waits until one status bit is set
-    procedure i3c_wait_sr_bit_set(
+    -- === Transactions ===
+    -- A plain write
+    function write_txn(
+        div  : natural;
+        addr : std_logic_vector(6 downto 0) := "1010000") return i3c_txn_t is
+        variable t : i3c_txn_t := TXN0;
+    begin
+        t.addr := addr;
+        t.od   := div;
+        t.pp   := div;
+        return t;
+    end function;
+
+    -- A dynamic address assignment
+    function entdaa_txn return i3c_txn_t is
+        variable t : i3c_txn_t := TXN0;
+    begin
+        t.ccc    := '1';
+        t.daarun := '1';
+        t.op     := x"07";
+        t.n      := 0;
+        return t;
+    end function;
+
+    -- Control word, with every interrupt on
+    function cr_of(
+        t  : i3c_txn_t;
+        en : std_logic := '1') return std_logic_vector is
+    begin
+        return i3c_mk_cr(
+            en,
+            t.legacy,
+            t.sdapp,
+            t.ibien,
+            '1',
+            '1',
+            '1',
+            '1',
+            '1',
+            '1',
+            std_logic_vector(to_unsigned(t.od, 8)),
+            std_logic_vector(to_unsigned(t.pp, 8)));
+    end function;
+
+    -- Command word
+    function cmd_of(
+        t  : i3c_txn_t;
+        sr : std_logic := '0') return std_logic_vector is
+    begin
+        return i3c_mk_cmd(
+            t.addr,
+            t.rnw,
+            sr,
+            t.stop,
+            t.ccc,
+            t.cccdir,
+            t.daarun,
+            t.dasa,
+            std_logic_vector(to_unsigned(t.n, 8)),
+            t.op);
+    end function;
+
+    -- Cycle scale
+    function slow(t : i3c_txn_t) return natural is
+    begin
+        return maximum(t.od, t.pp) + 1;
+    end function;
+
+    -- === Bus procedures ===
+    -- Polls one status bit
+    procedure i3c_wait_sr_bit(
         signal clk       : in    std_logic;
         signal b         : inout periph_bus_t;
         signal read_data : in    std_logic_vector(31 downto 0);
         bit_idx          : in    natural;
+        value            : in    std_logic;
         done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
+        variable s : std_logic_vector(31 downto 0);
     begin
         done_ok := false;
-        loop
+        -- Long enough for address assignment, which takes far longer than one byte
+        for i in 0 to 4000 loop
             bus_read(clk, b, read_data, SlotI3CxSR, s);
-            if s(bit_idx) = '1' then
+            if s(bit_idx) = value then
                 done_ok := true;
                 exit;
             end if;
-            guard := guard + 1;
-            exit when guard > 4000;
         end loop;
     end procedure;
 
-    -- Waits until BUSY is high
-    procedure i3c_wait_busy_set(
-        signal clk       : in    std_logic;
-        signal b         : inout periph_bus_t;
-        signal read_data : in    std_logic_vector(31 downto 0);
-        done_ok          : out   boolean) is
-        variable s     : std_logic_vector(31 downto 0);
-        variable guard : natural := 0;
+    -- Low phase of SCL
+    procedure i3c_measure_low(
+        signal scl : in  std_logic;
+        guard      : in  time;
+        got        : out boolean;
+        dur        : out time) is
+        variable t_start : time := now;
     begin
-        done_ok := false;
-        loop
-            bus_read(clk, b, read_data, SlotI3CxSR, s);
-            if s(SrBitBUSY) = '1' then
-                done_ok := true;
-                exit;
+        got := false;
+        dur := 0 ns;
+        wait until to_X01(scl) = '0' for guard;
+        if now < t_start + guard then
+            t_start := now;
+            wait until to_X01(scl) = '1' for guard;
+            if now < t_start + guard then
+                dur := now - t_start;
+                got := true;
             end if;
-            guard := guard + 1;
-            exit when guard > 4000;
-        end loop;
+        end if;
     end procedure;
 
 end package body i3c_bfm_pkg;
