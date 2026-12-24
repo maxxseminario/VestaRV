@@ -574,7 +574,7 @@ begin
         end if;
     end process;
 
-    -- Shifts in read data and device IDs
+    -- Shifts in read data
     rx_proc: process(resetn, clk_baud)
     begin
         if rising_edge(clk_baud) and live = '1' then
@@ -583,15 +583,58 @@ begin
             elsif ph = P_RDATA and sub = 3 and bitno = 7 then
                 I3CxRX <= rx_acc;
             end if;
-            if ph = P_DAA_HACK and sub = 3 and ack_r = '0' and daa_has_free = '1' then
-                daa_acc <= (others => '0');
-            elsif ph = P_DAA_ARB and sub = 2 then
-                daa_acc <= daa_acc(62 downto 0) & bool2sl(SDA_IN /= '0');
-            end if;
         end if;
 
         if resetn = '0' then
             I3CxRX <= (others => '0');
+        end if;
+    end process;
+
+    -- Samples the acknowledge bit and the target's end of a read
+    sample_proc: process(
+        resetn,
+        clk_baud,
+        q_en)
+    begin
+        if resetn = '0' or q_en = '0' then
+            ack_r <= '0';
+            eod   <= '0';
+        elsif rising_edge(clk_baud) then
+            if sub = 2 and (ph = P_ACK or ph = P_DAA_HACK or ph = P_DAA_AACK or ph = P_DASA_HACK) then
+                ack_r <= SDA_IN;
+            end if;
+
+            if ph = P_IDLE and i3c_launch = '1' then
+                eod <= '0';
+            elsif ph = P_RT and sub = 2 and last_byte = '0' and t_busmode = '0' and SDA_IN = '0' then
+                eod <= '1';
+            end if;
+        end if;
+    end process;
+
+    -- Shifts in a device's ID and picks its table entry
+    daa_proc: process(
+        resetn,
+        clk_baud,
+        q_en)
+    begin
+        if resetn = '0' or q_en = '0' then
+            daa_bit     <= 0;
+            daa_cap_idx <= 0;
+        elsif rising_edge(clk_baud) then
+            if ph = P_DAA_HACK and sub = 3 and ack_r = '0' and daa_has_free = '1' then
+                daa_bit <= 0;
+                daa_acc <= (others => '0');
+            elsif ph = P_DAA_ARB and sub = 2 then
+                daa_acc <= daa_acc(62 downto 0) & bool2sl(SDA_IN /= '0');
+            elsif ph = P_DAA_ARB and sub = 3 then
+                daa_bit <= (daa_bit + 1) mod 64;
+                if daa_bit = 63 then
+                    daa_cap_idx <= daa_free_idx;
+                end if;
+            elsif ph = P_DASA_HACK and sub = 3 and ack_r = '0' then
+                daa_cap_idx <= dasa_idx;
+            end if;
         end if;
     end process;
 
@@ -834,14 +877,6 @@ begin
             end if;
         end procedure;
 
-        -- Samples the acknowledge bit
-        procedure read_ack is
-        begin
-            if sub = 2 then
-                ack_r <= SDA_IN;
-            end if;
-        end procedure;
-
         -- Ends the transfer, with a STOP if asked
         procedure finish is
         begin
@@ -900,16 +935,12 @@ begin
             ph          <= P_IDLE;
             bitno       <= 0;
             dbyte       <= 0;
-            daa_bit     <= 0;
             pp_rate     <= '0';
-            eod         <= '0';
-            ack_r       <= '0';
             in_ccc_hdr  <= '0';
             busy        <= '0';
             launch_run  <= '0';
             clr_ibi_req <= '0';
             hs_req      <= "000";
-            daa_cap_idx <= 0;
         elsif rising_edge(clk_baud) then
             clr_ibi_req <= '0';
 
@@ -922,7 +953,6 @@ begin
                         launch_run  <= '1';
                         launch_done <= not launch_done;
                         clr_ibi_req <= '1';
-                        eod         <= '0';
                         in_ccc_hdr  <= cmd_7e;
                         send(hdr_byte, P_START);
                         if cmd_q(I3CREPSTART_LSB) = '1' then
@@ -956,7 +986,6 @@ begin
 
                 -- Acknowledge of the header
                 when P_ACK =>
-                    read_ack;
                     if sub = 3 then
                         if ack_r /= '0' then
                             raise(I3CANACK_LSB);
@@ -1006,9 +1035,7 @@ begin
                     end if;
 
                 when P_RT =>
-                    if sub = 2 and last_byte = '0' and t_busmode = '0' and SDA_IN = '0' then
-                        eod <= '1';
-                    elsif sub = 3 then
+                    if sub = 3 then
                         if last_byte = '1' then
                             finish;
                         elsif eod = '1' then
@@ -1068,11 +1095,9 @@ begin
                     shift_out(P_DAA_HACK);
 
                 when P_DAA_HACK =>
-                    read_ack;
                     if sub = 3 then
                         if ack_r = '0' and daa_has_free = '1' then
-                            daa_bit <= 0;
-                            ph      <= P_DAA_ARB;
+                            ph <= P_DAA_ARB;
                         else
                             finish_daa;
                         end if;
@@ -1080,13 +1105,9 @@ begin
 
                 -- Address assignment: the device sends its ID
                 when P_DAA_ARB =>
-                    if sub = 3 then
-                        daa_bit <= (daa_bit + 1) mod 64;
-                        if daa_bit = 63 then
-                            daa_cap_idx <= daa_free_idx;
-                            raise(I3CDAAFULL_LSB);
-                            send(daa_assign_addr & daa_addr_parity, P_DAA_CAPTURE);
-                        end if;
+                    if sub = 3 and daa_bit = 63 then
+                        raise(I3CDAAFULL_LSB);
+                        send(daa_assign_addr & daa_addr_parity, P_DAA_CAPTURE);
                     end if;
 
                 when P_DAA_CAPTURE =>
@@ -1101,7 +1122,6 @@ begin
                     shift_out(P_DAA_AACK);
 
                 when P_DAA_AACK =>
-                    read_ack;
                     if sub = 3 then
                         if ack_r = '0' then
                             next_round;
@@ -1121,11 +1141,9 @@ begin
                     shift_out(P_DASA_HACK);
 
                 when P_DASA_HACK =>
-                    read_ack;
                     if sub = 3 then
                         if ack_r = '0' then
-                            daa_cap_idx <= dasa_idx;
-                            tx_byte     <= dat_dynaddr(dasa_idx) & '0';
+                            tx_byte <= dat_dynaddr(dasa_idx) & '0';
                             send(dat_dynaddr(dasa_idx) & '0', P_DAA_CAPTURE);
                         else
                             raise(I3CANACK_LSB);

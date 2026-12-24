@@ -568,7 +568,7 @@
         "clk_baud": {
           "main": true,
           "port": false,
-          "processes": 6,
+          "processes": 8,
           "sync": false
         },
         "clk_baud_src": {
@@ -638,7 +638,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 1184,
+          "line": 1202,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -653,7 +653,7 @@
             "ibip_d"
           ],
           "depth": "2",
-          "line": 600,
+          "line": 643,
           "name": "u_sync_ibip_flag",
           "q": [
             "ibip_q"
