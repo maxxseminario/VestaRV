@@ -1800,7 +1800,7 @@
         "clk": {
           "main": true,
           "port": true,
-          "processes": 1,
+          "processes": 7,
           "sync": false
         }
       },
