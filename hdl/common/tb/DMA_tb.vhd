@@ -1281,7 +1281,7 @@ begin
             clear(DONE0 or DONE1, nch => 2);
         end procedure;
 
-        -- No protocol error and no refused read so far
+        -- No protocol error and no refused read since reset
         procedure check_monitors is
         begin
             sb.check_bit("FINAL: DUT#1 arbiter protocol monitor clean", prot_err, '0');
@@ -1582,6 +1582,7 @@ begin
         test_acknowledge;
         test_resume;
         test_single_cycle;
+        check_monitors;
 
         -- One failure is expected
         test_negative_control;
