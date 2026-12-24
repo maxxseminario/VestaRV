@@ -34,6 +34,9 @@ package i3c_bfm_pkg is
     constant SrBitIBIP    : natural := 9;
     constant SrBitIBIWON  : natural := 10;
 
+    -- Every SR flag that a write of 1 clears
+    constant SR_ALL_FLAGS : std_logic_vector(31 downto 0) := x"000003FE";
+
     -- === Target model types ===
     -- Bytes that the target model holds for one transaction
     constant I3C_MODEL_MAX_BYTES : natural := 16;
@@ -49,6 +52,9 @@ package i3c_bfm_pkg is
         seed        : std_logic_vector(7 downto 0);
         byte_idx    : natural)
         return std_logic_vector;
+
+    -- SR word with one bit set
+    function sr_mask(bit_idx : natural) return std_logic_vector;
 
     -- Builds an I3CxCR word; reserved bits stay zero
     function i3c_mk_cr(
@@ -141,7 +147,10 @@ package i3c_bfm_pkg is
         stop_at => -1
     );
 
-    -- A dynamic address assignment
+    -- A plain write with one divider for both phases, and a dynamic address assignment
+    function write_txn(
+        div  : natural;
+        addr : std_logic_vector(6 downto 0) := "1010000") return i3c_txn_t;
     function entdaa_txn return i3c_txn_t;
 
     -- Control and command words for a transaction
@@ -197,6 +206,14 @@ package body i3c_bfm_pkg is
     begin
         addr8 := unsigned('0' & target_addr);
         return seed xor std_logic_vector(addr8 + byte_idx);
+    end function;
+
+    -- SR word with one bit set
+    function sr_mask(bit_idx : natural) return std_logic_vector is
+        variable v : std_logic_vector(31 downto 0) := (others => '0');
+    begin
+        v(bit_idx) := '1';
+        return v;
     end function;
 
     -- Builds an I3CxCR word
@@ -289,6 +306,18 @@ package body i3c_bfm_pkg is
     end function;
 
     -- === Transactions ===
+    -- A plain write
+    function write_txn(
+        div  : natural;
+        addr : std_logic_vector(6 downto 0) := "1010000") return i3c_txn_t is
+        variable t : i3c_txn_t := TXN0;
+    begin
+        t.addr := addr;
+        t.od   := div;
+        t.pp   := div;
+        return t;
+    end function;
+
     -- A dynamic address assignment
     function entdaa_txn return i3c_txn_t is
         variable t : i3c_txn_t := TXN0;
