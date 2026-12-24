@@ -693,10 +693,11 @@ ghdl_test(
     srcs = [
         "//opensource_sim/isa:vesta_isa_srcs",
         "periph_tb_pkg.vhd",
+        "prog_tb_pkg.vhd",
         "vesta_nested_irq_tb.vhd",
     ],
     entity = "vesta_nested_irq_tb",
-    pass_pattern = "VESTA NESTED IRQ TB:  ALL CHECKS PASSED",
+    pass_pattern = "VESTA_NESTED_IRQ_TB: ALL CHECKS PASSED",
     sim_timeout_s = 240,
     tags = ["ghdl"],
 )
