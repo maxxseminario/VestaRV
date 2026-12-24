@@ -162,11 +162,10 @@ sh_test(
 )
 
 # Unit benches ported from the untracked xcelium/mp_test runners to GHDL. A bench is ported
-# only when its entire source closure is tracked VHDL. dbg_iface is absent because it
-# instantiates ARM_IP_RAM, a vendor macro not in this repository. tcm_port lives at
-# //opensource_sim/mcu:tcm_port_tb instead of here, because the tracked stand-in for the
-# vendor macro (mem_macros_sim.vhd) and the source list that reaches hart_tile are both in
-# that package.
+# only when its entire source closure is tracked VHDL. The benches that reach hart_tile or
+# the whole MCU (tcm_port, dbg_iface, board_harvest) are in //opensource_sim/mcu, beside the
+# tracked stand-in for the vendor RAM and ROM macros (mem_macros_sim.vhd) and the chip source
+# lists. dbg_dmi and dbg_tap need the raw DMI ports and are in //opensource_sim/castalia_bench.
 # The xcelium runners compile with -V200X and grep the log for the scoreboard banner. GHDL
 # analyzes both benches clean under --std=08 -fsynopsys, so the targets use the tree-wide
 # 2008 settings and pass_pattern reproduces the banner grep rather than trusting the exit
@@ -350,9 +349,8 @@ ghdl_test(
 #
 # Same criterion as the three above: a bench is ported when its ENTIRE source
 # closure is tracked VHDL in this repository, with no vendor macro and no
-# generated image. That is what excludes dbg_iface_tb, dbg_dmi_tb, riscv_tb,
-# NPU_pack_tb and the SPI flash bench, all of which reach a vendor RAM/ROM
-# macro, a pad cell or an .rcf.
+# generated image. The NPU and SPI flash benches are further down: they take the
+# tracked RAM model and generated or checked data files.
 #
 # What this closes, measured against the last evidence each bench had before it:
 #   pwr_ctrl_tb   xcelium at NHARTS=4, T_SEQ=2, T_RAIL=8 only. The
@@ -1253,12 +1251,6 @@ ghdl_test(
 # Both were run GREEN against the UNMIGRATED RTL first, and both report the same
 # check list after the rewrite: DMA 206 passes, NFC 103, each plus the one
 # deliberate negative control its pass_pattern accounts for.
-#
-# NPU's benches are NOT here: every one of them instantiates the sram1p16k_hvt_pg
-# macro and reads its vectors from files it opens by a bare name, so the closure
-# needs hdl/common/sim/ARM_IP_RAM.vhd and a working directory holding
-# verification/npu/conv_vectors. NPU_conv_tb does run that way, and did, but it
-# is not a target until those vectors can be placed at the runfiles root.
 vhdl_source_set(
     name = "dma_rtl",
     paths = [
@@ -1405,5 +1397,111 @@ ghdl_test(
     entity = "NFC_rand_tb",
     pass_pattern = "NFC_RAND_TB PASS",
     sim_timeout_s = 280,
+    tags = ["ghdl"],
+)
+
+# The bench-side models of the other board parts.
+[
+    ghdl_test(
+        name = part + "_model_tb",
+        size = "small",
+        srcs = ["periph_tb_pkg.vhd"] + extra_srcs + [
+            part + "_model.vhd",
+            part + "_model_tb.vhd",
+        ],
+        entity = part + "_model_tb",
+        pass_pattern = banner + " PASS (1 expected negative-control failure)",
+        sim_timeout_s = 90,
+        tags = ["ghdl"],
+    )
+    for part, banner, extra_srcs in [
+        ("harvest_supply", "HARVEST_SUPPLY_MODEL_TB", []),
+        ("ntag5", "NTAG5_MODEL_TB", []),
+        ("ptx30w", "PTX30W_TB", []),
+        ("st25r3916", "ST25R3916_TB", [
+            "nfc_bfm_pkg.vhd",
+            "nfc_reader_model.vhd",
+        ]),
+    ]
+]
+
+# The NPU with its staging RAM. The benches open their vector files by name in the working
+# directory; every file is checked against its generator, or made, in //verification/npu.
+[
+    ghdl_test(
+        name = "NPU_%s_tb" % mode,
+        size = "medium",
+        srcs = [
+            "//hdl/common/synth:npu_rtl",
+            "//opensource_sim/mcu:rom_image_empty",
+            "//opensource_sim/mcu:mem_macros_sim.vhd",
+            "periph_tb_pkg.vhd",
+            "NPU_%s_tb.vhd" % mode,
+        ],
+        cwd_files = vectors,
+        entity = "NPU_%s_tb" % mode,
+        pass_pattern = "NPU %s TB:  ALL CHECKS PASSED" % mode.upper(),
+        sim_timeout_s = 280,
+        tags = ["ghdl"],
+    )
+    for mode, vectors in {
+        "actf": {"//verification/npu:actf_vectors": "."},
+        "conv": {"//verification/npu:conv_vectors": "."},
+        "gemm": {"//verification/npu:gemm_vectors": "."},
+        "pack": {},
+        "xnor": {"//verification/npu:xnor_vectors": "."},
+    }.items()
+]
+
+# A two-layer network, then the interrupt and the start pulse from the event fabric.
+ghdl_test(
+    name = "NPU_tb",
+    size = "small",
+    srcs = [
+        "//hdl/common/synth:npu_rtl",
+        "//opensource_sim/mcu:rom_image_empty",
+        "//opensource_sim/mcu:mem_macros_sim.vhd",
+        "NPU_tb.vhd",
+    ],
+    cwd_files = {"//verification/npu:mlp_bench_vectors": "."},
+    entity = "NPU_tb",
+    pass_pattern = "NPU TB:  ALL CHECKS PASSED",
+    sim_timeout_s = 280,
+    tags = ["ghdl"],
+)
+
+# The flash image of SPI_flash_tb, one word per line. It must match the constant IMG of the bench.
+genrule(
+    name = "spiflash_xiptest_a",
+    outs = ["spiflash_xiptest_a.rcf"],
+    cmd = """cat > $@ <<'RCF'
+00000011000000100000000100000000
+00000111000001100000010100000100
+11011110101011011011111011101111
+11001010111111101011101010111110
+10100101101001011010010110100101
+01011010010110100101101001011010
+11111111111111110000000000000000
+00000000000000001111111111111111
+00010010001101000101011001111000
+10011010101111001101111011110000
+RCF
+""",
+)
+
+# Execute-in-place reads of the SPI master from the flash model.
+ghdl_test(
+    name = "SPI_flash_tb",
+    size = "small",
+    srcs = [
+        ":spi_rtl",
+        "periph_tb_pkg.vhd",
+        "serial_flash.vhd",
+        "SPI_flash_tb.vhd",
+    ],
+    cwd_files = {":spiflash_xiptest_a": "../rcf"},
+    entity = "SPI_flash_tb",
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 90,
     tags = ["ghdl"],
 )

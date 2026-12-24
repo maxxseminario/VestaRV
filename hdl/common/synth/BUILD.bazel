@@ -454,11 +454,9 @@ ghdl_synth_test(
     tags = ["ghdl"],
 )
 
-# NPU is the one peripheral with no bench in //hdl/common/tb (its benches all
-# instantiate the sram1p16k_hvt_pg macro and read vectors from files opened by
-# a bare name), so its closure is declared here.  It needs the VHDL-2008 fixed
-# point packages, which live in commune/ as .vhdl, and the two arithmetic
-# blocks FPMac and FPSigmoid.
+# The closure of NPU, which its benches in //hdl/common/tb share. It needs the
+# VHDL-2008 fixed point packages, which live in commune/ as .vhdl, and the two
+# arithmetic blocks FPMac and FPSigmoid.
 vhdl_source_set(
     name = "npu_rtl",
     paths = [

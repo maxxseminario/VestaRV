@@ -164,14 +164,11 @@ ghdl_library(
 # and its top bit lost its load, and the thing that eventually reported the dead
 # bit was tile LVS ("Top Cell Has Extra Pins"), not a test.
 #
-# hdl/common/tb/BUILD.bazel hosts the sibling unit benches and says the runners
-# for tcm_port and dbg_iface are "deliberately absent, because those benches
-# instantiate ARM_IP_RAM, a vendor macro that is not in this repository". That
-# was true and is no longer: mem_macros_sim.vhd in THIS package is the tracked
-# stand-in for exactly that macro, which is why the bench lives here rather than
-# beside its siblings. It binds hart_tile alone and carries its own shared-bus
-# BFM and program image, so this package's source list plus that model is its
-# whole closure.
+# hdl/common/tb/BUILD.bazel hosts the sibling unit benches. This one is here
+# because mem_macros_sim.vhd in this package is the tracked stand-in for the
+# vendor RAM macro that hart_tile instantiates. It binds hart_tile alone and
+# carries its own shared-bus BFM and program image, so this package's source
+# list plus that model is its whole closure.
 #
 # The bench stops the run itself, with a failure if a check failed or the time limit passed.
 #
@@ -351,6 +348,80 @@ ghdl_test(
     sim_timeout_s = 240,
     tags = ["ghdl"],
 )
+
+# The debug ports of the tile: halt on request, halt on reset, and the ports left open.
+vhdl_source_set(
+    name = "dbg_iface_tb_srcs",
+    paths = ["hdl/common/tb/dbg_iface_tb.vhd"],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+ghdl_test(
+    name = "dbg_iface_tb",
+    size = "small",
+    srcs = [
+        ":rom_image_empty",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        ":dbg_iface_tb_srcs",
+    ],
+    entity = "dbg_iface_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 90,
+    tags = ["ghdl"],
+)
+
+# The harvested board: the field charges the supply, the chip boots from ROM and answers a
+# reader, then loses power and boots again. The other leg is a board without harvesting,
+# which must boot from flash. That leg takes four minutes and mcu_flash_boot covers the same
+# path every day, so it runs only when named.
+vhdl_source_set(
+    name = "board_harvest_tb_srcs",
+    paths = [
+        "hdl/common/tb/tb_defs.vhd",
+        "hdl/common/tb/periph_tb_pkg.vhd",
+        "hdl/common/tb/nfc_bfm_pkg.vhd",
+        "hdl/common/tb/nfc_reader_model.vhd",
+        "hdl/common/tb/ntag5_model.vhd",
+        "hdl/common/tb/harvest_supply_model.vhd",
+        "hdl/common/tb/serial_flash.vhd",
+        "hdl/common/tb/board_harvest_tb.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+[ghdl_test(
+    name = name,
+    size = "large",
+    srcs = [
+        ":rom_image_boot",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        "//opensource_sim/rv4th:pads_sim.vhd",
+        ":board_harvest_tb_srcs",
+    ],
+    cwd_files = {"//verification/isa:rv32ui-p-simple_flashed": "../rcf"},
+    data = ["//software/bootrom_mp:rom_rcf"],
+    entity = "board_harvest_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    generics = {
+        "NEGCTRL": negctrl,
+        "TEST_FILE": "../rcf/xxxrv32ui-p-simple.rcf",
+    },
+    pass_pattern = "BOARD_HARVEST_TB PASS (%s leg" % leg,
+    sim_timeout_s = 850,
+    tags = ["ghdl"] + tags,
+) for name, negctrl, leg, tags in [
+    ("board_harvest_tb", "false", "main", []),
+    ("board_harvest_disarmed_tb", "true", "NEGCTRL", ["manual"]),
+]]
 
 # The real boot ROM loads a program linked with the generated files from SPI flash and enters it.
 vhdl_source_set(

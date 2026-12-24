@@ -277,8 +277,7 @@ the block's register count and `Dflt` / `Chip` its instance count in each, all
 read out of the generated register map (`out/web/MemoryMap.json`); `RF` marks the
 blocks that instantiate the shared register-file module (`_REGFILE` in
 [`platform/common/python/rdl_vhdl.py`](platform/common/python/rdl_vhdl.py));
-`Bench` names a [`hdl/common/tb`](hdl/common/tb/BUILD.bazel) target, except NPU's,
-which is `//verification/npu`; MUTEX has none.
+`Bench` names a [`hdl/common/tb`](hdl/common/tb/BUILD.bazel) target; MUTEX has none.
 
 | Block | Function | Regs | Dflt | Chip | RF | Bench |
 |---|---|---|---|---|---|---|
@@ -287,7 +286,7 @@ which is `//verification/npu`; MUTEX has none.
 | UART | Full-duplex asynchronous serial port with hardware parity generation and checking | 5 | 2 | 2 | Y | `UART_tb` |
 | TIMER | 32-bit timer and counter with input capture, output compare and edge-aligned PWM | 8 | 2 | 2 | Y | `TIMER_tb` |
 | SYSTEM | Clock sourcing and DCO trim, reset control, watchdog, power state and a CRC16 engine | 11 | 1 | 1 | Y | `SYSTEM_tb` |
-| NPU | Fixed-point MLP accelerator that evaluates one fully-connected layer per pass | 7 | 1 | 1 | Y | `npu` |
+| NPU | Fixed-point MLP accelerator that evaluates one fully-connected layer per pass | 7 | 1 | 1 | Y | `NPU_tb` |
 | PWRCTRL | MTCMOS cold-gating controller that sequences the switchable tile power domains | 5 | 1 | 1 | - | `pwr_ctrl_tb` |
 | QSPI | Quad-SPI flash controller with configurable lane widths and execute-in-place fetch | 6 | - | 1 | Y | `QSPI_tb` |
 | I2C | I2C port that operates as bus master or as addressed slave | 9 | 2 | 2 | Y | `I2C_tb` |
