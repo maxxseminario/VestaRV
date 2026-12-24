@@ -141,7 +141,6 @@ architecture behavioral of QSPI is
     signal t_cmdw, t_adrw, t_datw, t_awid, t_dlen : std_logic_vector(1 downto 0);
     signal t_dummy_val                            : natural range 0 to 31;
     signal t_dir                                  : std_logic;
-    signal t_cmd                                  : std_logic_vector(7 downto 0);
     signal t_addr                                 : word;
 
 begin
@@ -415,7 +414,6 @@ begin
                         t_dummy_val <= slv2uint(q_dummy);
                         t_dlen      <= regs_q(SLOT_CMD)(QSPIDLEN_MSB downto QSPIDLEN_LSB);
                         t_dir       <= regs_q(SLOT_CMD)(QSPIDIR_LSB);
-                        t_cmd       <= regs_q(SLOT_CMD)(QSPICMD_MSB downto QSPICMD_LSB);
                         t_addr      <= regs_q(SLOT_ADR);
                         t_sreg      <= regs_q(SLOT_CMD)(QSPICMD_MSB downto QSPICMD_LSB) & x"000000";
                         edge_cnt    <= 2 * (8 / width_bits(q_cmdw));

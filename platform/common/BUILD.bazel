@@ -385,6 +385,25 @@ py_test(
     main = "check_runner.py",
 )
 
+# The same comparison for the copy of the testbench kept with Castalia.
+py_test(
+    name = "check_castalia_riscv_tb_vhd_test",
+    size = "small",
+    srcs = [CHECK_RUNNER],
+    args = [
+        "--script=platform/common/python/check_riscv_tb_vhd.py",
+        "--",
+        "$(rootpath :castalia_riscv_tb_vhd)",
+        "hdl/castalia/tb/riscv_tb.vhd",
+    ],
+    data = [
+        ":castalia_riscv_tb_vhd",
+        "//hdl:vhdl_sources",
+        "//platform/common/python:check_riscv_tb_vhd.py",
+    ],
+    main = "check_runner.py",
+)
+
 # The emitted C header must still be #include-able. RISCV_CC is absolutized
 # because check_memorymap_h.py rejects a relative compiler path that is not on
 # PATH, and the hermetic gcc is a runfiles-relative path.

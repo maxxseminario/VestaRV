@@ -247,6 +247,30 @@ vhdl_source_set(
     },
 }.items()]
 
+# The same bench with one event withheld: it must count exactly that one failure.
+ghdl_test(
+    name = "tile_pmp_withheld_event",
+    size = "medium",
+    srcs = [
+        ":rom_image_empty",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        ":tile_pmp_tb_srcs",
+    ],
+    entity = "tile_pmp_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    generics = {
+        "NO_DRETM": "true",
+        "RUNS": "8",
+    },
+    pass_pattern = "tile_pmp_tb: seed 1, 1 failed",
+    sim_timeout_s = 240,
+    tags = ["ghdl"],
+)
+
 # Interrupts and debug halts at every point of random programs, and in endless
 # loops, on a hart_tile behind the real arbiter. The header of
 # hdl/common/tb/tile_divert_tb.vhd says what is compared.

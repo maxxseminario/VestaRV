@@ -37,6 +37,9 @@ architecture sim of st25dv_model_tb is
     -- EEPROM write time for the model instance.
     constant TW_MODEL : time := 5 ms;
 
+    -- Longest run allowed
+    constant T_LIMIT : time := 200 ms;
+
     -- === Component declaration ===
     component st25dv_model is
         generic (
@@ -185,6 +188,16 @@ begin
             gpo_falls <= gpo_falls + 1;
         end if;
     end process gpo_mon;
+
+    -- Fails a run whose stimulus never finishes
+    watchdog : process
+    begin
+        wait until tb_done for T_LIMIT;
+        assert tb_done
+            report "ST25DV_MODEL_TB FAIL (watchdog: the stimulus never finished)"
+            severity failure;
+        wait;
+    end process watchdog;
 
     -- === Test sequence ===
     -- Stimulus and checks, one thread, groups in order.

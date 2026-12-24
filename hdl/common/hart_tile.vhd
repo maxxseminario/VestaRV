@@ -166,9 +166,6 @@ architecture behav of hart_tile is
     end component;
 
     -- === Constants ===
-    -- Unused peripheral read data
-    constant zero_periph : word_array(0 to 15) := (others => (others => '0'));
-
     -- Zero fields for the address decode
     constant SH_WIN_ZERO : std_logic_vector(31 downto SH_AW+2) := (others => '0');
     constant SH_TCM_ZERO : std_logic_vector(SH_AW+1 downto 16) := (others => '0');
@@ -204,7 +201,6 @@ architecture behav of hart_tile is
     signal mem_en      : std_logic_vector(2 downto 0);
     signal clk_mem     : std_logic_vector(2 downto 0);
     signal mem_dout    : word_array(0 to 2);
-    signal clk_periph  : std_logic_vector(15 downto 0);
 
     -- Shared-window handshake
     signal sh_sel         : std_logic;
@@ -470,18 +466,14 @@ begin
             write_data    => write_data,
             read_data     => read_data,
             mem_addr      => mem_addr,
-            addr_periph   => open,
             mab_out       => flash_mab,
             wen_fe        => wen_fe,
             GWEN          => GWEN,
             mem_en        => mem_en,
-            mem_en_periph => open,
             clk_mem       => clk_mem,
-            clk_periph    => clk_periph,
             mem_en_flash  => flash_mem_en,
             clk_mem_flash => flash_clk_mem,
             mem_dout      => mem_dout,
-            periph_dout   => zero_periph,
             flash_dout    => flash_dout
         );
 

@@ -73,9 +73,8 @@ create_clock -name clk_lfxt_pad -period 30517.578 [get_ports {prt1_in[4]}]
 #   uart0/cg_clk_tx/gate/buf                         clk_tx        <- clk_baud
 #   i2c0/CGMaster/out_gate/buf                       ClkMaster     <- smclk
 #
-# adddec's other two memory gates and all sixteen peripheral gates are
-# unconnected inside hart_tile (hdl/common/hart_tile.vhd:299 declares clk_periph
-# and nothing reads it), so synthesis removes them and they cost nothing.
+# adddec's other two memory gates drive nothing inside hart_tile, so synthesis
+# removes them and they cost nothing.
 #
 # The three chained baud gates in each of SPI0 and UART0 are the point of the
 # BUFGCE substitution: every one of them is the SAME clock as its source, let

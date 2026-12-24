@@ -1158,6 +1158,21 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# The bench-side ST25DV tag model. The bench is the I2C controller.
+ghdl_test(
+    name = "st25dv_model_tb",
+    size = "small",
+    srcs = [
+        "periph_tb_pkg.vhd",
+        "st25dv_model.vhd",
+        "st25dv_model_tb.vhd",
+    ],
+    entity = "st25dv_model_tb",
+    pass_pattern = "ST25DV_MODEL_TB PASS (1 expected negative-control failure)",
+    sim_timeout_s = 90,
+    tags = ["ghdl"],
+)
+
 # DMA and NFC: two more Xcelium-only peripheral benches ported to GHDL
 # as the oracle for their periph_regs migration. Every
 # file in either closure is tracked VHDL, with no vendor macro and no generated

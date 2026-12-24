@@ -537,7 +537,7 @@ vhdl_source_set(
 # FALSE at the entity default, so the default would grade the wrong decode;
 # SH_AW = 16 is the penta shared-window width (MCU.vhd) and must stay the
 # strict complement of the tile's sh_sel window.  adddec instantiates
-# nineteen ClkGates, which is where its 20 latch bits come from.
+# four ClkGates, which is where its 4 latch bits come from.
 ghdl_synth_test(
     name = "adddec",
     size = "small",
