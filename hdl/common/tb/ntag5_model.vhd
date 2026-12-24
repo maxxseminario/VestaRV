@@ -45,8 +45,7 @@ package ntag5_bfm_pkg is
         b           : in  std_logic_vector(7 downto 0);
         ack         : out boolean);
 
-    -- Write a frame that starts with the block address
-    -- nack_idx is the index of the first refused byte, or -1
+    -- Write a frame that starts with the block address; nack_idx is the first refused byte, or -1
     procedure i2c_write_frame(
         signal sdao : out std_logic;
         signal sclo : out std_logic;

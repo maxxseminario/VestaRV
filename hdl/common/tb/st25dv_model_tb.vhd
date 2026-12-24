@@ -254,8 +254,7 @@ begin
             d := v;
         end procedure;
 
-        -- Send a device select and report the acknowledge
-        -- A read select also takes one byte, so that the slave frees the bus
+        -- Send a device select and report the acknowledge; a read takes one byte, to free the bus
         procedure dev_probe(
             dsel  : in  std_logic_vector(7 downto 0);
             acked : out boolean) is
