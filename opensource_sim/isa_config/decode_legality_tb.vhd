@@ -26,8 +26,7 @@ architecture sim of decode_legality_tb is
     constant ZBKX   : set_t := "001000000";
     constant ZKN    : set_t := "010000000";
 
-    -- One legal encoding and the features that allow it
-    -- Field hi is funct7 and rs2, or imm12
+    -- One legal encoding and the features that allow it; hi is funct7 and rs2, or imm12
     type row_t is record
         opcode : std_logic_vector(6 downto 0);
         hi     : std_logic_vector(11 downto 0);

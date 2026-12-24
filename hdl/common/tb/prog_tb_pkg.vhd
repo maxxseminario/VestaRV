@@ -102,8 +102,7 @@ package prog_tb_pkg is
     constant DRET   : word_t := x"7B200073";
 
     -- === Memory ===
-    -- Counts down the wait states of a bus access, then draws those of the next one
-    -- A load of 0 gives none; call it once per clock
+    -- Counts down the wait states of an access, then draws the next ones; load 0 gives none, call per clock
     procedure next_stall(
         variable rand  : inout random_gen;
         variable busy  : inout boolean;

@@ -836,8 +836,7 @@ begin
     end process pwr;
 
     -- === Host interface ===
-    -- I2C target, host frames and messages
-    -- edge counts SCL edges since START, nine to a byte with its acknowledge
+    -- I2C target, host frames and messages; edge counts SCL edges since START, nine to a byte
     hip : process (
         scl,
         sda_in,

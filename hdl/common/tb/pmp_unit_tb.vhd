@@ -102,8 +102,7 @@ begin
             wait for 1 ns;
         end procedure;
 
-        -- Clear all entries
-        -- The bench sets entries directly, so it can create ones that software cannot
+        -- Clears all entries; the bench sets them directly, so it can create ones that software cannot
         procedure clear_bank is
         begin
             cfg_flat  <= (others => '0');
@@ -127,8 +126,7 @@ begin
             addr_flat(30*i+29 downto 30*i) <= std_logic_vector(v);
         end procedure;
 
-        -- Address value of a boundary
-        -- The variable is needed because VHDL-93 cannot slice a function call
+        -- Address value of a boundary; needs the variable, as VHDL-93 cannot slice a function call
         function wa(byte_addr : integer) return unsigned is
             variable t : unsigned(31 downto 0);
         begin

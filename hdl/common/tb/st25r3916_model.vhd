@@ -15,8 +15,7 @@ entity st25r3916_model is
         FIFO_DEPTH : natural := 512
     );
     port (
-        -- Shared pins: SPI in normal mode, RF signals in transparent mode
-        -- Transparent mode: SCLK is receiver enable, MOSI is modulation, MISO is received data
+        -- SPI pins; in transparent mode SCLK is receiver enable, MOSI modulation and MISO received data
         pin_bss_n   : in  std_logic := '1';
         pin_sclk    : in  std_logic := '0';
         pin_mosi    : in  std_logic := '0';
@@ -191,8 +190,7 @@ architecture behavioral of st25r3916_model is
 begin
 
     -- === SPI slave and registers ===
-    -- SPI slave, registers and transparent mode
-    -- Samples MOSI on the falling clock edge and updates MISO on the rising edge
+    -- SPI slave, registers and transparent mode; reads MOSI on the falling edge, sets MISO on the rising
     spi_proc : process (
         pin_bss_n,
         pin_sclk,

@@ -358,8 +358,7 @@ begin
                 obs_crc_ok    <= to_sl(crc_ok);
             end if;
 
-            -- The count changes last, because the bench waits for it
-            -- Do not wait for cfg_go to fall: it already has, and the wait would hang
+            -- The count changes last, as the bench waits for it; cfg_go has already fallen, so do not wait for it
             txn_v := txn_v + 1;
             obs_busy      <= '0';
             obs_txn_count <= txn_v;

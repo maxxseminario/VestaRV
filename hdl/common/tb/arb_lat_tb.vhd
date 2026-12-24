@@ -207,8 +207,7 @@ begin
             end loop;
         end procedure;
 
-        -- Pass 5: shared counter with load-reserved and store-conditional
-        -- The wait after a failure grows with the index, or equal masters could block each other
+        -- Pass 5: shared counter with LR and SC; the retry wait grows with the index to avoid livelock
         procedure test_lr_sc is
             variable attempts : natural;
         begin

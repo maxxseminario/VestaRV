@@ -142,8 +142,7 @@ architecture sim of I3C_tb is
     signal cb_pulses   : natural   := 0;
     signal cb_min_high : time      := 1 sec;
 
-    -- Fault injection and a timed IBI source for the random groups
-    -- Free-running cycle count
+    -- Cycle count, fault injection and a timed IBI source for the random groups
     signal cyc : natural := 0;
     -- Make every target drop its frame, or its dynamic address
     signal model_abort : std_logic := '0';
@@ -2428,8 +2427,7 @@ begin
             wait_falling(clk, 200);
         end procedure;
 
-        -- Both devices raise IBIs while software launches writes that win the header
-        -- hold is the longest time an IBI flag is left set, 0 until the launches end
+        -- Both devices raise IBIs during software launches; hold is the longest time an IBI flag is left set
         procedure two_devices(
             t        : i3c_txn_t;
             na       : natural;

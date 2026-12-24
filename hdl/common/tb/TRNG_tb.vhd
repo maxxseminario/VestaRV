@@ -159,8 +159,7 @@ begin
         );
 
     -- === Reference model ===
-    -- Follows the bench's own settings and reads, never a signal inside the peripheral
-    -- Same generator as the entropy source model, with a new seed while disabled
+    -- Same generator as the entropy source model, driven only by the settings and reads of the bench
     ref_lfsr_proc: process(ref_en, clk)
     begin
         if ref_en = '0' then

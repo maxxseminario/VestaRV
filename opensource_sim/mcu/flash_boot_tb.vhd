@@ -1,5 +1,5 @@
--- Boots the program of software/boottest from SPI flash, through the real boot ROM.
--- The program puts its verdict on port 4; a trap or no verdict in time is a failure.
+-- Boots the program of software/boottest from SPI flash, through the real boot ROM
+-- The program puts its verdict on port 4; a trap or no verdict in time is a failure
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -9,9 +9,13 @@ entity flash_boot_tb is
 end entity;
 
 architecture sim of flash_boot_tb is
+    -- === Signal declarations ===
+    -- Clocks and reset
     signal clk_hfxt : std_logic := '0';
     signal clk_lfxt : std_logic := '0';
     signal resetn   : std_logic := '0';
+
+    -- Port 1, its pads, the flash data and load strobe, and the verdict
     signal prt1_in  : std_logic_vector(7 downto 0);
     signal prt1_out : std_logic_vector(7 downto 0);
     signal prt1_dir : std_logic_vector(7 downto 0);
@@ -20,6 +24,7 @@ architecture sim of flash_boot_tb is
     signal load     : std_logic := '0';
     signal verdict  : std_logic_vector(7 downto 0);
 begin
+    -- === Clocks and pins ===
     -- 24 MHz and 32.768 kHz crystals
     clk_hfxt <= not clk_hfxt after 20.833 ns;
     clk_lfxt <= not clk_lfxt after 15.259 us;
@@ -40,6 +45,7 @@ begin
         prt1_in(pnum_gpio0_boot) <= '1';
     end process;
 
+    -- === Flash model ===
     -- The flash model reads its image on the rising edge
     load <= '1' after 1 us;
 
@@ -60,7 +66,8 @@ begin
             RAM_FILE_PATH => "software/boottest/xxxboot.rcf"
         );
 
-    -- Device under test
+    -- === Device under test ===
+    -- MCU that boots from the flash
     dut: entity work.MCU
         port map (
             resetn_in => resetn,
@@ -75,6 +82,7 @@ begin
             prt4_out  => verdict
         );
 
+    -- === Verdict ===
     -- Verdict and watchdog
     verdict_proc: process
     begin

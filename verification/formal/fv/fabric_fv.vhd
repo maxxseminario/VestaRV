@@ -85,7 +85,6 @@ architecture fv of fabric_fv is
     signal wdata_d : std_logic_vector(N*32-1 downto 0);
     signal lr_sc_d : std_logic_vector(N*2-1 downto 0);
 
-    -- Requests, locked windows and waiting time
     -- Outstanding request, not a stale-high req
     signal active   : std_logic_vector(N-1 downto 0);
     -- Served, but req not yet seen low

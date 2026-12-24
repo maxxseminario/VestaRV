@@ -19,8 +19,7 @@ architecture sim of I2C_tb is
     -- Peripheral clock period
     constant PERIOD : time := 100 ns;
 
-    -- Bus phase time, three phases per bit, for fast and standard mode
-    -- Not a multiple of the clock period, so that the edges move over all clock phases
+    -- Bus phase, three per bit, for fast and standard mode; no multiple of the clock, so the edges drift
     constant T      : time := 2033 ns;
     constant T_STD  : time := 8117 ns;
 

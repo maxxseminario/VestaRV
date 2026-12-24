@@ -588,8 +588,7 @@ begin
         -- B2 to B6: autoexec on data0
         procedure test_data_autoexec is
         begin
-            -- Without autoexec, a data0 access runs nothing
-            -- Wait for busy to fall before each count, as a wrong command would still be running
+            -- Without autoexec, a data0 access runs nothing; wait for busy to fall, to catch a wrong command
             mark;
             dmi_rd(A_DATA0, d);
             dmi_rd(A_DATA0, d);

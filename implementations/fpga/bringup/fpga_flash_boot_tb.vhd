@@ -1,19 +1,6 @@
 -- VestaRV: FPGA bring-up bench, boot from SPI flash (config/fpga_default.json)
--- Boots the FPGA file set (hdl/fpga/ clock, memory and analog stand-ins) out of the real mask-ROM image with BOOT
--- (P1.7) high, so the ROM takes the SPI flash path: wake the flash, stream the payload into the TCM, power the flash
--- down and jump to it.
--- FLASH_IMAGE names the flashed image (29 characters, staged at the runfiles root)
--- EXPECT is what the image must do once entered:
---   a0      a0 = 0xCAFEBABE, the ISA-test pass label (rv32ui-p-simple, the default; on a board, watch the a0 port)
---   gpio    P3.0 switches to an output (blinky, slowblink)
---   toggle  P3.0 switches to an output and toggles (gpiotoggle)
---   loop    the core is still inside the image 100 us after entry, with no trap (looptest)
---   trap    the core runs past the entry instruction, then traps (traptest)
--- Entered means hart 0's PC reached PROG_BASE_ADDR 0x8200, the address the ROM jumps to.
--- Every edge on the flash bus and every pass/fail condition is reported with its simulation time, so a logic-analyzer
--- capture on the board can be read against this run.
--- The ROM reads "rom.rcf" from the working directory (hdl/fpga/ARM_IP_ROM.vhd) and the flash model reads a
--- 29-character path; //:fpga_bringup_rom_rcf and //:fpga_bringup_flash_rcf stage both at the runfiles root.
+-- Boots the FPGA file set through the real mask ROM, which copies the flash image to the TCM and enters it
+-- Reports each flash edge and check with its time, to compare with a logic-analyzer capture on the board
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -23,7 +10,10 @@ use work.MemoryMap.all;
 
 entity fpga_flash_boot_tb is
     generic (
+        -- Flash image, a path of 29 characters; rom.rcf must be in the working directory as well
         FLASH_IMAGE : string := "fpga_bringup_flashpayload.rcf";
+
+        -- What the image must do once entered: a0, gpio, toggle, loop or trap (see the check procedures)
         EXPECT      : string := "a0"
     );
 end fpga_flash_boot_tb;
@@ -42,7 +32,7 @@ architecture behavior of fpga_flash_boot_tb is
     signal clk_hfxt : std_logic := '0';
     signal clk_lfxt : std_logic := '0';
 
-    -- Pad signals, weakly pulled low so undriven pads read a defined level.
+    -- Pad signals, weakly pulled low so undriven pads read a defined level
     signal resetn_pad : std_logic := '1';
     signal prt1 : std_logic_vector(7 downto 0) := (others => 'L');
     signal prt2 : std_logic_vector(7 downto 0) := (others => 'L');
@@ -178,8 +168,7 @@ begin
     P3_0_OUT <= prt3_out(pnum_gpio2_t0_cmp0);
 
     -- === Flash model ===
-    -- The AT45DB021E-class model riscv_tb boots every ISA test from
-    -- It starts in deep power-down, so the ROM's ABh wake-up is exercised too
+    -- Same flash model as riscv_tb; it starts in deep power-down, so the ROM must wake it
     flash_reset <= not to_X01(resetn_pad);
     flash: entity work.serial_flash
         generic map (
@@ -198,9 +187,7 @@ begin
         );
 
     -- === Boot monitors ===
-    -- Timeline: every flash chip-select edge and the wake-up, in order, with its time.
-    -- Expected sequence: CS low/high (ABh wake), CS low for the whole image read, CS high,
-    -- CS low/high (B9h power-down), then the jump
+    -- Reports each chip-select edge and the wake-up; expect wake, image read, power-down, then the jump
     ProcTimeline: process
         variable n : natural := 0;
     begin
@@ -221,7 +208,7 @@ begin
         end loop;
     end process;
 
-    -- Failure: the ROM's terminal trap (bad command word or bad segment address in the image).
+    -- Failure: the terminal trap of the ROM, from a bad command word or segment address in the image
     ProcTrap: process
     begin
         wait until reset_released;
@@ -235,7 +222,7 @@ begin
         wait;
     end process;
 
-    -- Failure: a UART start bit. TX0 idles high from reset, so the monitor shows itself by transmitting: TX falls.
+    -- Failure: a UART start bit, as TX0 idles high and only the Forth monitor transmits
     ProcMonitor: process
     begin
         wait until reset_released;
@@ -250,7 +237,7 @@ begin
         wait;
     end process;
 
-    -- Entry: hart 0's PC reaches PROG_BASE_ADDR, where the boot ROM hands over to the image.
+    -- Entry: the PC of hart 0 reaches PROG_BASE_ADDR, where the ROM hands over to the image
     ProcEntry: process
         alias core_pc is << signal .fpga_flash_boot_tb.dut.hart0.core.pc : std_logic_vector(31 downto 0) >>;
     begin
@@ -264,7 +251,7 @@ begin
     end process;
 
     -- === Verdict ===
-    -- The verdict, per EXPECT.
+    -- The verdict, per EXPECT
     ProcVerdict: process
         alias core_pc is << signal .fpga_flash_boot_tb.dut.hart0.core.pc : std_logic_vector(31 downto 0) >>;
         variable ok : boolean := false;
@@ -363,7 +350,7 @@ begin
     end process;
 
     -- === Reset ===
-    -- Reset sequence, identical to asic_default_boot_tb's.
+    -- Reset sequence, identical to the one of asic_default_boot_tb
     ProcMainTest: process
     begin
         BOOT <= '1';
@@ -415,7 +402,7 @@ begin
         a0         => a0
     );
 
-    -- GPIO4/GPIO5 have no package pads.
+    -- GPIO4 and GPIO5 have no package pads
     prt5_in <= (others => '0');
     prt6_in <= (others => '0');
 
