@@ -96,7 +96,7 @@
         "clk": {
           "main": true,
           "port": true,
-          "processes": 8,
+          "processes": 9,
           "sync": false
         }
       },
