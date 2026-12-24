@@ -646,12 +646,20 @@ begin
         end if;
     end process;
 
-    -- A done without a transfer is an error
+    -- A done without a transfer is an error, and so is a second access for one request
     dma_ghost_chk: process(clk)
+        variable served : boolean := false;
     begin
         if rising_edge(clk) then
             if dma_done = '1' then
                 sb.check(dma_busy = '1' or dma_req = '1', "DMA GHOST DONE: arb_done(4) with no txn in flight");
+            end if;
+            if s_en = '1' and conv_integer(s_master) = DMA_IDX then
+                sb.check(not served, "DMA GHOST ACCESS: the arbiter ran one request twice");
+                served := true;
+            end if;
+            if dma_req = '0' then
+                served := false;
             end if;
         end if;
     end process;
