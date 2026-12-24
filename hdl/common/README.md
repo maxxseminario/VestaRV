@@ -32,7 +32,7 @@ go here; `hdl/argus/` and `hdl/myshkin/` are frozen snapshots.
 | `adddec.vhd`, `constants.vhd`, `afe_stub.vhd` | Address decoder, global types, analog front-end stub |
 | `sync.vhd`, `w1c_flags.vhd` | Clock-domain synchronizer; write-one-to-clear flags set from another clock |
 | `periph_regs.vhd`, `regs/` | Shared register-file module; SystemRDL sources and generated packages |
-| `vesta/` | Core: multicycle FSM (`controller.vhd`), decoders, ALU, divider, CSRs, PMP, FPU, IRQ handler, tracer |
+| [`vesta/`](vesta/README.md) | Core: multicycle FSM (`fsm_unit.vhd`), decoders, ALU, divider, CSRs, PMP, FPU, IRQ handler, tracer |
 | `periph/` | GPIO, SPI, QSPI, UART, I2C, I2CTarget, I3C, TIMER, PWM, RTC, OneWire, DMA, EVFAB, TRNG, NFC, NPU, SYSTEM |
 | `commune/` | Clock gate, divider, glitch-free clock mux, CRC16, NPU floating-point units, memory wrappers |
 | `sim/` | Behavioural models: RAM, ROM, clock cells, oscillator, POR |
@@ -59,4 +59,5 @@ per-hart-class table are in the [root README](../../README.md) and the
 | `//hdl/common/synth:synth` | Synthesizability of every block |
 | `//opensource_sim:isa_regression` | Nine GHDL ISA suites; one image: `//opensource_sim/isa:rv32ui-p-add` |
 | `//hdl/common/cdc:cdc_manifest_test` | Sync instances and waiver list unchanged |
+| `//tools/python:check_core_readme_test` | Core guide names every state and file |
 | `//tools/python:check_entity_defaults_test` | Generic defaults in `vesta.vhd`, `hart_tile.vhd` agree with the generator |
