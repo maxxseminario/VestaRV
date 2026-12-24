@@ -1,0 +1,123 @@
+# VestaRV: interrupts through RVISR of the generated Castalia header, in C and C++
+# //opensource_sim/mcu:mcu_irq_c runs :rom on all five harts. :elf_test reads the linked programs.
+
+load("@rules_python//python:defs.bzl", "py_test")
+load("//toolchains/riscv:defs.bzl", "FIRMWARE_TOOLS", "PRELUDE", "rv32_firmware")
+
+package(default_visibility = ["//visibility:public"])
+
+_INCLUDE = "$$(dirname $(execpath //platform/common:castalia_memorymap_h))"
+
+_LINKER = "$$(dirname $(execpath //platform/common:castalia_memory_x))"
+
+# Name of the program: optimization flags
+_PROGRAMS = {
+    "irqtest": ["-O2"],
+    "irqtest_lto": [
+        "-Os",
+        "-flto",
+    ],
+}
+
+[rv32_firmware(
+    name = name,
+    srcs = [
+        "//software/commune:src/start.S",
+        "src/regcheck.S",
+        "src/main.c",
+        "src/mtip.cpp",
+        "//toolchains/riscv:app_base.S",
+    ],
+    hdrs = [
+        "src/irqtest.h",
+        "//platform/common:castalia_memorymap_h",
+        "//software/commune:chip_headers",
+    ],
+    copts = [
+        "-Wall",
+        "-Werror",
+        "-ffreestanding",
+        "-D__nostdlib__",
+        "-fno-exceptions",
+        "-fno-asynchronous-unwind-tables",
+    ] + flags,
+    dump_flags = ["-d"],
+    emit_hex = False,
+    flash = False,
+    includes = [
+        _INCLUDE,
+        "software/commune/include",
+    ],
+    ld_script = "//tools/build:linker-scripts/MCU.ld",
+    ld_srcs = [
+        "//platform/common:castalia_memory_x",
+        "//platform/common:castalia_periph_x",
+    ],
+    link_flags = flags + [
+        "{march}",
+        "{mabi}",
+        "-nostartfiles",
+        "-nostdlib",
+        "-L" + _LINKER,
+        "-T{ld_script}",
+        "-Wl,-Map={map}",
+        "-Wl,--section-start=.app_base=0x8000",
+    ],
+    mabi = "ilp32",
+    march = "rv32iac_zicsr_zmmul",
+    pad_bytes = 0x2000,
+) for name, flags in _PROGRAMS.items()]
+
+genrule(
+    name = "rom",
+    srcs = [
+        "src/rom.S",
+        ":irqtest.bin",
+        "//platform/common:castalia_periph_s",
+    ],
+    outs = ["irqtest_rom.rcf"],
+    cmd = PRELUDE + """
+"$$CC" -march=rv32ic -mabi=ilp32 -nostdlib -Wl,-Ttext=0,--build-id=none -I $$(dirname $(execpath //platform/common:castalia_periph_s)) \\
+    -DPROGRAM='"$(execpath :irqtest.bin)"' $(execpath src/rom.S) -o $@.elf
+"$$OBJCOPY" -O binary --pad-to=0x2000 $@.elf $@.bin
+$(execpath //tools/build:bin2rcf) $@.bin $@ --expect-words 2048
+""",
+    tools = FIRMWARE_TOOLS + ["//tools/build:bin2rcf"],
+)
+
+py_test(
+    name = "elf_test",
+    size = "small",
+    srcs = ["elf_test.py"],
+    args = [
+        "$(rootpath //platform/common:castalia_memorymap_h)",
+        "$(rootpath :irqtest.dump)",
+        "$(rootpath :irqtest_lto.dump)",
+    ],
+    data = [
+        ":irqtest.dump",
+        ":irqtest_lto.dump",
+        "//platform/common:castalia_memorymap_h",
+    ],
+)
+
+# The vector names of each generated header against the constants of the RTL
+[py_test(
+    name = "vector_names_%s_test" % chip,
+    size = "small",
+    srcs = ["vector_names_test.py"],
+    args = [
+        "$(rootpath //platform/common:%s_memorymap_h)" % chip,
+        "$(rootpath //platform/common:%s_memorymap_vhd)" % chip,
+        "$(rootpath //tools/build:linker-scripts/MCU.ld)",
+    ],
+    data = [
+        "//platform/common:%s_memorymap_h" % chip,
+        "//platform/common:%s_memorymap_vhd" % chip,
+        "//tools/build:linker-scripts/MCU.ld",
+    ],
+    main = "vector_names_test.py",
+) for chip in [
+    "castalia",
+    "castalia_b",
+]]
