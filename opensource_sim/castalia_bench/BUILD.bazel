@@ -24,6 +24,9 @@ vhdl_source_set(
         name = bench + "_srcs",
         paths = [
             "hdl/common/tb/serial_flash.vhd",
+            "hdl/common/tb/periph_tb_pkg.vhd",
+            "hdl/common/tb/dbg_bfm_pkg.vhd",
+            "hdl/common/tb/dbg_board.vhd",
             "hdl/common/tb/%s.vhd" % bench,
         ],
         pool = ["//hdl:vhdl_sources"],
@@ -34,8 +37,6 @@ vhdl_source_set(
     ]
 ]
 
-# The chip keeps its own clocks running after the last check, at 0.9 ms and 3.0 ms, so stop_time
-# ends the run. A run cut short prints no verdict and fails.
 [
     ghdl_test(
         name = bench,
@@ -60,11 +61,10 @@ vhdl_source_set(
         generics = {"NHARTS_G": "5"},
         pass_pattern = "ALL CHECKS PASSED",
         sim_timeout_s = 280,
-        stop_time = stop_time,
         tags = ["ghdl"],
     )
-    for bench, stop_time in [
-        ("dbg_dmi_tb", "3ms"),
-        ("dbg_tap_tb", "8ms"),
+    for bench in [
+        "dbg_dmi_tb",
+        "dbg_tap_tb",
     ]
 ]

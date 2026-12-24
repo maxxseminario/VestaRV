@@ -160,14 +160,6 @@ begin
         variable wcommit_v : natural := 0;
         variable dsnack_v  : natural := 0;
 
-        -- Working variables
-        variable g     : natural;
-        variable bp    : natural;
-        variable kk    : natural;
-        variable k     : natural;
-        variable ackit : boolean;
-        variable okv   : boolean;
-
         -- Pulse width set by the GPO2 register
         impure function gpo_pulse_len return time is
         begin
@@ -305,101 +297,87 @@ begin
             end if;
         end procedure;
 
-        -- Store the accepted bytes at the STOP
-        procedure commit_write is
-            variable n    : natural;
-            variable r0   : natural;
-            variable r1   : natural;
-            variable rows : natural;
-            variable wt   : time;
-            variable code : std_logic_vector(7 downto 0);
-            variable same : boolean;
+        -- Password command, with the password sent twice: open the session, or change the password
+        procedure commit_password(wt : inout time) is
         begin
-            n := wcnt;
-            if dead or n = 0 then
+            if wcnt /= 17 or wbuf(0 to 7) /= wbuf(9 to 16) then
                 return;
             end if;
-
-            wt := 0 ns;
-
-            if e2v = '1' and base_addr = A_PWD then
-                -- Password command: both copies must match
-                if n = 17 then
-                    code := wbuf(8);
-                    same := true;
-                    for j in 0 to 7 loop
-                        if wbuf(j) /= wbuf(9 + j) then same := false; end if;
-                    end loop;
-                    if same then
-                        -- Present a password
-                        if code = x"09" then
-                            sso := '1';
-                            for j in 0 to 7 loop
-                                if wbuf(j) /= pwd(j) then sso := '0'; end if;
-                            end loop;
-
-                        -- Change the password
-                        elsif code = x"07" then
-                            if sso = '1' then
-                                for j in 0 to 7 loop pwd(j) := wbuf(j); end loop;
-                                wt := T_W;
-                            end if;
-                        end if;
-                    end if;
+            if wbuf(8) = x"09" then
+                sso := '0';
+                if wbuf(0 to 7) = pwd then
+                    sso := '1';
                 end if;
+            elsif wbuf(8) = x"07" and sso = '1' then
+                pwd := wbuf(0 to 7);
+                wt  := T_W;
+            end if;
+        end procedure;
 
-            elsif e2v = '1' then
-                -- System register
-                sysr(base_addr) := wbuf(0);
-                wt := T_W;
+        -- System register; some settings also change a dynamic register
+        procedure commit_system is
+        begin
+            sysr(base_addr) := wbuf(0);
+            if base_addr = 16#00# then
+                gpo_dyn_en := wbuf(0)(0);
+            elsif base_addr = 16#02# then
+                if wbuf(0)(0) = '0' then eh_en := '1'; end if;
+            elsif base_addr = 16#0D# then
+                if wbuf(0)(0) = '0' then mb_ctrl(0) := '0'; end if;
+            end if;
+        end procedure;
 
-                -- Settings that also change a dynamic register
-                if base_addr = 16#00# then
+        -- Dynamic register
+        procedure commit_dynamic is
+        begin
+            case base_addr is
+                when 16#2000# =>
                     gpo_dyn_en := wbuf(0)(0);
-                elsif base_addr = 16#02# then
-                    if wbuf(0)(0) = '0' then eh_en := '1'; end if;
-                elsif base_addr = 16#0D# then
-                    if wbuf(0)(0) = '0' then mb_ctrl(0) := '0'; end if;
-                end if;
-
-            elsif base_addr <= A_USER_TOP then
-                -- User memory, with a write time for each row
-                for j in 0 to n - 1 loop
-                    umem(base_addr + j) := wbuf(j);
-                end loop;
-                r0   := base_addr / 16;
-                r1   := (base_addr + n - 1) / 16;
-                rows := r1 - r0 + 1;
-                wt   := rows * T_W;
-
-            elsif base_addr >= A_DYN_LO and base_addr <= A_DYN_HI then
-                -- Dynamic registers, written at once
-                if base_addr = 16#2000# then
-                    gpo_dyn_en := wbuf(0)(0);
-                elsif base_addr = 16#2002# then
+                when 16#2002# =>
                     eh_en := wbuf(0)(0);
-                elsif base_addr = 16#2003# then
+                when 16#2003# =>
                     rf_mngt_dyn := wbuf(0);
-                elsif base_addr = 16#2006# then
+                when 16#2006# =>
                     -- The mailbox can be enabled only if the system setting allows it
                     mb_ctrl(0) := wbuf(0)(0) and sysr(16#0D#)(0);
                     if mb_ctrl(0) = '0' then
                         mb_ctrl(7 downto 1) := (others => '0');
                         mb_len := (others => '0');
                     end if;
-                end if;
+                when others =>
+                    null;
+            end case;
+        end procedure;
 
+        -- Store the accepted bytes at the STOP
+        procedure commit_write is
+            variable last : natural;
+            variable wt   : time := 0 ns;
+        begin
+            if dead or wcnt = 0 then
+                return;
+            end if;
+
+            last := base_addr + wcnt - 1;
+            if e2v = '1' and base_addr = A_PWD then
+                commit_password(wt);
+            elsif e2v = '1' then
+                commit_system;
+                wt := T_W;
+            elsif base_addr <= A_USER_TOP then
+                -- User memory, with a write time for each row
+                umem(base_addr to last) := wbuf(0 to wcnt - 1);
+                wt := (last / 16 - base_addr / 16 + 1) * T_W;
+            elsif base_addr >= A_DYN_LO and base_addr <= A_DYN_HI then
+                commit_dynamic;
             elsif base_addr = A_MB_LO then
                 -- Mailbox message, written at once
-                for j in 0 to n - 1 loop
-                    mbox(j) := wbuf(j);
-                end loop;
-                mb_len     := std_logic_vector(to_unsigned(n - 1, 8));
+                mbox(0 to wcnt - 1) := wbuf(0 to wcnt - 1);
+                mb_len     := std_logic_vector(to_unsigned(wcnt - 1, 8));
                 mb_ctrl(1) := '1';
                 mb_ctrl(6) := '1';
                 mb_ctrl(7) := '0';
             end if;
-
             wcommit_v := wcommit_v + 1;
 
             if wt > 0 ns then
@@ -441,29 +419,12 @@ begin
             obs_busy    <= '0';
         end procedure;
 
-    begin
-        -- Power-on reset
-        if resetn'event and to_X01(resetn) = '1' then
-            do_boot;
-        end if;
-
-        -- RF field change
-        if rf_field'event then
-            if to_X01(rf_field) = '1' then
-                it_sts(4) := '1';
-            else
-                it_sts(3) := '1';
-            end if;
-            gpo_pulse(sysr(16#00#)(4));
-        end if;
-
-        if rf_put_msg'event and to_X01(rf_put_msg) = '1' then
-            -- An RF reader leaves a message, if the mailbox is on and free
-            if mb_ctrl(0) = '1' and mb_ctrl(1) = '0' and mb_ctrl(2) = '0'
-               and rf_put_len > 0 and rf_put_len <= 256 then
+        -- An RF reader leaves a message, if the mailbox is on and free
+        procedure rf_put is
+        begin
+            if mb_ctrl(2 downto 0) = "001" and rf_put_len > 0 and rf_put_len <= 256 then
                 for i in 0 to rf_put_len - 1 loop
-                    mbox(i) := std_logic_vector(unsigned(rf_put_seed) +
-                                                to_unsigned(i mod 256, 8));
+                    mbox(i) := std_logic_vector(unsigned(rf_put_seed) + to_unsigned(i mod 256, 8));
                 end loop;
                 mb_len     := std_logic_vector(to_unsigned(rf_put_len - 1, 8));
                 mb_ctrl(2) := '1';
@@ -472,225 +433,240 @@ begin
                 it_sts(5)  := '1';
                 gpo_pulse(sysr(16#00#)(5));
             end if;
-        end if;
+        end procedure;
 
-        if rf_get_msg'event and to_X01(rf_get_msg) = '1' then
-            -- An RF reader takes the message
-            if mb_ctrl(0) = '1' and mb_ctrl(1) = '1' then
+        -- An RF reader takes the message
+        procedure rf_get is
+        begin
+            if mb_ctrl(1 downto 0) = "11" then
                 mb_ctrl(1) := '0';
                 it_sts(6)  := '1';
                 gpo_pulse(sysr(16#00#)(6));
             end if;
+        end procedure;
+
+        -- START, which keeps the address counter so that random reads work
+        procedure i2c_start is
+        begin
+            edge      := 0;
+            shift     := (others => '0');
+            dev_ok    := false;
+            rfsw      := false;
+            is_read   := false;
+            dead      := false;
+            rd_dead   := false;
+            mb_end_rd := false;
+            wcnt      := 0;
+            active    := true;
+        end procedure;
+
+        -- STOP
+        procedure i2c_stop is
+        begin
+            if active then
+                if not is_read then
+                    commit_write;
+                end if;
+
+                -- Reading the last message byte frees the mailbox
+                if mb_end_rd then
+                    mb_ctrl(2) := '0';
+                    mb_end_rd  := false;
+                end if;
+                txn_v := txn_v + 1;
+            end if;
+            active := false;
+        end procedure;
+
+        -- Effects of a byte that was sent
+        procedure end_read_byte is
+        begin
+            -- Reading the interrupt status clears it
+            if e2v = '0' and addr_ctr = 16#2005# then
+                it_sts := (others => '0');
+            end if;
+            if e2v = '0' and mb_ctrl(0) = '1' and addr_ctr <= A_MB_HI
+               and addr_ctr = A_MB_LO + to_integer(unsigned(mb_len)) then
+                mb_end_rd := true;
+            end if;
+            addr_ctr := addr_ctr + 1;
+        end procedure;
+
+        -- Rising clock edge: sample
+        procedure sample_bit is
+            constant IN_SELECT : boolean := edge < 9;
+        begin
+            if edge mod 9 < 8 then
+                if IN_SELECT or (dev_ok and not rfsw and not is_read) then
+                    shift := shift(6 downto 0) & to_X01(sda_in);
+                end if;
+            elsif not IN_SELECT and dev_ok and not rfsw and is_read then
+                if not rd_dead then
+                    end_read_byte;
+                end if;
+
+                -- No acknowledge means that this was the last byte
+                if to_X01(sda_in) = '1' then
+                    rd_dead := true;
+                end if;
+            end if;
+            edge := edge + 1;
+        end procedure;
+
+        -- Device select, compared with the I2C setup register; no answer during a write cycle
+        procedure take_device_select is
+        begin
+            obs_devsel <= shift;
+            is_read    := shift(0) = '1';
+            e2v        := shift(3);
+            dev_ok     := false;
+            rfsw       := false;
+            if now >= busy_to and shift(7 downto 4) = sysr(16#0E#)(3 downto 0)
+               and shift(1) = sysr(16#0E#)(4) then
+                if shift(2) = '1' then
+                    dev_ok := true;
+                elsif shift(0) = '0' and sysr(16#0E#)(5) = '1' then
+                    -- RF switch command, which has no effect here except on an observation
+                    dev_ok   := true;
+                    rfsw     := true;
+                    rf_off_v := '0';
+                    if shift(3) = '0' then
+                        rf_off_v := '1';
+                        gpo_pulse(sysr(16#01#)(1));
+                    end if;
+                end if;
+            end if;
+
+            if dev_ok then
+                sda_oe <= '1';
+            else
+                dsnack_v := dsnack_v + 1;
+            end if;
+        end procedure;
+
+        -- Byte of a write frame: two address bytes, then data
+        procedure take_byte(k : in natural) is
+            variable ok : boolean := true;
+        begin
+            if k = 0 then
+                base_hi := shift;
+            elsif k = 1 then
+                base_addr := to_integer(unsigned(base_hi)) * 256 + to_integer(unsigned(shift));
+                addr_ctr  := base_addr;
+                obs_addr  <= base_addr;
+            else
+                wr_allowed(k - 2, ok);
+                ok := ok and not dead;
+                if ok then
+                    wbuf(k - 2) := shift;
+                    wcnt        := k - 1;
+                end if;
+
+                -- Refuse all later bytes too
+                dead := not ok;
+            end if;
+            if ok then
+                sda_oe <= '1';
+            end if;
+        end procedure;
+
+        -- Bit of a read frame; a failed read gives all ones from here on
+        procedure send_bit(n : in natural) is
+            variable ok : boolean;
+        begin
+            if n = 0 then
+                rbyte := x"FF";
+                if not rd_dead then
+                    rd_fetch(addr_ctr, e2v, rbyte, ok);
+                    rd_dead := not ok;
+                end if;
+                obs_addr <= addr_ctr;
+            end if;
+            if n < 8 and rbyte(7 - (n mod 8)) = '0' then
+                sda_oe <= '1';
+            end if;
+        end procedure;
+
+        -- Falling clock edge: drive the next bit
+        procedure drive_bit is
+            constant BYTE_NO : natural := edge / 9;
+            constant BIT_NO  : natural := edge mod 9;
+        begin
+            sda_oe <= '0';
+            if BYTE_NO = 0 then
+                if BIT_NO = 8 then
+                    take_device_select;
+                end if;
+            elsif dev_ok and not rfsw then
+                if is_read then
+                    send_bit(BIT_NO);
+                elsif BIT_NO = 8 then
+                    take_byte(BYTE_NO - 1);
+                end if;
+            end if;
+        end procedure;
+
+        -- Show the state and the energy harvesting output
+        procedure publish is
+        begin
+            obs_txn_count   <= txn_v;
+            obs_wcommit     <= wcommit_v;
+            obs_devsel_nack <= dsnack_v;
+            obs_it_sts      <= it_sts;
+            obs_mb_ctrl     <= mb_ctrl;
+            obs_mb_len      <= mb_len;
+            obs_i2c_sso     <= sso;
+            obs_rf_off      <= rf_off_v;
+            eh_enabled      <= eh_en;
+            veh_active      <= '0';
+            veh_avail_ua    <= 0;
+            if eh_en = '1' and to_X01(rf_field) = '1' then
+                veh_active   <= '1';
+                veh_avail_ua <= cfg_veh_ua;
+            end if;
+        end procedure;
+
+    begin
+        -- Power-on reset
+        if resetn'event and to_X01(resetn) = '1' then
+            do_boot;
         end if;
 
-        -- An RF reader wrote the EEPROM
+        -- RF side
+        if rf_field'event then
+            if to_X01(rf_field) = '1' then
+                it_sts(4) := '1';
+            else
+                it_sts(3) := '1';
+            end if;
+            gpo_pulse(sysr(16#00#)(4));
+        end if;
+        if rf_put_msg'event and to_X01(rf_put_msg) = '1' then
+            rf_put;
+        end if;
+        if rf_get_msg'event and to_X01(rf_get_msg) = '1' then
+            rf_get;
+        end if;
         if rf_write_ee'event and to_X01(rf_write_ee) = '1' then
             it_sts(7) := '1';
             gpo_pulse(sysr(16#00#)(7));
         end if;
 
-        -- === I2C protocol ===
-        -- Counts clock edges in groups of nine: eight data bits and the acknowledge
+        -- I2C side; clock edges count in groups of nine, eight data bits and the acknowledge
         if sda_in'event and to_X01(scl) = '1' then
+            sda_oe <= '0';
             if to_X01(sda_in) = '0' then
-                -- START, which keeps the address counter so that random reads work
-                edge      := 0;
-                shift     := (others => '0');
-                dev_ok    := false;
-                rfsw      := false;
-                is_read   := false;
-                dead      := false;
-                rd_dead   := false;
-                mb_end_rd := false;
-                wcnt      := 0;
-                active    := true;
-                sda_oe    <= '0';
+                i2c_start;
             else
-                -- STOP
-                if active then
-                    if not is_read then
-                        commit_write;
-                    end if;
-                    if mb_end_rd then
-                        -- Reading the last message byte frees the mailbox
-                        mb_ctrl(2) := '0';
-                        mb_end_rd  := false;
-                    end if;
-                    txn_v := txn_v + 1;
-                end if;
-                active := false;
-                sda_oe <= '0';
+                i2c_stop;
             end if;
-
-        -- Rising clock edge: sample
         elsif active and scl'event and to_X01(scl) = '1' then
-            g  := edge / 9;
-            bp := edge mod 9;
-
-            if bp < 8 then
-                if g = 0 or (dev_ok and (not rfsw) and (not is_read)) then
-                    shift := shift(6 downto 0) & to_X01(sda_in);
-                end if;
-            else
-                if g = 0 then
-                    null;
-                elsif dev_ok and (not rfsw) and is_read then
-                    -- A byte was sent: apply its read effects, then look at the acknowledge
-                    if not rd_dead then
-                        -- Reading the interrupt status clears it
-                        if e2v = '0' and addr_ctr = 16#2005# then
-                            it_sts := (others => '0');
-                        end if;
-                        if e2v = '0' and addr_ctr >= A_MB_LO and addr_ctr <= A_MB_HI
-                           and mb_ctrl(0) = '1'
-                           and (addr_ctr - A_MB_LO) = to_integer(unsigned(mb_len)) then
-                            mb_end_rd := true;
-                        end if;
-                        addr_ctr := addr_ctr + 1;
-                    end if;
-
-                    -- No acknowledge means that this was the last byte
-                    if to_X01(sda_in) = '1' then
-                        rd_dead := true;
-                    end if;
-                end if;
-            end if;
-
-            edge := edge + 1;
-
-        -- Falling clock edge: drive the next bit
+            sample_bit;
         elsif active and scl'event and to_X01(scl) = '0' then
-            g  := edge / 9;
-            bp := edge mod 9;
-
-            if g = 0 then
-                if bp = 8 then
-                    -- Device select, compared with the I2C setup register
-                    obs_devsel <= shift;
-                    is_read    := (shift(0) = '1');
-                    e2v        := shift(3);
-                    dev_ok     := false;
-                    rfsw       := false;
-
-                    -- No answer during a write cycle
-                    if now < busy_to then
-                        dev_ok := false;
-                    elsif shift(7 downto 4) = sysr(16#0E#)(3 downto 0)
-                          and shift(1) = sysr(16#0E#)(4) then
-                        if shift(2) = '1' then
-                            dev_ok := true;
-                        elsif shift(0) = '0' and sysr(16#0E#)(5) = '1' then
-                            -- RF switch command, which has no effect here except on an observation
-                            dev_ok := true;
-                            rfsw   := true;
-                            if shift(3) = '0' then
-                                rf_off_v := '1';
-                                gpo_pulse(sysr(16#01#)(1));
-                            else
-                                rf_off_v := '0';
-                            end if;
-                        end if;
-                    end if;
-
-                    -- Acknowledge the device select
-                    if dev_ok then
-                        sda_oe <= '1';
-                    else
-                        sda_oe   <= '0';
-                        dsnack_v := dsnack_v + 1;
-                    end if;
-                else
-                    sda_oe <= '0';
-                end if;
-
-            elsif dev_ok and (not rfsw) and (not is_read) then
-                -- Write frame: two address bytes, then data
-                if bp = 8 then
-                    kk    := g - 1;
-                    ackit := false;
-                    if kk = 0 then
-                        base_hi := shift;
-                        ackit   := true;
-                    elsif kk = 1 then
-                        base_addr := to_integer(unsigned(base_hi)) * 256 +
-                                     to_integer(unsigned(shift));
-                        addr_ctr  := base_addr;
-                        obs_addr  <= base_addr;
-                        ackit     := true;
-                    else
-                        k := kk - 2;
-                        if dead then
-                            ackit := false;
-                        else
-                            wr_allowed(k, ackit);
-                            if ackit then
-                                wbuf(k) := shift;
-                                wcnt    := k + 1;
-                            else
-                                -- Refuse all later bytes too
-                                dead := true;
-                            end if;
-                        end if;
-                    end if;
-                    if ackit then
-                        sda_oe <= '1';
-                    else
-                        sda_oe <= '0';
-                    end if;
-                else
-                    sda_oe <= '0';
-                end if;
-
-            elsif dev_ok and (not rfsw) and is_read then
-                -- Read frame: send data bytes
-                if bp = 0 then
-                    if rd_dead then
-                        rbyte := x"FF";
-                    else
-                        rd_fetch(addr_ctr, e2v, rbyte, okv);
-
-                        -- A failed read gives all ones from here on
-                        if not okv then
-                            rd_dead := true;
-                            rbyte   := x"FF";
-                        end if;
-                    end if;
-                    obs_addr <= addr_ctr;
-                end if;
-                if bp < 8 then
-                    if rbyte(7 - bp) = '0' then
-                        sda_oe <= '1';
-                    else
-                        sda_oe <= '0';
-                    end if;
-                else
-                    sda_oe <= '0';
-                end if;
-
-            else
-                sda_oe <= '0';
-            end if;
+            drive_bit;
         end if;
 
-        -- Publish the state
-        obs_txn_count   <= txn_v;
-        obs_wcommit     <= wcommit_v;
-        obs_devsel_nack <= dsnack_v;
-        obs_it_sts      <= it_sts;
-        obs_mb_ctrl     <= mb_ctrl;
-        obs_mb_len      <= mb_len;
-        obs_i2c_sso     <= sso;
-        obs_rf_off      <= rf_off_v;
-
-        -- Energy harvesting output
-        eh_enabled <= eh_en;
-        if eh_en = '1' and to_X01(rf_field) = '1' then
-            veh_active   <= '1';
-            veh_avail_ua <= cfg_veh_ua;
-        else
-            veh_active   <= '0';
-            veh_avail_ua <= 0;
-        end if;
+        publish;
     end process dev;
 
 end architecture behavioral;

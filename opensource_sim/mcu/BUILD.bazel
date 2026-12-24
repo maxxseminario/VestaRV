@@ -426,7 +426,7 @@ vhdl_source_set(
         "NEGCTRL": negctrl,
         "TEST_FILE": "../rcf/xxxrv32ui-p-simple.rcf",
     },
-    pass_pattern = "BOARD_HARVEST_TB PASS (%s leg" % leg,
+    pass_pattern = "BOARD_HARVEST_TB: ALL CHECKS PASSED, %s leg" % leg,
     sim_timeout_s = 850,
     tags = ["ghdl"] + tags,
 ) for name, negctrl, leg, tags in [

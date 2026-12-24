@@ -4,7 +4,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use std.env.all;
 use work.periph_tb_pkg.all;
 use work.nfc_bfm_pkg.all;
 
@@ -238,20 +237,15 @@ begin
     -- Runs all test groups
     stim_proc : process
 
-        variable v       : std_logic_vector(7 downto 0);
-        variable d0      : std_logic_vector(7 downto 0);
-        variable d1      : std_logic_vector(7 downto 0);
-        variable d2      : std_logic_vector(7 downto 0);
-        variable dummy   : std_logic_vector(7 downto 0);
-        variable n0      : natural;
-        variable n1      : natural;
-        variable f0      : natural;
-        variable w0      : natural;
-        variable neg_val : std_logic_vector(7 downto 0);
-        variable exp_err : natural;
-        variable fr      : nfc_byte_array(0 to NFC_MAX_BYTES - 1);
-        variable t0      : natural;
-        variable ok      : boolean;
+        variable v     : std_logic_vector(7 downto 0);
+        variable d0    : std_logic_vector(7 downto 0);
+        variable d1    : std_logic_vector(7 downto 0);
+        variable d2    : std_logic_vector(7 downto 0);
+        variable dummy : std_logic_vector(7 downto 0);
+        variable n0    : natural;
+        variable f0    : natural;
+        variable w0    : natural;
+        variable ok    : boolean;
 
         -- Starts a frame
         procedure spi_open is
@@ -430,497 +424,518 @@ begin
             end loop;
         end procedure;
 
+        -- Reads one register and compares it
+        procedure check_reg(
+            a   : natural;
+            exp : std_logic_vector(7 downto 0);
+            tag : string) is
+        begin
+            reg_rd(a, v);
+            sb.check_slv(tag, v, exp);
+        end procedure;
+
+        -- Reset values
+        procedure test_reset_values is
+        begin
+            report "=== G-RST: reset defaults ===" severity note;
+            sb.check_bit("G-RST: transparent_mode is 0 out of reset", transparent_mode, '0');
+            sb.check_bit("G-RST: MISO is tristate with BSS idle high", miso_net, 'Z');
+
+            check_reg(A_IC_ID, x"2A", "G-RST: IC identity (0x3F) = 0x2A (ic_type 00101 / ic_rev 010)");
+            check_reg(A_MODE, x"08", "G-RST: Mode definition (0x03) = 0x08 (om0 default 1)");
+            check_reg(A_OP_CTRL, x"00", "G-RST: Operation control (0x02) = 0x00");
+            check_reg(A_IO_CONF1, x"00", "G-RST: IO configuration 1 (0x00) = 0x00");
+            sb.check_bit("G-RST: MISO released again after the frame", miso_net, 'Z');
+            sb.check_slv(
+                "G-RST: last operation-mode byte was a register read of 0x00",
+                obs_last_mode,
+                x"40");
+        end procedure;
+
+        -- Register write and read
+        procedure test_registers is
+        begin
+            report "=== G-REG: register write / read ===" severity note;
+            f0 := obs_frame_count;
+            reg_wr(A_AUX, x"5A");
+            check_reg(A_AUX, x"5A", "G-REG: Auxiliary definition (0x0A) round-trips 0x5A");
+            sb.check_slv(
+                "G-REG: last decoded register address = 0x0A",
+                obs_last_addr,
+                "001010");
+            sb.check_true("G-REG: two more SPI frames completed", obs_frame_count = f0 + 2);
+
+            -- A second register, so that an echo cannot pass
+            reg_wr(A_ISO14443A, x"A5");
+            check_reg(A_ISO14443A, x"A5", "G-REG: ISO14443A settings (0x05) round-trips 0xA5");
+            check_reg(A_AUX, x"5A", "G-REG: 0x0A still holds 0x5A (independent storage)");
+
+            -- A write to a read-only register is refused
+            n0 := obs_reject_count;
+            reg_wr(A_IC_ID, x"FF");
+            sb.check_true("G-REG: write to read-only IC identity is refused",
+                          obs_reject_count = n0 + 1);
+            check_reg(A_IC_ID, x"2A", "G-REG: IC identity unchanged after the refused write");
+        end procedure;
+
+        -- Address increment
+        procedure test_address_increment is
+        begin
+            report "=== G-AINC: address auto-increment ===" severity note;
+            reg_wr3(A_ISO14443A, x"11", x"22", x"33");
+            reg_rd3(A_ISO14443A, d0, d1, d2);
+            sb.check_slv("G-AINC: 0x05 = 0x11", d0, x"11");
+            sb.check_slv("G-AINC: 0x06 = 0x22 (auto-incremented)", d1, x"22");
+            sb.check_slv("G-AINC: 0x07 = 0x33 (auto-incremented)", d2, x"33");
+        end procedure;
+
+        -- Direct commands; the first one is accepted without effect
+        procedure test_commands is
+        begin
+            report "=== G-CMD: direct commands ===" severity note;
+            n0 := obs_cmd_count;
+            direct_cmd(x"D3");
+            sb.check_true("G-CMD: direct command counted", obs_cmd_count = n0 + 1);
+            sb.check_slv("G-CMD: last direct command byte = 0xD3", obs_last_cmd, x"D3");
+
+            -- The set-default command restores the registers
+            direct_cmd(x"C1");
+            sb.check_slv(
+                "G-CMD: last direct command byte = 0xC1 (Set default)",
+                obs_last_cmd,
+                x"C1");
+            check_reg(A_AUX, x"00", "G-CMD: Set default restored 0x0A to 0x00");
+            check_reg(A_MODE, x"08", "G-CMD: Set default restored 0x03 to its 0x08 default");
+            check_reg(A_IC_ID, x"2A", "G-CMD: IC identity survives Set default");
+        end procedure;
+
+        -- FIFO, refused while the part is disabled
+        procedure test_fifo is
+        begin
+            report "=== G-FIFO: FIFO load / read + en gate ===" severity note;
+            check_reg(A_OP_CTRL, x"00", "G-FIFO: en is clear before the gate test");
+            n0 := obs_reject_count;
+            fifo_wr3(x"DE", x"AD", x"01");
+            sb.check_true("G-FIFO: FIFO load refused while en = 0",
+                          obs_fifo_level = 0 and obs_reject_count = n0 + 1);
+
+            -- Enabled
+            reg_wr(A_OP_CTRL, x"80");
+            fifo_wr3(x"DE", x"AD", x"01");
+            sb.check_true("G-FIFO: three bytes loaded with en = 1", obs_fifo_level = 3);
+            fifo_rd3(d0, d1, d2);
+            sb.check_slv("G-FIFO: FIFO byte 0 reads back", d0, x"DE");
+            sb.check_slv("G-FIFO: FIFO byte 1 reads back", d1, x"AD");
+            sb.check_slv("G-FIFO: FIFO byte 2 reads back", d2, x"01");
+
+            fifo_wr3(x"01", x"02", x"03");
+            sb.check_true("G-FIFO: FIFO refilled", obs_fifo_level = 3);
+
+            -- Clear command
+            direct_cmd(x"DB");
+            sb.check_true("G-FIFO: Clear FIFO (0xDB) empties it", obs_fifo_level = 0);
+        end procedure;
+
+        -- Register space B
+        procedure test_space_b is
+        begin
+            report "=== G-SPB: space-B access (0xFB prefix) ===" severity note;
+            regb_wr(B_CORR1, x"77");
+            regb_rd(B_CORR1, v);
+            sb.check_slv("G-SPB: space-B 0x0C round-trips 0x77", v, x"77");
+            check_reg(B_CORR1, x"00", "G-SPB: SPACE-A 0x0C is a different register (still 0x00)");
+            sb.check_bit(
+                "G-SPB: the space-B prefix is dropped at the BSS rising edge",
+                obs_space_b,
+                '0');
+
+            -- This address does not exist in space B
+            n0 := obs_reject_count;
+            regb_wr(A_IO_CONF1, x"33");
+            sb.check_true("G-SPB: write to a non-existent space-B address is refused",
+                          obs_reject_count = n0 + 1);
+        end procedure;
+
+        -- Interrupt pin; reading the status clears it
+        procedure test_interrupt is
+        begin
+            report "=== G-IRQ: interrupt pin / read-and-clear ===" severity note;
+            cfg_irq_bits    <= x"01";
+            cfg_irq_trigger <= '1';
+            wait for 100 ns;
+            cfg_irq_trigger <= '0';
+            wait for 100 ns;
+            sb.check_bit("G-IRQ: IRQ pin rises on an unmasked interrupt", pin_irq, '1');
+            check_reg(A_IRQ_MAIN, x"01", "G-IRQ: Main interrupt register reads the injected bit");
+            sb.check_bit("G-IRQ: IRQ pin drops once the status has been read", pin_irq, '0');
+
+            -- A masked source leaves the pin low
+            reg_wr(A_MASK_MAIN, x"02");
+            cfg_irq_bits    <= x"02";
+            cfg_irq_trigger <= '1';
+            wait for 100 ns;
+            cfg_irq_trigger <= '0';
+            wait for 100 ns;
+            sb.check_bit("G-IRQ: a MASKED source does not raise the pin", pin_irq, '0');
+            check_reg(A_IRQ_MAIN, x"02", "G-IRQ: the masked status bit is still readable");
+            reg_wr(A_MASK_MAIN, x"00");
+        end procedure;
+
+        -- Field-detect output
+        procedure test_field_output is
+        begin
+            report "=== G-EXTLM: field detector output ===" severity note;
+            tb_field <= '1';
+            wait for 100 ns;
+            sb.check_bit(
+                "G-EXTLM: no field-detect output while en_fd_c = 00",
+                pin_ext_lm,
+                '0');
+
+            -- Detector on
+            reg_wr(A_OP_CTRL, x"83");
+            wait for 100 ns;
+            sb.check_bit(
+                "G-EXTLM: field-detect output live once en_fd_c /= 00",
+                pin_ext_lm,
+                '1');
+            tb_field <= '0';
+            wait for 100 ns;
+            sb.check_bit("G-EXTLM: follows the field going away", pin_ext_lm, '0');
+            tb_field <= '1';
+            wait for 100 ns;
+        end procedure;
+
+        -- Clock output
+        procedure test_clock_output is
+            variable n1 : natural;
+        begin
+            report "=== G-CLK: MCU_CLK output gating ===" severity note;
+            n0 := mclk_edges;
+            wait for 2 us;
+            n1 := mclk_edges;
+            sb.check_true("G-CLK: carrier clock present on MCU_CLK with en = 1", n1 > n0);
+
+            -- Output switched off
+            reg_wr(A_IO_CONF1, x"06");
+            wait for 500 ns;
+            n0 := mclk_edges;
+            wait for 2 us;
+            sb.check_true("G-CLK: out_cl = 11 holds MCU_CLK permanently low",
+                          mclk_edges = n0);
+            sb.check_bit("G-CLK: MCU_CLK level is low when disabled", pin_mcu_clk, '0');
+
+            -- The low-frequency clock appears while the part is disabled
+            reg_wr(A_IO_CONF1, x"00");
+            reg_wr(A_OP_CTRL, x"03");
+            wait for 500 ns;
+            n0 := mclk_edges;
+            wait for 4 us;
+            sb.check_true("G-CLK: 32 kHz LF clock appears on MCU_CLK while en = 0",
+                          mclk_edges > n0);
+
+            -- Low-frequency clock off
+            reg_wr(A_IO_CONF1, x"01");
+            wait for 500 ns;
+            n0 := mclk_edges;
+            wait for 4 us;
+            sb.check_true("G-CLK: lf_clk_off suppresses the LF clock", mclk_edges = n0);
+            reg_wr(A_IO_CONF1, x"00");
+        end procedure;
+
+        -- RF is blocked in normal mode
+        procedure test_rf_blocked is
+        begin
+            report "=== G-GATE-RF(a): RF blocked in normal mode ===" severity note;
+            reg_wr(A_OP_CTRL, x"C3");
+            sclk <= '0';
+            wait for 100 ns;
+            n0 := obs_rf_blocked_edges;
+            w0 := miso_edges;
+            for i in 1 to 4 loop
+                tb_env <= '0';
+                wait for 200 ns;
+                tb_env <= '1';
+                wait for 200 ns;
+            end loop;
+            sb.check_true("G-GATE-RF(a): every envelope edge is counted as BLOCKED",
+                          obs_rf_blocked_edges = n0 + 8);
+            sb.check_true("G-GATE-RF(a): MISO never moved (no RF leaked through)",
+                          miso_edges = w0);
+            sb.check_bit("G-GATE-RF(a): MISO is still tristate", miso_net, 'Z');
+            sb.check_bit(
+                "G-GATE-RF(a): no load modulation is driven either",
+                loadmod,
+                '0');
+        end procedure;
+
+        -- Entry into transparent mode
+        procedure test_transparent_entry is
+        begin
+            report "=== G-TP: transparent-mode entry ===" severity note;
+
+            -- Refused while the part is disabled
+            reg_wr(A_OP_CTRL, x"00");
+            n0 := obs_reject_count;
+            direct_cmd(x"DC");
+            sb.check_bit(
+                "G-TP: 0xDC with en = 0 does NOT enter transparent mode",
+                transparent_mode,
+                '0');
+            sb.check_true("G-TP: the refused 0xDC is counted as a rejection",
+                          obs_reject_count = n0 + 1);
+
+            -- Enabled: the mode starts at the end of the command frame
+            reg_wr(A_OP_CTRL, x"C3");
+            spi_open;
+            spi_byte(x"DC", dummy);
+            sb.check_bit(
+                "G-TP: mid-frame the part is still in normal SPI mode",
+                transparent_mode,
+                '0');
+            wait for TCS;
+            bss_n <= '1';
+            wait for TCS;
+            sb.check_bit(
+                "G-TP: transparent mode engages on the BSS RISING edge",
+                transparent_mode,
+                '1');
+            sb.check_bit(
+                "G-TP: MISO is actively driven in transparent mode",
+                pin_miso_oe,
+                '1');
+        end procedure;
+
+        -- RF passes in transparent mode; SCLK now enables the receiver
+        procedure test_transparent_rf is
+        begin
+            report "=== G-TP-RF: RF pass-through while transparent ===" severity note;
+            sclk <= '1';
+            wait for 100 ns;
+            tb_env <= '1';
+            wait for 200 ns;
+            sb.check_bit("G-TP-RF: no-pause envelope reaches MISO", miso_net, '1');
+            tb_env <= '0';
+            wait for 200 ns;
+            sb.check_bit("G-TP-RF: a carrier pause reaches MISO", miso_net, '0');
+            sb.check_bit(
+                "G-TP-RF: the IRQ pin carries the second demod tap",
+                pin_irq,
+                '0');
+            n0 := obs_rf_blocked_edges;
+            tb_env <= '1';
+            wait for 200 ns;
+            sb.check_bit("G-TP-RF: envelope returns to idle on MISO", miso_net, '1');
+            sb.check_true("G-TP-RF: passed edges are NOT counted as blocked",
+                          obs_rf_blocked_edges = n0);
+
+            -- Transmit side: MOSI drives the load modulator
+            mosi <= '1';
+            wait for 100 ns;
+            sb.check_bit("G-TP-RF: MOSI drives the load modulator", loadmod, '1');
+            mosi <= '0';
+            wait for 100 ns;
+            sb.check_bit("G-TP-RF: load modulator follows MOSI low", loadmod, '0');
+            tb_txen <= '1';
+            wait for 100 ns;
+            sb.check_bit(
+                "G-TP-RF: the transmit window opens toward the reader",
+                loadmod_en,
+                '1');
+            tb_txen <= '0';
+            wait for 100 ns;
+
+            -- SCLK low disables the receiver
+            sclk <= '0';
+            wait for 100 ns;
+            tb_env <= '0';
+            wait for 200 ns;
+            sb.check_bit(
+                "G-TP-RF: receiver disabled (SCLK low) parks MISO at idle",
+                miso_net,
+                '1');
+            sclk <= '1';
+            wait for 200 ns;
+            sb.check_bit(
+                "G-TP-RF: re-enabling the receiver restores the envelope",
+                miso_net,
+                '0');
+            tb_env <= '1';
+            wait for 200 ns;
+        end procedure;
+
+        -- SPI is dead in transparent mode
+        procedure test_transparent_spi is
+        begin
+            report "=== G-GATE-SPI: SPI refused while transparent ===" severity note;
+            f0 := obs_frame_count;
+            w0 := obs_reg_writes;
+            n0 := obs_spi_ignored_edges;
+
+            -- Clock and data edges of a register write, with the select high
+            for i in 1 to 16 loop
+                mosi <= '1';
+                wait for TSU;
+                sclk <= '0';
+                wait for TLO;
+                sclk <= '1';
+                wait for THI;
+            end loop;
+            mosi <= '0';
+            wait for 100 ns;
+            sb.check_bit(
+                "G-GATE-SPI: still transparent after the SPI wiggle",
+                transparent_mode,
+                '1');
+            sb.check_true("G-GATE-SPI: no SPI frame was completed",
+                          obs_frame_count = f0);
+            sb.check_true("G-GATE-SPI: no register was written",
+                          obs_reg_writes = w0);
+            sb.check_true("G-GATE-SPI: the ignored SCLK edges were counted",
+                          obs_spi_ignored_edges >= n0 + 32);
+
+            -- This read also leaves transparent mode
+            check_reg(A_AUX, x"00", "G-GATE-SPI: 0x0A is untouched by the refused traffic");
+        end procedure;
+
+        -- A falling edge of the select leaves transparent mode
+        procedure test_transparent_exit is
+        begin
+            report "=== G-EXIT: leaving transparent mode ===" severity note;
+            sb.check_bit(
+                "G-EXIT: the read above already left transparent mode",
+                transparent_mode,
+                '0');
+
+            -- Enter again; the frame that leaves the mode is still a normal read
+            direct_cmd(x"DC");
+            sb.check_bit("G-EXIT: re-entered transparent mode", transparent_mode, '1');
+            sclk <= '0';
+            wait for TSU;
+            bss_n <= '0';
+            wait for TCS;
+            sb.check_bit(
+                "G-EXIT: transparent mode drops on the BSS FALLING edge",
+                transparent_mode,
+                '0');
+            spi_byte("01" & std_logic_vector(to_unsigned(A_IC_ID, 6)), v);
+            spi_byte(x"00", v);
+            spi_close;
+            sb.check_slv(
+                "G-EXIT: the exiting frame is parsed as a normal SPI read",
+                v,
+                x"2A");
+            sb.check_bit(
+                "G-EXIT: MISO released again after the exiting frame",
+                miso_net,
+                'Z');
+        end procedure;
+
+        -- RF is blocked again
+        procedure test_rf_blocked_again is
+        begin
+            report "=== G-GATE-RF(b): RF blocked again after the exit ===" severity note;
+            n0 := obs_rf_blocked_edges;
+            w0 := miso_edges;
+            for i in 1 to 3 loop
+                tb_env <= '0';
+                wait for 200 ns;
+                tb_env <= '1';
+                wait for 200 ns;
+            end loop;
+            sb.check_true("G-GATE-RF(b): envelope edges blocked again",
+                          obs_rf_blocked_edges = n0 + 6);
+            sb.check_true("G-GATE-RF(b): MISO stayed put", miso_edges = w0);
+        end procedure;
+
+        -- Frame from the reader model
+        procedure test_reader_frame is
+            variable fr : nfc_byte_array(0 to NFC_MAX_BYTES - 1) := (others => (others => '0'));
+        begin
+            report "=== G-RDR: composition with nfc_reader_model ===" severity note;
+            sel_reader <= '1';
+            r_field    <= '1';
+            tb_txen    <= '1';
+            fr(0)      := x"26";
+            r_bytes  <= fr;
+            r_short  <= true;
+            r_nbytes <= 1;
+            wait for 1 us;
+            sb.check_bit("G-RDR: the reader's field reaches EXT_LM", pin_ext_lm, '1');
+
+            -- Normal mode: the frame must not reach MISO
+            sb.check_bit("G-RDR: starting in normal SPI mode", transparent_mode, '0');
+            w0 := miso_edges;
+            n0 := obs_rf_blocked_edges;
+            reader_frame(ok);
+            sb.check_true("G-RDR: reader frame completed (bounded)", ok);
+            sb.check_true("G-RDR: NOT transparent -> the Miller frame never reached MISO",
+                          miso_edges = w0);
+            sb.check_true("G-RDR: its envelope edges were counted as blocked",
+                          obs_rf_blocked_edges > n0);
+
+            -- Transparent mode: the same frame must come through
+            reg_wr(A_OP_CTRL, x"C3");
+            direct_cmd(x"DC");
+            sclk <= '1';
+            wait for 500 ns;
+            sb.check_bit(
+                "G-RDR: transparent mode engaged for the second frame",
+                transparent_mode,
+                '1');
+            w0 := miso_edges;
+            reader_frame(ok);
+            sb.check_true("G-RDR: second reader frame completed (bounded)", ok);
+            sb.check_true("G-RDR: transparent -> the Miller pauses DID reach MISO",
+                          miso_edges > w0);
+
+            sel_reader <= '0';
+            tb_txen    <= '0';
+            r_field    <= '0';
+            sclk       <= '0';
+            wait for 500 ns;
+        end procedure;
+
+        -- Negative control: a wrong expected value that must fail
+        procedure test_negative_control is
+            variable neg_val : std_logic_vector(7 downto 0);
+        begin
+            if NEGCTRL then
+                report "=== GROUP-NEG: NEGATIVE CONTROL ===" severity note;
+                reg_rd(A_IC_ID, neg_val);
+                sb.check_slv(
+                    "NEGATIVE CONTROL: wrong expected IC identity (must FAIL)",
+                    neg_val,
+                    std_logic_vector(unsigned(neg_val) + 1));
+            else
+                report "=== GROUP-NEG: SKIPPED (NEGCTRL = false) ===" severity note;
+            end if;
+        end procedure;
+
     begin
         wait for 200 ns;
 
-        -- === Tests ===
-        -- Reset values
-        report "=== G-RST: reset defaults ===" severity note;
-        sb.check_bit("G-RST: transparent_mode is 0 out of reset", transparent_mode, '0');
-        sb.check_bit("G-RST: MISO is tristate with BSS idle high", miso_net, 'Z');
+        test_reset_values;
+        test_registers;
+        test_address_increment;
+        test_commands;
+        test_fifo;
+        test_space_b;
+        test_interrupt;
+        test_field_output;
+        test_clock_output;
+        test_rf_blocked;
+        test_transparent_entry;
+        test_transparent_rf;
+        test_transparent_spi;
+        test_transparent_exit;
+        test_rf_blocked_again;
+        test_reader_frame;
+        test_negative_control;
 
-        reg_rd(A_IC_ID, v);
-        sb.check_slv(
-            "G-RST: IC identity (0x3F) = 0x2A (ic_type 00101 / ic_rev 010)",
-            v,
-            x"2A");
-        reg_rd(A_MODE, v);
-        sb.check_slv("G-RST: Mode definition (0x03) = 0x08 (om0 default 1)", v, x"08");
-        reg_rd(A_OP_CTRL, v);
-        sb.check_slv("G-RST: Operation control (0x02) = 0x00", v, x"00");
-        reg_rd(A_IO_CONF1, v);
-        sb.check_slv("G-RST: IO configuration 1 (0x00) = 0x00", v, x"00");
-        sb.check_bit("G-RST: MISO released again after the frame", miso_net, 'Z');
-        sb.check_slv(
-            "G-RST: last operation-mode byte was a register read of 0x00",
-            obs_last_mode,
-            x"40");
-
-        -- Register write and read
-        report "=== G-REG: register write / read ===" severity note;
-        f0 := obs_frame_count;
-        reg_wr(A_AUX, x"5A");
-        reg_rd(A_AUX, v);
-        sb.check_slv("G-REG: Auxiliary definition (0x0A) round-trips 0x5A", v, x"5A");
-        sb.check_slv(
-            "G-REG: last decoded register address = 0x0A",
-            obs_last_addr,
-            "001010");
-        sb.check_true("G-REG: two more SPI frames completed", obs_frame_count = f0 + 2);
-
-        -- A second register, so that an echo cannot pass
-        reg_wr(A_ISO14443A, x"A5");
-        reg_rd(A_ISO14443A, v);
-        sb.check_slv("G-REG: ISO14443A settings (0x05) round-trips 0xA5", v, x"A5");
-        reg_rd(A_AUX, v);
-        sb.check_slv("G-REG: 0x0A still holds 0x5A (independent storage)", v, x"5A");
-
-        -- A write to a read-only register is refused
-        n0 := obs_reject_count;
-        reg_wr(A_IC_ID, x"FF");
-        sb.check_true("G-REG: write to read-only IC identity is refused",
-                      obs_reject_count = n0 + 1);
-        reg_rd(A_IC_ID, v);
-        sb.check_slv("G-REG: IC identity unchanged after the refused write", v, x"2A");
-
-        -- Address increment
-        report "=== G-AINC: address auto-increment ===" severity note;
-        reg_wr3(A_ISO14443A, x"11", x"22", x"33");
-        reg_rd3(A_ISO14443A, d0, d1, d2);
-        sb.check_slv("G-AINC: 0x05 = 0x11", d0, x"11");
-        sb.check_slv("G-AINC: 0x06 = 0x22 (auto-incremented)", d1, x"22");
-        sb.check_slv("G-AINC: 0x07 = 0x33 (auto-incremented)", d2, x"33");
-
-        -- Direct commands; the first one is accepted without effect
-        report "=== G-CMD: direct commands ===" severity note;
-        n0 := obs_cmd_count;
-        direct_cmd(x"D3");
-        sb.check_true("G-CMD: direct command counted", obs_cmd_count = n0 + 1);
-        sb.check_slv("G-CMD: last direct command byte = 0xD3", obs_last_cmd, x"D3");
-
-        -- The set-default command restores the registers
-        direct_cmd(x"C1");
-        sb.check_slv(
-            "G-CMD: last direct command byte = 0xC1 (Set default)",
-            obs_last_cmd,
-            x"C1");
-        reg_rd(A_AUX, v);
-        sb.check_slv("G-CMD: Set default restored 0x0A to 0x00", v, x"00");
-        reg_rd(A_MODE, v);
-        sb.check_slv("G-CMD: Set default restored 0x03 to its 0x08 default", v, x"08");
-        reg_rd(A_IC_ID, v);
-        sb.check_slv("G-CMD: IC identity survives Set default", v, x"2A");
-
-        -- FIFO, refused while the part is disabled
-        report "=== G-FIFO: FIFO load / read + en gate ===" severity note;
-        reg_rd(A_OP_CTRL, v);
-        sb.check_slv("G-FIFO: en is clear before the gate test", v, x"00");
-        n0 := obs_reject_count;
-        fifo_wr3(x"DE", x"AD", x"01");
-        sb.check_true("G-FIFO: FIFO load refused while en = 0",
-                      obs_fifo_level = 0 and obs_reject_count = n0 + 1);
-
-        -- Enabled
-        reg_wr(A_OP_CTRL, x"80");
-        fifo_wr3(x"DE", x"AD", x"01");
-        sb.check_true("G-FIFO: three bytes loaded with en = 1", obs_fifo_level = 3);
-        fifo_rd3(d0, d1, d2);
-        sb.check_slv("G-FIFO: FIFO byte 0 reads back", d0, x"DE");
-        sb.check_slv("G-FIFO: FIFO byte 1 reads back", d1, x"AD");
-        sb.check_slv("G-FIFO: FIFO byte 2 reads back", d2, x"01");
-
-        fifo_wr3(x"01", x"02", x"03");
-        sb.check_true("G-FIFO: FIFO refilled", obs_fifo_level = 3);
-
-        -- Clear command
-        direct_cmd(x"DB");
-        sb.check_true("G-FIFO: Clear FIFO (0xDB) empties it", obs_fifo_level = 0);
-
-        -- Register space B
-        report "=== G-SPB: space-B access (0xFB prefix) ===" severity note;
-        regb_wr(B_CORR1, x"77");
-        regb_rd(B_CORR1, v);
-        sb.check_slv("G-SPB: space-B 0x0C round-trips 0x77", v, x"77");
-        reg_rd(B_CORR1, v);
-        sb.check_slv(
-            "G-SPB: SPACE-A 0x0C is a different register (still 0x00)",
-            v,
-            x"00");
-        sb.check_bit(
-            "G-SPB: the space-B prefix is dropped at the BSS rising edge",
-            obs_space_b,
-            '0');
-
-        -- This address does not exist in space B
-        n0 := obs_reject_count;
-        regb_wr(A_IO_CONF1, x"33");
-        sb.check_true("G-SPB: write to a non-existent space-B address is refused",
-                      obs_reject_count = n0 + 1);
-
-        -- Interrupt pin; reading the status clears it
-        report "=== G-IRQ: interrupt pin / read-and-clear ===" severity note;
-        cfg_irq_bits    <= x"01";
-        cfg_irq_trigger <= '1';
-        wait for 100 ns;
-        cfg_irq_trigger <= '0';
-        wait for 100 ns;
-        sb.check_bit("G-IRQ: IRQ pin rises on an unmasked interrupt", pin_irq, '1');
-        reg_rd(A_IRQ_MAIN, v);
-        sb.check_slv("G-IRQ: Main interrupt register reads the injected bit", v, x"01");
-        sb.check_bit("G-IRQ: IRQ pin drops once the status has been read", pin_irq, '0');
-
-        -- A masked source leaves the pin low
-        reg_wr(A_MASK_MAIN, x"02");
-        cfg_irq_bits    <= x"02";
-        cfg_irq_trigger <= '1';
-        wait for 100 ns;
-        cfg_irq_trigger <= '0';
-        wait for 100 ns;
-        sb.check_bit("G-IRQ: a MASKED source does not raise the pin", pin_irq, '0');
-        reg_rd(A_IRQ_MAIN, v);
-        sb.check_slv("G-IRQ: the masked status bit is still readable", v, x"02");
-        reg_wr(A_MASK_MAIN, x"00");
-
-        -- Field-detect output
-        report "=== G-EXTLM: field detector output ===" severity note;
-        tb_field <= '1';
-        wait for 100 ns;
-        sb.check_bit(
-            "G-EXTLM: no field-detect output while en_fd_c = 00",
-            pin_ext_lm,
-            '0');
-
-        -- Detector on
-        reg_wr(A_OP_CTRL, x"83");
-        wait for 100 ns;
-        sb.check_bit(
-            "G-EXTLM: field-detect output live once en_fd_c /= 00",
-            pin_ext_lm,
-            '1');
-        tb_field <= '0';
-        wait for 100 ns;
-        sb.check_bit("G-EXTLM: follows the field going away", pin_ext_lm, '0');
-        tb_field <= '1';
-        wait for 100 ns;
-
-        -- Clock output
-        report "=== G-CLK: MCU_CLK output gating ===" severity note;
-        n0 := mclk_edges;
-        wait for 2 us;
-        n1 := mclk_edges;
-        sb.check_true("G-CLK: carrier clock present on MCU_CLK with en = 1", n1 > n0);
-
-        -- Output switched off
-        reg_wr(A_IO_CONF1, x"06");
-        wait for 500 ns;
-        n0 := mclk_edges;
-        wait for 2 us;
-        sb.check_true("G-CLK: out_cl = 11 holds MCU_CLK permanently low",
-                      mclk_edges = n0);
-        sb.check_bit("G-CLK: MCU_CLK level is low when disabled", pin_mcu_clk, '0');
-
-        -- The low-frequency clock appears while the part is disabled
-        reg_wr(A_IO_CONF1, x"00");
-        reg_wr(A_OP_CTRL, x"03");
-        wait for 500 ns;
-        n0 := mclk_edges;
-        wait for 4 us;
-        sb.check_true("G-CLK: 32 kHz LF clock appears on MCU_CLK while en = 0",
-                      mclk_edges > n0);
-
-        -- Low-frequency clock off
-        reg_wr(A_IO_CONF1, x"01");
-        wait for 500 ns;
-        n0 := mclk_edges;
-        wait for 4 us;
-        sb.check_true("G-CLK: lf_clk_off suppresses the LF clock", mclk_edges = n0);
-        reg_wr(A_IO_CONF1, x"00");
-
-        -- RF is blocked in normal mode
-        report "=== G-GATE-RF(a): RF blocked in normal mode ===" severity note;
-        reg_wr(A_OP_CTRL, x"C3");
-        sclk <= '0';
-        wait for 100 ns;
-        n0 := obs_rf_blocked_edges;
-        w0 := miso_edges;
-        for i in 1 to 4 loop
-            tb_env <= '0';
-            wait for 200 ns;
-            tb_env <= '1';
-            wait for 200 ns;
-        end loop;
-        sb.check_true("G-GATE-RF(a): every envelope edge is counted as BLOCKED",
-                      obs_rf_blocked_edges = n0 + 8);
-        sb.check_true("G-GATE-RF(a): MISO never moved (no RF leaked through)",
-                      miso_edges = w0);
-        sb.check_bit("G-GATE-RF(a): MISO is still tristate", miso_net, 'Z');
-        sb.check_bit(
-            "G-GATE-RF(a): no load modulation is driven either",
-            loadmod,
-            '0');
-
-        -- Entry into transparent mode
-        report "=== G-TP: transparent-mode entry ===" severity note;
-
-        -- Refused while the part is disabled
-        reg_wr(A_OP_CTRL, x"00");
-        n0 := obs_reject_count;
-        direct_cmd(x"DC");
-        sb.check_bit(
-            "G-TP: 0xDC with en = 0 does NOT enter transparent mode",
-            transparent_mode,
-            '0');
-        sb.check_true("G-TP: the refused 0xDC is counted as a rejection",
-                      obs_reject_count = n0 + 1);
-
-        -- Enabled: the mode starts at the end of the command frame
-        reg_wr(A_OP_CTRL, x"C3");
-        spi_open;
-        spi_byte(x"DC", dummy);
-        sb.check_bit(
-            "G-TP: mid-frame the part is still in normal SPI mode",
-            transparent_mode,
-            '0');
-        wait for TCS;
-        bss_n <= '1';
-        wait for TCS;
-        sb.check_bit(
-            "G-TP: transparent mode engages on the BSS RISING edge",
-            transparent_mode,
-            '1');
-        sb.check_bit(
-            "G-TP: MISO is actively driven in transparent mode",
-            pin_miso_oe,
-            '1');
-
-        -- RF passes in transparent mode; SCLK now enables the receiver
-        report "=== G-TP-RF: RF pass-through while transparent ===" severity note;
-        sclk <= '1';
-        wait for 100 ns;
-        tb_env <= '1';
-        wait for 200 ns;
-        sb.check_bit("G-TP-RF: no-pause envelope reaches MISO", miso_net, '1');
-        tb_env <= '0';
-        wait for 200 ns;
-        sb.check_bit("G-TP-RF: a carrier pause reaches MISO", miso_net, '0');
-        sb.check_bit(
-            "G-TP-RF: the IRQ pin carries the second demod tap",
-            pin_irq,
-            '0');
-        n0 := obs_rf_blocked_edges;
-        tb_env <= '1';
-        wait for 200 ns;
-        sb.check_bit("G-TP-RF: envelope returns to idle on MISO", miso_net, '1');
-        sb.check_true("G-TP-RF: passed edges are NOT counted as blocked",
-                      obs_rf_blocked_edges = n0);
-
-        -- Transmit side: MOSI drives the load modulator
-        mosi <= '1';
-        wait for 100 ns;
-        sb.check_bit("G-TP-RF: MOSI drives the load modulator", loadmod, '1');
-        mosi <= '0';
-        wait for 100 ns;
-        sb.check_bit("G-TP-RF: load modulator follows MOSI low", loadmod, '0');
-        tb_txen <= '1';
-        wait for 100 ns;
-        sb.check_bit(
-            "G-TP-RF: the transmit window opens toward the reader",
-            loadmod_en,
-            '1');
-        tb_txen <= '0';
-        wait for 100 ns;
-
-        -- SCLK low disables the receiver
-        sclk <= '0';
-        wait for 100 ns;
-        tb_env <= '0';
-        wait for 200 ns;
-        sb.check_bit(
-            "G-TP-RF: receiver disabled (SCLK low) parks MISO at idle",
-            miso_net,
-            '1');
-        sclk <= '1';
-        wait for 200 ns;
-        sb.check_bit(
-            "G-TP-RF: re-enabling the receiver restores the envelope",
-            miso_net,
-            '0');
-        tb_env <= '1';
-        wait for 200 ns;
-
-        -- SPI is dead in transparent mode
-        report "=== G-GATE-SPI: SPI refused while transparent ===" severity note;
-        f0 := obs_frame_count;
-        w0 := obs_reg_writes;
-        n0 := obs_spi_ignored_edges;
-
-        -- Clock and data edges of a register write, with the select high
-        for i in 1 to 16 loop
-            mosi <= '1';
-            wait for TSU;
-            sclk <= '0';
-            wait for TLO;
-            sclk <= '1';
-            wait for THI;
-        end loop;
-        mosi <= '0';
-        wait for 100 ns;
-        sb.check_bit(
-            "G-GATE-SPI: still transparent after the SPI wiggle",
-            transparent_mode,
-            '1');
-        sb.check_true("G-GATE-SPI: no SPI frame was completed",
-                      obs_frame_count = f0);
-        sb.check_true("G-GATE-SPI: no register was written",
-                      obs_reg_writes = w0);
-        sb.check_true("G-GATE-SPI: the ignored SCLK edges were counted",
-                      obs_spi_ignored_edges >= n0 + 32);
-
-        -- This read also leaves transparent mode
-        reg_rd(A_AUX, v);
-        sb.check_slv(
-            "G-GATE-SPI: 0x0A is untouched by the refused traffic",
-            v,
-            x"00");
-
-        -- A falling edge of the select leaves transparent mode
-        report "=== G-EXIT: leaving transparent mode ===" severity note;
-        sb.check_bit(
-            "G-EXIT: the read above already left transparent mode",
-            transparent_mode,
-            '0');
-
-        -- Enter again; the frame that leaves the mode is still a normal read
-        direct_cmd(x"DC");
-        sb.check_bit("G-EXIT: re-entered transparent mode", transparent_mode, '1');
-        sclk <= '0';
-        wait for TSU;
-        bss_n <= '0';
-        wait for TCS;
-        sb.check_bit(
-            "G-EXIT: transparent mode drops on the BSS FALLING edge",
-            transparent_mode,
-            '0');
-        spi_byte("01" & std_logic_vector(to_unsigned(A_IC_ID, 6)), v);
-        spi_byte(x"00", v);
-        spi_close;
-        sb.check_slv(
-            "G-EXIT: the exiting frame is parsed as a normal SPI read",
-            v,
-            x"2A");
-        sb.check_bit(
-            "G-EXIT: MISO released again after the exiting frame",
-            miso_net,
-            'Z');
-
-        -- RF is blocked again
-        report "=== G-GATE-RF(b): RF blocked again after the exit ===" severity note;
-        n0 := obs_rf_blocked_edges;
-        w0 := miso_edges;
-        for i in 1 to 3 loop
-            tb_env <= '0';
-            wait for 200 ns;
-            tb_env <= '1';
-            wait for 200 ns;
-        end loop;
-        sb.check_true("G-GATE-RF(b): envelope edges blocked again",
-                      obs_rf_blocked_edges = n0 + 6);
-        sb.check_true("G-GATE-RF(b): MISO stayed put", miso_edges = w0);
-
-        -- Frame from the reader model
-        report "=== G-RDR: composition with nfc_reader_model ===" severity note;
-        sel_reader <= '1';
-        r_field    <= '1';
-        tb_txen    <= '1';
-        fr := (others => (others => '0'));
-        fr(0)    := x"26";
-        r_bytes  <= fr;
-        r_short  <= true;
-        r_nbytes <= 1;
+        -- Only the negative control may fail
         wait for 1 us;
-        sb.check_bit("G-RDR: the reader's field reaches EXT_LM", pin_ext_lm, '1');
-
-        -- Normal mode: the frame must not reach MISO
-        sb.check_bit("G-RDR: starting in normal SPI mode", transparent_mode, '0');
-        w0 := miso_edges;
-        n0 := obs_rf_blocked_edges;
-        reader_frame(ok);
-        sb.check_true("G-RDR: reader frame completed (bounded)", ok);
-        sb.check_true("G-RDR: NOT transparent -> the Miller frame never reached MISO",
-                      miso_edges = w0);
-        sb.check_true("G-RDR: its envelope edges were counted as blocked",
-                      obs_rf_blocked_edges > n0);
-
-        -- Transparent mode: the same frame must come through
-        reg_wr(A_OP_CTRL, x"C3");
-        direct_cmd(x"DC");
-        sclk <= '1';
-        wait for 500 ns;
-        sb.check_bit(
-            "G-RDR: transparent mode engaged for the second frame",
-            transparent_mode,
-            '1');
-        w0 := miso_edges;
-        reader_frame(ok);
-        sb.check_true("G-RDR: second reader frame completed (bounded)", ok);
-        sb.check_true("G-RDR: transparent -> the Miller pauses DID reach MISO",
-                      miso_edges > w0);
-
-        sel_reader <= '0';
-        tb_txen    <= '0';
-        r_field    <= '0';
-        sclk       <= '0';
-        wait for 500 ns;
-
-        -- Negative control: a wrong expected value that must fail
-        if NEGCTRL then
-            report "=== GROUP-NEG: NEGATIVE CONTROL ===" severity note;
-            reg_rd(A_IC_ID, neg_val);
-            sb.check_slv(
-                "NEGATIVE CONTROL: wrong expected IC identity (must FAIL)",
-                neg_val,
-                std_logic_vector(unsigned(neg_val) + 1));
-        else
-            report "=== GROUP-NEG: SKIPPED (NEGCTRL = false) ===" severity note;
-        end if;
-
-        -- Verdict: the number of failures depends on the negative control
-        wait for 1 us;
-        sb.report_summary("ST25R3916 MODEL TB");
-
-        if NEGCTRL then
-            exp_err := 1;
-        else
-            exp_err := 0;
-        end if;
-
-        if sb.errors = exp_err then
-            if NEGCTRL then
-                report LF & LF &
-                    "    ##################################################" & LF &
-                    "    ##   ST25R3916_TB PASS (1 expected negative-control failure)" & LF &
-                    "    ##   ST25R3916 MODEL TB:  ALL CHECKS PASSED" & LF &
-                    "    ##################################################" & LF
-                    severity note;
-            else
-                report LF & LF &
-                    "    ##################################################" & LF &
-                    "    ##   ST25R3916_TB PASS (NEGCTRL disabled, 0 failures)" & LF &
-                    "    ##   ST25R3916 MODEL TB:  ALL CHECKS PASSED" & LF &
-                    "    ##################################################" & LF
-                    severity note;
-            end if;
-        else
-            report LF & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF &
-                "    !!   ST25R3916_TB FAIL (expected exactly " &
-                integer'image(exp_err) & " failure(s), got " &
-                integer'image(sb.errors) & ")" & LF &
-                "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" & LF
-                severity warning;
-        end if;
-
-        stop;
+        sb.finish("ST25R3916_TB", expected_errors => boolean'pos(NEGCTRL));
         wait;
     end process stim_proc;
 
