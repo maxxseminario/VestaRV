@@ -544,17 +544,10 @@ begin
     -- === Tests ===
     -- Main test
     stim_proc : process
-        variable rdw         : std_logic_vector(31 downto 0);
-        variable done_ok     : boolean;
-        variable txn_before  : natural;
-        variable expected    : std_logic_vector(7 downto 0);
-        variable got_od      : boolean;
-        variable got_pp      : boolean;
-        variable t_od        : time;
-        variable t_pp        : time;
+        -- Captured data byte, kept for the negative control
         variable neg_ibi_mdb : std_logic_vector(7 downto 0) := (others => '0');
-        -- IBI count of one phase in group 16
-        variable ibi_cnt0 : natural := 0;
+        -- IBI count before the one under test
+        variable ibi_cnt0    : natural := 0;
 
         -- === Helpers of the directed groups ===
         -- Sets up the first target for the next frame
@@ -665,7 +658,8 @@ begin
         constant DIVS_A : nat_arr := (0, 1, 3, 10, 30, 100, 255);
         constant DIVS_C : nat_arr := (0, 1, 5, 2, 13, 30);
         constant DIVS_B : nat_arr := (0, 5, 12, 40, 120, 255);
-        variable q      : i3c_txn_t;
+
+        -- Bytes to write, and bytes that serve read
         variable tx_b   : i3c_byte_array(0 to 15);
         variable rx_b   : i3c_byte_array(0 to 15);
         variable rx_n   : natural;
@@ -675,19 +669,7 @@ begin
         variable stopped : boolean;
         -- Cycle of the launch
         variable c0      : natural;
-        variable r_hit   : boolean;
-        variable r_nread : natural;
-        variable turned  : boolean;
-        variable r_len   : natural;
-        variable r_first : natural;
-        -- Clock edge that took the clear
-        variable t_clear : time;
-        variable kept    : boolean;
-        variable lost_ok : boolean;
-        variable r_mdb   : std_logic_vector(7 downto 0);
-        variable r_dat   : std_logic_vector(31 downto 0);
-        -- Launch to done, and the longest one so far
-        variable t_len   : time;
+        -- Longest time from a launch to its end
         variable worst   : time := 0 ns;
 
         -- Random byte
@@ -1190,1376 +1172,1548 @@ begin
             bus_write(clk, pbus, SlotI3CxSR, x"00000200");
         end procedure;
 
-        -- Selecting a table entry rewrites its software fields: only the last one stays whole
-
-    begin
-        -- Reset
-        reset_pulse(resetn, PERIOD, 4, 4);
-
-        -- Group 0: reset defaults
-        report "=== GROUP 0: reset defaults ===" severity note;
-
-        expect_reg("GROUP0: SR resets to 0", SlotI3CxSR, x"00000000");
-        expect_reg("GROUP0: RX resets to 0", SlotI3CxRX, x"00000000");
-        expect_reg("GROUP0: CR resets to 0 except SDAPP=1", SlotI3CxCR, x"00000004");
-        expect_reg("GROUP0: CMD resets to 0", SlotI3CxCMD, x"00000000");
-        expect_reg("GROUP0: TX resets to 0", SlotI3CxTX, x"00000000");
-        expect_reg("GROUP0: slot 9, outside the nine-word window, reads 0", 9, x"00000000");
+        -- === Directed groups ===
+        -- Group 0: reset values
+        procedure test_reset_values is
+        begin
+            report "=== GROUP 0: reset defaults ===";
+            expect_reg("GROUP0: SR resets to 0", SlotI3CxSR, x"00000000");
+            expect_reg("GROUP0: RX resets to 0", SlotI3CxRX, x"00000000");
+            expect_reg("GROUP0: CR resets to 0 except SDAPP=1", SlotI3CxCR, x"00000004");
+            expect_reg("GROUP0: CMD resets to 0", SlotI3CxCMD, x"00000000");
+            expect_reg("GROUP0: TX resets to 0", SlotI3CxTX, x"00000000");
+            expect_reg("GROUP0: slot 9, outside the nine-word window, reads 0", 9, x"00000000");
+        end procedure;
 
         -- Group 0b: register storage and byte lanes; I3CEN is 0, so CMD starts nothing
-        report "=== GROUP 0b: register file ===" severity note;
+        procedure test_registers is
+        begin
+            report "=== GROUP 0b: register file ===";
+            -- Reserved bits read 0
+            bus_write(clk, pbus, SlotI3CxCR, x"000000F0");
+            expect_reg("GROUP0b: CR[7:4] is reserved and reads 0", SlotI3CxCR, x"00000000");
+            bus_write(clk, pbus, SlotI3CxCMD, x"0000C000");
+            expect_reg("GROUP0b: CMD[15:14] is reserved and reads 0", SlotI3CxCMD, x"00000000");
 
-        -- Reserved bits read 0
-        bus_write(clk, pbus, SlotI3CxCR, x"000000F0");
-        expect_reg("GROUP0b: CR[7:4] is reserved and reads 0", SlotI3CxCR, x"00000000");
-        bus_write(clk, pbus, SlotI3CxCMD, x"0000C000");
-        expect_reg("GROUP0b: CMD[15:14] is reserved and reads 0", SlotI3CxCMD, x"00000000");
+            bus_write(clk, pbus, SlotI3CxCMD, x"7FFF3FFF");
+            expect_reg("GROUP0b: CMD holds every field bit written", SlotI3CxCMD, x"7FFF3FFF");
+            bus_write(clk, pbus, SlotI3CxCMD, x"00000000");
+            bus_write_lanes(clk, pbus, SlotI3CxCMD, "1011", x"00FF0000");
+            expect_reg("GROUP0b: CMD lane 2 alone moves bits 23:16", SlotI3CxCMD, x"00FF0000");
+            bus_write(clk, pbus, SlotI3CxCMD, x"00000000");
+            expect_reg("GROUP0b: CMD back to 0", SlotI3CxCMD, x"00000000");
 
-        bus_write(clk, pbus, SlotI3CxCMD, x"7FFF3FFF");
-        expect_reg("GROUP0b: CMD holds every field bit written", SlotI3CxCMD, x"7FFF3FFF");
-        bus_write(clk, pbus, SlotI3CxCMD, x"00000000");
-        bus_write_lanes(clk, pbus, SlotI3CxCMD, "1011", x"00FF0000");
-        expect_reg("GROUP0b: CMD lane 2 alone moves bits 23:16", SlotI3CxCMD, x"00FF0000");
-        bus_write(clk, pbus, SlotI3CxCMD, x"00000000");
-        expect_reg("GROUP0b: CMD back to 0", SlotI3CxCMD, x"00000000");
+            bus_write(clk, pbus, SlotI3CxTX, x"7FFFFFA5");
+            expect_reg("GROUP0b: TX implements bits 7:0 only", SlotI3CxTX, x"000000A5");
+            bus_write(clk, pbus, SlotI3CxTX, x"00000000");
 
-        bus_write(clk, pbus, SlotI3CxTX, x"7FFFFFA5");
-        expect_reg("GROUP0b: TX implements bits 7:0 only", SlotI3CxTX, x"000000A5");
-        bus_write(clk, pbus, SlotI3CxTX, x"00000000");
+            bus_write(clk, pbus, SlotI3CxRX, x"7FFFFFFF");
+            expect_reg("GROUP0b: RX is read-only", SlotI3CxRX, x"00000000");
 
-        bus_write(clk, pbus, SlotI3CxRX, x"7FFFFFFF");
-        expect_reg("GROUP0b: RX is read-only", SlotI3CxRX, x"00000000");
+            -- Every field but I3CEN
+            bus_write(clk, pbus, SlotI3CxCR, x"3FFFFF0E");
+            expect_reg("GROUP0b: CR holds every field bit written", SlotI3CxCR, x"3FFFFF0E");
+            bus_write(clk, pbus, SlotI3CxCR, x"00000000");
+            bus_write_lanes(clk, pbus, SlotI3CxCR, "0111", x"7F000000");
+            expect_reg("GROUP0b: CR lane 3 alone moves bits 29:24", SlotI3CxCR, x"3F000000");
+            -- Back to the reset value
+            bus_write(clk, pbus, SlotI3CxCR, x"00000004");
+            expect_reg("GROUP0b: CR back to its reset value", SlotI3CxCR, x"00000004");
 
-        -- Every field but I3CEN
-        bus_write(clk, pbus, SlotI3CxCR, x"3FFFFF0E");
-        expect_reg("GROUP0b: CR holds every field bit written", SlotI3CxCR, x"3FFFFF0E");
-        bus_write(clk, pbus, SlotI3CxCR, x"00000000");
-        bus_write_lanes(clk, pbus, SlotI3CxCR, "0111", x"7F000000");
-        expect_reg("GROUP0b: CR lane 3 alone moves bits 29:24", SlotI3CxCR, x"3F000000");
-        -- Back to the reset value
-        bus_write(clk, pbus, SlotI3CxCR, x"00000004");
-        expect_reg("GROUP0b: CR back to its reset value", SlotI3CxCR, x"00000004");
-
-        -- An index outside the device table stores nothing and reads only the index
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(5, '1', "1111111", '1', "1111111", '1'));
-        expect_reg("GROUP0b: DAT at IDX 5 reads the index alone", SlotI3CxDAT, x"00000005");
-        expect_reg("GROUP0b: DATPID at IDX 5 reads 0", SlotI3CxDATPID, x"00000000");
-        expect_reg("GROUP0b: DATINFO at IDX 5 reads 0", SlotI3CxDATINFO, x"00000000");
-        -- Select entry 0 again
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0'));
+            -- An index outside the device table stores nothing and reads only the index
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(5, '1', "1111111", '1', "1111111", '1'));
+            expect_reg("GROUP0b: DAT at IDX 5 reads the index alone", SlotI3CxDAT, x"00000005");
+            expect_reg("GROUP0b: DATPID at IDX 5 reads 0", SlotI3CxDATPID, x"00000000");
+            expect_reg("GROUP0b: DATINFO at IDX 5 reads 0", SlotI3CxDATINFO, x"00000000");
+            -- Select entry 0 again
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0'));
+        end procedure;
 
         -- Group 1: write of one byte
-        report "=== GROUP 1: SDR write ===" severity note;
+        procedure test_write is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 1: SDR write ===";
+            set_target;
+            bus_write(clk, pbus, SlotI3CxTX, x"0000003C");
+            start(tcie => '1', errie => '1', txeie => '1');
 
-        set_target;
-        bus_write(clk, pbus, SlotI3CxTX, x"0000003C");
-        start(tcie => '1', errie => '1', txeie => '1');
+            expect_idle("GROUP1: BUSY cleared within bound");
+            sb.check_bit("GROUP1: address ACKed", model_obs_addr_acked, '1');
+            sb.check_slv("GROUP1: model saw addr 0x50", model_obs_addr, "1010000");
+            sb.check_bit("GROUP1: model saw RNW=0 (write)", model_obs_rnw, '0');
+            sb.check_true("GROUP1: model captured exactly 1 byte", model_obs_wcount = 1);
+            sb.check_slv("GROUP1: model captured TX byte 0x3C", model_obs_wdata(0), x"3C");
+            sb.check_bit("GROUP1: model's own parity check passed", model_obs_wparity_ok(0), '1');
 
-        expect_idle("GROUP1: BUSY cleared within bound");
-        sb.check_bit("GROUP1: address ACKed", model_obs_addr_acked, '1');
-        sb.check_slv("GROUP1: model saw addr 0x50", model_obs_addr, "1010000");
-        sb.check_bit("GROUP1: model saw RNW=0 (write)", model_obs_rnw, '0');
-        sb.check_true("GROUP1: model captured exactly 1 byte", model_obs_wcount = 1);
-        sb.check_slv("GROUP1: model captured TX byte 0x3C", model_obs_wdata(0), x"3C");
-        sb.check_bit("GROUP1: model's own parity check passed", model_obs_wparity_ok(0), '1');
-
-        bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-        sb.check_bit("GROUP1: TCIF set",  rdw(SrBitTCIF), '1');
-        sb.check_bit("GROUP1: ANACK NOT set", rdw(SrBitANACK), '0');
-        clear_flags(x"0000000E");
-        expect_sr_bit("GROUP1: TCIF cleared", SrBitTCIF, '0');
+            bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+            sb.check_bit("GROUP1: TCIF set",  rdw(SrBitTCIF), '1');
+            sb.check_bit("GROUP1: ANACK NOT set", rdw(SrBitANACK), '0');
+            clear_flags(x"0000000E");
+            expect_sr_bit("GROUP1: TCIF cleared", SrBitTCIF, '0');
+        end procedure;
 
         -- Group 2: read of one byte
-        report "=== GROUP 2: SDR read ===" severity note;
+        procedure test_read is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 2: SDR read ===";
+            set_target;
+            start(rnw => '1', tcie => '1', errie => '1', rxfie => '1');
 
-        set_target;
-        start(rnw => '1', tcie => '1', errie => '1', rxfie => '1');
+            expect_idle("GROUP2: BUSY cleared within bound");
 
-        expect_idle("GROUP2: BUSY cleared within bound");
+            bus_read(clk, pbus, rdata_out, SlotI3CxRX, rdw);
+            -- Literal expected byte, independent of the pattern the model uses
+            sb.check_slv("GROUP2: RX matches HAND-COMPUTED literal 0xF5", rdw(7 downto 0), x"F5");
+            sb.check_slv("GROUP2: RX matches i3c_read_pattern()", rdw(7 downto 0), i3c_read_pattern("1010000", x"A5", 0));
 
-        bus_read(clk, pbus, rdata_out, SlotI3CxRX, rdw);
-        -- Literal expected byte, independent of the pattern the model uses
-        sb.check_slv("GROUP2: RX matches HAND-COMPUTED literal 0xF5", rdw(7 downto 0), x"F5");
-        expected := i3c_read_pattern("1010000", x"A5", 0);
-        sb.check_slv("GROUP2: RX matches i3c_read_pattern()", rdw(7 downto 0), expected);
-
-        bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-        sb.check_bit("GROUP2: RXFULL set", rdw(SrBitRXFULL), '1');
-        sb.check_bit("GROUP2: TCIF set",   rdw(SrBitTCIF), '1');
-        sb.check_bit("GROUP2: EODF NOT set", rdw(SrBitEODF), '0');
-        clear_flags(x"0000000E");
+            bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+            sb.check_bit("GROUP2: RXFULL set", rdw(SrBitRXFULL), '1');
+            sb.check_bit("GROUP2: TCIF set",   rdw(SrBitTCIF), '1');
+            sb.check_bit("GROUP2: EODF NOT set", rdw(SrBitEODF), '0');
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 3: transfers of several bytes
-        report "=== GROUP 3: multi-byte streaming ===" severity note;
+        procedure test_multi_byte is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 3: multi-byte streaming ===";
+            -- Write of three bytes
+            set_target;
+            bus_write(clk, pbus, SlotI3CxTX, x"00000011");
+            start(dlen => 3, tcie => '1', errie => '1', txeie => '1');
 
-        -- Write of three bytes
-        set_target;
-        bus_write(clk, pbus, SlotI3CxTX, x"00000011");
-        start(dlen => 3, tcie => '1', errie => '1', txeie => '1');
+            expect_flag("GROUP3a: TXEIF set for byte 1", SrBitTXEIF);
+            feed_byte(x"22");
 
-        expect_flag("GROUP3a: TXEIF set for byte 1", SrBitTXEIF);
-        feed_byte(x"22");
+            expect_flag("GROUP3a: TXEIF set for byte 2", SrBitTXEIF);
+            feed_byte(x"33");
 
-        expect_flag("GROUP3a: TXEIF set for byte 2", SrBitTXEIF);
-        feed_byte(x"33");
+            expect_idle("GROUP3a: BUSY cleared within bound");
+            sb.check_true("GROUP3a: model captured exactly 3 bytes", model_obs_wcount = 3);
+            sb.check_slv("GROUP3a: byte0 = 0x11", model_obs_wdata(0), x"11");
+            sb.check_slv("GROUP3a: byte1 = 0x22", model_obs_wdata(1), x"22");
+            sb.check_slv("GROUP3a: byte2 = 0x33", model_obs_wdata(2), x"33");
+            sb.check_bit(
+                "GROUP3a: all 3 parity checks passed",
+                (model_obs_wparity_ok(0) and model_obs_wparity_ok(1) and model_obs_wparity_ok(2)),
+                '1');
+            clear_flags(x"0000000E");
 
-        expect_idle("GROUP3a: BUSY cleared within bound");
-        sb.check_true("GROUP3a: model captured exactly 3 bytes", model_obs_wcount = 3);
-        sb.check_slv("GROUP3a: byte0 = 0x11", model_obs_wdata(0), x"11");
-        sb.check_slv("GROUP3a: byte1 = 0x22", model_obs_wdata(1), x"22");
-        sb.check_slv("GROUP3a: byte2 = 0x33", model_obs_wdata(2), x"33");
-        sb.check_bit(
-            "GROUP3a: all 3 parity checks passed",
-            (model_obs_wparity_ok(0) and model_obs_wparity_ok(1) and model_obs_wparity_ok(2)),
-            '1');
-        clear_flags(x"0000000E");
+            -- Read of three bytes, exactly as many as the target has
+            set_target(nread => 3, seed => x"5A");
+            start(rnw => '1', dlen => 3, tcie => '1', errie => '1', rxfie => '1');
 
-        -- Read of three bytes, exactly as many as the target has
-        set_target(nread => 3, seed => x"5A");
-        start(rnw => '1', dlen => 3, tcie => '1', errie => '1', rxfie => '1');
+            for i in 0 to 2 loop
+                expect_flag("GROUP3b: RXFULL set for byte " & integer'image(i), SrBitRXFULL);
+                bus_read(clk, pbus, rdata_out, SlotI3CxRX, rdw);
+                sb.check_slv(
+                    "GROUP3b: RX byte " & integer'image(i) & " matches pattern",
+                    rdw(7 downto 0),
+                    i3c_read_pattern("1010000", x"5A", i));
+                clear_flags(x"00000004");
+            end loop;
 
-        for i in 0 to 2 loop
-            expect_flag("GROUP3b: RXFULL set for byte " & integer'image(i), SrBitRXFULL);
-            bus_read(clk, pbus, rdata_out, SlotI3CxRX, rdw);
-            expected := i3c_read_pattern("1010000", x"5A", i);
-            sb.check_slv(
-                "GROUP3b: RX byte " & integer'image(i) & " matches pattern",
-                rdw(7 downto 0),
-                expected);
-            clear_flags(x"00000004");
-        end loop;
-
-        expect_idle("GROUP3b: BUSY cleared within bound");
-        bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-        sb.check_bit("GROUP3b: TCIF set",    rdw(SrBitTCIF), '1');
-        sb.check_bit("GROUP3b: EODF NOT set", rdw(SrBitEODF), '0');
-        clear_flags(x"0000000E");
+            expect_idle("GROUP3b: BUSY cleared within bound");
+            bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+            sb.check_bit("GROUP3b: TCIF set",    rdw(SrBitTCIF), '1');
+            sb.check_bit("GROUP3b: EODF NOT set", rdw(SrBitEODF), '0');
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 4: a read that the target ends early
-        report "=== GROUP 4: read early-terminate (EODF) ===" severity note;
+        procedure test_short_read is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 4: read early-terminate (EODF) ===";
+            -- The target has one byte and the controller asks for more
+            set_target(seed => x"5A");
+            start(rnw => '1', dlen => 3, tcie => '1', errie => '1', rxfie => '1');
 
-        -- The target has one byte and the controller asks for more
-        set_target(seed => x"5A");
-        start(rnw => '1', dlen => 3, tcie => '1', errie => '1', rxfie => '1');
+            expect_flag("GROUP4: RXFULL set for the target's 1 available byte", SrBitRXFULL);
+            bus_read(clk, pbus, rdata_out, SlotI3CxRX, rdw);
+            sb.check_slv("GROUP4: RX byte0 matches pattern", rdw(7 downto 0), i3c_read_pattern("1010000", x"5A", 0));
+            clear_flags(x"00000004");
 
-        expect_flag("GROUP4: RXFULL set for the target's 1 available byte", SrBitRXFULL);
-        bus_read(clk, pbus, rdata_out, SlotI3CxRX, rdw);
-        expected := i3c_read_pattern("1010000", x"5A", 0);
-        sb.check_slv("GROUP4: RX byte0 matches pattern", rdw(7 downto 0), expected);
-        clear_flags(x"00000004");
-
-        expect_idle("GROUP4: BUSY cleared within bound (short read)");
-        expect_sr_bit("GROUP4: EODF set (short read)", SrBitEODF, '1');
-        clear_flags(x"0000000E");
+            expect_idle("GROUP4: BUSY cleared within bound (short read)");
+            expect_sr_bit("GROUP4: EODF set (short read)", SrBitEODF, '1');
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 5: address not acknowledged
-        report "=== GROUP 5: address NACK ===" severity note;
+        procedure test_nack is
+        begin
+            report "=== GROUP 5: address NACK ===";
+            -- The command goes to another address than the target has
+            set_target;
+            bus_write(clk, pbus, SlotI3CxTX, x"00000099");
+            start("1010001", tcie => '1', errie => '1');
 
-        -- The command goes to another address than the target has
-        set_target;
-        bus_write(clk, pbus, SlotI3CxTX, x"00000099");
-        start("1010001", tcie => '1', errie => '1');
-
-        expect_idle("GROUP5: BUSY cleared within bound");
-        sb.check_bit("GROUP5: model did NOT ack the mismatched address", model_obs_addr_acked, '0');
-        expect_sr_bit("GROUP5: ANACK set", SrBitANACK, '1');
-        clear_flags(x"0000001E");
+            expect_idle("GROUP5: BUSY cleared within bound");
+            sb.check_bit("GROUP5: model did NOT ack the mismatched address", model_obs_addr_acked, '0');
+            expect_sr_bit("GROUP5: ANACK set", SrBitANACK, '1');
+            clear_flags(x"0000001E");
+        end procedure;
 
         -- Group 6: legacy I2C transfer
-        report "=== GROUP 6: legacy-I2C transfer ===" severity note;
+        procedure test_legacy is
+        begin
+            report "=== GROUP 6: legacy-I2C transfer ===";
+            set_target(legacy => true);
+            bus_write(clk, pbus, SlotI3CxTX, x"00000077");
+            start(busmode => '1', tcie => '1', errie => '1');
 
-        set_target(legacy => true);
-        bus_write(clk, pbus, SlotI3CxTX, x"00000077");
-        start(busmode => '1', tcie => '1', errie => '1');
-
-        expect_idle("GROUP6: BUSY cleared within bound (legacy)");
-        sb.check_bit("GROUP6: model ACKed the address (legacy)", model_obs_addr_acked, '1');
-        sb.check_true("GROUP6: model captured exactly 1 legacy byte", model_obs_wcount = 1);
-        sb.check_slv("GROUP6: legacy write byte captured 0x77", model_obs_wdata(0), x"77");
-        expect_sr_bit("GROUP6: TCIF set (legacy)", SrBitTCIF, '1');
-        clear_flags(x"0000000E");
+            expect_idle("GROUP6: BUSY cleared within bound (legacy)");
+            sb.check_bit("GROUP6: model ACKed the address (legacy)", model_obs_addr_acked, '1');
+            sb.check_true("GROUP6: model captured exactly 1 legacy byte", model_obs_wcount = 1);
+            sb.check_slv("GROUP6: legacy write byte captured 0x77", model_obs_wdata(0), x"77");
+            expect_sr_bit("GROUP6: TCIF set (legacy)", SrBitTCIF, '1');
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 7: wrong parity from the controller side
-        report "=== GROUP 7: parity-mismatch injection ===" severity note;
+        procedure test_parity is
+        begin
+            report "=== GROUP 7: parity-mismatch injection ===";
+            set_target(corrupt => true);
+            bus_write(clk, pbus, SlotI3CxTX, x"0000005A");
+            start(tcie => '1', errie => '1');
 
-        set_target(corrupt => true);
-        bus_write(clk, pbus, SlotI3CxTX, x"0000005A");
-        start(tcie => '1', errie => '1');
-
-        expect_idle("GROUP7: BUSY cleared within bound");
-        sb.check_slv("GROUP7: model still captured the real byte 0x5A", model_obs_wdata(0), x"5A");
-        sb.check_bit(
-            "GROUP7: injected parity mismatch observed (obs_wparity_ok=0)",
-            model_obs_wparity_ok(0),
-            '0');
-        clear_flags(x"0000000E");
+            expect_idle("GROUP7: BUSY cleared within bound");
+            sb.check_slv("GROUP7: model still captured the real byte 0x5A", model_obs_wdata(0), x"5A");
+            sb.check_bit(
+                "GROUP7: injected parity mismatch observed (obs_wparity_ok=0)",
+                model_obs_wparity_ok(0),
+                '0');
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 8: the SCL period follows the dividers
-        report "=== GROUP 8: ODBR/PPBR baud sanity ===" severity note;
+        procedure test_bit_rate is
+            variable done_ok : boolean;
+            variable got_od  : boolean;
+            variable got_pp  : boolean;
+            variable t_od    : time;
+            variable t_pp    : time;
+        begin
+            report "=== GROUP 8: ODBR/PPBR baud sanity ===";
+            set_target;
+            bus_write(clk, pbus, SlotI3CxTX, x"000000AA");
+            start(odbr => x"02", ppbr => x"20");
+            i3c_measure_low(scl_bus, 300 * PERIOD, got_od, t_od);
+            i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitBUSY, '0', done_ok);
+            clear_flags(x"0000000E");
 
-        set_target;
-        bus_write(clk, pbus, SlotI3CxTX, x"000000AA");
-        start(odbr => x"02", ppbr => x"20");
-        i3c_measure_low(scl_bus, 300 * PERIOD, got_od, t_od);
-        i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitBUSY, '0', done_ok);
-        clear_flags(x"0000000E");
+            set_target;
+            bus_write(clk, pbus, SlotI3CxTX, x"000000BB");
+            start(odbr => x"20", ppbr => x"02");
+            i3c_measure_low(scl_bus, 300 * PERIOD, got_pp, t_pp);
+            i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitBUSY, '0', done_ok);
+            clear_flags(x"0000000E");
 
-        set_target;
-        bus_write(clk, pbus, SlotI3CxTX, x"000000BB");
-        start(odbr => x"20", ppbr => x"02");
-        i3c_measure_low(scl_bus, 300 * PERIOD, got_pp, t_pp);
-        i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitBUSY, '0', done_ok);
-        clear_flags(x"0000000E");
-
-        sb.check_true("GROUP8: both SCL half-periods measured", got_od and got_pp);
-        if got_od and got_pp then
-            sb.check_true("GROUP8: SCL half-period changes when ODBR/PPBR are swapped",
-                          t_od /= t_pp);
-        end if;
+            sb.check_true("GROUP8: both SCL half-periods measured", got_od and got_pp);
+            if got_od and got_pp then
+                sb.check_true("GROUP8: SCL half-period changes when ODBR/PPBR are swapped",
+                              t_od /= t_pp);
+            end if;
+        end procedure;
 
         -- Group 9: launch guards
-        report "=== GROUP 9: launch guards ===" severity note;
+        procedure test_launch_guards is
+            variable txn_before : natural;
+            variable done_ok    : boolean;
+        begin
+            report "=== GROUP 9: launch guards ===";
+            -- A CMD write does nothing while I3CEN is 0
+            txn_before := model_obs_txn_count;
+            bus_write(clk, pbus, SlotI3CxCR, x"00000000");
+            bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010000", dlen => x"01"));
+            wait for 10 * PERIOD;
+            expect_sr_bit("GROUP9a: BUSY stays 0 with I3CEN=0", SrBitBUSY, '0');
+            sb.check_true("GROUP9a: model transaction count unchanged", model_obs_txn_count = txn_before);
 
-        -- A CMD write does nothing while I3CEN is 0
-        txn_before := model_obs_txn_count;
-        bus_write(clk, pbus, SlotI3CxCR, x"00000000");
-        bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010000", dlen => x"01"));
-        wait for 10 * PERIOD;
-        expect_sr_bit("GROUP9a: BUSY stays 0 with I3CEN=0", SrBitBUSY, '0');
-        sb.check_true("GROUP9a: model transaction count unchanged", model_obs_txn_count = txn_before);
+            -- A CMD write during a transaction is ignored
+            txn_before := model_obs_txn_count;
+            set_target;
+            bus_write(clk, pbus, SlotI3CxTX, x"000000C1");
+            -- Small dividers, so that BUSY is high before the second CMD write
+            start(dlen => 3);
+            wait for 3 * PERIOD;
+            bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010000", dlen => x"01"));
 
-        -- A CMD write during a transaction is ignored
-        txn_before := model_obs_txn_count;
-        set_target;
-        bus_write(clk, pbus, SlotI3CxTX, x"000000C1");
-        -- Small dividers, so that BUSY is high before the second CMD write
-        start(dlen => 3);
-        wait for 3 * PERIOD;
-        bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010000", dlen => x"01"));
+            -- Feed the remaining bytes of the running write
+            i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitTXEIF, '1', done_ok);
+            if done_ok then
+                feed_byte(x"C2");
+            end if;
+            i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitTXEIF, '1', done_ok);
+            if done_ok then
+                feed_byte(x"C3");
+            end if;
 
-        -- Feed the remaining bytes of the running write
-        i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitTXEIF, '1', done_ok);
-        if done_ok then
-            feed_byte(x"C2");
-        end if;
-        i3c_wait_sr_bit(clk, pbus, rdata_out, SrBitTXEIF, '1', done_ok);
-        if done_ok then
-            feed_byte(x"C3");
-        end if;
-
-        expect_idle("GROUP9b: BUSY cleared within bound");
-        sb.check_true("GROUP9b: exactly one transaction ran", model_obs_txn_count = txn_before + 1);
-        clear_flags(x"0000000E");
+            expect_idle("GROUP9b: BUSY cleared within bound");
+            sb.check_true("GROUP9b: exactly one transaction ran", model_obs_txn_count = txn_before + 1);
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 10: interrupts
-        report "=== GROUP 10: interrupts ===" severity note;
+        procedure test_interrupts is
+        begin
+            report "=== GROUP 10: interrupts ===";
+            -- TC interrupt
+            set_target;
+            bus_write(clk, pbus, SlotI3CxTX, x"000000D1");
+            start(tcie => '1');
+            expect_idle("GROUP10a: BUSY cleared within bound");
+            sb.check_bit("GROUP10a: irq_tc asserted (TCIF & TCIE)", irq_tc, '1');
+            clear_flags(x"00000002");
+            sb.check_bit("GROUP10a: irq_tc cleared after TCIF W1C", irq_tc, '0');
+            clear_flags(x"0000000E");
 
-        -- TC interrupt
-        set_target;
-        bus_write(clk, pbus, SlotI3CxTX, x"000000D1");
-        start(tcie => '1');
-        expect_idle("GROUP10a: BUSY cleared within bound");
-        sb.check_bit("GROUP10a: irq_tc asserted (TCIF & TCIE)", irq_tc, '1');
-        clear_flags(x"00000002");
-        sb.check_bit("GROUP10a: irq_tc cleared after TCIF W1C", irq_tc, '0');
-        clear_flags(x"0000000E");
+            -- RX interrupt
+            set_target;
+            start(rnw => '1', rxfie => '1');
+            expect_idle("GROUP10b: BUSY cleared within bound");
+            sb.check_bit("GROUP10b: irq_rxf asserted (RXFULL & RXFIE)", irq_rxf, '1');
+            clear_flags(x"00000004");
+            sb.check_bit("GROUP10b: irq_rxf cleared after RXFULL W1C", irq_rxf, '0');
+            clear_flags(x"0000000E");
 
-        -- RX interrupt
-        set_target;
-        start(rnw => '1', rxfie => '1');
-        expect_idle("GROUP10b: BUSY cleared within bound");
-        sb.check_bit("GROUP10b: irq_rxf asserted (RXFULL & RXFIE)", irq_rxf, '1');
-        clear_flags(x"00000004");
-        sb.check_bit("GROUP10b: irq_rxf cleared after RXFULL W1C", irq_rxf, '0');
-        clear_flags(x"0000000E");
-
-        -- Error interrupt after an address that no target has
-        set_target;
-        bus_write(clk, pbus, SlotI3CxTX, x"000000D2");
-        start("1010001", errie => '1');
-        expect_idle("GROUP10c: BUSY cleared within bound");
-        sb.check_bit("GROUP10c: irq_nack asserted (ANACK & ERRIE)", irq_nack, '1');
-        clear_flags(x"00000010");
-        sb.check_bit("GROUP10c: irq_nack cleared after ANACK W1C", irq_nack, '0');
-        clear_flags(x"0000001E");
+            -- Error interrupt after an address that no target has
+            set_target;
+            bus_write(clk, pbus, SlotI3CxTX, x"000000D2");
+            start("1010001", errie => '1');
+            expect_idle("GROUP10c: BUSY cleared within bound");
+            sb.check_bit("GROUP10c: irq_nack asserted (ANACK & ERRIE)", irq_nack, '1');
+            clear_flags(x"00000010");
+            sb.check_bit("GROUP10c: irq_nack cleared after ANACK W1C", irq_nack, '0');
+            clear_flags(x"0000001E");
+        end procedure;
 
         -- Group 12: ENTDAA, where A wins the first round, B the second, and the third is refused
-        report "=== GROUP 12: ENTDAA two-target assignment ===" severity note;
+        procedure test_entdaa is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 12: ENTDAA two-target assignment ===";
+            -- Keep the first target out of the assignment
+            cfg_daa_enable <= false;
+            a_enable <= true;
+            b_enable <= true;
+            wait for 1 ns;
 
-        -- Keep the first target out of the assignment
-        cfg_daa_enable <= false;
-        a_enable <= true;
-        b_enable <= true;
-        wait for 1 ns;
+            -- Two free entries with their addresses; entry 1 last, so that it reads back whole
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000"));
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '0', "0001001"));
 
-        -- Two free entries with their addresses; entry 1 last, so that it reads back whole
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000"));
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '0', "0001001"));
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(errie => '1', daaie => '1', odbr => x"01"));
+            bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd(daarun => '1', ccop => x"07"));
 
-        bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(errie => '1', daaie => '1', odbr => x"01"));
-        bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd(daarun => '1', ccop => x"07"));
+            expect_idle("GROUP12: ENTDAA run finished within bound");
 
-        expect_idle("GROUP12: ENTDAA run finished within bound");
+            -- What the targets saw
+            sb.check_bit("GROUP12: model A assigned", a_daa_assigned, '1');
+            sb.check_slv("GROUP12: model A got dyn addr 0x08", a_daa_dynaddr, "0001000");
+            sb.check_bit("GROUP12: model A assign parity OK", a_daa_parity_ok, '1');
+            sb.check_bit("GROUP12: model B assigned", b_daa_assigned, '1');
+            sb.check_slv("GROUP12: model B got dyn addr 0x09", b_daa_dynaddr, "0001001");
+            sb.check_bit("GROUP12: model B assign parity OK", b_daa_parity_ok, '1');
 
-        -- What the targets saw
-        sb.check_bit("GROUP12: model A assigned", a_daa_assigned, '1');
-        sb.check_slv("GROUP12: model A got dyn addr 0x08", a_daa_dynaddr, "0001000");
-        sb.check_bit("GROUP12: model A assign parity OK", a_daa_parity_ok, '1');
-        sb.check_bit("GROUP12: model B assigned", b_daa_assigned, '1');
-        sb.check_slv("GROUP12: model B got dyn addr 0x09", b_daa_dynaddr, "0001001");
-        sb.check_bit("GROUP12: model B assign parity OK", b_daa_parity_ok, '1');
+            -- Flags and interrupt
+            bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+            sb.check_bit("GROUP12: DAADONE set", rdw(SrBitDAADONE), '1');
+            sb.check_bit("GROUP12: DAAFULL set", rdw(SrBitDAAFULL), '1');
+            sb.check_bit("GROUP12: irq_daa asserted (DAADONE & DAAIE)", irq_daa, '1');
 
-        -- Flags and interrupt
-        bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-        sb.check_bit("GROUP12: DAADONE set", rdw(SrBitDAADONE), '1');
-        sb.check_bit("GROUP12: DAAFULL set", rdw(SrBitDAAFULL), '1');
-        sb.check_bit("GROUP12: irq_daa asserted (DAADONE & DAAIE)", irq_daa, '1');
+            -- Entry 1, with the bits that hardware set
+            bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
+            sb.check_bit("GROUP12: entry1 EVALID set by HW",   rdw(3), '1');
+            sb.check_bit("GROUP12: entry1 DYNVALID set by HW", rdw(11), '1');
+            sb.check_slv("GROUP12: entry1 DYNADDR = 0x09", rdw(10 downto 4), "0001001");
+            expect_reg("GROUP12: entry1 PID[31:0] = 0x0000000B", SlotI3CxDATPID, x"0000000B");
+            bus_read(clk, pbus, rdata_out, SlotI3CxDATINFO, rdw);
+            sb.check_slv("GROUP12: entry1 DCR = 0x44", rdw(31 downto 24), x"44");
+            sb.check_slv("GROUP12: entry1 BCR = 0x33", rdw(23 downto 16), x"33");
+            sb.check_slv("GROUP12: entry1 PID[47:32] = 0xB000", rdw(15 downto 0), x"B000");
 
-        -- Entry 1, with the bits that hardware set
-        bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
-        sb.check_bit("GROUP12: entry1 EVALID set by HW",   rdw(3), '1');
-        sb.check_bit("GROUP12: entry1 DYNVALID set by HW", rdw(11), '1');
-        sb.check_slv("GROUP12: entry1 DYNADDR = 0x09", rdw(10 downto 4), "0001001");
-        expect_reg("GROUP12: entry1 PID[31:0] = 0x0000000B", SlotI3CxDATPID, x"0000000B");
-        bus_read(clk, pbus, rdata_out, SlotI3CxDATINFO, rdw);
-        sb.check_slv("GROUP12: entry1 DCR = 0x44", rdw(31 downto 24), x"44");
-        sb.check_slv("GROUP12: entry1 BCR = 0x33", rdw(23 downto 16), x"33");
-        sb.check_slv("GROUP12: entry1 PID[47:32] = 0xB000", rdw(15 downto 0), x"B000");
+            -- Entry 0: selecting it rewrites its software fields only
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000"));
+            expect_reg("GROUP12: entry0 PID[31:0] = 0x0000000A", SlotI3CxDATPID, x"0000000A");
+            bus_read(clk, pbus, rdata_out, SlotI3CxDATINFO, rdw);
+            sb.check_slv("GROUP12: entry0 DCR = 0x22", rdw(31 downto 24), x"22");
+            sb.check_slv("GROUP12: entry0 BCR = 0x11", rdw(23 downto 16), x"11");
+            sb.check_slv("GROUP12: entry0 PID[47:32] = 0xA000", rdw(15 downto 0), x"A000");
 
-        -- Entry 0: selecting it rewrites its software fields only
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000"));
-        expect_reg("GROUP12: entry0 PID[31:0] = 0x0000000A", SlotI3CxDATPID, x"0000000A");
-        bus_read(clk, pbus, rdata_out, SlotI3CxDATINFO, rdw);
-        sb.check_slv("GROUP12: entry0 DCR = 0x22", rdw(31 downto 24), x"22");
-        sb.check_slv("GROUP12: entry0 BCR = 0x11", rdw(23 downto 16), x"11");
-        sb.check_slv("GROUP12: entry0 PID[47:32] = 0xA000", rdw(15 downto 0), x"A000");
-
-        -- The interrupt follows DAADONE, not DAAFULL
-        clear_flags(x"00000080");
-        sb.check_bit("GROUP12: irq_daa cleared after DAADONE W1C", irq_daa, '0');
-        expect_sr_bit("GROUP12: DAAFULL still set (independent W1C)", SrBitDAAFULL, '1');
-        clear_flags(x"0000018E");
-        expect_sr_bit("GROUP12: DAAFULL cleared after W1C", SrBitDAAFULL, '0');
+            -- The interrupt follows DAADONE, not DAAFULL
+            clear_flags(x"00000080");
+            sb.check_bit("GROUP12: irq_daa cleared after DAADONE W1C", irq_daa, '0');
+            expect_sr_bit("GROUP12: DAAFULL still set (independent W1C)", SrBitDAAFULL, '1');
+            clear_flags(x"0000018E");
+            expect_sr_bit("GROUP12: DAAFULL cleared after W1C", SrBitDAAFULL, '0');
+        end procedure;
 
         -- Group 12b: a write to the address just assigned to target A
-        report "=== GROUP 12b: directed write to assigned dyn addr ===" severity note;
-
-        bus_write(clk, pbus, SlotI3CxTX, x"0000003C");
-        start("0001000", tcie => '1', errie => '1', txeie => '1');
-        expect_idle("GROUP12b: BUSY cleared within bound");
-        sb.check_bit("GROUP12b: model A ACKed its dynamic address", a_obs_addr_acked, '1');
-        sb.check_true("GROUP12b: model A captured 1 byte", a_obs_wcount = 1);
-        sb.check_slv("GROUP12b: model A captured 0x3C", a_obs_wdata(0), x"3C");
-        expect_sr_bit("GROUP12b: ANACK NOT set (address was live)", SrBitANACK, '0');
-        clear_flags(x"0000000E");
+        procedure test_assigned_write is
+        begin
+            report "=== GROUP 12b: directed write to assigned dyn addr ===";
+            bus_write(clk, pbus, SlotI3CxTX, x"0000003C");
+            start("0001000", tcie => '1', errie => '1', txeie => '1');
+            expect_idle("GROUP12b: BUSY cleared within bound");
+            sb.check_bit("GROUP12b: model A ACKed its dynamic address", a_obs_addr_acked, '1');
+            sb.check_true("GROUP12b: model A captured 1 byte", a_obs_wcount = 1);
+            sb.check_slv("GROUP12b: model A captured 0x3C", a_obs_wdata(0), x"3C");
+            expect_sr_bit("GROUP12b: ANACK NOT set (address was live)", SrBitANACK, '0');
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 13: SETDASA gives a target with a static address a dynamic one
-        report "=== GROUP 13: SETDASA ===" severity note;
+        procedure test_setdasa is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 13: SETDASA ===";
+            cfg_target_addr <= "1010101";
+            cfg_daa_enable  <= true;
+            wait for 1 ns;
 
-        cfg_target_addr <= "1010101";
-        cfg_daa_enable  <= true;
-        wait for 1 ns;
+            -- Entry 2: static and dynamic address, not yet marked as assigned
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(2, '0', "0001010", stataddr => "1010101", statvalid => '1'));
 
-        -- Entry 2: static and dynamic address, not yet marked as assigned
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(2, '0', "0001010", stataddr => "1010101", statvalid => '1'));
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(errie => '1', odbr => x"01"));
+            bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010101", dasa => '1', ccop => x"87"));
 
-        bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(errie => '1', odbr => x"01"));
-        bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010101", dasa => '1', ccop => x"87"));
+            expect_idle("GROUP13: SETDASA run finished within bound");
+            sb.check_bit("GROUP13: model ACKed its static address", model_obs_addr_acked, '1');
+            sb.check_true("GROUP13: model captured the address byte", model_obs_wcount = 1);
+            sb.check_slv("GROUP13: model got (dyn addr << 1) = 0x14", model_obs_wdata(0), x"14");
 
-        expect_idle("GROUP13: SETDASA run finished within bound");
-        sb.check_bit("GROUP13: model ACKed its static address", model_obs_addr_acked, '1');
-        sb.check_true("GROUP13: model captured the address byte", model_obs_wcount = 1);
-        sb.check_slv("GROUP13: model got (dyn addr << 1) = 0x14", model_obs_wdata(0), x"14");
-
-        -- Hardware marks the address as assigned
-        bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
-        sb.check_bit("GROUP13: entry2 DYNVALID set by HW", rdw(11), '1');
-        sb.check_slv("GROUP13: entry2 DYNADDR = 0x0A", rdw(10 downto 4), "0001010");
-        sb.check_bit("GROUP13: entry2 STATVALID still set", rdw(19), '1');
-        sb.check_slv("GROUP13: entry2 STATADDR = 0x55", rdw(18 downto 12), "1010101");
-        clear_flags(x"0000000E");
+            -- Hardware marks the address as assigned
+            bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
+            sb.check_bit("GROUP13: entry2 DYNVALID set by HW", rdw(11), '1');
+            sb.check_slv("GROUP13: entry2 DYNADDR = 0x0A", rdw(10 downto 4), "0001010");
+            sb.check_bit("GROUP13: entry2 STATVALID still set", rdw(19), '1');
+            sb.check_slv("GROUP13: entry2 STATADDR = 0x55", rdw(18 downto 12), "1010101");
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 14: an accepted IBI with a data byte, raised by target A
-        report "=== GROUP 14: IBI full path (IBIEN=1 + MDB) ===" severity note;
+        procedure test_ibi is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 14: IBI full path (IBIEN=1 + MDB) ===";
+            a_enable <= false;
+            b_enable <= false;
+            cfg_daa_enable <= false;
+            wait for 1 ns;
 
-        a_enable <= false;
-        b_enable <= false;
-        cfg_daa_enable <= false;
-        wait for 1 ns;
+            -- Entry 0 stays valid
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '1', "0001000", '1'));
+            -- BCR bit 2 says that a data byte follows
+            bus_write(clk, pbus, SlotI3CxDATINFO, x"2204" & x"A000");
 
-        -- Entry 0 stays valid
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '1', "0001000", '1'));
-        -- BCR bit 2 says that a data byte follows
-        bus_write(clk, pbus, SlotI3CxDATINFO, x"2204" & x"A000");
+            -- Turn IBIs and their interrupt on
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(ibien => '1', errie => '1', ibiie => '1'));
 
-        -- Turn IBIs and their interrupt on
-        bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(ibien => '1', errie => '1', ibiie => '1'));
+            -- Raise the IBI
+            a_ibi_mdb      <= x"5C";
+            a_ibi_has_data <= true;
+            wait for 1 ns;
+            a_ibi_trigger  <= '1';
 
-        -- Raise the IBI
-        a_ibi_mdb      <= x"5C";
-        a_ibi_has_data <= true;
-        wait for 1 ns;
-        a_ibi_trigger  <= '1';
+            -- Wait for the service and its end
+            expect_flag("GROUP14: IBI service started (BUSY rose)", SrBitBUSY);
+            expect_flag("GROUP14: IBIP set within bound", SrBitIBIP);
+            expect_idle("GROUP14: BUSY cleared (STOP, bus recovered)");
+            a_ibi_trigger  <= '0';
 
-        -- Wait for the service and its end
-        expect_flag("GROUP14: IBI service started (BUSY rose)", SrBitBUSY);
-        expect_flag("GROUP14: IBIP set within bound", SrBitIBIP);
-        expect_idle("GROUP14: BUSY cleared (STOP, bus recovered)");
-        a_ibi_trigger  <= '0';
+            -- Interrupt and acknowledge
+            sb.check_bit("GROUP14: irq_ibi asserted", irq_ibi, '1');
+            sb.check_bit("GROUP14: model A saw the controller ACK", a_obs_ibi_acked, '1');
 
-        -- Interrupt and acknowledge
-        sb.check_bit("GROUP14: irq_ibi asserted", irq_ibi, '1');
-        sb.check_bit("GROUP14: model A saw the controller ACK", a_obs_ibi_acked, '1');
+            -- Captured IBI
+            bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
+            sb.check_slv("GROUP14: IBIADDR = 0x08", rdw(6 downto 0), "0001000");
+            sb.check_bit("GROUP14: IBIVALID set", rdw(7), '1');
+            sb.check_slv("GROUP14: IBIMDB = 0x5C", rdw(15 downto 8), x"5C");
+            sb.check_bit("GROUP14: IBIHASDATA set (BCR[2]=1)", rdw(16), '1');
+            sb.check_bit("GROUP14: IBIACKED set", rdw(17), '1');
+            -- Kept for the negative control
+            neg_ibi_mdb := rdw(15 downto 8);
 
-        -- Captured IBI
-        bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-        sb.check_slv("GROUP14: IBIADDR = 0x08", rdw(6 downto 0), "0001000");
-        sb.check_bit("GROUP14: IBIVALID set", rdw(7), '1');
-        sb.check_slv("GROUP14: IBIMDB = 0x5C", rdw(15 downto 8), x"5C");
-        sb.check_bit("GROUP14: IBIHASDATA set (BCR[2]=1)", rdw(16), '1');
-        sb.check_bit("GROUP14: IBIACKED set", rdw(17), '1');
-        -- Kept for the negative control
-        neg_ibi_mdb := rdw(15 downto 8);
+            -- Status flag
+            expect_sr_bit("GROUP14: SR.IBIP set", SrBitIBIP, '1');
 
-        -- Status flag
-        expect_sr_bit("GROUP14: SR.IBIP set", SrBitIBIP, '1');
+            -- Clearing the flag also clears the captured IBI and the interrupt
+            clear_flags(x"00000200");
+            sb.check_bit("GROUP14: irq_ibi cleared after IBIP W1C", irq_ibi, '0');
+            expect_sr_bit("GROUP14: SR.IBIP cleared", SrBitIBIP, '0');
+            expect_reg("GROUP14: I3CxIBI invalidated on IBIP clear", SlotI3CxIBI, x"00000000");
 
-        -- Clearing the flag also clears the captured IBI and the interrupt
-        clear_flags(x"00000200");
-        sb.check_bit("GROUP14: irq_ibi cleared after IBIP W1C", irq_ibi, '0');
-        expect_sr_bit("GROUP14: SR.IBIP cleared", SrBitIBIP, '0');
-        expect_reg("GROUP14: I3CxIBI invalidated on IBIP clear", SlotI3CxIBI, x"00000000");
-
-        -- A normal write still works
-        bus_write(clk, pbus, SlotI3CxTX, x"00000046");
-        start("0001000", tcie => '1', errie => '1', txeie => '1');
-        expect_idle("GROUP14: post-IBI directed write finished");
-        sb.check_bit("GROUP14: model A ACKed post-IBI write", a_obs_addr_acked, '1');
-        sb.check_slv("GROUP14: model A captured 0x46 post-IBI", a_obs_wdata(0), x"46");
-        clear_flags(x"0000000E");
+            -- A normal write still works
+            bus_write(clk, pbus, SlotI3CxTX, x"00000046");
+            start("0001000", tcie => '1', errie => '1', txeie => '1');
+            expect_idle("GROUP14: post-IBI directed write finished");
+            sb.check_bit("GROUP14: model A ACKed post-IBI write", a_obs_addr_acked, '1');
+            sb.check_slv("GROUP14: model A captured 0x46 post-IBI", a_obs_wdata(0), x"46");
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 15: a refused IBI captures nothing and leaves the bus usable
-        report "=== GROUP 15: IBI NACK path (IBIEN=0) ===" severity note;
+        procedure test_refused_ibi is
+        begin
+            report "=== GROUP 15: IBI NACK path (IBIEN=0) ===";
+            -- Turn IBIs off but leave their interrupt on
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(errie => '1', ibiie => '1'));
+            -- The target offers data but must obey the refusal
+            a_ibi_has_data <= true;
+            wait for 1 ns;
+            a_ibi_trigger  <= '1';
 
-        -- Turn IBIs off but leave their interrupt on
-        bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(errie => '1', ibiie => '1'));
-        -- The target offers data but must obey the refusal
-        a_ibi_has_data <= true;
-        wait for 1 ns;
-        a_ibi_trigger  <= '1';
+            expect_flag("GROUP15: IBI service started (BUSY rose)", SrBitBUSY);
+            expect_idle("GROUP15: BUSY cleared (clean NACK STOP)");
+            a_ibi_trigger  <= '0';
 
-        expect_flag("GROUP15: IBI service started (BUSY rose)", SrBitBUSY);
-        expect_idle("GROUP15: BUSY cleared (clean NACK STOP)");
-        a_ibi_trigger  <= '0';
+            sb.check_bit("GROUP15: model A saw the NACK", a_obs_ibi_acked, '0');
+            expect_sr_bit("GROUP15: SR.IBIP NOT set (NACKed IBI)", SrBitIBIP, '0');
+            sb.check_bit("GROUP15: irq_ibi NOT asserted", irq_ibi, '0');
+            expect_reg("GROUP15: I3CxIBI stayed invalid (no capture)", SlotI3CxIBI, x"00000000");
 
-        sb.check_bit("GROUP15: model A saw the NACK", a_obs_ibi_acked, '0');
-        expect_sr_bit("GROUP15: SR.IBIP NOT set (NACKed IBI)", SrBitIBIP, '0');
-        sb.check_bit("GROUP15: irq_ibi NOT asserted", irq_ibi, '0');
-        expect_reg("GROUP15: I3CxIBI stayed invalid (no capture)", SlotI3CxIBI, x"00000000");
-
-        -- A normal write still works
-        bus_write(clk, pbus, SlotI3CxTX, x"00000047");
-        start("0001000", tcie => '1', errie => '1', txeie => '1');
-        expect_idle("GROUP15: post-NACK directed write finished");
-        sb.check_slv("GROUP15: model A captured 0x47 post-NACK", a_obs_wdata(0), x"47");
-        clear_flags(x"0000000E");
+            -- A normal write still works
+            bus_write(clk, pbus, SlotI3CxTX, x"00000047");
+            start("0001000", tcie => '1', errie => '1', txeie => '1');
+            expect_idle("GROUP15: post-NACK directed write finished");
+            sb.check_slv("GROUP15: model A captured 0x47 post-NACK", a_obs_wdata(0), x"47");
+            clear_flags(x"0000000E");
+        end procedure;
 
         -- Group 16: an IBI at eight phases of the clock is taken exactly once
         -- The clock gate model cannot make a short pulse, so that check guards the logic only
-        report "=== GROUP 16: IBI arrival phase sweep (8 phases) ===" severity note;
+        procedure test_ibi_phases is
+            variable rdw : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 16: IBI arrival phase sweep (8 phases) ===";
+            -- Turn IBIs on again
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(ibien => '1', errie => '1', ibiie => '1'));
+            a_ibi_mdb      <= x"5C";
+            a_ibi_has_data <= true;
+            wait for 1 ns;
 
-        -- Turn IBIs on again
-        bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(ibien => '1', errie => '1', ibiie => '1'));
-        a_ibi_mdb      <= x"5C";
-        a_ibi_has_data <= true;
-        wait for 1 ns;
+            cb_mon_en <= '1';
+            for ph in 0 to 7 loop
+                ibi_cnt0 := a_obs_ibi_count;
 
-        cb_mon_en <= '1';
-        for ph in 0 to 7 loop
-            ibi_cnt0 := a_obs_ibi_count;
+                -- Place the START of the target at this phase of the clock
+                wait until clk = '1';
+                wait for (ph * PERIOD) / 8 + 1 ns;
+                a_ibi_trigger <= '1';
 
-            -- Place the START of the target at this phase of the clock
-            wait until clk = '1';
-            wait for (ph * PERIOD) / 8 + 1 ns;
-            a_ibi_trigger <= '1';
+                expect_flag("GROUP16 phase " & integer'image(ph) & ": IBI service started", SrBitBUSY);
+                expect_flag("GROUP16 phase " & integer'image(ph) & ": IBIP set within bound", SrBitIBIP);
+                expect_idle("GROUP16 phase " & integer'image(ph) & ": BUSY cleared (STOP)");
+                a_ibi_trigger <= '0';
+                wait for 10 * PERIOD;
 
-            expect_flag("GROUP16 phase " & integer'image(ph) & ": IBI service started", SrBitBUSY);
-            expect_flag("GROUP16 phase " & integer'image(ph) & ": IBIP set within bound", SrBitIBIP);
-            expect_idle("GROUP16 phase " & integer'image(ph) & ": BUSY cleared (STOP)");
-            a_ibi_trigger <= '0';
-            wait for 10 * PERIOD;
+                -- One IBI frame for one trigger
+                sb.check_true("GROUP16 phase " & integer'image(ph)
+                              & ": framer armed exactly once (model saw "
+                              & integer'image(a_obs_ibi_count - ibi_cnt0) & " IBI frame(s))",
+                              a_obs_ibi_count = ibi_cnt0 + 1);
+                sb.check_bit(
+                    "GROUP16 phase " & integer'image(ph) & ": controller ACKed",
+                    a_obs_ibi_acked,
+                    '1');
 
-            -- One IBI frame for one trigger
-            sb.check_true("GROUP16 phase " & integer'image(ph)
-                          & ": framer armed exactly once (model saw "
-                          & integer'image(a_obs_ibi_count - ibi_cnt0) & " IBI frame(s))",
-                          a_obs_ibi_count = ibi_cnt0 + 1);
-            sb.check_bit(
-                "GROUP16 phase " & integer'image(ph) & ": controller ACKed",
-                a_obs_ibi_acked,
-                '1');
+                -- The capture is whole every time
+                bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
+                sb.check_slv(
+                    "GROUP16 phase " & integer'image(ph) & ": IBIADDR = 0x08",
+                    rdw(6 downto 0),
+                    "0001000");
+                sb.check_slv(
+                    "GROUP16 phase " & integer'image(ph) & ": IBIMDB = 0x5C",
+                    rdw(15 downto 8),
+                    x"5C");
+                sb.check_bit(
+                    "GROUP16 phase " & integer'image(ph) & ": IBIACKED set",
+                    rdw(17),
+                    '1');
 
-            -- The capture is whole every time
-            bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-            sb.check_slv(
-                "GROUP16 phase " & integer'image(ph) & ": IBIADDR = 0x08",
-                rdw(6 downto 0),
-                "0001000");
-            sb.check_slv(
-                "GROUP16 phase " & integer'image(ph) & ": IBIMDB = 0x5C",
-                rdw(15 downto 8),
-                x"5C");
-            sb.check_bit(
-                "GROUP16 phase " & integer'image(ph) & ": IBIACKED set",
-                rdw(17),
-                '1');
+                clear_flags(x"00000200");
+                clear_flags(x"0000000E");
+            end loop;
+            cb_mon_en <= '0';
+            wait for PERIOD;
 
-            clear_flags(x"00000200");
-            clear_flags(x"0000000E");
-        end loop;
-        cb_mon_en <= '0';
-        wait for PERIOD;
-
-        sb.check_true(
-            "GROUP16: clk_baud monitor not vacuous, saw " & integer'image(cb_pulses) & " high phases",
-            cb_pulses >= 8 * 20);
-        sb.check_true(
-            "GROUP16: no runt on clk_baud over the sweep; narrowest high phase "
-                & time'image(cb_min_high) & " against a whole clk low phase of "
-                & time'image(PERIOD / 2),
-            cb_min_high >= PERIOD / 2);
+            sb.check_true(
+                "GROUP16: clk_baud monitor not vacuous, saw " & integer'image(cb_pulses) & " high phases",
+                cb_pulses >= 8 * 20);
+            sb.check_true(
+                "GROUP16: no runt on clk_baud over the sweep; narrowest high phase "
+                    & time'image(cb_min_high) & " against a whole clk low phase of "
+                    & time'image(PERIOD / 2),
+                cb_min_high >= PERIOD / 2);
+        end procedure;
 
         -- === Random groups ===
-        rand.seed(STRESS_SEED, STRESS_SEED * 7919 + 13);
-        a_ibi_has_data <= true;
-        tx_b := (others => x"00");
-        assign_a;
-
-        report "=== GROUP 17: byte handshakes against every divider ===" severity note;
-        for k in 0 to 6 loop
-            for op in 0 to 3 loop
-                rcase := 1000 * k + op;
-                q     := TXN0;
-                q.od  := DIVS_A(k);
-                q.pp  := q.od;
-                q.n   := 3;
-                q.rnw    := std_logic(to_unsigned(op, 2)(0));
-                q.legacy := std_logic(to_unsigned(op, 2)(1));
-                for i in 0 to 2 loop
-                    tx_b(i) := rbyte;
+        -- Group 17: transfers with every divider
+        procedure test_dividers is
+            variable q : i3c_txn_t;
+        begin
+            report "=== GROUP 17: byte handshakes against every divider ===";
+            for k in 0 to 6 loop
+                for op in 0 to 3 loop
+                    rcase := 1000 * k + op;
+                    q     := TXN0;
+                    q.od  := DIVS_A(k);
+                    q.pp  := q.od;
+                    q.n   := 3;
+                    q.rnw    := std_logic(to_unsigned(op, 2)(0));
+                    q.legacy := std_logic(to_unsigned(op, 2)(1));
+                    for i in 0 to 2 loop
+                        tx_b(i) := rbyte;
+                    end loop;
+                    release_targets;
+                    set_target(q.addr, legacy => q.legacy = '1', nread => 3, seed => rbyte);
+                    launch(q);
+                    serve(q);
+                    grade(q, 3, true);
+                    quiet(q);
+                    if not ended then
+                        recover;
+                    end if;
                 end loop;
-                release_targets;
-                set_target(q.addr, legacy => q.legacy = '1', nread => 3, seed => rbyte);
-                launch(q);
-                serve(q);
-                grade(q, 3, true);
-                quiet(q);
-                if not ended then
+            end loop;
+        end procedure;
+
+        -- Group 18: an IBI around a launch
+        procedure test_ibi_at_launch is
+            variable q : i3c_txn_t;
+        begin
+            report "=== GROUP 18: an IBI around a launch ===";
+            -- The first address wins against the IBI in the header, the second one loses
+            for op in 0 to 1 loop
+                for d in 0 to 24 loop
+                    rcase := 1000 * op + d;
                     recover;
-                end if;
+                    q      := TXN0;
+                    q.od   := 1;
+                    q.pp   := 1;
+                    if op = 0 then
+                        q.addr := "0000100";
+                    end if;
+                    set_target(q.addr, seed => x"00");
+                    wait_falling(clk, 40);
+                    tx_b(0)  := rbyte;
+                    ibi_cnt0 := a_obs_ibi_count;
+                    ask_ibi(8, (d mod 2) * PERIOD / 2 + 3 ns, x"5A");
+                    wait_falling(clk, d / 2);
+                    run_beside_ibi(q, 1, true, x"5A");
+                    quiet(q);
+                end loop;
             end loop;
-        end loop;
+        end procedure;
 
-        report "=== GROUP 18: an IBI around a launch ===" severity note;
-        -- The first address wins against the IBI in the header, the second one loses
-        for op in 0 to 1 loop
-            for d in 0 to 24 loop
-                rcase := 1000 * op + d;
-                recover;
-                q      := TXN0;
-                q.od   := 1;
-                q.pp   := 1;
-                if op = 0 then
-                    q.addr := "0000100";
-                end if;
-                set_target(q.addr, seed => x"00");
-                wait_falling(clk, 40);
-                tx_b(0)  := rbyte;
-                ibi_cnt0 := a_obs_ibi_count;
-                ask_ibi(8, (d mod 2) * PERIOD / 2 + 3 ns, x"5A");
-                wait_falling(clk, d / 2);
-                run_beside_ibi(q, 1, true, x"5A");
-                quiet(q);
-            end loop;
-        end loop;
-
-        report "=== GROUP 19: an IBI as soon as the bus is available ===" severity note;
-        for k in 0 to 5 loop
-            for op in 0 to 2 loop
-                rcase := 1000 * k + op;
-                recover;
-                q    := TXN0;
-                q.od := DIVS_B(k);
-                q.pp := q.od;
-                q.rnw := std_logic(to_unsigned(op, 2)(0));
-                if op = 2 then
-                    -- No target has this address
-                    q.addr := "1010001";
-                end if;
-                set_target(seed => rbyte);
-                tx_b(0)  := rbyte;
-                ibi_cnt0 := a_obs_ibi_count;
-                launch(q);
-                ask_ibi(20, 0 ns, x"C3");
-                serve(q);
-                grade(q, 1, op /= 2);
-                finish_ibi(q, ibi_cnt0, x"C3");
-                quiet(q);
-            end loop;
-        end loop;
-
-        report "=== GROUP 20: SDA pulled low at every bit ===" severity note;
-        for op in 0 to 3 loop
-            for d in 0 to 30 loop
-                rcase := 1000 * op + d;
-                recover;
-                q      := TXN0;
-                q.addr := "1111011";
-                q.rnw  := std_logic(to_unsigned(op, 2)(0));
-                q.ccc  := std_logic(to_unsigned(op, 2)(1));
-                q.cccdir := q.rnw;
-                q.op   := x"FF";
-                q.od   := 1;
-                q.pp   := 1;
-                set_target(q.addr, seed => x"FF");
-                cfg_daa_enable <= q.ccc = '1';
-                tx_b(0)   := x"FF";
-                inj_bit   <= d;
-                inj_len   <= 9 * PERIOD;
-                fault_arm <= not fault_arm;
-                launch(q);
-                serve(q);
-                check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
-                if q.ccc = '0' and d < 7 then
-                    check((flags(SrBitARBLOST) = '1') = (q.addr(6 - d) = '1'), "a 1 that reads 0 loses the header");
-                end if;
-                cfg_daa_enable <= false;
-            end loop;
-        end loop;
-
-        report "=== GROUP 21: targets fall silent, and I3CEN cleared, at every point ===" severity note;
-        a_enable <= false;
-        for op in 0 to 5 loop
-            for d in 0 to 40 loop
-                for kind in 0 to 1 loop
-                    rcase := 1000 * op + 10 * d + kind;
+        -- Group 19: an IBI as soon as the bus is available
+        procedure test_ibi_at_bus_free is
+            variable q : i3c_txn_t;
+        begin
+            report "=== GROUP 19: an IBI as soon as the bus is available ===";
+            for k in 0 to 5 loop
+                for op in 0 to 2 loop
+                    rcase := 1000 * k + op;
                     recover;
                     q    := TXN0;
-                    q.n  := 2;
-                    q.od := d mod 2;
-                    case op is
-                        when 0      => null;
-                        when 1      => q.rnw := '1';
-                        when 2      => q.legacy := '1';
-                        when 3      =>
-                            q.legacy := '1';
-                            q.rnw := '1';
-                        when 4      =>
-                            q.ccc := '1';
-                            q.cccdir := '1';
-                            q.op := x"8A";
-                        when others =>
-                            q.ccc := '1';
-                            q.daarun := '1';
-                            q.op := x"07";
-                            q.n := 0;
-                    end case;
-                    cfg_pid <= x"5" & "00000000" & x"0000" & rbyte & x"33C";
-                    model_forget <= '1';
-                    release_targets;
-                    model_forget <= '0';
-                    cfg_daa_enable <= q.ccc = '1';
-                    set_target(q.addr, legacy => q.legacy = '1', nread => 2, seed => rbyte);
-                    bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0011000"));
-                    for i in 1 to 3 loop
-                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(i, '1', "0011000"));
-                    end loop;
-                    if kind = 0 then
-                        mute_from <= 3 * d;
-                    elsif op = 5 then
-                        q.stop_at := 1 + 11 * d + rand.int(0, 10);
-                    else
-                        q.stop_at := 1 + 3 * d + rand.int(0, 2);
+                    q.od := DIVS_B(k);
+                    q.pp := q.od;
+                    q.rnw := std_logic(to_unsigned(op, 2)(0));
+                    if op = 2 then
+                        -- No target has this address
+                        q.addr := "1010001";
                     end if;
+                    set_target(seed => rbyte);
+                    tx_b(0)  := rbyte;
+                    ibi_cnt0 := a_obs_ibi_count;
+                    launch(q);
+                    ask_ibi(20, 0 ns, x"C3");
+                    serve(q);
+                    grade(q, 1, op /= 2);
+                    finish_ibi(q, ibi_cnt0, x"C3");
+                    quiet(q);
+                end loop;
+            end loop;
+        end procedure;
+
+        -- Group 20: SDA pulled low at every bit
+        procedure test_sda_low is
+            variable q : i3c_txn_t;
+        begin
+            report "=== GROUP 20: SDA pulled low at every bit ===";
+            for op in 0 to 3 loop
+                for d in 0 to 30 loop
+                    rcase := 1000 * op + d;
+                    recover;
+                    q      := TXN0;
+                    q.addr := "1111011";
+                    q.rnw  := std_logic(to_unsigned(op, 2)(0));
+                    q.ccc  := std_logic(to_unsigned(op, 2)(1));
+                    q.cccdir := q.rnw;
+                    q.op   := x"FF";
+                    q.od   := 1;
+                    q.pp   := 1;
+                    set_target(q.addr, seed => x"FF");
+                    cfg_daa_enable <= q.ccc = '1';
+                    tx_b(0)   := x"FF";
+                    inj_bit   <= d;
+                    inj_len   <= 9 * PERIOD;
                     fault_arm <= not fault_arm;
                     launch(q);
                     serve(q);
-                    if not stopped then
-                        check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                    check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                    if q.ccc = '0' and d < 7 then
+                        check((flags(SrBitARBLOST) = '1') = (q.addr(6 - d) = '1'), "a 1 that reads 0 loses the header");
                     end if;
                     cfg_daa_enable <= false;
                 end loop;
             end loop;
-        end loop;
-        recover;
+        end procedure;
 
-        report "=== GROUP 22: ENTDAA, 0 to 3 targets against 0 to 4 free entries ===" severity note;
-        for want in 0 to 7 loop
-            for free in 0 to 4 loop
-                rcase := 1000 * want + free;
-                recover;
-                model_forget <= '1';
-                release_targets;
-                model_forget <= '0';
-                a_enable       <= to_unsigned(want, 3)(0) = '1';
-                b_enable       <= to_unsigned(want, 3)(1) = '1';
-                cfg_daa_enable <= to_unsigned(want, 3)(2) = '1';
-                -- A leading 0 in the PID holds SDA low if the frame stops there
-                b_pid          <= '0' & rbyte & rbyte & rbyte & rbyte & rbyte & "0000001";
-                cfg_pid        <= '0' & rbyte & rbyte & rbyte & rbyte & rbyte & "0000010";
-                for i in 0 to 3 loop
-                    if i < 4 - free then
-                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(i, '1'));
-                    else
-                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(
-                            i,
-                            '0',
-                            std_logic_vector(to_unsigned(32 + i, 7))));
-                    end if;
+        -- Group 21: targets fall silent, and I3CEN cleared, at every point
+        procedure test_lost_transfers is
+            variable q : i3c_txn_t;
+        begin
+            report "=== GROUP 21: targets fall silent, and I3CEN cleared, at every point ===";
+            a_enable <= false;
+            for op in 0 to 5 loop
+                for d in 0 to 40 loop
+                    for kind in 0 to 1 loop
+                        rcase := 1000 * op + 10 * d + kind;
+                        recover;
+                        q    := TXN0;
+                        q.n  := 2;
+                        q.od := d mod 2;
+                        case op is
+                            when 0      => null;
+                            when 1      => q.rnw := '1';
+                            when 2      => q.legacy := '1';
+                            when 3      =>
+                                q.legacy := '1';
+                                q.rnw := '1';
+                            when 4      =>
+                                q.ccc := '1';
+                                q.cccdir := '1';
+                                q.op := x"8A";
+                            when others =>
+                                q.ccc := '1';
+                                q.daarun := '1';
+                                q.op := x"07";
+                                q.n := 0;
+                        end case;
+                        cfg_pid <= x"5" & "00000000" & x"0000" & rbyte & x"33C";
+                        model_forget <= '1';
+                        release_targets;
+                        model_forget <= '0';
+                        cfg_daa_enable <= q.ccc = '1';
+                        set_target(q.addr, legacy => q.legacy = '1', nread => 2, seed => rbyte);
+                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0011000"));
+                        for i in 1 to 3 loop
+                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(i, '1', "0011000"));
+                        end loop;
+                        if kind = 0 then
+                            mute_from <= 3 * d;
+                        elsif op = 5 then
+                            q.stop_at := 1 + 11 * d + rand.int(0, 10);
+                        else
+                            q.stop_at := 1 + 3 * d + rand.int(0, 2);
+                        end if;
+                        fault_arm <= not fault_arm;
+                        launch(q);
+                        serve(q);
+                        if not stopped then
+                            check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                        end if;
+                        cfg_daa_enable <= false;
+                    end loop;
                 end loop;
-                q        := TXN0;
-                q.ccc    := '1';
-                q.daarun := '1';
-                q.op     := x"07";
-                q.n      := 0;
-                q.od     := rand.int(0, 3);
-                q.pp     := rand.int(0, 3);
-                launch(q);
-                serve(q);
-                daa_check(want, free);
-                cfg_daa_enable <= false;
-                quiet(q);
             end loop;
-        end loop;
-        a_enable <= true;
-        assign_a;
+            recover;
+        end procedure;
 
-        report "=== GROUP 23: register writes on every cycle of a transaction ===" severity note;
-        for kind in 0 to 3 loop
-            turned := false;
-            for d in 1 to 90 loop
-                rcase := 1000 * kind + d;
-                q        := TXN0;
-                if kind = 3 then
-                    -- One free entry, so the run captures one target and stops
+        -- Group 22: ENTDAA with every number of targets and free entries
+        procedure test_entdaa_sizes is
+            variable q : i3c_txn_t;
+        begin
+            report "=== GROUP 22: ENTDAA, 0 to 3 targets against 0 to 4 free entries ===";
+            for want in 0 to 7 loop
+                for free in 0 to 4 loop
+                    rcase := 1000 * want + free;
+                    recover;
                     model_forget <= '1';
                     release_targets;
-                    model_forget   <= '0';
-                    a_enable       <= false;
-                    cfg_daa_enable <= true;
-                    bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0100000"));
+                    model_forget <= '0';
+                    a_enable       <= to_unsigned(want, 3)(0) = '1';
+                    b_enable       <= to_unsigned(want, 3)(1) = '1';
+                    cfg_daa_enable <= to_unsigned(want, 3)(2) = '1';
+                    -- A leading 0 in the PID holds SDA low if the frame stops there
+                    b_pid          <= '0' & rbyte & rbyte & rbyte & rbyte & rbyte & "0000001";
+                    cfg_pid        <= '0' & rbyte & rbyte & rbyte & rbyte & rbyte & "0000010";
+                    for i in 0 to 3 loop
+                        if i < 4 - free then
+                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(i, '1'));
+                        else
+                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(
+                                i,
+                                '0',
+                                std_logic_vector(to_unsigned(32 + i, 7))));
+                        end if;
+                    end loop;
+                    q        := TXN0;
                     q.ccc    := '1';
                     q.daarun := '1';
                     q.op     := x"07";
                     q.n      := 0;
-                else
-                    set_target(q.addr, seed => rbyte);
-                end if;
-                tx_b(0)    := rbyte;
-                txn_before := model_obs_txn_count;
-                launch(q);
-                if kind = 3 then
-                    -- Around the capture
-                    wait_falling(clk, 380 + d - (cyc - c0));
-                else
-                    wait_falling(clk, d);
-                end if;
-                case kind is
-                    -- A launch is refused while busy, else it runs whole
-                    when 0 =>
-                        q.n := 0;
-                        bus_write(clk, pbus, SlotI3CxCMD, cmd_of(q));
-                        bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-                        serve(q);
-                        wait_falling(clk, 20);
-                        check(
-                            ended and (model_obs_txn_count = txn_before + 2
-                                       or (model_obs_txn_count = txn_before + 1 and not turned)),
-                            "none or one more frame");
-                        turned := model_obs_txn_count = txn_before + 2;
-                        check(not turned or rdw(SrBitBUSY) = '1', "an accepted launch reads busy");
-                    -- A clear before the event leaves the flag, a later one takes it
-                    when 1 =>
-                        bus_write(clk, pbus, SlotI3CxSR, x"00000002");
-                        c0 := cyc;
-                        serve(q);
-                        bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-                        check(rdw(SrBitTCIF) = '1' or model_obs_txn_count = txn_before + 1, "the frame ran");
-                        check(rdw(SrBitTCIF) = '0' or not turned, "a cleared I3CTCIF stays clear");
-                        turned := rdw(SrBitTCIF) = '0';
-                    when 2 =>
-                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(3, '1', "1010101", stataddr => "0101010"));
-                        bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
-                        check(rdw = x"0002A55B", "DAT entry 3 written, got " & hex(rdw));
-                        serve(q);
-                        grade(q, 1, true);
-                    when others =>
-                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(3, '1', "1010101", stataddr => "0101010"));
-                        bus_write(clk, pbus, SlotI3CxDATPID, x"13579BDF");
-                        serve(q);
-                        check(m_daa_assigned = '1' and m_daa_dynaddr = "0100000", "the target takes entry 0");
-                        bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, rdw);
-                        check(rdw = x"13579BDF", "DAT entry 3 keeps the written PID");
-                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '1'));
-                        bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, rdw);
-                        check(rdw = cfg_pid(31 downto 0), "DAT entry 0 keeps the captured PID");
-                end case;
-                quiet(q);
-            end loop;
-            check(kind > 1 or turned, "the sweep reaches the end of the transaction");
-        end loop;
-        assign_a;
-
-        report "=== GROUP 24: random transactions, seed " & integer'image(STRESS_SEED) & " ===" severity note;
-        for it in 1 to STRESS_ITERS loop
-            rcase := it;
-            q        := TXN0;
-            r_hit      := rand.int(0, 7) /= 0;
-            q.addr   := (
-                0      => to_sl(rand.chance(50)),
-                2      => '1',
-                3      => to_sl(rand.chance(50)),
-                4      => to_sl(rand.chance(50)),
-                others => '0'
-            );
-            q.rnw    := to_sl(rand.chance(50));
-            q.legacy := to_sl(rand.chance(25));
-            q.sdapp  := to_sl(rand.chance(80));
-            q.ibien  := to_sl(rand.chance(75));
-            q.ccc    := to_sl(rand.chance(20)) and not q.legacy;
-            q.cccdir := to_sl(rand.chance(50)) and q.ccc;
-            q.op     := rbyte;
-            q.n      := rand.int(0, 6);
-            q.od     := rand.int(0, 3);
-            q.pp     := rand.int(0, 3);
-            q.stop   := to_sl(rand.chance(80)) or q.ccc;
-            q.noise  := to_sl(rand.chance(50)) = '1';
-            if rand.int(0, 7) = 0 then
-                q.od := rand.int(0, 60);
-            end if;
-            if rand.int(0, 3) = 0 then
-                q.gap := rand.int(0, 60);
-            end if;
-            if q.ccc = '1' and q.cccdir = '0' then
-                q.rnw := '0';
-                r_hit   := true;
-            end if;
-            r_nread := 1;
-            if q.rnw = '1' then
-                q.n   := rand.int(1, 6);
-                r_nread := rand.int(1, q.n);
-            end if;
-            for i in 0 to 15 loop
-                tx_b(i) := rbyte;
-            end loop;
-            set_target(q.addr, legacy => q.legacy = '1', nread => r_nread, seed => rbyte);
-            if not r_hit then
-                cfg_target_addr <= "1100001";
-            end if;
-            cfg_daa_enable <= q.ccc = '1';
-            wait_falling(clk, rand.int(1, 40));
-
-            case rand.int(0, 9) is
-                -- An IBI near the transaction
-                when 0 | 1 | 2 =>
-                    q.noise := false;
-                    q.stop  := '1';
-                    r_mdb     := rbyte;
-                    ibi_cnt0 := a_obs_ibi_count;
-                    bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
-                    ask_ibi(rand.int(0, 60), rand.int(0, 39) * 1 ns, r_mdb);
-                    wait_falling(clk, rand.int(0, 60));
-                    run_beside_ibi(q, r_nread, r_hit, r_mdb);
+                    q.od     := rand.int(0, 3);
+                    q.pp     := rand.int(0, 3);
+                    launch(q);
+                    serve(q);
+                    daa_check(want, free);
+                    cfg_daa_enable <= false;
                     quiet(q);
-                -- A fault
-                when 3 | 4 | 5 =>
-                    case rand.int(0, 2) is
-                        when 0 =>
-                            inj_bit <= rand.int(0, 70);
-                            inj_len <= (4 * slow(q) + 1) * PERIOD;
-                        when 1 =>
-                            mute_from <= rand.int(0, 70);
-                        when others =>
-                            q.stop_at := rand.int(1, 300 * slow(q));
-                    end case;
-                    fault_arm <= not fault_arm;
-                    launch(q);
-                    serve(q);
-                    if not stopped then
-                        check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                end loop;
+            end loop;
+            a_enable <= true;
+            assign_a;
+        end procedure;
+
+        -- Group 23: register writes on every cycle of a transaction
+        procedure test_writes_in_frame is
+            variable q          : i3c_txn_t;
+            variable rdw        : std_logic_vector(31 downto 0);
+            variable txn_before : natural;
+            variable turned     : boolean;
+        begin
+            report "=== GROUP 23: register writes on every cycle of a transaction ===";
+            for kind in 0 to 3 loop
+                turned := false;
+                for d in 1 to 90 loop
+                    rcase := 1000 * kind + d;
+                    q        := TXN0;
+                    if kind = 3 then
+                        -- One free entry, so the run captures one target and stops
+                        model_forget <= '1';
+                        release_targets;
+                        model_forget   <= '0';
+                        a_enable       <= false;
+                        cfg_daa_enable <= true;
+                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0100000"));
+                        q.ccc    := '1';
+                        q.daarun := '1';
+                        q.op     := x"07";
+                        q.n      := 0;
+                    else
+                        set_target(q.addr, seed => rbyte);
                     end if;
-                    recover;
-                when others =>
+                    tx_b(0)    := rbyte;
+                    txn_before := model_obs_txn_count;
                     launch(q);
-                    serve(q);
-                    grade(q, r_nread, r_hit);
-                    bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
-                    if q.stop = '0' then
-                        q.stop := '1';
-                        launch(q, '1');
+                    if kind = 3 then
+                        -- Around the capture
+                        wait_falling(clk, 380 + d - (cyc - c0));
+                    else
+                        wait_falling(clk, d);
+                    end if;
+                    case kind is
+                        -- A launch is refused while busy, else it runs whole
+                        when 0 =>
+                            q.n := 0;
+                            bus_write(clk, pbus, SlotI3CxCMD, cmd_of(q));
+                            bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+                            serve(q);
+                            wait_falling(clk, 20);
+                            check(
+                                ended and (model_obs_txn_count = txn_before + 2
+                                           or (model_obs_txn_count = txn_before + 1 and not turned)),
+                                "none or one more frame");
+                            turned := model_obs_txn_count = txn_before + 2;
+                            check(not turned or rdw(SrBitBUSY) = '1', "an accepted launch reads busy");
+                        -- A clear before the event leaves the flag, a later one takes it
+                        when 1 =>
+                            bus_write(clk, pbus, SlotI3CxSR, x"00000002");
+                            c0 := cyc;
+                            serve(q);
+                            bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+                            check(rdw(SrBitTCIF) = '1' or model_obs_txn_count = txn_before + 1, "the frame ran");
+                            check(rdw(SrBitTCIF) = '0' or not turned, "a cleared I3CTCIF stays clear");
+                            turned := rdw(SrBitTCIF) = '0';
+                        when 2 =>
+                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(3, '1', "1010101", stataddr => "0101010"));
+                            bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
+                            check(rdw = x"0002A55B", "DAT entry 3 written, got " & hex(rdw));
+                            serve(q);
+                            grade(q, 1, true);
+                        when others =>
+                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(3, '1', "1010101", stataddr => "0101010"));
+                            bus_write(clk, pbus, SlotI3CxDATPID, x"13579BDF");
+                            serve(q);
+                            check(m_daa_assigned = '1' and m_daa_dynaddr = "0100000", "the target takes entry 0");
+                            bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, rdw);
+                            check(rdw = x"13579BDF", "DAT entry 3 keeps the written PID");
+                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '1'));
+                            bus_read(clk, pbus, rdata_out, SlotI3CxDATPID, rdw);
+                            check(rdw = cfg_pid(31 downto 0), "DAT entry 0 keeps the captured PID");
+                    end case;
+                    quiet(q);
+                end loop;
+                check(kind > 1 or turned, "the sweep reaches the end of the transaction");
+            end loop;
+            assign_a;
+        end procedure;
+
+        -- Group 24: random transactions, some with an IBI or a fault
+        procedure test_random is
+            variable q       : i3c_txn_t;
+            variable r_hit   : boolean;
+            variable r_nread : natural;
+            variable r_mdb   : std_logic_vector(7 downto 0);
+        begin
+            report "=== GROUP 24: random transactions, seed " & integer'image(STRESS_SEED) & " ===";
+            for it in 1 to STRESS_ITERS loop
+                rcase := it;
+                q        := TXN0;
+                r_hit      := rand.int(0, 7) /= 0;
+                q.addr   := (
+                    0      => to_sl(rand.chance(50)),
+                    2      => '1',
+                    3      => to_sl(rand.chance(50)),
+                    4      => to_sl(rand.chance(50)),
+                    others => '0'
+                );
+                q.rnw    := to_sl(rand.chance(50));
+                q.legacy := to_sl(rand.chance(25));
+                q.sdapp  := to_sl(rand.chance(80));
+                q.ibien  := to_sl(rand.chance(75));
+                q.ccc    := to_sl(rand.chance(20)) and not q.legacy;
+                q.cccdir := to_sl(rand.chance(50)) and q.ccc;
+                q.op     := rbyte;
+                q.n      := rand.int(0, 6);
+                q.od     := rand.int(0, 3);
+                q.pp     := rand.int(0, 3);
+                q.stop   := to_sl(rand.chance(80)) or q.ccc;
+                q.noise  := to_sl(rand.chance(50)) = '1';
+                if rand.int(0, 7) = 0 then
+                    q.od := rand.int(0, 60);
+                end if;
+                if rand.int(0, 3) = 0 then
+                    q.gap := rand.int(0, 60);
+                end if;
+                if q.ccc = '1' and q.cccdir = '0' then
+                    q.rnw := '0';
+                    r_hit   := true;
+                end if;
+                r_nread := 1;
+                if q.rnw = '1' then
+                    q.n   := rand.int(1, 6);
+                    r_nread := rand.int(1, q.n);
+                end if;
+                for i in 0 to 15 loop
+                    tx_b(i) := rbyte;
+                end loop;
+                set_target(q.addr, legacy => q.legacy = '1', nread => r_nread, seed => rbyte);
+                if not r_hit then
+                    cfg_target_addr <= "1100001";
+                end if;
+                cfg_daa_enable <= q.ccc = '1';
+                wait_falling(clk, rand.int(1, 40));
+
+                case rand.int(0, 9) is
+                    -- An IBI near the transaction
+                    when 0 | 1 | 2 =>
+                        q.noise := false;
+                        q.stop  := '1';
+                        r_mdb     := rbyte;
+                        ibi_cnt0 := a_obs_ibi_count;
+                        bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
+                        ask_ibi(rand.int(0, 60), rand.int(0, 39) * 1 ns, r_mdb);
+                        wait_falling(clk, rand.int(0, 60));
+                        run_beside_ibi(q, r_nread, r_hit, r_mdb);
+                        quiet(q);
+                    -- A fault
+                    when 3 | 4 | 5 =>
+                        case rand.int(0, 2) is
+                            when 0 =>
+                                inj_bit <= rand.int(0, 70);
+                                inj_len <= (4 * slow(q) + 1) * PERIOD;
+                            when 1 =>
+                                mute_from <= rand.int(0, 70);
+                            when others =>
+                                q.stop_at := rand.int(1, 300 * slow(q));
+                        end case;
+                        fault_arm <= not fault_arm;
+                        launch(q);
+                        serve(q);
+                        if not stopped then
+                            check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+                        end if;
+                        recover;
+                    when others =>
+                        launch(q);
                         serve(q);
                         grade(q, r_nread, r_hit);
+                        bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
+                        if q.stop = '0' then
+                            q.stop := '1';
+                            launch(q, '1');
+                            serve(q);
+                            grade(q, r_nread, r_hit);
+                        end if;
+                        quiet(q);
+                end case;
+                exit when sb.errors > 20;
+            end loop;
+            cfg_daa_enable <= false;
+        end procedure;
+
+        -- Group 25: a launch on every cycle around the end of a transaction
+        procedure test_launch_at_end is
+            variable q          : i3c_txn_t;
+            variable txn_before : natural;
+            variable r_len      : natural;
+            variable r_first    : natural;
+        begin
+            report "=== GROUP 25: a launch on every cycle around the end of a transaction ===";
+            for k in 0 to 5 loop
+                r_len := 0;
+                for d in -8 to 4 * DIVS_C(k) + 12 loop
+                    rcase := 1000 * k + d + 8;
+                    q     := TXN0;
+                    q.od  := DIVS_C(k);
+                    q.pp  := q.od;
+                    q.n   := 0;
+                    set_target(q.addr, seed => rbyte);
+                    txn_before := model_obs_txn_count;
+                    launch(q);
+                    -- The first run measures the frame
+                    if r_len = 0 then
+                        wait until model_obs_txn_count /= txn_before;
+                        r_len := cyc - c0;
+                    else
+                        wait_falling(clk, r_len + d - 1);
+                        bus_write(clk, pbus, SlotI3CxCMD, cmd_of(q));
+                        -- An accepted launch must have finished when BUSY falls
+                        pbus.addr_periph <= std_logic_vector(to_unsigned(SlotI3CxSR, 6));
+                        pbus.en_mem      <= '0';
+                        loop
+                            wait_falling(clk, 1);
+                            exit when rdata_out(SrBitBUSY) = '0';
+                        end loop;
+                        pbus.en_mem <= '1';
+                        r_first     := model_obs_txn_count - txn_before;
+                        wait_falling(clk, 4 * r_len / 2);
+                        check(model_obs_txn_count = txn_before + r_first, "BUSY fell before the launched frame ended");
+                        check(r_first = 1 or r_first = 2, "one or two frames");
+                        check(d > -8 or r_first = 1, "the sweep starts inside the frame");
+                        check(d < 4 * DIVS_C(k) + 12 or r_first = 2, "the sweep ends after it");
+                    end if;
+                    bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
+                    quiet(q);
+                end loop;
+            end loop;
+        end procedure;
+
+        -- Group 26: an I3CIBIP clear on every cycle around the next capture
+        procedure test_ibi_clear is
+            variable q       : i3c_txn_t;
+            variable rdw     : std_logic_vector(31 downto 0);
+            variable r_len   : natural;
+            variable t_clear : time;
+            variable kept    : boolean;
+            variable lost_ok : boolean;
+        begin
+            report "=== GROUP 26: an I3CIBIP clear on every cycle around the next capture ===";
+            assign_a;
+            for k in 0 to 2 loop
+                lost_ok := false;
+                kept    := false;
+                r_len   := 0;
+                for d in 0 to 12 + 4 * DIVS_C(k) loop
+                    rcase := 1000 * k + d;
+                    q     := TXN0;
+                    q.od  := DIVS_C(k);
+                    q.pp  := q.od;
+                    bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
+                    for i in 1 to 2 loop
+                        ibi_cnt0 := a_obs_ibi_count;
+                        ask_ibi(0, 0 ns, std_logic_vector(to_unsigned(16#50# + i, 8)));
+                        c0 := cyc;
+                        if i = 2 and r_len /= 0 then
+                            wait_falling(clk, r_len + d - 8);
+                            bus_write(clk, pbus, SlotI3CxSR, x"00000200");
+                            t_clear := now - PERIOD / 2;
+                        end if;
+                        if a_obs_ibi_count = ibi_cnt0 then
+                            wait until a_obs_ibi_count /= ibi_cnt0 for 5000 * PERIOD * slow(q);
+                        end if;
+                        if i = 2 and r_len = 0 then
+                            r_len   := cyc - c0 - integer((now - ibi_cap) / PERIOD);
+                            t_clear := 0 ns;
+                        end if;
+                        wait_falling(clk, 10 + 4 * slow(q));
+                        -- Otherwise the second IBI is refused
+                        if i = 1 then
+                            bus_write(clk, pbus, SlotI3CxSR, x"00000200");
+                            wait_falling(clk, 10);
+                        end if;
+                    end loop;
+                    bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+                    check(ibi_cap_mdb = x"52", "a capture that meets the clear is lost");
+                    check(rdw(SrBitIBIP) = '1' or t_clear > ibi_cap, "a capture after the clear is lost");
+                    check(rdw(SrBitIBIP) = '0' or t_clear < ibi_cap, "a clear after the capture takes it");
+                    if rdw(SrBitIBIP) = '1' then
+                        kept := true;
+                        bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
+                        check(rdw = i3c_ibi_word(a_daa_dynaddr, x"52"), "the second snapshot, got " & hex(rdw));
+                    else
+                        lost_ok := true;
                     end if;
                     quiet(q);
-            end case;
-            exit when sb.errors > 20;
-        end loop;
-        cfg_daa_enable <= false;
+                end loop;
+                check(kept and lost_ok, "the sweep covers both sides of the capture");
+            end loop;
+        end procedure;
 
-        report "=== GROUP 25: a launch on every cycle around the end of a transaction ===" severity note;
-        for k in 0 to 5 loop
-            r_len := 0;
-            for d in -8 to 4 * DIVS_C(k) + 12 loop
-                rcase := 1000 * k + d + 8;
-                q     := TXN0;
-                q.od  := DIVS_C(k);
-                q.pp  := q.od;
-                q.n   := 0;
-                set_target(q.addr, seed => rbyte);
-                txn_before := model_obs_txn_count;
-                launch(q);
-                -- The first run measures the frame
-                if r_len = 0 then
-                    wait until model_obs_txn_count /= txn_before;
-                    r_len := cyc - c0;
-                else
-                    wait_falling(clk, r_len + d - 1);
-                    bus_write(clk, pbus, SlotI3CxCMD, cmd_of(q));
-                    -- An accepted launch must have finished when BUSY falls
-                    pbus.addr_periph <= std_logic_vector(to_unsigned(SlotI3CxSR, 6));
-                    pbus.en_mem      <= '0';
-                    loop
-                        wait_falling(clk, 1);
-                        exit when rdata_out(SrBitBUSY) = '0';
+        -- Group 27: register clock from 8 times faster to 64 times slower than the serial clock
+        procedure test_clock_ratios is
+            variable q       : i3c_txn_t;
+            variable rdw     : std_logic_vector(31 downto 0);
+            variable r_dat   : std_logic_vector(31 downto 0);
+            variable t_clear : time;
+            variable t_len   : time;
+            variable lost_ok : boolean;
+        begin
+            report "=== GROUP 27: MCLK from 8 times faster to 64 times slower than SMCLK ===";
+            -- Software that waits for each flag, then clears it
+            for k in 0 to 9 loop
+                -- Never a whole clock ratio, so the phases drift
+                mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;
+                wait_falling(clk, 200);
+                -- Device table: software writes land, and hardware results are there with the TC flag
+                for i in 0 to 11 loop
+                    rcase := 1000 * k + 20 + i;
+                    r_dat := rbyte & rbyte & rbyte & rbyte;
+                    bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(
+                        i mod 4,
+                        r_dat(0),
+                        r_dat(7 downto 1),
+                        r_dat(8),
+                        stataddr => r_dat(15 downto 9),
+                        statvalid => r_dat(16)));
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
+                    check(
+                        rdw = x"000" & r_dat(16) & r_dat(15 downto 9) & r_dat(8) & r_dat(7 downto 1) & r_dat(0)
+                              & std_logic_vector(to_unsigned(i mod 4, 3)),
+                        "an I3CxDAT write lands");
+                    bus_write(ClkMem, pbus, SlotI3CxDATPID, r_dat);
+                    bus_write(ClkMem, pbus, SlotI3CxDATINFO, not r_dat);
+                    wait for rand.int(0, 39) * 1 ns;
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATPID, rdw);
+                    check(rdw = r_dat, "an I3CxDATPID write lands");
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
+                    check(rdw = not r_dat, "an I3CxDATINFO write lands");
+                end loop;
+                cfg_target_addr <= "1010101";
+                -- SETDASA to entry 1, then ENTDAA of entry 0
+                for entry in 1 downto 0 loop
+                    rcase := 1000 * k + 40 + entry;
+                    model_forget   <= '1';
+                    release_targets;
+                    model_forget   <= '0';
+                    cfg_daa_enable <= entry = 1;
+                    q        := TXN0;
+                    q.n      := 0;
+                    q.ccc    := '1';
+                    q.addr   := "1010101";
+                    q.dasa   := '1' when entry = 1 else '0';
+                    q.daarun := not q.dasa;
+                    q.op     := q.dasa & "0000111";
+                    for i in 0 to 3 loop
+                        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(i, '1'));
                     end loop;
-                    pbus.en_mem <= '1';
-                    r_first     := model_obs_txn_count - txn_before;
-                    wait_falling(clk, 4 * r_len / 2);
-                    check(model_obs_txn_count = txn_before + r_first, "BUSY fell before the launched frame ended");
-                    check(r_first = 1 or r_first = 2, "one or two frames");
-                    check(d > -8 or r_first = 1, "the sweep starts inside the frame");
-                    check(d < 4 * DIVS_C(k) + 12 or r_first = 2, "the sweep ends after it");
-                end if;
-                bus_write(clk, pbus, SlotI3CxSR, x"000003FE");
-                quiet(q);
-            end loop;
-        end loop;
-
-        report "=== GROUP 26: an I3CIBIP clear on every cycle around the next capture ===" severity note;
-        assign_a;
-        for k in 0 to 2 loop
-            lost_ok := false;
-            kept    := false;
-            r_len   := 0;
-            for d in 0 to 12 + 4 * DIVS_C(k) loop
-                rcase := 1000 * k + d;
-                q     := TXN0;
-                q.od  := DIVS_C(k);
-                q.pp  := q.od;
-                bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
-                for i in 1 to 2 loop
-                    ibi_cnt0 := a_obs_ibi_count;
-                    ask_ibi(0, 0 ns, std_logic_vector(to_unsigned(16#50# + i, 8)));
-                    c0 := cyc;
-                    if i = 2 and r_len /= 0 then
-                        wait_falling(clk, r_len + d - 8);
-                        bus_write(clk, pbus, SlotI3CxSR, x"00000200");
-                        t_clear := now - PERIOD / 2;
-                    end if;
-                    if a_obs_ibi_count = ibi_cnt0 then
-                        wait until a_obs_ibi_count /= ibi_cnt0 for 5000 * PERIOD * slow(q);
-                    end if;
-                    if i = 2 and r_len = 0 then
-                        r_len   := cyc - c0 - integer((now - ibi_cap) / PERIOD);
-                        t_clear := 0 ns;
-                    end if;
-                    wait_falling(clk, 10 + 4 * slow(q));
-                    -- Otherwise the second IBI is refused
-                    if i = 1 then
-                        bus_write(clk, pbus, SlotI3CxSR, x"00000200");
-                        wait_falling(clk, 10);
-                    end if;
-                end loop;
-                bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
-                check(ibi_cap_mdb = x"52", "a capture that meets the clear is lost");
-                check(rdw(SrBitIBIP) = '1' or t_clear > ibi_cap, "a capture after the clear is lost");
-                check(rdw(SrBitIBIP) = '0' or t_clear < ibi_cap, "a clear after the capture takes it");
-                if rdw(SrBitIBIP) = '1' then
-                    kept := true;
-                    bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-                    check(rdw = i3c_ibi_word(a_daa_dynaddr, x"52"), "the second snapshot, got " & hex(rdw));
-                else
-                    lost_ok := true;
-                end if;
-                quiet(q);
-            end loop;
-            check(kept and lost_ok, "the sweep covers both sides of the capture");
-        end loop;
-
-        report "=== GROUP 27: MCLK from 8 times faster to 64 times slower than SMCLK ===" severity note;
-        -- Software that waits for each flag, then clears it
-        for k in 0 to 9 loop
-            -- Never a whole clock ratio, so the phases drift
-            mem_per <= (PERIOD / 8) * 2 ** k + 200 ps;
-            wait_falling(clk, 200);
-            -- Device table: software writes land, and hardware results are there with the TC flag
-            for i in 0 to 11 loop
-                rcase := 1000 * k + 20 + i;
-                r_dat := rbyte & rbyte & rbyte & rbyte;
-                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(
-                    i mod 4,
-                    r_dat(0),
-                    r_dat(7 downto 1),
-                    r_dat(8),
-                    stataddr => r_dat(15 downto 9),
-                    statvalid => r_dat(16)));
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
-                check(
-                    rdw = x"000" & r_dat(16) & r_dat(15 downto 9) & r_dat(8) & r_dat(7 downto 1) & r_dat(0)
-                          & std_logic_vector(to_unsigned(i mod 4, 3)),
-                    "an I3CxDAT write lands");
-                bus_write(ClkMem, pbus, SlotI3CxDATPID, r_dat);
-                bus_write(ClkMem, pbus, SlotI3CxDATINFO, not r_dat);
-                wait for rand.int(0, 39) * 1 ns;
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATPID, rdw);
-                check(rdw = r_dat, "an I3CxDATPID write lands");
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
-                check(rdw = not r_dat, "an I3CxDATINFO write lands");
-            end loop;
-            cfg_target_addr <= "1010101";
-            -- SETDASA to entry 1, then ENTDAA of entry 0
-            for entry in 1 downto 0 loop
-                rcase := 1000 * k + 40 + entry;
-                model_forget   <= '1';
-                release_targets;
-                model_forget   <= '0';
-                cfg_daa_enable <= entry = 1;
-                q        := TXN0;
-                q.n      := 0;
-                q.ccc    := '1';
-                q.addr   := "1010101";
-                q.dasa   := '1' when entry = 1 else '0';
-                q.daarun := not q.dasa;
-                q.op     := q.dasa & "0000111";
-                for i in 0 to 3 loop
-                    bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(i, '1'));
-                end loop;
-                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(
-                    entry,
-                    q.dasa,
-                    "0001010",
-                    stataddr => "1010101",
-                    statvalid => q.dasa));
-                bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"00000000");
-                bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
-                bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
-                await_flag(SrBitTCIF, "I3CTCIF of the assignment");
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
-                check(rdw(11 downto 3) = "100010101",
-                     "the assigned entry is valid, got " & hex(rdw));
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
-                r_dat := x"2211A000" when entry = 0 else x"00000000";
-                check(rdw = r_dat, "the captured DCR, BCR and PID, got " & hex(rdw));
-                check(entry = 1 or a_daa_dynaddr = "0001010", "ENTDAA assigns the address of the free entry");
-                bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
-                loop
-                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                    exit when rdw(SrBitBUSY) = '0';
-                end loop;
-            end loop;
-            bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"2204A000");
-            cfg_daa_enable <= false;
-            for op in 0 to 3 loop
-                rcase := 1000 * k + op;
-                q     := TXN0;
-                q.n   := 4;
-                q.rnw := std_logic(to_unsigned(op, 2)(0));
-                q.od  := 3 * (op / 2);
-                q.pp  := q.od;
-                set_target(q.addr, nread => 4, seed => rbyte);
-                bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
-                tx_b(0) := rbyte;
-                for i in 0 to 3 loop
-                    if i = 0 then
-                        bus_write(ClkMem, pbus, SlotI3CxTX, x"000000" & tx_b(0));
-                        bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
-                        t_clear := now - mem_per / 2;
-                    end if;
-                    if q.rnw = '1' then
-                        await_flag(SrBitRXFULL, "I3CRXFULL " & integer'image(i));
-                        bus_read(ClkMem, pbus, rdata_out, SlotI3CxRX, rdw);
-                        check(rdw(7 downto 0) = i3c_read_pattern(q.addr, cfg_read_seed, i), "the byte read");
-                        bus_write(ClkMem, pbus, SlotI3CxSR, x"00000004");
-                    else
-                        await_flag(SrBitTXEIF, "I3CTXEIF " & integer'image(i));
-                        bus_write(ClkMem, pbus, SlotI3CxSR, x"00000008");
-                        if i < 3 then
-                            tx_b(i + 1) := rbyte;
-                            bus_write(ClkMem, pbus, SlotI3CxTX, x"000000" & tx_b(i + 1));
-                        end if;
-                    end if;
-                end loop;
-                await_flag(SrBitTCIF, "I3CTCIF");
-                bus_write(ClkMem, pbus, SlotI3CxSR, x"00000002");
-                loop
-                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                    exit when rdw(SrBitBUSY) = '0';
-                end loop;
-                check(busy_rise - t_clear > PERIOD and busy_rise - t_clear < 3 * PERIOD,
-                     "the framer acts on a launch after two SMCLK edges, not " & time'image(busy_rise - t_clear));
-                check(q.rnw = '1' or (model_obs_wcount = 4 and model_obs_wdata(0 to 3) = tx_b(0 to 3)), "the bytes written");
-            end loop;
-            -- Each IBI is recorded once, however slowly the controller leaves
-            for i in 1 to 2 loop
-                rcase := 1000 * k + 10 + i;
-                ask_ibi(0, 0 ns, std_logic_vector(to_unsigned(16#60# + i, 8)));
-                await_flag(SrBitIBIP, "I3CIBIP");
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, rdw);
-                check(rdw = i3c_ibi_word(a_daa_dynaddr, std_logic_vector(to_unsigned(16#60# + i, 8))),
-                     "the IBI snapshot, got " & hex(rdw));
-                bus_write(ClkMem, pbus, SlotI3CxSR, x"00000200");
-                wait_falling(clk, 100);
-                loop
-                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                    exit when rdw(SrBitBUSY) = '0';
-                end loop;
-                check(rdw = x"00000000", "one IBI is recorded once, I3CxSR = " & hex(rdw));
-            end loop;
-            -- A launch written while idle runs once, even if an IBI comes first
-            q   := TXN0;
-            q.n := 0;
-            for d in 0 to 19 loop
-                rcase := 1000 * k + 60 + d;
-                bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
-                ask_ibi(0, 0 ns, x"6A");
-                wait for d * (PERIOD + mem_per) / 4;
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                lost_ok := rdw(SrBitBUSY) = '1';
-                if not lost_ok then
+                    bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(
+                        entry,
+                        q.dasa,
+                        "0001010",
+                        stataddr => "1010101",
+                        statvalid => q.dasa));
+                    bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"00000000");
+                    bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
                     bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
-                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                    check(rdw(SrBitBUSY) = '1', "I3CBUSY reads 1 right after an accepted launch");
-                end if;
-                loop
-                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                    exit when rdw(SrBitBUSY) = '0';
+                    await_flag(SrBitTCIF, "I3CTCIF of the assignment");
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
+                    check(rdw(11 downto 3) = "100010101",
+                         "the assigned entry is valid, got " & hex(rdw));
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
+                    r_dat := x"2211A000" when entry = 0 else x"00000000";
+                    check(rdw = r_dat, "the captured DCR, BCR and PID, got " & hex(rdw));
+                    check(entry = 1 or a_daa_dynaddr = "0001010", "ENTDAA assigns the address of the free entry");
+                    bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                    loop
+                        bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                        exit when rdw(SrBitBUSY) = '0';
+                    end loop;
                 end loop;
-                check(((rdw(SrBitTCIF) xor rdw(SrBitARBLOST)) = '0') = lost_ok,
-                     "a launch beside an IBI runs, I3CxSR = " & hex(rdw));
-                release_targets;
+                bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"2204A000");
+                cfg_daa_enable <= false;
+                for op in 0 to 3 loop
+                    rcase := 1000 * k + op;
+                    q     := TXN0;
+                    q.n   := 4;
+                    q.rnw := std_logic(to_unsigned(op, 2)(0));
+                    q.od  := 3 * (op / 2);
+                    q.pp  := q.od;
+                    set_target(q.addr, nread => 4, seed => rbyte);
+                    bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
+                    tx_b(0) := rbyte;
+                    for i in 0 to 3 loop
+                        if i = 0 then
+                            bus_write(ClkMem, pbus, SlotI3CxTX, x"000000" & tx_b(0));
+                            bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                            t_clear := now - mem_per / 2;
+                        end if;
+                        if q.rnw = '1' then
+                            await_flag(SrBitRXFULL, "I3CRXFULL " & integer'image(i));
+                            bus_read(ClkMem, pbus, rdata_out, SlotI3CxRX, rdw);
+                            check(rdw(7 downto 0) = i3c_read_pattern(q.addr, cfg_read_seed, i), "the byte read");
+                            bus_write(ClkMem, pbus, SlotI3CxSR, x"00000004");
+                        else
+                            await_flag(SrBitTXEIF, "I3CTXEIF " & integer'image(i));
+                            bus_write(ClkMem, pbus, SlotI3CxSR, x"00000008");
+                            if i < 3 then
+                                tx_b(i + 1) := rbyte;
+                                bus_write(ClkMem, pbus, SlotI3CxTX, x"000000" & tx_b(i + 1));
+                            end if;
+                        end if;
+                    end loop;
+                    await_flag(SrBitTCIF, "I3CTCIF");
+                    bus_write(ClkMem, pbus, SlotI3CxSR, x"00000002");
+                    loop
+                        bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                        exit when rdw(SrBitBUSY) = '0';
+                    end loop;
+                    check(busy_rise - t_clear > PERIOD and busy_rise - t_clear < 3 * PERIOD,
+                         "the framer acts on a launch after two SMCLK edges, not " & time'image(busy_rise - t_clear));
+                    check(q.rnw = '1' or (model_obs_wcount = 4 and model_obs_wdata(0 to 3) = tx_b(0 to 3)), "the bytes written");
+                end loop;
+                -- Each IBI is recorded once, however slowly the controller leaves
+                for i in 1 to 2 loop
+                    rcase := 1000 * k + 10 + i;
+                    ask_ibi(0, 0 ns, std_logic_vector(to_unsigned(16#60# + i, 8)));
+                    await_flag(SrBitIBIP, "I3CIBIP");
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxIBI, rdw);
+                    check(rdw = i3c_ibi_word(a_daa_dynaddr, std_logic_vector(to_unsigned(16#60# + i, 8))),
+                         "the IBI snapshot, got " & hex(rdw));
+                    bus_write(ClkMem, pbus, SlotI3CxSR, x"00000200");
+                    wait_falling(clk, 100);
+                    loop
+                        bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                        exit when rdw(SrBitBUSY) = '0';
+                    end loop;
+                    check(rdw = x"00000000", "one IBI is recorded once, I3CxSR = " & hex(rdw));
+                end loop;
+                -- A launch written while idle runs once, even if an IBI comes first
+                q   := TXN0;
+                q.n := 0;
+                for d in 0 to 19 loop
+                    rcase := 1000 * k + 60 + d;
+                    bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
+                    ask_ibi(0, 0 ns, x"6A");
+                    wait for d * (PERIOD + mem_per) / 4;
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                    lost_ok := rdw(SrBitBUSY) = '1';
+                    if not lost_ok then
+                        bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                        bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                        check(rdw(SrBitBUSY) = '1', "I3CBUSY reads 1 right after an accepted launch");
+                    end if;
+                    loop
+                        bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                        exit when rdw(SrBitBUSY) = '0';
+                    end loop;
+                    check(((rdw(SrBitTCIF) xor rdw(SrBitARBLOST)) = '0') = lost_ok,
+                         "a launch beside an IBI runs, I3CxSR = " & hex(rdw));
+                    release_targets;
+                    bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                    wait_falling(clk, 100);
+                end loop;
+                -- Clears around the TC flag: a later flag is kept, a readable one is cleared
+                for d in -13 to 12 loop
+                    rcase := 1000 * k + 100 + d;
+                    bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                    if d > -13 then
+                        wait for t_len + d * maximum(PERIOD, mem_per) / 3;
+                        bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                    end if;
+                    t_clear := now - mem_per / 2;
+                    wait for 20 * mem_per + 200 * PERIOD;
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                    if d = -13 then
+                        t_len := maximum(busy_fall - 5 * PERIOD - t_clear, 5 * maximum(PERIOD, mem_per));
+                    elsif busy_fall - 5 * PERIOD > t_clear then
+                        check(rdw(SrBitTCIF) = '1', "an I3CTCIF after the clear is kept");
+                    elsif busy_fall < t_clear - 4 * mem_per then
+                        check(rdw(SrBitTCIF) = '0', "I3CTCIF is cleared");
+                    end if;
+                end loop;
+                -- Stop SMCLK around the end: the TC flag comes once, and not after BUSY
+                for d in -4 to 12 loop
+                    rcase := 1000 * k + 130 + d;
+                    bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                    bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
+                    wait for t_len + d * PERIOD;
+                    wait until clk = '1';
+                    clk_on <= false;
+                    wait for 5 * mem_per;
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                    check(rdw(SrBitBUSY) = '1' or rdw(SrBitTCIF) = '1', "I3CTCIF is late when SMCLK stops");
+                    bus_write(ClkMem, pbus, SlotI3CxSR, rdw);
+                    clk_on <= true;
+                    wait for 20 * mem_per + 200 * PERIOD;
+                    bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, flags);
+                    check((rdw(SrBitTCIF) xor flags(SrBitTCIF)) = '1', "I3CTCIF comes once around the stop");
+                end loop;
                 bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
                 wait_falling(clk, 100);
             end loop;
-            -- Clears around the TC flag: a later flag is kept, a readable one is cleared
-            for d in -13 to 12 loop
-                rcase := 1000 * k + 100 + d;
-                bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
-                if d > -13 then
-                    wait for t_len + d * maximum(PERIOD, mem_per) / 3;
-                    bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
-                end if;
-                t_clear := now - mem_per / 2;
-                wait for 20 * mem_per + 200 * PERIOD;
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                if d = -13 then
-                    t_len := maximum(busy_fall - 5 * PERIOD - t_clear, 5 * maximum(PERIOD, mem_per));
-                elsif busy_fall - 5 * PERIOD > t_clear then
-                    check(rdw(SrBitTCIF) = '1', "an I3CTCIF after the clear is kept");
-                elsif busy_fall < t_clear - 4 * mem_per then
-                    check(rdw(SrBitTCIF) = '0', "I3CTCIF is cleared");
-                end if;
-            end loop;
-            -- Stop SMCLK around the end: the TC flag comes once, and not after BUSY
-            for d in -4 to 12 loop
-                rcase := 1000 * k + 130 + d;
-                bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
-                bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
-                wait for t_len + d * PERIOD;
-                wait until clk = '1';
-                clk_on <= false;
-                wait for 5 * mem_per;
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
-                check(rdw(SrBitBUSY) = '1' or rdw(SrBitTCIF) = '1', "I3CTCIF is late when SMCLK stops");
-                bus_write(ClkMem, pbus, SlotI3CxSR, rdw);
-                clk_on <= true;
-                wait for 20 * mem_per + 200 * PERIOD;
-                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, flags);
-                check((rdw(SrBitTCIF) xor flags(SrBitTCIF)) = '1', "I3CTCIF comes once around the stop");
-            end loop;
-            bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
-            wait_falling(clk, 100);
-        end loop;
-        mem_per <= 0 ns;
-        wait_falling(clk, 200);
-
-        report "=== GROUP 28: two devices with IBIs, seed " & integer'image(STRESS_SEED) & " ===" severity note;
-        -- Assign both devices their addresses
-        rcase        := 0;
-        b_enable     <= true;
-        b_pid        <= x"B0000000000B";
-        model_forget <= '1';
-        release_targets;
-        model_forget <= '0';
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000"));
-        bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '0', "0001100"));
-        q        := TXN0;
-        q.ccc    := '1';
-        q.daarun := '1';
-        q.op     := x"07";
-        q.n      := 0;
-        launch(q);
-        serve(q);
-        check(a_daa_dynaddr = "0001000" and b_daa_dynaddr = "0001100" and b_daa_assigned = '1', "both devices have an address");
-        dev_on <= true;
-        q      := TXN0;
-        q.addr := "0000100";
-        q.n    := 0;
-        set_target(q.addr, seed => x"00");
-        for it in 1 to 60 loop
-            rcase := it;
-            q.od  := (rand.int(0, 1) + rand.int(0, 1)) * rand.int(0, 6);
-            if rand.int(0, 7) = 0 then
-                q.od := rand.int(20, 40);
-            end if;
-            q.pp    := q.od;
             mem_per <= 0 ns;
             wait_falling(clk, 200);
-            if rand.int(0, 2) > 0 then
-                mem_per <= (PERIOD / 8) * 2 ** rand.int(0, 6) + 200 ps;
-            end if;
-            for i in 0 to 1 loop
-                dev_gap(i) <= T_AVAL + rand.int(0, 1) * rand.int(0, 3000) * 1 ns;
-            end loop;
-            b_data <= rand.int(0, 1) = 1;
-            wait_falling(clk, 200);
-            bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
-            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '1', "0001000", '1'));
-            bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"2204A000");
-            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '1', "0001100", '1'));
-            r_dat := x"4400B000";
-            if b_data then
-                r_dat := x"4404B000";
-            end if;
-            bus_write(ClkMem, pbus, SlotI3CxDATINFO, r_dat);
-            bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
-            two_devices(q, rand.int(0, 4), rand.int(0, 4), rand.int(0, 4), rand.int(0, 1) * rand.int(1, 200) * slow(q) * PERIOD);
-            exit when sb.errors > 20;
-        end loop;
-        check(
-            dev_refused(0) > 20 and dev_refused(1) > 20,
-            "both devices were refused, "
-                & integer'image(dev_refused(0)) & " and " & integer'image(dev_refused(1)) & " times");
-        report "GROUP 28: served " & integer'image(dev_served(0)) & "+" & integer'image(dev_served(1)) & ", refused "
-               & integer'image(dev_refused(0)) & "+" & integer'image(dev_refused(1)) & ", longest launch " & time'image(worst) severity note;
-        mem_per <= 0 ns;
-        dev_on  <= false;
-        wait_falling(clk, 200);
+        end procedure;
 
-        report "=== GROUP 29: the device table decides who may interrupt, seed " & integer'image(STRESS_SEED) & " ===" severity note;
-        b_data <= true;
-        release_targets;
-        for k in 0 to 4 loop
-            q    := TXN0;
-            q.od := DIVS_A(k);
-            q.pp := q.od;
-            -- Listed, with and without a data byte
-            rcase := 1000 * k;
-            list_devices('1', '1', '1');
-            try_ibi(q, true, x"5C", true);
-            write_once(q);
-            try_ibi(q, true, x"DC", true);
-            write_once(q);
-            list_devices('1', '0', '1');
-            try_ibi(q, false, x"00", true);
-            write_once(q);
-            -- Refused: another device listed, an empty table, or an address not marked valid
-            for table in 0 to 2 loop
-                for kind in 0 to 2 loop
-                    rcase := 1000 * k + 100 + 10 * table + kind;
-                    case table is
-                        when 0      => list_devices('0', '1', '1');
-                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0'));
-                        when 1      => list_devices('0', '0', '0');
-                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0'));
-                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '0'));
-                        when others => list_devices('0', '1', '1');
-                            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(
-                                0,
-                                '1',
-                                "0001000",
-                                stataddr => "0001000",
-                                statvalid => '1'));
-                    end case;
-                    r_mdb := x"DC" when kind = 2 else x"5C";
-                    try_ibi(q, kind > 0, r_mdb, false);
-                    write_once(q);
-                    -- A listed device is served right after a refused one
-                    if table = 0 then
-                        try_ibi(q, kind > 0, r_mdb, false);
-                        dev_req(1) <= dev_req(1) + 1;
-                        r_mdb      := dev_mdb(1);
-                        await_flag(SrBitIBIP, "I3CIBIP of the listed device");
-                        bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-                        check(rdw = i3c_ibi_word("0001100", r_mdb), "the listed device is served, got " & hex(rdw));
-                        wait_falling(clk, 10 * slow(q) + 200);
-                        check(dev_served(1) = dev_req(1), "the listed device sees its ACK");
-                        bus_write(clk, pbus, SlotI3CxSR, x"00000200");
-                    end if;
-                end loop;
-            end loop;
-            -- An entry with only its address marked valid is enough
-            rcase := 1000 * k + 200;
-            list_devices('1', '1', '1');
-            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000", '1'));
-            try_ibi(q, true, x"5C", true);
-            write_once(q);
-        end loop;
-
-        -- An unlisted device repeats its IBI, beside writes that must all work
-        for k in 0 to 2 loop
-            rcase := 9000 + k;
+        -- Group 28: two devices with IBIs beside software launches
+        procedure test_two_devices is
+            variable q     : i3c_txn_t;
+            variable r_dat : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP 28: two devices with IBIs, seed " & integer'image(STRESS_SEED) & " ===";
+            -- Assign both devices their addresses
+            rcase        := 0;
+            b_enable     <= true;
+            b_pid        <= x"B0000000000B";
+            model_forget <= '1';
+            release_targets;
+            model_forget <= '0';
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000"));
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '0', "0001100"));
+            q        := TXN0;
+            q.ccc    := '1';
+            q.daarun := '1';
+            q.op     := x"07";
+            q.n      := 0;
+            launch(q);
+            serve(q);
+            check(a_daa_dynaddr = "0001000" and b_daa_dynaddr = "0001100" and b_daa_assigned = '1', "both devices have an address");
+            dev_on <= true;
             q      := TXN0;
             q.addr := "0000100";
-            q.od   := DIVS_A(k);
-            q.pp   := q.od;
-            list_devices('0', '1', '1');
-            bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
-            a_ibi_has_data <= true;
-            dev_unlisted   <= true;
-            dev_on         <= true;
-            r_len          := dev_refused(0);
-            dev_req(0)     <= dev_req(0) + 1;
-            for i in 1 to 20 loop
-                wait_falling(clk, rand.int(0, 200 * slow(q)));
-                write_once(q);
-                check(flags(SrBitIBIP) = '0', "a refused IBI sets no flag");
+            q.n    := 0;
+            set_target(q.addr, seed => x"00");
+            for it in 1 to 60 loop
+                rcase := it;
+                q.od  := (rand.int(0, 1) + rand.int(0, 1)) * rand.int(0, 6);
+                if rand.int(0, 7) = 0 then
+                    q.od := rand.int(20, 40);
+                end if;
+                q.pp    := q.od;
+                mem_per <= 0 ns;
+                wait_falling(clk, 200);
+                if rand.int(0, 2) > 0 then
+                    mem_per <= (PERIOD / 8) * 2 ** rand.int(0, 6) + 200 ps;
+                end if;
+                for i in 0 to 1 loop
+                    dev_gap(i) <= T_AVAL + rand.int(0, 1) * rand.int(0, 3000) * 1 ns;
+                end loop;
+                b_data <= rand.int(0, 1) = 1;
+                wait_falling(clk, 200);
+                bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
+                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '1', "0001000", '1'));
+                bus_write(ClkMem, pbus, SlotI3CxDATINFO, x"2204A000");
+                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '1', "0001100", '1'));
+                r_dat := x"4400B000";
+                if b_data then
+                    r_dat := x"4404B000";
+                end if;
+                bus_write(ClkMem, pbus, SlotI3CxDATINFO, r_dat);
+                bus_write(ClkMem, pbus, SlotI3CxSR, x"000003FE");
+                two_devices(q, rand.int(0, 4), rand.int(0, 4), rand.int(0, 4), rand.int(0, 1) * rand.int(1, 200) * slow(q) * PERIOD);
+                exit when sb.errors > 20;
             end loop;
-            wait_falling(clk, 400 * slow(q));
-            check(dev_refused(0) >= r_len + 5, "the device is refused again and again, " & integer'image(dev_refused(0) - r_len) & " times");
-            check(dev_served(0) /= dev_req(0), "the device is still waiting");
-            -- Once listed, it is served
-            r_mdb := dev_mdb(0);
-            list_devices('1', '1', '1');
-            await_flag(SrBitIBIP, "I3CIBIP of the device that is now listed");
-            bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
-            check(rdw = i3c_ibi_word("0001000", r_mdb), "the waiting device is served, got " & hex(rdw));
-            wait_falling(clk, 10 * slow(q) + 200);
-            check(dev_served(0) = dev_req(0), "the waiting device sees its ACK");
-            bus_write(clk, pbus, SlotI3CxSR, x"00000200");
-            dev_on       <= false;
-            dev_unlisted <= false;
-            wait_falling(clk, 10);
-        end loop;
+            check(
+                dev_refused(0) > 20 and dev_refused(1) > 20,
+                "both devices were refused, "
+                    & integer'image(dev_refused(0)) & " and " & integer'image(dev_refused(1)) & " times");
+            report "GROUP 28: served " & integer'image(dev_served(0)) & "+" & integer'image(dev_served(1)) & ", refused "
+                   & integer'image(dev_refused(0)) & "+" & integer'image(dev_refused(1)) & ", longest launch " & time'image(worst) severity note;
+            mem_per <= 0 ns;
+            dev_on  <= false;
+            wait_falling(clk, 200);
+        end procedure;
 
-        -- Group 11: negative control, a wrong expected byte that must fail
-        report "=== GROUP 11: NEGATIVE CONTROL (stage 3) ===" severity note;
+        -- Group 29: the device table decides who may interrupt
+        procedure test_device_table is
+            variable q     : i3c_txn_t;
+            variable rdw   : std_logic_vector(31 downto 0);
+            variable r_mdb : std_logic_vector(7 downto 0);
+            variable r_len : natural;
+        begin
+            report "=== GROUP 29: the device table decides who may interrupt, seed " & integer'image(STRESS_SEED) & " ===";
+            b_data <= true;
+            release_targets;
+            for k in 0 to 4 loop
+                q    := TXN0;
+                q.od := DIVS_A(k);
+                q.pp := q.od;
+                -- Listed, with and without a data byte
+                rcase := 1000 * k;
+                list_devices('1', '1', '1');
+                try_ibi(q, true, x"5C", true);
+                write_once(q);
+                try_ibi(q, true, x"DC", true);
+                write_once(q);
+                list_devices('1', '0', '1');
+                try_ibi(q, false, x"00", true);
+                write_once(q);
+                -- Refused: another device listed, an empty table, or an address not marked valid
+                for table in 0 to 2 loop
+                    for kind in 0 to 2 loop
+                        rcase := 1000 * k + 100 + 10 * table + kind;
+                        case table is
+                            when 0      => list_devices('0', '1', '1');
+                                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0'));
+                            when 1      => list_devices('0', '0', '0');
+                                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0'));
+                                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '0'));
+                            when others => list_devices('0', '1', '1');
+                                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(
+                                    0,
+                                    '1',
+                                    "0001000",
+                                    stataddr => "0001000",
+                                    statvalid => '1'));
+                        end case;
+                        r_mdb := x"DC" when kind = 2 else x"5C";
+                        try_ibi(q, kind > 0, r_mdb, false);
+                        write_once(q);
+                        -- A listed device is served right after a refused one
+                        if table = 0 then
+                            try_ibi(q, kind > 0, r_mdb, false);
+                            dev_req(1) <= dev_req(1) + 1;
+                            r_mdb      := dev_mdb(1);
+                            await_flag(SrBitIBIP, "I3CIBIP of the listed device");
+                            bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
+                            check(rdw = i3c_ibi_word("0001100", r_mdb), "the listed device is served, got " & hex(rdw));
+                            wait_falling(clk, 10 * slow(q) + 200);
+                            check(dev_served(1) = dev_req(1), "the listed device sees its ACK");
+                            bus_write(clk, pbus, SlotI3CxSR, x"00000200");
+                        end if;
+                    end loop;
+                end loop;
+                -- An entry with only its address marked valid is enough
+                rcase := 1000 * k + 200;
+                list_devices('1', '1', '1');
+                bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000", '1'));
+                try_ibi(q, true, x"5C", true);
+                write_once(q);
+            end loop;
 
-        sb.check_slv(
-            "NEGATIVE CONTROL: wrong expected IBI MDB (must FAIL)",
-            neg_ibi_mdb,
-            std_logic_vector(unsigned(neg_ibi_mdb) + 1));
+            -- An unlisted device repeats its IBI, beside writes that must all work
+            for k in 0 to 2 loop
+                rcase := 9000 + k;
+                q      := TXN0;
+                q.addr := "0000100";
+                q.od   := DIVS_A(k);
+                q.pp   := q.od;
+                list_devices('0', '1', '1');
+                bus_write(clk, pbus, SlotI3CxCR, cr_of(q));
+                a_ibi_has_data <= true;
+                dev_unlisted   <= true;
+                dev_on         <= true;
+                r_len          := dev_refused(0);
+                dev_req(0)     <= dev_req(0) + 1;
+                for i in 1 to 20 loop
+                    wait_falling(clk, rand.int(0, 200 * slow(q)));
+                    write_once(q);
+                    check(flags(SrBitIBIP) = '0', "a refused IBI sets no flag");
+                end loop;
+                wait_falling(clk, 400 * slow(q));
+                check(dev_refused(0) >= r_len + 5, "the device is refused again and again, " & integer'image(dev_refused(0) - r_len) & " times");
+                check(dev_served(0) /= dev_req(0), "the device is still waiting");
+                -- Once listed, it is served
+                r_mdb := dev_mdb(0);
+                list_devices('1', '1', '1');
+                await_flag(SrBitIBIP, "I3CIBIP of the device that is now listed");
+                bus_read(clk, pbus, rdata_out, SlotI3CxIBI, rdw);
+                check(rdw = i3c_ibi_word("0001000", r_mdb), "the waiting device is served, got " & hex(rdw));
+                wait_falling(clk, 10 * slow(q) + 200);
+                check(dev_served(0) = dev_req(0), "the waiting device sees its ACK");
+                bus_write(clk, pbus, SlotI3CxSR, x"00000200");
+                dev_on       <= false;
+                dev_unlisted <= false;
+                wait_falling(clk, 10);
+            end loop;
+        end procedure;
+
+        -- Group 11: a wrong expected byte that must fail
+        procedure negative_control is
+        begin
+            report "=== GROUP 11: NEGATIVE CONTROL (stage 3) ===";
+            sb.check_slv(
+                "NEGATIVE CONTROL: wrong expected IBI MDB (must FAIL)",
+                neg_ibi_mdb,
+                std_logic_vector(unsigned(neg_ibi_mdb) + 1));
+        end procedure;
+
+    begin
+        -- === Tests ===
+        reset_pulse(resetn, PERIOD, 4, 4);
+
+        -- The groups inherit state, so their order matters
+        test_reset_values;
+        test_registers;
+        test_write;
+        test_read;
+        test_multi_byte;
+        test_short_read;
+        test_nack;
+        test_legacy;
+        test_parity;
+        test_bit_rate;
+        test_launch_guards;
+        test_interrupts;
+        test_entdaa;
+        test_assigned_write;
+        test_setdasa;
+        test_ibi;
+        test_refused_ibi;
+        test_ibi_phases;
+
+        -- Random groups start with target A alone on the bus
+        rand.seed(STRESS_SEED, STRESS_SEED * 7919 + 13);
+        a_ibi_has_data <= true;
+        tx_b := (others => x"00");
+        assign_a;
+        test_dividers;
+        test_ibi_at_launch;
+        test_ibi_at_bus_free;
+        test_sda_low;
+        test_lost_transfers;
+        test_entdaa_sizes;
+        test_writes_in_frame;
+        test_random;
+        test_launch_at_end;
+        test_ibi_clear;
+        test_clock_ratios;
+        test_two_devices;
+        test_device_table;
 
         -- Verdict: exactly one error, from the negative control
+        negative_control;
         wait for 1 us;
         sb.finish("I3C_TB", expected_errors => 1);
         wait;
