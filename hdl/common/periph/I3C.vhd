@@ -47,42 +47,43 @@ end I3C;
 architecture behavioral of I3C is
 
     -- === Types and functions ===
-    -- Framer phases
+    -- Framer phases; the T bit after a byte is its parity or tells whether more data follows
     type ph_t is (
         P_IDLE,
         P_START,
-        P_SR,
+        P_RESTART,
         P_ADDR,
         P_ACK,
         P_WLOAD,
         P_WDATA,
-        P_WT,
+        P_WDATA_T,
         P_RDATA,
-        P_RT,
+        P_RDATA_T,
         P_RWAIT,
         P_STOP,
         P_DONE,
         P_CCCOP,
         P_CCCOP_T,
-        P_DAA_SR,
+        P_DAA_RESTART,
         P_DAA_HDR,
-        P_DAA_HACK,
+        P_DAA_HDR_ACK,
         P_DAA_ARB,
         P_DAA_CAPTURE,
         P_DAA_ASSIGN,
-        P_DAA_AACK,
-        P_DASA_SR,
+        P_DAA_ASSIGN_ACK,
+        P_DASA_RESTART,
         P_DASA_HDR,
-        P_DASA_HACK,
+        P_DASA_HDR_ACK,
         P_DASA_DATA,
-        P_DASA_DT,
+        P_DASA_DATA_T,
         P_IBI_HDR,
         P_IBI_ACK,
         P_IBI_MDB,
-        P_IBI_MDBT,
-        P_IBI_CAP
+        P_IBI_MDB_T,
+        P_IBI_CAPTURE
     );
-    signal ph : ph_t;
+    signal ph      : ph_t;
+    signal next_ph : ph_t;
 
     -- Device table fields
     type dat_addr_arr is array (0 to 3) of std_logic_vector(6 downto 0);
@@ -147,6 +148,7 @@ architecture behavioral of I3C is
     constant HS_DAT  : natural := 2;
     signal hs_req   : std_logic_vector(2 downto 0);
     signal hs_req_q : std_logic_vector(2 downto 0);
+    signal hs_done  : std_logic;
     signal hs_ack   : std_logic;
     signal hs_ack_d : std_logic_vector(0 downto 0);
     signal hs_ack_q : std_logic_vector(0 downto 0);
@@ -155,6 +157,8 @@ architecture behavioral of I3C is
     signal launch_tgl    : std_logic;
     signal launch_done   : std_logic;
     signal i3c_launch    : std_logic;
+    signal start_xfer    : std_logic;
+    signal start_ibi     : std_logic;
     signal launch_pend   : std_logic;
     signal launch_run    : std_logic;
     signal tx_tgl        : std_logic;
@@ -186,12 +190,25 @@ architecture behavioral of I3C is
     signal sub       : natural range 0 to 3;
     signal bitno     : natural range 0 to 7;
     signal dbyte     : natural range 0 to 255;
+    signal bit_end   : std_logic;
+    signal phase_end : std_logic;
+    signal tx_bits   : std_logic;
+    signal rx_bits   : std_logic;
     signal shift     : std_logic_vector(7 downto 0);
     signal rx_acc    : std_logic_vector(7 downto 0);
     signal tx_byte   : std_logic_vector(7 downto 0);
     signal ack_r     : std_logic;
     signal eod       : std_logic;
     signal wt_parity : std_logic;
+
+    -- What the end of a phase does besides starting the next one
+    signal loads_byte  : std_logic;
+    signal load_byte   : std_logic_vector(7 downto 0);
+    signal starts_data : std_logic;
+    signal ends_xfer   : std_logic;
+    signal ends_daa    : std_logic;
+    signal refused     : std_logic;
+    signal evt_new     : std_logic_vector(I3CDAAFULL_LSB downto I3CTCIF_LSB);
 
     -- Settings of the current transfer
     signal t_addr     : std_logic_vector(6 downto 0);
@@ -276,7 +293,10 @@ begin
     live  <= resetn and q_en;
 
     -- In-band interrupt and busy levels
-    sr_level <= bool2sl(ph = P_IBI_HDR or ph = P_IBI_ACK or ph = P_IBI_MDB or ph = P_IBI_MDBT or ph = P_IBI_CAP) & busy;
+    with ph select sr_level(1) <=
+        '1' when P_IBI_HDR | P_IBI_ACK | P_IBI_MDB | P_IBI_MDB_T | P_IBI_CAPTURE,
+        '0' when others;
+    sr_level(0) <= busy;
 
     -- Parity bit of the byte being sent
     wt_parity <= odd_parity(tx_byte);
@@ -481,8 +501,8 @@ begin
             q      => launch_done_q
         );
 
-    -- Four-phase handshake with ClkMem. It holds the framer in P_RWAIT until I3CRXFULL is clear, and in P_IBI_CAP and
-    -- P_DAA_CAPTURE until ibi_result_proc and dat_proc have the result.
+    -- Four-phase handshake with ClkMem. It holds the framer in P_RWAIT until I3CRXFULL is clear, and in P_IBI_CAPTURE
+    -- and P_DAA_CAPTURE until ibi_result_proc and dat_proc have the result.
     u_sync_hs_req : entity work.sync
         generic map (
             WIDTH => 3,
@@ -612,7 +632,35 @@ begin
             ClkOut => clk_baud
         );
 
-    -- === Framer ===
+    -- === Framer timing ===
+    -- A launched transfer goes before an in-band interrupt
+    start_xfer <= bool2sl(ph = P_IDLE) and i3c_launch;
+    start_ibi  <= bool2sl(ph = P_IDLE) and ibi_req_s2 and not i3c_launch;
+
+    -- Phases that send or receive a whole byte
+    with ph select tx_bits <=
+        '1' when P_ADDR | P_WDATA | P_CCCOP | P_DAA_HDR | P_DAA_ASSIGN | P_DASA_HDR | P_DASA_DATA,
+        '0' when others;
+
+    with ph select rx_bits <=
+        '1' when P_RDATA | P_IBI_HDR | P_IBI_MDB,
+        '0' when others;
+
+    -- The register side has answered the handshake
+    hs_done <= or_reduct(hs_req) and hs_ack_q(0);
+
+    -- Last quarter of a bit, and last step of a phase, which for a byte is the end of its last bit
+    bit_end <= bool2sl(sub = 3);
+
+    with ph select phase_end <=
+        start_xfer or start_ibi           when P_IDLE,
+        bool2sl(sub = 1)                  when P_START,
+        tx_arm                            when P_WLOAD,
+        hs_done                           when P_RWAIT | P_DAA_CAPTURE | P_IBI_CAPTURE,
+        bit_end and bool2sl(daa_bit = 63) when P_DAA_ARB,
+        '1'                               when P_DONE,
+        arb_lost or (bit_end and (bool2sl(bitno = 7) or not (tx_bits or rx_bits))) when others;
+
     -- First header byte and end of the data
     cmd_7e    <= cmd_q(I3CCCC_LSB) or cmd_q(I3CDAARUN_LSB) or cmd_q(I3CDASA_LSB);
     hdr_byte  <= x"FC" when cmd_7e = '1' else cmd_q(I3CADDR_MSB downto I3CADDR_LSB) & cmd_q(I3CRNW_LSB);
@@ -621,17 +669,18 @@ begin
     -- Another device pulls SDA low while the header sends a one
     arb_lost <= bool2sl(ph = P_ADDR and sub = 2 and shift(7) = '1' and SDA_IN = '0');
 
+    -- === Transfer settings and received data ===
     -- the transfer's settings, frozen as it leaves P_IDLE; an in-band interrupt runs in I3C mode with open-drain data
     launch_proc: process(clk_baud)
     begin
         if rising_edge(clk_baud) and live = '1' then
-            if ph = P_IDLE and (i3c_launch = '1' or ibi_req_s2 = '1') then
+            if start_xfer = '1' or start_ibi = '1' then
                 t_busmode <= cr_q(I3CBUSMODE_LSB) and i3c_launch;
                 t_ppdata  <= cr_q(I3CSDAPP_LSB) and not cr_q(I3CBUSMODE_LSB) and i3c_launch;
                 t_odbr    <= cr_q(I3CODBR_MSB downto I3CODBR_LSB);
                 t_ppbr    <= cr_q(I3CPPBR_MSB downto I3CPPBR_LSB);
             end if;
-            if ph = P_IDLE and i3c_launch = '1' then
+            if start_xfer = '1' then
                 t_addr   <= cmd_q(I3CADDR_MSB downto I3CADDR_LSB);
                 t_rnw    <= cmd_q(I3CRNW_LSB);
                 t_stopen <= cmd_q(I3CSTOPEN_LSB);
@@ -651,7 +700,7 @@ begin
         if rising_edge(clk_baud) and live = '1' then
             if ph = P_RDATA and sub = 2 then
                 rx_acc <= rx_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
-            elsif ph = P_RDATA and sub = 3 and bitno = 7 then
+            elsif ph = P_RDATA and phase_end = '1' then
                 I3CxRX <= rx_acc;
             end if;
         end if;
@@ -671,13 +720,13 @@ begin
             ack_r <= '0';
             eod   <= '0';
         elsif rising_edge(clk_baud) then
-            if sub = 2 and (ph = P_ACK or ph = P_DAA_HACK or ph = P_DAA_AACK or ph = P_DASA_HACK) then
+            if sub = 2 and (ph = P_ACK or ph = P_DAA_HDR_ACK or ph = P_DAA_ASSIGN_ACK or ph = P_DASA_HDR_ACK) then
                 ack_r <= SDA_IN;
             end if;
 
-            if ph = P_IDLE and i3c_launch = '1' then
+            if start_xfer = '1' then
                 eod <= '0';
-            elsif ph = P_RT and sub = 2 and last_byte = '0' and t_busmode = '0' and SDA_IN = '0' then
+            elsif ph = P_RDATA_T and sub = 2 and last_byte = '0' and t_busmode = '0' and SDA_IN = '0' then
                 eod <= '1';
             end if;
         end if;
@@ -693,17 +742,17 @@ begin
             daa_bit     <= 0;
             daa_cap_idx <= 0;
         elsif rising_edge(clk_baud) then
-            if ph = P_DAA_HACK and sub = 3 and ack_r = '0' and daa_has_free = '1' then
+            if phase_end = '1' and next_ph = P_DAA_ARB then
                 daa_bit <= 0;
                 daa_acc <= (others => '0');
             elsif ph = P_DAA_ARB and sub = 2 then
                 daa_acc <= daa_acc(62 downto 0) & bool2sl(SDA_IN /= '0');
-            elsif ph = P_DAA_ARB and sub = 3 then
+            elsif ph = P_DAA_ARB and bit_end = '1' then
                 daa_bit <= (daa_bit + 1) mod 64;
-                if daa_bit = 63 then
+                if phase_end = '1' then
                     daa_cap_idx <= daa_free_idx;
                 end if;
-            elsif ph = P_DASA_HACK and sub = 3 and ack_r = '0' then
+            elsif ph = P_DASA_HDR_ACK and bit_end = '1' and ack_r = '0' then
                 daa_cap_idx <= dasa_idx;
             end if;
         end if;
@@ -735,13 +784,13 @@ begin
             ibi_mdb_acc  <= (others => '0');
             ibi_addr_cap <= (others => '0');
         elsif rising_edge(clk_baud) then
-            if ph = P_IDLE and i3c_launch = '0' and ibi_req_s2 = '1' then
+            if start_ibi = '1' then
                 t_ibien     <= cr_q(I3CIBIEN_LSB) and not ibip_q(0);
                 ibi_acc     <= (others => '0');
                 ibi_mdb_acc <= (others => '0');
             elsif ph = P_IBI_HDR and sub = 2 then
                 ibi_acc <= ibi_acc(6 downto 0) & bool2sl(SDA_IN /= '0');
-            elsif ph = P_IBI_HDR and sub = 3 and bitno = 7 then
+            elsif ph = P_IBI_HDR and phase_end = '1' then
                 -- A device without a table entry is refused
                 t_ibien      <= t_ibien and or_reduct(ibi_hit);
                 ibi_addr_cap <= ibi_acc(7 downto 1);
@@ -780,6 +829,7 @@ begin
         end if;
     end process;
 
+    -- === SCL and SDA ===
     -- Splits each bit into quarter steps and drives SCL: low, high, high, low
     bit_proc: process(
         resetn,
@@ -800,7 +850,7 @@ begin
                     sub   <= (sub + 1) mod 2;
 
                 -- SCL stays low while the framer waits
-                when P_WLOAD | P_RWAIT | P_DAA_CAPTURE | P_IBI_CAP =>
+                when P_WLOAD | P_RWAIT | P_DAA_CAPTURE | P_IBI_CAPTURE =>
                     scl_r <= '0';
                     sub   <= 0;
 
@@ -858,10 +908,10 @@ begin
                     when P_WDATA =>
                         drive_sda(shift(7), not t_busmode);
 
-                    when P_CCCOP_T | P_DASA_DT =>
+                    when P_CCCOP_T | P_DASA_DATA_T =>
                         drive_sda(wt_parity, '1');
 
-                    when P_WT =>
+                    when P_WDATA_T =>
                         if t_busmode = '0' then
                             drive_sda(wt_parity, '1');
                         else
@@ -869,7 +919,7 @@ begin
                         end if;
 
                     -- I3C pulls T low to end the read; I2C pulls ACK low to ask for another byte.
-                    when P_RT =>
+                    when P_RDATA_T =>
                         if last_byte /= t_busmode then
                             drive_sda('0', not t_busmode);
                         else
@@ -884,7 +934,7 @@ begin
                             release_sda;
                         end if;
 
-                    when P_IBI_CAP =>
+                    when P_IBI_CAPTURE =>
                         null;
 
                     -- The other device drives, or nobody does
@@ -893,7 +943,7 @@ begin
                 end case;
             elsif sub = 2 then
                 case ph is
-                    when P_SR | P_DAA_SR | P_DASA_SR =>
+                    when P_RESTART | P_DAA_RESTART | P_DASA_RESTART =>
                         drive_sda('0', '0');
 
                     when P_STOP =>
@@ -906,392 +956,284 @@ begin
         end if;
     end process;
 
-    -- Decides the next phase
-    fsm_proc: process(
-        resetn,
-        clk_baud,
-        q_en)
+    -- === Framer phases ===
+    -- Decides what follows each phase; the results count only while phase_end is high
+    next_ph_proc: process(all)
 
-        -- Signals an event to the flags
-        procedure raise(flag : in natural) is
-        begin
-            evt_tgl(flag) <= not evt_tgl(flag);
-        end procedure;
-
-        -- Counts the bits of a byte
-        procedure next_bit(nxt : ph_t) is
-        begin
-            if sub = 3 then
-                bitno <= (bitno + 1) mod 8;
-                if bitno = 7 then
-                    ph <= nxt;
-                end if;
-            end if;
-        end procedure;
-
-        -- Lets one bit pass
-        procedure one_bit(nxt : ph_t) is
-        begin
-            if sub = 3 then
-                ph <= nxt;
-            end if;
-        end procedure;
-
-        -- Loads a byte to send
+        -- Sends a byte in a later phase
         procedure send(
             b   : std_logic_vector(7 downto 0);
             nxt : ph_t) is
         begin
-            shift <= b;
-            bitno <= 0;
-            ph    <= nxt;
+            loads_byte <= '1';
+            load_byte  <= b;
+            next_ph    <= nxt;
         end procedure;
 
-        -- Loads a byte that is followed by its parity
-        procedure send_with_parity(
-            b   : std_logic_vector(7 downto 0);
+        -- Starts the data bytes, or ends a transfer without data
+        procedure start_data(
+            len : natural;
             nxt : ph_t) is
         begin
-            tx_byte <= b;
-            send(b, nxt);
-        end procedure;
-
-        -- Sends one bit
-        procedure shift_out(nxt : ph_t) is
-        begin
-            next_bit(nxt);
-            if sub = 3 then
-                shift <= shift(6 downto 0) & '0';
+            starts_data <= '1';
+            if len = 0 then
+                ends_xfer <= '1';
+            else
+                next_ph <= nxt;
             end if;
         end procedure;
 
-        -- Ends the transfer, with a STOP if asked
-        procedure finish is
-        begin
-            raise(I3CTCIF_LSB);
-            ph <= P_DONE;
-            if t_stopen = '1' then
-                ph <= P_STOP;
-            end if;
-        end procedure;
-
-        -- Ends an address assignment
+        -- Ends an address assignment and its transfer
         procedure finish_daa is
         begin
-            raise(I3CDAADONE_LSB);
-            finish;
+            ends_daa  <= '1';
+            ends_xfer <= '1';
         end procedure;
 
-        -- A target that ACKs the round's header drives its ID next, and a 0 there would block the STOP.
-        procedure next_round is
+        -- Goes on with an address assignment, or ends it
+        procedure go_on_daa(
+            ok  : boolean;
+            nxt : ph_t) is
         begin
-            if daa_has_free = '1' then
-                ph <= P_DAA_SR;
+            if ok then
+                next_ph <= nxt;
             else
                 finish_daa;
             end if;
         end procedure;
+    begin
+        loads_byte  <= '0';
+        load_byte   <= (others => '0');
+        starts_data <= '0';
+        ends_xfer   <= '0';
+        ends_daa    <= '0';
+        refused     <= '0';
 
-        -- Waits for the register side, then moves on
-        procedure handshake(
-            i       : in natural;
-            next_ph : in ph_t) is
-        begin
-            if hs_ack_q(0) = hs_req(i) then
-                hs_req(i) <= not hs_req(i);
-                if hs_req(i) = '1' then
-                    ph <= next_ph;
-                end if;
-            end if;
-        end procedure;
+        -- Where a transfer that ends goes; a branch that goes on sets its own phase
+        next_ph <= P_DONE;
+        if t_stopen = '1' then
+            next_ph <= P_STOP;
+        end if;
 
-        -- Starts the data bytes, if there are any
-        procedure start_data is
-        begin
-            dbyte   <= 0;
-            pp_rate <= t_ppdata;
-            if t_dlen = 0 then
-                finish;
-            elsif t_rnw = '1' and ph = P_ACK then
-                ph <= P_RDATA;
-            else
-                ph <= P_WLOAD;
-            end if;
-        end procedure;
-
-        -- Goes on to the next data byte, or ends after the last
-        procedure next_byte(nxt : ph_t) is
-        begin
-            if last_byte = '1' then
-                finish;
-            else
-                dbyte <= dbyte + 1;
-                ph    <= nxt;
-            end if;
-        end procedure;
-
-        -- P_IDLE: starts a launched transfer, or answers an in-band interrupt
-        procedure start_request is
-        begin
-            pp_rate <= '0';
-            if i3c_launch = '1' then
-                busy        <= '1';
-                launch_run  <= '1';
-                launch_done <= not launch_done;
-                clr_ibi_req <= '1';
-                in_ccc_hdr  <= cmd_7e;
-                send(hdr_byte, P_START);
-                if cmd_q(I3CREPSTART_LSB) = '1' then
-                    ph <= P_SR;
-                end if;
-            elsif ibi_req_s2 = '1' then
-                busy        <= '1';
-                clr_ibi_req <= '1';
-                bitno       <= 0;
-                ph          <= P_IBI_HDR;
-            end if;
-        end procedure;
-
-        -- P_ACK: ends on a NACK, or sends the command code or the data
-        procedure after_header is
-        begin
-            if ack_r /= '0' then
-                raise(I3CANACK_LSB);
-                finish;
-            elsif in_ccc_hdr = '1' then
-                in_ccc_hdr <= '0';
-                pp_rate    <= '0';
-                send_with_parity(t_cccop, P_CCCOP);
-            else
-                start_data;
-            end if;
-        end procedure;
-
-        -- P_CCCOP_T: starts what the command code needs
-        procedure after_command is
-        begin
-            if t_daarun = '1' then
-                next_round;
-            elsif t_dasa = '1' then
-                if dasa_match = '1' then
-                    send(t_addr & '0', P_DASA_SR);
+        case ph is
+            when P_IDLE =>
+                if i3c_launch = '0' then
+                    next_ph <= P_IBI_HDR;
+                elsif cmd_q(I3CREPSTART_LSB) = '1' then
+                    send(hdr_byte, P_RESTART);
                 else
-                    raise(I3CANACK_LSB);
+                    send(hdr_byte, P_START);
+                end if;
+
+            -- Header
+            when P_START | P_RESTART => next_ph <= P_ADDR;
+            when P_ADDR =>
+                next_ph <= P_ACK;
+                if arb_lost = '1' then
+                    next_ph <= P_DONE;
+                end if;
+            when P_ACK =>
+                if ack_r /= '0' then
+                    refused   <= '1';
+                    ends_xfer <= '1';
+                elsif in_ccc_hdr = '1' then
+                    send(t_cccop, P_CCCOP);
+                elsif t_rnw = '1' then
+                    start_data(t_dlen, P_RDATA);
+                else
+                    start_data(t_dlen, P_WLOAD);
+                end if;
+
+            -- Common command code
+            when P_CCCOP => next_ph <= P_CCCOP_T;
+            when P_CCCOP_T =>
+                if t_daarun = '1' then
+                    go_on_daa(daa_has_free = '1', P_DAA_RESTART);
+                elsif t_dasa = '1' and dasa_match = '1' then
+                    send(t_addr & '0', P_DASA_RESTART);
+                elsif t_dasa = '1' then
+                    refused <= '1';
+                    finish_daa;
+                elsif t_cccdir = '1' then
+                    send(t_addr & t_rnw, P_RESTART);
+                else
+                    start_data(t_dlen, P_WLOAD);
+                end if;
+
+            -- Data bytes, until the last one or until the target has no more to read
+            when P_WLOAD => send(regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB), P_WDATA);
+            when P_WDATA => next_ph <= P_WDATA_T;
+            when P_RWAIT => next_ph <= P_RDATA;
+            when P_RDATA => next_ph <= P_RDATA_T;
+            when P_WDATA_T | P_RDATA_T =>
+                if last_byte = '1' or eod = '1' then
+                    ends_xfer <= '1';
+                elsif ph = P_WDATA_T then
+                    next_ph <= P_WLOAD;
+                else
+                    next_ph <= P_RWAIT;
+                end if;
+
+            -- Address assignment by ID. A target that ACKs the header drives its ID next, and a 0 there would block
+            -- the STOP, so a round starts only while the table has a free entry.
+            when P_DAA_RESTART    => send(x"FD", P_DAA_HDR);
+            when P_DAA_HDR        => next_ph <= P_DAA_HDR_ACK;
+            when P_DAA_HDR_ACK    => go_on_daa(ack_r = '0' and daa_has_free = '1', P_DAA_ARB);
+            when P_DAA_ARB        => send(daa_assign_addr & daa_addr_parity, P_DAA_CAPTURE);
+            when P_DAA_ASSIGN     => next_ph <= P_DAA_ASSIGN_ACK;
+            when P_DAA_ASSIGN_ACK => go_on_daa(ack_r = '0' and daa_has_free = '1', P_DAA_RESTART);
+
+            -- Table update, shared by both kinds of assignment
+            when P_DAA_CAPTURE =>
+                if t_daarun = '1' then
+                    next_ph <= P_DAA_ASSIGN;
+                else
+                    next_ph <= P_DASA_DATA;
+                end if;
+
+            -- Address assignment by static address
+            when P_DASA_RESTART => next_ph <= P_DASA_HDR;
+            when P_DASA_HDR     => next_ph <= P_DASA_HDR_ACK;
+            when P_DASA_HDR_ACK =>
+                if ack_r = '0' then
+                    send(dat_dynaddr(dasa_idx) & '0', P_DAA_CAPTURE);
+                else
+                    refused <= '1';
                     finish_daa;
                 end if;
-            elsif t_cccdir = '1' then
-                in_ccc_hdr <= '0';
-                send(t_addr & t_rnw, P_SR);
-            else
-                start_data;
-            end if;
-        end procedure;
+            when P_DASA_DATA   => next_ph <= P_DASA_DATA_T;
+            when P_DASA_DATA_T => ends_xfer <= '1';
+
+            -- In-band interrupt
+            when P_IBI_HDR => next_ph <= P_IBI_ACK;
+            when P_IBI_ACK =>
+                if t_ibien = '0' then
+                    next_ph <= P_STOP;
+                elsif ibi_bcr2 = '1' then
+                    next_ph <= P_IBI_MDB;
+                else
+                    next_ph <= P_IBI_CAPTURE;
+                end if;
+            when P_IBI_MDB     => next_ph <= P_IBI_MDB_T;
+            when P_IBI_MDB_T   => next_ph <= P_IBI_CAPTURE;
+            when P_IBI_CAPTURE => next_ph <= P_STOP;
+
+            when P_STOP => next_ph <= P_DONE;
+            when P_DONE => next_ph <= P_IDLE;
+        end case;
+    end process;
+
+    -- Moves through the phases and counts bits and data bytes
+    ph_proc: process(
+        resetn,
+        clk_baud,
+        q_en)
     begin
         if resetn = '0' or q_en = '0' then
-            ph          <= P_IDLE;
-            bitno       <= 0;
-            dbyte       <= 0;
-            pp_rate     <= '0';
-            in_ccc_hdr  <= '0';
+            ph         <= P_IDLE;
+            bitno      <= 0;
+            dbyte      <= 0;
+            pp_rate    <= '0';
+            in_ccc_hdr <= '0';
+        elsif rising_edge(clk_baud) then
+            if tx_bits = '1' or rx_bits = '1' then
+                if bit_end = '1' then
+                    bitno <= (bitno + 1) mod 8;
+                end if;
+            elsif ph = P_IDLE then
+                bitno      <= 0;
+                pp_rate    <= '0';
+                in_ccc_hdr <= cmd_7e;
+            end if;
+
+            if phase_end = '1' then
+                ph <= next_ph;
+
+                if next_ph = P_CCCOP then
+                    in_ccc_hdr <= '0';
+                end if;
+
+                if starts_data = '1' then
+                    dbyte   <= 0;
+                    pp_rate <= t_ppdata;
+                elsif (ph = P_WDATA_T or ph = P_RDATA_T) and ends_xfer = '0' then
+                    dbyte <= dbyte + 1;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    -- Shifts out the byte being sent, and keeps a copy for its parity
+    tx_proc: process(clk_baud)
+    begin
+        if rising_edge(clk_baud) and live = '1' then
+            if phase_end = '1' and loads_byte = '1' then
+                shift   <= load_byte;
+                tx_byte <= load_byte;
+            elsif tx_bits = '1' and bit_end = '1' then
+                shift <= shift(6 downto 0) & '0';
+            end if;
+        end if;
+    end process;
+
+    -- Busy levels and handshake requests
+    busy_proc: process(
+        resetn,
+        clk_baud,
+        q_en)
+    begin
+        if resetn = '0' or q_en = '0' then
             busy        <= '0';
             launch_run  <= '0';
             clr_ibi_req <= '0';
             hs_req      <= "000";
         elsif rising_edge(clk_baud) then
-            clr_ibi_req <= '0';
+            clr_ibi_req <= start_xfer or start_ibi;
 
-            case ph is
-                -- Wait for a request: on to P_START, P_SR or P_IBI_HDR
-                when P_IDLE =>
-                    start_request;
+            if ph = P_DONE then
+                busy       <= '0';
+                launch_run <= '0';
+            elsif ph = P_IDLE then
+                busy       <= start_xfer or start_ibi;
+                launch_run <= start_xfer;
+            end if;
 
-                -- START and repeated START
-                when P_START =>
-                    if sub = 1 then
-                        ph <= P_ADDR;
-                    end if;
-
-                when P_SR =>
-                    one_bit(P_ADDR);
-
-                -- Header byte, with arbitration check
-                when P_ADDR =>
-                    shift_out(P_ACK);
-                    if arb_lost = '1' then
-                        raise(I3CARBLOST_LSB);
-                        ph <= P_DONE;
-                    end if;
-
-                -- Header acknowledge: on to P_CCCOP, P_WLOAD, P_RDATA or the end
-                when P_ACK =>
-                    if sub = 3 then
-                        after_header;
-                    end if;
-
-                -- Write: wait for a byte, send it, then parity or acknowledge
-                when P_WLOAD =>
-                    if tx_arm = '1' then
-                        tx_done <= not tx_done;
-                        send_with_parity(regs_q(SLOT_TX)(I3CTX_MSB downto I3CTX_LSB), P_WDATA);
-                    end if;
-
-                when P_WDATA =>
-                    shift_out(P_WT);
-                    -- Not in P_WLOAD: ClkMem must see tx_done before software can answer I3CTXEIF.
-                    if sub = 0 and bitno = 0 then
-                        raise(I3CTXEIF_LSB);
-                    end if;
-
-                when P_WT =>
-                    if sub = 2 and t_busmode = '1' and SDA_IN /= '0' then
-                        raise(I3CANACK_LSB);
-                    elsif sub = 3 then
-                        next_byte(P_WLOAD);
-                    end if;
-
-                -- Read: receive a byte, then go on or end
-                when P_RDATA =>
-                    next_bit(P_RT);
-                    if sub = 3 and bitno = 7 then
-                        raise(I3CRXFULL_LSB);
-                    end if;
-
-                when P_RT =>
-                    if sub = 3 then
-                        if last_byte = '0' and eod = '1' then
-                            raise(I3CEODF_LSB);
-                            finish;
-                        else
-                            next_byte(P_RWAIT);
-                        end if;
-                    end if;
-
-                when P_RWAIT =>
-                    bitno <= 0;
-                    handshake(HS_RX, P_RDATA);
-
-                -- STOP and return to idle
-                when P_STOP =>
-                    one_bit(P_DONE);
-
-                when P_DONE =>
-                    busy       <= '0';
-                    launch_run <= '0';
-                    ph         <= P_IDLE;
-
-                -- Command code: on to P_DAA_SR, P_DASA_SR, P_SR, P_WLOAD or the end
-                when P_CCCOP =>
-                    shift_out(P_CCCOP_T);
-
-                when P_CCCOP_T =>
-                    if sub = 3 then
-                        after_command;
-                    end if;
-
-                -- Address assignment: header
-                when P_DAA_SR =>
-                    if sub = 3 then
-                        send(x"FD", P_DAA_HDR);
-                    end if;
-
-                when P_DAA_HDR =>
-                    shift_out(P_DAA_HACK);
-
-                when P_DAA_HACK =>
-                    if sub = 3 then
-                        if ack_r = '0' and daa_has_free = '1' then
-                            ph <= P_DAA_ARB;
-                        else
-                            finish_daa;
-                        end if;
-                    end if;
-
-                -- Address assignment: the device sends its ID
-                when P_DAA_ARB =>
-                    if sub = 3 and daa_bit = 63 then
-                        raise(I3CDAAFULL_LSB);
-                        send(daa_assign_addr & daa_addr_parity, P_DAA_CAPTURE);
-                    end if;
-
-                when P_DAA_CAPTURE =>
-                    if t_daarun = '1' then
-                        handshake(HS_DAT, P_DAA_ASSIGN);
-                    else
-                        handshake(HS_DAT, P_DASA_DATA);
-                    end if;
-
-                -- Address assignment: send the new address
-                when P_DAA_ASSIGN =>
-                    shift_out(P_DAA_AACK);
-
-                when P_DAA_AACK =>
-                    if sub = 3 then
-                        if ack_r = '0' then
-                            next_round;
-                        else
-                            finish_daa;
-                        end if;
-                    end if;
-
-                -- Assignment by static address: header, then the new address
-                when P_DASA_SR =>
-                    if sub = 3 then
-                        bitno <= 0;
-                        ph    <= P_DASA_HDR;
-                    end if;
-
-                when P_DASA_HDR =>
-                    shift_out(P_DASA_HACK);
-
-                when P_DASA_HACK =>
-                    if sub = 3 then
-                        if ack_r = '0' then
-                            send_with_parity(dat_dynaddr(dasa_idx) & '0', P_DAA_CAPTURE);
-                        else
-                            raise(I3CANACK_LSB);
-                            finish_daa;
-                        end if;
-                    end if;
-
-                when P_DASA_DATA =>
-                    shift_out(P_DASA_DT);
-
-                when P_DASA_DT =>
-                    if sub = 3 then
-                        finish;
-                    end if;
-
-                -- In-band interrupt: address, acknowledge and data byte
-                when P_IBI_HDR =>
-                    next_bit(P_IBI_ACK);
-
-                when P_IBI_ACK =>
-                    if sub = 3 then
-                        if t_ibien = '0' then
-                            ph <= P_STOP;
-                        elsif ibi_bcr2 = '1' then
-                            bitno <= 0;
-                            ph    <= P_IBI_MDB;
-                        else
-                            ph <= P_IBI_CAP;
-                        end if;
-                    end if;
-
-                when P_IBI_MDB =>
-                    next_bit(P_IBI_MDBT);
-
-                when P_IBI_MDBT =>
-                    one_bit(P_IBI_CAP);
-
-                when P_IBI_CAP =>
-                    handshake(HS_IBI, P_STOP);
-            end case;
+            hs_req(HS_RX)  <= bool2sl(ph = P_RWAIT) and not hs_ack_q(0);
+            hs_req(HS_DAT) <= bool2sl(ph = P_DAA_CAPTURE) and not hs_ack_q(0);
+            hs_req(HS_IBI) <= bool2sl(ph = P_IBI_CAPTURE) and not hs_ack_q(0);
         end if;
+    end process;
 
+    -- Events for the status flags
+    evt_new(I3CTCIF_LSB)    <= phase_end and ends_xfer;
+    evt_new(I3CDAADONE_LSB) <= phase_end and ends_daa;
+    evt_new(I3CDAAFULL_LSB) <= phase_end and bool2sl(ph = P_DAA_ARB);
+    evt_new(I3CRXFULL_LSB)  <= phase_end and bool2sl(ph = P_RDATA);
+    evt_new(I3CEODF_LSB)    <= phase_end and bool2sl(ph = P_RDATA_T) and eod;
+    evt_new(I3CARBLOST_LSB) <= arb_lost;
+
+    -- A legacy target may also refuse a data byte
+    evt_new(I3CANACK_LSB) <= (phase_end and refused) or
+                             bool2sl(ph = P_WDATA_T and sub = 2 and t_busmode = '1' and SDA_IN /= '0');
+
+    -- Not in P_WLOAD: ClkMem must see tx_done before software can answer I3CTXEIF.
+    evt_new(I3CTXEIF_LSB) <= bool2sl(ph = P_WDATA and sub = 0 and bitno = 0);
+
+    -- Toggles for the register clock; they keep their levels while the block is off
+    toggle_proc: process(resetn, clk_baud)
+    begin
         if resetn = '0' then
             launch_done <= '0';
             tx_done     <= '0';
             evt_tgl     <= (others => '0');
+        elsif rising_edge(clk_baud) and q_en = '1' then
+            evt_tgl <= evt_tgl xor evt_new;
+            if start_xfer = '1' then
+                launch_done <= not launch_done;
+            end if;
+            if ph = P_WLOAD and tx_arm = '1' then
+                tx_done <= not tx_done;
+            end if;
         end if;
     end process;
 
