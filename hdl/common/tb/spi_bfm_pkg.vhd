@@ -18,7 +18,21 @@ package spi_bfm_pkg is
         mosi => '0'
     );
 
-    -- Sends one byte, lowest bit first, where half is the time between two SCK steps
+    -- Sends one bit, where half is the time between two SCK steps
+    procedure spi_ext_send_bit(
+        signal e : inout spi_ext_master_t;
+        b        : in    std_logic;
+        half     : in    time);
+
+    -- Sends one bit and samples MISO at the trailing edge, as a real master does
+    procedure spi_ext_xfer_bit(
+        signal e    : inout spi_ext_master_t;
+        b           : in    std_logic;
+        half        : in    time;
+        signal miso : in    std_logic;
+        q           : out   std_logic);
+
+    -- Sends one byte, lowest bit first
     procedure spi_ext_send_byte(
         signal e : inout spi_ext_master_t;
         d        : in    std_logic_vector(7 downto 0);
@@ -28,20 +42,45 @@ end package spi_bfm_pkg;
 
 package body spi_bfm_pkg is
 
+    -- Sends one bit; MOSI stays valid past the falling SCK edge, where the slave samples it
+    procedure spi_ext_send_bit(
+        signal e : inout spi_ext_master_t;
+        b        : in    std_logic;
+        half     : in    time) is
+    begin
+        e.mosi <= b;
+        wait for half;
+        e.sck <= '1';
+        wait for half;
+        e.sck <= '0';
+        wait for half;
+    end procedure;
+
+    -- Sends one bit and samples MISO
+    procedure spi_ext_xfer_bit(
+        signal e    : inout spi_ext_master_t;
+        b           : in    std_logic;
+        half        : in    time;
+        signal miso : in    std_logic;
+        q           : out   std_logic) is
+    begin
+        e.mosi <= b;
+        wait for half;
+        e.sck <= '1';
+        wait for half;
+        q     := miso;
+        e.sck <= '0';
+        wait for half;
+    end procedure;
+
     -- Sends one byte
     procedure spi_ext_send_byte(
         signal e : inout spi_ext_master_t;
         d        : in    std_logic_vector(7 downto 0);
         half     : in    time) is
     begin
-        -- MOSI stays valid past the falling SCK edge, where the slave samples it
         for i in 0 to 7 loop
-            e.mosi <= d(i);
-            wait for half;
-            e.sck  <= '1';
-            wait for half;
-            e.sck  <= '0';
-            wait for half;
+            spi_ext_send_bit(e, d(i), half);
         end loop;
     end procedure;
 
