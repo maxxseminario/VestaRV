@@ -1042,6 +1042,54 @@ begin
             sb.check_bit("G-RST: reset cleared TDC_BUF_LIS", lis_valid, '0');
         end procedure;
 
+        -- G-TJ: the field is cut off at 120 degC and comes back below 100 degC
+        procedure test_die_temperature is
+            -- Set the temperature and check whether the field feeds the rail
+            procedure check_tj(
+                degc : natural;
+                fed  : boolean;
+                err  : natural) is
+            begin
+                tj <= degc;
+                wait for 4 * PWR_TICK;
+                sb.check_true("G-TJ: supply from the field at " & integer'image(degc) & " degC",
+                              (vddc_mv > vbat_mv) = fed);
+                sb.check_true("G-TJ: ERROR_STATUS at " & integer'image(degc) & " degC", err_state = err);
+            end procedure;
+        begin
+            report "=== G-TJ: die temperature limits ===" severity note;
+            check_tj(119, true, PTX_ERR_NONE);
+            check_tj(120, false, PTX_ERR_ICTEMP);
+            check_tj(100, false, PTX_ERR_ICTEMP);
+            check_tj(99, true, PTX_ERR_ICTEMP);
+
+            -- Reading the error status clears it
+            get_params;
+            check_tj(25, true, PTX_ERR_NONE);
+        end procedure;
+
+        -- G-NTC: each battery temperature limit, at its last value on both sides
+        procedure test_battery_limits is
+        begin
+            report "=== G-NTC: exact NTC limits ===" severity note;
+            check_ntc(1174, PTX_NTC_NORMAL, "G-NTC: normal at 1174 mV");
+            check_ntc(1175, PTX_NTC_COLD, "G-NTC: cold from 1175 mV");
+            check_ntc(1784, PTX_NTC_COLD, "G-NTC: still cold at 1784 mV");
+            check_ntc(1785, PTX_NTC_ECOLD, "G-NTC: very cold from 1785 mV");
+            check_ntc(1717, PTX_NTC_ECOLD, "G-NTC: still very cold at 1717 mV");
+            check_ntc(1716, PTX_NTC_COLD, "G-NTC: cold again below 1717 mV");
+            check_ntc(1115, PTX_NTC_COLD, "G-NTC: still cold at 1115 mV");
+            check_ntc(1114, PTX_NTC_NORMAL, "G-NTC: normal again below 1115 mV");
+            check_ntc(378, PTX_NTC_NORMAL, "G-NTC: normal at 378 mV");
+            check_ntc(377, PTX_NTC_HOT, "G-NTC: hot from 377 mV");
+            check_ntc(248, PTX_NTC_HOT, "G-NTC: still hot at 248 mV");
+            check_ntc(247, PTX_NTC_EHOT, "G-NTC: very hot from 247 mV");
+            check_ntc(305, PTX_NTC_EHOT, "G-NTC: still very hot at 305 mV");
+            check_ntc(306, PTX_NTC_HOT, "G-NTC: hot again above 305 mV");
+            check_ntc(437, PTX_NTC_HOT, "G-NTC: still hot at 437 mV");
+            check_ntc(438, PTX_NTC_NORMAL, "G-NTC: normal again above 437 mV");
+        end procedure;
+
         -- G-NEG: negative control, a check that must fail
         procedure test_negative_control is
         begin
@@ -1071,6 +1119,8 @@ begin
         test_battery_temperature;
         test_supply;
         test_reset;
+        test_die_temperature;
+        test_battery_limits;
         test_negative_control;
 
         -- Only the negative control may fail
