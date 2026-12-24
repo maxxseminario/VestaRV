@@ -191,9 +191,13 @@ architecture behavioral of DMA is
     signal last_word, all_moved, finish      : std_logic;
 
     -- Channel and data of the current transfer
-    signal cur_ch, rr_ptr : natural range 0 to 3;
-    signal activech       : std_logic_vector(2 downto 0);
-    signal data_hold      : std_logic_vector(31 downto 0);
+    signal cur_ch    : natural range 0 to 3;
+    signal activech  : std_logic_vector(2 downto 0);
+    signal data_hold : std_logic_vector(31 downto 0);
+
+    -- Last channel picked in each priority class
+    type ptr_arr is array(0 to 1) of natural range 0 to 3;
+    signal rr_ptr : ptr_arr;
 
     -- Checksum
     signal crc_acc, crc1, crc2, crc3, crc4 : std_logic_vector(15 downto 0);
@@ -515,7 +519,7 @@ begin
         sel   <= 0;
         for pr in 1 downto 0 loop
             for k in 1 to NCH loop
-                idx := (rr_ptr + k) mod NCH;
+                idx := (rr_ptr(pr) + k) mod NCH;
                 if not found and cfg_work(idx)(6) = bool2sl(pr = 1)
                    and busy(idx) = '1' and abort_req(idx) = '0'
                    and (cfg_work(idx)(5 downto 2) = TRG_NONE or pace_go(idx) = '1') then
@@ -686,7 +690,7 @@ begin
         if resetn = '0' then
             dstate    <= M_IDLE;
             cur_ch    <= 0;
-            rr_ptr    <= 0;
+            rr_ptr    <= (others => 0);
             activech  <= "000";
             in_clr    <= '0';
             data_hold <= (others => '0');
@@ -702,7 +706,11 @@ begin
                     activech <= "000";
                     in_clr   <= '0';
                     if sel_valid = '1' then
-                        rr_ptr <= sel;
+                        if cfg_work(sel)(6) = '1' then
+                            rr_ptr(1) <= sel;
+                        else
+                            rr_ptr(0) <= sel;
+                        end if;
                     end if;
                     if read_start = '1' then
                         cur_ch   <= sel;

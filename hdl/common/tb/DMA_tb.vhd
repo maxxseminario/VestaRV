@@ -726,6 +726,12 @@ begin
         variable ok   : boolean;
         variable acc  : std_logic_vector(15 downto 0);
 
+        -- Words read and words waited per channel in the fairness test
+        constant RR_LEN        : natural := 6;
+        variable words, waited : nat_arr4;
+        variable longest       : natural;
+        variable rd_ch         : natural range 0 to 3;
+
         type wbuf_t is array(0 to 31) of std_logic_vector(31 downto 0);
         variable buf : wbuf_t;
 
@@ -1044,6 +1050,46 @@ begin
         sb.check_true("G3: ACTIVECH = 1 during solo CH1 activity", ok);
         dma_wait_busy_clear(clk, pbus, rdata, ok);
         dma_w1c(pbus, std_logic_vector(to_unsigned(2**(DMA_SR_DONE0+1), 32)));
+
+        -- Part D: three PRIO=0 channels take turns while a one-word PRIO=1 copy runs after every PRIO=0 word.
+        -- The longest wait counts the words other PRIO=0 channels get while a channel still has words to move.
+        prog_ch(pbus, 0, SRCA, DSTA, 1, dma_mk_cfg('1','1', DMA_TRIG_MEM, '1','0'));
+        prog_ch(pbus, 1, SRR0, DRR0, RR_LEN, dma_mk_cfg('1','1', DMA_TRIG_MEM, '0','0'));
+        prog_ch(pbus, 2, SRR1, DRR1, RR_LEN, dma_mk_cfg('1','1', DMA_TRIG_MEM, '0','0'));
+        prog_ch(pbus, 3, SRAB, DRAB, RR_LEN, dma_mk_cfg('1','1', DMA_TRIG_MEM, '0','0'));
+        words   := (others => 0);
+        waited  := (others => 0);
+        longest := 0;
+        dma_go(pbus, "1110", '1', '0');
+        while words(1) + words(2) + words(3) < 3 * RR_LEN loop
+            wait until m_req = '1' and m_we = "0000" for 200 * PERIOD;
+            exit when m_req /= '1' or m_we /= "0000";
+            case to_integer(unsigned(m_addr)) * 4 / 1024 * 1024 is
+                when SRR0   => rd_ch := 1;
+                when SRR1   => rd_ch := 2;
+                when SRAB   => rd_ch := 3;
+                when others => rd_ch := 0;
+            end case;
+            words(rd_ch) := words(rd_ch) + 1;
+            if rd_ch > 0 then
+                for c in 1 to 3 loop
+                    if c = rd_ch then
+                        waited(c) := 0;
+                    elsif words(c) < RR_LEN then
+                        waited(c) := waited(c) + 1;
+                        longest   := maximum(longest, waited(c));
+                    end if;
+                end loop;
+                pulse_task_go(0);
+            end if;
+        end loop;
+        report "G3: longest wait within the PRIO=0 class is " & integer'image(longest) & " words" severity note;
+        sb.check_true("G3: every PRIO=0 word was read", words(1) = RR_LEN and words(2) = RR_LEN and words(3) = RR_LEN);
+        sb.check_true("G3: a PRIO=1 word ran after every PRIO=0 word", words(0) >= 3 * RR_LEN - 1);
+        sb.check_true("G3: no PRIO=0 channel waits for more than one word of each peer", longest <= 2);
+        dma_wait_busy_clear(clk, pbus, rdata, ok);
+        sb.check_true("G3: BUSY clears (PRIO=0 peers under PRIO=1 load)", ok);
+        dma_w1c(pbus, std_logic_vector(to_unsigned(15 * 2**DMA_SR_DONE0, 32)));
 
         -- GROUP G4: pacing
         report "=== GROUP G4: pacing (UART / QSPI / NFC) ===" severity note;
@@ -1994,7 +2040,7 @@ begin
             chk(not denied(addr), "read of a guarded address");
             chk(req_abort(owner) < 3 or maybe_restart(owner) = '1', "an aborted channel started a new word");
 
-            -- strict priority, and nobody is passed over more than NCH - 1 times while its class is the only one served
+            -- strict priority, and nobody is passed over by its own class more than NCH - 1 times
             hit_high := cur(owner).cfg(DMA_CFG_PRIO) = '1';
             for c in 0 to NCH - 1 loop
                 if c = owner then
@@ -2006,8 +2052,6 @@ begin
                     if (cur(c).cfg(DMA_CFG_PRIO) = '1') = hit_high then
                         passed_over(c) := passed_over(c) + 1;
                         chk(passed_over(c) < NCH or maybe_restart(c) = '1', "a ready channel was passed over by its own class");
-                    else
-                        for j in 0 to 3 loop passed_over(j) := 0; end loop;
                     end if;
                 end if;
             end loop;
@@ -2094,10 +2138,6 @@ begin
                         err_f(c) := '1';
                         exp_err  := '1';
                         n_mid    := n_mid + 1;
-                        -- the refused pick also moved the round-robin pointer, which both classes share
-                        for j in 0 to 3 loop
-                            if cur(j).cfg(DMA_CFG_PRIO) /= cur(c).cfg(DMA_CFG_PRIO) then passed_over(j) := 0; end if;
-                        end loop;
                     else
                         chk(abort_q(c) = '1' or maybe_abort(c) = '1', "channel " & integer'image(c) & " stopped by itself");
                         retire(c);
