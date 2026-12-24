@@ -1350,3 +1350,28 @@ ghdl_test(
     sim_timeout_s = 280,
     tags = ["ghdl"],
 )
+
+# The bench-side models of the other board parts.
+[
+    ghdl_test(
+        name = part + "_model_tb",
+        size = "small",
+        srcs = ["periph_tb_pkg.vhd"] + extra_srcs + [
+            part + "_model.vhd",
+            part + "_model_tb.vhd",
+        ],
+        entity = part + "_model_tb",
+        pass_pattern = banner + " PASS (1 expected negative-control failure)",
+        sim_timeout_s = 90,
+        tags = ["ghdl"],
+    )
+    for part, banner, extra_srcs in [
+        ("harvest_supply", "HARVEST_SUPPLY_MODEL_TB", []),
+        ("ntag5", "NTAG5_MODEL_TB", []),
+        ("ptx30w", "PTX30W_TB", []),
+        ("st25r3916", "ST25R3916_TB", [
+            "nfc_bfm_pkg.vhd",
+            "nfc_reader_model.vhd",
+        ]),
+    ]
+]
