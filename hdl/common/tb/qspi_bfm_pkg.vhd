@@ -17,6 +17,35 @@ package qspi_bfm_pkg is
     constant SlotQSPIxRX  : natural := 4;
     constant SlotQSPIxSR  : natural := 5;
 
+    -- Shape of the next transaction for the flash model; a count of 0 leaves the phase out
+    type qspi_flash_cfg_t is record
+        cpol        : std_logic;
+        cpha        : std_logic;
+        cmd_lanes   : natural range 1 to 4;
+        cmd_edges   : natural;
+        addr_lanes  : natural range 1 to 4;
+        addr_edges  : natural;
+        dummy_edges : natural;
+        data_lanes  : natural range 1 to 4;
+        data_edges  : natural;
+        dir_read    : boolean;
+        read_seed   : std_logic_vector(7 downto 0);
+    end record;
+
+    constant QSPI_FLASH_CFG_IDLE : qspi_flash_cfg_t := (
+        cpol        => '0',
+        cpha        => '0',
+        cmd_lanes   => 1,
+        cmd_edges   => 8,
+        addr_lanes  => 1,
+        addr_edges  => 0,
+        dummy_edges => 0,
+        data_lanes  => 1,
+        data_edges  => 0,
+        dir_read    => false,
+        read_seed   => x"A5"
+    );
+
     -- Lanes of a width code
     function qspi_width_lanes(w : std_logic_vector(1 downto 0)) return natural;
 
@@ -28,17 +57,17 @@ package qspi_bfm_pkg is
 
     -- Control word
     function qspi_mk_cr(
-        en    : std_logic;
-        cpol  : std_logic;
-        cpha  : std_logic;
-        tcie  : std_logic;
-        rxfie : std_logic;
-        cmdw  : std_logic_vector(1 downto 0);
-        adrw  : std_logic_vector(1 downto 0);
-        datw  : std_logic_vector(1 downto 0);
-        awid  : std_logic_vector(1 downto 0);
-        dummy : std_logic_vector(4 downto 0);
-        br    : std_logic_vector(7 downto 0))
+        en    : std_logic                    := '1';
+        cpol  : std_logic                    := '0';
+        cpha  : std_logic                    := '0';
+        tcie  : std_logic                    := '0';
+        rxfie : std_logic                    := '0';
+        cmdw  : std_logic_vector(1 downto 0) := "00";
+        adrw  : std_logic_vector(1 downto 0) := "00";
+        datw  : std_logic_vector(1 downto 0) := "00";
+        awid  : std_logic_vector(1 downto 0) := "00";
+        dummy : std_logic_vector(4 downto 0) := "00000";
+        br    : std_logic_vector(7 downto 0) := x"00")
         return std_logic_vector;
 
     -- Command word; writing it starts the transfer
@@ -53,6 +82,26 @@ package qspi_bfm_pkg is
         addr : std_logic_vector(31 downto 0);
         seed : std_logic_vector(7 downto 0))
         return std_logic_vector;
+
+    -- Sets up the flash model and starts a transaction; always sets QSPIEN
+    procedure qspi_launch(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        signal cfg : out   qspi_flash_cfg_t;
+        opcode     : in    std_logic_vector(7 downto 0);
+        cmdw       : in    std_logic_vector(1 downto 0)  := "00";
+        adrw       : in    std_logic_vector(1 downto 0)  := "00";
+        datw       : in    std_logic_vector(1 downto 0)  := "00";
+        awid       : in    std_logic_vector(1 downto 0)  := "00";
+        dlen       : in    std_logic_vector(1 downto 0)  := "00";
+        dir        : in    std_logic                     := '0';
+        dummy      : in    natural                       := 0;
+        cpol       : in    std_logic                     := '0';
+        cpha       : in    std_logic                     := '0';
+        tcie       : in    std_logic                     := '0';
+        rxfie      : in    std_logic                     := '0';
+        addr       : in    std_logic_vector(31 downto 0) := (others => '0');
+        txdata     : in    std_logic_vector(31 downto 0) := (others => '0'));
 
     -- Wait until the transfer is over, or return false at the limit
     procedure qspi_wait_busy_clear(
@@ -102,17 +151,17 @@ package body qspi_bfm_pkg is
     -- === Register word builders ===
     -- Control word
     function qspi_mk_cr(
-        en    : std_logic;
-        cpol  : std_logic;
-        cpha  : std_logic;
-        tcie  : std_logic;
-        rxfie : std_logic;
-        cmdw  : std_logic_vector(1 downto 0);
-        adrw  : std_logic_vector(1 downto 0);
-        datw  : std_logic_vector(1 downto 0);
-        awid  : std_logic_vector(1 downto 0);
-        dummy : std_logic_vector(4 downto 0);
-        br    : std_logic_vector(7 downto 0))
+        en    : std_logic                    := '1';
+        cpol  : std_logic                    := '0';
+        cpha  : std_logic                    := '0';
+        tcie  : std_logic                    := '0';
+        rxfie : std_logic                    := '0';
+        cmdw  : std_logic_vector(1 downto 0) := "00";
+        adrw  : std_logic_vector(1 downto 0) := "00";
+        datw  : std_logic_vector(1 downto 0) := "00";
+        awid  : std_logic_vector(1 downto 0) := "00";
+        dummy : std_logic_vector(4 downto 0) := "00000";
+        br    : std_logic_vector(7 downto 0) := x"00")
         return std_logic_vector is
         variable v : std_logic_vector(31 downto 0) := (others => '0');
     begin
@@ -144,6 +193,72 @@ package body qspi_bfm_pkg is
         v(10)         := dir;
         return v;
     end function;
+
+    -- === Transactions ===
+    -- Starts one transaction
+    procedure qspi_launch(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        signal cfg : out   qspi_flash_cfg_t;
+        opcode     : in    std_logic_vector(7 downto 0);
+        cmdw       : in    std_logic_vector(1 downto 0)  := "00";
+        adrw       : in    std_logic_vector(1 downto 0)  := "00";
+        datw       : in    std_logic_vector(1 downto 0)  := "00";
+        awid       : in    std_logic_vector(1 downto 0)  := "00";
+        dlen       : in    std_logic_vector(1 downto 0)  := "00";
+        dir        : in    std_logic                     := '0';
+        dummy      : in    natural                       := 0;
+        cpol       : in    std_logic                     := '0';
+        cpha       : in    std_logic                     := '0';
+        tcie       : in    std_logic                     := '0';
+        rxfie      : in    std_logic                     := '0';
+        addr       : in    std_logic_vector(31 downto 0) := (others => '0');
+        txdata     : in    std_logic_vector(31 downto 0) := (others => '0')) is
+        constant CL : natural := qspi_width_lanes(cmdw);
+        constant AL : natural := qspi_width_lanes(adrw);
+        constant DL : natural := qspi_width_lanes(datw);
+    begin
+        cfg <= (
+            cpol        => cpol,
+            cpha        => cpha,
+            cmd_lanes   => CL,
+            cmd_edges   => 8 / CL,
+            addr_lanes  => AL,
+            addr_edges  => qspi_awid_bits(awid) / AL,
+            dummy_edges => dummy,
+            data_lanes  => DL,
+            data_edges  => qspi_dlen_bits(dlen) / DL,
+            dir_read    => dir = '1',
+            read_seed   => x"A5"
+        );
+
+        -- Let the model settings settle first
+        wait for 1 ns;
+
+        if qspi_awid_bits(awid) > 0 then
+            bus_write(clk, b, SlotQSPIxADR, addr);
+        end if;
+        if dir = '0' and qspi_dlen_bits(dlen) > 0 then
+            bus_write(clk, b, SlotQSPIxTX, txdata);
+        end if;
+        bus_write(
+            clk,
+            b,
+            SlotQSPIxCR,
+            qspi_mk_cr(
+                cpol  => cpol,
+                cpha  => cpha,
+                tcie  => tcie,
+                rxfie => rxfie,
+                cmdw  => cmdw,
+                adrw  => adrw,
+                datw  => datw,
+                awid  => awid,
+                dummy => std_logic_vector(to_unsigned(dummy, 5))));
+
+        -- Launch
+        bus_write(clk, b, SlotQSPIxCMD, qspi_mk_cmd(opcode, dlen, dir));
+    end procedure;
 
     -- === Read data and polling ===
     -- Read data of the flash model

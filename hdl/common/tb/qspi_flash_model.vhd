@@ -10,26 +10,16 @@ use work.qspi_bfm_pkg.all;
 entity QSPI_flash_model is
     port (
         -- Pins of the QSPI; chip select is active low
-        cs   : in std_logic;
-        sck  : in std_logic;
-        cpol : in std_logic;
-        cpha : in std_logic;
+        cs  : in std_logic;
+        sck : in std_logic;
 
         -- Shared data lines, and the drive of this model where io_oe is high
         io_in  : in  std_logic_vector(3 downto 0);
         io_out : out std_logic_vector(3 downto 0) := (others => '0');
         io_oe  : out std_logic_vector(3 downto 0) := (others => '0');
 
-        -- Shape of the next transaction; a count of 0 leaves the phase out
-        cfg_cmd_lanes   : in natural range 1 to 4 := 1;
-        cfg_cmd_edges   : in natural := 8;
-        cfg_addr_lanes  : in natural range 1 to 4 := 1;
-        cfg_addr_edges  : in natural := 0;
-        cfg_dummy_edges : in natural := 0;
-        cfg_data_lanes  : in natural range 1 to 4 := 1;
-        cfg_data_edges  : in natural := 0;
-        cfg_dir_read    : in boolean := false;
-        cfg_read_seed   : in std_logic_vector(7 downto 0) := x"A5";
+        -- Shape of the next transaction
+        cfg : in qspi_flash_cfg_t := QSPI_FLASH_CFG_IDLE;
 
         -- What was seen, valid from the end of a transaction to the next one
         obs_valid     : out std_logic := '0';
@@ -86,7 +76,7 @@ begin
 
     -- === Flash responder ===
     -- Follows chip select and walks through the phases at each clock edge
-    resp : process (cs, sck)
+    resp_proc : process (cs, sck)
         -- Sample edges so far, and the edge at which each phase ends
         variable phase_edge  : natural := 0;
         variable b1          : natural := 0;
@@ -108,10 +98,10 @@ begin
             shift_addr  := (others => '0');
             shift_wdata := (others => '0');
             tx_word     := (others => '0');
-            b1 := cfg_cmd_edges;
-            b2 := b1 + cfg_addr_edges;
-            b3 := b2 + cfg_dummy_edges;
-            b4 := b3 + cfg_data_edges;
+            b1 := cfg.cmd_edges;
+            b2 := b1 + cfg.addr_edges;
+            b3 := b2 + cfg.dummy_edges;
+            b4 := b3 + cfg.data_edges;
             io_oe     <= (others => '0');
             io_out    <= (others => '0');
             obs_valid <= '0';
@@ -128,18 +118,18 @@ begin
             obs_valid     <= '1';
 
         elsif cs = '0' and sck'event then
-            leading := (cpol = '0' and sck = '1') or (cpol = '1' and sck = '0');
-            samp    := (cpha = '0' and leading) or (cpha = '1' and not leading);
+            leading := (cfg.cpol = '0' and sck = '1') or (cfg.cpol = '1' and sck = '0');
+            samp    := (cfg.cpha = '0' and leading) or (cfg.cpha = '1' and not leading);
 
             if samp then
                 -- Sample edge: capture the command, address and write data
                 if phase_edge < b1 then
-                    for k in cfg_cmd_lanes - 1 downto 0 loop
+                    for k in cfg.cmd_lanes - 1 downto 0 loop
                         shift_cmd := shift_cmd(6 downto 0) & io_in(k);
                     end loop;
 
                 elsif phase_edge < b2 then
-                    for k in cfg_addr_lanes - 1 downto 0 loop
+                    for k in cfg.addr_lanes - 1 downto 0 loop
                         shift_addr := shift_addr(30 downto 0) & io_in(k);
                     end loop;
 
@@ -147,8 +137,8 @@ begin
                     null;
 
                 elsif phase_edge < b4 then
-                    if not cfg_dir_read then
-                        for k in cfg_data_lanes - 1 downto 0 loop
+                    if not cfg.dir_read then
+                        for k in cfg.data_lanes - 1 downto 0 loop
                             shift_wdata := shift_wdata(30 downto 0) & io_in(k);
                         end loop;
                     end if;
@@ -157,13 +147,13 @@ begin
 
             else
                 -- Drive edge: set up read data for the next sample edge
-                if cfg_dir_read and phase_edge >= b3 and phase_edge < b4 then
+                if cfg.dir_read and phase_edge >= b3 and phase_edge < b4 then
                     if phase_edge = b3 then
                         -- The read data follows from the address and the seed
-                        tx_word := qspi_read_pattern(shift_addr, cfg_read_seed);
+                        tx_word := qspi_read_pattern(shift_addr, cfg.read_seed);
                     end if;
-                    io_oe  <= drive_oe_mask(cfg_data_lanes);
-                    io_out <= drive_nibble(tx_word, phase_edge - b3, cfg_data_lanes);
+                    io_oe  <= drive_oe_mask(cfg.data_lanes);
+                    io_out <= drive_nibble(tx_word, phase_edge - b3, cfg.data_lanes);
                 else
                     -- Released outside the data phase
                     io_oe  <= (others => '0');
@@ -171,6 +161,6 @@ begin
                 end if;
             end if;
         end if;
-    end process resp;
+    end process resp_proc;
 
 end architecture behavioral;
