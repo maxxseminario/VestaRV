@@ -1,5 +1,6 @@
 -- Self-checking test of the I2C peripheral as slave and as master
 -- The bus is a real open-drain wired-AND of the peripheral and the bench masters
+-- I2C_stretch_tb covers what needs an answering slave: SCL held low, both acknowledge directions, and arbitration
 
 library ieee;
 use ieee.std_logic_1164.all;
