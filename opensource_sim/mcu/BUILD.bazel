@@ -393,6 +393,54 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# The harvested board: the field charges the supply, the chip boots from ROM and answers a
+# reader, then loses power and boots again. The other leg is a board without harvesting,
+# which must boot from flash. That leg takes four minutes and mcu_flash_boot covers the same
+# path every day, so it runs only when named.
+vhdl_source_set(
+    name = "board_harvest_tb_srcs",
+    paths = [
+        "hdl/common/tb/tb_defs.vhd",
+        "hdl/common/tb/periph_tb_pkg.vhd",
+        "hdl/common/tb/nfc_bfm_pkg.vhd",
+        "hdl/common/tb/nfc_reader_model.vhd",
+        "hdl/common/tb/ntag5_model.vhd",
+        "hdl/common/tb/harvest_supply_model.vhd",
+        "hdl/common/tb/serial_flash.vhd",
+        "hdl/common/tb/board_harvest_tb.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+[ghdl_test(
+    name = name,
+    size = "large",
+    srcs = [
+        ":rom_image_boot",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        "//opensource_sim/rv4th:pads_sim.vhd",
+        ":board_harvest_tb_srcs",
+    ],
+    cwd_files = {"//verification/isa:rv32ui-p-simple_flashed": "../rcf"},
+    data = ["//software/bootrom_mp:rom_rcf"],
+    entity = "board_harvest_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    generics = {
+        "NEGCTRL": negctrl,
+        "TEST_FILE": "../rcf/xxxrv32ui-p-simple.rcf",
+    },
+    pass_pattern = "BOARD_HARVEST_TB PASS (%s leg" % leg,
+    sim_timeout_s = 850,
+    tags = ["ghdl"] + tags,
+) for name, negctrl, leg, tags in [
+    ("board_harvest_tb", "false", "main", []),
+    ("board_harvest_disarmed_tb", "true", "NEGCTRL", ["manual"]),
+]]
+
 # The real boot ROM loads a program linked with the generated files from SPI flash and enters it.
 vhdl_source_set(
     name = "flash_srcs",
