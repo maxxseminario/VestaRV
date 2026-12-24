@@ -6,6 +6,7 @@ use IEEE.std_logic_1164.all;
 use work.constants.all;
 use work.MemoryMap.all;
 use IEEE.NUMERIC_STD.all;
+use work.vesta_pkg.all;
 
 entity vesta is
     generic (
@@ -128,131 +129,7 @@ architecture struct of vesta is
         debug      => ENABLE_DEBUG
     );
 
-    -- === Component declarations ===
-    -- Component, not entity, instantiation: some file lists omit these units, which would stop analysis.
-    component pmp_unit
-        generic (
-            ENABLE_PMP  : boolean := false;
-            PMP_ENTRIES : integer := 16
-        );
-        port (
-            pmp_cfg_flat  : in  std_logic_vector(127 downto 0);
-            pmp_addr_flat : in  std_logic_vector(479 downto 0);
-            f_addr        : in  std_logic_vector(31 downto 0);
-            f_priv_m      : in  std_logic;
-            f_grant       : out std_logic;
-            d_addr        : in  std_logic_vector(31 downto 0);
-            d_priv_m      : in  std_logic;
-            d_read        : in  std_logic;
-            d_write       : in  std_logic;
-            d_grant       : out std_logic
-        );
-    end component;
-
-    -- Retire-event tracer
-    component vesta_tracer
-        generic (
-            TRACE_FILE        : string  := "vesta_trace";
-            ENABLE_PMP        : boolean := false;
-            ENABLE_COMPRESSED : boolean := true;
-            TRAPSTORE_LIMIT   : natural := 8;
-            STATE_COUNT       : natural := 0
-        );
-        port (
-            clk_cpu          : in std_logic;
-            resetn           : in std_logic;
-            hart_id          : in std_logic_vector(XLEN-1 downto 0);
-            state            : in natural;
-            next_state       : in natural;
-            pc               : in std_logic_vector(XLEN-1 downto 0);
-            instr            : in std_logic_vector(ILEN-1 downto 0);
-            instr_curr       : in std_logic_vector(ILEN-1 downto 0);
-            instr_lower_half : in std_logic_vector(15 downto 0);
-            quadrant_upper   : in std_logic_vector(1 downto 0);
-            quadrant_lower   : in std_logic_vector(1 downto 0);
-            repeat_if        : in std_logic;
-            reg_write        : in std_logic;
-            rd_addr          : in std_logic_vector(4 downto 0);
-            rd_data          : in std_logic_vector(XLEN-1 downto 0);
-            sp_write_en      : in std_logic;
-            sp_write_data    : in std_logic_vector(XLEN-1 downto 0);
-            stack_pointer    : in std_logic_vector(XLEN-1 downto 0);
-            data_addr        : in std_logic_vector(XLEN-1 downto 0);
-            wen              : in std_logic_vector(XLEN_BYTES-1 downto 0);
-            write_data       : in std_logic_vector(XLEN-1 downto 0);
-            mem_access_instr : in std_logic;
-            funct3           : in std_logic_vector(2 downto 0);
-            sc_fail_ext      : in std_logic := '0';
-            csr_addr         : in std_logic_vector(11 downto 0);
-            csr_commit_we    : in std_logic;
-            csr_commit_val   : in std_logic_vector(XLEN-1 downto 0);
-            mstatus_value    : in std_logic_vector(XLEN-1 downto 0);
-            fflags_value     : in std_logic_vector(XLEN-1 downto 0);
-            fp_flags_we      : in std_logic := '0';
-            fp_flags_val     : in std_logic_vector(4 downto 0) := (others => '0');
-            trap             : in std_logic;
-            ecall_op         : in std_logic;
-            ebreak_op        : in std_logic;
-            mret_op          : in std_logic;
-            isr_ret          : in std_logic;
-            pmp_f_deny_r     : in std_logic;
-            d_fault          : in std_logic;
-            trap_pc_val      : in std_logic_vector(XLEN-1 downto 0);
-            trap_cause_val   : in std_logic_vector(XLEN-1 downto 0);
-            trap_value_val   : in std_logic_vector(XLEN-1 downto 0);
-            mtrap_disp_int   : in std_logic;
-            mtrap_disp_code  : in std_logic_vector(3 downto 0);
-            ivt_entry        : in std_logic_vector(XLEN-1 downto 0)
-        );
-    end component;
-
     -- === State machine ===
-    -- vesta_tracer mirrors this order positionally: append new states at the tail, never insert or reorder.
-    type cpu_state is (
-        INITIALIZE,
-        SLEEPING,
-        EXECUTE,
-        MEMORY_WAIT,
-        DIV_WAIT,
-        DIV_DONE,
-        FPU_FETCH3,
-        FPU_WAIT,
-        FPU_DONE,
-        IRQ_SV,
-        IRQ_REST,
-        IRQ_JUMP,
-        TRAP_STATE,
-        MTRAP_SV,
-        MTRAP_JUMP,
-        MTRAP_RET,
-        AMO_READ,
-        AMO_WRITEBACK,
-        AMO_COMPUTE,
-        AMO_WRITE,
-        AMO_COMPLETE,
-        LR_READ,
-        SC_CHECK,
-        FENCE_WAIT,
-        PAUSE_WAIT,
-        WRS_WAIT,
-        CBOZ_WRITE,
-        CBOZ_GAP,
-        ZCM_PUSH_ST,
-        ZCM_PUSH_GAP,
-        ZCM_POP_LD,
-        ZCM_POP_WB,
-        ZCM_A0Z,
-        ZCM_SP_COMMIT,
-        ZCM_RET,
-        ZCM_MV1,
-        ZCM_MV2,
-        ZCM_JT_LD,
-        ZCM_JT_WB,
-        DBG_SV,
-        DBG_JUMP,
-        DBG_RET
-    );
-
     -- State, and what EXECUTE decides
     signal current_state : cpu_state;
     signal next_state    : cpu_state;
@@ -269,7 +146,6 @@ architecture struct of vesta is
     -- Commits a state may make; verification/formal parses the tables, so keep one row per line.
     signal ci_rd_commit  : std_logic;
     signal ci_sp_commit  : std_logic;
-    signal ci_pc_advance : std_logic;
     signal ci_st_lanes   : std_logic_vector(3 downto 0);
 
     type commit_perm_t is array (cpu_state) of std_logic;
@@ -430,6 +306,7 @@ architecture struct of vesta is
     signal fence_op   : std_logic;
     signal pause_hint : std_logic;
     signal pause_cnt  : natural range 0 to 1023 := 0;
+    signal pause_done : std_logic;
 
     -- Atomics
     signal amo_op                 : std_logic;
@@ -451,38 +328,25 @@ architecture struct of vesta is
     signal cboz_base      : std_logic_vector(31 downto 0);
     signal cboz_zero_addr : std_logic_vector(31 downto 0);
     signal cboz_idx       : integer range 0 to CBOZ_WORDS-1;
+    signal cboz_last      : std_logic;
 
     -- Zcmp and Zcmt sequencer
-    constant ENABLE_ZCM     : boolean := ENABLE_ZCMP or ENABLE_ZCMT;
-    signal zcm_op           : std_logic;
-    signal zcm_subop_r      : std_logic_vector(2 downto 0);
-    signal zcm_i16_r        : std_logic_vector(15 downto 0);
-    signal zcm_idx          : integer range 0 to 12;
-    signal zcm_rlist        : std_logic_vector(3 downto 0);
-    signal zcm_index        : std_logic_vector(7 downto 0);
-    signal zcm_nregs_val    : integer range 1 to 13;
-    signal zcm_stackadj_val : integer range 0 to 112;
-    signal zcm_sp0          : std_logic_vector(31 downto 0);
-    signal zcm_high_addr    : std_logic_vector(31 downto 0);
-    signal zcm_mem_addr     : std_logic_vector(31 downto 0);
-    signal zcm_final_sp     : std_logic_vector(31 downto 0);
-    signal zcm_jt_addr      : std_logic_vector(31 downto 0);
-    signal jvt_value        : std_logic_vector(31 downto 0);
-    signal zcm_is_push      : std_logic;
-    signal zcm_is_popfam    : std_logic;
-    signal zcm_is_popret    : std_logic;
-    signal zcm_is_popretz   : std_logic;
-    signal zcm_is_mvsa      : std_logic;
-    signal zcm_is_mva       : std_logic;
-    signal zcm_reg_idx      : std_logic_vector(4 downto 0);
-    signal zcm_rs_addr      : std_logic_vector(4 downto 0);
-    signal zcm_rd_addr      : std_logic_vector(4 downto 0);
-    signal zcm_last         : std_logic;
-    signal zcm_jt_link      : std_logic;
-    signal zcm_rs_sel       : std_logic;
-    signal zcm_rd_sel       : std_logic;
-    signal zcm_move_sel     : std_logic;
-    signal zcm_loadwb_sel   : std_logic;
+    constant ENABLE_ZCM    : boolean := ENABLE_ZCMP or ENABLE_ZCMT;
+    signal zcm_op          : std_logic;
+    signal zcm_mem_addr    : std_logic_vector(31 downto 0);
+    signal zcm_final_sp    : std_logic_vector(31 downto 0);
+    signal zcm_jt_addr     : std_logic_vector(31 downto 0);
+    signal jvt_value       : std_logic_vector(31 downto 0);
+    signal zcm_is_popret   : std_logic;
+    signal zcm_is_popretz  : std_logic;
+    signal zcm_rs_addr     : std_logic_vector(4 downto 0);
+    signal zcm_rd_addr     : std_logic_vector(4 downto 0);
+    signal zcm_last        : std_logic;
+    signal zcm_jt_link     : std_logic;
+    signal zcm_rs_sel      : std_logic;
+    signal zcm_rd_sel      : std_logic;
+    signal zcm_move_sel    : std_logic;
+    signal zcm_loadwb_sel  : std_logic;
 
     -- CSR access
     signal csr_addr      : std_logic_vector(11 downto 0);
@@ -619,62 +483,6 @@ architecture struct of vesta is
         end case;
     end function;
 
-    -- Register at a position in the push and pop list
-    function zcm_reg_at(p : integer) return std_logic_vector is
-    begin
-        case p is
-            when 0      => return "00001";
-            when 1      => return "01000";
-            when 2      => return "01001";
-            when others => return std_logic_vector(to_unsigned(15 + p, 5));
-        end case;
-    end function;
-
-    -- Register number of a compressed s-register field
-    function zcm_sreg_x(s : std_logic_vector(2 downto 0)) return std_logic_vector is
-        variable si : integer;
-    begin
-        si := to_integer(unsigned(s));
-        if si < 2 then
-            return std_logic_vector(to_unsigned(8 + si, 5));
-        else
-            return std_logic_vector(to_unsigned(16 + si, 5));
-        end if;
-    end function;
-
-    -- Number of registers in the list
-    function zcm_nregs(rlist : std_logic_vector(3 downto 0)) return integer is
-        variable r : integer;
-    begin
-        r := to_integer(unsigned(rlist));
-        if r = 15 then
-            return 13;
-        elsif r < 4 then
-            return 1;
-        else
-            return r - 3;
-        end if;
-    end function;
-
-    -- Stack space for the list plus the extra amount
-    function zcm_stackadj(
-        rlist : std_logic_vector(3 downto 0);
-        spimm : std_logic_vector(1 downto 0)) return integer is
-        variable r    : integer;
-        variable base : integer;
-    begin
-        r := to_integer(unsigned(rlist));
-        if r <= 7 then
-            base := 16;
-        elsif r <= 11 then
-            base := 32;
-        elsif r <= 14 then
-            base := 48;
-        else
-            base := 64;
-        end if;
-        return base + to_integer(unsigned(spimm)) * 16;
-    end function;
 begin
     -- === Clock gate and retirement ===
     -- Fetched word and main fields
@@ -702,7 +510,7 @@ begin
                            and (next_state = EXECUTE or next_state = IRQ_SV or next_state = MTRAP_SV or
                                 next_state = FENCE_WAIT or next_state = DBG_SV) else
                   '1' when current_state = SLEEPING and next_state /= SLEEPING and retire_wfi_armed = '1' else
-                  '1' when current_state = PAUSE_WAIT and pause_cnt = 0 else
+                  '1' when current_state = PAUSE_WAIT and pause_done = '1' else
                   '1' when current_state = WRS_WAIT and wrs_wake = '1' else
                   '1' when current_state = MEMORY_WAIT or current_state = DIV_DONE or current_state = FPU_DONE or
                            current_state = LR_READ or current_state = SC_CHECK or current_state = AMO_WRITE or
@@ -770,7 +578,7 @@ begin
                 if current_state = EXECUTE and next_state = CBOZ_WRITE then
                     cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(CBOZ_BLOCK_SIZE - 1, 32));
                     cboz_idx <= 0;
-                elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS - 1 then
+                elsif current_state = CBOZ_GAP and cboz_last = '0' then
                     cboz_idx <= cboz_idx + 1;
                 end if;
             end if;
@@ -780,87 +588,53 @@ begin
         cboz_base <= (others => '0');
         cboz_idx  <= 0;
     end generate;
+    cboz_last <= '1' when cboz_idx = CBOZ_WORDS - 1 else '0';
 
-    -- Zcm: latches the instruction and steps through the list
+    -- Sequencer of the Zcmp and Zcmt instructions
     gen_zcm_seq: if ENABLE_ZCM generate
-        zcm_seq_proc: process(clk_cpu, resetn)
-        begin
-            if resetn = '0' then
-                zcm_subop_r <= (others => '0');
-                zcm_i16_r <= (others => '0');
-                zcm_sp0 <= (others => '0');
-                zcm_idx <= 0;
-            elsif rising_edge(clk_cpu) then
-                if current_state = EXECUTE and (next_state = ZCM_PUSH_ST or next_state = ZCM_POP_LD or
-                                                next_state = ZCM_MV1 or next_state = ZCM_JT_LD) then
-                    zcm_subop_r <= funct3;
-                    zcm_i16_r <= instr_curr(31 downto 16);
-                    zcm_sp0 <= stack_pointer;
-                    zcm_idx <= 0;
-                elsif (current_state = ZCM_PUSH_GAP or current_state = ZCM_POP_WB) and zcm_last = '0' then
-                    zcm_idx <= zcm_idx + 1;
-                end if;
-            end if;
-        end process;
+        zcm_unit_inst: entity work.zcm_unit
+            port map (
+                clk_cpu        => clk_cpu,
+                resetn         => resetn,
+                current_state  => current_state,
+                next_state     => next_state,
+                funct3         => funct3,
+                zcm_instr      => instr_curr(31 downto 16),
+                stack_pointer  => stack_pointer,
+                jvt_value      => jvt_value,
+                zcm_last       => zcm_last,
+                zcm_is_popret  => zcm_is_popret,
+                zcm_is_popretz => zcm_is_popretz,
+                zcm_mem_addr   => zcm_mem_addr,
+                zcm_final_sp   => zcm_final_sp,
+                zcm_jt_addr    => zcm_jt_addr,
+                zcm_jt_link    => zcm_jt_link,
+                zcm_rs_sel     => zcm_rs_sel,
+                zcm_rs_addr    => zcm_rs_addr,
+                zcm_rd_sel     => zcm_rd_sel,
+                zcm_rd_addr    => zcm_rd_addr,
+                zcm_move_sel   => zcm_move_sel,
+                zcm_loadwb_sel => zcm_loadwb_sel
+            );
     end generate;
     gen_zcm_seq_off: if not ENABLE_ZCM generate
-        zcm_subop_r <= (others => '0');
-        zcm_i16_r   <= (others => '0');
-        zcm_sp0     <= (others => '0');
-        zcm_idx     <= 0;
+        zcm_last       <= '0';
+        zcm_is_popret  <= '0';
+        zcm_is_popretz <= '0';
+        zcm_mem_addr   <= (others => '0');
+        zcm_final_sp   <= (others => '0');
+        zcm_jt_addr    <= (others => '0');
+        zcm_jt_link    <= '0';
+        zcm_rs_sel     <= '0';
+        zcm_rs_addr    <= (others => '0');
+        zcm_rd_sel     <= '0';
+        zcm_rd_addr    <= (others => '0');
+        zcm_move_sel   <= '0';
+        zcm_loadwb_sel <= '0';
     end generate;
 
-    -- Fields and kind of the Zcm instruction
-    zcm_rlist <= zcm_i16_r(7 downto 4);
-    zcm_index <= zcm_i16_r(9 downto 2);
-    zcm_nregs_val    <= zcm_nregs(zcm_rlist);
-    zcm_stackadj_val <= zcm_stackadj(zcm_rlist, zcm_i16_r(3 downto 2));
-    zcm_last         <= '1' when zcm_idx = zcm_nregs_val - 1 else '0';
-    zcm_is_push    <= '1' when zcm_subop_r = ZCM_SUB_PUSH else '0';
-    zcm_is_popretz <= '1' when zcm_subop_r = ZCM_SUB_POPRETZ else '0';
-    zcm_is_popret  <= '1' when zcm_subop_r = ZCM_SUB_POPRET or zcm_subop_r = ZCM_SUB_POPRETZ else '0';
-    zcm_is_popfam  <= '1' when zcm_subop_r = ZCM_SUB_POP or zcm_is_popret = '1' else '0';
-    zcm_is_mvsa    <= '1' when zcm_subop_r = ZCM_SUB_MVSA01 else '0';
-    zcm_is_mva     <= '1' when zcm_subop_r = ZCM_SUB_MVA01S else '0';
-    zcm_reg_idx    <= zcm_reg_at(zcm_idx);
-
-    -- Memory, final stack and jump-table addresses
-    zcm_high_addr <= std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32)) when zcm_is_popfam = '1' else
-                     zcm_sp0;
-    zcm_mem_addr  <= std_logic_vector(unsigned(zcm_high_addr) - to_unsigned(4 * (zcm_nregs_val - zcm_idx), 32));
-    zcm_final_sp  <= std_logic_vector(unsigned(zcm_sp0) - to_unsigned(zcm_stackadj_val, 32)) when zcm_is_push = '1' else
-                     std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32));
-    zcm_jt_link   <= '1' when unsigned(zcm_index) >= 32 else '0';
-    zcm_jt_addr   <= std_logic_vector(unsigned(jvt_value) + to_unsigned(to_integer(unsigned(zcm_index)) * 4, 32));
-
-    -- Register file overrides for Zcm
-    zcm_rs_sel <= '1' when ENABLE_ZCM and (current_state = ZCM_PUSH_ST or current_state = ZCM_RET or
-                                           current_state = ZCM_A0Z or current_state = ZCM_MV1 or
-                                           current_state = ZCM_MV2) else '0';
-    zcm_rs_addr <= zcm_reg_idx                       when current_state = ZCM_PUSH_ST else
-                   "00001"                           when current_state = ZCM_RET else
-                   "01010"                           when current_state = ZCM_MV1 and zcm_is_mvsa = '1' else
-                   zcm_sreg_x(zcm_i16_r(9 downto 7)) when current_state = ZCM_MV1 and zcm_is_mva = '1' else
-                   "01011"                           when current_state = ZCM_MV2 and zcm_is_mvsa = '1' else
-                   zcm_sreg_x(zcm_i16_r(4 downto 2)) when current_state = ZCM_MV2 and zcm_is_mva = '1' else
-                   "00000";
-    zcm_rd_sel <= '1' when ENABLE_ZCM and (current_state = ZCM_POP_WB or current_state = ZCM_A0Z or
-                                           current_state = ZCM_MV1 or current_state = ZCM_MV2 or
-                                           current_state = ZCM_JT_WB) else '0';
-    zcm_rd_addr <= zcm_reg_idx                       when current_state = ZCM_POP_WB else
-                   "01010"                           when current_state = ZCM_A0Z else
-                   "00001"                           when current_state = ZCM_JT_WB else
-                   zcm_sreg_x(zcm_i16_r(9 downto 7)) when current_state = ZCM_MV1 and zcm_is_mvsa = '1' else
-                   "01010"                           when current_state = ZCM_MV1 and zcm_is_mva = '1' else
-                   zcm_sreg_x(zcm_i16_r(4 downto 2)) when current_state = ZCM_MV2 and zcm_is_mvsa = '1' else
-                   "01011"                           when current_state = ZCM_MV2 and zcm_is_mva = '1' else
-                   "00000";
-
-    -- Writeback overrides for Zcm
-    zcm_move_sel   <= '1' when ENABLE_ZCM and (current_state = ZCM_A0Z or current_state = ZCM_MV1 or
-                                               current_state = ZCM_MV2) else '0';
-    zcm_loadwb_sel <= '1' when ENABLE_ZCM and current_state = ZCM_POP_WB else '0';
-    dp_result_src  <= "010" when ENABLE_ZCMT and current_state = ZCM_JT_WB else result_src;
+    -- The return address of cm.jalt goes to rd
+    dp_result_src <= "010" when ENABLE_ZCMT and current_state = ZCM_JT_WB else result_src;
 
     -- Operand, start and flag strobes of the floating-point units
     fp_op_latch <= '1' when current_state = EXECUTE and (is_fp_multicycle = '1' or is_fp_fma = '1') and
@@ -919,13 +693,14 @@ begin
             elsif rising_edge(clk_cpu) then
                 if next_state = PAUSE_WAIT and current_state /= PAUSE_WAIT then
                     pause_cnt <= PAUSE_WINDOW_CYCLES - 1;
-                elsif current_state = PAUSE_WAIT and pause_cnt /= 0 then
+                elsif current_state = PAUSE_WAIT and pause_done = '0' then
                     pause_cnt <= pause_cnt - 1;
                 end if;
             end if;
         end process;
     end generate;
     gen_pause_off: if not ENABLE_ZIHINT generate pause_cnt <= 0; end generate;
+    pause_done <= '1' when pause_cnt = 0 else '0';
 
     -- Previous instruction, for the states that hold it
     state_reg_fe: process(clk_cpu, resetn)
@@ -1465,140 +1240,33 @@ begin
     end process;
 
     -- Next state, PC advance and diversion to an interrupt or halt
-    next_state_logic: process(all)
-        variable may_divert : boolean;
-
-        -- Leaves for s with the PC held; without it, a state fetches from the next PC.
-        procedure step_to(s : cpu_state) is
-        begin
-            next_state    <= s;
-            ci_pc_advance <= '0';
-        end procedure;
-    begin
-        next_state    <= EXECUTE;
-        ci_pc_advance <= '1';
-        may_divert    := false;
-
-        case current_state is
-            when EXECUTE =>
-                next_state    <= exec_next;
-                ci_pc_advance <= exec_advance;
-                may_divert    := exec_divert = '1';
-
-            -- Sleep, loads and stores
-            when SLEEPING =>
-                if std_wfi_wake = '0' then step_to(SLEEPING); end if;
-                may_divert := true;
-            when MEMORY_WAIT =>
-                -- An iret finishes in IRQ_REST: a divert here would resume behind it.
-                if isr_ret = '1' then step_to(IRQ_REST); end if;
-                may_divert := isr_ret = '0';
-
-            -- Divide and floating point
-            when DIV_WAIT =>
-                if alu_done = '1' then
-                    step_to(DIV_DONE);
-                else
-                    step_to(DIV_WAIT);
-                end if;
-            when FPU_FETCH3 =>
-                step_to(FPU_WAIT);
-            when FPU_WAIT =>
-                if fpu_done_sig = '1' then
-                    step_to(FPU_DONE);
-                else
-                    step_to(FPU_WAIT);
-                end if;
-            when DIV_DONE | FPU_DONE | AMO_COMPLETE =>
-                may_divert := true;
-
-            -- Interrupts and traps
-            when IRQ_SV =>
-                step_to(IRQ_JUMP);
-            when IRQ_REST =>
-                -- Only the outermost return may go back to sleep
-                if sleep_cpu = '1' and irq_nested = '0' then step_to(SLEEPING); end if;
-                may_divert := true;
-            when TRAP_STATE =>
-                if dbg_halt_take = '1' then
-                    step_to(DBG_SV);
-                else
-                    step_to(TRAP_STATE);
-                end if;
-            when MTRAP_SV =>
-                step_to(MTRAP_JUMP);
-            -- An instruction that these lead to may lead back here without another chance to divert.
-            when MTRAP_JUMP | MTRAP_RET | ZCM_JT_WB | FENCE_WAIT =>
-                may_divert := true;
-
-            -- Atomics
-            when AMO_READ      => step_to(AMO_WRITEBACK);
-            when AMO_WRITEBACK => step_to(AMO_COMPUTE);
-            when AMO_COMPUTE   => step_to(AMO_WRITE);
-            when AMO_WRITE | LR_READ | SC_CHECK =>
-                next_state <= AMO_COMPLETE;
-                may_divert := true;
-
-            -- Pause and reservation waits
-            when PAUSE_WAIT =>
-                if pause_cnt /= 0 then step_to(PAUSE_WAIT); end if;
-            when WRS_WAIT =>
-                if wrs_wake = '0' then step_to(WRS_WAIT); end if;
-
-            -- Cache-block zero
-            when CBOZ_WRITE => step_to(CBOZ_GAP);
-            when CBOZ_GAP =>
-                if cboz_idx = CBOZ_WORDS - 1 then
-                    step_to(MEMORY_WAIT);
-                else
-                    step_to(CBOZ_WRITE);
-                end if;
-
-            -- Zcm sequences
-            when ZCM_PUSH_ST => step_to(ZCM_PUSH_GAP);
-            when ZCM_PUSH_GAP =>
-                if zcm_last = '1' then
-                    step_to(ZCM_SP_COMMIT);
-                else
-                    step_to(ZCM_PUSH_ST);
-                end if;
-            when ZCM_POP_LD => step_to(ZCM_POP_WB);
-            when ZCM_POP_WB =>
-                if zcm_last = '0' then
-                    step_to(ZCM_POP_LD);
-                elsif zcm_is_popretz = '1' then
-                    step_to(ZCM_A0Z);
-                else
-                    step_to(ZCM_SP_COMMIT);
-                end if;
-            when ZCM_A0Z => step_to(ZCM_SP_COMMIT);
-            when ZCM_SP_COMMIT =>
-                if zcm_is_popret = '1' then
-                    step_to(ZCM_RET);
-                else
-                    step_to(MEMORY_WAIT);
-                end if;
-            when ZCM_MV1   => step_to(ZCM_MV2);
-            when ZCM_MV2   => step_to(MEMORY_WAIT);
-            when ZCM_JT_LD => step_to(ZCM_JT_WB);
-
-            -- The remaining states load a new PC and fetch from it, as does a corrupted encoding.
-            when others => null;
-        end case;
-
-        -- Outside EXECUTE, only the CBOZ and ZCM memory states can raise d_fault.
-        if d_fault = '1' and current_state /= EXECUTE then
-            step_to(fault_state);
-        end if;
-
-        -- A pending interrupt or halt takes over
-        if may_divert and divert = '1' then
-            step_to(divert_state);
-        end if;
-        if resetn = '0' then
-            next_state <= INITIALIZE;
-        end if;
-    end process;
+    fsm_unit_inst: entity work.fsm_unit
+        port map (
+            resetn         => resetn,
+            current_state  => current_state,
+            exec_next      => exec_next,
+            exec_advance   => exec_advance,
+            exec_divert    => exec_divert,
+            d_fault        => d_fault,
+            fault_state    => fault_state,
+            divert         => divert,
+            divert_state   => divert_state,
+            dbg_halt_take  => dbg_halt_take,
+            isr_ret        => isr_ret,
+            irq_nested     => irq_nested,
+            sleep_cpu      => sleep_cpu,
+            std_wfi_wake   => std_wfi_wake,
+            alu_done       => alu_done,
+            fpu_done_sig   => fpu_done_sig,
+            pause_done     => pause_done,
+            wrs_wake       => wrs_wake,
+            cboz_last      => cboz_last,
+            zcm_last       => zcm_last,
+            zcm_is_popret  => zcm_is_popret,
+            zcm_is_popretz => zcm_is_popretz,
+            next_state     => next_state,
+            pc_en          => pc_en
+        );
 
     -- === State outputs ===
     -- Memory access
@@ -1643,7 +1311,6 @@ begin
     reg_write_dp <= ci_rd_commit and rd_commit_allowed(current_state);
     sp_write_en  <= ci_sp_commit and sp_commit_allowed(current_state);
     wen          <= not (ci_st_lanes and st_commit_allowed(current_state));
-    pc_en        <= ci_pc_advance;
 
     -- Divider, interrupt handshake and trap flag
     div_start    <= '1' when current_state = DIV_WAIT and alu_done = '0' else '0';

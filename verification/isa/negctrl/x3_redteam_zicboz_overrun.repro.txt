@@ -11,10 +11,9 @@ strengthening was required for C (the existing guard is sufficient).
 
 SEED (x3_redteam_zicboz_overrun.patch): move the CBOZ store-burst terminal
 boundary up by one word — a coherent off-by-one where the whole retire boundary
-shifts from CBOZ_WORDS-1 to CBOZ_WORDS (hdl/common/vesta/vesta.vhd), 3 coupled edits:
+shifts from CBOZ_WORDS-1 to CBOZ_WORDS (hdl/common/vesta/vesta.vhd), 2 coupled edits:
   - cboz_idx range   0..CBOZ_WORDS-1  ->  0..CBOZ_WORDS   (allow idx=16)
-  - cboz_seq_proc increment guard  cboz_idx /= CBOZ_WORDS-1  ->  /= CBOZ_WORDS
-  - CBOZ_GAP retire test  cboz_idx = CBOZ_WORDS-1  ->  = CBOZ_WORDS
+  - cboz_last (increment guard and CBOZ_GAP retire test)  cboz_idx = CBOZ_WORDS-1  ->  = CBOZ_WORDS
 Net effect: the sequencer issues 17 full-word zero stores instead of 16; word 16
 writes block_base+64, clobbering the AFTER guard. Sequence still terminates
 (retires at idx=16) -> BOUNDED, no watchdog hang.

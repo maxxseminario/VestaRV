@@ -103,7 +103,7 @@ proc prop {kind name expr {origin new}} {
 
 # VHDL enum literal in an expression. Jasper reads VHDL enumeration literals by
 # name; if the installed release refuses that, JG_ENUM_POS=1 switches every use to
-# the literal's POSITION, which is how the enum is encoded (vesta.vhd states its
+# the literal's POSITION, which is how the enum is encoded (vesta_pkg.vhd states its
 # cpu_state order is a contract: new states are appended at the tail).
 proc enum_lit {lit pos} {
     if {[knob JG_ENUM_POS 0]} { return $pos }

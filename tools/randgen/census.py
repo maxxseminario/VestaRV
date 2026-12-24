@@ -242,7 +242,7 @@ def decode16(h):
     if (h >> 12) & 1 == 0:
         if (h >> 10) & 0x3 == 0:
             # cm.jt / cm.jalt; index = bits 9:2.  The mnemonic is decided by the
-            # index, exactly as `vesta.vhd`'s `zcm_jt_link <= '1' when
+            # index, exactly as `zcm_unit.vhd`'s `zcm_jt_link <= '1' when
             # unsigned(zcm_index) >= 32` decides whether ra is written.
             idx = (h >> 2) & 0xFF
             return 'cm.jalt' if idx >= 32 else 'cm.jt'

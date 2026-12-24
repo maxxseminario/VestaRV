@@ -189,6 +189,7 @@ ghdl_synth_test(
 VESTA_RTL_PATHS = [
     "hdl/common/constants.vhd",
     "hdl/common/MemoryMap.vhd",
+    "hdl/common/vesta/vesta_pkg.vhd",
     "hdl/common/vesta/extend.vhd",
     "hdl/common/vesta/loadext.vhd",
     "hdl/common/vesta/store_ext.vhd",
@@ -209,6 +210,8 @@ VESTA_RTL_PATHS = [
     "hdl/common/vesta/controller.vhd",
     "hdl/common/vesta/datapath.vhd",
     "hdl/common/sim/ClkGate.vhd",
+    "hdl/common/vesta/zcm_unit.vhd",
+    "hdl/common/vesta/fsm_unit.vhd",
     "hdl/common/vesta/vesta.vhd",
 ]
 

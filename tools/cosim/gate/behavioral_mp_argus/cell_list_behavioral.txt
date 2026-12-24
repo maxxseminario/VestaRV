@@ -27,6 +27,7 @@ $VESTA_TSMC65_IP/tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v
 ../../../hdl/common/vesta/alu_units.vhd
 ../../../hdl/common/vesta/alu_zkn.vhd
 ../../../hdl/common/vesta/alu.vhd
+../../../hdl/common/vesta/vesta_pkg.vhd
 ../../../hdl/common/vesta/extend.vhd
 ../../../hdl/common/vesta/regfile_sbirq.vhd
 ../../../hdl/common/vesta/irq_handler.vhd
@@ -42,6 +43,8 @@ $VESTA_TSMC65_IP/tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v
 ../../../hdl/common/vesta/c_dec.vhd
 ../../../hdl/common/vesta/csr_unit.vhd
 ../../../hdl/common/vesta/pmp_unit.vhd
+../../../hdl/common/vesta/zcm_unit.vhd
+../../../hdl/common/vesta/fsm_unit.vhd
 ../../../hdl/common/vesta/vesta.vhd
 ../../../hdl/common/sim/ARM_IP_ROM.vhd
 ../../../hdl/common/sim/ARM_IP_RAM.vhd

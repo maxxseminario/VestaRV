@@ -10,7 +10,7 @@ design. Xcelium's FSM coverage answers "was this state reached"; this adds what 
 tool cannot express for a VHDL design: the hand-defined crosses, per hart, and a
 second, independently derived state and transition table to check the tool against.
 
-The enum literals are copied out of vesta.vhd and mp_arbiter.vhd at generation time
+The enum literals are copied out of vesta_pkg.vhd and mp_arbiter.vhd at generation time
 rather than transcribed here, so a state added to the core cannot be missed. xm_mirror
 copies enum values by position, so a mirrored type must match its source in order
 and count, which holds by construction when the list is the source's own.
@@ -194,7 +194,7 @@ MON_INST = '''    mon%(h)d: entity work.cov_hart_mon
 
 def main():
     root, nharts, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-    states = enum_literals(os.path.join(root, 'hdl/common/vesta/vesta.vhd'), 'cpu_state')
+    states = enum_literals(os.path.join(root, 'hdl/common/vesta/vesta_pkg.vhd'), 'cpu_state')
     arb = enum_literals(os.path.join(root, 'hdl/common/mp_arbiter.vhd'), 'state_t')
     with open(os.path.join(out, 'cov_hart_mon.vhd'), 'w') as f:
         f.write(HART_MON % {'states': ',\n        '.join(states), 'arb': ',\n        '.join(arb)})

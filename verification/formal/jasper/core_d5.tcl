@@ -94,7 +94,7 @@ if {$ENV eq "tile"} {
     prop assume A_IRQ_STRAPS   "\$stable(irq_priority) && \$stable(irq_en) && \$stable(irq_recursion_en)"
 }
 
-set vf [rtl hdl/common/vesta/vesta.vhd]
+set vf [rtl hdl/common/vesta/vesta_pkg.vhd]
 set EXE [enum_lit EXECUTE [enum_pos $vf cpu_state EXECUTE]]
 
 prop assert P_D5_DATA_DENY_NO_TXN \

@@ -36,6 +36,7 @@ umode_hdl/MemoryMap.vhd
 ../../../hdl/common/vesta/alu_units.vhd
 ../../../hdl/common/vesta/alu_zkn.vhd
 ../../../hdl/common/vesta/alu.vhd
+../../../hdl/common/vesta/vesta_pkg.vhd
 ../../../hdl/common/vesta/extend.vhd
 ../../../hdl/common/vesta/regfile_sbirq.vhd
 ../../../hdl/common/vesta/irq_handler.vhd
@@ -52,6 +53,8 @@ umode_hdl/MemoryMap.vhd
 ../../../hdl/common/vesta/csr_unit.vhd
 ../../../hdl/common/vesta/pmp_unit.vhd
 ../../../hdl/common/vesta/vesta_tracer.vhd
+../../../hdl/common/vesta/zcm_unit.vhd
+../../../hdl/common/vesta/fsm_unit.vhd
 ../../../hdl/common/vesta/vesta.vhd
 ../../../hdl/common/sim/ARM_IP_ROM.vhd
 ../../../hdl/common/sim/ARM_IP_RAM.vhd

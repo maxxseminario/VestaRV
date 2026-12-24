@@ -1854,7 +1854,7 @@
         "clk_cpu": {
           "main": true,
           "port": true,
-          "processes": 14,
+          "processes": 13,
           "sync": false
         }
       },
@@ -1862,6 +1862,18 @@
       "syncs": []
     },
     "hdl/common/vesta/vesta_tracer.vhd": {
+      "clocks": {
+        "clk_cpu": {
+          "main": true,
+          "port": true,
+          "processes": 1,
+          "sync": false
+        }
+      },
+      "main_clock": "clk_cpu",
+      "syncs": []
+    },
+    "hdl/common/vesta/zcm_unit.vhd": {
       "clocks": {
         "clk_cpu": {
           "main": true,

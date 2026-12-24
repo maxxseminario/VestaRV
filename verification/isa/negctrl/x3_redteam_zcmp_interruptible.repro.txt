@@ -32,9 +32,9 @@ the sim is cycle-deterministic so this reproduces exactly on re-run).
 
 SEED (x3_redteam_zcmp_interruptible.patch): add an irq_save escape to the
 push/pop burst-loop states so the sequencer becomes interruptible MID-BURST
-(hdl/common/vesta/vesta.vhd):
-  ZCM_PUSH_GAP:  ... elsif irq_save = '1' then next_state <= IRQ_SV; ...
-  ZCM_POP_WB :   ... elsif irq_save = '1' then next_state <= IRQ_SV; ...
+(hdl/common/vesta/fsm_unit.vhd):
+  ZCM_PUSH_GAP:  may_divert := zcm_last = '0';
+  ZCM_POP_WB :   may_divert := zcm_last = '0';
 With the seed, mtip (armed mid-burst) preempts the push after only some stores;
 sp is NOT committed -> the ISR records the OLD sp -> recorded+4 != committed ->
 the test's bne FAILs, BOUNDED. OFF bit-identical: these states are reachable
@@ -52,7 +52,7 @@ RUN (from $ROOT/xcelium/riscv_test/behavioral_mp), list = ../rcf/rv32ua-p-shcmpp
   (a) TESTS_FILE=<list> ./xrun_parallel.sh                                  # correct RTL
   (b) git -C $ROOT apply verification/isa/negctrl/x3_redteam_zcmp_interruptible.patch
       TESTS_FILE=<list> ./xrun_parallel.sh                                  # seeded
-      git -C $ROOT checkout hdl/common/vesta/vesta.vhd
+      git -C $ROOT checkout hdl/common/vesta/fsm_unit.vhd
   (c) OFF default build (no -DCORE_ENABLE_ZCM*, MemoryMap restored) -> stub PASS
 
 PERSONALLY OBSERVED (2026-07-17, base 5e39d58, MTIP_DELTA=35):

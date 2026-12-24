@@ -1,31 +1,20 @@
-diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 761b904..0a5e08a 100644
 --- a/hdl/common/vesta/vesta.vhd
 +++ b/hdl/common/vesta/vesta.vhd
-@@ -449,7 +449,7 @@ architecture struct of vesta is
+@@ -327,7 +327,7 @@ architecture struct of vesta is
      signal cboz_op        : std_logic;
      signal cboz_base      : std_logic_vector(31 downto 0);
      signal cboz_zero_addr : std_logic_vector(31 downto 0);
 -    signal cboz_idx       : integer range 0 to CBOZ_WORDS-1;
 +    signal cboz_idx       : integer range 0 to CBOZ_WORDS;
+     signal cboz_last      : std_logic;
  
      -- Zcmp and Zcmt sequencer
-     constant ENABLE_ZCM     : boolean := ENABLE_ZCMP or ENABLE_ZCMT;
-@@ -768,7 +768,7 @@ begin
-                 if current_state = EXECUTE and next_state = CBOZ_WRITE then
-                     cboz_base <= std_logic_vector(unsigned(rs1_value) and not to_unsigned(CBOZ_BLOCK_SIZE - 1, 32));
-                     cboz_idx <= 0;
--                elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS - 1 then
-+                elsif current_state = CBOZ_GAP and cboz_idx /= CBOZ_WORDS then
-                     cboz_idx <= cboz_idx + 1;
-                 end if;
-             end if;
-@@ -1545,7 +1545,7 @@ begin
-             -- Cache-block zero
-             when CBOZ_WRITE => step_to(CBOZ_GAP);
-             when CBOZ_GAP =>
--                if cboz_idx = CBOZ_WORDS - 1 then
-+                if cboz_idx = CBOZ_WORDS then
-                     step_to(MEMORY_WAIT);
-                 else
-                     step_to(CBOZ_WRITE);
+@@ -588,7 +588,7 @@ begin
+         cboz_base <= (others => '0');
+         cboz_idx  <= 0;
+     end generate;
+-    cboz_last <= '1' when cboz_idx = CBOZ_WORDS - 1 else '0';
++    cboz_last <= '1' when cboz_idx = CBOZ_WORDS else '0';
+ 
+     -- Sequencer of the Zcmp and Zcmt instructions
+     gen_zcm_seq: if ENABLE_ZCM generate

@@ -1,8 +1,6 @@
-diff --git a/hdl/common/vesta/vesta.vhd b/hdl/common/vesta/vesta.vhd
-index 445af88..00b0447 100644
---- a/hdl/common/vesta/vesta.vhd
-+++ b/hdl/common/vesta/vesta.vhd
-@@ -685,7 +685,7 @@ begin
+--- a/hdl/common/vesta/zcm_unit.vhd
++++ b/hdl/common/vesta/zcm_unit.vhd
+@@ -161,7 +161,7 @@ begin
      zcm_mem_addr  <= std_logic_vector(unsigned(zcm_high_addr) - to_unsigned(4 * (zcm_nregs_val - zcm_idx), 32));
      zcm_final_sp  <= std_logic_vector(unsigned(zcm_sp0) - to_unsigned(zcm_stackadj_val, 32)) when zcm_is_push = '1' else
                       std_logic_vector(unsigned(zcm_sp0) + to_unsigned(zcm_stackadj_val, 32));
@@ -10,4 +8,4 @@ index 445af88..00b0447 100644
 +    zcm_jt_link   <= '1' when unsigned(zcm_index) >= 31 else '0';
      zcm_jt_addr   <= std_logic_vector(unsigned(jvt_value) + to_unsigned(to_integer(unsigned(zcm_index)) * 4, 32));
  
-     -- Register file overrides for Zcm
+     -- === Register file and writeback ===

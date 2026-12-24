@@ -14,6 +14,7 @@ sky130/sim/Makefile. Two points in it are load bearing:
 VESTA_ISA_RTL = [
     "hdl/common/constants.vhd",
     "hdl/common/MemoryMap.vhd",
+    "hdl/common/vesta/vesta_pkg.vhd",
     "hdl/common/vesta/extend.vhd",
     "hdl/common/vesta/loadext.vhd",
     "hdl/common/vesta/store_ext.vhd",
@@ -33,5 +34,7 @@ VESTA_ISA_RTL = [
     "hdl/common/vesta/controller.vhd",
     "hdl/common/vesta/datapath.vhd",
     "hdl/common/sim/ClkGate.vhd",
+    "hdl/common/vesta/zcm_unit.vhd",
+    "hdl/common/vesta/fsm_unit.vhd",
     "hdl/common/vesta/vesta.vhd",
 ]
