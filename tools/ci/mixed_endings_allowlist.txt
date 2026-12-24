@@ -12,7 +12,6 @@
 verification/isa/negctrl/p2_csrcommit_seed.patch
 verification/isa/negctrl/p2_privgate_seed.patch
 verification/isa/negctrl/p2_twignore_seed.patch
-verification/isa/negctrl/p2rt_ucnttm_seed.patch
 verification/isa/negctrl/p2rt_wfiudeny_seed.patch
 verification/isa/negctrl/p3e_addrvalid_seed.patch
 verification/isa/negctrl/p3e_mretugate_seed.patch
