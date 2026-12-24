@@ -437,14 +437,6 @@ architecture sim of DMA_tb is
     signal prot_err2 : std_logic;
     signal denied2   : natural;
 
-    -- Reference checksum chain, one cell for each byte
-    signal crc_word : word := (others => '0');
-    signal crc_seed : std_logic_vector(15 downto 0) := (others => '0');
-    signal crc_s1   : std_logic_vector(15 downto 0);
-    signal crc_s2   : std_logic_vector(15 downto 0);
-    signal crc_s3   : std_logic_vector(15 downto 0);
-    signal crc_res  : std_logic_vector(15 downto 0);
-
     -- Pass and fail counts
     shared variable sb : scoreboard;
 
@@ -455,33 +447,6 @@ begin
     clock_gen(clk, PERIOD);
     ClkMem <= clk;
     time_limit("DMA_TB", 20 ms);
-
-    -- === Reference checksum ===
-    -- Folds crc_word into crc_seed, low byte first
-    c0: entity work.CRC16
-        port map (
-            DataIn => crc_word(7  downto 0),
-            CrcOld => crc_seed,
-            CrcOut => crc_s1
-        );
-    c1: entity work.CRC16
-        port map (
-            DataIn => crc_word(15 downto 8),
-            CrcOld => crc_s1,
-            CrcOut => crc_s2
-        );
-    c2: entity work.CRC16
-        port map (
-            DataIn => crc_word(23 downto 16),
-            CrcOld => crc_s2,
-            CrcOut => crc_s3
-        );
-    c3: entity work.CRC16
-        port map (
-            DataIn => crc_word(31 downto 24),
-            CrcOld => crc_s3,
-            CrcOut => crc_res
-        );
 
     -- === Event monitor ===
     -- Counts the pulses and high cycles since the last clear
@@ -1128,26 +1093,17 @@ begin
                 x"0F1E2D3C"
             );
 
-            -- Copy from one seed, against the reference
+            -- Copy from one seed, against a reference that does not use the CRC cell of the design
             procedure check_crc(
                 tag  : string;
                 seed : std_logic_vector(15 downto 0)) is
                 variable acc : std_logic_vector(15 downto 0) := seed;
             begin
                 write_reg(DMA_SLOT_CRC, x"0000" & seed);
-                prog(0, SRCB, DSTB, 4, COPY_CRC);
-                launch("0001");
+                run_copy(SRCB, DSTB, 4, COPY_CRC, tag => "G5: BUSY clears (CRCEN copy)");
                 for k in DATA'range loop
-                    crc_seed <= acc;
-                    crc_word <= DATA(k);
-                    wait for 2 * PERIOD;
-                    acc := crc_res;
+                    acc := dma_crc_word(DATA(k), acc);
                 end loop;
-                if seed = x"FFFF" then
-                    wait_idle("G5: BUSY clears (CRCEN copy)");
-                else
-                    wait_idle;
-                end if;
                 read_reg(DMA_SLOT_CRC);
                 sb.check_slv(tag, rdw(15 downto 0), acc);
                 clear(DONE0);
