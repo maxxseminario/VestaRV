@@ -86,240 +86,234 @@ architecture bfm of arb_lat_master is
 begin
     -- Runs all passes
     main_proc: process
-        -- Reference data and scratch variables
+        -- Private range as it must be, and results of the last transaction
         type model_t is array(0 to 15) of std_logic_vector(31 downto 0);
-        variable model    : model_t;
-        variable rd       : std_logic_vector(31 downto 0);
-        variable expected : std_logic_vector(31 downto 0);
-        variable lane     : natural;
-        variable seed     : std_logic_vector(15 downto 0);
-        variable off      : natural;
-        variable scf      : std_logic;
-        variable attempts : natural;
-        variable got      : natural;
-        variable mlane    : std_logic_vector(3 downto 0);
+        variable model : model_t := (others => (others => '0'));
+        variable rd    : std_logic_vector(31 downto 0);
+        variable scf   : std_logic;
+
+        -- Reports a failed check
+        procedure fail(msg : string) is
+        begin
+            err <= '1';
+            report "master " & integer'image(INDEX) & " " & msg severity error;
+        end procedure;
+
+        -- Waits some clock cycles
+        procedure pause(n : natural) is
+        begin
+            for i in 1 to n loop
+                wait until rising_edge(clk);
+            end loop;
+        end procedure;
 
         -- One transaction; data and fail flag are valid only in the done cycle
         procedure txn(
-            a     : in  std_logic_vector(11 downto 0);
-            lanes : in  std_logic_vector(3 downto 0);
-            d     : in  std_logic_vector(31 downto 0);
-            tag   : in  std_logic_vector(1 downto 0);
-            rd_o  : out std_logic_vector(31 downto 0);
-            scf_o : out std_logic) is
+            a     : std_logic_vector(11 downto 0);
+            lanes : std_logic_vector(3 downto 0);
+            d     : std_logic_vector(31 downto 0);
+            tag   : std_logic_vector(1 downto 0) := "00") is
         begin
-            req <= '1';
-            we <= lanes;
-            addr <= a;
+            req   <= '1';
+            we    <= lanes;
+            addr  <= a;
             wdata <= d;
-            lrsc <= tag;
-            busy <= '1';
+            lrsc  <= tag;
+            busy  <= '1';
             wait until done = '1';
-            rd_o  := rdata;
-            scf_o := scfail;
+            rd  := rdata;
+            scf := scfail;
             wait until rising_edge(clk);
-            req <= '0';
-            we <= (others => '0');
+            req  <= '0';
+            we   <= (others => '0');
             lrsc <= "00";
             busy <= '0';
-            wait until rising_edge(clk);
         end procedure;
-    begin
-        -- Idle until reset ends
-        req <= '0';
-        we <= (others => '0');
-        addr <= (others => '0');
-        wdata <= (others => '0');
-        lock <= '0';
-        lrsc <= "00";
-        busy <= '0';
-        finished <= '0';
-        err <= '0';
-        wait until resetn = '1';
-        wait until rising_edge(clk);
 
-        -- === Test passes ===
-        -- Pass 1: write the private range
-        for k in 0 to NTX-1 loop
-            txn(addr_for(k), "1111", data_for(k), "00", rd, scf);
-        end loop;
+        -- Reads a word, then leaves one idle clock
+        procedure read_word(
+            a   : std_logic_vector(11 downto 0);
+            tag : std_logic_vector(1 downto 0) := "00") is
+        begin
+            txn(a, "0000", x"00000000", tag);
+            pause(1);
+        end procedure;
 
-        -- Pass 2: read it back
-        for k in 0 to NTX-1 loop
-            txn(addr_for(k), "0000", x"00000000", "00", rd, scf);
-            if rd /= data_for(k) then
-                err <= '1';
-                report "master " & integer'image(INDEX) &
-                       " READBACK mismatch at k=" & integer'image(k)
-                    severity error;
+        -- Writes a word, then leaves one idle clock
+        procedure write_word(
+            a     : std_logic_vector(11 downto 0);
+            d     : std_logic_vector(31 downto 0);
+            lanes : std_logic_vector(3 downto 0) := "1111";
+            tag   : std_logic_vector(1 downto 0) := "00") is
+        begin
+            txn(a, lanes, d, tag);
+            pause(1);
+        end procedure;
+
+        -- The last read must give this master as the owner of the mutex
+        procedure check_owner(msg : string) is
+        begin
+            if conv_integer(rd(7 downto 0)) /= INDEX + 1 then
+                fail(msg);
             end if;
-        end loop;
+        end procedure;
+
+        -- Passes 1 and 2: write the private range and read it back
+        procedure test_private_range is
+        begin
+            for k in 0 to NTX-1 loop
+                write_word(addr_for(k), data_for(k));
+                model(k) := data_for(k);
+            end loop;
+            for k in 0 to NTX-1 loop
+                read_word(addr_for(k));
+                if rd /= data_for(k) then
+                    fail("READBACK mismatch at k=" & integer'image(k));
+                end if;
+            end loop;
+        end procedure;
 
         -- Pass 3: write a single byte lane
-        lane := INDEX mod 4;
-        req <= '1';
-        addr <= addr_for(0);
-        wdata <= x"EEEEEEEE";
-        we <= (others => '0');
-        we(lane) <= '1';
-        busy <= '1';
-        wait until done = '1';
-        wait until rising_edge(clk);
-        req <= '0';
-        we <= (others => '0');
-        busy <= '0';
-        wait until rising_edge(clk);
-        expected := data_for(0);
-        expected((lane+1)*8-1 downto lane*8) := x"EE";
-        txn(addr_for(0), "0000", x"00000000", "00", rd, scf);
-        if rd /= expected then
-            err <= '1';
-            report "master " & integer'image(INDEX) & " BYTE-LANE mismatch"
-                severity error;
-        end if;
+        procedure test_byte_lane is
+            constant LANE  : natural := INDEX mod 4;
+            variable lanes : std_logic_vector(3 downto 0) := "0000";
+        begin
+            lanes(LANE) := '1';
+            write_word(addr_for(0), x"EEEEEEEE", lanes);
+            model(0)((LANE+1)*8-1 downto LANE*8) := x"EE";
+            read_word(addr_for(0));
+            if rd /= model(0) then
+                fail("BYTE-LANE mismatch");
+            end if;
+        end procedure;
 
-        -- Pass 4: random accesses against a model of the private range
-        for k in 0 to 15 loop
-            if k = 0 then
-                model(k) := expected;
-            elsif k < NTX then
-                model(k) := data_for(k);
-            else
-                model(k) := (others => '0');
-            end if;
-        end loop;
-        seed := conv_std_logic_vector(16#B00B# + INDEX*257, 16);
-        for k in 0 to N_RND-1 loop
-            seed := lfsr16(seed);
-            off  := conv_integer(seed(3 downto 0));
-            if seed(4) = '1' then
-                txn(addr_for(off), "1111", seed & (seed xor x"5A5A"), "00", rd, scf);
-                model(off) := seed & (seed xor x"5A5A");
-            else
-                txn(addr_for(off), "0000", x"00000000", "00", rd, scf);
-                if rd /= model(off) then
-                    err <= '1';
-                    report "master " & integer'image(INDEX) &
-                           " RANDOM mismatch at off=" & integer'image(off)
-                        severity error;
+        -- Pass 4: random accesses against the model of the private range
+        procedure test_random is
+            variable seed : std_logic_vector(15 downto 0) := conv_std_logic_vector(16#B00B# + INDEX*257, 16);
+            variable off  : natural;
+        begin
+            for k in 0 to N_RND-1 loop
+                seed := lfsr16(seed);
+                off  := conv_integer(seed(3 downto 0));
+                if seed(4) = '1' then
+                    model(off) := seed & (seed xor x"5A5A");
+                    write_word(addr_for(off), model(off));
+                else
+                    read_word(addr_for(off));
+                    if rd /= model(off) then
+                        fail("RANDOM mismatch at off=" & integer'image(off));
+                    end if;
                 end if;
-            end if;
-        end loop;
+            end loop;
+        end procedure;
 
         -- Pass 5: shared counter with load-reserved and store-conditional
         -- The wait after a failure grows with the index, or equal masters could block each other
-        for k in 0 to N_LRSC-1 loop
-            attempts := 0;
-            loop
-                txn(LRSC_ADDR, "0000", x"00000000", "01", rd, scf);
-                txn(LRSC_ADDR, "1111", rd + 1,      "10", rd, scf);
-                exit when scf = '0';
-                attempts := attempts + 1;
-                if attempts > 256 then
-                    err <= '1';
-                    report "master " & integer'image(INDEX) &
-                           " LR/SC retry budget EXHAUSTED (livelock?)"
-                        severity error;
-                    exit;
-                end if;
-                for b in 0 to INDEX*4 + (attempts mod 5) loop
-                    wait until rising_edge(clk);
+        procedure test_lr_sc is
+            variable attempts : natural;
+        begin
+            for k in 0 to N_LRSC-1 loop
+                attempts := 0;
+                loop
+                    read_word(LRSC_ADDR, tag => "01");
+                    write_word(LRSC_ADDR, rd + 1, tag => "10");
+                    exit when scf = '0';
+                    attempts := attempts + 1;
+                    if attempts > 256 then
+                        fail("LR/SC retry budget EXHAUSTED (livelock?)");
+                        exit;
+                    end if;
+                    pause(INDEX*4 + (attempts mod 5) + 1);
                 end loop;
             end loop;
-        end loop;
+        end procedure;
 
         -- Pass 6: shared counter under the bus lock, held from the read to the write
-        for k in 0 to N_RMW-1 loop
-            lock <= '1';
-            req <= '1';
-            we <= (others => '0');
-            addr <= CTR_ADDR;
-            busy <= '1';
-            wait until done = '1';
-            rd := rdata;
-            wait until rising_edge(clk);
-            req <= '0';
-            busy <= '0';
+        procedure test_locked_update is
+        begin
+            for k in 0 to N_RMW-1 loop
+                lock <= '1';
+                txn(CTR_ADDR, "0000", x"00000000");
 
-            -- Negative control: early drop of the lock
-            if BREAK_MODE = 1 and INDEX = 0 then
+                -- Negative control: early drop of the lock
+                if BREAK_MODE = 1 and INDEX = 0 then
+                    lock <= '0';
+                end if;
+                pause(2);
+                txn(CTR_ADDR, "1111", rd + 1);
                 lock <= '0';
-            end if;
-            wait until rising_edge(clk);
-            wait until rising_edge(clk);
-            req <= '1';
-            we <= "1111";
-            addr <= CTR_ADDR;
-            busy <= '1';
-            wdata <= rd + 1;
-            wait until done = '1';
-            wait until rising_edge(clk);
-            req <= '0';
-            we <= (others => '0');
-            busy <= '0';
-            lock <= '0';
-            wait until rising_edge(clk);
-        end loop;
+                pause(1);
+            end loop;
+        end procedure;
 
-        -- Pass 7: shared counter under a mutex
-        for k in 0 to N_MTX-1 loop
-            attempts := 0;
+        -- Claims the mutex by reading it; zero means acquired, else it gives the owner
+        procedure claim_mutex is
+            variable owner    : natural;
+            variable attempts : natural := 0;
+        begin
             loop
-                -- A read claims the mutex; zero means acquired, else it gives the owner
-                txn(MTX_ADDR, "0000", x"00000000", "00", rd, scf);
+                read_word(MTX_ADDR);
                 exit when rd = x"00000000";
-                got := conv_integer(rd(7 downto 0));
-                if got = 0 or got > N_TOTAL then
-                    err <= '1';
-                    report "master " & integer'image(INDEX) &
-                           " MUTEX bogus owner readback" severity error;
+                owner := conv_integer(rd(7 downto 0));
+                if owner = 0 or owner > N_TOTAL then
+                    fail("MUTEX bogus owner readback");
                 end if;
                 attempts := attempts + 1;
                 if attempts > 4096 then
-                    err <= '1';
-                    report "master " & integer'image(INDEX) &
-                           " MUTEX acquire budget EXHAUSTED" severity error;
+                    fail("MUTEX acquire budget EXHAUSTED");
                     exit;
                 end if;
-
-                -- Wait before the next try
-                for b in 0 to INDEX*4 + (attempts mod 7) loop
-                    wait until rising_edge(clk);
-                end loop;
+                pause(INDEX*4 + (attempts mod 7) + 1);
             end loop;
+        end procedure;
 
-            -- A second read must give this master and keep the mutex
-            txn(MTX_ADDR, "0000", x"00000000", "00", rd, scf);
-            if conv_integer(rd(7 downto 0)) /= INDEX + 1 then
-                err <= '1';
-                report "master " & integer'image(INDEX) &
-                       " MUTEX own-marker mismatch" severity error;
-            end if;
+        -- Pass 7: shared counter under a mutex
+        procedure test_mutex is
+            variable lanes : std_logic_vector(3 downto 0);
+        begin
+            for k in 0 to N_MTX-1 loop
+                claim_mutex;
 
-            -- Counter update without the bus lock, as the mutex protects it
-            txn(PROT_ADDR, "0000", x"00000000", "00", rd, scf);
-            txn(PROT_ADDR, "1111", rd + 1,      "00", rd, scf);
+                -- A second read must give this master and keep the mutex
+                read_word(MTX_ADDR);
+                check_owner("MUTEX own-marker mismatch");
 
-            -- A nonzero write returns the owner and must not change it
-            txn(MTX_ADDR, "1111", x"DEADBEEF", "00", rd, scf);
-            if conv_integer(rd(7 downto 0)) /= INDEX + 1 then
-                err <= '1';
-                report "master " & integer'image(INDEX) &
-                       " MUTEX nonzero write did not return the owner" severity error;
-            end if;
-            txn(MTX_ADDR, "0000", x"00000000", "00", rd, scf);
-            if conv_integer(rd(7 downto 0)) /= INDEX + 1 then
-                err <= '1';
-                report "master " & integer'image(INDEX) &
-                       " MUTEX nonzero write FORGED an owner" severity error;
-            end if;
+                -- Counter update without the bus lock, as the mutex protects it
+                read_word(PROT_ADDR);
+                write_word(PROT_ADDR, rd + 1);
 
-            -- Release with a zero on any one byte lane; the next claim proves it worked
-            mlane := (others => '0');
-            mlane((INDEX + k) mod 4) := '1';
-            txn(MTX_ADDR, mlane, x"00000000", "00", rd, scf);
-        end loop;
+                -- A nonzero write returns the owner and must not change it
+                write_word(MTX_ADDR, x"DEADBEEF");
+                check_owner("MUTEX nonzero write did not return the owner");
+                read_word(MTX_ADDR);
+                check_owner("MUTEX nonzero write FORGED an owner");
 
+                -- Release with a zero on any one byte lane; the next claim proves it worked
+                lanes := "0000";
+                lanes((INDEX + k) mod 4) := '1';
+                write_word(MTX_ADDR, x"00000000", lanes);
+            end loop;
+        end procedure;
+    begin
+        -- Idle until reset ends
+        req      <= '0';
+        we       <= (others => '0');
+        addr     <= (others => '0');
+        wdata    <= (others => '0');
+        lock     <= '0';
+        lrsc     <= "00";
+        busy     <= '0';
+        finished <= '0';
+        err      <= '0';
+        wait until resetn = '1';
+        wait until rising_edge(clk);
+
+        test_private_range;
+        test_byte_lane;
+        test_random;
+        test_lr_sc;
+        test_locked_update;
+        test_mutex;
         finished <= '1';
         wait;
     end process;
@@ -732,7 +726,18 @@ begin
     -- === Final checks ===
     -- Waits for all masters, checks the counters and prints the verdict
     report_proc: process
-        variable v : natural;
+        -- Compares a shared counter with the number of updates
+        procedure check_counter(
+            name     : string;
+            address  : natural;
+            expected : natural) is
+        begin
+            if shram(address) /= conv_std_logic_vector(expected, 32) then
+                report name & " COUNTER MISMATCH: expected " & integer'image(expected) &
+                       " got " & integer'image(conv_integer(shram(address)(30 downto 0)))
+                    severity failure;
+            end if;
+        end procedure;
     begin
         wait until resetn = '1';
 
@@ -749,29 +754,10 @@ begin
 
         wait for 5*CLK_PERIOD;
 
-        -- Locked counter: no lost update
-        if shram(CTR_ADDR_I) /= conv_std_logic_vector(N*N_RMW, 32) then
-            v := conv_integer(shram(CTR_ADDR_I)(30 downto 0));
-            report "GRANT-LOCK COUNTER MISMATCH: expected " &
-                   integer'image(N*N_RMW) & " got " & integer'image(v)
-                severity failure;
-        end if;
-
-        -- Reserved counter: each success counted once
-        if shram(LRSC_ADDR_I) /= conv_std_logic_vector(N*N_LRSC, 32) then
-            v := conv_integer(shram(LRSC_ADDR_I)(30 downto 0));
-            report "LR/SC COUNTER MISMATCH: expected " &
-                   integer'image(N*N_LRSC) & " got " & integer'image(v)
-                severity failure;
-        end if;
-
-        -- Mutex-protected counter
-        if shram(PROT_ADDR_I) /= conv_std_logic_vector(N*N_MTX, 32) then
-            v := conv_integer(shram(PROT_ADDR_I)(30 downto 0));
-            report "MUTEX-PROTECTED COUNTER MISMATCH: expected " &
-                   integer'image(N*N_MTX) & " got " & integer'image(v)
-                severity failure;
-        end if;
+        -- No update of a shared counter may be lost or counted twice
+        check_counter("GRANT-LOCK", CTR_ADDR_I, N*N_RMW);
+        check_counter("LR/SC", LRSC_ADDR_I, N*N_LRSC);
+        check_counter("MUTEX-PROTECTED", PROT_ADDR_I, N*N_MTX);
 
         -- Verdict
         if (m_err = (m_err'range => '0')) and mutex_err = '0'
