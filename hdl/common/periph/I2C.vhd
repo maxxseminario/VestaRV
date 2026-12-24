@@ -149,6 +149,7 @@ architecture behavioral of I2C is
     -- Master
     signal ClkMaster, EnClkMaster                : std_logic;
     signal MasterSDA, MasterSCL                  : std_logic;
+    signal SclHeld                               : std_logic;
     signal MasterState                           : MasterState_t;
     signal MasterBit                             : std_logic_vector(2 downto 0);
     signal MasterData                            : std_logic_vector(7 downto 0);
@@ -369,7 +370,12 @@ begin
             ClearI2CMSP      <= '0';
             ClearI2CMRB      <= '0';
             ClearMasterWrite <= '0';
+            SclHeld          <= '0';
         elsif rising_edge(ClkMaster) then
+
+            -- A START or STOP waits one more step after a slave has held SCL
+            SclHeld <= MasterSCL and not SCL_IN;
+
             ClearI2CMST      <= '0';
             ClearI2CMSP      <= '0';
             ClearMasterWrite <= '0';
@@ -381,7 +387,7 @@ begin
                     ClearI2CMST <= '1';
                     MasterBit   <= "111";
                     MasterSCL   <= '1';
-                    if (I2CMCB = '1' or I2CBS = '0') and MasterSCL = '1' then
+                    if (I2CMCB = '1' or I2CBS = '0') and MasterSCL = '1' and SCL_IN = '1' and SclHeld = '0' then
                         I2CMCB      <= '1';
                         MasterSDA   <= '0';
                         MasterState <= MasterStateStart2;
@@ -493,10 +499,9 @@ begin
                     MasterSCL   <= '1';
                     MasterState <= MasterStateAckReceiver3;
                 when MasterStateAckReceiver3 =>
-                    if SDA_IN = '1' then
-                        raise(I2CMNR_LSB);
+                    if SCL_IN = '1' then
+                        MasterState <= MasterStateAckReceiver4;
                     end if;
-                    MasterState <= MasterStateAckReceiver4;
                 when MasterStateAckReceiver4 =>
                     MasterSCL <= '0';
                     if I2CMSP = '1' then
@@ -510,9 +515,9 @@ begin
                         MasterState <= MasterStateDataReceiver1;
                     end if;
 
-                -- STOP
+                -- STOP, or only let go of the bus after lost arbitration
                 when MasterStateStop1 =>
-                    MasterSDA   <= '0';
+                    MasterSDA   <= MasterSCL;
                     MasterState <= MasterStateStop2;
                 when MasterStateStop2 =>
                     MasterSCL        <= '1';
@@ -522,10 +527,12 @@ begin
                     ClearMasterWrite <= '1';
                     MasterState      <= MasterStateStop3;
                 when MasterStateStop3 =>
-                    MasterSDA   <= '1';
-                    raise(I2CMSPS_LSB);
-                    I2CMCB      <= '0';
-                    MasterState <= MasterStateStart1;
+                    if MasterSDA = '1' or (SCL_IN = '1' and SclHeld = '0') then
+                        MasterSDA   <= '1';
+                        raise(I2CMSPS_LSB);
+                        I2CMCB      <= '0';
+                        MasterState <= MasterStateStart1;
+                    end if;
             end case;
         end if;
 
