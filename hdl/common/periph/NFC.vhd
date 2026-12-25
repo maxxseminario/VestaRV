@@ -182,7 +182,6 @@ architecture behavioral of NFC is
     signal fdt_cnt    : std_logic_vector(16 downto 0);
     signal fdt_done   : std_logic;
     signal reply_drop : std_logic;
-    signal do_respond : std_logic;
     signal next_state : iso_t;
 
     -- Reply
@@ -591,7 +590,6 @@ begin
             iso_state  <= POWER_OFF;
             next_state <= POWER_OFF;
             act        <= ACT_LISTEN;
-            do_respond <= '0';
             tx_start   <= '0';
             fdt_cnt    <= (others => '0');
         elsif rising_edge(rf_clk) then
@@ -616,7 +614,6 @@ begin
 
                     -- Reply after the frame delay, or just change state
                     when ACT_DECIDE =>
-                        do_respond <= respond;
                         next_state <= dec.state;
                         if respond = '1' then
                             act     <= ACT_FDT;
@@ -637,9 +634,8 @@ begin
                         if fdt_done = '1' then
                             act <= ACT_COMPOSE;
                             if reply_drop = '1' then
-                                act        <= ACT_LISTEN;
-                                do_respond <= '0';
-                                iso_state  <= next_state;
+                                act       <= ACT_LISTEN;
+                                iso_state <= next_state;
                             end if;
                         end if;
 
