@@ -1102,7 +1102,7 @@ begin
                     finish_daa;
                 end if;
             when P_DASA_DATA   => next_ph <= P_DASA_DATA_T;
-            when P_DASA_DATA_T => ends_xfer <= '1';
+            when P_DASA_DATA_T => finish_daa;
 
             -- In-band interrupt
             when P_IBI_HDR => next_ph <= P_IBI_ACK;
