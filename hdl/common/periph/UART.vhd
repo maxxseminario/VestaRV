@@ -108,6 +108,7 @@ architecture Behavioral of UART is
     signal start_tx       : std_logic;
 
     -- Receiver
+    signal rx_in_s            : std_logic;
     signal rx_sr              : std_logic_vector(8 downto 0);
     signal rx_clk_cntr        : std_logic_vector(3 downto 0);
     signal rx_bit_cntr        : std_logic_vector(3 downto 0);
@@ -291,6 +292,20 @@ begin
     end process;
 
     -- === Receiver ===
+    -- Synchronizes the pin
+    u_sync_rx_in : entity work.sync
+        generic map (
+            WIDTH   => 1,
+            DEPTH   => 2,
+            RST_VAL => "1"
+        )
+        port map (
+            clk    => clk,
+            areset => resetn,
+            d(0)   => RX_IN,
+            q(0)   => rx_in_s
+        );
+
     -- Start-bit detection runs on the falling edge of clk; do not re-time it.
     rx_start_detect_proc: process(clk, resetn)
         variable rx_in_prev : std_logic := '1';
@@ -301,15 +316,15 @@ begin
         elsif falling_edge(clk) then
             if UCR_EN = '0' or clr_rx_in_progress = '1' then
                 rx_in_progress <= '0';
-            elsif rx_in_prev = '1' and RX_IN = '0' then
+            elsif rx_in_prev = '1' and rx_in_s = '0' then
                 rx_in_progress <= '1';
             end if;
-            rx_in_prev := RX_IN;
+            rx_in_prev := rx_in_s;
         end if;
     end process;
 
     -- Majority vote over the samples of a bit
-    ud_cntr_next <= std_logic_vector(unsigned(ud_cntr) + 1) when RX_IN = '1' else
+    ud_cntr_next <= std_logic_vector(unsigned(ud_cntr) + 1) when rx_in_s = '1' else
                     std_logic_vector(unsigned(ud_cntr) - 1);
 
     -- Samples the bits of a frame and checks it
@@ -351,7 +366,7 @@ begin
                     pef_val <= '0';
                     UART_RX <= rx_sr(8 downto 1);
                 end if;
-                fef_val            <= not RX_IN;
+                fef_val            <= not rx_in_s;
                 rx_done_tgl        <= not rx_done_tgl;
                 clr_rx_in_progress <= '1';
             end if;

@@ -27,6 +27,13 @@ architecture sim of I2C_stretch_tb is
     constant EVERY : integer := -1;
     constant NEVER : integer := -2;
 
+    -- Steps of the master clock from the release of SCL to a START or STOP, for each divider
+    type steps_arr is array (natural range <>) of positive;
+    constant SETUP_STEPS : steps_arr(0 to 3) := (3, 1, 1, 1);
+
+    -- Fine step for the release of SCL around a clock edge
+    constant EDGE_STEP : time := 100 ps;
+
     -- What the master sends after the last byte of a read
     type ending_t is (END_STOP, END_RESTART);
 
@@ -96,10 +103,6 @@ begin
 
     -- I2C peripheral
     dut : entity work.I2C
-        generic map (
-            PCLK_HZ    => 10000000,
-            SCL_MAX_HZ => 164000
-        )
         port map (
             smclk       => smclk,
             resetn      => resetn,
@@ -410,7 +413,8 @@ begin
             sb.check_true(tag & ": STOP flags " & integer'image(n_msps), n_msps = 1);
             sb.check_true(tag & ": early flags " & integer'image(n_early), n_early = 0);
             if hold_byte = NEVER then
-                sb.check_true(tag & ": START and STOP setup " & time'image(min_setup), min_setup = tick);
+                sb.check_true(tag & ": START and STOP setup " & time'image(min_setup),
+                              min_setup = SETUP_STEPS(div) * tick);
             elsif hold_time > tick then
                 sb.check_true(tag & ": START and STOP setup " & time'image(min_setup), min_setup >= tick);
             end if;
@@ -531,12 +535,16 @@ begin
             sb.check_true(TAG & ": own STOP", n_stop = 2 and SDA_IN = '1' and SCL_IN = '1');
         end procedure;
 
-        -- The slave answers byte n of a write with a NACK
-        procedure nack_case(n : in natural) is
-            constant TAG : string := "slave NACK of byte " & integer'image(n) & " div " & integer'image(div);
+        -- The slave answers byte n of a write with a NACK, and can hold SCL before it
+        procedure nack_case(
+            n     : in natural;
+            hbyte : in integer;
+            htime : in time) is
+            constant TAG : string := "slave NACK of byte " & integer'image(n) & " div " & integer'image(div)
+                                     & " hold byte " & integer'image(hbyte) & " " & time'image(htime);
         begin
             nack_byte <= n;
-            open_bus(TAG, NEVER, 8, 0 ns);
+            open_bus(TAG, hbyte, 8, htime);
             send(TAG, ADDR & '0');
             check_nack(TAG, to_sl(n = 0));
             for i in 1 to n loop
@@ -562,8 +570,8 @@ begin
         -- A NACK from the slave
         procedure test_slave_nack is
         begin
-            nack_case(0);
-            nack_case(2);
+            nack_case(0, NEVER, 0 ns);
+            nack_case(2, NEVER, 0 ns);
         end procedure;
 
         -- Hold in the address acknowledge, in the data bits and in the write acknowledge
@@ -608,12 +616,25 @@ begin
             sb.check_true("holds were made", n_hold > held);
         end procedure;
 
+        -- SCL released in fine steps around each clock edge of a master step
+        procedure test_release_near_edge is
+            variable hold : time;
+        begin
+            for i in 0 to 2 ** div - 1 loop
+                for k in -12 to 8 loop
+                    hold := tick + i * PERIOD + k * EDGE_STEP;
+                    read_case(1, END_STOP, 1, 3, hold);
+                    nack_case(1, 1, hold);
+                end loop;
+            end loop;
+        end procedure;
+
         -- A second master wins the first, a middle or the last bit
         procedure test_arbitration is
             variable phase : time;
         begin
             for i in 1 to 4 loop
-                phase := tick * i * 7 / 10 + 230 ns;
+                phase := tick * i * 7 / 10 + 250 ns;
                 rival_case(x"FE", x"7E", phase);
                 rival_case(x"FE", x"EE", phase);
                 rival_case(x"85", x"84", phase);
@@ -621,15 +642,16 @@ begin
         end procedure;
 
     begin
-        -- All cases at two clock dividers
-        for d in 0 to 1 loop
-            div  := 1 + 2 * d;
+        -- All cases at each clock divider
+        for d in SETUP_STEPS'range loop
+            div  := d;
             tick := PERIOD * 2 ** div;
             test_no_hold;
             test_slave_nack;
             test_hold_in_byte;
             test_hold_in_master_ack;
             test_hold_after_ack;
+            test_release_near_edge;
             test_arbitration;
         end loop;
 

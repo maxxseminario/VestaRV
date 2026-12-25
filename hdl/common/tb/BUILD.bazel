@@ -4,9 +4,9 @@
 # re-exports exactly what that glob used to pick up, and //hdl:vhdl_sources lists it in srcs.
 
 load("@rules_cc//cc:defs.bzl", "cc_binary")
-load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_set")
+load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_manifest", "vhdl_source_set")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -993,6 +993,97 @@ ghdl_test(
     sim_timeout_s = 120,
     tags = ["ghdl"],
 )
+
+# The same receiver and master as netlists whose flops each see an asynchronous pin at their own time, which
+# the zero-delay RTL cannot show. "up" and "down" give the flops the opposite order of delays.
+SKEW_ENTITIES = {
+    "I2C": ":i2c_rtl",
+    "UART": ":uart_rtl",
+}
+
+[
+    vhdl_source_manifest(
+        name = "%s_skew_srcs" % entity,
+        testonly = True,
+        srcs = [rtl],
+    )
+    for entity, rtl in SKEW_ENTITIES.items()
+]
+
+[
+    genrule(
+        name = "%s_skew_%s" % (entity, order),
+        testonly = True,
+        srcs = [
+            rtl,
+            ":%s_skew_srcs" % entity,
+        ],
+        outs = ["%s_skew_%s.vhd" % (entity, order)],
+        cmd = "$(execpath :skew_netlist) --ghdl $(execpath @ghdl//:ghdl_mcode) " +
+              "--libs $(execpaths @ghdl//:vhdl_libs_v08) --entity %s --order %s --out $@ " % (entity, order) +
+              "--srcs $(execpath :%s_skew_srcs)" % entity,
+        tools = [
+            ":skew_netlist",
+            "@ghdl//:ghdl_mcode",
+            "@ghdl//:vhdl_libs_v08",
+        ],
+    )
+    for entity, rtl in SKEW_ENTITIES.items()
+    for order in [
+        "down",
+        "up",
+    ]
+]
+
+py_binary(
+    name = "skew_netlist",
+    testonly = True,
+    srcs = ["skew_netlist.py"],
+)
+
+# The edges of a frame in fine steps through a clock period.
+[
+    ghdl_test(
+        name = "UART_rx_skew_%s_tb" % order,
+        size = "small",
+        srcs = [
+            ":uart_rtl",
+            ":UART_skew_%s" % order,
+            "periph_tb_pkg.vhd",
+            "UART_rx_skew_tb.vhd",
+        ],
+        entity = "UART_rx_skew_tb",
+        pass_pattern = "UART_RX_SKEW_TB: ALL CHECKS PASSED",
+        sim_timeout_s = 120,
+        tags = ["ghdl"],
+    )
+    for order in [
+        "down",
+        "up",
+    ]
+]
+
+# The release of SCL in fine steps around the clock edges of the master.
+[
+    ghdl_test(
+        name = "I2C_stretch_skew_%s_tb" % order,
+        size = "medium",
+        srcs = [
+            ":i2c_rtl",
+            ":I2C_skew_%s" % order,
+            "periph_tb_pkg.vhd",
+            "I2C_stretch_tb.vhd",
+        ],
+        entity = "I2C_stretch_tb",
+        pass_pattern = "I2C_STRETCH_TB: ALL CHECKS PASSED",
+        sim_timeout_s = 280,
+        tags = ["ghdl"],
+    )
+    for order in [
+        "down",
+        "up",
+    ]
+]
 
 # The last check of these three benches is a negative control that must fail.
 # The bench prints the banner in pass_pattern only when exactly one check failed,

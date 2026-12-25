@@ -393,13 +393,13 @@ begin
     -- Runs the master clock only while it is needed
     EnClkMaster <= I2CMST or ClearI2CMST or I2CMCB;
 
-    -- Divides the clock for the master
+    -- Divides the clock for the master, which steps half a clock away from the pins and flags that it reads
     CGMaster: entity work.ClkDivPower2
         generic map (nbits => 4)
         port map (
             resetn => resetn,
             En     => EnClkMaster,
-            ClkIn  => smclk,
+            ClkIn  => not smclk,
             DivSel => I2CMDIV,
             ClkOut => ClkMaster
         );
@@ -432,7 +432,7 @@ begin
         elsif rising_edge(ClkMaster) then
 
             -- A START or STOP waits one more step after a slave has held SCL
-            SclHeld <= MasterSCL and not SCL_IN;
+            SclHeld <= MasterSCL and not scl_s;
 
             ClearI2CMST      <= '0';
             ClearI2CMSP      <= '0';
@@ -445,7 +445,7 @@ begin
                     ClearI2CMST <= '1';
                     MasterBit   <= "111";
                     MasterSCL   <= '1';
-                    if (I2CMCB = '1' or I2CBS = '0') and MasterSCL = '1' and SCL_IN = '1' and SclHeld = '0' then
+                    if (I2CMCB = '1' or I2CBS = '0') and MasterSCL = '1' and scl_s = '1' and SclHeld = '0' then
                         I2CMCB      <= '1';
                         MasterSDA   <= '0';
                         MasterState <= MasterStateStart2;
@@ -470,8 +470,8 @@ begin
                     MasterSCL   <= '1';
                     MasterState <= MasterStateDataTransmitter3;
                 when MasterStateDataTransmitter3 =>
-                    if SCL_IN = '1' then
-                        if SDA_IN /= MasterSDA then
+                    if scl_s = '1' then
+                        if sda_s /= MasterSDA then
                             raise(I2CMARB_LSB);
                             MasterSDA   <= '1';
                             MasterState <= MasterStateStop1;
@@ -496,8 +496,8 @@ begin
                     MasterSCL   <= '1';
                     MasterState <= MasterStateAckTransmitter3;
                 when MasterStateAckTransmitter3 =>
-                    if SCL_IN = '1' then
-                        if SDA_IN = '1' then
+                    if scl_s = '1' then
+                        if sda_s = '1' then
                             raise(I2CMNR_LSB);
                         end if;
                         MasterState <= MasterStateAckTransmitter4;
@@ -528,8 +528,8 @@ begin
                     MasterSCL   <= '1';
                     MasterState <= MasterStateDataReceiver3;
                 when MasterStateDataReceiver3 =>
-                    if SCL_IN = '1' then
-                        MasterData  <= MasterData(6 downto 0) & SDA_IN;
+                    if scl_s = '1' then
+                        MasterData  <= MasterData(6 downto 0) & sda_s;
                         MasterState <= MasterStateDataReceiver4;
                     end if;
                 when MasterStateDataReceiver4 =>
@@ -557,7 +557,7 @@ begin
                     MasterSCL   <= '1';
                     MasterState <= MasterStateAckReceiver3;
                 when MasterStateAckReceiver3 =>
-                    if SCL_IN = '1' then
+                    if scl_s = '1' then
                         MasterState <= MasterStateAckReceiver4;
                     end if;
                 when MasterStateAckReceiver4 =>
@@ -585,7 +585,7 @@ begin
                     ClearMasterWrite <= '1';
                     MasterState      <= MasterStateStop3;
                 when MasterStateStop3 =>
-                    if MasterSDA = '1' or (SCL_IN = '1' and SclHeld = '0') then
+                    if MasterSDA = '1' or (scl_s = '1' and SclHeld = '0') then
                         MasterSDA   <= '1';
                         raise(I2CMSPS_LSB);
                         I2CMCB      <= '0';
