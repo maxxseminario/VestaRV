@@ -1142,6 +1142,37 @@ genrule(
     ]
 ]
 
+# Reads of the count around its restart, with a timer clock slower and faster than the bus clock.
+[
+    ghdl_test(
+        name = "TIMER_read_div%d_src%d_tb" % (div, src),
+        size = "medium",
+        srcs = [
+            ":timer_rtl",
+            "periph_tb_pkg.vhd",
+            "skew_ff.vhd",
+            ":TIMER_skew_random",
+            "TIMER_cdc_tb.vhd",
+        ],
+        entity = "TIMER_cdc_tb",
+        generics = {
+            "AIM_LO": "-6",
+            "DIV": str(div),
+            "SRC_PS": str(src),
+            "TEST": "read",
+            "TRIALS": "400",
+        },
+        pass_pattern = "TIMER_CDC_TB: ALL CHECKS PASSED",
+        sim_timeout_s = 280,
+        tags = ["ghdl"],
+    )
+    for div, src in [
+        (0, 37300),
+        (2, 37300),
+        (0, 9700),
+    ]
+]
+
 # The last check of these three benches is a negative control that must fail.
 # The bench prints the banner in pass_pattern only when exactly one check failed,
 # so a second failure, or a control that passes, turns the test red.

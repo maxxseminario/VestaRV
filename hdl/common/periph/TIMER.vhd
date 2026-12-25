@@ -145,6 +145,13 @@ architecture rtl of TIMER is
     signal timer_gray_s2    : std_logic_vector(31 downto 0);
     signal timer_value_mem  : std_logic_vector(31 downto 0);
 
+    -- Restart at compare 2, a toggle that travels with the Gray value
+    signal restart    : std_logic;
+    signal restart_s2 : std_logic;
+    signal restart_s3 : std_logic;
+    signal restart_s4 : std_logic;
+    signal restarting : std_logic;
+
     -- Rollover
     signal timer_overflowing : std_logic;
     signal clear_timer_value : std_logic;
@@ -354,16 +361,19 @@ begin
     end process;
 
     -- Always bin2gray(timer_value), registered: one bit changes per count, so all 32 bits may share one synchronizer.
+    -- Many bits change at a restart, which toggles restart.
     timer_gray_mirror: process(resetn, timer_clock)
     begin
         if resetn = '0' then
             timer_gray <= (others => '0');
+            restart    <= '0';
         elsif rising_edge(timer_clock) then
             if load_val = '1' then
                 timer_gray <= bin2gray(word_data);
             elsif tick = '1' then
                 if clear_timer_value = '1' then
                     timer_gray <= (others => '0');
+                    restart    <= not restart;
                 else
                     timer_gray <= bin2gray(timer_value_next);
                 end if;
@@ -384,15 +394,30 @@ begin
             q      => timer_gray_s2
         );
 
+    u_sync_restart : entity work.sync
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d(0)   => restart,
+            q(0)   => restart_s2
+        );
+
     -- Converts the counter value back to binary
     timer_value_cdc: process(resetn, clk_mem)
     begin
         if resetn = '0' then
             timer_value_mem <= (others => '0');
+            restart_s3      <= '0';
+            restart_s4      <= '0';
         elsif rising_edge(clk_mem) then
             timer_value_mem <= gray2bin(timer_gray_s2);
+            restart_s3      <= restart_s2;
+            restart_s4      <= restart_s3;
         end if;
     end process;
+
+    -- The value was sampled together with restart_s3. If the sample before or after it differs, the value can be a mix.
+    restarting <= (restart_s2 xor restart_s3) or (restart_s3 xor restart_s4);
 
     -- === Capture channels ===
     -- Capture 0 input, with the active edge made rising
@@ -568,7 +593,8 @@ begin
 
     -- === Registers ===
     -- Hardware status for register reads
-    val_rd  <= regs_q(RegSlotTIMxVAL) when val_busy = '1' else timer_value_mem;
+    val_rd  <= regs_q(RegSlotTIMxVAL) when val_busy = '1' else
+               (others => '0') when restarting = '1' else timer_value_mem;
     sr_rd   <= (31 downto CMP1OUT_LSB + 1 => '0') & outputs_mem & sr_flags;
     hw_rd_s <= (
         RegSlotTIMxSR   => sr_rd,

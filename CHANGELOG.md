@@ -39,6 +39,7 @@ anchored to.
 - The CI simulation tier is now the open-source GHDL ISA regression, run as bazel tests (`//opensource_sim`) with a hermetic `@ghdl` toolchain.
 
 ### Fixed
+- TIMER: with a timer clock that is not synchronous to MCLK, a read of `TIMxVAL` during the restart at `TIMxCMP2` could return a mix of the old and new count. Such a read now returns 0.
 - TIMER: a write to `TIMxCR`, `TIMxVAL` or `TIMxCMP0-2` near a timer clock edge could corrupt the count or give a false compare match. Whole words now cross into the timer clock with a handshake, and the divider is a clock enable instead of a divided clock. Writes, starts and stops therefore act a few timer clock cycles later: up to 0.5 ms with LFXT, and 3 to 4 more counts after a stop.
 - UART: a start edge near the falling SMCLK edge could be missed, so a byte was wrong or lost. The receive pin now passes a two-stage synchronizer.
 - I2C master: SCL and SDA were read without a synchronizer, so a release of SCL near a clock edge could lose or repeat a bit or give a wrong `I2CMNR`. With `I2CMDIV` = 0 an SCL period now takes five SMCLK cycles instead of four.
