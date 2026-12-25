@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """VestaRV: catch EDA and build output leaking into git.
 
-Three things are policed: tracked *.rcf firmware images, which are globally gitignored with
+Four things are policed: tracked *.rcf firmware images, which are globally gitignored with
 exactly one documented negation (RCF_BLESSED_DIR); files over a size ceiling, past which a
-file is almost certainly generated; and tracked files under a .bazelignore'd EDA tree. --base
+file is almost certainly generated; tracked files under a .bazelignore'd EDA tree;
+and local flow files (LOCAL_ONLY). --base
 grades only what the branch touched. Exit 0 pass, 1 something unwanted, 2 not live.
 """
 
@@ -41,6 +42,19 @@ DEFAULT_MAX_BYTES = 16 * 1024 * 1024
 # .rcf rule gets hollowed out, so a diff that adds a directory here needs the
 # matching .gitignore negation and a reason next to it.
 RCF_BLESSED_DIR = "tools/cosim/gate"
+
+# WHAT STAYS LOCAL.
+#
+# Local flow files, not tracked. Kept in step with the same entries in .gitignore,
+# which "git add -f" can bypass.
+LOCAL_ONLY = re.compile(
+    r"^(genus|innovus|innovus_mp|signoff_mp|cpf)/"
+    r"|^tools/pnr/(?!die_logo/)"
+    r"|^tools/cosim/gate/flow/"
+    r"|^tools/python/(\w*InnovusPins\.py|MCU\.io|fix_lef_from_abstract\.py"
+    r"|remove_metal_from_lef\.py|cdl_remove_pin_labels\.py|generate_analog_corners_pcf\.py)$"
+    r"|\.(genus|innovus)\.tcl$"
+    r"|\.(lef|tlef|def|cdl|sdf|spef|cpf|oas|gds2)(\.gz)?$", re.IGNORECASE)
 
 # WHAT MAY BE TRACKED UNDER AN IGNORED TREE.
 #
@@ -206,6 +220,7 @@ def main(argv):
     rcf = []
     oversize = []
     in_ignored = []
+    local_only = [rel for rel in paths if LOCAL_ONLY.search(rel)]
 
     for rel in paths:
         if rel.endswith(".rcf") and os.path.dirname(rel) != RCF_BLESSED_DIR:
@@ -225,6 +240,13 @@ def main(argv):
             oversize.append((rel, size))
 
     failed = False
+
+    if local_only:
+        failed = True
+        print("FAIL: %d local flow file(s) are tracked:" % len(local_only))
+        for rel in local_only:
+            print("  %s" % rel)
+        print("  They stay on disk only: git rm --cached them.")
 
     if rcf:
         failed = True
@@ -262,7 +284,7 @@ def main(argv):
 
     scope = "whole tree" if args.base is None else "changes since %s" % args.base
     print("OK: %d tracked file(s) inspected (%s) - no stray .rcf, none over "
-          "%d bytes, none under an ignored EDA tree."
+          "%d bytes, none under an ignored EDA tree, no local flow file."
           % (len(paths), scope, args.max_bytes))
     return 0
 

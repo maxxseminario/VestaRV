@@ -191,7 +191,7 @@ def parse_instances(mcu_path, entity_names):
 def parse_genus_overrides(tcl_path, consts=None):
     """Return {GENERIC: value} from `set VAR value` + `elaborate ... -parameters [list [list NAME $VAR] ...]`.
 
-    FP23C (2026-12-03): `set VAR [memmap_const NAME]` (tools/pnr/memmap_const.tcl -- the tile Genus flow reads its
+    FP23C (2026-12-03): `set VAR [memmap_const NAME]` (the tile Genus flow reads its
     ISA generics from the MemoryMap.vhd it elaborates) resolves to MemoryMap's NAME from `consts`; an unknown NAME
     stays unresolved, which the comparison reports instead of skipping."""
     text = read(tcl_path)
@@ -337,7 +337,7 @@ def main():
 
     consts = parse_constants([memmap, mcu])
     # FP23C: an --override value @NAME is MemoryMap's constant NAME (the tile Genus flow derives those generics from
-    # MemoryMap.vhd through tools/pnr/memmap_const.tcl, so the list of record names the constant, not a literal)
+    # MemoryMap.vhd through memmap_const, so the list of record names the constant, not a literal)
     for table in [manual] + list(manual_per.values()):
         for k, v in list(table.items()):
             if v.startswith("@"):

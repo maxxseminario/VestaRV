@@ -126,7 +126,7 @@ py_test(
         "--override",
         "DEBUG_ENTRY_ADDR=0x00010780",
         "--override",
-        "hart_tile:ENABLE_MUL=@TILE_ENABLE_MUL",  # FP23C: the tile Genus flow reads MemoryMap (tools/pnr/memmap_const.tcl)
+        "hart_tile:ENABLE_MUL=@TILE_ENABLE_MUL",  # the tile Genus flow reads MemoryMap.vhd
         "--override",
         "hart_tile:ENABLE_DIV=@TILE_ENABLE_DIV",
         "--override",
@@ -154,7 +154,7 @@ py_test(
         "--override",
         "ENABLE_DEBUG=true",
         "--override",
-        "hart_tile:ENABLE_MUL=@TILE_ENABLE_MUL",  # FP23C: the tile Genus flow reads MemoryMap (tools/pnr/memmap_const.tcl)
+        "hart_tile:ENABLE_MUL=@TILE_ENABLE_MUL",  # the tile Genus flow reads MemoryMap.vhd
         "--override",
         "hart_tile:ENABLE_DIV=@TILE_ENABLE_DIV",
         "--override",

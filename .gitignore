@@ -11,8 +11,22 @@
 # in git and hiding it from bazel are independent concerns.
 genus/
 innovus/
+innovus_mp/
 signoff_mp/
 cpf/
+# Local flow files, not tracked. "git clean -x" would delete them.
+# tools/ci/check_repo_hygiene.py keeps the same list.
+/tools/pnr/*
+!/tools/pnr/die_logo/
+/tools/cosim/gate/flow/
+/tools/python/*InnovusPins.py
+/tools/python/MCU.io
+/tools/python/fix_lef_from_abstract.py
+/tools/python/remove_metal_from_lef.py
+/tools/python/cdl_remove_pin_labels.py
+/tools/python/generate_analog_corners_pcf.py
+*.genus.tcl
+*.innovus.tcl
 
 
 .cadence/

@@ -8,7 +8,7 @@ Run from the repo root with host `python3` (3.6) or CI's 3.11. Exit 0 = pass, 1 
 | `check_line_endings.py` | Every CRLF file stays CRLF; no unallowlisted mixed endings | CI only (git-based) |
 | `check_vhdl_style.py [path…] [--all]` | VHDL is ASCII only (no smart quotes, dashes, arrows, NBSP) | `//tools/ci:check_vhdl_style_test` |
 | `check_bazelignore.py` | `.bazelignore` names every EDA output tree; no tracked files under them | `//tools/ci:check_bazelignore_test` (`--no-git` half) |
-| `check_repo_hygiene.py [--base main]` | No tracked `*.rcf`, nothing over 16 MiB, nothing under an ignored tree | CI only |
+| `check_repo_hygiene.py [--base main]` | No tracked `*.rcf`, nothing over 16 MiB, nothing under an ignored tree, no local flow file | CI only |
 
 Rules:
 

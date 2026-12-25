@@ -381,49 +381,6 @@ GATE_FILES = [
      'I2 runner -- the D1 dbg_iface_tb port bench; was the one unprotected '
      'unit-bench runner (d2_probe finding 11), retro-registered at D2 C5'),
 
-    # D3: THE FLOW FILES.  A DIFFERENT KIND OF ENTRY,
-    # and the reason it belongs here is exactly the reason this whole
-    # mechanism exists.  genus/ and innovus/common/ are BOTH gitignored
-    # (.gitignore:5 and :14), so these five files -- the two SDC-bearing
-    # genus tcls that declare the D3 TCK clock domain, the MCU_castalia
-    # chip netlist with its JTAG pads, its dated pre-edit sidecar, and the
-    # one real padlist copy -- cannot be committed on their own path and a
-    # `git clean -xdf` deletes them outright.  They are INPUTS to the
-    # close-of-programme re-cut (DD6): losing them silently would cost the
-    # cut its pad wiring and its clock isolation, and nothing else in the
-    # tree would notice.  Canonical copies + this table's rc-0 gate are the
-    # protection the sim gates already have.
-    # NOTE what this is NOT: it is not whole-tree protection for
-    # innovus/common/ or genus/.  Five named files, chosen because D3
-    # touched them; the general gap stays named residue in the DD package.
-    ('flow/MCU_MP.genus.tcl',
-     'genus/MCU_MP/tcl/MCU_MP.genus.tcl',
-     'the FLAT assembly synthesis flow (feeds the gate-sim SDF). Carries the '
-     'D3 clk_tck domain: create_clock -domain clk_tck_domain on hpin '
-     'dtm0/tck -- an INSTANCE PIN, never a top-level port (the chip SDC '
-     'generator deletes [get_ports] lines and FATALs on a survivor), guarded '
-     'on the dtm0 hinst so a knob-OFF netlist declares no TCK clock at all'),
-    ('flow/MCU_MP_hier.genus.tcl',
-     'genus/MCU_MP/tcl/MCU_MP_hier.genus.tcl',
-     'the HIERARCHICAL assembly synthesis flow (feeds Innovus). Same guarded '
-     'clk_tck block, same hpin declaration -- this is the one whose product '
-     'the chip SDC generator transforms, so a port-declared clock here would '
-     'abort the chip flow'),
-    ('flow/MCU_castalia.v',
-     'innovus/common/MCU_castalia/in/MCU_castalia.v',
-     'the MCU_castalia chip netlist WITH the five D3 JTAG pads (47=TCK '
-     '48=TMS 49=TDI 50=TDO south, 51=TRSTn east; TCK/TRSTn PDDW16SDGZ_G '
-     'pull-DOWN, TMS/TDI/TDO PDUW16SDGZ_G pull-UP -- a distinction LEF '
-     'cannot express, so these cell names are the only record of it). '
-     'Requires a debug-ON MCU: it is an input to the DD6 re-cut, not a '
-     'netlist for the current signed-off cut'),
-    ('flow/MCU_castalia.v.pre_d3',
-     'innovus/common/MCU_castalia/in/MCU_castalia.v.pre_d3',
-     'the PRE-EDIT netlist, byte-for-byte, preserved beside the edited one '
-     '(the optS/.pre_c6 sidecar precedent). It is what the signed-off '
-     'reference cut actually describes -- and the provenance rule is that '
-     'the cut artifacts (DB/GDS/rpt) were NOT touched, so this file is the '
-     'only thing that says which netlist they came from'),
     # D3: THE JTAG ACCEPTANCE SET. Blind-authored against the
     # frozen specs, demonstrated to FAIL before the transport existed, and
     # executed at N=4 AND N=18. They caught the sticky-FAILED RTL defect that
@@ -476,12 +433,6 @@ GATE_FILES = [
      'J3 runner -- dbg_tap_tb, the bench that NAMES the five JTAG formals in '
      'VHDL (so a missing port is an elaboration error) and is the only '
      'instrument that drives the TAP while the chip is held in system reset'),
-    ('flow/chip_top_wound_padlists.tcl',
-     'innovus/common/MCU_castalia/tcl/chip_top_wound_padlists.tcl',
-     'the ONE REAL padlist copy (the quad chip-top cut symlinks to it). '
-     'BOTTOM gains TCK/TMS/TDI/TDO at pins 47-50, RIGHT gains TRSTn at the '
-     'HEAD (the east edge runs 51-75, so 51 precedes 52). Nothing on the '
-     'north edge -- ever: it is the PRCUT-isolated analog band'),
 
     # D4: the trampoline-plant acceptance set (seven tcl legs)
     # Authored blind against the frozen spec and demonstrated to FAIL before
@@ -579,29 +530,6 @@ GATE_FILES = [
      'that sized EVERY DR as BYPASS and would have pinned dmiresets at 0 -- '
      'the F1 false-reassurance class exactly'),
 
-    # ---- The debug-ON assembly flow --
-    # genus/ is gitignored, so the flow that produces the standing debug-ON
-    # assembly pin AND the two generated inputs it reads are canonical here.
-    # Before D4 those inputs lived in a FOREIGN /tmp SCRATCHPAD: the pin was
-    # one reap from unreproducible.
-    ('flow/asm_dbgon.tcl',
-     'genus/MCU_MP/tcl/asm_dbgon.tcl',
-     'the debug-ON assembly synthesis flow -- the only producer of the '
-     'standing knob-ON pin (sequential 18,163 at the D4 close). Its header '
-     'carries the regen recipe for the two staged inputs below and the '
-     'three-constant acceptance test that tells a correct regeneration from '
-     'a castalia_debug.json one'),
-    ('flow/MCU_top_dbgon.gen.vhd',
-     'genus/common/in/MCU_top_dbgon.gen.vhd',
-     'the debug-ON MCU.vhd the pin is measured against: SHIPPED DEFAULT plus '
-     'debug.enable and nothing else (R-D2-9(3) -- deliberate isolation, so '
-     "the scored number carries no castalia_debug umode term). NOT config/"),
-    ('flow/MemoryMap_dbgon.gen.vhd',
-     'genus/common/in/MemoryMap_dbgon.gen.vhd',
-     'its MemoryMap sibling. CORE_ENABLE_DEBUG true, CORE_ENABLE_TRAPCSR '
-     'true, CORE_ENABLE_UMODE **false** -- the last of those is the shipped '
-     'default and is the isolation, NOT staleness; a regeneration reading '
-     'UMODE true used the wrong config and moves the pin'),
 
     # D5: the seven blind-authored acceptance instruments
     # Authored blind against the frozen spec by an author barred from every fix, and
@@ -669,14 +597,14 @@ GATE_FILES = [
 
     # D5: the DD16 bounded gate leg
     # The flow that carries the standing "the TAP answers through real cells"
-    # proof. Same reasoning as the flow/ block above:
+    # proof.
     # xcelium/ is gitignored, so a `git clean -xdf` deletes a signed-off
     # proof and leaves nothing that says it ever existed.
     #
     # SCOPE, ruled deliberately: these are the files THIS PHASE CREATED. The
     # sibling genus_mp/ (debug-OFF) gate-sim flow has no rows either and is
     # equally exposed -- that gap is PRE-EXISTING and is named residue, not
-    # this phase's to sweep, beside the innovus/common gap.
+    # this phase's to sweep.
     ('genus_mp_dbgon/xrun_gatedbg.sh',
      'xcelium/riscv_test/genus_mp_dbgon/xrun_gatedbg.sh',
      'the gate-leg runner: a genus_mp sibling that elaborates the debug-ON '
