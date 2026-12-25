@@ -215,6 +215,10 @@ architecture sim of I3C_tb is
     -- Device A has no table entry, so it is always refused
     signal dev_unlisted: boolean := false;
     signal tc_rose     : time    := 0 ns;
+    -- Rises of the assignment interrupt, the time of the last one, and the SCL rises after it
+    signal daa_count   : natural := 0;
+    signal daa_rose    : time    := 0 ns;
+    signal daa_left    : natural := 0;
 
     -- Check counter shared by all groups
     shared variable sb : scoreboard;
@@ -297,6 +301,18 @@ begin
     dut_ibip  <= << signal dut.ibip_flag : std_logic >>;
     ibip_fell <= now when falling_edge(dut_ibip);
     tc_rose   <= now when rising_edge(irq_tc);
+
+    -- Counts the assignment interrupts, and the bus clocks that follow each one
+    daa_mon : process (irq_daa, scl_x)
+    begin
+        if rising_edge(irq_daa) then
+            daa_count <= daa_count + 1;
+            daa_rose  <= now;
+            daa_left  <= 0;
+        elsif rising_edge(scl_x) then
+            daa_left <= daa_left + 1;
+        end if;
+    end process daa_mon;
 
     dev_count(0) <= a_obs_ibi_count;
     dev_acked(0) <= a_obs_ibi_acked;
@@ -976,6 +992,7 @@ begin
         begin
             check(flags(SrBitTCIF) = '1', "I3CTCIF set");
             check(flags(SrBitARBLOST) = '0', "no arbitration loss");
+            check(flags(SrBitDAADONE) = '0', "I3CDAADONE only after an address assignment");
             check((flags(SrBitANACK) = '0') = hit, "I3CANACK only without a target");
             if t.rnw = '1' then
                 want := t.n;
@@ -1370,8 +1387,10 @@ begin
 
         -- Group 12: ENTDAA, where A wins the first round, B the second, and the third is refused
         procedure test_entdaa is
-            variable rdw : std_logic_vector(31 downto 0);
+            variable rdw    : std_logic_vector(31 downto 0);
+            variable before : natural;
         begin
+            before := daa_count;
             report "=== GROUP 12: ENTDAA two-target assignment ===";
             -- Keep the first target out of the assignment
             cfg_daa_enable <= false;
@@ -1383,7 +1402,7 @@ begin
             bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '0', "0001000"));
             bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '0', "0001001"));
 
-            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(errie => '1', daaie => '1', odbr => x"01"));
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(tcie => '1', errie => '1', daaie => '1', odbr => x"04"));
             bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd(daarun => '1', ccop => x"07"));
 
             expect_idle("GROUP12: ENTDAA run finished within bound");
@@ -1401,6 +1420,8 @@ begin
             sb.check_bit("GROUP12: DAADONE set", rdw(SrBitDAADONE), '1');
             sb.check_bit("GROUP12: DAAFULL set", rdw(SrBitDAAFULL), '1');
             sb.check_bit("GROUP12: irq_daa asserted (DAADONE & DAAIE)", irq_daa, '1');
+            sb.check_true("GROUP12: irq_daa rose once", daa_count = before + 1);
+            sb.check_true("GROUP12: DAADONE came with TCIF, before the STOP", daa_rose = tc_rose and daa_left = 1);
 
             -- Entry 1, with the bits that hardware set
             bus_read(clk, pbus, rdata_out, SlotI3CxDAT, rdw);
@@ -1470,6 +1491,73 @@ begin
             sb.check_bit("GROUP13: entry2 STATVALID still set", rdw(19), '1');
             sb.check_slv("GROUP13: entry2 STATADDR = 0x55", rdw(18 downto 12), "1010101");
             clear_flags(x"0000000E");
+        end procedure;
+
+        -- Runs a SETDASA and checks that its done flag comes once, at the end
+        procedure expect_daadone(
+            tag     : string;
+            addr    : std_logic_vector(6 downto 0);
+            refused : std_logic) is
+            variable before : natural;
+        begin
+            clear_flags(SR_ALL_FLAGS);
+            before := daa_count;
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(tcie => '1', daaie => '1'));
+            bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd(addr, dasa => '1', ccop => x"87"));
+            expect_flag(tag & ": DAADONE set", SrBitDAADONE);
+            sb.check_bit(tag & ": irq_daa asserted (DAADONE & DAAIE)", irq_daa, '1');
+
+            -- Clear the flag at once, so that a second event would show
+            clear_flags(sr_mask(SrBitDAADONE));
+            sb.check_bit(tag & ": irq_daa cleared after DAADONE W1C", irq_daa, '0');
+            expect_idle(tag & ": run finished within bound");
+            expect_sr_bit(tag & ": DAADONE stays clear", SrBitDAADONE, '0');
+            expect_sr_bit(tag & ": TCIF set", SrBitTCIF, '1');
+            expect_sr_bit(tag & ": ANACK only if refused", SrBitANACK, refused);
+            sb.check_true(tag & ": irq_daa rose once", daa_count = before + 1);
+            sb.check_true(tag & ": DAADONE came with TCIF, before the STOP", daa_rose = tc_rose and daa_left = 1);
+        end procedure;
+
+        -- Group 13b: the done flag of SETDASA and its interrupt
+        procedure test_daadone is
+            variable before : natural;
+        begin
+            report "=== GROUP 13b: SETDASA done flag ===";
+            -- Entry 2 has a target on the bus, entry 3 has none, and 0x2B has no entry
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(3, '0', "0001011", '0', "0101010", '1'));
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(2, '0', "0001010", '0', "1010101", '1'));
+            expect_daadone("GROUP13b: accepted", "1010101", '0');
+            expect_daadone("GROUP13b: refused by the bus", "0101010", '1');
+            expect_daadone("GROUP13b: not in the table", "0101011", '1');
+
+            -- The interrupt follows DAAIE while the flag is set
+            clear_flags(SR_ALL_FLAGS);
+            before := daa_count;
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr);
+            bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010101", dasa => '1', ccop => x"87"));
+            expect_idle("GROUP13b: run without DAAIE finished within bound");
+            expect_sr_bit("GROUP13b: DAADONE set without DAAIE", SrBitDAADONE, '1');
+            sb.check_true("GROUP13b: no irq_daa without DAAIE", irq_daa = '0' and daa_count = before);
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(daaie => '1'));
+            wait for PERIOD;
+            sb.check_bit("GROUP13b: irq_daa asserted when DAAIE is set", irq_daa, '1');
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr);
+            wait for PERIOD;
+            sb.check_bit("GROUP13b: irq_daa cleared with DAAIE", irq_daa, '0');
+
+            -- A private write leaves the flag alone
+            clear_flags(SR_ALL_FLAGS);
+            before := daa_count;
+            bus_write(clk, pbus, SlotI3CxTX, x"0000003C");
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(daaie => '1'));
+            bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010101", dlen => x"01"));
+            expect_idle("GROUP13b: private write finished within bound");
+            expect_sr_bit("GROUP13b: TCIF set by the private write", SrBitTCIF, '1');
+            expect_sr_bit("GROUP13b: DAADONE NOT set by the private write", SrBitDAADONE, '0');
+            sb.check_true("GROUP13b: no irq_daa from the private write", daa_count = before);
+
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(3, '0'));
+            clear_flags(SR_ALL_FLAGS);
         end procedure;
 
         -- Group 14: an accepted IBI with a data byte, raised by target A
@@ -2242,6 +2330,8 @@ begin
                 bus_write(ClkMem, pbus, SlotI3CxCR, cr_of(q));
                 bus_write(ClkMem, pbus, SlotI3CxCMD, cmd_of(q));
                 await_flag(SrBitTCIF, "I3CTCIF of the assignment");
+                bus_read(ClkMem, pbus, rdata_out, SlotI3CxSR, rdw);
+                check(rdw(SrBitDAADONE) = '1', "I3CDAADONE of the assignment");
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDAT, rdw);
                 check(rdw(11 downto 3) = "100010101", "the assigned entry is valid, got " & hex(rdw));
                 bus_read(ClkMem, pbus, rdata_out, SlotI3CxDATINFO, rdw);
@@ -2780,6 +2870,7 @@ begin
         test_entdaa;
         test_assigned_write;
         test_setdasa;
+        test_daadone;
         test_ibi;
         test_refused_ibi;
         test_ibi_phases;
