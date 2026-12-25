@@ -10,7 +10,8 @@ vivado -mode batch -nojournal -nolog -source implementations/fpga/synth/vivado_o
 ```
 
 Reports go to `build/fpga_default_ooc/`. The run ends with two census lines,
-here as Vivado 2026.1 prints them for the default part:
+here as Vivado 2026.1 printed them for the default part on 2026-12-13. The RTL
+has changed since, so expect other counts:
 
 ```text
 vivado_ooc_synth.tcl: BUFG-class primitives = 6, MMCM = 0
