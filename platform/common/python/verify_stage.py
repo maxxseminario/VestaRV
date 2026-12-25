@@ -950,7 +950,7 @@ def main():
 
     # staged RTL: the generated MCU + its parts (Argus has none) + MemoryMap + testbench
     out_hdl = os.path.join(PC_ROOT, 'out', 'hdl')
-    parts = [fn for fn in ('mcu_types.vhd', 'pin_functions.vhd')
+    parts = [fn for fn in ('pin_functions.vhd',)
              if os.path.isfile(os.path.join(out_hdl, fn))]
     for fn in parts:
         shutil.copy(os.path.join(out_hdl, fn), os.path.join(stage, 'hdl', fn))
@@ -1006,8 +1006,7 @@ def main():
             p = raw.strip()
             if not p:
                 continue
-            if p.endswith(('hdl/mcu_types.vhd', 'hdl/pin_functions.vhd',
-                           'hdl/common/mcu_types.vhd', 'hdl/common/pin_functions.vhd')):
+            if p.endswith(('hdl/pin_functions.vhd', 'hdl/common/pin_functions.vhd')):
                 continue    # the generated parts go in front of the staged MCU.vhd below
             if p in already:
                 # the base list already carries the post-swap spelling

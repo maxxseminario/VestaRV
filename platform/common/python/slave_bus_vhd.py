@@ -5,6 +5,8 @@
 
 import re
 
+from pin_functions_vhd import wrap
+
 SIGNALS = [
 	('sh_wen_n', 'std_logic_vector(3 downto 0)', ''),
 	('sh_rdata_mux', 'std_logic_vector(31 downto 0)', ''),
@@ -189,12 +191,19 @@ class SlaveBus(object):
 			out.append(line)
 		return '\n'.join(out)
 
-	def emitTypes(self, wrap):
-		'''The declarations of mcu_types.vhd that the bus needs.'''
+	def addTypes(self, text):
+		'''text with the types of the bus in front of its signals.'''
+		title = '    -- === Shared bus signals ===\n'
+		if text.count(title) != 1:
+			raise Exception('MCU.vhd emitter: no single place for the types of the shared bus')
+		return text.replace(title, '\n'.join(self.emitTypes()) + '\n\n' + title)
+
+	def emitTypes(self):
+		'''The slaves of the bus, and the types with one element for each of them.'''
 		hold = wrap(self.held, ' ' * 8, sep=' |', last=' => true,') if self.held else []
 		return [
-			'    -- === Shared bus ===',
-			'    -- Slaves of the shared bus, first the one that wins a read',
+			'    -- === Shared bus slaves ===',
+			'    -- First the slave that wins a read',
 			'    type bus_slave_t is (',
 		] + wrap(self.slaves, ' ' * 8) + [
 			'    );',

@@ -6,7 +6,7 @@ use ieee.std_logic_1164.all;
 library work;
 use work.constants.all;
 use work.MemoryMap.all;
-use work.mcu_types.all;
+use work.pin_types.all;
 
 entity MCU is
     port (
@@ -141,6 +141,28 @@ architecture behav of MCU is
     constant RomAddrBits      : natural := ceil_log2(RomSize / 4);
     constant RomMacroAddrBits : natural := 11;
     constant RomSelZeros      : std_logic_vector(SH_AW-1 downto RomAddrBits) := (others => '0');
+
+    -- === Shared bus slaves ===
+    -- First the slave that wins a read
+    type bus_slave_t is (
+        SLV_ROM, SLV_NPURAM, SLV_BANK0, SLV_BANK1, SLV_BANK2, SLV_TCMW0, SLV_TCMW1, SLV_TCMW2, SLV_TCMW3,
+        SLV_TCMW4, SLV_CLINT, SLV_MUTEX, SLV_ROUTER, SLV_PWRCTRL, SLV_I3C0, SLV_NFC0, SLV_GPIO4, SLV_GPIO5,
+        SLV_RTC0, SLV_PWM0, SLV_OW0, SLV_DMA0, SLV_I2CT0, SLV_TRNG0, SLV_EVFAB, SLV_GPIO0, SLV_GPIO1, SLV_SPI0,
+        SLV_SPI1, SLV_UART0, SLV_UART1, SLV_TIMER0, SLV_TIMER1, SLV_GPIO2, SLV_SYSTEM, SLV_NPU, SLV_QSPI0,
+        SLV_GPIO3, SLV_I2C0, SLV_I2C1
+    );
+
+    -- One bit, one word or one choice for each slave
+    type slave_bits_t is array (bus_slave_t) of std_logic;
+    type slave_words_t is array (bus_slave_t) of std_logic_vector(31 downto 0);
+    type slave_flags_t is array (bus_slave_t) of boolean;
+
+    -- Slaves whose enable changes on the falling clock edge
+    constant HOLD_ENABLE : slave_flags_t := (
+        SLV_I3C0 | SLV_NFC0 | SLV_SPI0 | SLV_SPI1 | SLV_UART0 | SLV_UART1 | SLV_TIMER0 | SLV_TIMER1 |
+        SLV_QSPI0 | SLV_I2C0 | SLV_I2C1 => true,
+        others => false
+    );
 
     -- === Shared bus signals ===
     -- Data bus of all masters, before the arbiter

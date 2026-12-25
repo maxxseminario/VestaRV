@@ -1,7 +1,7 @@
 # Castalia
 
 The generated RTL of Castalia, the default chip: its top level `MCU.vhd` with
-`mcu_types.vhd` and `pin_functions.vhd`, its memory map `MemoryMap.vhd` and the five-hart ISA-regression testbench `tb/riscv_tb.vhd`.
+`pin_functions.vhd`, its memory map `MemoryMap.vhd` and the five-hart ISA-regression testbench `tb/riscv_tb.vhd`.
 The blocks they use are in [`hdl/common/`](../common/README.md).
 
 `hdl/common/` holds the same files as the example configuration, and those are the

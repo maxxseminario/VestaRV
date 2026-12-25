@@ -9,7 +9,7 @@ import datetime
 import os
 import re
 
-from pin_functions_vhd import PinFunctions, writeFiles
+from pin_functions_vhd import PinFunctions, writePins
 from port_labels import labelPorts
 from slave_bus_vhd import SlaveBus
 from vhdl_comments import addComments
@@ -3288,7 +3288,7 @@ class McuVhdEmitter():
 			# Only the frozen Argus output keeps the Synopsys packages.
 			return ['use ieee.std_logic_arith.all;', 'use ieee.std_logic_unsigned.all;'] if self.isArgusFamily() else []
 		if name == 'types':
-			return [] if self.isArgusFamily() else ['use work.mcu_types.all;']
+			return [] if self.isArgusFamily() else ['use work.pin_types.all;']
 		if name == 'dmi-ports':
 			return self.emitDmiPorts()
 		if name == 'jtag-ports':
@@ -3479,8 +3479,8 @@ def generateMcuVhd(gen, templatePath, outPath):
 		text = emitter.pins.renameSignals(text)
 		bus = SlaveBus(emitter)
 		text = labelPorts(oneNamePerLine(addComments(bus.groupBus(onePerLine(text)))), emitter.pins)
-		outDir = os.path.dirname(outPath)
-		writeFiles(emitter.pins, bus, os.path.join(outDir, 'mcu_types.vhd'), os.path.join(outDir, 'pin_functions.vhd'))
+		text = bus.addTypes(text)
+		writePins(emitter.pins, os.path.join(os.path.dirname(outPath), 'pin_functions.vhd'))
 	with open(outPath, 'w', newline='\n') as f:
 		f.write(text)
 

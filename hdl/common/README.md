@@ -23,7 +23,7 @@ go here; `hdl/argus/` and `hdl/myshkin/` are frozen snapshots.
 | Path | Contents |
 |---|---|
 | `MCU.vhd`, `MemoryMap.vhd` | Generated top level (port list = chip pads) and address constants |
-| `mcu_types.vhd`, `pin_functions.vhd` | Generated parts of the top level: its types, and the pins with their alternate functions |
+| `pin_functions.vhd` | Generated part of the top level: the pins with their alternate functions, and the types for them |
 | `orch_tile.vhd` | Hart 0 orchestrator tile, full chip ISA |
 | `hart_tile.vhd` | Hardened tile; every hart when `orchestrator = false` |
 | `mp_arbiter.vhd`, `resv_unit.vhd` | Round-robin shared-window arbiter; global LR/SC reservation table |

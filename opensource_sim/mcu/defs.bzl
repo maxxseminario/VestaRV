@@ -39,10 +39,9 @@ load("//opensource_sim/isa:defs.bzl", "VESTA_ISA_RTL")
 # rather than silently analyzing the MCU blocks in front of their dependencies.
 _CORE_ANCHOR = "hdl/common/vesta/vesta.vhd"
 
-# The generated top level: its types, its parts and MCU.vhd. A configuration of its own
+# The generated top level: its pins and MCU.vhd. A configuration of its own
 # replaces these files, so its list ends in front of them.
 MCU_TOP_RTL = [
-    "hdl/common/mcu_types.vhd",
     "hdl/common/pin_functions.vhd",
     "hdl/common/MCU.vhd",
 ]

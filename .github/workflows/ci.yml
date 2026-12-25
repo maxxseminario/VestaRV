@@ -65,7 +65,7 @@ jobs:
       - name: MCU.vhd identity gate (STRICT)
         working-directory: platform/common
         run: |
-          for f in MCU mcu_types pin_functions; do
+          for f in MCU pin_functions; do
             python3 python/check_mcu_vhd.py out/hdl/$f.vhd ../../hdl/common/$f.vhd
           done
 

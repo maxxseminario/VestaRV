@@ -199,17 +199,11 @@ chip_artifact(
     target = ":chip_artifacts_castalia",
 )
 
-[
-    chip_artifact(
-        name = "castalia_" + part + "_vhd",
-        rel_path = "out/hdl/" + part + ".vhd",
-        target = ":chip_artifacts_castalia",
-    )
-    for part in [
-        "mcu_types",
-        "pin_functions",
-    ]
-]
+chip_artifact(
+    name = "castalia_pin_functions_vhd",
+    rel_path = "out/hdl/pin_functions.vhd",
+    target = ":chip_artifacts_castalia",
+)
 
 chip_artifact(
     name = "castalia_memorymap_vhd",
@@ -482,7 +476,6 @@ py_test(
         "common",
     ]
     for part in [
-        "mcu_types",
         "pin_functions",
     ]
 ]

@@ -33,7 +33,6 @@ CHIP_OUT_FILES = [
 
 # The parts of the top level, in analysis order. Argus has no separate parts.
 MCU_PARTS = [
-    "out/hdl/mcu_types.vhd",
     "out/hdl/pin_functions.vhd",
 ]
 
