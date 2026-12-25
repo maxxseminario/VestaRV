@@ -820,10 +820,7 @@ ghdl_test(
     ("source_missing", 8, 200),
 ]]
 
-# xcelium/mp_test/run_system.sh. -frelaxed is REQUIRED and is not cosmetic:
-# SYSTEM.vhd writes `ClkEn(1) => open` in an individual association, which
-# GHDL rejects outright at --std=08 without it ("individual association with
-# open"). xcelium accepts it under -relax, which is the same waiver.
+# xcelium/mp_test/run_system.sh.
 ghdl_test(
     name = "SYSTEM_tb",
     size = "small",
@@ -833,10 +830,7 @@ ghdl_test(
         "SYSTEM_tb.vhd",
     ],
     entity = "SYSTEM_tb",
-    flags = [
-        "-fsynopsys",
-        "-frelaxed",
-    ],
+    flags = ["-fsynopsys"],
     pass_pattern = "ALL CHECKS PASSED",
     sim_timeout_s = 180,
     tags = ["ghdl"],
