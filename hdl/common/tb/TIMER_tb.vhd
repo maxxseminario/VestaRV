@@ -72,6 +72,7 @@ architecture sim of TIMER_tb is
     signal clk      : std_logic := '0';
     signal mclk     : std_logic;
     signal smclk    : std_logic;
+    signal smclk_on : std_logic := '1';
     signal clk_lfxt : std_logic;
     signal clk_hfxt : std_logic;
     signal clk_mem  : std_logic;
@@ -131,7 +132,7 @@ begin
     clock_gen(clk, PERIOD);
     time_limit("TIMER_TB", 20 ms);
     mclk     <= clk;
-    smclk    <= clk;
+    smclk    <= clk and smclk_on;
     clk_lfxt <= clk;
     clk_hfxt <= clk;
     clk_mem  <= clk;
@@ -427,6 +428,7 @@ begin
             -- Stop
             pulse_high(clk, task_stop);
             check_reg_bit("G4b: task_stop clears CR(6) (timer enable)", RegSlotTIMxCR, 6, '0');
+            wait_edges(8);
             bus_read(clk, pbus, read_data, RegSlotTIMxVAL, rdw);
             wait_edges(20);
             bus_read(clk, pbus, read_data, RegSlotTIMxVAL, rdw2);
@@ -604,7 +606,7 @@ begin
             bus_write(clk, pbus, RegSlotTIMxCMP2, x"FFFFFFFF");
             for d in 0 to 30 loop
                 bus_write(clk, pbus, RegSlotTIMxVAL, std_logic_vector(to_unsigned(d, 32) - 40));
-                wait_edges(4);
+                wait_edges(50);
                 bus_write(clk, pbus, RegSlotTIMxSR, x"0000000F");
                 pulse_high(clk, evt_mon_clear);
 
@@ -687,6 +689,66 @@ begin
             end loop;
         end procedure;
 
+        -- Group G10: writes in a row, and writes without a timer clock
+        procedure test_register_writes is
+            variable rdw  : std_logic_vector(31 downto 0);
+            variable rdw2 : std_logic_vector(31 downto 0);
+        begin
+            report "=== GROUP G10: register writes against the timer clock ===" severity note;
+            reset_pulse(resetn, PERIOD);
+
+            -- The timer clock is off: the count reads back at once and starts when the clock returns
+            smclk_on <= '0';
+            bus_write(clk, pbus, RegSlotTIMxVAL, x"00001234");
+            check_reg("G10a: TIMxVAL reads back right after the write", RegSlotTIMxVAL, x"00001234");
+            bus_write(clk, pbus, RegSlotTIMxCMP0, x"00001240");
+            bus_write(clk, pbus, RegSlotTIMxCR, x"00000040");
+            wait_edges(50);
+            check_reg("G10b: TIMxVAL holds without a clock", RegSlotTIMxVAL, x"00001234");
+            smclk_on <= '1';
+            wait_edges(80);
+            bus_read(clk, pbus, read_data, RegSlotTIMxVAL, rdw);
+            sb.check_true("G10c: the writes take effect when the clock returns, count " & hex(rdw),
+                          unsigned(rdw) > x"00001240" and unsigned(rdw) < x"00001234" + 80 and cmp0_out = '1');
+
+            -- A stop without a clock still restores the output
+            smclk_on <= '0';
+            bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
+            wait_edges(1);
+            sb.check_bit("G10d: a stop without a clock restores the output", cmp0_out, '0');
+            smclk_on <= '1';
+
+            -- The last of two writes counts, in a stopped and in a running timer
+            for ten in 0 to 1 loop
+                bus_write(clk, pbus, RegSlotTIMxCR, std_logic_vector(to_unsigned(64 * ten, 32)));
+                wait_edges(20);
+                bus_write(clk, pbus, RegSlotTIMxSR, x"0000003F");
+                bus_write(clk, pbus, RegSlotTIMxVAL, x"00000200");
+                bus_write(clk, pbus, RegSlotTIMxVAL, x"00000500");
+                bus_write(clk, pbus, RegSlotTIMxCMP1, x"00000530");
+                bus_write(clk, pbus, RegSlotTIMxCMP1, x"00000580");
+                bus_read(clk, pbus, read_data, RegSlotTIMxVAL, rdw);
+                bus_write(clk, pbus, RegSlotTIMxCR, x"00000040");
+                wait_edges(80);
+                bus_read(clk, pbus, read_data, RegSlotTIMxVAL, rdw2);
+                sb.check_true("G10e: the second TIMxVAL counts, " & hex(rdw) & " then " & hex(rdw2),
+                              unsigned(rdw) >= x"500" and unsigned(rdw) < x"510"
+                              and unsigned(rdw2) > x"530" and unsigned(rdw2) < x"570");
+                check_reg_bit("G10f: the first TIMxCMP1 sets no flag", RegSlotTIMxSR, 1, '0');
+                wait_edges(80);
+                check_reg_bit("G10f: the second TIMxCMP1 sets the flag", RegSlotTIMxSR, 1, '1');
+            end loop;
+
+            -- Stop, load and start in a row
+            bus_write(clk, pbus, RegSlotTIMxCR, x"00000000");
+            bus_write(clk, pbus, RegSlotTIMxVAL, x"00000007");
+            bus_write(clk, pbus, RegSlotTIMxCR, x"00000040");
+            wait_edges(60);
+            bus_read(clk, pbus, read_data, RegSlotTIMxVAL, rdw);
+            sb.check_true("G10g: stop, load and start in a row, count " & hex(rdw),
+                          unsigned(rdw) > 20 and unsigned(rdw) < 70);
+        end procedure;
+
         -- Group G-NEG: negative control, one check that must fail
         procedure negative_control is
         begin
@@ -712,6 +774,7 @@ begin
         test_capture_near_clear;
         test_events_near_clear;
         test_short_periods;
+        test_register_writes;
         negative_control;
 
         -- Verdict: exactly one failure is expected

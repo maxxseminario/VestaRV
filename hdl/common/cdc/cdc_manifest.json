@@ -1268,16 +1268,10 @@
           "processes": 3,
           "sync": true
         },
-        "divider_input": {
-          "main": false,
-          "port": false,
-          "processes": 1,
-          "sync": false
-        },
         "timer_clock": {
           "main": true,
           "port": false,
-          "processes": 8,
+          "processes": 10,
           "sync": true
         }
       },
@@ -1285,12 +1279,27 @@
       "syncs": [
         {
           "areset": "resetn",
+          "clk": "clk_mem",
+          "d": [
+            "ack"
+          ],
+          "depth": "4",
+          "line": 298,
+          "name": "u_sync_ack",
+          "q": [
+            "ack_s"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "resetn",
           "clk": "timer_clock",
           "d": [
             "capture0_lvl"
           ],
           "depth": "2",
-          "line": 348,
+          "line": 401,
           "name": "u_sync_capture0_lvl",
           "q": [
             "capture0_s2"
@@ -1305,7 +1314,7 @@
             "capture1_lvl"
           ],
           "depth": "2",
-          "line": 387,
+          "line": 440,
           "name": "u_sync_capture1_lvl",
           "q": [
             "capture1_s2"
@@ -1320,7 +1329,7 @@
             "outputs"
           ],
           "depth": "2",
-          "line": 497,
+          "line": 541,
           "name": "u_sync_outputs",
           "q": [
             "outputs_mem"
@@ -1330,12 +1339,27 @@
         },
         {
           "areset": "resetn",
+          "clk": "clock_mux_output",
+          "d": [
+            "req"
+          ],
+          "depth": "2",
+          "line": 289,
+          "name": "u_sync_req",
+          "q": [
+            "req_s"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "resetn",
           "clk": "clk_mem",
           "d": [
             "timer_gray"
           ],
           "depth": "2",
-          "line": 322,
+          "line": 375,
           "name": "u_sync_timer_gray",
           "q": [
             "timer_gray_s2"

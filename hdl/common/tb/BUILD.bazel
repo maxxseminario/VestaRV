@@ -1085,6 +1085,63 @@ py_binary(
     ]
 ]
 
+# Register writes that meet an edge of the timer clock, on a netlist whose flops all have random delays.
+vhdl_source_manifest(
+    name = "TIMER_skew_srcs",
+    testonly = True,
+    srcs = [":timer_rtl"],
+)
+
+genrule(
+    name = "TIMER_skew_random",
+    testonly = True,
+    srcs = [
+        ":timer_rtl",
+        ":TIMER_skew_srcs",
+    ],
+    outs = ["TIMER_skew_random.vhd"],
+    cmd = "$(execpath :skew_netlist) --ghdl $(execpath @ghdl//:ghdl_mcode) " +
+          "--libs $(execpaths @ghdl//:vhdl_libs_v08) --entity TIMER --order random --out $@ " +
+          "--srcs $(execpath :TIMER_skew_srcs)",
+    tools = [
+        ":skew_netlist",
+        "@ghdl//:ghdl_mcode",
+        "@ghdl//:vhdl_libs_v08",
+    ],
+)
+
+# Timer clock from the bus clock or on its own, period in ps, with and without the divider.
+[
+    ghdl_test(
+        name = "TIMER_cdc_div%d_src%d_tb" % (div, src),
+        size = "medium",
+        srcs = [
+            ":timer_rtl",
+            "periph_tb_pkg.vhd",
+            "skew_ff.vhd",
+            ":TIMER_skew_random",
+            "TIMER_cdc_tb.vhd",
+        ],
+        entity = "TIMER_cdc_tb",
+        generics = {
+            "DIV": str(div),
+            "SRC_PS": str(src),
+            "TRIALS": "40",
+        },
+        pass_pattern = "TIMER_CDC_TB: ALL CHECKS PASSED",
+        sim_timeout_s = 280,
+        tags = ["ghdl"],
+    )
+    for div, src in [
+        (0, 0),
+        (1, 0),
+        (3, 0),
+        (0, 37300),
+        (2, 37300),
+        (0, 211000),
+    ]
+]
+
 # The last check of these three benches is a negative control that must fail.
 # The bench prints the banner in pass_pattern only when exactly one check failed,
 # so a second failure, or a control that passes, turns the test red.

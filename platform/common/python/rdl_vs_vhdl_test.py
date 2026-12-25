@@ -458,10 +458,11 @@ GENERIC_BLOCKS = {
     # used to say.
     'timer': dict(vhdl='TIMER.vhd', regfile='timer_regs_pkg',
                   require=[r'u_regs\s*:\s*entity work\.periph_regs',
-                           r'STROBE_HOLD\s*=>\s*true',
                            r'WIDEWR\s*=>\s*"00100000"',
                            r'RDTHRU\s*=>\s*"00100000"',
-                           r'latch_timer_value <= wr_str\(RegSlotTIMxVAL\)',
+                           r'word_data\s*<= regs_q\(next_word\);',
+                           r"load_val <= load when word_sel = RegSlotTIMxVAL else '0';",
+                           r"if load_val = '1' then\s+timer_value <= word_data;",
                            r"(?s)irq_cmp0 <= sr_flags\(CMP0IF_LSB\).*sr_clr <= \(W1C\(RegSlotTIMxSR\)\(sr_clr'range\) and "
                            r"write_data\(sr_clr'range\) and\s+\(sr_clr'range => wrh_s\(RegSlotTIMxSR\)"]),
     # SYSTEM is on periph_regs, and is the first block whose table

@@ -420,7 +420,7 @@ only in how they retire, and the two forms are NOT interchangeable:
 | `STROBE_HOLD` | retirement | width | for a consumer that is |
 |---|---|---|---|
 | `false` | synchronous: cleared on the next `ClkMem` edge | one `ClkMem` cycle | synchronous on `ClkMem` (UART's flag process) |
-| `true` | asynchronous: cleared while `EnMemPeriph` is high | select-to-deselect | level-sensitive in another clock domain (TIMER's `capture0_process`, QSPI's `fsm_proc`) |
+| `true` | asynchronous: cleared while `EnMemPeriph` is high | select-to-deselect | level-sensitive in another clock domain (QSPI's `fsm_proc`) |
 
 Pick `true` when the strobe reaches an asynchronous clear or load in a gated or
 foreign clock domain, `false` when it is sampled on `ClkMem`. Getting it wrong is

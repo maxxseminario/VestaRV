@@ -94,22 +94,32 @@ architecture rtl of TIMER is
     signal hw_rd_s  : reg_arr_t;
     signal hw_set_s : reg_arr_t;
     signal hw_clr_s : reg_arr_t;
-    signal wr_str   : std_logic_vector(0 to NWORDS-1);
     signal wrh_s    : std_logic_vector(0 to NWORDS-1);
     signal cr       : std_logic_vector(31 downto 0);
     signal sr_rd    : std_logic_vector(31 downto 0);
+    signal val_rd   : std_logic_vector(31 downto 0);
 
-    -- Register fields
-    signal clock_divider       : std_logic_vector(3 downto 0);
-    signal timer_enable        : std_logic;
-    signal compare0_init_level : std_logic;
-    signal compare1_init_level : std_logic;
-    signal compare0_reg        : std_logic_vector(31 downto 0);
-    signal compare1_reg        : std_logic_vector(31 downto 0);
-    signal compare2_reg        : std_logic_vector(31 downto 0);
-    signal timer_value_write   : std_logic_vector(31 downto 0);
+    -- Transfer of the written words into the timer clock domain
+    signal pending   : std_logic_vector(RegSlotTIMxCR to RegSlotTIMxCMP2);
+    signal next_word : natural range RegSlotTIMxCR to RegSlotTIMxCMP2;
+    signal word_sel  : natural range RegSlotTIMxCR to RegSlotTIMxCMP2;
+    signal word_data : std_logic_vector(31 downto 0);
+    signal req       : std_logic;
+    signal req_s     : std_logic;
+    signal ack       : std_logic;
+    signal ack_s     : std_logic;
+    signal load      : std_logic;
+    signal load_cr   : std_logic;
+    signal load_val  : std_logic;
+    signal val_busy  : std_logic;
+
+    -- Words in use by the timer
+    signal live   : reg_arr_t;
+    signal run    : std_logic;
+    signal div    : std_logic_vector(3 downto 0);
 
     -- Compare outputs and status flags
+    signal matched     : std_logic_vector(CMP1OUT_LSB downto CMP0OUT_LSB);
     signal outputs     : std_logic_vector(CMP1OUT_LSB downto CMP0OUT_LSB);
     signal outputs_mem : std_logic_vector(CMP1OUT_LSB downto CMP0OUT_LSB);
     signal sr_evt      : std_logic_vector(CAP1IF_LSB downto CMP0IF_LSB);
@@ -120,12 +130,13 @@ architecture rtl of TIMER is
 
     -- Timer clock and divider
     signal clock_mux_output : std_logic;
-    signal clock_source     : std_logic;
     signal timer_clock      : std_logic;
+    signal clock_enable     : std_logic;
     signal mux_en           : std_logic_vector(3 downto 0);
-    signal divider_enable   : std_logic;
-    signal divider_input    : std_logic;
     signal divider_counter  : std_logic_vector(14 downto 0);
+    signal divider_next     : std_logic_vector(14 downto 0);
+    signal divider_rise     : std_logic_vector(15 downto 0);
+    signal tick             : std_logic;
 
     -- Counter and its copy for register reads
     signal timer_value      : std_logic_vector(31 downto 0);
@@ -134,20 +145,13 @@ architecture rtl of TIMER is
     signal timer_gray_s2    : std_logic_vector(31 downto 0);
     signal timer_value_mem  : std_logic_vector(31 downto 0);
 
-    -- Counter load and rollover
-    signal val_wr_now        : std_logic;
-    signal latch_timer_value : std_logic;
-    signal val_wr_pipe       : std_logic_vector(1 downto 0);
+    -- Rollover
     signal timer_overflowing : std_logic;
     signal clear_timer_value : std_logic;
 
     -- Event toggles
     signal evt_cmp0_tgl : std_logic;
     signal evt_ovf_tgl  : std_logic;
-
-    -- Compare outputs
-    signal compare0_output : std_logic;
-    signal compare1_output : std_logic;
 
     -- Capture channels
     signal capture0_lvl  : std_logic;
@@ -167,15 +171,7 @@ begin
 
     -- === Registers and outputs ===
     -- Register fields
-    cr                  <= regs_q(RegSlotTIMxCR);
-    clock_divider       <= regs_q(RegSlotTIMxCR)(DIV_MSB downto DIV_LSB);
-    timer_enable        <= regs_q(RegSlotTIMxCR)(TEN_LSB);
-    compare0_init_level <= regs_q(RegSlotTIMxCR)(CMP0IH_LSB);
-    compare1_init_level <= regs_q(RegSlotTIMxCR)(CMP1IH_LSB);
-    compare0_reg        <= regs_q(RegSlotTIMxCMP0);
-    compare1_reg        <= regs_q(RegSlotTIMxCMP1);
-    compare2_reg        <= regs_q(RegSlotTIMxCMP2);
-    timer_value_write   <= regs_q(RegSlotTIMxVAL);
+    cr <= regs_q(RegSlotTIMxCR);
 
     -- Pin outputs and directions
     cap0_dir <= '0';
@@ -186,8 +182,8 @@ begin
     cmp0_ren <= cmp0_ren_in;
     cmp1_dir <= '1';
     cmp1_ren <= cmp1_ren_in;
-    cmp0_out <= compare0_output;
-    cmp1_out <= compare1_output;
+    cmp0_out <= outputs(CMP0OUT_LSB);
+    cmp1_out <= outputs(CMP1OUT_LSB);
 
     -- Interrupts
     irq_cap0 <= sr_flags(CAP0IF_LSB) and cr(CAP0IE_LSB);
@@ -221,99 +217,156 @@ begin
     clk_req(1) <= mux_en(2);
     clk_req(0) <= mux_en(0) when cr(SSEL_MSB downto SSEL_LSB) /= "00" else '0';
 
-    -- Stops the clock while the timer is off
+    -- Stops the clock while the timer is off and has nothing to load
+    clock_enable <= run or load;
+
     clock_gate_timer: entity work.ClkGate
         port map (
             ClkIn  => clock_mux_output,
-            En     => timer_enable,
-            ClkOut => clock_source
-        );
-
-    -- Divider clock, off when no division is needed
-    divider_enable <= '1' when timer_enable = '1' and clock_divider /= "0000" else '0';
-
-    clock_gate_divider: entity work.ClkGate
-        port map (
-            ClkIn  => clock_mux_output,
-            En     => divider_enable,
-            ClkOut => divider_input
+            En     => clock_enable,
+            ClkOut => timer_clock
         );
 
     -- Clock divider
-    divider_process: process(
-        resetn,
-        divider_input,
-        timer_enable,
-        clock_divider)
+    divider_next <= std_logic_vector(unsigned(divider_counter) + 1);
+
+    divider_process: process(resetn, timer_clock)
     begin
-        if resetn = '0' or timer_enable = '0' or clock_divider = "0000" then
+        if resetn = '0' then
             divider_counter <= (others => '0');
-        elsif rising_edge(divider_input) then
-            divider_counter <= std_logic_vector(unsigned(divider_counter) + 1);
+        elsif rising_edge(timer_clock) then
+            if run = '0' or div = "0000" then
+                divider_counter <= (others => '0');
+            else
+                divider_counter <= divider_next;
+            end if;
         end if;
     end process;
 
-    -- Divider output select
-    with clock_divider select timer_clock <=
-        clock_source         when "0000",
-        divider_counter(0)   when "0001",
-        divider_counter(1)   when "0010",
-        divider_counter(2)   when "0011",
-        divider_counter(3)   when "0100",
-        divider_counter(4)   when "0101",
-        divider_counter(5)   when "0110",
-        divider_counter(6)   when "0111",
-        divider_counter(7)   when "1000",
-        divider_counter(8)   when "1001",
-        divider_counter(9)   when "1010",
-        divider_counter(10)  when "1011",
-        divider_counter(11)  when "1100",
-        divider_counter(12)  when "1101",
-        divider_counter(13)  when "1110",
-        divider_counter(14)  when others;
+    -- One count each time the divider bit that DIV selects rises
+    divider_rise <= (divider_next and not divider_counter) & '1';
+    tick         <= run and divider_rise(to_integer(unsigned(div)));
+
+    -- === Register writes into the timer clock ===
+    -- Next word to transfer. A stop goes first and a start last, so writes around them act in the order of software.
+    next_word_proc: process(pending, cr)
+    begin
+        next_word <= RegSlotTIMxCR;
+        for i in RegSlotTIMxVAL to RegSlotTIMxCMP2 loop
+            if pending(i) = '1' and (pending(RegSlotTIMxCR) = '0' or cr(TEN_LSB) = '1') then
+                next_word <= i;
+            end if;
+        end loop;
+    end process;
+
+    -- Sends one word at a time and holds it until the timer has it. A word written again meanwhile is sent again.
+    send_proc: process(clk_mem, resetn)
+    begin
+        if resetn = '0' then
+            pending   <= (others => '0');
+            word_sel  <= RegSlotTIMxCR;
+            word_data <= (others => '0');
+            req       <= '0';
+        elsif rising_edge(clk_mem) then
+            if req = ack_s and pending /= (pending'range => '0') then
+                word_sel           <= next_word;
+                word_data          <= regs_q(next_word);
+                req                <= not req;
+                pending(next_word) <= '0';
+            end if;
+            for i in pending'range loop
+                if wrh_s(i) = '1' and i /= RegSlotTIMxSR then
+                    pending(i) <= '1';
+                end if;
+            end loop;
+            if task_start = '1' or task_stop = '1' then
+                pending(RegSlotTIMxCR) <= '1';
+            end if;
+        end if;
+    end process;
+
+    -- Request into the timer clock, which runs here also while the timer is off
+    u_sync_req : entity work.sync
+        port map (
+            clk    => clock_mux_output,
+            areset => resetn,
+            d(0)   => req,
+            q(0)   => req_s
+        );
+
+    -- Acknowledge, late enough for the loaded count to be in timer_value_mem
+    u_sync_ack : entity work.sync
+        generic map (DEPTH => 4)
+        port map (
+            clk    => clk_mem,
+            areset => resetn,
+            d(0)   => ack,
+            q(0)   => ack_s
+        );
+
+    load     <= req_s xor ack;
+    load_cr  <= load when word_sel = RegSlotTIMxCR else '0';
+    load_val <= load when word_sel = RegSlotTIMxVAL else '0';
+
+    -- Takes a whole word over on one edge
+    live_proc: process(timer_clock, resetn)
+    begin
+        if resetn = '0' then
+            ack  <= '0';
+            live <= (others => (others => '0'));
+        elsif rising_edge(timer_clock) then
+            ack <= req_s;
+            if load = '1' then
+                live(word_sel) <= word_data;
+            end if;
+        end if;
+    end process;
+
+    run <= live(RegSlotTIMxCR)(TEN_LSB);
+    div <= live(RegSlotTIMxCR)(DIV_MSB downto DIV_LSB);
+
+    -- A written count reads back at once
+    val_busy <= '1' when pending(RegSlotTIMxVAL) = '1' or (req /= ack_s and word_sel = RegSlotTIMxVAL) else '0';
 
     -- === Counter ===
     -- Next value, reset on compare 2 and overflow
     timer_value_next  <= std_logic_vector(unsigned(timer_value) + 1);
-    clear_timer_value <= '1' when cr(CMP2RST_LSB) = '1' and timer_value = compare2_reg else '0';
+    clear_timer_value <= '1' when live(RegSlotTIMxCR)(CMP2RST_LSB) = '1' and timer_value = live(RegSlotTIMxCMP2)
+                         else '0';
     timer_overflowing <= '1' when timer_value = X"FFFFFFFF" else '0';
 
     -- Counts up, or loads a value written by software
-    timer_counter: process(
-        resetn,
-        timer_clock,
-        latch_timer_value,
-        timer_value_write)
+    timer_counter: process(resetn, timer_clock)
     begin
         if resetn = '0' then
             timer_value <= (others => '0');
-        elsif latch_timer_value = '1' then
-            timer_value <= timer_value_write;
         elsif rising_edge(timer_clock) then
-            if clear_timer_value = '1' then
-                timer_value <= (others => '0');
-            else
-                timer_value <= timer_value_next;
+            if load_val = '1' then
+                timer_value <= word_data;
+            elsif tick = '1' then
+                if clear_timer_value = '1' then
+                    timer_value <= (others => '0');
+                else
+                    timer_value <= timer_value_next;
+                end if;
             end if;
         end if;
     end process;
 
     -- Always bin2gray(timer_value), registered: one bit changes per count, so all 32 bits may share one synchronizer.
-    timer_gray_mirror: process(
-        resetn,
-        timer_clock,
-        latch_timer_value,
-        timer_value_write)
+    timer_gray_mirror: process(resetn, timer_clock)
     begin
         if resetn = '0' then
             timer_gray <= (others => '0');
-        elsif latch_timer_value = '1' then
-            timer_gray <= bin2gray(timer_value_write);
         elsif rising_edge(timer_clock) then
-            if clear_timer_value = '1' then
-                timer_gray <= (others => '0');
-            else
-                timer_gray <= bin2gray(timer_value_next);
+            if load_val = '1' then
+                timer_gray <= bin2gray(word_data);
+            elsif tick = '1' then
+                if clear_timer_value = '1' then
+                    timer_gray <= (others => '0');
+                else
+                    timer_gray <= bin2gray(timer_value_next);
+                end if;
             end if;
         end if;
     end process;
@@ -435,45 +488,37 @@ begin
     evt_compare0 <= evt_cmp0_tgl;
     evt_overflow <= evt_ovf_tgl;
 
-    -- Sets each output on a match and restores it at rollover
-    compare_process: process(
-        resetn,
-        timer_clock,
-        timer_enable,
-        compare0_init_level,
-        compare1_init_level)
+    -- Matches since the last rollover
+    compare_process: process(resetn, timer_clock)
     begin
-        if resetn = '0' or timer_enable = '0' then
-            compare0_output <= compare0_init_level;
-            compare1_output <= compare1_init_level;
+        if resetn = '0' then
+            matched <= (others => '0');
         elsif rising_edge(timer_clock) then
-            if sr_evt(CMP0IF_LSB) = '1' then
-                compare0_output <= not compare0_init_level;
-            end if;
-            if sr_evt(CMP1IF_LSB) = '1' then
-                compare1_output <= not compare1_init_level;
-            end if;
-            if clear_timer_value = '1' or timer_overflowing = '1' then
-                compare0_output <= compare0_init_level;
-                compare1_output <= compare1_init_level;
+            if sr_evt(CMP2IF_LSB) = '1' or sr_evt(OVIF_LSB) = '1' or (load_cr = '1' and word_data(TEN_LSB) = '0') then
+                matched <= (others => '0');
+            else
+                matched <= matched or (sr_evt(CMP1IF_LSB) & sr_evt(CMP0IF_LSB));
             end if;
         end if;
     end process;
+
+    -- Each output leaves its initial level at the match. A stop restores the level at once.
+    outputs <= cr(CMP1IH_LSB downto CMP0IH_LSB) xor (matched and (matched'range => cr(TEN_LSB)));
 
     -- === Status flags ===
     -- Flag events
     sr_evt <= (
         CAP1IF_LSB => capture1_edge,
         CAP0IF_LSB => capture0_edge,
-        OVIF_LSB   => timer_overflowing,
-        CMP2IF_LSB => clear_timer_value,
-        CMP1IF_LSB => bool2sl(timer_value = compare1_reg),
-        CMP0IF_LSB => bool2sl(timer_value = compare0_reg)
+        OVIF_LSB   => tick and timer_overflowing,
+        CMP2IF_LSB => tick and clear_timer_value,
+        CMP1IF_LSB => tick and bool2sl(timer_value = live(RegSlotTIMxCMP1)),
+        CMP0IF_LSB => tick and bool2sl(timer_value = live(RegSlotTIMxCMP0))
     );
 
     -- Flag clears from software and from a stopped timer
     sr_off <= (
-        CMP2IF_LSB => not timer_enable,
+        CMP2IF_LSB => not cr(TEN_LSB),
         others     => '0'
     );
     sr_clr <= (W1C(RegSlotTIMxSR)(sr_clr'range) and write_data(sr_clr'range) and
@@ -493,7 +538,6 @@ begin
         );
 
     -- Compare output levels into the bus domain
-    outputs <= compare1_output & compare0_output;
     u_sync_outputs : entity work.sync
         generic map (
             WIDTH => 2,
@@ -524,10 +568,11 @@ begin
 
     -- === Registers ===
     -- Hardware status for register reads
+    val_rd  <= regs_q(RegSlotTIMxVAL) when val_busy = '1' else timer_value_mem;
     sr_rd   <= (31 downto CMP1OUT_LSB + 1 => '0') & outputs_mem & sr_flags;
     hw_rd_s <= (
         RegSlotTIMxSR   => sr_rd,
-        RegSlotTIMxVAL  => timer_value_mem,
+        RegSlotTIMxVAL  => val_rd,
         RegSlotTIMxCAP0 => capture0_mem,
         RegSlotTIMxCAP1 => capture1_mem,
         others          => (others => '0')
@@ -556,8 +601,7 @@ begin
             RCLR        => RCLR,
             HWOWN       => HWOWN,
             RDTHRU      => "00100000",
-            WIDEWR      => "00100000",
-            STROBE_HOLD => true
+            WIDEWR      => "00100000"
         )
         port map (
             ClkMem      => clk_mem,
@@ -571,27 +615,7 @@ begin
             hw_rd       => hw_rd_s,
             hw_set      => hw_set_s,
             hw_clr      => hw_clr_s,
-            wr_hit      => wrh_s,
-            wr_strobe   => wr_str
+            wr_hit      => wrh_s
         );
-
-    -- === Counter load ===
-    -- The load is asynchronous in timer_clock, where the strobe alone could be a runt; two stages widen it.
-    val_wr_now        <= wrh_s(RegSlotTIMxVAL);
-    latch_timer_value <= wr_str(RegSlotTIMxVAL) or val_wr_now or val_wr_pipe(0) or val_wr_pipe(1);
-
-    -- Widens the load request
-    val_wr_proc: process(clk_mem, resetn)
-    begin
-        if resetn = '0' then
-            val_wr_pipe <= (others => '0');
-        elsif rising_edge(clk_mem) then
-            if val_wr_now = '1' then
-                val_wr_pipe <= (others => '1');
-            else
-                val_wr_pipe <= '0' & val_wr_pipe(1);
-            end if;
-        end if;
-    end process;
 
 end rtl;
