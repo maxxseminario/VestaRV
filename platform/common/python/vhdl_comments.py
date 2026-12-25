@@ -35,6 +35,7 @@ COMMENTS = [
 	(r'signal resetn ', 'Clocks and resets'),
 	(r'signal irq_comb ', 'Interrupt vector, before and after the glitch filters'),
 	(r'constant SH_AW ', 'Shared bus address width and ROM size'),
+	(r'constant NUM_HARTS ', 'Harts and bus masters; the harts are the first masters'),
 	(r'signal arb_lrsc ', 'Data bus of all masters, before the arbiter'),
 	(r'signal sh_en ', 'Shared data bus: select, write enables, address and write data'),
 	(r'signal sh_wen_n ', 'Write enables and read data of all slaves'),

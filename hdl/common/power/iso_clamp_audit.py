@@ -94,6 +94,7 @@ _BLOCK_INST = re.compile(r'\b(?P<label>\w+)\s*:\s*entity\s+work\s*\.\s*' + BLOCK
 _BLOCK_CLAMP = re.compile(r"^(?P<out>\w+)\s*(?P<obits>\(.*?\))\s*<=\s*(?P<in>\w+)\s*(?P<ibits>\(.*\))"
                           r"\s*when\s+iso_en\s*\(\s*h\s*\)\s*=\s*'0'\s+else\s+(?P<els>.+)$", re.I | re.S)
 _VECTOR = re.compile(r'^std_logic_vector\s*(\(.*\))$', re.I | re.S)
+_COUNT = re.compile(r'\bconstant\s+(\w+)\s*:\s*natural\s*:=\s*(\d+)\s*;', re.I)
 # A value for SH_AW that no other width in the design can equal by accident
 _ODD_WIDTH = 1009
 _TB_PATH = re.compile(r'(^|/)tb/')
@@ -365,11 +366,12 @@ def check_block(path, text, block, gated):
 		return {}, 0, failures
 	if len(found) > 1:
 		fail('more than one %s instance' % BLOCK)
-	env = {'sh_aw': _ODD_WIDTH}
+	env = dict((name.lower(), int(value)) for name, value in _COUNT.findall(text))
+	env['sh_aw'] = _ODD_WIDTH
 	try:
 		generics, ports, end = port_map(text, found[0].end())
 		generics = dict(generics)
-		nharts = evaluate(generics.get('nharts', ''), {})
+		nharts = evaluate(generics.get('nharts', ''), env)
 		if evaluate(generics.get('sh_aw', ''), env) != _ODD_WIDTH:
 			raise ValueError('SH_AW => ' + generics['sh_aw'])
 	except ValueError as e:

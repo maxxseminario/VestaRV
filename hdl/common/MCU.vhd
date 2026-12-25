@@ -142,6 +142,12 @@ architecture behav of MCU is
     constant RomMacroAddrBits : natural := 11;
     constant RomSelZeros      : std_logic_vector(SH_AW-1 downto RomAddrBits) := (others => '0');
 
+    -- Harts and bus masters; the harts are the first masters
+    constant NUM_HARTS    : natural := 5;
+    constant DMA_MASTER   : natural := NUM_HARTS;
+    constant DEBUG_MASTER : natural := NUM_HARTS + 1;
+    constant NUM_MASTERS  : natural := NUM_HARTS + 2;
+
     -- === Shared bus slaves ===
     -- First the slave that wins a read
     type bus_slave_t is (
@@ -166,17 +172,17 @@ architecture behav of MCU is
 
     -- === Shared bus signals ===
     -- Data bus of all masters, before the arbiter
-    signal arb_lrsc    : std_logic_vector(7*2-1 downto 0);
-    signal arb_scfail  : std_logic_vector(6 downto 0);
-    signal arb_resvvld : std_logic_vector(6 downto 0);
+    signal arb_lrsc    : std_logic_vector(NUM_MASTERS*2-1 downto 0);
+    signal arb_scfail  : std_logic_vector(NUM_MASTERS-1 downto 0);
+    signal arb_resvvld : std_logic_vector(NUM_MASTERS-1 downto 0);
     signal sh_we_raw   : std_logic_vector(3 downto 0);
-    signal arb_req     : std_logic_vector(6 downto 0);
-    signal arb_gnt     : std_logic_vector(6 downto 0);
-    signal arb_done    : std_logic_vector(6 downto 0);
-    signal arb_lock    : std_logic_vector(6 downto 0);
-    signal arb_we      : std_logic_vector(7*4-1 downto 0);
-    signal arb_addr    : std_logic_vector(7*SH_AW-1 downto 0);
-    signal arb_wdata   : std_logic_vector(7*32-1 downto 0);
+    signal arb_req     : std_logic_vector(NUM_MASTERS-1 downto 0);
+    signal arb_gnt     : std_logic_vector(NUM_MASTERS-1 downto 0);
+    signal arb_done    : std_logic_vector(NUM_MASTERS-1 downto 0);
+    signal arb_lock    : std_logic_vector(NUM_MASTERS-1 downto 0);
+    signal arb_we      : std_logic_vector(NUM_MASTERS*4-1 downto 0);
+    signal arb_addr    : std_logic_vector(NUM_MASTERS*SH_AW-1 downto 0);
+    signal arb_wdata   : std_logic_vector(NUM_MASTERS*32-1 downto 0);
     signal arb_rdata   : std_logic_vector(31 downto 0);
 
     -- Shared data bus: select, write enables, address and write data
@@ -209,42 +215,42 @@ architecture behav of MCU is
     signal tcmw_en_any      : std_logic;
     signal tcmw_launch      : std_logic;
     signal tcmw_stall       : std_logic;
-    signal tcmw_target      : std_logic_vector(4 downto 0);
-    signal tcmw_dark        : std_logic_vector(4 downto 0);
+    signal tcmw_target      : std_logic_vector(NUM_HARTS-1 downto 0);
+    signal tcmw_dark        : std_logic_vector(NUM_HARTS-1 downto 0);
     signal tcmw_done_any    : std_logic;
     signal tcmw_abort       : std_logic;
     signal tcmw_q           : std_logic_vector(31 downto 0);
-    signal tcm_ext_req      : std_logic_vector(4 downto 0);
+    signal tcm_ext_req      : std_logic_vector(NUM_HARTS-1 downto 0);
     signal tcm_ext_addr     : std_logic_vector(10 downto 0);
-    signal tcm_ext_rdata    : std_logic_vector(159 downto 0);
-    signal tcm_ext_done     : std_logic_vector(4 downto 0);
+    signal tcm_ext_rdata    : std_logic_vector(NUM_HARTS*32-1 downto 0);
+    signal tcm_ext_done     : std_logic_vector(NUM_HARTS-1 downto 0);
 
     -- Timer, software and external interrupts of the harts
-    signal clint_msip       : std_logic_vector(4 downto 0);
-    signal clint_mtip       : std_logic_vector(4 downto 0);
-    signal meip             : std_logic_vector(4 downto 0);
+    signal clint_msip       : std_logic_vector(NUM_HARTS-1 downto 0);
+    signal clint_mtip       : std_logic_vector(NUM_HARTS-1 downto 0);
+    signal meip             : std_logic_vector(NUM_HARTS-1 downto 0);
     signal wdt_irq_routed   : std_logic;
     signal wdt_irq_complete : std_logic;
 
     -- Power control
-    signal pd_iso_en        : std_logic_vector(4 downto 1);
-    signal pd_sleep         : std_logic_vector(4 downto 1);
-    signal pd_rstn          : std_logic_vector(4 downto 1);
-    signal tile_rstn        : std_logic_vector(4 downto 1);
+    signal pd_iso_en        : std_logic_vector(NUM_HARTS-1 downto 1);
+    signal pd_sleep         : std_logic_vector(NUM_HARTS-1 downto 1);
+    signal pd_rstn          : std_logic_vector(NUM_HARTS-1 downto 1);
+    signal tile_rstn        : std_logic_vector(NUM_HARTS-1 downto 1);
     signal pgood_rstn       : std_logic := '1';
     signal hart0_rstn       : std_logic;
 
     -- Outputs of the switchable harts, before isolation
-    signal tile_req         : std_logic_vector(4 downto 1);
-    signal tile_we          : std_logic_vector(19 downto 4);
-    signal tile_addr        : std_logic_vector(5*SH_AW-1 downto SH_AW);
-    signal tile_wdata       : std_logic_vector(159 downto 32);
-    signal tile_lrsc        : std_logic_vector(9 downto 2);
-    signal tile_lock        : std_logic_vector(4 downto 1);
-    signal tile_a0          : std_logic_vector(159 downto 32);
-    signal tile_halted      : std_logic_vector(4 downto 1);
-    signal tile_tcm_rdata   : std_logic_vector(159 downto 32);
-    signal tile_tcm_done    : std_logic_vector(4 downto 1);
+    signal tile_req         : std_logic_vector(NUM_HARTS-1 downto 1);
+    signal tile_we          : std_logic_vector(NUM_HARTS*4-1 downto 4);
+    signal tile_addr        : std_logic_vector(NUM_HARTS*SH_AW-1 downto SH_AW);
+    signal tile_wdata       : std_logic_vector(NUM_HARTS*32-1 downto 32);
+    signal tile_lrsc        : std_logic_vector(NUM_HARTS*2-1 downto 2);
+    signal tile_lock        : std_logic_vector(NUM_HARTS-1 downto 1);
+    signal tile_a0          : std_logic_vector(NUM_HARTS*32-1 downto 32);
+    signal tile_halted      : std_logic_vector(NUM_HARTS-1 downto 1);
+    signal tile_tcm_rdata   : std_logic_vector(NUM_HARTS*32-1 downto 32);
+    signal tile_tcm_done    : std_logic_vector(NUM_HARTS-1 downto 1);
 
     -- Register a0 of each hart
     signal a0               : std_logic_vector(31 downto 0);
@@ -297,10 +303,10 @@ architecture behav of MCU is
     signal evfab0_i2ct0_amf     : std_logic;
 
     -- Debug requests and hart state
-    signal dbg_haltreq      : std_logic_vector(4 downto 0);
-    signal dbg_resethaltreq : std_logic_vector(4 downto 0);
-    signal dbg_halted       : std_logic_vector(4 downto 0);
-    signal dbg_unavail      : std_logic_vector(4 downto 0);
+    signal dbg_haltreq      : std_logic_vector(NUM_HARTS-1 downto 0);
+    signal dbg_resethaltreq : std_logic_vector(NUM_HARTS-1 downto 0);
+    signal dbg_halted       : std_logic_vector(NUM_HARTS-1 downto 0);
+    signal dbg_unavail      : std_logic_vector(NUM_HARTS-1 downto 0);
 
     -- JTAG to debug module
     signal dm_req_valid     : std_logic;
@@ -512,7 +518,7 @@ begin
     -- Gives the shared bus to one master at a time
     mp_arb0: entity work.mp_arbiter
         generic map (
-            N          => 7,
+            N          => NUM_MASTERS,
             ADDR_WIDTH => SH_AW,
             DATA_WIDTH => 32,
             MW         => 3
@@ -545,7 +551,7 @@ begin
     -- Tracks load-reserved and store-conditional
     resv0: entity work.resv_unit
         generic map (
-            N          => 7,
+            N          => NUM_MASTERS,
             ADDR_WIDTH => SH_AW
         )
         port map (
@@ -690,7 +696,7 @@ begin
     -- Timer and software interrupts
     clint0: entity work.clint
         generic map (
-            NHARTS => 5,
+            NHARTS => NUM_HARTS,
             ADDR_W => 5
         )
         port map (
@@ -713,7 +719,7 @@ begin
     -- Sends interrupts to the harts
     irtr0: entity work.irq_router
         generic map (
-            NHARTS    => 5,
+            NHARTS    => NUM_HARTS,
             NUM_SRCS  => NUM_IRQ_SRCS,
             MW        => 3,
             CLINT_SIP => IRQB_CLINT_MSIP,
@@ -913,41 +919,41 @@ begin
         )
         port map (
             -- Clock and reset
-            clk            => mclk,                                -- in
-            resetn         => resetn,                              -- in
+            clk            => mclk,                                                      -- in
+            resetn         => resetn,                                                    -- in
 
             -- Data bus
-            ClkMem         => mclk,                                -- in, bus clock
-            EnMemPeriph    => slave_en_n(SLV_DMA0),                -- in, select
-            WEn            => sh_wen_n,                            -- in, write enable
-            MABPart        => sh_addr(5 downto 0),                 -- in, address
-            wdata          => sh_wdata,                            -- in, write data
-            rdata_out      => slave_rdata(SLV_DMA0),               -- out, read data
+            ClkMem         => mclk,                                                      -- in, bus clock
+            EnMemPeriph    => slave_en_n(SLV_DMA0),                                      -- in, select
+            WEn            => sh_wen_n,                                                  -- in, write enable
+            MABPart        => sh_addr(5 downto 0),                                       -- in, address
+            wdata          => sh_wdata,                                                  -- in, write data
+            rdata_out      => slave_rdata(SLV_DMA0),                                     -- out, read data
 
             -- Data bus, as a master
-            m_req          => arb_req(5),                          -- out, request
-            m_we           => arb_we(23 downto 20),                -- out, write enable
-            m_addr         => arb_addr(6*SH_AW-1 downto 5*SH_AW),  -- out, address
-            m_wdata        => arb_wdata(6*32-1 downto 5*32),       -- out, write data
-            m_gnt          => arb_gnt(5),                          -- in, grant
-            m_done         => arb_done(5),                         -- in, access done
-            m_rdata        => arb_rdata,                           -- in, read data
+            m_req          => arb_req(DMA_MASTER),                                       -- out, request
+            m_we           => arb_we(DMA_MASTER*4+3 downto DMA_MASTER*4),                -- out, write enable
+            m_addr         => arb_addr((DMA_MASTER+1)*SH_AW-1 downto DMA_MASTER*SH_AW),  -- out, address
+            m_wdata        => arb_wdata(DMA_MASTER*32+31 downto DMA_MASTER*32),          -- out, write data
+            m_gnt          => arb_gnt(DMA_MASTER),                                       -- in, grant
+            m_done         => arb_done(DMA_MASTER),                                      -- in, access done
+            m_rdata        => arb_rdata,                                                 -- in, read data
 
             -- Events and tasks
-            task_go        => evfab0_dma0_task_go,                 -- in
-            evt_done       => evfab0_dma0_evt_done,                -- out
-            evt_err        => evfab0_dma0_evt_err,                 -- out
-            ch_busy        => evfab0_dma0_ch_busy,                 -- out
-            trig_uart0_rc  => irq_comb(IRQB_UART0_RC),             -- in
-            trig_qspi0_rxf => irq_comb(IRQB_QSPI0_RXF),            -- in
-            trig_nfc0_rxf  => irq_comb(IRQB_NFC0_RXF),             -- in
+            task_go        => evfab0_dma0_task_go,                                       -- in
+            evt_done       => evfab0_dma0_evt_done,                                      -- out
+            evt_err        => evfab0_dma0_evt_err,                                       -- out
+            ch_busy        => evfab0_dma0_ch_busy,                                       -- out
+            trig_uart0_rc  => irq_comb(IRQB_UART0_RC),                                   -- in
+            trig_qspi0_rxf => irq_comb(IRQB_QSPI0_RXF),                                  -- in
+            trig_nfc0_rxf  => irq_comb(IRQB_NFC0_RXF),                                   -- in
 
             -- Interrupts
-            irq_done       => irq_comb(IRQB_DMA0_DONE),            -- out
-            irq_err        => irq_comb(IRQB_DMA0_ERR)              -- out
+            irq_done       => irq_comb(IRQB_DMA0_DONE),                                  -- out
+            irq_err        => irq_comb(IRQB_DMA0_ERR)                                    -- out
         );
-    arb_lrsc(11 downto 10) <= "00";
-    arb_lock(5) <= '0';
+    arb_lrsc(DMA_MASTER*2+1 downto DMA_MASTER*2) <= "00";
+    arb_lock(DMA_MASTER) <= '0';
 
     -- Random number generator
     trng0: entity work.TRNG
@@ -1072,7 +1078,7 @@ begin
     -- Power domains and resets of the hart tiles
     pwr0: entity work.pwr_ctrl
         generic map (
-            NHARTS => 5,
+            NHARTS => NUM_HARTS,
             T_SEQ  => 4,
             T_RAIL => 256
         )
@@ -1118,7 +1124,7 @@ begin
     dm0: entity work.debug_module
         generic map (
             ENABLE_DEBUG => CORE_ENABLE_DEBUG,
-            NHARTS       => 5,
+            NHARTS       => NUM_HARTS,
             SH_AW        => SH_AW,
             DATA0_ADDR   => x"00010680",
             FLAGS_ADDR   => x"00010700",
@@ -1126,36 +1132,36 @@ begin
         )
         port map (
             -- Clock and reset
-            clk              => mclk,                                -- in
-            resetn           => resetn,                              -- in
+            clk              => mclk,                                                          -- in
+            resetn           => resetn,                                                        -- in
 
             -- Requests to the debug module
-            dmi_req_valid    => dm_req_valid,                        -- in
-            dmi_req_op       => dm_req_op,                           -- in
-            dmi_req_addr     => dm_req_addr,                         -- in
-            dmi_req_data     => dm_req_data,                         -- in
-            dmi_req_ready    => dm_req_ready,                        -- out
-            dmi_rsp_valid    => dm_rsp_valid,                        -- out
-            dmi_rsp_data     => dm_rsp_data,                         -- out
-            dmi_rsp_op       => dm_rsp_op,                           -- out
+            dmi_req_valid    => dm_req_valid,                                                  -- in
+            dmi_req_op       => dm_req_op,                                                     -- in
+            dmi_req_addr     => dm_req_addr,                                                   -- in
+            dmi_req_data     => dm_req_data,                                                   -- in
+            dmi_req_ready    => dm_req_ready,                                                  -- out
+            dmi_rsp_valid    => dm_rsp_valid,                                                  -- out
+            dmi_rsp_data     => dm_rsp_data,                                                   -- out
+            dmi_rsp_op       => dm_rsp_op,                                                     -- out
 
             -- Debug
-            dbg_haltreq      => dbg_haltreq,                         -- out
-            dbg_resethaltreq => dbg_resethaltreq,                    -- out
-            dbg_halted       => dbg_halted,                          -- in
-            hart_unavail     => dbg_unavail,                         -- in
+            dbg_haltreq      => dbg_haltreq,                                                   -- out
+            dbg_resethaltreq => dbg_resethaltreq,                                              -- out
+            dbg_halted       => dbg_halted,                                                    -- in
+            hart_unavail     => dbg_unavail,                                                   -- in
 
             -- Data bus, as a master
-            m_req            => arb_req(6),                          -- out, request
-            m_we             => arb_we(27 downto 24),                -- out, write enable
-            m_addr           => arb_addr(7*SH_AW-1 downto 6*SH_AW),  -- out, address
-            m_wdata          => arb_wdata(7*32-1 downto 6*32),       -- out, write data
-            m_gnt            => arb_gnt(6),                          -- in, grant
-            m_done           => arb_done(6),                         -- in, access done
-            m_rdata          => arb_rdata                            -- in, read data
+            m_req            => arb_req(DEBUG_MASTER),                                         -- out, request
+            m_we             => arb_we(DEBUG_MASTER*4+3 downto DEBUG_MASTER*4),                -- out, write enable
+            m_addr           => arb_addr((DEBUG_MASTER+1)*SH_AW-1 downto DEBUG_MASTER*SH_AW),  -- out, address
+            m_wdata          => arb_wdata(DEBUG_MASTER*32+31 downto DEBUG_MASTER*32),          -- out, write data
+            m_gnt            => arb_gnt(DEBUG_MASTER),                                         -- in, grant
+            m_done           => arb_done(DEBUG_MASTER),                                        -- in, access done
+            m_rdata          => arb_rdata                                                      -- in, read data
         );
-    arb_lrsc(13 downto 12) <= "00";
-    arb_lock(6) <= '0';
+    arb_lrsc(DEBUG_MASTER*2+1 downto DEBUG_MASTER*2) <= "00";
+    arb_lock(DEBUG_MASTER) <= '0';
 
     -- JTAG access to the debug module
     dtm0: entity work.jtag_dtm
@@ -1239,39 +1245,39 @@ begin
     -- Holds the outputs of each hart at 0 while its power is off
     iso0: entity work.tile_isolation
         generic map (
-            NHARTS => 5,
+            NHARTS => NUM_HARTS,
             SH_AW  => SH_AW
         )
         port map (
             -- Power control
-            iso_en             => pd_iso_en,                         -- in
+            iso_en             => pd_iso_en,                                 -- in
 
             -- From the harts
-            tile_req           => tile_req,                          -- in
-            tile_we            => tile_we,                           -- in
-            tile_addr          => tile_addr,                         -- in
-            tile_wdata         => tile_wdata,                        -- in
-            tile_lrsc          => tile_lrsc,                         -- in
-            tile_lock          => tile_lock,                         -- in
-            tile_a0            => tile_a0,                           -- in
-            tile_halted        => tile_halted,                       -- in
-            tile_tcm_rdata     => tile_tcm_rdata,                    -- in
-            tile_tcm_done      => tile_tcm_done,                     -- in
+            tile_req           => tile_req,                                  -- in
+            tile_we            => tile_we,                                   -- in
+            tile_addr          => tile_addr,                                 -- in
+            tile_wdata         => tile_wdata,                                -- in
+            tile_lrsc          => tile_lrsc,                                 -- in
+            tile_lock          => tile_lock,                                 -- in
+            tile_a0            => tile_a0,                                   -- in
+            tile_halted        => tile_halted,                               -- in
+            tile_tcm_rdata     => tile_tcm_rdata,                            -- in
+            tile_tcm_done      => tile_tcm_done,                             -- in
 
             -- To the always-on logic
-            arb_req            => arb_req(4 downto 1),               -- out
-            arb_we             => arb_we(19 downto 4),               -- out
-            arb_addr           => arb_addr(5*SH_AW-1 downto SH_AW),  -- out
-            arb_wdata          => arb_wdata(159 downto 32),          -- out
-            arb_lrsc           => arb_lrsc(9 downto 2),              -- out
-            arb_lock           => arb_lock(4 downto 1),              -- out
-            a0(63 downto 32)   => a0_1,                              -- out
-            a0(95 downto 64)   => a0_2,                              -- out
-            a0(127 downto 96)  => a0_3,                              -- out
-            a0(159 downto 128) => a0_4,                              -- out
-            dbg_halted         => dbg_halted(4 downto 1),            -- out
-            tcm_ext_rdata      => tcm_ext_rdata(159 downto 32),      -- out
-            tcm_ext_done       => tcm_ext_done(4 downto 1)           -- out
+            arb_req            => arb_req(NUM_HARTS-1 downto 1),             -- out
+            arb_we             => arb_we(NUM_HARTS*4-1 downto 4),            -- out
+            arb_addr           => arb_addr(NUM_HARTS*SH_AW-1 downto SH_AW),  -- out
+            arb_wdata          => arb_wdata(NUM_HARTS*32-1 downto 32),       -- out
+            arb_lrsc           => arb_lrsc(NUM_HARTS*2-1 downto 2),          -- out
+            arb_lock           => arb_lock(NUM_HARTS-1 downto 1),            -- out
+            a0(63 downto 32)   => a0_1,                                      -- out
+            a0(95 downto 64)   => a0_2,                                      -- out
+            a0(127 downto 96)  => a0_3,                                      -- out
+            a0(159 downto 128) => a0_4,                                      -- out
+            dbg_halted         => dbg_halted(NUM_HARTS-1 downto 1),          -- out
+            tcm_ext_rdata      => tcm_ext_rdata(NUM_HARTS*32-1 downto 32),   -- out
+            tcm_ext_done       => tcm_ext_done(NUM_HARTS-1 downto 1)         -- out
         );
 
     -- Write enable of the shared memories

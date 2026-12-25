@@ -1361,13 +1361,8 @@ class McuVhdEmitter():
 		'''
 		if not self.dma:
 			return []
-		n = self.nHarts()			# the DMA is master index numHarts (the LAST slice)
-		ns = str(n)
-		np1 = str(n + 1)
-		we_hi = str(4 * n + 3)
-		we_lo = str(4 * n)
-		lr_hi = str(2 * n + 1)
-		lr_lo = str(2 * n)
+		def bits(width):			# the DMA is master index numHarts
+			return self.masterBits('DMA_MASTER', self.nHarts(), width)
 		# Tap the existing IE-gated irq_* levels, not the raw flags, none of which is a port.
 		# QSPI0 and NFC0 are knob-gated fabric citizens, so their taps are conditional.
 		qspiTap = 'irq_qspi0_rxf' if self.qspi else "'0'"
@@ -1386,20 +1381,20 @@ class McuVhdEmitter():
 			'            MABPart     => sh_addr(5 downto 0),',
 			'            wdata       => sh_wdata,',
 			'            rdata_out   => dma0_sh_rdata,',
-			'            m_req       => arb_req(' + ns + '),',
-			'            m_we        => arb_we(' + we_hi + ' downto ' + we_lo + '),',
-			'            m_addr      => arb_addr(' + np1 + '*SH_AW-1 downto ' + ns + '*SH_AW),',
-			'            m_wdata     => arb_wdata(' + np1 + '*32-1 downto ' + ns + '*32),',
-			'            m_gnt       => arb_gnt(' + ns + '),',
-			'            m_done      => arb_done(' + ns + '),',
+			'            m_req       => arb_req' + bits(1) + ',',
+			'            m_we        => arb_we' + bits(4) + ',',
+			'            m_addr      => arb_addr' + bits('SH_AW') + ',',
+			'            m_wdata     => arb_wdata' + bits(32) + ',',
+			'            m_gnt       => arb_gnt' + bits(1) + ',',
+			'            m_done      => arb_done' + bits(1) + ',',
 			'            m_rdata     => arb_rdata,',
 			'            trig_uart0_rc  => irq_uart0_rc,',
 			'            trig_qspi0_rxf => ' + qspiTap + ',',
 			'            trig_nfc0_rxf  => ' + nfcTap + ',',
 			'            irq_done    => irq_dma0_done,',
 			'            irq_err     => irq_dma0_err);',
-			'    arb_lrsc(' + lr_hi + ' downto ' + lr_lo + ') <= "00";',
-			"    arb_lock(" + ns + ") <= '0';",
+			'    arb_lrsc' + bits(2) + ' <= "00";',
+			"    arb_lock" + bits(1) + " <= '0';",
 		]
 		# The T0 and T1 GO tasks, the EV10-EV12 event pulses and ch_busy
 		return self.evfabInsertTaps(lines, '            m_rdata     => arb_rdata,', 'dma0')
@@ -2034,6 +2029,42 @@ class McuVhdEmitter():
 		'''
 		return self.nHarts() + (1 if self.dma else 0) + (1 if self.debug else 0)
 
+	# The harts and the masters by name. The frozen Argus output has the numbers instead.
+
+	def hartCount(self):
+		return str(self.nHarts()) if self.isArgusFamily() else 'NUM_HARTS'
+
+	def masterCount(self):
+		return str(self.nMasters()) if self.isArgusFamily() else 'NUM_MASTERS'
+
+	def lastHart(self):
+		return str(self.nHarts() - 1) if self.isArgusFamily() else 'NUM_HARTS-1'
+
+	def lastMaster(self):
+		return str(self.nMasters() - 1) if self.isArgusFamily() else 'NUM_MASTERS-1'
+
+	def emitCountConsts(self):
+		'''The numbers of harts and masters, and the index of each master that is not a hart.'''
+		if self.isArgusFamily():
+			return []
+		others = (['DMA_MASTER'] if self.dma else []) + (['DEBUG_MASTER'] if self.debug else [])
+		rows = [('NUM_HARTS', str(self.nHarts()))]
+		rows += [(name, 'NUM_HARTS' + (' + ' + str(i) if i else '')) for i, name in enumerate(others + ['NUM_MASTERS'])]
+		width = max(len(name) for name, _ in rows)
+		return ['    constant ' + name.ljust(width) + ' : natural := ' + value + ';' for name, value in rows] + ['']
+
+	def masterBits(self, name, index, width):
+		'''The bits of one master in a vector with one field of width bits for each master.'''
+		if self.isArgusFamily():
+			if width in (32, 'SH_AW'):
+				return '(%d*%s-1 downto %d*%s)' % (index + 1, width, index, width)
+			return '(' + str(index) + ')' if width == 1 else self.hartBits(width, index, index)
+		if width == 1:
+			return '(' + name + ')'
+		if width == 'SH_AW':
+			return '((%s+1)*SH_AW-1 downto %s*SH_AW)' % (name, name)
+		return '(%s*%d+%d downto %s*%d)' % (name, width, width - 1, name, width)
+
 	def pwrHarts(self):
 		'''The hart count pwr_ctrl sees, which is nHarts() in both shapes. The always-on hart is hart 0
 		and never had a power-domain row, and every hart 1..N-1 is a gateable channel tile.
@@ -2084,13 +2115,8 @@ class McuVhdEmitter():
 			' ' * 8 + 'a0_' + str(h) + ' : out std_logic_vector(31 downto 0);' for h in range(1, self.nHarts())]
 
 	def emitArbFabricDecls(self):
-		# Bus widths follow nMasters = numHarts, plus the DMA engine at index numHarts when
-		# present. The hart-tiles comment keeps numHarts-1, because the DMA is not a hart tile.
-		n = self.nHarts()
-		M = self.nMasters()
-		nm1 = str(n - 1)		# hart-tiles range in the comment (unchanged by the DMA)
-		Ms = str(M)
-		Mm1 = str(M - 1)
+		Ms = self.masterCount()
+		Mm1 = self.lastMaster()
 		lines = []
 		lines.append(self.sigDecl('arb_lrsc', 'std_logic_vector(' + Ms + '*2-1 downto 0);'))
 		lines.append(self.sigDecl('arb_scfail', 'std_logic_vector(' + Mm1 + ' downto 0);'))
@@ -2105,31 +2131,29 @@ class McuVhdEmitter():
 		return lines
 
 	def emitClintIrqDecls(self):
-		nm1 = str(self.nHarts() - 1)
+		nm1 = self.lastHart()
 		return [self.sigDecl('clint_msip', 'std_logic_vector(' + nm1 + ' downto 0);'),
 			self.sigDecl('clint_mtip', 'std_logic_vector(' + nm1 + ' downto 0);')]
 
 	def emitMeipDecl(self):
 		# One registered external-IRQ wire per hart, replacing the NHARTS*NUM_IRQS enable fan-out,
 		# plus the WDT hooks into SYSTEM0.
-		return [self.sigDecl('meip', 'std_logic_vector(' + str(self.nHarts() - 1) + ' downto 0);'),
+		return [self.sigDecl('meip', 'std_logic_vector(' + self.lastHart() + ' downto 0);'),
 			self.sigDecl('wdt_irq_routed', 'std_logic;'),
 			self.sigDecl('wdt_irq_complete', 'std_logic;')]
 
 	def emitPdDecls(self):
 		# The power-domain vectors span the gateable tiles 1..N-1, which is every hart but hart 0
 		# in both shapes: the orchestrator is hart 0 and has no domain.
-		rng = 'std_logic_vector(' + str(self.pwrHarts() - 1) + ' downto 1);'
+		rng = 'std_logic_vector(' + self.lastHart() + ' downto 1);'
 		# The three signals that bind to pwr_ctrl ports carry the same width floor the entity does,
 		# so the association is width-exact at N = 1. pwr_ctrl declares pd_iso_en, pd_sleep and
 		# pd_rstn over maximum(NHARTS-1,1) downto 1 because a null-range port is legal VHDL and
 		# simulates but Genus rejects it (CDFG-235), so a single-hart chip would elaborate and boot
-		# and still fail to synthesize. For every pwrHarts() >= 2 this is str(pwrHarts()-1) exactly,
-		# so the emission stays byte-identical on every multi-hart chip.
+		# and still fail to synthesize. For every pwrHarts() >= 2 this is the last hart.
 		# tile_rstn is not floored: it is a top-level signal rather than a pwr_ctrl port, and at
 		# N = 1 it is a null vector that nothing reads.
-		pdrng = ('std_logic_vector(' + str(max(self.pwrHarts() - 1, 1))
-			 + ' downto 1);')
+		pdrng = 'std_logic_vector(' + (self.lastHart() if self.pwrHarts() > 1 else '1') + ' downto 1);'
 		lines = [self.sigDecl(nm, pdrng)
 			 for nm in ('pd_iso_en', 'pd_sleep', 'pd_rstn')]
 		lines.append(self.sigDecl('tile_rstn', rng))
@@ -2159,6 +2183,12 @@ class McuVhdEmitter():
 			return '(' + str(last + 1) + '*SH_AW-1 downto ' + ('' if first == 1 else str(first) + '*') + 'SH_AW)'
 		return '(' + str((last + 1) * width - 1) + ' downto ' + str(first * width) + ')'
 
+	def tileBits(self, width):
+		'''The bits of every hart but hart 0 in such a vector.'''
+		if width == 1:
+			return '(NUM_HARTS-1 downto 1)'
+		return '(NUM_HARTS*%s-1 downto %s)' % (width, width)
+
 	def tileNet(self, h, name):
 		'''The net on output name of hart tile h, before isolation. Argus has one signal for each hart.'''
 		if self.isArgusFamily():
@@ -2173,7 +2203,7 @@ class McuVhdEmitter():
 		if self.isArgusFamily():
 			lines = self.emitArgusRawDecls()
 		elif self.tileTop() > 1:
-			lines = [self.sigDecl('tile_' + name, 'std_logic_vector' + self.hartBits(width, 1, self.tileTop() - 1) + ';')
+			lines = [self.sigDecl('tile_' + name, 'std_logic_vector' + self.tileBits(width) + ';')
 				for name, width, _ in self.tileOutputs()]
 		if not self.a0Ports:
 			# The benches read each hart's a0 here, by external name.
@@ -2362,8 +2392,7 @@ class McuVhdEmitter():
 		'''D2: the declarative half of the Debug Module hookup.'''
 		if not self.debug:
 			return []
-		n = self.nHarts()
-		nm1 = str(n - 1)
+		nm1 = self.lastHart()
 		return [
 			self.sigDecl('dbg_haltreq', 'std_logic_vector(' + nm1 + ' downto 0);'),
 			self.sigDecl('dbg_resethaltreq', 'std_logic_vector(' + nm1 + ' downto 0);'),
@@ -2395,10 +2424,8 @@ class McuVhdEmitter():
 		master-slice wiring and the D18-style lrsc/lock ties.'''
 		if not self.debug:
 			return []
-		n = self.nHarts()
-		k = self.dmMasterIndex()
-		ks = str(k)
-		kp1 = str(k + 1)
+		def bits(width):
+			return self.masterBits('DEBUG_MASTER', self.dmMasterIndex(), width)
 		lines = [
 			'',
 			"    dbg_unavail(0) <= not hart0_rstn;",
@@ -2410,7 +2437,7 @@ class McuVhdEmitter():
 		lines += [
 			'',
 			'    dm0: entity work.debug_module',
-			'        generic map (ENABLE_DEBUG => CORE_ENABLE_DEBUG, NHARTS => ' + str(n) + ',',
+			'        generic map (ENABLE_DEBUG => CORE_ENABLE_DEBUG, NHARTS => ' + self.hartCount() + ',',
 			'                     SH_AW => SH_AW,',
 			'                     DATA0_ADDR => x"00010680", FLAGS_ADDR => x"00010700",',
 			'                     ENTRY_ADDR => x"00010780")',
@@ -2429,15 +2456,15 @@ class McuVhdEmitter():
 			'            dbg_resethaltreq => dbg_resethaltreq,',
 			'            dbg_halted       => dbg_halted,',
 			'            hart_unavail     => dbg_unavail,',
-			'            m_req   => arb_req(' + ks + '),',
-			'            m_we    => arb_we(' + str(4 * k + 3) + ' downto ' + str(4 * k) + '),',
-			'            m_addr  => arb_addr(' + kp1 + '*SH_AW-1 downto ' + ks + '*SH_AW),',
-			'            m_wdata => arb_wdata(' + kp1 + '*32-1 downto ' + ks + '*32),',
-			'            m_gnt   => arb_gnt(' + ks + '),',
-			'            m_done  => arb_done(' + ks + '),',
+			'            m_req   => arb_req' + bits(1) + ',',
+			'            m_we    => arb_we' + bits(4) + ',',
+			'            m_addr  => arb_addr' + bits('SH_AW') + ',',
+			'            m_wdata => arb_wdata' + bits(32) + ',',
+			'            m_gnt   => arb_gnt' + bits(1) + ',',
+			'            m_done  => arb_done' + bits(1) + ',',
 			'            m_rdata => arb_rdata);',
-			'    arb_lrsc(' + str(2 * k + 1) + ' downto ' + str(2 * k) + ') <= "00";',
-			"    arb_lock(" + ks + ") <= '0';",
+			'    arb_lrsc' + bits(2) + ' <= "00";',
+			"    arb_lock" + bits(1) + " <= '0';",
 		]
 		lines += self.emitJtagInstance()
 		return lines
@@ -2517,21 +2544,20 @@ class McuVhdEmitter():
 		# follow nMasters: enabling the DMA takes N to 5 and MW to 3, since 2**MW >= N needs MW=3
 		# at N=5.
 		mw = self.masterW()
-		return [' ' * 8 + 'generic map (N => ' + str(self.nMasters()) + ', ADDR_WIDTH => SH_AW, DATA_WIDTH => 32'
+		return [' ' * 8 + 'generic map (N => ' + self.masterCount() + ', ADDR_WIDTH => SH_AW, DATA_WIDTH => 32'
 			+ ('' if mw == 2 else ', MW => ' + str(mw)) + ')']
 
 	def emitResvGeneric(self):
 		# N follows nMasters so resv_unit's one-hot gnt-to-cur decode reaches index numHarts, the
 		# DMA. A DMA plain write keys cur=numHarts and kills matching reservations, which keeps
 		# cross-hart LR/SC sound across a DMA write.
-		return [' ' * 8 + 'generic map (N => ' + str(self.nMasters()) + ', ADDR_WIDTH => SH_AW)']
+		return [' ' * 8 + 'generic map (N => ' + self.masterCount() + ', ADDR_WIDTH => SH_AW)']
 
 	def emitClintInstance(self):
-		n = self.nHarts()
 		addrW = self.clintAddrW()
 		# The clint.vhd ADDR_W generic default of 4 is the default shape; only non-default widths
 		# are passed explicitly.
-		gm = 'generic map (NHARTS => ' + str(n) + (')' if addrW == 4 else ', ADDR_W => ' + str(addrW) + ')')
+		gm = 'generic map (NHARTS => ' + self.hartCount() + (')' if addrW == 4 else ', ADDR_W => ' + str(addrW) + ')')
 		lines = []
 		lines.append('    clint0: entity work.clint')
 		lines.append(' ' * 8 + gm)
@@ -2549,8 +2575,6 @@ class McuVhdEmitter():
 		return lines
 
 	def emitIrqRouterInstance(self):
-		n = self.nHarts()
-		nm1 = str(n - 1)
 		# ADDR_W is fixed at 10, a full-page decode with CLAIM at word 512, which is the RTL
 		# default, so the generic is never emitted. MW follows the arbiter's s_master width and is
 		# emitted only when it differs from the RTL default 2.
@@ -2561,7 +2585,7 @@ class McuVhdEmitter():
 		# the package, because it compiles standalone in run_irq_router.sh and
 		# //hdl/common/tb:irq_router_rtl, so its 83 and 84 declaration defaults only happen to match
 		# today's map. See irq_router.vhd:152.
-		lines.append('        generic map (NHARTS => ' + str(n) + ', NUM_SRCS => NUM_IRQ_SRCS'
+		lines.append('        generic map (NHARTS => ' + self.hartCount() + ', NUM_SRCS => NUM_IRQ_SRCS'
 			+ ('' if mw == 2 else ', MW => ' + str(mw)) + ',')
 		lines.append(' ' * 21 + 'CLINT_SIP => IRQB_CLINT_MSIP, CLINT_TIP => IRQB_CLINT_MTIP)')
 		lines.append('        port map (')
@@ -2675,7 +2699,7 @@ class McuVhdEmitter():
 		lines.append(ind + 'constant RomMacroAddrBits : natural := ' + str(ROM_MACRO_ADDR_BITS) + ';')
 		lines.append(ind + "constant RomSelZeros      : std_logic_vector(SH_AW-1 downto RomAddrBits) := (others => '0');")
 		lines.append('')
-		return lines
+		return lines + self.emitCountConsts()
 
 	def emitMemslvDecls(self):
 		ind = ' ' * 4
@@ -2736,15 +2760,15 @@ class McuVhdEmitter():
 		lines.append(ind + 'signal ' + 'tcmw_en_any'.ljust(17) + ': std_logic;')
 		lines.append(ind + 'signal ' + 'tcmw_launch'.ljust(17) + ': std_logic;')
 		lines.append(ind + 'signal ' + 'tcmw_stall'.ljust(17) + ': std_logic;')
-		lines.append(ind + 'signal ' + 'tcmw_target'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);')
-		lines.append(ind + 'signal ' + 'tcmw_dark'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);')
+		lines.append(ind + 'signal ' + 'tcmw_target'.ljust(17) + ': std_logic_vector(' + self.lastHart() + ' downto 0);')
+		lines.append(ind + 'signal ' + 'tcmw_dark'.ljust(17) + ': std_logic_vector(' + self.lastHart() + ' downto 0);')
 		lines.append(ind + 'signal ' + 'tcmw_done_any'.ljust(17) + ': std_logic;')
 		lines.append(ind + 'signal ' + 'tcmw_abort'.ljust(17) + ': std_logic;')
 		lines.append(ind + 'signal ' + 'tcmw_q'.ljust(17) + ': std_logic_vector(31 downto 0);')
-		lines.append(ind + 'signal ' + 'tcm_ext_req'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);')
+		lines.append(ind + 'signal ' + 'tcm_ext_req'.ljust(17) + ': std_logic_vector(' + self.lastHart() + ' downto 0);')
 		lines.append(ind + 'signal ' + 'tcm_ext_addr'.ljust(17) + ': std_logic_vector(10 downto 0);')
-		lines.append(ind + 'signal ' + 'tcm_ext_rdata'.ljust(17) + ': std_logic_vector(' + str(32 * n - 1) + ' downto 0);')
-		lines.append(ind + 'signal ' + 'tcm_ext_done'.ljust(17) + ': std_logic_vector(' + str(n - 1) + ' downto 0);')
+		lines.append(ind + 'signal ' + 'tcm_ext_rdata'.ljust(17) + ': std_logic_vector(' + self.hartCount() + '*32-1 downto 0);')
+		lines.append(ind + 'signal ' + 'tcm_ext_done'.ljust(17) + ': std_logic_vector(' + self.lastHart() + ' downto 0);')
 		return lines
 
 	def emitPgenDecls(self):
@@ -2935,7 +2959,7 @@ class McuVhdEmitter():
 				+ EMDASH + ' generate.py and pwr_ctrl.vhd must agree')
 		gm = 'generic map ('
 		if n != 4:
-			gm += 'NHARTS => ' + str(n) + ', '
+			gm += 'NHARTS => ' + self.hartCount() + ', '
 		gm += 'T_SEQ => 4, T_RAIL => 256)'
 		if self.fieldpower:
 			ties = ('prt6_in(7)', 'prt6_in(6)',
@@ -2996,8 +3020,8 @@ class McuVhdEmitter():
 			if name == 'a0':
 				ports += ['a0' + self.hartBits(width, h, h) + ' => a0_' + str(h) for h in range(1, n)]
 			else:
-				ports.append(net + ' => ' + net + self.hartBits(width, 1, n - 1))
-		lines = ['    iso0: entity work.tile_isolation', '        generic map (', '            NHARTS => ' + str(n) + ',',
+				ports.append(net + ' => ' + net + self.tileBits(width))
+		lines = ['    iso0: entity work.tile_isolation', '        generic map (', '            NHARTS => ' + self.hartCount() + ',',
 			'            SH_AW => SH_AW', '        )', '        port map (']
 		lines += ['            ' + p + ',' for p in ports[:-1]] + ['            ' + ports[-1], '        );']
 		# An overlay that puts hardware inside the channel tiles adds its outbound signals' clamp rows here, so a
