@@ -2,8 +2,9 @@
 
 Castalia with its five harts on a Digilent Nexys Video, part `xc7a200tsbg484-1`:
 the board top, its LFXT generator, its constraints, a boot bench, and the Vivado
-build and programming scripts. The chip is the tracked `hdl/common/MCU.vhd`
-with the `hdl/fpga/` cells, as
+build and programming scripts. The chip is
+[`config/fpga_castalia.json`](../../../platform/common/config/fpga_castalia.json),
+the default Castalia plus the `a0` ports that light the pass LEDs, with the `hdl/fpga/` cells, as
 [`opensource_sim/fpga_castalia/`](../../../opensource_sim/fpga_castalia/BUILD.bazel)
 lists it; this folder adds the clocks, the reset, and the pins. No bitstream is
 tracked. Run everything from the repo root.

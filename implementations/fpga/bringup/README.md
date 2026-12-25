@@ -67,8 +67,8 @@ other than `fpga_default` it adds:
   passes `--tie P5.7=1 --tie P5.6=0`, PGOOD and its strap, or the boot gate holds
   every hart in reset.
 
-`//opensource_sim/fpga_castalia:fpga_top` is that top for Castalia, the tracked
-`hdl/common/MCU.vhd`.
+`//opensource_sim/fpga_castalia:fpga_top` is that top for Castalia,
+`config/fpga_castalia.json`. The configuration needs `testPorts.a0`.
 
 | `fpga_top` port | Wire to |
 |---|---|

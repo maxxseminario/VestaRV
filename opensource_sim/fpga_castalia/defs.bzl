@@ -1,12 +1,12 @@
-"""Analysis order for Castalia on an FPGA: the tracked hdl/common/MCU.vhd.
+"""Analysis order for Castalia on an FPGA, config/fpga_castalia.json.
 
-The RTL these lists name IS the tracked pair. hdl/common/MCU.vhd and
-hdl/common/MemoryMap.vhd are the default-knob Castalia, five harts with every
-peripheral, the NPU, and the debug module, and that is the chip the board
-builds. So nothing is spliced: the list is //opensource_sim/mcu's VESTA_MCU_RTL,
-in its order, with the hdl/fpga/ cells in place of the cells they supersede.
+The chip is the default Castalia, five harts with every peripheral, the NPU,
+and the debug module, plus the a0 ports that light the pass LEDs. Only the top
+level differs from the tracked one, so the list is //opensource_sim/mcu's
+VESTA_MCU_RTL without MCU_TOP_RTL, in its order, with the hdl/fpga/ cells in
+place of the cells they supersede. BUILD.bazel adds the generated top level.
 
-    VESTA_MCU_RTL, each FPGA_SUBS key replaced where it stands
+    VESTA_MCU_RTL, each FPGA_SUBS key replaced  +  generated top level
 
 WHAT IS SUBSTITUTED. The table is //opensource_sim/fpga_default:defs.bzl's
 FPGA_SUBS, loaded and not copied, so the one-hart cut and this chip take the
@@ -16,7 +16,7 @@ each substitution; hdl/fpga/README.md states the rule they follow, exactly one
 file per entity.
 
 NOTHING IS DROPPED. //opensource_sim/fpga_default drops NPU.vhd, PINMUX, DMA,
-and TRNG because fpga_default.json pins them off. The tracked pair instantiates
+and TRNG because fpga_default.json pins them off. This chip has
 all of them, so they stay.
 
 THE TRNG. The spine carries hdl/common/periph/TrngRoEnsemble_sim.vhd, a 32-bit
@@ -39,10 +39,10 @@ load(
     "FPGA_PRIM_XILINX",
     "FPGA_SUBS",
 )
-load("//opensource_sim/mcu:defs.bzl", "VESTA_MCU_RTL")
+load("//opensource_sim/mcu:defs.bzl", "MCU_TOP_RTL", "VESTA_MCU_RTL")
 
 _MEMORY_MAP = "hdl/common/MemoryMap.vhd"
-_MCU = "hdl/common/MCU.vhd"
+_TOP = len(MCU_TOP_RTL)
 _TRNG_SIM = "hdl/common/periph/TrngRoEnsemble_sim.vhd"
 _TRNG_RINGS = "hdl/common/periph/TrngRoEnsemble.vhd"
 
@@ -54,12 +54,12 @@ def _split():
              (VESTA_MCU_RTL[1], _MEMORY_MAP) +
              "This list takes the tracked memory-map package from the spine; " +
              "re-anchor this file.")
-    if VESTA_MCU_RTL[-1] != _MCU:
-        fail("opensource_sim/fpga_castalia/defs.bzl: VESTA_MCU_RTL no longer ends at %s, " % _MCU +
-             "so this list no longer ends at the tracked MCU top; re-anchor " +
-             "this file.")
+    if VESTA_MCU_RTL[-_TOP:] != MCU_TOP_RTL:
+        fail("opensource_sim/fpga_castalia/defs.bzl: VESTA_MCU_RTL no longer ends at MCU_TOP_RTL, " +
+             "so the generated top level can no longer simply replace it; " +
+             "re-anchor this file.")
     for sim in FPGA_SUBS:
-        if sim not in VESTA_MCU_RTL[2:-1]:
+        if sim not in VESTA_MCU_RTL[2:-_TOP]:
             fail("opensource_sim/fpga_castalia/defs.bzl: %s is no longer in VESTA_MCU_RTL " % sim +
                  "between MemoryMap.vhd and MCU.vhd, so the hdl/fpga/ cell that " +
                  "replaces it would be analyzed on top of nothing; re-anchor " +
@@ -70,7 +70,7 @@ def _split():
              "the ring oscillators of %s; substitute the LFSR here." % _TRNG_RINGS)
 
     rtl = []
-    for f in VESTA_MCU_RTL:
+    for f in VESTA_MCU_RTL[:-_TOP]:
         if f in FPGA_SUBS:
             rtl.extend(FPGA_SUBS[f])
             continue

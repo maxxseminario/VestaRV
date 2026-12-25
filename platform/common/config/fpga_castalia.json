@@ -1,0 +1,9 @@
+{
+  "_comment": "Castalia for an FPGA board: the default chip plus the a0 ports, which light the pass LEDs.",
+
+  "chipName": "FpgaCastalia",
+
+  "testPorts": {
+    "a0": true
+  }
+}

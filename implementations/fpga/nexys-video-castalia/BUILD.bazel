@@ -6,8 +6,8 @@
 #   :boot          GHDL: the board boots rv32ui-p-simple out of a SPI flash model on Pmod JB
 #                  through the real boot ROM, and LD1 comes on
 #
-# The chip is exactly //opensource_sim/fpga_castalia's: the tracked hdl/common/MCU.vhd and
-# MemoryMap.vhd and the same hdl/fpga/ cells. This package adds the board around it and
+# The chip is exactly //opensource_sim/fpga_castalia's: the generated MCU.vhd of
+# config/fpga_castalia.json and the same hdl/fpga/ cells. This package adds the board around it and
 # nothing to it. build.tcl and program.tcl run in Vivado and are not Bazel targets.
 #
 # The bench needs two files at the runfiles root, as //implementations/fpga/bringup's do:
@@ -32,6 +32,7 @@ _BOARD_SRCS = [
 _SIM_SRCS = [
     "//opensource_sim/fpga_castalia:fpga_castalia_macro_srcs",
     "//opensource_sim/fpga_castalia:fpga_castalia_srcs",
+    "//opensource_sim/fpga_castalia:fpga_castalia_top_rtl",
     _CHIP_TOP,
     "//implementations/fpga/synth:mmcm_1mhz_sim.vhd",
 ] + _BOARD_SRCS
@@ -91,6 +92,7 @@ vhdl_source_manifest(
     srcs = [
         "//opensource_sim/fpga_castalia:fpga_castalia_macro_srcs",
         "//opensource_sim/fpga_castalia:fpga_castalia_vivado_srcs",
+        "//opensource_sim/fpga_castalia:fpga_castalia_top_rtl",
         _CHIP_TOP,
         "//implementations/fpga/synth:mmcm_1mhz.vhd",
     ] + _BOARD_SRCS,

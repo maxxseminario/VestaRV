@@ -72,7 +72,7 @@ jobs:
       #   castalia_bench:all      the Debug Module over the raw DMI port and over JTAG
       #   *_elaborate             the generated MCU.vhd for castalia, castalia_b
       #                           (every isa.* knob on) and fpga_default (hdl/fpga cells)
-      #   fpga_castalia:all       the tracked MCU.vhd and its fpga_top on the hdl/fpga cells
+      #   fpga_castalia:all       five-hart Castalia and its fpga_top on the hdl/fpga cells
       #   fpga/bringup:all        SPI-flash boot of fpga_default through the real ROM
       #   fpga/nexys-video-1hart  the same boot through the Nexys Video board top (~2 min)
       #   fpga/nexys-video-castalia  the same boot with five harts, at 1 MHz (~4 min)

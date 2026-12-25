@@ -2,7 +2,7 @@
 
 Synthesizable stand-ins for the ASIC macros and cells, under the same entity
 names, for the `fpga_default` configuration (one `rv32imac` hart) and for
-Castalia, the tracked `hdl/common/MCU.vhd`, on an FPGA.
+Castalia (`fpga_castalia`) on an FPGA.
 
 **Exactly one file per entity may be in a file list.** `hdl/common/sim/`,
 `hdl/common/commune/` and this directory declare the same entities; with two,

@@ -98,6 +98,8 @@ def main():
     # Bonded pads that are MCU ports by name: the JTAG pins. (vhdl_port, mode, pad_name, package_pin)
     direct = [(p["name"].lower(), names[p["name"].lower()][1], p["name"], p["pin"]) for p in ring["pins"]
               if "gpio" not in p and p["name"].lower() in names and names[p["name"].lower()][2].split(":=")[0].strip() == "std_logic"]
+    if "a0" not in names:
+        sys.exit("gen_fpga_top: MCU has no a0 port; set testPorts.a0 in the configuration")
     tiles = sorted(int(re.match(r"a0_(\d+)$", n).group(1)) for n in names if re.match(r"a0_\d+$", n))
     pkg = ring.get("package", {})
     pkg_desc = "%s-%s" % (pkg.get("type", "?"), pkg.get("pinCount", "?"))
