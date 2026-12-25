@@ -6,9 +6,11 @@ per-tile (topology B) MCUs, whose generator lives in the private analog overlay.
 
   --mode public    hermetic, runs everywhere (//hdl/common/power:iso_clamp_negctrl_test).
                    1. the tracked tree passes;
-                   2. the tracked tree with one gated-output clamp deleted from
-                      hdl/common/MCU.vhd fails, naming that output;
-                   3. a synthetic per-tile fixture (an entity named hart_tile_pt whose
+                   2. one gated-output clamp deleted from hdl/argus/MCU.vhd, which has one
+                      assignment for each clamp, fails, naming that output;
+                   3. each mistake of BLOCK_MISTAKES in tile_isolation.vhd and of
+                      TOP_MISTAKES in hdl/common/MCU.vhd fails, naming the mistake;
+                   4. a synthetic per-tile fixture (an entity named hart_tile_pt whose
                       afe_sar_rdy / afe_sar_d are the allowlist's always_on_outputs) passes
                       with the two returns unclamped, fails with a switched output's clamp
                       deleted, and fails with the returns clamped again (stale exemption).
@@ -22,7 +24,7 @@ per-tile (topology B) MCUs, whose generator lives in the private analog overlay.
                    Present -> generates every overlay configuration with
                    "afeTopology": "per_tile" into a temporary --out, audits each MCU.vhd
                    against its tile entity (hart_tile_ptd when afeSarDco, else
-                   hart_tile_pt), then mutates it: one switched-output clamp deleted, and
+                   hart_tile_pt), then mutates it: one input of the clamp block left open, and
                    for afeSarDco builds one SAR-DCO status clamp deleted, must each FAIL;
                    every afe_sar_rdy clamped again must FAIL as a stale exemption.
                    Nothing is written into the source tree.
@@ -95,6 +97,67 @@ def write(path, text):
 
 # ---------------------------------------------------------------------------------- public
 
+# (what, text in the source, text with the mistake, part of the failure that must follow)
+BLOCK_MISTAKES = [
+	('a missing clamp', "        arb_lock(h) <= tile_lock(h) when iso_en(h) = '0' else '0';\n", '',
+	 'output arb_lock has no clamp'),
+	('an output without its clamp', "arb_lock(h) <= tile_lock(h) when iso_en(h) = '0' else '0';",
+	 'arb_lock(h) <= tile_lock(h);', 'is not a clamp'),
+	('a clamp to 1', "tile_lock(h) when iso_en(h) = '0' else '0'", "tile_lock(h) when iso_en(h) = '0' else '1'",
+	 'NON-ZERO else arm'),
+	('a vector clamp to 1', "tile_we(h*4+3 downto h*4) when iso_en(h) = '0' else (others => '0')",
+	 "tile_we(h*4+3 downto h*4) when iso_en(h) = '0' else (others => '1')", 'NON-ZERO else arm'),
+	('an inverted enable', "tile_req(h) when iso_en(h) = '0'", "tile_req(h) when iso_en(h) = '1'", 'is not a clamp'),
+	('the enable of hart 1 for all', "tile_req(h) when iso_en(h)", "tile_req(h) when iso_en(1)", 'is not a clamp'),
+	('the input of another hart', "<= tile_req(h) when", "<= tile_req(NHARTS-h) when", 'cannot follow'),
+	('a slice one bit off', "<= tile_we(h*4+3 downto h*4) when", "<= tile_we(h*4+2 downto h*4-1) when",
+	 'not the field of hart h'),
+	('a path around the clamps', "    end generate;\n\nend architecture;",
+	 "    end generate;\n\n    arb_lock <= tile_lock;\n\nend architecture;", 'one generate loop'),
+	('two outputs of one input', "arb_lock(h) <= tile_lock(h)", "arb_lock(h) <= tile_req(h)", 'more than one clamp'),
+]
+TOP_MISTAKES = [
+	('a tile output on the bits of another hart', '=> tile_req(1),', '=> tile_req(2),', 'sh_req => tile_req(2) crosses'),
+	('a tile output on a shifted slice', '=> tile_we(7 downto 4),', '=> tile_we(8 downto 5),',
+	 'sh_we => tile_we(8 downto 5) crosses'),
+	('an address slice of another hart', '=> tile_addr(3*SH_AW-1 downto 2*SH_AW),',
+	 '=> tile_addr(4*SH_AW-1 downto 3*SH_AW),', 'sh_addr => tile_addr(4*SH_AW-1 downto 3*SH_AW) crosses'),
+	('a tile output straight to the bus', '=> tile_req(1),', '=> arb_req(1),', 'sh_req => arb_req(1) crosses'),
+	('a tile output left open', '=> tile_lock(3),', '=> open,', 'leaves gated output sh_lock unconnected'),
+	('two harts with swapped enables', '=> pd_iso_en(1),', '=> pd_iso_en(2),', 'tile_req(1) crosses'),
+	('an unclamped signal in always-on logic', '\nend architecture', '\n    evil <= tile_req(1);\n\nend architecture',
+	 'tile_req carries unclamped tile outputs'),
+	('an unclamped signal at an always-on block', 'req      => arb_req,', 'req      => tile_req,',
+	 'tile_req carries unclamped tile outputs'),
+	('an unclamped signal at an input of a tile', '=> arb_gnt(2),', '=> tile_req(1),',
+	 'tile_req carries unclamped tile outputs'),
+	('a block input left out', r'\n +tile_lock +=> tile_lock,.*', '', 'only one of input tile_lock and output arb_lock'),
+	('a block output left out', r'\n +arb_lock +=> arb_lock\(4 downto 1\),.*', '',
+	 'only one of input tile_lock and output arb_lock'),
+	('a block input and output left out',
+	 r'\n +tile_lock +=> tile_lock,.*((?:\n.*)*?)\n +arb_lock +=> arb_lock\(4 downto 1\),.*', r'\1', 'tile_lock(1) crosses'),
+	('swapped enables at the block', r'\biso_en +=> pd_iso_en,', 'iso_en(1) => pd_iso_en(2), iso_en(2) => pd_iso_en(1),',
+	 'iso_en is not connected to pd_iso_en'),
+	('another signal as the enable', r'\biso_en +=> pd_iso_en,', 'iso_en => pd_sleep,', 'expected pd_iso_en'),
+	('an enable vector in reverse order', r'(signal pd_iso_en +: std_logic_vector)\(4 downto 1\)', r'\1(1 to 4)',
+	 'iso_en => pd_iso_en does not keep every hart'),
+	('a bus slice one hart off', '=> arb_req(4 downto 1),', '=> arb_req(5 downto 2),', 'does not keep every hart'),
+	('two swapped a0 outputs', r'(a0\(63 downto 32\) +=> )a0_1,', r'\1a0_2,', 'is hart 1 but goes to a0_2'),
+	('an unclamped vector as a block output', '=> arb_lock(4 downto 1),', '=> tile_req(4 downto 1),',
+	 'tile_req carries unclamped tile outputs'),
+	('a wrong number of harts', r'(iso0: (?:.*\n){2} +NHARTS +=> )5', r'\g<1>4', 'does not keep every hart'),
+]
+
+
+def plant(src, old, new):
+	"""src with a mistake at the first place where old, plain text or else a pattern, is found."""
+	if old in src:
+		return src.replace(old, new, 1)
+	out, n = re.subn(old, new, src, count=1)
+	assert n == 1, 'nothing to change: ' + old
+	return out
+
+
 FIXTURE_ENTITY = '''library ieee;
 use ieee.std_logic_1164.all;
 entity hart_tile_pt is
@@ -147,23 +210,33 @@ def mode_public(args, g):
 	print('[1] tracked tree, entity hart_tile')
 	g.expect_ok('tracked tree', *run_audit(files, args.entity, allow))
 
-	mcu = [f for f in files if f.endswith('hdl/common/MCU.vhd')]
-	if len(mcu) != 1:
-		g.bad.append('hdl/common/MCU.vhd not in the source manifest (%s)' % mcu)
-		return
-	src = open(mcu[0], encoding='utf-8').read()
-	rows = clamp_lines(src)
-	if not rows:
-		g.bad.append('hdl/common/MCU.vhd has no clamp rows; the negative control has nothing to cut')
-		return
-	line, val, h = rows[0]
-	mut = write(os.path.join(tmp, 'pub', 'MCU.vhd'), drop(src, line))
-	print('[2] hdl/common/MCU.vhd with the clamp of %s (hart %d) deleted' % (val, h))
-	g.expect_fail('MCU.vhd minus one clamp',
-	              run_audit([mut if f == mcu[0] else f for f in files], args.entity, allow)[0],
-	              '=> %s crosses' % val)
+	source = {}
+	for name in ('hdl/argus/MCU.vhd', 'hdl/common/MCU.vhd', 'hdl/common/tile_isolation.vhd'):
+		hit = [f for f in files if f.endswith(name)]
+		if len(hit) != 1:
+			g.bad.append('%s not in the source manifest (%s)' % (name, hit))
+			return
+		source[name] = hit[0]
 
-	print('[3] synthetic per-tile fixture, entity hart_tile_pt')
+	def with_file(name, tag, text):
+		"""The failures of Argus, or of the top level and the clamp block, with one file replaced."""
+		mut = write(os.path.join(tmp, tag, os.path.basename(name)), text)
+		used = [name] if 'argus' in name else [n for n in source if 'argus' not in n]
+		return run_audit([mut if n == name else source[n] for n in used], args.entity, allow)[0]
+
+	name = 'hdl/argus/MCU.vhd'
+	src = open(source[name], encoding='utf-8').read()
+	line, val, h = clamp_lines(src)[0]
+	print('[2] %s with the clamp of %s (hart %d) deleted' % (name, val, h))
+	g.expect_fail('MCU.vhd minus one clamp', with_file(name, 'argus', drop(src, line)), '=> %s crosses' % val)
+
+	print('[3] mistakes in the clamp block and in its use')
+	for name, mistakes in (('hdl/common/tile_isolation.vhd', BLOCK_MISTAKES), ('hdl/common/MCU.vhd', TOP_MISTAKES)):
+		src = open(source[name], encoding='utf-8').read()
+		for n, (what, old, new, needle) in enumerate(mistakes):
+			g.expect_fail(what, with_file(name, 'mistake%d' % n, plant(src, old, new)), needle)
+
+	print('[4] synthetic per-tile fixture, entity hart_tile_pt')
 	ent = write(os.path.join(tmp, 'fix', 'hart_tile_pt.vhd'), FIXTURE_ENTITY)
 	good = write(os.path.join(tmp, 'fix', 'MCU.vhd'), fixture_mcu(False))
 	g.expect_ok('fixture, converter returns unclamped', *run_audit([good], ent, allow))
@@ -267,13 +340,18 @@ def mode_pertile(args, g):
 		rows = clamp_lines(src)
 		sw = [r for r in rows if 'sdco' not in r[1]]
 		cuts = [('switched output', sw[0])] if sw else []
+		block_input = re.search(r'\n +tile_req +=> (\w+),.*', src)
+		if block_input:
+			mut = write(os.path.join(tmp, name + '_block', 'MCU.vhd'), src.replace(block_input.group(), '', 1))
+			g.expect_fail('%s minus the tile_req input of the clamp block' % name,
+			              run_audit([mut], ent, allow)[0], '=> %s(1) crosses' % block_input.group(1))
 		if sardco:
 			sd = clamp_lines(src, 'sdco_')
 			if sd:
 				cuts.append(('SAR-DCO status', sd[0]))
 			else:
 				g.bad.append('%s: afeSarDco build has no sdco_* clamp rows' % name)
-		if not cuts:
+		if not sw and not block_input:
 			g.bad.append('%s: no clamp rows to cut' % name)
 		for kind, (line, val, h) in cuts:
 			mut = write(os.path.join(tmp, name + '_cut_' + kind.split()[0], 'MCU.vhd'), drop(src, line))

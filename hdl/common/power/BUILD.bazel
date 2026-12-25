@@ -27,10 +27,10 @@ genrule(
 # PROVES that no output of a power-gated hart_tile instance reaches the always-on side
 # unclamped. Isolation here is NOT a CPF rule and therefore NOT tool-inserted (Genus:
 # CPI-502 / CPI-517 zero isolation cells; Xcelium: LPNOISO, both correct), so nothing in
-# the implementation flow checks that the explicit RTL clamp set in the generated MCU.vhd
-# is complete. An unclamped crossing is a floating pin of a dark domain sampled by
-# always-on logic, and it passes synthesis, P&R, LVS and the whole functional regression,
-# because none of those power the domain down. The dynamic counterpart is the Xcelium LPS
+# the implementation flow checks that the explicit RTL clamp set (tile_isolation.vhd in the
+# generated MCU.vhd) is complete. An unclamped crossing is a floating pin of a dark domain
+# sampled by always-on logic, and it passes synthesis, P&R, LVS and the whole functional
+# regression, because none of those power the domain down. The dynamic counterpart is the Xcelium LPS
 # bench (`make -C platform/common verify-lps`), which needs a Cadence licence and is
 # therefore not a Bazel test.
 #
@@ -59,7 +59,8 @@ py_test(
 )
 
 # PROVES the audit above can fail. The tracked tree passes; the same tree with one
-# gated-output clamp deleted from hdl/common/MCU.vhd must fail naming that output; and a
+# gated-output clamp deleted from hdl/argus/MCU.vhd must fail naming that output; so must
+# every mistake planted in tile_isolation.vhd and in its use in hdl/common/MCU.vhd; and a
 # synthetic per-tile fixture (an entity named hart_tile_pt, written by the script, carrying
 # only the port names this package's allowlist already names) passes with its
 # always_on_outputs unclamped, fails with a switched output's clamp deleted, and fails with
@@ -97,8 +98,8 @@ py_test(
 # `local`), and `external` keeps a cached PASS from hiding an overlay change. Overlay
 # absent (public CI) -> it prints SKIPPED and passes; iso_clamp_negctrl_test is the public
 # half. Overlay present -> every overlay configuration with "afeTopology": "per_tile" is
-# generated into a temporary --out and audited, and each MCU is mutated (a switched-output
-# clamp deleted; for afeSarDco builds a SAR-DCO status clamp deleted; every afe_sar_rdy
+# generated into a temporary --out and audited, and each MCU is mutated (an input of the
+# clamp block left open; for afeSarDco builds a SAR-DCO status clamp deleted; every afe_sar_rdy
 # clamped again) and must FAIL. `make -C platform/common iso-clamp-pertile` runs it with
 # the overlay required.
 py_test(

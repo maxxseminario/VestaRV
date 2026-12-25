@@ -2139,7 +2139,50 @@ class McuVhdEmitter():
 		lines.append(self.sigDecl('hart0_rstn', 'std_logic;'))
 		return lines
 
+	def tileOutputs(self):
+		'''The outputs of the switchable hart tiles: (short name, bits per hart, signal on the always-on side).
+		tile_isolation has an input tile_NAME and an output with the last name for each of them.
+		A clamped dbg_halted looks like a running hart, so the Debug Module reads dbg_unavail first. A clamped
+		tcm_ext_done never ends an access, so the aperture FSM ends it itself for a hart that is off.
+		'''
+		outs = [('req', 1, 'arb_req'), ('we', 4, 'arb_we'), ('addr', 'SH_AW', 'arb_addr'), ('wdata', 32, 'arb_wdata'),
+			('lrsc', 2, 'arb_lrsc'), ('lock', 1, 'arb_lock'), ('a0', 32, 'a0')]
+		if self.debug:
+			outs.append(('halted', 1, 'dbg_halted'))
+		if self.apertures():
+			outs += [('tcm_rdata', 32, 'tcm_ext_rdata'), ('tcm_done', 1, 'tcm_ext_done')]
+		return outs
+
+	def hartBits(self, width, first, last):
+		'''The bits of harts first to last in a vector with one field of width bits for each hart.'''
+		if width == 'SH_AW':
+			return '(' + str(last + 1) + '*SH_AW-1 downto ' + ('' if first == 1 else str(first) + '*') + 'SH_AW)'
+		return '(' + str((last + 1) * width - 1) + ' downto ' + str(first * width) + ')'
+
+	def tileNet(self, h, name):
+		'''The net on output name of hart tile h, before isolation. Argus has one signal for each hart.'''
+		if self.isArgusFamily():
+			if name == 'halted':
+				return 'dbg_halted_raw(' + str(h) + ')'
+			return ('a0_' + str(h) if name == 'a0' else 'tile' + str(h) + '_' + name) + '_raw'
+		width = dict((n, w) for n, w, _ in self.tileOutputs())[name]
+		return 'tile_' + name + ('(' + str(h) + ')' if width == 1 else self.hartBits(width, h, h))
+
 	def emitTileRawDecls(self):
+		lines = []
+		if self.isArgusFamily():
+			lines = self.emitArgusRawDecls()
+		elif self.tileTop() > 1:
+			lines = [self.sigDecl('tile_' + name, 'std_logic_vector' + self.hartBits(width, 1, self.tileTop() - 1) + ';')
+				for name, width, _ in self.tileOutputs()]
+		if not self.a0Ports:
+			# The benches read each hart's a0 here, by external name.
+			for a0 in ['a0'] + ['a0_' + str(h) for h in range(1, self.nHarts())]:
+				lines.append(self.sigDecl(a0, 'std_logic_vector(31 downto 0);'))
+		return lines
+
+	def emitArgusRawDecls(self):
+		'''One signal for each output of each hart, the form of the frozen Argus top level.'''
 		# _raw nets exist to pass the isolation clamps, so they cover the clamped tiles 1..N-1
 		# only. Hart 0 drives the arbiter and the testbench directly.
 		n = self.tileTop()
@@ -2149,18 +2192,8 @@ class McuVhdEmitter():
 				('lrsc', 'std_logic_vector(1 downto 0);'), ('lock', 'std_logic;')]:
 			for h in range(1, n):
 				lines.append(self.sigDecl('tile' + str(h) + '_' + kind + '_raw', rng))
-		# The TCM aperture port's two outputs cross the power boundary like every other tile output
-		# and get the same clamp treatment; the consequence is spelled out at the clamp itself.
-		for h in range(1, n):
-			if self.apertures():
-				lines.append(self.sigDecl('tile' + str(h) + '_tcmrd_raw', 'std_logic_vector(31 downto 0);'))
-				lines.append(self.sigDecl('tile' + str(h) + '_tcmdone_raw', 'std_logic;'))
 		for h in range(1, n):
 			lines.append(self.sigDecl('a0_' + str(h) + '_raw', 'std_logic_vector(31 downto 0);'))
-		if not self.a0Ports:
-			# The benches read each hart's a0 here, by external name.
-			for a0 in ['a0'] + ['a0_' + str(h) for h in range(1, self.nHarts())]:
-				lines.append(self.sigDecl(a0, 'std_logic_vector(31 downto 0);'))
 		return lines
 
 	def emitShMasterDecl(self):
@@ -2335,9 +2368,11 @@ class McuVhdEmitter():
 			self.sigDecl('dbg_haltreq', 'std_logic_vector(' + nm1 + ' downto 0);'),
 			self.sigDecl('dbg_resethaltreq', 'std_logic_vector(' + nm1 + ' downto 0);'),
 			self.sigDecl('dbg_halted', 'std_logic_vector(' + nm1 + ' downto 0);'),
+		] + ([] if not self.isArgusFamily() else [
 			# Only the clamped tiles need a _raw halted wire; hart 0 connects straight to the DM
 			# because it is always-on in both shapes.
 			self.sigDecl('dbg_halted_raw', 'std_logic_vector(' + str(self.tileTop() - 1) + ' downto 1);'),
+		]) + [
 			self.sigDecl('dbg_unavail', 'std_logic_vector(' + nm1 + ' downto 0);'),
 			'',
 			self.sigDecl('dm_req_valid', 'std_logic;'),
@@ -2941,12 +2976,57 @@ class McuVhdEmitter():
 		return lines
 
 	def emitIsoClamps(self):
-		# Clamps exist per power domain, so hart 0 has no clamp row: its outputs reach the arbiter
-		# and the testbench directly. On an orchestrator configuration hart 0 is the orchestrator,
-		# so that statement needs no exception.
+		'''The isolation clamps of the switchable harts. Hart 0 is always on and has none: its outputs
+		reach the arbiter and the testbench directly.
+		COMPLETENESS IS GATED, not inspected. An unclamped hart_tile output is a floating pin of a dark
+		domain, and it passes synthesis, P&R, LVS and the whole functional regression, because none of
+		those power the domain down. //hdl/common/power:iso_clamp_audit_test follows every OUT port of
+		every gated tile through these lines and through tile_isolation.vhd. Isolation is NOT a CPF rule
+		(cpf/hart_tile.cpf has none on purpose), so nothing else checks it.
+		A new tile output needs a row in tileOutputs() and a port pair in tile_isolation.vhd.
+		'''
 		n = self.tileTop()
-		lines = []
+		if self.isArgusFamily():
+			return self.emitArgusClamps()
+		if n <= 1:
+			return []
+		ports = ['iso_en => pd_iso_en']
+		ports += ['tile_' + name + ' => tile_' + name for name, _, _ in self.tileOutputs()]
+		for name, width, net in self.tileOutputs():
+			if name == 'a0':
+				ports += ['a0' + self.hartBits(width, h, h) + ' => a0_' + str(h) for h in range(1, n)]
+			else:
+				ports.append(net + ' => ' + net + self.hartBits(width, 1, n - 1))
+		lines = ['    iso0: entity work.tile_isolation', '        generic map (', '            NHARTS => ' + str(n) + ',',
+			'            SH_AW => SH_AW', '        )', '        port map (']
+		lines += ['            ' + p + ',' for p in ports[:-1]] + ['            ' + ports[-1], '        );']
+		# An overlay that puts hardware inside the channel tiles adds its outbound signals' clamp rows here, so a
+		# dark tile drives nothing into the always-on logic.
 		for h in range(1, n):
+			rows = self.overlay.call('mcuIsoClamps', default=[], emitter=self, hart=h)
+			if rows:
+				lines += ['', '    -- Other outputs of hart ' + str(h) + ', held at 0 while its power is off']
+				lines += self.clampRows(h, rows)
+		return lines
+
+	def clampRows(self, h, rows):
+		'''One clamp for each row (target, value, value while off, long). Short lines pad the left side to 24
+		and the right to 16; the long ones align to themselves with one space.
+		'''
+		lhsPad, rhsPad, longPad = 24, 16, 0
+		for lhs, rhs, els, lng in rows:
+			if lng:
+				longPad = max(longPad, len(lhs) + 1)
+			else:
+				lhsPad = max(lhsPad, len(lhs) + 1)
+				rhsPad = max(rhsPad, len(rhs) + 1)
+		return [' ' * 4 + lhs.ljust(longPad if lng else lhsPad) + '<= ' + (rhs + ' ' if lng else rhs.ljust(rhsPad))
+			+ 'when pd_iso_en(' + str(h) + ") = '0' else " + els + ';' for lhs, rhs, els, lng in rows]
+
+	def emitArgusClamps(self):
+		'''One assignment for each output of each hart, the form of the frozen Argus top level.'''
+		lines = []
+		for h in range(1, self.tileTop()):
 			hs = str(h)
 			addrLo = 'SH_AW' if h == 1 else hs + '*SH_AW'
 			wdataLo = '32' if h == 1 else hs + '*32'
@@ -2959,48 +3039,11 @@ class McuVhdEmitter():
 				('arb_lock(' + hs + ')', 'tile' + hs + '_lock_raw', "'0'", False),
 				('a0_' + hs, 'a0_' + hs + '_raw', "(others => '0')", False),
 			]
-			# dbg_halted is the eighth clamped tile output. It must be here or a dark tile's unpowered
-			# output propagates into the always-on Debug Module. Clamping it to '0' is necessary and
-			# not sufficient, because '0' is indistinguishable from running, which is why dbg_unavail
-			# exists and why the DM consults it before halted.
 			if self.debug:
 				rows.append(('dbg_halted(' + hs + ')', 'dbg_halted_raw(' + hs + ')', "'0'", False))
-			# The TCM aperture port's outputs. The clamp on tcm_ext_done is correct, since a dark tile
-			# must not drive the always-on fabric, and it means a gated tile can never complete a
-			# transaction initiated from outside it. The aperture FSM therefore synthesizes its own
-			# completion-with-zeros off the same pd_iso_en and tile_rstn state, and never waits on this
-			# wire for a tile it knows is dark.
-			if self.apertures():
-				rows.append(('tcm_ext_rdata(' + str(32 * h + 31) + ' downto ' + str(32 * h) + ')',
-					'tile' + hs + '_tcmrd_raw', "(others => '0')", True))
-				rows.append(('tcm_ext_done(' + hs + ')', 'tile' + hs + '_tcmdone_raw', "'0'", False))
-			# An overlay that puts hardware inside the channel tiles adds its outbound signals' clamp
-			# rows here, so they get the same treatment every other tile output does: a dark tile
-			# drives nothing into the always-on fabric.
-			rows.extend(self.overlay.call('mcuIsoClamps', default=[], emitter=self, hart=h))
-			# COMPLETENESS OF THIS ROW SET IS GATED, not inspected. A new hart_tile output that
-			# reaches the always-on side and gets no row here is a floating pin of a dark domain:
-			# it passes synthesis, P&R, LVS and the whole functional regression, because none of
-			# those power the domain down. //hdl/common/power:iso_clamp_audit_test reads the
-			# generated MCU.vhd back, matches every OUT port of every gated hart_tile instance
-			# against these assignments, and fails on an output that is neither clamped here nor
-			# carried with a reason in hdl/common/power/iso_clamp_allowlist.json. Isolation is NOT
-			# a CPF rule (cpf/hart_tile.cpf has none on purpose), so nothing else checks it.
-			# Golden-master columns: short lines pad the left side to 24 and the right to 16; the long
-			# addr and wdata pair aligns to itself with one space.
-			lhsPad, rhsPad, longPad = 24, 16, 0
-			for lhs, rhs, els, lng in rows:
-				if lng:
-					longPad = max(longPad, len(lhs) + 1)
-				else:
-					lhsPad = max(lhsPad, len(lhs) + 1)
-					rhsPad = max(rhsPad, len(rhs) + 1)
 			if h > 1:
 				lines.append('')
-			for lhs, rhs, els, lng in rows:
-				lines.append(' ' * 4 + lhs.ljust(longPad if lng else lhsPad) + '<= '
-					+ (rhs + ' ' if lng else rhs.ljust(rhsPad))
-					+ 'when pd_iso_en(' + hs + ") = '0' else " + els + ';')
+			lines += self.clampRows(h, rows)
 		return lines
 
 	def tileInstance(self, h):
@@ -3028,22 +3071,20 @@ class McuVhdEmitter():
 		lines.append('            mtip_in   => clint_mtip(' + hs + '),')
 		lines.append('            meip_in   => meip(' + hs + '),')
 		if self.debug:
-			# dbg_halted leaves a gateable domain, so it lands on _raw and passes the iso clamp with
-			# every other tile output.
 			lines.append('            dbg_haltreq      => dbg_haltreq(' + hs + '),')
 			lines.append('            dbg_resethaltreq => dbg_resethaltreq(' + hs + '),')
-			lines.append('            dbg_halted       => dbg_halted_raw(' + hs + '),')
-		lines.append('            sh_req    => tile' + hs + '_req_raw,')
-		lines.append('            sh_we     => tile' + hs + '_we_raw,')
-		lines.append('            sh_addr   => tile' + hs + '_addr_raw,')
-		lines.append('            sh_wdata  => tile' + hs + '_wdata_raw,')
+			lines.append('            dbg_halted       => ' + self.tileNet(h, 'halted') + ',')
+		lines.append('            sh_req    => ' + self.tileNet(h, 'req') + ',')
+		lines.append('            sh_we     => ' + self.tileNet(h, 'we') + ',')
+		lines.append('            sh_addr   => ' + self.tileNet(h, 'addr') + ',')
+		lines.append('            sh_wdata  => ' + self.tileNet(h, 'wdata') + ',')
 		lines.append('            sh_gnt    => arb_gnt(' + hs + '),')
 		lines.append('            sh_done   => arb_done(' + hs + '),')
 		lines.append('            sh_rdata  => arb_rdata,')
-		lines.append('            sh_lrsc   => tile' + hs + '_lrsc_raw,')
+		lines.append('            sh_lrsc   => ' + self.tileNet(h, 'lrsc') + ',')
 		lines.append('            sh_scfail => arb_scfail(' + hs + '),')
 		lines.append('            sh_resv_valid => arb_resvvld(' + hs + '),')
-		lines.append('            sh_lock   => tile' + hs + '_lock_raw,')
+		lines.append('            sh_lock   => ' + self.tileNet(h, 'lock') + ',')
 		lines.append('            tcm_pgen  => pd_sleep(' + hs + '),')
 		lines.append("            tcm_retn  => '1',")
 		lines.extend(self.tcmExtPortLines(h))
@@ -3051,7 +3092,7 @@ class McuVhdEmitter():
 		lines.append('            pd_iso_en => pd_iso_en(' + hs + '),')
 		lines.append('            trap_flag => open,')
 		_ovlPorts = self.overlay.lines('mcuTilePorts', emitter=self, hart=h)
-		lines.append('            a0        => a0_' + hs + '_raw' + (',' if _ovlPorts else ''))
+		lines.append('            a0        => ' + self.tileNet(h, 'a0') + (',' if _ovlPorts else ''))
 		lines.extend(_ovlPorts)
 		lines.append('        );')
 		return lines
@@ -3086,8 +3127,8 @@ class McuVhdEmitter():
 			rd = 'tcm_ext_rdata(31 downto 0)'
 			dn = 'tcm_ext_done(0)'
 		else:
-			rd = 'tile' + hs + '_tcmrd_raw'
-			dn = 'tile' + hs + '_tcmdone_raw'
+			rd = self.tileNet(h, 'tcm_rdata')
+			dn = self.tileNet(h, 'tcm_done')
 		return [
 			'            tcm_ext_req   => tcm_ext_req(' + hs + '),',
 			'            tcm_ext_addr  => tcm_ext_addr,',

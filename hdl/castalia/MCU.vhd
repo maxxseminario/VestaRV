@@ -212,43 +212,17 @@ architecture behav of MCU is
     signal pgood_rstn       : std_logic := '1';
     signal hart0_rstn       : std_logic;
 
-    -- Hart tile outputs before isolation
-    signal tile1_req_raw    : std_logic;
-    signal tile2_req_raw    : std_logic;
-    signal tile3_req_raw    : std_logic;
-    signal tile4_req_raw    : std_logic;
-    signal tile1_we_raw     : std_logic_vector(3 downto 0);
-    signal tile2_we_raw     : std_logic_vector(3 downto 0);
-    signal tile3_we_raw     : std_logic_vector(3 downto 0);
-    signal tile4_we_raw     : std_logic_vector(3 downto 0);
-    signal tile1_addr_raw   : std_logic_vector(SH_AW-1 downto 0);
-    signal tile2_addr_raw   : std_logic_vector(SH_AW-1 downto 0);
-    signal tile3_addr_raw   : std_logic_vector(SH_AW-1 downto 0);
-    signal tile4_addr_raw   : std_logic_vector(SH_AW-1 downto 0);
-    signal tile1_wdata_raw  : std_logic_vector(31 downto 0);
-    signal tile2_wdata_raw  : std_logic_vector(31 downto 0);
-    signal tile3_wdata_raw  : std_logic_vector(31 downto 0);
-    signal tile4_wdata_raw  : std_logic_vector(31 downto 0);
-    signal tile1_lrsc_raw   : std_logic_vector(1 downto 0);
-    signal tile2_lrsc_raw   : std_logic_vector(1 downto 0);
-    signal tile3_lrsc_raw   : std_logic_vector(1 downto 0);
-    signal tile4_lrsc_raw   : std_logic_vector(1 downto 0);
-    signal tile1_lock_raw   : std_logic;
-    signal tile2_lock_raw   : std_logic;
-    signal tile3_lock_raw   : std_logic;
-    signal tile4_lock_raw   : std_logic;
-    signal tile1_tcmrd_raw  : std_logic_vector(31 downto 0);
-    signal tile1_tcmdone_raw : std_logic;
-    signal tile2_tcmrd_raw  : std_logic_vector(31 downto 0);
-    signal tile2_tcmdone_raw : std_logic;
-    signal tile3_tcmrd_raw  : std_logic_vector(31 downto 0);
-    signal tile3_tcmdone_raw : std_logic;
-    signal tile4_tcmrd_raw  : std_logic_vector(31 downto 0);
-    signal tile4_tcmdone_raw : std_logic;
-    signal a0_1_raw         : std_logic_vector(31 downto 0);
-    signal a0_2_raw         : std_logic_vector(31 downto 0);
-    signal a0_3_raw         : std_logic_vector(31 downto 0);
-    signal a0_4_raw         : std_logic_vector(31 downto 0);
+    -- Outputs of the switchable harts, before isolation
+    signal tile_req         : std_logic_vector(4 downto 1);
+    signal tile_we          : std_logic_vector(19 downto 4);
+    signal tile_addr        : std_logic_vector(5*SH_AW-1 downto SH_AW);
+    signal tile_wdata       : std_logic_vector(159 downto 32);
+    signal tile_lrsc        : std_logic_vector(9 downto 2);
+    signal tile_lock        : std_logic_vector(4 downto 1);
+    signal tile_a0          : std_logic_vector(159 downto 32);
+    signal tile_halted      : std_logic_vector(4 downto 1);
+    signal tile_tcm_rdata   : std_logic_vector(159 downto 32);
+    signal tile_tcm_done    : std_logic_vector(4 downto 1);
 
     -- Register a0 of each hart
     signal a0               : std_logic_vector(31 downto 0);
@@ -304,7 +278,6 @@ architecture behav of MCU is
     signal dbg_haltreq      : std_logic_vector(4 downto 0);
     signal dbg_resethaltreq : std_logic_vector(4 downto 0);
     signal dbg_halted       : std_logic_vector(4 downto 0);
-    signal dbg_halted_raw   : std_logic_vector(4 downto 1);
     signal dbg_unavail      : std_logic_vector(4 downto 0);
 
     -- JTAG to debug module
@@ -1241,53 +1214,43 @@ begin
     tile_rstn(4) <= resetn and pd_rstn(4) and pgood_rstn;
     hart0_rstn <= resetn and pgood_rstn;
 
-    -- Hart 1 outputs, held at 0 while its power is off
-    arb_req(1)              <= tile1_req_raw     when pd_iso_en(1) = '0' else '0';
-    arb_we(7 downto 4)      <= tile1_we_raw      when pd_iso_en(1) = '0' else (others => '0');
-    arb_addr(2*SH_AW-1 downto SH_AW) <= tile1_addr_raw when pd_iso_en(1) = '0' else (others => '0');
-    arb_wdata(2*32-1 downto 32)      <= tile1_wdata_raw when pd_iso_en(1) = '0' else (others => '0');
-    arb_lrsc(3 downto 2)    <= tile1_lrsc_raw    when pd_iso_en(1) = '0' else "00";
-    arb_lock(1)             <= tile1_lock_raw    when pd_iso_en(1) = '0' else '0';
-    a0_1                    <= a0_1_raw          when pd_iso_en(1) = '0' else (others => '0');
-    dbg_halted(1)           <= dbg_halted_raw(1) when pd_iso_en(1) = '0' else '0';
-    tcm_ext_rdata(63 downto 32)      <= tile1_tcmrd_raw when pd_iso_en(1) = '0' else (others => '0');
-    tcm_ext_done(1)         <= tile1_tcmdone_raw when pd_iso_en(1) = '0' else '0';
+    -- Holds the outputs of each hart at 0 while its power is off
+    iso0: entity work.tile_isolation
+        generic map (
+            NHARTS => 5,
+            SH_AW  => SH_AW
+        )
+        port map (
+            -- Power control
+            iso_en             => pd_iso_en,                         -- in
 
-    -- Hart 2 outputs, held at 0 while its power is off
-    arb_req(2)              <= tile2_req_raw     when pd_iso_en(2) = '0' else '0';
-    arb_we(11 downto 8)     <= tile2_we_raw      when pd_iso_en(2) = '0' else (others => '0');
-    arb_addr(3*SH_AW-1 downto 2*SH_AW) <= tile2_addr_raw when pd_iso_en(2) = '0' else (others => '0');
-    arb_wdata(3*32-1 downto 2*32)      <= tile2_wdata_raw when pd_iso_en(2) = '0' else (others => '0');
-    arb_lrsc(5 downto 4)    <= tile2_lrsc_raw    when pd_iso_en(2) = '0' else "00";
-    arb_lock(2)             <= tile2_lock_raw    when pd_iso_en(2) = '0' else '0';
-    a0_2                    <= a0_2_raw          when pd_iso_en(2) = '0' else (others => '0');
-    dbg_halted(2)           <= dbg_halted_raw(2) when pd_iso_en(2) = '0' else '0';
-    tcm_ext_rdata(95 downto 64)        <= tile2_tcmrd_raw when pd_iso_en(2) = '0' else (others => '0');
-    tcm_ext_done(2)         <= tile2_tcmdone_raw when pd_iso_en(2) = '0' else '0';
+            -- From the harts
+            tile_req           => tile_req,                          -- in
+            tile_we            => tile_we,                           -- in
+            tile_addr          => tile_addr,                         -- in
+            tile_wdata         => tile_wdata,                        -- in
+            tile_lrsc          => tile_lrsc,                         -- in
+            tile_lock          => tile_lock,                         -- in
+            tile_a0            => tile_a0,                           -- in
+            tile_halted        => tile_halted,                       -- in
+            tile_tcm_rdata     => tile_tcm_rdata,                    -- in
+            tile_tcm_done      => tile_tcm_done,                     -- in
 
-    -- Hart 3 outputs, held at 0 while its power is off
-    arb_req(3)              <= tile3_req_raw     when pd_iso_en(3) = '0' else '0';
-    arb_we(15 downto 12)    <= tile3_we_raw      when pd_iso_en(3) = '0' else (others => '0');
-    arb_addr(4*SH_AW-1 downto 3*SH_AW) <= tile3_addr_raw when pd_iso_en(3) = '0' else (others => '0');
-    arb_wdata(4*32-1 downto 3*32)      <= tile3_wdata_raw when pd_iso_en(3) = '0' else (others => '0');
-    arb_lrsc(7 downto 6)    <= tile3_lrsc_raw    when pd_iso_en(3) = '0' else "00";
-    arb_lock(3)             <= tile3_lock_raw    when pd_iso_en(3) = '0' else '0';
-    a0_3                    <= a0_3_raw          when pd_iso_en(3) = '0' else (others => '0');
-    dbg_halted(3)           <= dbg_halted_raw(3) when pd_iso_en(3) = '0' else '0';
-    tcm_ext_rdata(127 downto 96)       <= tile3_tcmrd_raw when pd_iso_en(3) = '0' else (others => '0');
-    tcm_ext_done(3)         <= tile3_tcmdone_raw when pd_iso_en(3) = '0' else '0';
-
-    -- Hart 4 outputs, held at 0 while its power is off
-    arb_req(4)              <= tile4_req_raw     when pd_iso_en(4) = '0' else '0';
-    arb_we(19 downto 16)    <= tile4_we_raw      when pd_iso_en(4) = '0' else (others => '0');
-    arb_addr(5*SH_AW-1 downto 4*SH_AW) <= tile4_addr_raw when pd_iso_en(4) = '0' else (others => '0');
-    arb_wdata(5*32-1 downto 4*32)      <= tile4_wdata_raw when pd_iso_en(4) = '0' else (others => '0');
-    arb_lrsc(9 downto 8)    <= tile4_lrsc_raw    when pd_iso_en(4) = '0' else "00";
-    arb_lock(4)             <= tile4_lock_raw    when pd_iso_en(4) = '0' else '0';
-    a0_4                    <= a0_4_raw          when pd_iso_en(4) = '0' else (others => '0');
-    dbg_halted(4)           <= dbg_halted_raw(4) when pd_iso_en(4) = '0' else '0';
-    tcm_ext_rdata(159 downto 128)      <= tile4_tcmrd_raw when pd_iso_en(4) = '0' else (others => '0');
-    tcm_ext_done(4)         <= tile4_tcmdone_raw when pd_iso_en(4) = '0' else '0';
+            -- To the always-on logic
+            arb_req            => arb_req(4 downto 1),               -- out
+            arb_we             => arb_we(19 downto 4),               -- out
+            arb_addr           => arb_addr(5*SH_AW-1 downto SH_AW),  -- out
+            arb_wdata          => arb_wdata(159 downto 32),          -- out
+            arb_lrsc           => arb_lrsc(9 downto 2),              -- out
+            arb_lock           => arb_lock(4 downto 1),              -- out
+            a0(63 downto 32)   => a0_1,                              -- out
+            a0(95 downto 64)   => a0_2,                              -- out
+            a0(127 downto 96)  => a0_3,                              -- out
+            a0(159 downto 128) => a0_4,                              -- out
+            dbg_halted         => dbg_halted(4 downto 1),            -- out
+            tcm_ext_rdata      => tcm_ext_rdata(159 downto 32),      -- out
+            tcm_ext_done       => tcm_ext_done(4 downto 1)           -- out
+        );
 
     -- Write enable of the shared memories
     shmem_gwen_n <= '0' when sh_we /= "0000" else '1';
@@ -1375,51 +1338,51 @@ begin
         )
         port map (
             -- Clock and reset
-            clk              => mclk,                 -- in
-            resetn           => tile_rstn(1),         -- in
+            clk              => mclk,                               -- in
+            resetn           => tile_rstn(1),                       -- in
 
             -- Hart control
-            sleep            => '0',                  -- in
-            hart_id          => x"00000001",          -- in
+            sleep            => '0',                                -- in
+            hart_id          => x"00000001",                        -- in
 
             -- Interrupts
-            msip_in          => clint_msip(1),        -- in
-            mtip_in          => clint_mtip(1),        -- in
-            meip_in          => meip(1),              -- in
+            msip_in          => clint_msip(1),                      -- in
+            mtip_in          => clint_mtip(1),                      -- in
+            meip_in          => meip(1),                            -- in
 
             -- Debug
-            dbg_haltreq      => dbg_haltreq(1),       -- in
-            dbg_resethaltreq => dbg_resethaltreq(1),  -- in
-            dbg_halted       => dbg_halted_raw(1),    -- out
+            dbg_haltreq      => dbg_haltreq(1),                     -- in
+            dbg_resethaltreq => dbg_resethaltreq(1),                -- in
+            dbg_halted       => tile_halted(1),                     -- out
 
             -- Data bus, as a master
-            sh_req           => tile1_req_raw,        -- out, request
-            sh_we            => tile1_we_raw,         -- out, write enable
-            sh_addr          => tile1_addr_raw,       -- out, address
-            sh_wdata         => tile1_wdata_raw,      -- out, write data
-            sh_gnt           => arb_gnt(1),           -- in, grant
-            sh_done          => arb_done(1),          -- in, access done
-            sh_rdata         => arb_rdata,            -- in, read data
-            sh_lrsc          => tile1_lrsc_raw,       -- out
-            sh_scfail        => arb_scfail(1),        -- in
-            sh_resv_valid    => arb_resvvld(1),       -- in
-            sh_lock          => tile1_lock_raw,       -- out, keep the grant
+            sh_req           => tile_req(1),                        -- out, request
+            sh_we            => tile_we(7 downto 4),                -- out, write enable
+            sh_addr          => tile_addr(2*SH_AW-1 downto SH_AW),  -- out, address
+            sh_wdata         => tile_wdata(63 downto 32),           -- out, write data
+            sh_gnt           => arb_gnt(1),                         -- in, grant
+            sh_done          => arb_done(1),                        -- in, access done
+            sh_rdata         => arb_rdata,                          -- in, read data
+            sh_lrsc          => tile_lrsc(3 downto 2),              -- out
+            sh_scfail        => arb_scfail(1),                      -- in
+            sh_resv_valid    => arb_resvvld(1),                     -- in
+            sh_lock          => tile_lock(1),                       -- out, keep the grant
 
             -- Tightly coupled memory
-            tcm_pgen         => pd_sleep(1),          -- in
-            tcm_retn         => '1',                  -- in
-            tcm_ext_req      => tcm_ext_req(1),       -- in
-            tcm_ext_addr     => tcm_ext_addr,         -- in
-            tcm_ext_rdata    => tile1_tcmrd_raw,      -- out
-            tcm_ext_done     => tile1_tcmdone_raw,    -- out
+            tcm_pgen         => pd_sleep(1),                        -- in
+            tcm_retn         => '1',                                -- in
+            tcm_ext_req      => tcm_ext_req(1),                     -- in
+            tcm_ext_addr     => tcm_ext_addr,                       -- in
+            tcm_ext_rdata    => tile_tcm_rdata(63 downto 32),       -- out
+            tcm_ext_done     => tile_tcm_done(1),                   -- out
 
             -- Power control
-            pd_sleep         => pd_sleep(1),          -- in
-            pd_iso_en        => pd_iso_en(1),         -- in
+            pd_sleep         => pd_sleep(1),                        -- in
+            pd_iso_en        => pd_iso_en(1),                       -- in
 
             -- Status
-            trap_flag        => open,                 -- out
-            a0               => a0_1_raw              -- out
+            trap_flag        => open,                               -- out
+            a0               => tile_a0(63 downto 32)               -- out
         );
 
     -- Hart 2
@@ -1458,51 +1421,51 @@ begin
         )
         port map (
             -- Clock and reset
-            clk              => mclk,                 -- in
-            resetn           => tile_rstn(2),         -- in
+            clk              => mclk,                                 -- in
+            resetn           => tile_rstn(2),                         -- in
 
             -- Hart control
-            sleep            => '0',                  -- in
-            hart_id          => x"00000002",          -- in
+            sleep            => '0',                                  -- in
+            hart_id          => x"00000002",                          -- in
 
             -- Interrupts
-            msip_in          => clint_msip(2),        -- in
-            mtip_in          => clint_mtip(2),        -- in
-            meip_in          => meip(2),              -- in
+            msip_in          => clint_msip(2),                        -- in
+            mtip_in          => clint_mtip(2),                        -- in
+            meip_in          => meip(2),                              -- in
 
             -- Debug
-            dbg_haltreq      => dbg_haltreq(2),       -- in
-            dbg_resethaltreq => dbg_resethaltreq(2),  -- in
-            dbg_halted       => dbg_halted_raw(2),    -- out
+            dbg_haltreq      => dbg_haltreq(2),                       -- in
+            dbg_resethaltreq => dbg_resethaltreq(2),                  -- in
+            dbg_halted       => tile_halted(2),                       -- out
 
             -- Data bus, as a master
-            sh_req           => tile2_req_raw,        -- out, request
-            sh_we            => tile2_we_raw,         -- out, write enable
-            sh_addr          => tile2_addr_raw,       -- out, address
-            sh_wdata         => tile2_wdata_raw,      -- out, write data
-            sh_gnt           => arb_gnt(2),           -- in, grant
-            sh_done          => arb_done(2),          -- in, access done
-            sh_rdata         => arb_rdata,            -- in, read data
-            sh_lrsc          => tile2_lrsc_raw,       -- out
-            sh_scfail        => arb_scfail(2),        -- in
-            sh_resv_valid    => arb_resvvld(2),       -- in
-            sh_lock          => tile2_lock_raw,       -- out, keep the grant
+            sh_req           => tile_req(2),                          -- out, request
+            sh_we            => tile_we(11 downto 8),                 -- out, write enable
+            sh_addr          => tile_addr(3*SH_AW-1 downto 2*SH_AW),  -- out, address
+            sh_wdata         => tile_wdata(95 downto 64),             -- out, write data
+            sh_gnt           => arb_gnt(2),                           -- in, grant
+            sh_done          => arb_done(2),                          -- in, access done
+            sh_rdata         => arb_rdata,                            -- in, read data
+            sh_lrsc          => tile_lrsc(5 downto 4),                -- out
+            sh_scfail        => arb_scfail(2),                        -- in
+            sh_resv_valid    => arb_resvvld(2),                       -- in
+            sh_lock          => tile_lock(2),                         -- out, keep the grant
 
             -- Tightly coupled memory
-            tcm_pgen         => pd_sleep(2),          -- in
-            tcm_retn         => '1',                  -- in
-            tcm_ext_req      => tcm_ext_req(2),       -- in
-            tcm_ext_addr     => tcm_ext_addr,         -- in
-            tcm_ext_rdata    => tile2_tcmrd_raw,      -- out
-            tcm_ext_done     => tile2_tcmdone_raw,    -- out
+            tcm_pgen         => pd_sleep(2),                          -- in
+            tcm_retn         => '1',                                  -- in
+            tcm_ext_req      => tcm_ext_req(2),                       -- in
+            tcm_ext_addr     => tcm_ext_addr,                         -- in
+            tcm_ext_rdata    => tile_tcm_rdata(95 downto 64),         -- out
+            tcm_ext_done     => tile_tcm_done(2),                     -- out
 
             -- Power control
-            pd_sleep         => pd_sleep(2),          -- in
-            pd_iso_en        => pd_iso_en(2),         -- in
+            pd_sleep         => pd_sleep(2),                          -- in
+            pd_iso_en        => pd_iso_en(2),                         -- in
 
             -- Status
-            trap_flag        => open,                 -- out
-            a0               => a0_2_raw              -- out
+            trap_flag        => open,                                 -- out
+            a0               => tile_a0(95 downto 64)                 -- out
         );
 
     -- Hart 3
@@ -1541,51 +1504,51 @@ begin
         )
         port map (
             -- Clock and reset
-            clk              => mclk,                 -- in
-            resetn           => tile_rstn(3),         -- in
+            clk              => mclk,                                 -- in
+            resetn           => tile_rstn(3),                         -- in
 
             -- Hart control
-            sleep            => '0',                  -- in
-            hart_id          => x"00000003",          -- in
+            sleep            => '0',                                  -- in
+            hart_id          => x"00000003",                          -- in
 
             -- Interrupts
-            msip_in          => clint_msip(3),        -- in
-            mtip_in          => clint_mtip(3),        -- in
-            meip_in          => meip(3),              -- in
+            msip_in          => clint_msip(3),                        -- in
+            mtip_in          => clint_mtip(3),                        -- in
+            meip_in          => meip(3),                              -- in
 
             -- Debug
-            dbg_haltreq      => dbg_haltreq(3),       -- in
-            dbg_resethaltreq => dbg_resethaltreq(3),  -- in
-            dbg_halted       => dbg_halted_raw(3),    -- out
+            dbg_haltreq      => dbg_haltreq(3),                       -- in
+            dbg_resethaltreq => dbg_resethaltreq(3),                  -- in
+            dbg_halted       => tile_halted(3),                       -- out
 
             -- Data bus, as a master
-            sh_req           => tile3_req_raw,        -- out, request
-            sh_we            => tile3_we_raw,         -- out, write enable
-            sh_addr          => tile3_addr_raw,       -- out, address
-            sh_wdata         => tile3_wdata_raw,      -- out, write data
-            sh_gnt           => arb_gnt(3),           -- in, grant
-            sh_done          => arb_done(3),          -- in, access done
-            sh_rdata         => arb_rdata,            -- in, read data
-            sh_lrsc          => tile3_lrsc_raw,       -- out
-            sh_scfail        => arb_scfail(3),        -- in
-            sh_resv_valid    => arb_resvvld(3),       -- in
-            sh_lock          => tile3_lock_raw,       -- out, keep the grant
+            sh_req           => tile_req(3),                          -- out, request
+            sh_we            => tile_we(15 downto 12),                -- out, write enable
+            sh_addr          => tile_addr(4*SH_AW-1 downto 3*SH_AW),  -- out, address
+            sh_wdata         => tile_wdata(127 downto 96),            -- out, write data
+            sh_gnt           => arb_gnt(3),                           -- in, grant
+            sh_done          => arb_done(3),                          -- in, access done
+            sh_rdata         => arb_rdata,                            -- in, read data
+            sh_lrsc          => tile_lrsc(7 downto 6),                -- out
+            sh_scfail        => arb_scfail(3),                        -- in
+            sh_resv_valid    => arb_resvvld(3),                       -- in
+            sh_lock          => tile_lock(3),                         -- out, keep the grant
 
             -- Tightly coupled memory
-            tcm_pgen         => pd_sleep(3),          -- in
-            tcm_retn         => '1',                  -- in
-            tcm_ext_req      => tcm_ext_req(3),       -- in
-            tcm_ext_addr     => tcm_ext_addr,         -- in
-            tcm_ext_rdata    => tile3_tcmrd_raw,      -- out
-            tcm_ext_done     => tile3_tcmdone_raw,    -- out
+            tcm_pgen         => pd_sleep(3),                          -- in
+            tcm_retn         => '1',                                  -- in
+            tcm_ext_req      => tcm_ext_req(3),                       -- in
+            tcm_ext_addr     => tcm_ext_addr,                         -- in
+            tcm_ext_rdata    => tile_tcm_rdata(127 downto 96),        -- out
+            tcm_ext_done     => tile_tcm_done(3),                     -- out
 
             -- Power control
-            pd_sleep         => pd_sleep(3),          -- in
-            pd_iso_en        => pd_iso_en(3),         -- in
+            pd_sleep         => pd_sleep(3),                          -- in
+            pd_iso_en        => pd_iso_en(3),                         -- in
 
             -- Status
-            trap_flag        => open,                 -- out
-            a0               => a0_3_raw              -- out
+            trap_flag        => open,                                 -- out
+            a0               => tile_a0(127 downto 96)                -- out
         );
 
     -- Hart 4
@@ -1624,51 +1587,51 @@ begin
         )
         port map (
             -- Clock and reset
-            clk              => mclk,                 -- in
-            resetn           => tile_rstn(4),         -- in
+            clk              => mclk,                                 -- in
+            resetn           => tile_rstn(4),                         -- in
 
             -- Hart control
-            sleep            => '0',                  -- in
-            hart_id          => x"00000004",          -- in
+            sleep            => '0',                                  -- in
+            hart_id          => x"00000004",                          -- in
 
             -- Interrupts
-            msip_in          => clint_msip(4),        -- in
-            mtip_in          => clint_mtip(4),        -- in
-            meip_in          => meip(4),              -- in
+            msip_in          => clint_msip(4),                        -- in
+            mtip_in          => clint_mtip(4),                        -- in
+            meip_in          => meip(4),                              -- in
 
             -- Debug
-            dbg_haltreq      => dbg_haltreq(4),       -- in
-            dbg_resethaltreq => dbg_resethaltreq(4),  -- in
-            dbg_halted       => dbg_halted_raw(4),    -- out
+            dbg_haltreq      => dbg_haltreq(4),                       -- in
+            dbg_resethaltreq => dbg_resethaltreq(4),                  -- in
+            dbg_halted       => tile_halted(4),                       -- out
 
             -- Data bus, as a master
-            sh_req           => tile4_req_raw,        -- out, request
-            sh_we            => tile4_we_raw,         -- out, write enable
-            sh_addr          => tile4_addr_raw,       -- out, address
-            sh_wdata         => tile4_wdata_raw,      -- out, write data
-            sh_gnt           => arb_gnt(4),           -- in, grant
-            sh_done          => arb_done(4),          -- in, access done
-            sh_rdata         => arb_rdata,            -- in, read data
-            sh_lrsc          => tile4_lrsc_raw,       -- out
-            sh_scfail        => arb_scfail(4),        -- in
-            sh_resv_valid    => arb_resvvld(4),       -- in
-            sh_lock          => tile4_lock_raw,       -- out, keep the grant
+            sh_req           => tile_req(4),                          -- out, request
+            sh_we            => tile_we(19 downto 16),                -- out, write enable
+            sh_addr          => tile_addr(5*SH_AW-1 downto 4*SH_AW),  -- out, address
+            sh_wdata         => tile_wdata(159 downto 128),           -- out, write data
+            sh_gnt           => arb_gnt(4),                           -- in, grant
+            sh_done          => arb_done(4),                          -- in, access done
+            sh_rdata         => arb_rdata,                            -- in, read data
+            sh_lrsc          => tile_lrsc(9 downto 8),                -- out
+            sh_scfail        => arb_scfail(4),                        -- in
+            sh_resv_valid    => arb_resvvld(4),                       -- in
+            sh_lock          => tile_lock(4),                         -- out, keep the grant
 
             -- Tightly coupled memory
-            tcm_pgen         => pd_sleep(4),          -- in
-            tcm_retn         => '1',                  -- in
-            tcm_ext_req      => tcm_ext_req(4),       -- in
-            tcm_ext_addr     => tcm_ext_addr,         -- in
-            tcm_ext_rdata    => tile4_tcmrd_raw,      -- out
-            tcm_ext_done     => tile4_tcmdone_raw,    -- out
+            tcm_pgen         => pd_sleep(4),                          -- in
+            tcm_retn         => '1',                                  -- in
+            tcm_ext_req      => tcm_ext_req(4),                       -- in
+            tcm_ext_addr     => tcm_ext_addr,                         -- in
+            tcm_ext_rdata    => tile_tcm_rdata(159 downto 128),       -- out
+            tcm_ext_done     => tile_tcm_done(4),                     -- out
 
             -- Power control
-            pd_sleep         => pd_sleep(4),          -- in
-            pd_iso_en        => pd_iso_en(4),         -- in
+            pd_sleep         => pd_sleep(4),                          -- in
+            pd_iso_en        => pd_iso_en(4),                         -- in
 
             -- Status
-            trap_flag        => open,                 -- out
-            a0               => a0_4_raw              -- out
+            trap_flag        => open,                                 -- out
+            a0               => tile_a0(159 downto 128)               -- out
         );
 
     -- Reads of the hart memories over the shared bus

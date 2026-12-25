@@ -95,6 +95,7 @@ hdl/ARM_IP_RAM.vhd
 ../../../hdl/common/regs/vhdl/pwr_ctrl_regs_pkg.vhd
 ../../../hdl/common/pwr_ctrl.vhd
 ../../../hdl/common/resv_unit.vhd
+../../../hdl/common/tile_isolation.vhd
 ../../../hdl/common/hart_tile.vhd
 ../../../hdl/common/regs/vhdl/debug_module_regs_pkg.vhd
 ../../../hdl/common/debug_module.vhd

@@ -70,6 +70,7 @@ umode_hdl/MemoryMap.vhd
 ../../../hdl/common/mutex_bank.vhd
 ../../../hdl/common/pwr_ctrl.vhd
 ../../../hdl/common/resv_unit.vhd
+../../../hdl/common/tile_isolation.vhd
 ../../../hdl/common/hart_tile.vhd
 ../../../hdl/common/afe_stub.vhd
 ../../../hdl/common/orch_tile.vhd

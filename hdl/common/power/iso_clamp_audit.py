@@ -37,7 +37,19 @@ The rule, per hart_tile instance:
         assignment in the same file:
             <target> <= <actual> when pd_iso_en(h) = '0' else <zero>;
         with a ZERO else arm, because clamp-0 is what equals the tile's boundary
-        register reset values (cpf/hart_tile.cpf).
+        register reset values (cpf/hart_tile.cpf), or
+      - the actual is exactly the bits of hart h in a vector that goes to an input of
+        a hdl/common/tile_isolation.vhd instance in the same file.
+
+THE CLAMP BLOCK. Where a file instantiates tile_isolation, all of this must hold:
+  * the block itself (BlockSource) is nothing but one generate loop over the harts, and
+    every output is one input of the same shape, clamped to 0 by iso_en(h), with the bits
+    of hart h on both sides;
+  * the instance (check_block) connects iso_en to the whole pd_iso_en vector, each vector
+    in full and at the same position, and the output of every input that it uses;
+  * a vector from the tiles appears nowhere else in the file: only its declaration, the
+    outputs of gated tiles and the inputs of the block may name it, so always-on logic
+    cannot read an unclamped value.
 
 ALWAYS-ON OUTPUTS (2026-12-05). A tile output that is not a gated-domain output at all -- the per-tile analog
 channel's converter returns afe_sar_rdy / afe_sar_d, bare wires from the always-on anatop_ch macro -- may stay
@@ -77,6 +89,13 @@ _CLAMP = re.compile(
     r"[ \t]+else[ \t]+(?P<els>.+?);[ \t]*$", re.M | re.I)
 _ISO_ACTUAL = re.compile(r"^pd_iso_en\((\d+)\)$", re.I)
 _BARE_ID = re.compile(r'^\w+$')
+BLOCK = 'tile_isolation'
+_BLOCK_INST = re.compile(r'\b(?P<label>\w+)\s*:\s*entity\s+work\s*\.\s*' + BLOCK + r'\b', re.I)
+_BLOCK_CLAMP = re.compile(r"^(?P<out>\w+)\s*(?P<obits>\(.*?\))\s*<=\s*(?P<in>\w+)\s*(?P<ibits>\(.*\))"
+                          r"\s*when\s+iso_en\s*\(\s*h\s*\)\s*=\s*'0'\s+else\s+(?P<els>.+)$", re.I | re.S)
+_VECTOR = re.compile(r'^std_logic_vector\s*(\(.*\))$', re.I | re.S)
+# A value for SH_AW that no other width in the design can equal by accident
+_ODD_WIDTH = 1009
 _TB_PATH = re.compile(r'(^|/)tb/')
 
 
@@ -188,6 +207,270 @@ def clamps(path, src):
 	return table, bad
 
 
+def evaluate(expr, env):
+	"""An integer expression of the names in env, + - * and parentheses."""
+	text = re.sub(r'[a-z_]\w*', lambda m: str(env.get(m.group(), '?')), expr.lower())
+	if not re.match(r'^[\d\s()*+-]+$', text) or '**' in text:
+		raise ValueError(expr)
+	try:
+		return int(eval(text, {'__builtins__': {}}))
+	except (SyntaxError, TypeError):
+		raise ValueError(expr)
+
+
+def bits(text, env):
+	"""(high, low) of "(i)" or "(high downto low)"; ValueError for anything else."""
+	text = text.strip()
+	if not (text.startswith('(') and text.endswith(')')):
+		raise ValueError(text)
+	parts = re.split(r'\bdownto\b', text[1:-1], flags=re.I)
+	if len(parts) > 2:
+		raise ValueError(text)
+	return evaluate(parts[0], env), evaluate(parts[-1], env)
+
+
+def split_list(text):
+	"""The items of a list separated by commas outside parentheses."""
+	items, depth, item = [], 0, ''
+	for ch in text:
+		depth += {'(': 1, ')': -1}.get(ch, 0)
+		if ch == ',' and depth == 0:
+			items.append(item)
+			item = ''
+		else:
+			item += ch
+	return [norm(i) for i in items + [item] if i.strip()]
+
+
+def parenthesized(src, start):
+	"""(first, last + 1) of the text inside the parentheses that open at or after start."""
+	first = src.index('(', start) + 1
+	depth = 1
+	for i in range(first, len(src)):
+		depth += {'(': 1, ')': -1}.get(src[i], 0)
+		if depth == 0:
+			return first, i
+	raise ValueError('unbalanced parentheses')
+
+
+def port_map(src, start):
+	"""(generics, ports, end) of the instance at start; the first two are lists of (formal, actual, position)."""
+	out = []
+	for kind in ('generic', 'port'):
+		m = re.compile(r'\b' + kind + r'\s+map\s*\(', re.I).search(src, start)
+		if not m or ';' in src[start:m.start()]:
+			out.append([])
+			continue
+		first, last = parenthesized(src, m.start())
+		rows = []
+		for item in split_list(src[first:last]):
+			formal, sep, actual = item.partition('=>')
+			if not sep:
+				raise ValueError('positional association ' + item)
+			rows.append((formal.strip().lower(), actual.strip().lower()))
+		out.append(rows)
+		start = last
+	return out[0], out[1], start
+
+
+class BlockSource:
+	"""tile_isolation.vhd: its ports, and proof that it clamps every output to 0 with iso_en of the same hart."""
+
+	def __init__(self, path):
+		self.failures = []
+		self.inputs, self.outputs = {}, {}	# port -> bits per hart
+		self.input_of = {}			# output -> input
+		src = strip_comments(open(path, encoding='utf-8').read())
+		self.path = path
+		try:
+			self.read_ports(src)
+			self.read_clamps(src)
+		except (ValueError, AttributeError) as e:
+			self.fail('cannot follow the source: %s' % e)
+
+	def fail(self, text):
+		self.failures.append('%s: %s' % (self.path, text))
+
+	def field_width(self, port, rng):
+		"""Bits per hart of a port that has one field for each hart from 1 to NHARTS-1."""
+		widths = set()
+		for n in (2, 3, 5, 18):
+			hi, lo = bits(rng, {'nharts': n, 'sh_aw': _ODD_WIDTH})
+			widths.add(lo if lo > 0 and hi == n * lo - 1 else None)
+		if len(widths) != 1 or None in widths:
+			self.fail('port %s does not have one field for each hart from 1 to NHARTS-1' % port)
+			return None
+		return widths.pop()
+
+	def read_ports(self, src):
+		ent = re.search(r'\bentity\s+' + BLOCK + r'\s+is\b(.*?)\bend\s+entity\b', src, re.I | re.S).group(1)
+		first, last = parenthesized(ent, re.search(r'\bport\s*\(', ent, re.I).start())
+		for item in ent[first:last].split(';'):
+			m = re.match(r"^\s*(\w+)\s*:\s*(in|out)\s+(std_logic_vector\s*\(.*?\))\s*(:=\s*\(others\s*=>\s*'0'\))?\s*$",
+			             item, re.I | re.S)
+			if not m:
+				self.fail('unexpected port declaration "%s"' % norm(item))
+				continue
+			name, way, rng = m.group(1).lower(), m.group(2).lower(), _VECTOR.match(m.group(3)).group(1)
+			(self.inputs if way == 'in' else self.outputs)[name] = self.field_width(name, rng)
+		if self.inputs.pop('iso_en', None) != 1:
+			self.fail('iso_en is not an input with one bit for each hart')
+
+	def read_clamps(self, src):
+		body = re.search(r'\barchitecture\s+\w+\s+of\s+' + BLOCK + r'\s+is\b(.*)\bend\s+architecture\b',
+		                 src, re.I | re.S).group(1)
+		loop = re.match(r'^\s*begin\s+\w+\s*:\s*for\s+h\s+in\s+1\s+to\s+nharts\s*-\s*1\s+generate\b(.*)'
+		                r'\bend\s+generate(\s+\w+)?\s*;\s*$', body, re.I | re.S)
+		if not loop:
+			raise ValueError('the architecture must be one generate loop over harts 1 to NHARTS-1 and nothing else')
+		for stmt in [norm(s) for s in loop.group(1).split(';') if s.strip()]:
+			m = _BLOCK_CLAMP.match(stmt)
+			if not m:
+				self.fail('"%s" is not a clamp "<output> <= <input> when iso_en(h) = \'0\' else <zero>"' % stmt)
+				continue
+			out, inp = m.group('out').lower(), m.group('in').lower()
+			if norm(m.group('els')) not in ZERO_ARMS:
+				self.fail('the clamp of %s has a NON-ZERO else arm %s' % (out, m.group('els')))
+			if out not in self.outputs or inp not in self.inputs:
+				self.fail('"%s" does not connect an output to an input' % stmt)
+				continue
+			if out in self.input_of or inp in self.input_of.values():
+				self.fail('%s or %s has more than one clamp' % (out, inp))
+			self.input_of[out] = inp
+			for port, rng, width in ((out, m.group('obits'), self.outputs[out]),
+			                         (inp, m.group('ibits'), self.inputs[inp])):
+				for h in (1, 2, 4):
+					want = width and ((h + 1) * width - 1, h * width)
+					if bits(rng, {'h': h, 'sh_aw': _ODD_WIDTH}) != want:
+						self.fail('the clamp of %s uses %s%s, which is not the field of hart h' % (out, port, rng))
+						break
+			if self.outputs[out] != self.inputs[inp]:
+				self.fail('%s and %s have different widths' % (out, inp))
+		for port in sorted(set(self.outputs) - set(self.input_of)):
+			self.fail('output %s has no clamp' % port)
+		for port in sorted(set(self.inputs) - set(self.input_of.values())):
+			self.fail('input %s goes to no output' % port)
+
+
+def check_block(path, text, block, gated):
+	"""(per-hart nets behind the clamps {signal: bits per hart}, NHARTS, failures) of a file's instance of the block.
+	text is the source without comments and gated the (label, hart, associations) of its gated tiles."""
+	failures = []
+
+	def fail(what):
+		failures.append('%s: %s' % (path, what))
+
+	found = list(_BLOCK_INST.finditer(text))
+	if not found:
+		return {}, 0, failures
+	if len(found) > 1:
+		fail('more than one %s instance' % BLOCK)
+	env = {'sh_aw': _ODD_WIDTH}
+	try:
+		generics, ports, end = port_map(text, found[0].end())
+		generics = dict(generics)
+		nharts = evaluate(generics.get('nharts', ''), {})
+		if evaluate(generics.get('sh_aw', ''), env) != _ODD_WIDTH:
+			raise ValueError('SH_AW => ' + generics['sh_aw'])
+	except ValueError as e:
+		fail('cannot follow the %s instance: %s' % (BLOCK, e))
+		return {}, 0, failures
+
+	def declared(name):
+		m = re.search(r'^[ \t]*signal\s+' + name + r'\s*:\s*(std_logic_vector\s*\([^;:]*\))\s*;', text, re.I | re.M)
+		try:
+			return bits(_VECTOR.match(norm(m.group(1))).group(1), env) if m else None
+		except ValueError:
+			return None
+
+	def whole(width):
+		return nharts * width - 1, width
+
+	raw, connected, fields = {}, set(), {}
+	for formal, actual in ports:
+		m = re.match(r'^(\w+)\s*(\(.*\))?$', formal)
+		port, part = m.group(1), m.group(2)
+		width = 1 if port == 'iso_en' else block.inputs.get(port) or block.outputs.get(port)
+		am = re.match(r'^(\w+)\s*(\(.*\))?$', actual)
+		if not width or not am or (part and port not in block.outputs):
+			fail('%s: cannot follow %s => %s' % (BLOCK, formal, actual))
+			continue
+		name, rng = am.groups()
+		try:
+			if part:
+				# One hart of an output: the signal has the number of that hart
+				hi, lo = bits(part, env)
+				hart = lo // width
+				if (hi, lo) != ((hart + 1) * width - 1, hart * width) or not 1 <= hart < nharts:
+					fail('%s: %s is not the field of one hart' % (BLOCK, formal))
+				elif rng or not name.endswith('_%d' % hart):
+					fail('%s: %s is hart %d but goes to %s' % (BLOCK, formal, hart, actual))
+				else:
+					fields.setdefault(port, []).append(hart)
+				continue
+			if (bits(rng, env) if rng else declared(name)) != whole(width):
+				fail('%s: %s => %s does not keep every hart at its own bits' % (BLOCK, formal, actual))
+				continue
+		except ValueError:
+			fail('%s: cannot follow %s => %s' % (BLOCK, formal, actual))
+			continue
+		if port == 'iso_en':
+			if name != 'pd_iso_en':
+				fail('%s: iso_en => %s, expected pd_iso_en' % (BLOCK, actual))
+				continue
+		elif port in block.inputs:
+			if rng or name in raw:
+				fail('%s: %s => %s, expected a vector of its own' % (BLOCK, formal, actual))
+				continue
+			raw[name] = width
+		if port in connected:
+			fail('%s: %s is connected twice' % (BLOCK, port))
+		connected.add(port)
+	for port, harts in fields.items():
+		if sorted(harts) == list(range(1, nharts)) and port not in connected:
+			connected.add(port)
+		else:
+			fail('%s: output %s covers harts %s' % (BLOCK, port, sorted(harts)))
+	if 'iso_en' not in connected:
+		fail('%s: iso_en is not connected to pd_iso_en' % BLOCK)
+	for out, inp in sorted(block.input_of.items()):
+		if (out in connected) != (inp in connected):
+			fail('%s: only one of input %s and output %s is connected' % (BLOCK, inp, out))
+
+	# Everything that may name an unclamped vector is taken out; what is left is always-on logic
+	rest = text[:found[0].start()] + text[end:]
+	uses = [a for f, a in ports if re.match(r'\w+', f).group() not in block.inputs]
+	for name in raw:
+		rest = re.sub(r'(?im)^[ \t]*signal\s+' + name + r'\s*:[^;]*;', '', rest, count=1)
+	for label, hart, assoc in gated:
+		m = re.search(r'\b' + label + r'\s*:\s*entity\s+work\.' + ENTITY + r'\b', rest, re.I)
+		_, tile, tile_end = port_map(rest, m.end())
+		uses += [a for f, a in tile if f not in assoc]
+		rest = rest[:m.start()] + rest[tile_end:]
+	for name in sorted(raw):
+		if re.search(r'\b' + name + r'\b', rest + '\n' + '\n'.join(uses), re.I):
+			fail('%s carries unclamped tile outputs and is used outside the tiles and %s' % (name, BLOCK))
+	return raw, nharts, failures
+
+
+def through_block(actual, h, raw, nharts):
+	"""True if actual is exactly the bits of hart h in a vector that the block clamps."""
+	m = re.match(r'^(\w+)\s*(\(.*\))$', actual.lower())
+	if not m or m.group(1) not in raw or not 1 <= h < nharts:
+		return False
+	width = raw[m.group(1)]
+	try:
+		return bits(m.group(2), {'sh_aw': _ODD_WIDTH}) == ((h + 1) * width - 1, h * width)
+	except ValueError:
+		return False
+
+
+def find_block(files):
+	"""The source of the clamp block: from the audited list, else the one beside this script's directory."""
+	listed = [f for f in files if os.path.basename(f) == BLOCK + '.vhd']
+	return listed[0] if listed else os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', BLOCK + '.vhd')
+
+
 def audit(files, entity_path, allow):
 	set_entity(entity_path)
 	outs = entity_outputs(entity_path)
@@ -199,6 +482,7 @@ def audit(files, entity_path, allow):
 	used_aon = set()
 	failures, checked, skipped_tb = [], 0, 0
 	seen_always_on, seen_wrapper, used_unconnected = set(), set(), set()
+	block = None
 
 	for path in files:
 		src = open(path, encoding='utf-8').read()
@@ -209,7 +493,22 @@ def audit(files, entity_path, allow):
 			continue
 		table, bad = clamps(path, src)
 		failures += bad
-		for label, line, assoc in instances(path, src):
+		tiles = instances(path, src)
+		raw, nharts = {}, 0
+		text = strip_comments(src)
+		if re.search(r'\b' + BLOCK + r'\b', text, re.I):
+			if block is None:
+				source = find_block(files)
+				if not os.path.exists(source):
+					raise SystemExit('iso_clamp_audit: no source of ' + BLOCK + ' at ' + source)
+				block = BlockSource(source)
+				failures += block.failures
+			formals = set(p.lower() for p in outs)
+			gated = [(label, a['pd_iso_en'], set(f for f in a if f in formals)) for label, _, a in tiles
+			         if _ISO_ACTUAL.match(a.get('pd_iso_en') or '')]
+			raw, nharts, bad = check_block(path, text, block, gated)
+			failures += bad
+		for label, line, assoc in tiles:
 			key = path + '::' + label
 			iso = assoc.get('pd_iso_en')
 			if iso is None:
@@ -256,15 +555,17 @@ def audit(files, entity_path, allow):
 					else:
 						used_unconnected.add((port, path))
 					continue
-				if actual not in table.get(h, ()) and port in aon_ok:
+				clamped = actual in table.get(h, ()) or through_block(actual, h, raw, nharts)
+				if not clamped and port in aon_ok:
 					used_aon.add(port)
 					continue
-				if actual not in table.get(h, ()):
+				if not clamped:
 					failures.append('%s:%d: instance %s output %s => %s crosses from the '
 					                'gated domain to the always-on side with NO isolation '
 					                'clamp (no "%s when pd_iso_en(%d) = \'0\' else <zero>" '
-					                'assignment in this file)'
-					                % (path, line, label, port, actual, actual, h))
+					                'assignment in this file, and not the bits of hart %d in a '
+					                'vector that goes to %s)'
+					                % (path, line, label, port, actual, actual, h, h, BLOCK))
 
 	for port in sorted(aon_ok):
 		if port not in used_aon:

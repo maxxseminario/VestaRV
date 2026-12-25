@@ -1139,6 +1139,11 @@ def main():
         if 'hdl/MCU.vhd' not in lines:
             raise SystemExit('cqAfeStubs config but hdl/MCU.vhd not in the staged list')
         lines.insert(lines.index('hdl/MCU.vhd'), '../../../hdl/common/afe_stub.vhd')
+    # The isolation clamps of the switchable harts, in front of MCU.vhd if it has them
+    with open(os.path.join(stage, 'hdl', 'MCU.vhd')) as f:
+        clamps = 'entity work.tile_isolation' in f.read()
+    if clamps and not any(p.endswith('hdl/common/tile_isolation.vhd') for p in lines):
+        lines.insert(lines.index('hdl/MCU.vhd'), '../../../hdl/common/tile_isolation.vhd')
     if parts:
         at = lines.index('hdl/MCU.vhd')
         lines[at:at] = ['hdl/' + fn for fn in parts]

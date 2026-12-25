@@ -137,6 +137,7 @@ _MCU_EXTRA = [
     "hdl/common/regs/vhdl/pwr_ctrl_regs_pkg.vhd",
     "hdl/common/pwr_ctrl.vhd",
     "hdl/common/resv_unit.vhd",
+    "hdl/common/tile_isolation.vhd",
     "hdl/common/hart_tile.vhd",
     "hdl/common/afe_stub.vhd",
     "hdl/common/regs/vhdl/debug_module_regs_pkg.vhd",

@@ -29,6 +29,7 @@ go here; `hdl/argus/` and `hdl/myshkin/` are frozen snapshots.
 | `mp_arbiter.vhd`, `resv_unit.vhd` | Round-robin shared-window arbiter; global LR/SC reservation table |
 | `clint.vhd`, `mutex_bank.vhd`, `irq_router.vhd` | Timer/software interrupts, hardware mutexes, per-hart interrupt routing |
 | `pwr_ctrl.vhd` | MTCMOS gate/wake sequencing of tile power domains |
+| `tile_isolation.vhd` | Isolation clamps: holds the outputs of a tile at 0 while its power is off |
 | `debug_module.vhd`, `jtag_dtm.vhd` | Debug transport (`debug.enable`) |
 | `adddec.vhd`, `constants.vhd`, `afe_stub.vhd` | Address decoder, global types, analog front-end stub |
 | `sync.vhd`, `w1c_flags.vhd` | Clock-domain synchronizer; write-one-to-clear flags set from another clock |
