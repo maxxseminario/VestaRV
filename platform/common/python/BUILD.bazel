@@ -26,6 +26,7 @@ py_library(
         "mcu_vhd.py",
         "overlay.py",
         "pin_functions_vhd.py",
+        "port_labels.py",
         "slave_bus_vhd.py",
         "tb_vhd.py",
         "vhdl_comments.py",

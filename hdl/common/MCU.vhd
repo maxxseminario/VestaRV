@@ -11,53 +11,107 @@ use work.mcu_types.all;
 entity MCU is
     port (
         -- Reset pad
-        resetn_in   : in    std_logic;
-        resetn_out  : out   std_logic;
-        resetn_dir  : out   std_logic;
-        resetn_ren  : out   std_logic;
+        resetn_in   : in    std_logic;                          -- Input: level of the pad
+        resetn_out  : out   std_logic;                          -- Output: level to drive
+        resetn_dir  : out   std_logic;                          -- Output: pad direction
+        resetn_ren  : out   std_logic;                          -- Output: pull resistor
 
         -- GPIO port 1 pads
-        prt1_in         : in    std_logic_vector(7 downto 0);
-        prt1_out        : out   std_logic_vector(7 downto 0);
-        prt1_dir        : out   std_logic_vector(7 downto 0);
-        prt1_ren        : out   std_logic_vector(7 downto 0);
+        -- Pin  Primary function     Other functions
+        -- 0    CS0 (in/out)         out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0, TX1; in/out: SCK1
+        -- 1    MISO0 (in/out)       out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX1; in/out: MOSI1, SCK1
+        -- 2    MOSI0 (in/out)       out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0; in/out: MOSI1, SCK1
+        -- 3    SCK0 (in/out)        out: T0CMP1, T1CMP0, T1CMP1, TX0, TX1; in/out: MOSI1, SCK1
+        -- 4    LFXT (in)            out: T0CMP0, T1CMP0, T1CMP1, TX0, TX1; in/out: MOSI1, SCK1
+        -- 5    HFXT (in)            out: T0CMP0, T0CMP1, T1CMP1, TX0, TX1; in/out: MOSI1, SCK1
+        -- 6    TRAP (out)           out: T0CMP0, T0CMP1, T1CMP0, TX0, TX1; in/out: MOSI1, SCK1
+        -- 7    GPIO (in/out)        out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0, TX1; in/out: MOSI1
+        prt1_in         : in    std_logic_vector(7 downto 0);   -- Input: level of the pad
+        prt1_out        : out   std_logic_vector(7 downto 0);   -- Output: level to drive
+        prt1_dir        : out   std_logic_vector(7 downto 0);   -- Output: pad direction
+        prt1_ren        : out   std_logic_vector(7 downto 0);   -- Output: pull resistor
 
         -- GPIO port 2 pads
-        prt2_in         : in    std_logic_vector(7 downto 0);
-        prt2_out        : out   std_logic_vector(7 downto 0);
-        prt2_dir        : out   std_logic_vector(7 downto 0);
-        prt2_ren        : out   std_logic_vector(7 downto 0);
+        -- Pin  Primary function     Other functions
+        -- 0    CS1 (in/out)         out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX1; in/out: MOSI1, SCK1
+        -- 1    MISO1 (in/out)       out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0; in/out: MOSI1, SCK1
+        -- 2    MOSI1 (in/out)       out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0, TX1; in/out: SCK1
+        -- 3    SCK1 (in/out)        out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0, TX1; in/out: MOSI1
+        -- 4    TX0 (out)            out: T0CMP0, T0CMP1, T1CMP0, TX1; in/out: MOSI1, SCK1, SDA1
+        -- 5    RX0 (in)             out: T0CMP0, T1CMP1, TX0, TX1; in/out: MOSI1, SCK1, SCL1
+        -- 6    TX1 (out)            out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0; in/out: SCK1, SDA0
+        -- 7    RX1 (in)             out: T0CMP0, T0CMP1, T1CMP0, TX0, TX1; in/out: MOSI1, SCL0
+        prt2_in         : in    std_logic_vector(7 downto 0);   -- Input: level of the pad
+        prt2_out        : out   std_logic_vector(7 downto 0);   -- Output: level to drive
+        prt2_dir        : out   std_logic_vector(7 downto 0);   -- Output: pad direction
+        prt2_ren        : out   std_logic_vector(7 downto 0);   -- Output: pull resistor
 
         -- GPIO port 3 pads
-        prt3_in         : in    std_logic_vector(7 downto 0);
-        prt3_out        : out   std_logic_vector(7 downto 0);
-        prt3_dir        : out   std_logic_vector(7 downto 0);
-        prt3_ren        : out   std_logic_vector(7 downto 0);
+        -- Pin  Primary function     Other functions
+        -- 0    T0CMP0 (out)         out: T0CMP1, T1CMP0, T1CMP1, TX0, TX1; in/out: MOSI1, SCK1
+        -- 1    T0CMP1 (out)         in: RX1; out: T1CMP0, T1CMP1, TX0, TX1; in/out: MOSI1, SCK1
+        -- 2    T0CAP0 (in)          out: PWM0, T0CMP1, T1CMP0, T1CMP1; in/out: MOSI1, SCK1, SDA1
+        -- 3    T0CAP1 (in)          out: PWM1, T1CMP0, T1CMP1, TX0; in/out: MOSI1, SCK1, SCL1
+        -- 4    T1CMP0 (out)         out: T0CMP0, T0CMP1, T1CMP1, TX0, TX1; in/out: MOSI1, SCK1
+        -- 5    T1CMP1 (out)         in: RX0; out: T0CMP0, T0CMP1, T1CMP0, TX0, TX1; in/out: SCK1
+        -- 6    T1CAP0 (in)          out: T0CMP0, T0CMP1, TX0, TX1; in/out: MOSI1, SCK1, SDA0
+        -- 7    T1CAP1 (in)          out: T0CMP0, T0CMP1, T1CMP0, TX0, TX1; in/out: MOSI1, SCL0
+        prt3_in         : in    std_logic_vector(7 downto 0);   -- Input: level of the pad
+        prt3_out        : out   std_logic_vector(7 downto 0);   -- Output: level to drive
+        prt3_dir        : out   std_logic_vector(7 downto 0);   -- Output: pad direction
+        prt3_ren        : out   std_logic_vector(7 downto 0);   -- Output: pull resistor
 
         -- GPIO port 4 pads
-        prt4_in         : in    std_logic_vector(7 downto 0);
-        prt4_out        : out   std_logic_vector(7 downto 0);
-        prt4_dir        : out   std_logic_vector(7 downto 0);
-        prt4_ren        : out   std_logic_vector(7 downto 0);
+        -- Pin  Primary function     Other functions
+        -- 0    SDA0 (in/out)        in: T0CAP0; out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0, TX1
+        -- 1    SCL0 (in/out)        in: T0CAP1; out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX1; in/out: SCK1
+        -- 2    SDA1 (in/out)        in: T1CAP0; out: T0CMP0, T0CMP1, T1CMP0, T1CMP1; in/out: MOSI1, SCK1
+        -- 3    SCL1 (in/out)        in: T1CAP1; out: T0CMP1, T1CMP0, T1CMP1, TX0; in/out: MOSI1, SCK1
+        -- 4    none                 out: T0CMP0, T0CMP1, T1CMP0, T1CMP1, TX0, TX1; in/out: SCK1
+        -- 5    none                 in: RX0; out: T0CMP0, T0CMP1, T1CMP0, T1CMP1; in/out: MOSI1, SCK1
+        -- 6    none                 out: T0CMP0, T0CMP1, T1CMP0, T1CMP1; in/out: MISO1, MOSI1, SCK1
+        -- 7    none                 out: T1CMP0, T1CMP1, TX0, TX1; in/out: MOSI1, OW_DQ, SCK1
+        prt4_in         : in    std_logic_vector(7 downto 0);   -- Input: level of the pad
+        prt4_out        : out   std_logic_vector(7 downto 0);   -- Output: level to drive
+        prt4_dir        : out   std_logic_vector(7 downto 0);   -- Output: pad direction
+        prt4_ren        : out   std_logic_vector(7 downto 0);   -- Output: pull resistor
 
         -- GPIO port 5 pads
-        prt5_in         : in    std_logic_vector(7 downto 0);
-        prt5_out        : out   std_logic_vector(7 downto 0);
-        prt5_dir        : out   std_logic_vector(7 downto 0);
-        prt5_ren        : out   std_logic_vector(7 downto 0);
+        -- Pin  Primary function     Other functions
+        -- 0    GPIO (in/out)        out: QSPI_SCK
+        -- 1    GPIO (in/out)        out: QSPI_CS
+        -- 2    GPIO (in/out)        in/out: QSPI_IO0
+        -- 3    GPIO (in/out)        in/out: QSPI_IO1
+        -- 4    GPIO (in/out)        in/out: QSPI_IO2
+        -- 5    GPIO (in/out)        in/out: QSPI_IO3
+        -- 6    GPIO (in/out)        in/out: I3C_SDA
+        -- 7    GPIO (in/out)        in/out: I3C_SCL
+        prt5_in         : in    std_logic_vector(7 downto 0);   -- Input: level of the pad
+        prt5_out        : out   std_logic_vector(7 downto 0);   -- Output: level to drive
+        prt5_dir        : out   std_logic_vector(7 downto 0);   -- Output: pad direction
+        prt5_ren        : out   std_logic_vector(7 downto 0);   -- Output: pull resistor
 
         -- GPIO port 6 pads
-        prt6_in         : in    std_logic_vector(7 downto 0);
-        prt6_out        : out   std_logic_vector(7 downto 0);
-        prt6_dir        : out   std_logic_vector(7 downto 0);
-        prt6_ren        : out   std_logic_vector(7 downto 0);
+        -- Pin  Primary function     Other functions
+        -- 0    GPIO (in/out)        in: NFC_CLK
+        -- 1    GPIO (in/out)        in: NFC_RX
+        -- 2    GPIO (in/out)        in: NFC_FIELD
+        -- 3    GPIO (in/out)        out: NFC_TXMOD
+        -- 4    GPIO (in/out)        out: NFC_TX_EN
+        -- 5    GPIO (in/out)        out: NFC_AFE_EN
+        -- 6    GPIO (in/out)        in: power good strap
+        -- 7    GPIO (in/out)        in: power good
+        prt6_in         : in    std_logic_vector(7 downto 0);   -- Input: level of the pad
+        prt6_out        : out   std_logic_vector(7 downto 0);   -- Output: level to drive
+        prt6_dir        : out   std_logic_vector(7 downto 0);   -- Output: pad direction
+        prt6_ren        : out   std_logic_vector(7 downto 0);   -- Output: pull resistor
 
         -- JTAG debug port
-        tck   : in  std_logic := '0';
-        tms   : in  std_logic := '0';
-        tdi   : in  std_logic := '0';
-        tdo   : out std_logic;
-        trstn : in  std_logic := '0'
+        tck   : in  std_logic := '0';                           -- Input: test clock
+        tms   : in  std_logic := '0';                           -- Input: test mode
+        tdi   : in  std_logic := '0';                           -- Input: test data
+        tdo   : out std_logic;                                  -- Output: test data
+        trstn : in  std_logic := '0'                            -- Input: test reset, active low
     );
 end entity;
 
@@ -89,7 +143,7 @@ architecture behav of MCU is
     constant RomSelZeros      : std_logic_vector(SH_AW-1 downto RomAddrBits) := (others => '0');
 
     -- === Shared bus signals ===
-    -- Bus arbiter
+    -- Data bus of all masters, before the arbiter
     signal arb_lrsc    : std_logic_vector(7*2-1 downto 0);
     signal arb_scfail  : std_logic_vector(6 downto 0);
     signal arb_resvvld : std_logic_vector(6 downto 0);
@@ -103,7 +157,7 @@ architecture behav of MCU is
     signal arb_wdata   : std_logic_vector(7*32-1 downto 0);
     signal arb_rdata   : std_logic_vector(31 downto 0);
 
-    -- Granted access
+    -- Shared data bus: select, write enables, address and write data
     signal sh_en            : std_logic;
     signal sh_we            : std_logic_vector(3 downto 0);
     signal sh_addr          : std_logic_vector(SH_AW-1 downto 0);
@@ -320,24 +374,31 @@ begin
     -- Connects the pads to the peripherals
     pins0: entity work.pin_functions
         port map (
-            pad_in(1)   => prt1_in,
-            pad_in(2)   => prt2_in,
-            pad_in(3)   => prt3_in,
-            pad_in(4)   => prt4_in,
-            pad_in(5)   => prt5_in,
-            pad_in(6)   => prt6_in,
-            gpio_out    => gpio_out,
-            gpio_dir    => gpio_dir,
-            gpio_ren    => gpio_ren,
-            gpio_afs    => gpio_afs,
-            pin_out     => pin_out,
-            pin_dir     => pin_dir,
-            pin_ren     => pin_ren,
-            pin_in      => pin_in,
-            pin_ren_in  => pin_ren_in,
-            af_out      => af_out,
-            af_dir      => af_dir,
-            af_ren      => af_ren
+            -- Pads
+            pad_in(1)   => prt1_in,     -- in
+            pad_in(2)   => prt2_in,     -- in
+            pad_in(3)   => prt3_in,     -- in
+            pad_in(4)   => prt4_in,     -- in
+            pad_in(5)   => prt5_in,     -- in
+            pad_in(6)   => prt6_in,     -- in
+
+            -- GPIO registers
+            gpio_out    => gpio_out,    -- in
+            gpio_dir    => gpio_dir,    -- in
+            gpio_ren    => gpio_ren,    -- in
+            gpio_afs    => gpio_afs,    -- in
+
+            -- Peripherals
+            pin_out     => pin_out,     -- in
+            pin_dir     => pin_dir,     -- in
+            pin_ren     => pin_ren,     -- in
+            pin_in      => pin_in,      -- out
+            pin_ren_in  => pin_ren_in,  -- out
+
+            -- Functions of each pin
+            af_out      => af_out,      -- out
+            af_dir      => af_dir,      -- out
+            af_ren      => af_ren       -- out
         );
 
     -- Levels, directions and pull resistors that no peripheral drives
@@ -399,41 +460,58 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk              => mclk,
-            resetn           => hart0_rstn,
-            sleep            => sleep_cpu,
-            hart_id          => x"00000000",
-            msip_in          => clint_msip(0),
-            mtip_in          => clint_mtip(0),
-            meip_in          => meip(0),
-            dbg_haltreq      => dbg_haltreq(0),
-            dbg_resethaltreq => dbg_resethaltreq(0),
-            dbg_halted       => dbg_halted(0),
-            flash_mem_en     => mem_en_flash,
-            flash_clk_mem    => clk_mem_flash,
-            flash_mab        => mab_flash,
-            flash_dout       => flash_dout,
-            sh_req           => arb_req(0),
-            sh_we            => arb_we(3 downto 0),
-            sh_addr          => arb_addr(SH_AW-1 downto 0),
-            sh_wdata         => arb_wdata(31 downto 0),
-            sh_gnt           => arb_gnt(0),
-            sh_done          => arb_done(0),
-            sh_rdata         => arb_rdata,
-            sh_lrsc          => arb_lrsc(1 downto 0),
-            sh_scfail        => arb_scfail(0),
-            sh_resv_valid    => arb_resvvld(0),
-            sh_lock          => arb_lock(0),
-            tcm_pgen         => pgen_mem(1),
-            tcm_retn         => '1',
-            tcm_ext_req      => tcm_ext_req(0),
-            tcm_ext_addr     => tcm_ext_addr,
-            tcm_ext_rdata    => tcm_ext_rdata(31 downto 0),
-            tcm_ext_done     => tcm_ext_done(0),
-            pd_sleep         => '0',
-            pd_iso_en        => '0',
-            trap_flag        => pin_out(FN_TRAP),
-            a0               => a0
+            -- Clock and reset
+            clk              => mclk,                        -- in
+            resetn           => hart0_rstn,                  -- in
+
+            -- Hart control
+            sleep            => sleep_cpu,                   -- in
+            hart_id          => x"00000000",                 -- in
+
+            -- Interrupts
+            msip_in          => clint_msip(0),               -- in
+            mtip_in          => clint_mtip(0),               -- in
+            meip_in          => meip(0),                     -- in
+
+            -- Debug
+            dbg_haltreq      => dbg_haltreq(0),              -- in
+            dbg_resethaltreq => dbg_resethaltreq(0),         -- in
+            dbg_halted       => dbg_halted(0),               -- out
+
+            -- Code from flash
+            flash_mem_en     => mem_en_flash,                -- out
+            flash_clk_mem    => clk_mem_flash,               -- out
+            flash_mab        => mab_flash,                   -- out
+            flash_dout       => flash_dout,                  -- in
+
+            -- Data bus, as a master
+            sh_req           => arb_req(0),                  -- out, request
+            sh_we            => arb_we(3 downto 0),          -- out, write enable
+            sh_addr          => arb_addr(SH_AW-1 downto 0),  -- out, address
+            sh_wdata         => arb_wdata(31 downto 0),      -- out, write data
+            sh_gnt           => arb_gnt(0),                  -- in, grant
+            sh_done          => arb_done(0),                 -- in, access done
+            sh_rdata         => arb_rdata,                   -- in, read data
+            sh_lrsc          => arb_lrsc(1 downto 0),        -- out
+            sh_scfail        => arb_scfail(0),               -- in
+            sh_resv_valid    => arb_resvvld(0),              -- in
+            sh_lock          => arb_lock(0),                 -- out, keep the grant
+
+            -- Tightly coupled memory
+            tcm_pgen         => pgen_mem(1),                 -- in
+            tcm_retn         => '1',                         -- in
+            tcm_ext_req      => tcm_ext_req(0),              -- in
+            tcm_ext_addr     => tcm_ext_addr,                -- in
+            tcm_ext_rdata    => tcm_ext_rdata(31 downto 0),  -- out
+            tcm_ext_done     => tcm_ext_done(0),             -- out
+
+            -- Power control
+            pd_sleep         => '0',                         -- in
+            pd_iso_en        => '0',                         -- in
+
+            -- Status
+            trap_flag        => pin_out(FN_TRAP),            -- out
+            a0               => a0                           -- out
         );
 
     -- Gives the shared bus to one master at a time
@@ -445,23 +523,28 @@ begin
             MW         => 3
         )
         port map (
-            clk      => mclk,
-            resetn   => resetn,
-            req      => arb_req,
-            we       => arb_we,
-            addr     => arb_addr,
-            wdata    => arb_wdata,
-            lock     => arb_lock,
-            gnt      => arb_gnt,
-            done     => arb_done,
-            rdata    => arb_rdata,
-            s_en     => sh_en,
-            s_master => sh_master,
-            s_we     => sh_we_raw,
-            s_addr   => sh_addr,
-            s_wdata  => sh_wdata,
-            s_stall  => tcmw_stall,
-            s_rdata  => sh_rdata_mux
+            -- Clock and reset
+            clk      => mclk,         -- in
+            resetn   => resetn,       -- in
+
+            -- Bus masters
+            req      => arb_req,      -- in, request
+            we       => arb_we,       -- in, write enable
+            addr     => arb_addr,     -- in, address
+            wdata    => arb_wdata,    -- in, write data
+            lock     => arb_lock,     -- in, keep the grant
+            gnt      => arb_gnt,      -- out, grant
+            done     => arb_done,     -- out, access done
+            rdata    => arb_rdata,    -- out, read data
+
+            -- Shared data bus
+            s_en     => sh_en,        -- out, select
+            s_master => sh_master,    -- out, master of the access
+            s_we     => sh_we_raw,    -- out, write enable
+            s_addr   => sh_addr,      -- out, address
+            s_wdata  => sh_wdata,     -- out, write data
+            s_stall  => tcmw_stall,   -- in, wait
+            s_rdata  => sh_rdata_mux  -- in, read data
         );
 
     -- Tracks load-reserved and store-conditional
@@ -471,16 +554,23 @@ begin
             ADDR_WIDTH => SH_AW
         )
         port map (
-            clk          => mclk,
-            resetn       => resetn,
-            lr_sc        => arb_lrsc,
-            gnt          => arb_gnt,
-            s_en         => sh_en,
-            s_we         => sh_we_raw,
-            s_addr       => sh_addr,
-            s_we_gated   => sh_we,
-            sc_fail      => arb_scfail,
-            resv_valid_o => arb_resvvld
+            -- Clock and reset
+            clk          => mclk,        -- in
+            resetn       => resetn,      -- in
+
+            -- Load-reserved and store-conditional
+            lr_sc        => arb_lrsc,    -- in
+            gnt          => arb_gnt,     -- in
+
+            -- Shared data bus
+            s_en         => sh_en,       -- in, select
+            s_we         => sh_we_raw,   -- in, write enable
+            s_addr       => sh_addr,     -- in, address
+            s_we_gated   => sh_we,       -- out, write enable
+
+            -- Load-reserved and store-conditional
+            sc_fail      => arb_scfail,  -- out
+            resv_valid_o => arb_resvvld  -- out
         );
 
     -- Address decode
@@ -609,15 +699,20 @@ begin
             ADDR_W => 5
         )
         port map (
-            clk    => mclk,
-            resetn => resetn,
-            en     => slave_en(SLV_CLINT),
-            we     => sh_we,
-            addr   => sh_addr(4 downto 0),
-            wdata  => sh_wdata,
-            rdata  => slave_rdata(SLV_CLINT),
-            msip   => clint_msip,
-            mtip   => clint_mtip
+            -- Clock and reset
+            clk    => mclk,                    -- in
+            resetn => resetn,                  -- in
+
+            -- Data bus
+            en     => slave_en(SLV_CLINT),     -- in, select
+            we     => sh_we,                   -- in, write enable
+            addr   => sh_addr(4 downto 0),     -- in, address
+            wdata  => sh_wdata,                -- in, write data
+            rdata  => slave_rdata(SLV_CLINT),  -- out, read data
+
+            -- Interrupts
+            msip   => clint_msip,              -- out
+            mtip   => clint_mtip               -- out
         );
 
     -- Sends interrupts to the harts
@@ -630,18 +725,23 @@ begin
             CLINT_TIP => IRQB_CLINT_MTIP
         )
         port map (
-            clk          => mclk,
-            resetn       => resetn,
-            en           => slave_en(SLV_ROUTER),
-            we           => sh_we,
-            addr         => sh_addr(9 downto 0),
-            wdata        => sh_wdata,
-            rdata        => slave_rdata(SLV_ROUTER),
-            master       => sh_master,
-            irq_in       => irq_deglitch,
-            meip_out     => meip,
-            wdt_routed   => wdt_irq_routed,
-            wdt_complete => wdt_irq_complete
+            -- Clock and reset
+            clk          => mclk,                     -- in
+            resetn       => resetn,                   -- in
+
+            -- Data bus
+            en           => slave_en(SLV_ROUTER),     -- in, select
+            we           => sh_we,                    -- in, write enable
+            addr         => sh_addr(9 downto 0),      -- in, address
+            wdata        => sh_wdata,                 -- in, write data
+            rdata        => slave_rdata(SLV_ROUTER),  -- out, read data
+            master       => sh_master,                -- in, master of the access
+
+            -- Interrupts
+            irq_in       => irq_deglitch,             -- in
+            meip_out     => meip,                     -- out
+            wdt_routed   => wdt_irq_routed,           -- out
+            wdt_complete => wdt_irq_complete          -- out
         );
 
     -- Hardware mutexes
@@ -651,120 +751,163 @@ begin
             MW     => 3
         )
         port map (
-            clk    => mclk,
-            resetn => resetn,
-            en     => slave_en(SLV_MUTEX),
-            we     => sh_we,
-            addr   => sh_addr(3 downto 0),
-            wdata  => sh_wdata,
-            master => sh_master,
-            rdata  => slave_rdata(SLV_MUTEX)
+            clk    => mclk,                   -- in
+            resetn => resetn,                 -- in
+            en     => slave_en(SLV_MUTEX),    -- in, select
+            we     => sh_we,                  -- in, write enable
+            addr   => sh_addr(3 downto 0),    -- in, address
+            wdata  => sh_wdata,               -- in, write data
+            master => sh_master,              -- in, master of the access
+            rdata  => slave_rdata(SLV_MUTEX)  -- out, read data
         );
 
     -- I3C controller
     i3c0: entity work.I3C
         port map (
-            clk         => smclk,
-            resetn      => resetn,
-            irq_tc      => irq_comb(IRQB_I3C0_TC),
-            irq_rxf     => irq_comb(IRQB_I3C0_RXF),
-            irq_txe     => irq_comb(IRQB_I3C0_TXE),
-            irq_nack    => irq_comb(IRQB_I3C0_NACK),
-            irq_eod     => irq_comb(IRQB_I3C0_EOD),
-            irq_arb     => irq_comb(IRQB_I3C0_ARB),
-            irq_daa     => irq_comb(IRQB_I3C0_DAA),
-            irq_ibi     => irq_comb(IRQB_I3C0_IBI),
-            ClkMem      => mclk,
-            EnMemPeriph => slave_en_n(SLV_I3C0),
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => slave_rdata(SLV_I3C0),
-            SDA_IN      => pin_in(FN_I3C_SDA),
-            SDA_OUT     => pin_out(FN_I3C_SDA),
-            SDA_DIR     => pin_dir(FN_I3C_SDA),
-            SCL_IN      => pin_in(FN_I3C_SCL),
-            SCL_OUT     => pin_out(FN_I3C_SCL),
-            SCL_DIR     => pin_dir(FN_I3C_SCL)
+            -- Clock and reset
+            clk         => smclk,                     -- in
+            resetn      => resetn,                    -- in
+
+            -- Interrupts
+            irq_tc      => irq_comb(IRQB_I3C0_TC),    -- out
+            irq_rxf     => irq_comb(IRQB_I3C0_RXF),   -- out
+            irq_txe     => irq_comb(IRQB_I3C0_TXE),   -- out
+            irq_nack    => irq_comb(IRQB_I3C0_NACK),  -- out
+            irq_eod     => irq_comb(IRQB_I3C0_EOD),   -- out
+            irq_arb     => irq_comb(IRQB_I3C0_ARB),   -- out
+            irq_daa     => irq_comb(IRQB_I3C0_DAA),   -- out
+            irq_ibi     => irq_comb(IRQB_I3C0_IBI),   -- out
+
+            -- Data bus
+            ClkMem      => mclk,                      -- in, bus clock
+            EnMemPeriph => slave_en_n(SLV_I3C0),      -- in, select
+            WEn         => sh_wen_n,                  -- in, write enable
+            MABPart     => sh_addr(5 downto 0),       -- in, address
+            wdata       => sh_wdata,                  -- in, write data
+            rdata_out   => slave_rdata(SLV_I3C0),     -- out, read data
+
+            -- Pin I3C_SDA
+            SDA_IN      => pin_in(FN_I3C_SDA),        -- in
+            SDA_OUT     => pin_out(FN_I3C_SDA),       -- out
+            SDA_DIR     => pin_dir(FN_I3C_SDA),       -- out
+
+            -- Pin I3C_SCL
+            SCL_IN      => pin_in(FN_I3C_SCL),        -- in
+            SCL_OUT     => pin_out(FN_I3C_SCL),       -- out
+            SCL_DIR     => pin_dir(FN_I3C_SCL)        -- out
         );
 
     -- NFC
     nfc0: entity work.NFC
         port map (
-            clk          => smclk,
-            resetn       => resetn,
-            irq_field    => irq_comb(IRQB_NFC0_FIELD),
-            irq_rxf      => irq_comb(IRQB_NFC0_RXF),
-            irq_txdone   => irq_comb(IRQB_NFC0_TXDONE),
-            irq_crcerr   => irq_comb(IRQB_NFC0_CRCERR),
-            evt_field    => evfab0_nfc0_field,
-            evt_rxframe  => evfab0_nfc0_rxframe,
-            ClkMem       => mclk,
-            EnMemPeriph  => slave_en_n(SLV_NFC0),
-            WEn          => sh_wen_n,
-            MABPart      => sh_addr(5 downto 0),
-            wdata        => sh_wdata,
-            rdata_out    => slave_rdata(SLV_NFC0),
-            rf_clk       => pin_in(FN_NFC_CLK),
-            field_detect => pin_in(FN_NFC_FIELD),
-            rf_rx        => pin_in(FN_NFC_RX),
-            rf_txmod     => pin_out(FN_NFC_TXMOD),
-            rf_tx_en     => pin_out(FN_NFC_TX_EN),
-            afe_en       => pin_out(FN_NFC_AFE_EN)
+            -- Clock and reset
+            clk          => smclk,                       -- in
+            resetn       => resetn,                      -- in
+
+            -- Interrupts
+            irq_field    => irq_comb(IRQB_NFC0_FIELD),   -- out
+            irq_rxf      => irq_comb(IRQB_NFC0_RXF),     -- out
+            irq_txdone   => irq_comb(IRQB_NFC0_TXDONE),  -- out
+            irq_crcerr   => irq_comb(IRQB_NFC0_CRCERR),  -- out
+
+            -- Events and tasks
+            evt_field    => evfab0_nfc0_field,           -- out
+            evt_rxframe  => evfab0_nfc0_rxframe,         -- out
+
+            -- Data bus
+            ClkMem       => mclk,                        -- in, bus clock
+            EnMemPeriph  => slave_en_n(SLV_NFC0),        -- in, select
+            WEn          => sh_wen_n,                    -- in, write enable
+            MABPart      => sh_addr(5 downto 0),         -- in, address
+            wdata        => sh_wdata,                    -- in, write data
+            rdata_out    => slave_rdata(SLV_NFC0),       -- out, read data
+
+            -- Pins
+            rf_clk       => pin_in(FN_NFC_CLK),          -- in
+            field_detect => pin_in(FN_NFC_FIELD),        -- in
+            rf_rx        => pin_in(FN_NFC_RX),           -- in
+            rf_txmod     => pin_out(FN_NFC_TXMOD),       -- out
+            rf_tx_en     => pin_out(FN_NFC_TX_EN),       -- out
+            afe_en       => pin_out(FN_NFC_AFE_EN)       -- out
         );
 
     -- Real-time clock
     rtc0: entity work.RTC
         port map (
-            clk         => mclk,
-            resetn      => resetn,
-            lfxt_in     => pin_in(FN_LFXT),
-            irq_rtc     => irq_comb(IRQB_RTC0),
-            evt_alarm   => evfab0_rtc0_alarm,
-            evt_tick    => evfab0_rtc0_tick,
-            ClkMem      => mclk,
-            EnMemPeriph => slave_en_n(SLV_RTC0),
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => slave_rdata(SLV_RTC0)
+            -- Clock and reset
+            clk         => mclk,                  -- in
+            resetn      => resetn,                -- in
+
+            -- Pin LFXT
+            lfxt_in     => pin_in(FN_LFXT),       -- in
+
+            -- Interrupts
+            irq_rtc     => irq_comb(IRQB_RTC0),   -- out
+
+            -- Events and tasks
+            evt_alarm   => evfab0_rtc0_alarm,     -- out
+            evt_tick    => evfab0_rtc0_tick,      -- out
+
+            -- Data bus
+            ClkMem      => mclk,                  -- in, bus clock
+            EnMemPeriph => slave_en_n(SLV_RTC0),  -- in, select
+            WEn         => sh_wen_n,              -- in, write enable
+            MABPart     => sh_addr(5 downto 0),   -- in, address
+            wdata       => sh_wdata,              -- in, write data
+            rdata_out   => slave_rdata(SLV_RTC0)  -- out, read data
         );
 
     -- PWM
     pwm0: entity work.PWM
         port map (
-            clk          => mclk,
-            resetn       => resetn,
-            irq_fault    => irq_comb(IRQB_PWM0_FAULT),
-            irq_evt      => irq_comb(IRQB_PWM0_EVT),
-            evt_period   => evfab0_pwm0_period,
-            evt_fault    => evfab0_pwm0_fault,
-            task_flttrig => evfab0_task_pulse(4),
-            pwm_out(0)   => pin_out(FN_PWM0),
-            pwm_out(1)   => pin_out(FN_PWM1),
-            ClkMem       => mclk,
-            EnMemPeriph  => slave_en_n(SLV_PWM0),
-            WEn          => sh_wen_n,
-            MABPart      => sh_addr(5 downto 0),
-            wdata        => sh_wdata,
-            rdata_out    => slave_rdata(SLV_PWM0)
+            -- Clock and reset
+            clk          => mclk,                       -- in
+            resetn       => resetn,                     -- in
+
+            -- Interrupts
+            irq_fault    => irq_comb(IRQB_PWM0_FAULT),  -- out
+            irq_evt      => irq_comb(IRQB_PWM0_EVT),    -- out
+
+            -- Events and tasks
+            evt_period   => evfab0_pwm0_period,         -- out
+            evt_fault    => evfab0_pwm0_fault,          -- out
+            task_flttrig => evfab0_task_pulse(4),       -- in
+
+            -- Pins
+            pwm_out(0)   => pin_out(FN_PWM0),           -- out
+            pwm_out(1)   => pin_out(FN_PWM1),           -- out
+
+            -- Data bus
+            ClkMem       => mclk,                       -- in, bus clock
+            EnMemPeriph  => slave_en_n(SLV_PWM0),       -- in, select
+            WEn          => sh_wen_n,                   -- in, write enable
+            MABPart      => sh_addr(5 downto 0),        -- in, address
+            wdata        => sh_wdata,                   -- in, write data
+            rdata_out    => slave_rdata(SLV_PWM0)       -- out, read data
         );
 
     -- OneWire controller
     ow0: entity work.OneWire
         port map (
-            clk         => mclk,
-            resetn      => resetn,
-            irq_ow      => irq_comb(IRQB_OW0),
-            ClkMem      => mclk,
-            EnMemPeriph => slave_en_n(SLV_OW0),
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => slave_rdata(SLV_OW0),
-            OW_DQ_IN    => pin_in(FN_OW_DQ),
-            OW_DQ_OUT   => pin_out(FN_OW_DQ),
-            OW_DQ_DIR   => pin_dir(FN_OW_DQ)
+            -- Clock and reset
+            clk         => mclk,                  -- in
+            resetn      => resetn,                -- in
+
+            -- Interrupts
+            irq_ow      => irq_comb(IRQB_OW0),    -- out
+
+            -- Data bus
+            ClkMem      => mclk,                  -- in, bus clock
+            EnMemPeriph => slave_en_n(SLV_OW0),   -- in, select
+            WEn         => sh_wen_n,              -- in, write enable
+            MABPart     => sh_addr(5 downto 0),   -- in, address
+            wdata       => sh_wdata,              -- in, write data
+            rdata_out   => slave_rdata(SLV_OW0),  -- out, read data
+
+            -- Pin OW_DQ
+            OW_DQ_IN    => pin_in(FN_OW_DQ),      -- in
+            OW_DQ_OUT   => pin_out(FN_OW_DQ),     -- out
+            OW_DQ_DIR   => pin_dir(FN_OW_DQ)      -- out
         );
 
     -- DMA, also a bus master
@@ -774,30 +917,39 @@ begin
             AW  => SH_AW
         )
         port map (
-            clk            => mclk,
-            resetn         => resetn,
-            ClkMem         => mclk,
-            EnMemPeriph    => slave_en_n(SLV_DMA0),
-            WEn            => sh_wen_n,
-            MABPart        => sh_addr(5 downto 0),
-            wdata          => sh_wdata,
-            rdata_out      => slave_rdata(SLV_DMA0),
-            m_req          => arb_req(5),
-            m_we           => arb_we(23 downto 20),
-            m_addr         => arb_addr(6*SH_AW-1 downto 5*SH_AW),
-            m_wdata        => arb_wdata(6*32-1 downto 5*32),
-            m_gnt          => arb_gnt(5),
-            m_done         => arb_done(5),
-            m_rdata        => arb_rdata,
-            task_go        => evfab0_dma0_task_go,
-            evt_done       => evfab0_dma0_evt_done,
-            evt_err        => evfab0_dma0_evt_err,
-            ch_busy        => evfab0_dma0_ch_busy,
-            trig_uart0_rc  => irq_comb(IRQB_UART0_RC),
-            trig_qspi0_rxf => irq_comb(IRQB_QSPI0_RXF),
-            trig_nfc0_rxf  => irq_comb(IRQB_NFC0_RXF),
-            irq_done       => irq_comb(IRQB_DMA0_DONE),
-            irq_err        => irq_comb(IRQB_DMA0_ERR)
+            -- Clock and reset
+            clk            => mclk,                                -- in
+            resetn         => resetn,                              -- in
+
+            -- Data bus
+            ClkMem         => mclk,                                -- in, bus clock
+            EnMemPeriph    => slave_en_n(SLV_DMA0),                -- in, select
+            WEn            => sh_wen_n,                            -- in, write enable
+            MABPart        => sh_addr(5 downto 0),                 -- in, address
+            wdata          => sh_wdata,                            -- in, write data
+            rdata_out      => slave_rdata(SLV_DMA0),               -- out, read data
+
+            -- Data bus, as a master
+            m_req          => arb_req(5),                          -- out, request
+            m_we           => arb_we(23 downto 20),                -- out, write enable
+            m_addr         => arb_addr(6*SH_AW-1 downto 5*SH_AW),  -- out, address
+            m_wdata        => arb_wdata(6*32-1 downto 5*32),       -- out, write data
+            m_gnt          => arb_gnt(5),                          -- in, grant
+            m_done         => arb_done(5),                         -- in, access done
+            m_rdata        => arb_rdata,                           -- in, read data
+
+            -- Events and tasks
+            task_go        => evfab0_dma0_task_go,                 -- in
+            evt_done       => evfab0_dma0_evt_done,                -- out
+            evt_err        => evfab0_dma0_evt_err,                 -- out
+            ch_busy        => evfab0_dma0_ch_busy,                 -- out
+            trig_uart0_rc  => irq_comb(IRQB_UART0_RC),             -- in
+            trig_qspi0_rxf => irq_comb(IRQB_QSPI0_RXF),            -- in
+            trig_nfc0_rxf  => irq_comb(IRQB_NFC0_RXF),             -- in
+
+            -- Interrupts
+            irq_done       => irq_comb(IRQB_DMA0_DONE),            -- out
+            irq_err        => irq_comb(IRQB_DMA0_ERR)              -- out
         );
     arb_lrsc(11 downto 10) <= "00";
     arb_lock(5) <= '0';
@@ -806,50 +958,70 @@ begin
     trng0: entity work.TRNG
         generic map (NRO => 8)
         port map (
-            clk         => mclk,
-            resetn      => resetn,
-            irq_trng    => irq_comb(IRQB_TRNG0),
-            evt_drdy    => evfab0_trng0_drdy,
-            ClkMem      => mclk,
-            EnMemPeriph => slave_en_n(SLV_TRNG0),
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => slave_rdata(SLV_TRNG0),
-            ro_enable   => trng0_ro_enable,
-            ro_sel      => trng0_ro_sel,
-            ro_sclk     => trng0_ro_sclk,
-            ro_raw      => trng0_ro_raw
+            -- Clock and reset
+            clk         => mclk,                    -- in
+            resetn      => resetn,                  -- in
+
+            -- Interrupts
+            irq_trng    => irq_comb(IRQB_TRNG0),    -- out
+
+            -- Events and tasks
+            evt_drdy    => evfab0_trng0_drdy,       -- out
+
+            -- Data bus
+            ClkMem      => mclk,                    -- in, bus clock
+            EnMemPeriph => slave_en_n(SLV_TRNG0),   -- in, select
+            WEn         => sh_wen_n,                -- in, write enable
+            MABPart     => sh_addr(5 downto 0),     -- in, address
+            wdata       => sh_wdata,                -- in, write data
+            rdata_out   => slave_rdata(SLV_TRNG0),  -- out, read data
+
+            -- Ring oscillators
+            ro_enable   => trng0_ro_enable,         -- out
+            ro_sel      => trng0_ro_sel,            -- out
+            ro_sclk     => trng0_ro_sclk,           -- out
+            ro_raw      => trng0_ro_raw             -- in
         );
 
     -- Ring oscillators for the random numbers
     u_ro: entity work.TrngRoEnsemble
         generic map (NRO => 8)
         port map (
-            enable => trng0_ro_enable,
-            sel    => trng0_ro_sel,
-            sclk   => trng0_ro_sclk,
-            ro_raw => trng0_ro_raw
+            enable => trng0_ro_enable,  -- in
+            sel    => trng0_ro_sel,     -- in
+            sclk   => trng0_ro_sclk,    -- in
+            ro_raw => trng0_ro_raw      -- out
         );
 
     -- I2C target, shares the I2C0 pins
     i2ct0: entity work.I2CTarget
         port map (
-            clk         => mclk,
-            resetn      => resetn,
-            irq_ae      => irq_comb(IRQB_I2CT0_AE),
-            irq_data    => irq_comb(IRQB_I2CT0_DATA),
-            evt_amf     => evfab0_i2ct0_amf,
-            ClkMem      => mclk,
-            EnMemPeriph => slave_en_n(SLV_I2CT0),
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => slave_rdata(SLV_I2CT0),
-            SDA_IN      => pin_in(FN_SDA0),
-            SDA_DIR     => i2ct0_sda_dir,
-            SCL_IN      => pin_in(FN_SCL0),
-            SCL_DIR     => i2ct0_scl_dir
+            -- Clock and reset
+            clk         => mclk,                       -- in
+            resetn      => resetn,                     -- in
+
+            -- Interrupts
+            irq_ae      => irq_comb(IRQB_I2CT0_AE),    -- out
+            irq_data    => irq_comb(IRQB_I2CT0_DATA),  -- out
+
+            -- Events and tasks
+            evt_amf     => evfab0_i2ct0_amf,           -- out
+
+            -- Data bus
+            ClkMem      => mclk,                       -- in, bus clock
+            EnMemPeriph => slave_en_n(SLV_I2CT0),      -- in, select
+            WEn         => sh_wen_n,                   -- in, write enable
+            MABPart     => sh_addr(5 downto 0),        -- in, address
+            wdata       => sh_wdata,                   -- in, write data
+            rdata_out   => slave_rdata(SLV_I2CT0),     -- out, read data
+
+            -- Pin SDA0
+            SDA_IN      => pin_in(FN_SDA0),            -- in
+            SDA_DIR     => i2ct0_sda_dir,              -- out
+
+            -- Pin SCL0
+            SCL_IN      => pin_in(FN_SCL0),            -- in
+            SCL_DIR     => i2ct0_scl_dir               -- out
         );
 
     pin_dir(FN_SDA0) <= sda0_dir or i2ct0_sda_dir;
@@ -880,19 +1052,26 @@ begin
     evfab0_dma0_task_go <= "00" & evfab0_task_pulse(1 downto 0);
     evfab0: entity work.EVFAB
         port map (
-            clk         => mclk,
-            resetn      => resetn,
-            irq_evfab   => open,
-            ClkMem      => mclk,
-            EnMemPeriph => slave_en_n(SLV_EVFAB),
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => slave_rdata(SLV_EVFAB),
-            ev_in       => evfab0_ev_in,
-            gpio0_evin  => evfab0_gpio0_evin,
-            task_busy   => evfab0_task_busy,
-            task_pulse  => evfab0_task_pulse
+            -- Clock and reset
+            clk         => mclk,                    -- in
+            resetn      => resetn,                  -- in
+
+            -- Interrupts
+            irq_evfab   => open,                    -- out
+
+            -- Data bus
+            ClkMem      => mclk,                    -- in, bus clock
+            EnMemPeriph => slave_en_n(SLV_EVFAB),   -- in, select
+            WEn         => sh_wen_n,                -- in, write enable
+            MABPart     => sh_addr(5 downto 0),     -- in, address
+            wdata       => sh_wdata,                -- in, write data
+            rdata_out   => slave_rdata(SLV_EVFAB),  -- out, read data
+
+            -- Events and tasks
+            ev_in       => evfab0_ev_in,            -- in
+            gpio0_evin  => evfab0_gpio0_evin,       -- in
+            task_busy   => evfab0_task_busy,        -- in
+            task_pulse  => evfab0_task_pulse        -- out
         );
 
     -- Power domains and resets of the hart tiles
@@ -903,21 +1082,34 @@ begin
             T_RAIL => 256
         )
         port map (
-            clk          => mclk,
-            resetn       => resetn,
-            en           => slave_en(SLV_PWRCTRL),
-            we           => sh_we,
-            addr         => sh_addr(3 downto 0),
-            wdata        => sh_wdata,
-            rdata        => slave_rdata(SLV_PWRCTRL),
-            pd_iso_en    => pd_iso_en,
-            pd_sleep     => pd_sleep,
-            pd_rstn      => pd_rstn,
-            task_wake    => evfab0_task_pulse(5),
-            pgood_pad    => prt6_in(7),
-            strap_pad    => prt6_in(6),
-            field_detect => pin_in(FN_NFC_FIELD),
-            pgood_rstn   => pgood_rstn
+            -- Clock and reset
+            clk          => mclk,                      -- in
+            resetn       => resetn,                    -- in
+
+            -- Data bus
+            en           => slave_en(SLV_PWRCTRL),     -- in, select
+            we           => sh_we,                     -- in, write enable
+            addr         => sh_addr(3 downto 0),       -- in, address
+            wdata        => sh_wdata,                  -- in, write data
+            rdata        => slave_rdata(SLV_PWRCTRL),  -- out, read data
+
+            -- Power control
+            pd_iso_en    => pd_iso_en,                 -- out
+            pd_sleep     => pd_sleep,                  -- out
+            pd_rstn      => pd_rstn,                   -- out
+
+            -- Events and tasks
+            task_wake    => evfab0_task_pulse(5),      -- in
+
+            -- Pads
+            pgood_pad    => prt6_in(7),                -- in
+            strap_pad    => prt6_in(6),                -- in
+
+            -- Pin NFC_FIELD
+            field_detect => pin_in(FN_NFC_FIELD),      -- in
+
+            -- Power control
+            pgood_rstn   => pgood_rstn                 -- out
         );
 
     -- Harts the debugger cannot reach
@@ -938,27 +1130,34 @@ begin
             ENTRY_ADDR   => x"00010780"
         )
         port map (
-            clk              => mclk,
-            resetn           => resetn,
-            dmi_req_valid    => dm_req_valid,
-            dmi_req_op       => dm_req_op,
-            dmi_req_addr     => dm_req_addr,
-            dmi_req_data     => dm_req_data,
-            dmi_req_ready    => dm_req_ready,
-            dmi_rsp_valid    => dm_rsp_valid,
-            dmi_rsp_data     => dm_rsp_data,
-            dmi_rsp_op       => dm_rsp_op,
-            dbg_haltreq      => dbg_haltreq,
-            dbg_resethaltreq => dbg_resethaltreq,
-            dbg_halted       => dbg_halted,
-            hart_unavail     => dbg_unavail,
-            m_req            => arb_req(6),
-            m_we             => arb_we(27 downto 24),
-            m_addr           => arb_addr(7*SH_AW-1 downto 6*SH_AW),
-            m_wdata          => arb_wdata(7*32-1 downto 6*32),
-            m_gnt            => arb_gnt(6),
-            m_done           => arb_done(6),
-            m_rdata          => arb_rdata
+            -- Clock and reset
+            clk              => mclk,                                -- in
+            resetn           => resetn,                              -- in
+
+            -- Requests to the debug module
+            dmi_req_valid    => dm_req_valid,                        -- in
+            dmi_req_op       => dm_req_op,                           -- in
+            dmi_req_addr     => dm_req_addr,                         -- in
+            dmi_req_data     => dm_req_data,                         -- in
+            dmi_req_ready    => dm_req_ready,                        -- out
+            dmi_rsp_valid    => dm_rsp_valid,                        -- out
+            dmi_rsp_data     => dm_rsp_data,                         -- out
+            dmi_rsp_op       => dm_rsp_op,                           -- out
+
+            -- Debug
+            dbg_haltreq      => dbg_haltreq,                         -- out
+            dbg_resethaltreq => dbg_resethaltreq,                    -- out
+            dbg_halted       => dbg_halted,                          -- in
+            hart_unavail     => dbg_unavail,                         -- in
+
+            -- Data bus, as a master
+            m_req            => arb_req(6),                          -- out, request
+            m_we             => arb_we(27 downto 24),                -- out, write enable
+            m_addr           => arb_addr(7*SH_AW-1 downto 6*SH_AW),  -- out, address
+            m_wdata          => arb_wdata(7*32-1 downto 6*32),       -- out, write data
+            m_gnt            => arb_gnt(6),                          -- in, grant
+            m_done           => arb_done(6),                         -- in, access done
+            m_rdata          => arb_rdata                            -- in, read data
         );
     arb_lrsc(13 downto 12) <= "00";
     arb_lock(6) <= '0';
@@ -971,52 +1170,68 @@ begin
             IDLE_CYCLES  => 7
         )
         port map (
-            tck           => tck,
-            tms           => tms,
-            tdi           => tdi,
-            tdo           => tdo,
-            trstn         => trstn,
-            clk           => mclk,
-            resetn        => resetn,
-            dmi_req_valid => dm_req_valid,
-            dmi_req_op    => dm_req_op,
-            dmi_req_addr  => dm_req_addr,
-            dmi_req_data  => dm_req_data,
-            dmi_req_ready => dm_req_ready,
-            dmi_rsp_valid => dm_rsp_valid,
-            dmi_rsp_data  => dm_rsp_data,
-            dmi_rsp_op    => dm_rsp_op
+            -- JTAG pins
+            tck           => tck,           -- in
+            tms           => tms,           -- in
+            tdi           => tdi,           -- in
+            tdo           => tdo,           -- out
+            trstn         => trstn,         -- in
+
+            -- Clock and reset
+            clk           => mclk,          -- in
+            resetn        => resetn,        -- in
+
+            -- Requests to the debug module
+            dmi_req_valid => dm_req_valid,  -- out
+            dmi_req_op    => dm_req_op,     -- out
+            dmi_req_addr  => dm_req_addr,   -- out
+            dmi_req_data  => dm_req_data,   -- out
+            dmi_req_ready => dm_req_ready,  -- in
+            dmi_rsp_valid => dm_rsp_valid,  -- in
+            dmi_rsp_data  => dm_rsp_data,   -- in
+            dmi_rsp_op    => dm_rsp_op      -- in
         );
 
     -- QSPI
     qspi0: entity work.QSPI
         port map (
-            clk         => smclk,
-            resetn      => resetn,
-            irq_tc      => irq_comb(IRQB_QSPI0_TC),
-            irq_rxf     => irq_comb(IRQB_QSPI0_RXF),
-            ClkMem      => mclk,
-            EnMemPeriph => slave_en_n(SLV_QSPI0),
-            WEn         => sh_wen_n,
-            MABPart     => sh_addr(5 downto 0),
-            wdata       => sh_wdata,
-            rdata_out   => slave_rdata(SLV_QSPI0),
-            sck_out     => pin_out(FN_QSPI_SCK),
-            sck_dir     => pin_dir(FN_QSPI_SCK),
-            cs_out      => pin_out(FN_QSPI_CS),
-            cs_dir      => pin_dir(FN_QSPI_CS),
-            io_in(0)    => pin_in(FN_QSPI_IO0),
-            io_in(1)    => pin_in(FN_QSPI_IO1),
-            io_in(2)    => pin_in(FN_QSPI_IO2),
-            io_in(3)    => pin_in(FN_QSPI_IO3),
-            io_out(0)   => pin_out(FN_QSPI_IO0),
-            io_out(1)   => pin_out(FN_QSPI_IO1),
-            io_out(2)   => pin_out(FN_QSPI_IO2),
-            io_out(3)   => pin_out(FN_QSPI_IO3),
-            io_dir(0)   => pin_dir(FN_QSPI_IO0),
-            io_dir(1)   => pin_dir(FN_QSPI_IO1),
-            io_dir(2)   => pin_dir(FN_QSPI_IO2),
-            io_dir(3)   => pin_dir(FN_QSPI_IO3)
+            -- Clock and reset
+            clk         => smclk,                     -- in
+            resetn      => resetn,                    -- in
+
+            -- Interrupts
+            irq_tc      => irq_comb(IRQB_QSPI0_TC),   -- out
+            irq_rxf     => irq_comb(IRQB_QSPI0_RXF),  -- out
+
+            -- Data bus
+            ClkMem      => mclk,                      -- in, bus clock
+            EnMemPeriph => slave_en_n(SLV_QSPI0),     -- in, select
+            WEn         => sh_wen_n,                  -- in, write enable
+            MABPart     => sh_addr(5 downto 0),       -- in, address
+            wdata       => sh_wdata,                  -- in, write data
+            rdata_out   => slave_rdata(SLV_QSPI0),    -- out, read data
+
+            -- Pin QSPI_SCK
+            sck_out     => pin_out(FN_QSPI_SCK),      -- out
+            sck_dir     => pin_dir(FN_QSPI_SCK),      -- out
+
+            -- Pin QSPI_CS
+            cs_out      => pin_out(FN_QSPI_CS),       -- out
+            cs_dir      => pin_dir(FN_QSPI_CS),       -- out
+
+            -- Pins
+            io_in(0)    => pin_in(FN_QSPI_IO0),       -- in
+            io_in(1)    => pin_in(FN_QSPI_IO1),       -- in
+            io_in(2)    => pin_in(FN_QSPI_IO2),       -- in
+            io_in(3)    => pin_in(FN_QSPI_IO3),       -- in
+            io_out(0)   => pin_out(FN_QSPI_IO0),      -- out
+            io_out(1)   => pin_out(FN_QSPI_IO1),      -- out
+            io_out(2)   => pin_out(FN_QSPI_IO2),      -- out
+            io_out(3)   => pin_out(FN_QSPI_IO3),      -- out
+            io_dir(0)   => pin_dir(FN_QSPI_IO0),      -- out
+            io_dir(1)   => pin_dir(FN_QSPI_IO1),      -- out
+            io_dir(2)   => pin_dir(FN_QSPI_IO2),      -- out
+            io_dir(3)   => pin_dir(FN_QSPI_IO3)       -- out
         );
 
     -- Hart resets
@@ -1081,46 +1296,46 @@ begin
     -- Shared RAM bank 0
     shbank0: entity work.sram1p16k_hvt_pg
         port map (
-            Q     => slave_rdata(SLV_BANK0),
-            CLK   => mclk,
-            CEN   => slave_en_n(SLV_BANK0),
-            WEN   => sh_wen_n,
-            A     => sh_addr(11 downto 0),
-            D     => sh_wdata,
-            EMA   => "000",
-            GWEN  => shmem_gwen_n,
-            RETN  => '1',
-            PGEN  => pgen_mem(3)
+            Q     => slave_rdata(SLV_BANK0),  -- out, read data
+            CLK   => mclk,                    -- in, clock
+            CEN   => slave_en_n(SLV_BANK0),   -- in, select
+            WEN   => sh_wen_n,                -- in, write enable
+            A     => sh_addr(11 downto 0),    -- in, address
+            D     => sh_wdata,                -- in, write data
+            EMA   => "000",                   -- in, access time setting
+            GWEN  => shmem_gwen_n,            -- in, write enable
+            RETN  => '1',                     -- in, retention, active low
+            PGEN  => pgen_mem(3)              -- in, power off
         );
 
     -- Shared RAM bank 1
     shbank1: entity work.sram1p16k_hvt_pg
         port map (
-            Q     => slave_rdata(SLV_BANK1),
-            CLK   => mclk,
-            CEN   => slave_en_n(SLV_BANK1),
-            WEN   => sh_wen_n,
-            A     => sh_addr(11 downto 0),
-            D     => sh_wdata,
-            EMA   => "000",
-            GWEN  => shmem_gwen_n,
-            RETN  => '1',
-            PGEN  => pgen_mem(4)
+            Q     => slave_rdata(SLV_BANK1),  -- out, read data
+            CLK   => mclk,                    -- in, clock
+            CEN   => slave_en_n(SLV_BANK1),   -- in, select
+            WEN   => sh_wen_n,                -- in, write enable
+            A     => sh_addr(11 downto 0),    -- in, address
+            D     => sh_wdata,                -- in, write data
+            EMA   => "000",                   -- in, access time setting
+            GWEN  => shmem_gwen_n,            -- in, write enable
+            RETN  => '1',                     -- in, retention, active low
+            PGEN  => pgen_mem(4)              -- in, power off
         );
 
     -- Shared RAM bank 2
     shbank2: entity work.sram1p16k_hvt_pg
         port map (
-            Q     => slave_rdata(SLV_BANK2),
-            CLK   => mclk,
-            CEN   => slave_en_n(SLV_BANK2),
-            WEN   => sh_wen_n,
-            A     => sh_addr(11 downto 0),
-            D     => sh_wdata,
-            EMA   => "000",
-            GWEN  => shmem_gwen_n,
-            RETN  => '1',
-            PGEN  => pgen_mem(5)
+            Q     => slave_rdata(SLV_BANK2),  -- out, read data
+            CLK   => mclk,                    -- in, clock
+            CEN   => slave_en_n(SLV_BANK2),   -- in, select
+            WEN   => sh_wen_n,                -- in, write enable
+            A     => sh_addr(11 downto 0),    -- in, address
+            D     => sh_wdata,                -- in, write data
+            EMA   => "000",                   -- in, access time setting
+            GWEN  => shmem_gwen_n,            -- in, write enable
+            RETN  => '1',                     -- in, retention, active low
+            PGEN  => pgen_mem(5)              -- in, power off
         );
 
     -- === Hart tiles ===
@@ -1159,37 +1374,52 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk              => mclk,
-            resetn           => tile_rstn(1),
-            sleep            => '0',
-            hart_id          => x"00000001",
-            msip_in          => clint_msip(1),
-            mtip_in          => clint_mtip(1),
-            meip_in          => meip(1),
-            dbg_haltreq      => dbg_haltreq(1),
-            dbg_resethaltreq => dbg_resethaltreq(1),
-            dbg_halted       => dbg_halted_raw(1),
-            sh_req           => tile1_req_raw,
-            sh_we            => tile1_we_raw,
-            sh_addr          => tile1_addr_raw,
-            sh_wdata         => tile1_wdata_raw,
-            sh_gnt           => arb_gnt(1),
-            sh_done          => arb_done(1),
-            sh_rdata         => arb_rdata,
-            sh_lrsc          => tile1_lrsc_raw,
-            sh_scfail        => arb_scfail(1),
-            sh_resv_valid    => arb_resvvld(1),
-            sh_lock          => tile1_lock_raw,
-            tcm_pgen         => pd_sleep(1),
-            tcm_retn         => '1',
-            tcm_ext_req      => tcm_ext_req(1),
-            tcm_ext_addr     => tcm_ext_addr,
-            tcm_ext_rdata    => tile1_tcmrd_raw,
-            tcm_ext_done     => tile1_tcmdone_raw,
-            pd_sleep         => pd_sleep(1),
-            pd_iso_en        => pd_iso_en(1),
-            trap_flag        => open,
-            a0               => a0_1_raw
+            -- Clock and reset
+            clk              => mclk,                 -- in
+            resetn           => tile_rstn(1),         -- in
+
+            -- Hart control
+            sleep            => '0',                  -- in
+            hart_id          => x"00000001",          -- in
+
+            -- Interrupts
+            msip_in          => clint_msip(1),        -- in
+            mtip_in          => clint_mtip(1),        -- in
+            meip_in          => meip(1),              -- in
+
+            -- Debug
+            dbg_haltreq      => dbg_haltreq(1),       -- in
+            dbg_resethaltreq => dbg_resethaltreq(1),  -- in
+            dbg_halted       => dbg_halted_raw(1),    -- out
+
+            -- Data bus, as a master
+            sh_req           => tile1_req_raw,        -- out, request
+            sh_we            => tile1_we_raw,         -- out, write enable
+            sh_addr          => tile1_addr_raw,       -- out, address
+            sh_wdata         => tile1_wdata_raw,      -- out, write data
+            sh_gnt           => arb_gnt(1),           -- in, grant
+            sh_done          => arb_done(1),          -- in, access done
+            sh_rdata         => arb_rdata,            -- in, read data
+            sh_lrsc          => tile1_lrsc_raw,       -- out
+            sh_scfail        => arb_scfail(1),        -- in
+            sh_resv_valid    => arb_resvvld(1),       -- in
+            sh_lock          => tile1_lock_raw,       -- out, keep the grant
+
+            -- Tightly coupled memory
+            tcm_pgen         => pd_sleep(1),          -- in
+            tcm_retn         => '1',                  -- in
+            tcm_ext_req      => tcm_ext_req(1),       -- in
+            tcm_ext_addr     => tcm_ext_addr,         -- in
+            tcm_ext_rdata    => tile1_tcmrd_raw,      -- out
+            tcm_ext_done     => tile1_tcmdone_raw,    -- out
+
+            -- Power control
+            pd_sleep         => pd_sleep(1),          -- in
+            pd_iso_en        => pd_iso_en(1),         -- in
+
+            -- Status
+            trap_flag        => open,                 -- out
+            a0               => a0_1_raw              -- out
         );
 
     -- Hart 2
@@ -1227,37 +1457,52 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk              => mclk,
-            resetn           => tile_rstn(2),
-            sleep            => '0',
-            hart_id          => x"00000002",
-            msip_in          => clint_msip(2),
-            mtip_in          => clint_mtip(2),
-            meip_in          => meip(2),
-            dbg_haltreq      => dbg_haltreq(2),
-            dbg_resethaltreq => dbg_resethaltreq(2),
-            dbg_halted       => dbg_halted_raw(2),
-            sh_req           => tile2_req_raw,
-            sh_we            => tile2_we_raw,
-            sh_addr          => tile2_addr_raw,
-            sh_wdata         => tile2_wdata_raw,
-            sh_gnt           => arb_gnt(2),
-            sh_done          => arb_done(2),
-            sh_rdata         => arb_rdata,
-            sh_lrsc          => tile2_lrsc_raw,
-            sh_scfail        => arb_scfail(2),
-            sh_resv_valid    => arb_resvvld(2),
-            sh_lock          => tile2_lock_raw,
-            tcm_pgen         => pd_sleep(2),
-            tcm_retn         => '1',
-            tcm_ext_req      => tcm_ext_req(2),
-            tcm_ext_addr     => tcm_ext_addr,
-            tcm_ext_rdata    => tile2_tcmrd_raw,
-            tcm_ext_done     => tile2_tcmdone_raw,
-            pd_sleep         => pd_sleep(2),
-            pd_iso_en        => pd_iso_en(2),
-            trap_flag        => open,
-            a0               => a0_2_raw
+            -- Clock and reset
+            clk              => mclk,                 -- in
+            resetn           => tile_rstn(2),         -- in
+
+            -- Hart control
+            sleep            => '0',                  -- in
+            hart_id          => x"00000002",          -- in
+
+            -- Interrupts
+            msip_in          => clint_msip(2),        -- in
+            mtip_in          => clint_mtip(2),        -- in
+            meip_in          => meip(2),              -- in
+
+            -- Debug
+            dbg_haltreq      => dbg_haltreq(2),       -- in
+            dbg_resethaltreq => dbg_resethaltreq(2),  -- in
+            dbg_halted       => dbg_halted_raw(2),    -- out
+
+            -- Data bus, as a master
+            sh_req           => tile2_req_raw,        -- out, request
+            sh_we            => tile2_we_raw,         -- out, write enable
+            sh_addr          => tile2_addr_raw,       -- out, address
+            sh_wdata         => tile2_wdata_raw,      -- out, write data
+            sh_gnt           => arb_gnt(2),           -- in, grant
+            sh_done          => arb_done(2),          -- in, access done
+            sh_rdata         => arb_rdata,            -- in, read data
+            sh_lrsc          => tile2_lrsc_raw,       -- out
+            sh_scfail        => arb_scfail(2),        -- in
+            sh_resv_valid    => arb_resvvld(2),       -- in
+            sh_lock          => tile2_lock_raw,       -- out, keep the grant
+
+            -- Tightly coupled memory
+            tcm_pgen         => pd_sleep(2),          -- in
+            tcm_retn         => '1',                  -- in
+            tcm_ext_req      => tcm_ext_req(2),       -- in
+            tcm_ext_addr     => tcm_ext_addr,         -- in
+            tcm_ext_rdata    => tile2_tcmrd_raw,      -- out
+            tcm_ext_done     => tile2_tcmdone_raw,    -- out
+
+            -- Power control
+            pd_sleep         => pd_sleep(2),          -- in
+            pd_iso_en        => pd_iso_en(2),         -- in
+
+            -- Status
+            trap_flag        => open,                 -- out
+            a0               => a0_2_raw              -- out
         );
 
     -- Hart 3
@@ -1295,37 +1540,52 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk              => mclk,
-            resetn           => tile_rstn(3),
-            sleep            => '0',
-            hart_id          => x"00000003",
-            msip_in          => clint_msip(3),
-            mtip_in          => clint_mtip(3),
-            meip_in          => meip(3),
-            dbg_haltreq      => dbg_haltreq(3),
-            dbg_resethaltreq => dbg_resethaltreq(3),
-            dbg_halted       => dbg_halted_raw(3),
-            sh_req           => tile3_req_raw,
-            sh_we            => tile3_we_raw,
-            sh_addr          => tile3_addr_raw,
-            sh_wdata         => tile3_wdata_raw,
-            sh_gnt           => arb_gnt(3),
-            sh_done          => arb_done(3),
-            sh_rdata         => arb_rdata,
-            sh_lrsc          => tile3_lrsc_raw,
-            sh_scfail        => arb_scfail(3),
-            sh_resv_valid    => arb_resvvld(3),
-            sh_lock          => tile3_lock_raw,
-            tcm_pgen         => pd_sleep(3),
-            tcm_retn         => '1',
-            tcm_ext_req      => tcm_ext_req(3),
-            tcm_ext_addr     => tcm_ext_addr,
-            tcm_ext_rdata    => tile3_tcmrd_raw,
-            tcm_ext_done     => tile3_tcmdone_raw,
-            pd_sleep         => pd_sleep(3),
-            pd_iso_en        => pd_iso_en(3),
-            trap_flag        => open,
-            a0               => a0_3_raw
+            -- Clock and reset
+            clk              => mclk,                 -- in
+            resetn           => tile_rstn(3),         -- in
+
+            -- Hart control
+            sleep            => '0',                  -- in
+            hart_id          => x"00000003",          -- in
+
+            -- Interrupts
+            msip_in          => clint_msip(3),        -- in
+            mtip_in          => clint_mtip(3),        -- in
+            meip_in          => meip(3),              -- in
+
+            -- Debug
+            dbg_haltreq      => dbg_haltreq(3),       -- in
+            dbg_resethaltreq => dbg_resethaltreq(3),  -- in
+            dbg_halted       => dbg_halted_raw(3),    -- out
+
+            -- Data bus, as a master
+            sh_req           => tile3_req_raw,        -- out, request
+            sh_we            => tile3_we_raw,         -- out, write enable
+            sh_addr          => tile3_addr_raw,       -- out, address
+            sh_wdata         => tile3_wdata_raw,      -- out, write data
+            sh_gnt           => arb_gnt(3),           -- in, grant
+            sh_done          => arb_done(3),          -- in, access done
+            sh_rdata         => arb_rdata,            -- in, read data
+            sh_lrsc          => tile3_lrsc_raw,       -- out
+            sh_scfail        => arb_scfail(3),        -- in
+            sh_resv_valid    => arb_resvvld(3),       -- in
+            sh_lock          => tile3_lock_raw,       -- out, keep the grant
+
+            -- Tightly coupled memory
+            tcm_pgen         => pd_sleep(3),          -- in
+            tcm_retn         => '1',                  -- in
+            tcm_ext_req      => tcm_ext_req(3),       -- in
+            tcm_ext_addr     => tcm_ext_addr,         -- in
+            tcm_ext_rdata    => tile3_tcmrd_raw,      -- out
+            tcm_ext_done     => tile3_tcmdone_raw,    -- out
+
+            -- Power control
+            pd_sleep         => pd_sleep(3),          -- in
+            pd_iso_en        => pd_iso_en(3),         -- in
+
+            -- Status
+            trap_flag        => open,                 -- out
+            a0               => a0_3_raw              -- out
         );
 
     -- Hart 4
@@ -1363,37 +1623,52 @@ begin
             DEBUG_ENTRY_ADDR  => x"00010780"
         )
         port map (
-            clk              => mclk,
-            resetn           => tile_rstn(4),
-            sleep            => '0',
-            hart_id          => x"00000004",
-            msip_in          => clint_msip(4),
-            mtip_in          => clint_mtip(4),
-            meip_in          => meip(4),
-            dbg_haltreq      => dbg_haltreq(4),
-            dbg_resethaltreq => dbg_resethaltreq(4),
-            dbg_halted       => dbg_halted_raw(4),
-            sh_req           => tile4_req_raw,
-            sh_we            => tile4_we_raw,
-            sh_addr          => tile4_addr_raw,
-            sh_wdata         => tile4_wdata_raw,
-            sh_gnt           => arb_gnt(4),
-            sh_done          => arb_done(4),
-            sh_rdata         => arb_rdata,
-            sh_lrsc          => tile4_lrsc_raw,
-            sh_scfail        => arb_scfail(4),
-            sh_resv_valid    => arb_resvvld(4),
-            sh_lock          => tile4_lock_raw,
-            tcm_pgen         => pd_sleep(4),
-            tcm_retn         => '1',
-            tcm_ext_req      => tcm_ext_req(4),
-            tcm_ext_addr     => tcm_ext_addr,
-            tcm_ext_rdata    => tile4_tcmrd_raw,
-            tcm_ext_done     => tile4_tcmdone_raw,
-            pd_sleep         => pd_sleep(4),
-            pd_iso_en        => pd_iso_en(4),
-            trap_flag        => open,
-            a0               => a0_4_raw
+            -- Clock and reset
+            clk              => mclk,                 -- in
+            resetn           => tile_rstn(4),         -- in
+
+            -- Hart control
+            sleep            => '0',                  -- in
+            hart_id          => x"00000004",          -- in
+
+            -- Interrupts
+            msip_in          => clint_msip(4),        -- in
+            mtip_in          => clint_mtip(4),        -- in
+            meip_in          => meip(4),              -- in
+
+            -- Debug
+            dbg_haltreq      => dbg_haltreq(4),       -- in
+            dbg_resethaltreq => dbg_resethaltreq(4),  -- in
+            dbg_halted       => dbg_halted_raw(4),    -- out
+
+            -- Data bus, as a master
+            sh_req           => tile4_req_raw,        -- out, request
+            sh_we            => tile4_we_raw,         -- out, write enable
+            sh_addr          => tile4_addr_raw,       -- out, address
+            sh_wdata         => tile4_wdata_raw,      -- out, write data
+            sh_gnt           => arb_gnt(4),           -- in, grant
+            sh_done          => arb_done(4),          -- in, access done
+            sh_rdata         => arb_rdata,            -- in, read data
+            sh_lrsc          => tile4_lrsc_raw,       -- out
+            sh_scfail        => arb_scfail(4),        -- in
+            sh_resv_valid    => arb_resvvld(4),       -- in
+            sh_lock          => tile4_lock_raw,       -- out, keep the grant
+
+            -- Tightly coupled memory
+            tcm_pgen         => pd_sleep(4),          -- in
+            tcm_retn         => '1',                  -- in
+            tcm_ext_req      => tcm_ext_req(4),       -- in
+            tcm_ext_addr     => tcm_ext_addr,         -- in
+            tcm_ext_rdata    => tile4_tcmrd_raw,      -- out
+            tcm_ext_done     => tile4_tcmdone_raw,    -- out
+
+            -- Power control
+            pd_sleep         => pd_sleep(4),          -- in
+            pd_iso_en        => pd_iso_en(4),         -- in
+
+            -- Status
+            trap_flag        => open,                 -- out
+            a0               => a0_4_raw              -- out
         );
 
     -- Reads of the hart memories over the shared bus
@@ -1458,40 +1733,48 @@ begin
     -- Clocks, resets, watchdog and system registers
     system0: entity work.SYSTEM
         port map (
-            clk_lfxt_in   => pin_in(FN_LFXT),
-            clk_hfxt_in   => pin_in(FN_HFXT),
-            clk_dco0_in   => clk_osc_dco0,
-            clk_dco1_in   => clk_osc_dco1,
+            -- Pins
+            clk_lfxt_in   => pin_in(FN_LFXT),            -- in
+            clk_hfxt_in   => pin_in(FN_HFXT),            -- in
 
-            resetn_in      => resetn_in,
-            resetn_por     => resetn_por,
-            resetn_sys     => resetn,
+            -- Clock and reset
+            clk_dco0_in   => clk_osc_dco0,               -- in
+            clk_dco1_in   => clk_osc_dco1,               -- in
+            resetn_in      => resetn_in,                 -- in
+            resetn_por     => resetn_por,                -- in
+            resetn_sys     => resetn,                    -- out
 
-            irq_sys_wdt      => irq_comb(IRQB_SYS_WDT),
-            wdt_irq_routed   => wdt_irq_routed,
-            wdt_irq_complete => wdt_irq_complete,
+            -- Interrupts
+            irq_sys_wdt      => irq_comb(IRQB_SYS_WDT),  -- out
+            wdt_irq_routed   => wdt_irq_routed,          -- in
+            wdt_irq_complete => wdt_irq_complete,        -- in
 
-            clk_mem       => mclk,
-            en_mem        => slave_en_n(SLV_SYSTEM),
-            wen           => sh_wen_n,
-            addr_periph   => sh_addr(5 downto 0),
-            write_data    => sh_wdata,
-            read_data     => slave_rdata(SLV_SYSTEM),
+            -- Data bus
+            clk_mem       => mclk,                       -- in, bus clock
+            en_mem        => slave_en_n(SLV_SYSTEM),     -- in, select
+            wen           => sh_wen_n,                   -- in, write enable
+            addr_periph   => sh_addr(5 downto 0),        -- in, address
+            write_data    => sh_wdata,                   -- in, write data
+            read_data     => slave_rdata(SLV_SYSTEM),    -- out, read data
 
-            mclk_out      => mclk,
-            smclk_out     => smclk,
-            clk_lfxt_out  => clk_lfxt,
-            clk_hfxt_out  => clk_hfxt,
+            -- Clock outputs
+            mclk_out      => mclk,                       -- out
+            smclk_out     => smclk,                      -- out
+            clk_lfxt_out  => clk_lfxt,                   -- out
+            clk_hfxt_out  => clk_hfxt,                   -- out
 
-            en_dco0_out   => en_dco0,
-            DCO0_BIAS     => DCO0_BIAS,
+            -- Oscillators
+            en_dco0_out   => en_dco0,                    -- out
+            DCO0_BIAS     => DCO0_BIAS,                  -- out
+            en_dco1_out   => en_dco1,                    -- out
+            DCO1_BIAS     => DCO1_BIAS,                  -- out
 
-            en_dco1_out   => en_dco1,
-            DCO1_BIAS     => DCO1_BIAS,
+            -- Memory power gating
+            PGEN_mem      => pgen_mem,                   -- out
 
-            PGEN_mem      => pgen_mem,
-            tim1_clk_req  => tim1_clk_req,
-            tim0_clk_req  => tim0_clk_req
+            -- Clock requests
+            tim1_clk_req  => tim1_clk_req,               -- in
+            tim0_clk_req  => tim0_clk_req                -- in
     );
 
     -- Port 1
@@ -1509,33 +1792,42 @@ begin
             RstValPxAFS     => RstValP1AFS
         )
         port map (
-            resetn       => resetn,
-            irq          => irq_comb(IRQB_GPIO0_B7 downto IRQB_GPIO0_B0),
-            evt_edge_raw => evfab0_gpio0_evin,
-            task_outset  => evfab0_task_pulse(7),
-            task_outclr  => evfab0_task_pulse(8),
+            -- Clock and reset
+            resetn       => resetn,                                        -- in
 
-            clk_mem         => mclk,
-            en              => slave_en_n(SLV_GPIO0),
-            wen             => sh_wen_n,
-            write_data      => sh_wdata,
-            read_data       => slave_rdata(SLV_GPIO0),
-            addr_periph     => sh_addr(5 downto 0),
+            -- Interrupts
+            irq          => irq_comb(IRQB_GPIO0_B7 downto IRQB_GPIO0_B0),  -- out
 
-            prt_in          => prt1_in,
-            prt_out_out     => prt1_out,
-            prt_dir_out     => prt1_dir,
-            prt_ren_out     => prt1_ren,
+            -- Events and tasks
+            evt_edge_raw => evfab0_gpio0_evin,                             -- out
+            task_outset  => evfab0_task_pulse(7),                          -- in
+            task_outclr  => evfab0_task_pulse(8),                          -- in
 
-            PxOUT_out       => gpio_out(1),
-            PxDIR_out       => gpio_dir(1),
-            PxREN_out       => gpio_ren(1),
-            PxSEL_out       => open,
-            PxAFS_out       => gpio_afs(1),
+            -- Data bus
+            clk_mem         => mclk,                                       -- in, bus clock
+            en              => slave_en_n(SLV_GPIO0),                      -- in, select
+            wen             => sh_wen_n,                                   -- in, write enable
+            write_data      => sh_wdata,                                   -- in, write data
+            read_data       => slave_rdata(SLV_GPIO0),                     -- out, read data
+            addr_periph     => sh_addr(5 downto 0),                        -- in, address
 
-            alt_func_out_in => af_out(1),
-            alt_func_dir_in => af_dir(1),
-            alt_func_ren_in => af_ren(1)
+            -- Pads
+            prt_in          => prt1_in,                                    -- in
+            prt_out_out     => prt1_out,                                   -- out
+            prt_dir_out     => prt1_dir,                                   -- out
+            prt_ren_out     => prt1_ren,                                   -- out
+
+            -- GPIO registers
+            PxOUT_out       => gpio_out(1),                                -- out
+            PxDIR_out       => gpio_dir(1),                                -- out
+            PxREN_out       => gpio_ren(1),                                -- out
+            PxSEL_out       => open,                                       -- out
+            PxAFS_out       => gpio_afs(1),                                -- out
+
+            -- Functions of each pin
+            alt_func_out_in => af_out(1),                                  -- in
+            alt_func_dir_in => af_dir(1),                                  -- in
+            alt_func_ren_in => af_ren(1)                                   -- in
     );
 
     -- Port 2
@@ -1553,30 +1845,37 @@ begin
             RstValPxAFS     => RstValP2AFS
         )
         port map (
-            resetn           => resetn,
-            irq              => irq_comb(IRQB_GPIO1_B7 downto IRQB_GPIO1_B0),
+            -- Clock and reset
+            resetn           => resetn,                                        -- in
 
-            clk_mem         => mclk,
-            en              => slave_en_n(SLV_GPIO1),
-            wen             => sh_wen_n,
-            write_data      => sh_wdata,
-            read_data       => slave_rdata(SLV_GPIO1),
-            addr_periph     => sh_addr(5 downto 0),
+            -- Interrupts
+            irq              => irq_comb(IRQB_GPIO1_B7 downto IRQB_GPIO1_B0),  -- out
 
-            prt_in          => prt2_in,
-            prt_out_out     => prt2_out,
-            prt_dir_out     => prt2_dir,
-            prt_ren_out     => prt2_ren,
+            -- Data bus
+            clk_mem         => mclk,                                           -- in, bus clock
+            en              => slave_en_n(SLV_GPIO1),                          -- in, select
+            wen             => sh_wen_n,                                       -- in, write enable
+            write_data      => sh_wdata,                                       -- in, write data
+            read_data       => slave_rdata(SLV_GPIO1),                         -- out, read data
+            addr_periph     => sh_addr(5 downto 0),                            -- in, address
 
-            PxOUT_out       => gpio_out(2),
-            PxDIR_out       => gpio_dir(2),
-            PxREN_out       => gpio_ren(2),
-            PxSEL_out       => open,
-            PxAFS_out       => gpio_afs(2),
+            -- Pads
+            prt_in          => prt2_in,                                        -- in
+            prt_out_out     => prt2_out,                                       -- out
+            prt_dir_out     => prt2_dir,                                       -- out
+            prt_ren_out     => prt2_ren,                                       -- out
 
-            alt_func_out_in => af_out(2),
-            alt_func_dir_in => af_dir(2),
-            alt_func_ren_in => af_ren(2)
+            -- GPIO registers
+            PxOUT_out       => gpio_out(2),                                    -- out
+            PxDIR_out       => gpio_dir(2),                                    -- out
+            PxREN_out       => gpio_ren(2),                                    -- out
+            PxSEL_out       => open,                                           -- out
+            PxAFS_out       => gpio_afs(2),                                    -- out
+
+            -- Functions of each pin
+            alt_func_out_in => af_out(2),                                      -- in
+            alt_func_dir_in => af_dir(2),                                      -- in
+            alt_func_ren_in => af_ren(2)                                       -- in
     );
 
     -- Port 3
@@ -1594,30 +1893,37 @@ begin
             RstValPxAFS     => RstValP3AFS
         )
         port map (
-            resetn           => resetn,
-            irq              => irq_comb(IRQB_GPIO2_B7 downto IRQB_GPIO2_B0),
+            -- Clock and reset
+            resetn           => resetn,                                        -- in
 
-            clk_mem         => mclk,
-            en              => slave_en_n(SLV_GPIO2),
-            wen             => sh_wen_n,
-            write_data      => sh_wdata,
-            read_data       => slave_rdata(SLV_GPIO2),
-            addr_periph     => sh_addr(5 downto 0),
+            -- Interrupts
+            irq              => irq_comb(IRQB_GPIO2_B7 downto IRQB_GPIO2_B0),  -- out
 
-            prt_in          => prt3_in,
-            prt_out_out     => prt3_out,
-            prt_dir_out     => prt3_dir,
-            prt_ren_out     => prt3_ren,
+            -- Data bus
+            clk_mem         => mclk,                                           -- in, bus clock
+            en              => slave_en_n(SLV_GPIO2),                          -- in, select
+            wen             => sh_wen_n,                                       -- in, write enable
+            write_data      => sh_wdata,                                       -- in, write data
+            read_data       => slave_rdata(SLV_GPIO2),                         -- out, read data
+            addr_periph     => sh_addr(5 downto 0),                            -- in, address
 
-            PxOUT_out       => gpio_out(3),
-            PxDIR_out       => gpio_dir(3),
-            PxREN_out       => gpio_ren(3),
-            PxSEL_out       => open,
-            PxAFS_out       => gpio_afs(3),
+            -- Pads
+            prt_in          => prt3_in,                                        -- in
+            prt_out_out     => prt3_out,                                       -- out
+            prt_dir_out     => prt3_dir,                                       -- out
+            prt_ren_out     => prt3_ren,                                       -- out
 
-            alt_func_out_in => af_out(3),
-            alt_func_dir_in => af_dir(3),
-            alt_func_ren_in => af_ren(3)
+            -- GPIO registers
+            PxOUT_out       => gpio_out(3),                                    -- out
+            PxDIR_out       => gpio_dir(3),                                    -- out
+            PxREN_out       => gpio_ren(3),                                    -- out
+            PxSEL_out       => open,                                           -- out
+            PxAFS_out       => gpio_afs(3),                                    -- out
+
+            -- Functions of each pin
+            alt_func_out_in => af_out(3),                                      -- in
+            alt_func_dir_in => af_dir(3),                                      -- in
+            alt_func_ren_in => af_ren(3)                                       -- in
     );
 
     -- Port 4
@@ -1635,30 +1941,37 @@ begin
             RstValPxAFS     => RstValP4AFS
         )
         port map (
-            resetn          => resetn,
-            irq             => irq_comb(IRQB_GPIO3_B7 downto IRQB_GPIO3_B0),
+            -- Clock and reset
+            resetn          => resetn,                                        -- in
 
-            clk_mem         => mclk,
-            en              => slave_en_n(SLV_GPIO3),
-            wen             => sh_wen_n,
-            write_data      => sh_wdata,
-            read_data       => slave_rdata(SLV_GPIO3),
-            addr_periph     => sh_addr(5 downto 0),
+            -- Interrupts
+            irq             => irq_comb(IRQB_GPIO3_B7 downto IRQB_GPIO3_B0),  -- out
 
-            prt_in          => prt4_in,
-            prt_out_out     => prt4_out,
-            prt_dir_out     => prt4_dir,
-            prt_ren_out     => prt4_ren,
+            -- Data bus
+            clk_mem         => mclk,                                          -- in, bus clock
+            en              => slave_en_n(SLV_GPIO3),                         -- in, select
+            wen             => sh_wen_n,                                      -- in, write enable
+            write_data      => sh_wdata,                                      -- in, write data
+            read_data       => slave_rdata(SLV_GPIO3),                        -- out, read data
+            addr_periph     => sh_addr(5 downto 0),                           -- in, address
 
-            PxOUT_out       => gpio_out(4),
-            PxDIR_out       => gpio_dir(4),
-            PxREN_out       => gpio_ren(4),
-            PxSEL_out       => open,
-            PxAFS_out       => gpio_afs(4),
+            -- Pads
+            prt_in          => prt4_in,                                       -- in
+            prt_out_out     => prt4_out,                                      -- out
+            prt_dir_out     => prt4_dir,                                      -- out
+            prt_ren_out     => prt4_ren,                                      -- out
 
-            alt_func_out_in => af_out(4),
-            alt_func_dir_in => af_dir(4),
-            alt_func_ren_in => af_ren(4)
+            -- GPIO registers
+            PxOUT_out       => gpio_out(4),                                   -- out
+            PxDIR_out       => gpio_dir(4),                                   -- out
+            PxREN_out       => gpio_ren(4),                                   -- out
+            PxSEL_out       => open,                                          -- out
+            PxAFS_out       => gpio_afs(4),                                   -- out
+
+            -- Functions of each pin
+            alt_func_out_in => af_out(4),                                     -- in
+            alt_func_dir_in => af_dir(4),                                     -- in
+            alt_func_ren_in => af_ren(4)                                      -- in
     );
 
     -- Port 5: QSPI and I3C
@@ -1676,26 +1989,37 @@ begin
             RstValPxAFS     => RstValP5AFS
         )
         port map (
-            resetn          => resetn,
-            irq             => irq_comb(IRQB_GPIO4_B7 downto IRQB_GPIO4_B0),
-            clk_mem         => mclk,
-            en              => slave_en_n(SLV_GPIO4),
-            wen             => sh_wen_n,
-            write_data      => sh_wdata,
-            read_data       => slave_rdata(SLV_GPIO4),
-            addr_periph     => sh_addr(5 downto 0),
-            prt_in          => prt5_in,
-            prt_out_out     => prt5_out,
-            prt_dir_out     => prt5_dir,
-            prt_ren_out     => prt5_ren,
-            PxOUT_out       => gpio_out(5),
-            PxDIR_out       => gpio_dir(5),
-            PxREN_out       => gpio_ren(5),
-            PxSEL_out       => open,
-            PxAFS_out       => gpio_afs(5),
-            alt_func_out_in => af_out(5),
-            alt_func_dir_in => af_dir(5),
-            alt_func_ren_in => af_ren(5)
+            -- Clock and reset
+            resetn          => resetn,                                        -- in
+
+            -- Interrupts
+            irq             => irq_comb(IRQB_GPIO4_B7 downto IRQB_GPIO4_B0),  -- out
+
+            -- Data bus
+            clk_mem         => mclk,                                          -- in, bus clock
+            en              => slave_en_n(SLV_GPIO4),                         -- in, select
+            wen             => sh_wen_n,                                      -- in, write enable
+            write_data      => sh_wdata,                                      -- in, write data
+            read_data       => slave_rdata(SLV_GPIO4),                        -- out, read data
+            addr_periph     => sh_addr(5 downto 0),                           -- in, address
+
+            -- Pads
+            prt_in          => prt5_in,                                       -- in
+            prt_out_out     => prt5_out,                                      -- out
+            prt_dir_out     => prt5_dir,                                      -- out
+            prt_ren_out     => prt5_ren,                                      -- out
+
+            -- GPIO registers
+            PxOUT_out       => gpio_out(5),                                   -- out
+            PxDIR_out       => gpio_dir(5),                                   -- out
+            PxREN_out       => gpio_ren(5),                                   -- out
+            PxSEL_out       => open,                                          -- out
+            PxAFS_out       => gpio_afs(5),                                   -- out
+
+            -- Functions of each pin
+            alt_func_out_in => af_out(5),                                     -- in
+            alt_func_dir_in => af_dir(5),                                     -- in
+            alt_func_ren_in => af_ren(5)                                      -- in
     );
 
     -- Port 6: NFC
@@ -1713,26 +2037,37 @@ begin
             RstValPxAFS     => RstValP6AFS
         )
         port map (
-            resetn          => resetn,
-            irq             => irq_comb(IRQB_GPIO5_B7 downto IRQB_GPIO5_B0),
-            clk_mem         => mclk,
-            en              => slave_en_n(SLV_GPIO5),
-            wen             => sh_wen_n,
-            write_data      => sh_wdata,
-            read_data       => slave_rdata(SLV_GPIO5),
-            addr_periph     => sh_addr(5 downto 0),
-            prt_in          => prt6_in,
-            prt_out_out     => prt6_out,
-            prt_dir_out     => prt6_dir,
-            prt_ren_out     => prt6_ren,
-            PxOUT_out       => gpio_out(6),
-            PxDIR_out       => gpio_dir(6),
-            PxREN_out       => gpio_ren(6),
-            PxSEL_out       => open,
-            PxAFS_out       => gpio_afs(6),
-            alt_func_out_in => af_out(6),
-            alt_func_dir_in => af_dir(6),
-            alt_func_ren_in => af_ren(6)
+            -- Clock and reset
+            resetn          => resetn,                                        -- in
+
+            -- Interrupts
+            irq             => irq_comb(IRQB_GPIO5_B7 downto IRQB_GPIO5_B0),  -- out
+
+            -- Data bus
+            clk_mem         => mclk,                                          -- in, bus clock
+            en              => slave_en_n(SLV_GPIO5),                         -- in, select
+            wen             => sh_wen_n,                                      -- in, write enable
+            write_data      => sh_wdata,                                      -- in, write data
+            read_data       => slave_rdata(SLV_GPIO5),                        -- out, read data
+            addr_periph     => sh_addr(5 downto 0),                           -- in, address
+
+            -- Pads
+            prt_in          => prt6_in,                                       -- in
+            prt_out_out     => prt6_out,                                      -- out
+            prt_dir_out     => prt6_dir,                                      -- out
+            prt_ren_out     => prt6_ren,                                      -- out
+
+            -- GPIO registers
+            PxOUT_out       => gpio_out(6),                                   -- out
+            PxDIR_out       => gpio_dir(6),                                   -- out
+            PxREN_out       => gpio_ren(6),                                   -- out
+            PxSEL_out       => open,                                          -- out
+            PxAFS_out       => gpio_afs(6),                                   -- out
+
+            -- Functions of each pin
+            alt_func_out_in => af_out(6),                                     -- in
+            alt_func_dir_in => af_dir(6),                                     -- in
+            alt_func_ren_in => af_ren(6)                                      -- in
     );
 
     -- === Serial interfaces and timers ===
@@ -1742,48 +2077,58 @@ begin
             ENABLE_EXTENDED_MEM => true
         )
         port map (
-            clk             => smclk,
-            mclk            => mclk,
-            resetn          => resetn,
-            irq_tc          => irq_comb(IRQB_SPI0_TC),
-            irq_te          => irq_comb(IRQB_SPI0_TE),
+            -- Clock and reset
+            clk             => smclk,                   -- in
+            mclk            => mclk,                    -- in
+            resetn          => resetn,                  -- in
 
-            clk_mem         => mclk,
-            en_mem          => slave_en_n(SLV_SPI0),
-            wen             => sh_wen_n,
-            write_data      => sh_wdata,
-            read_data       => slave_rdata(SLV_SPI0),
-            addr_periph     => sh_addr(5 downto 0),
+            -- Interrupts
+            irq_tc          => irq_comb(IRQB_SPI0_TC),  -- out
+            irq_te          => irq_comb(IRQB_SPI0_TE),  -- out
 
-            cs_in       => pin_in(FN_CS0),
+            -- Data bus
+            clk_mem         => mclk,                    -- in, bus clock
+            en_mem          => slave_en_n(SLV_SPI0),    -- in, select
+            wen             => sh_wen_n,                -- in, write enable
+            write_data      => sh_wdata,                -- in, write data
+            read_data       => slave_rdata(SLV_SPI0),   -- out, read data
+            addr_periph     => sh_addr(5 downto 0),     -- in, address
 
-            sck_in      => pin_in(FN_SCK0),
-            sck_out     => pin_out(FN_SCK0),
-            sck_dir     => pin_dir(FN_SCK0),
-            sck_ren     => pin_ren(FN_SCK0),
-            sck_ren_in  => pin_ren_in(FN_SCK0),
+            -- Pin CS0
+            cs_in       => pin_in(FN_CS0),              -- in
 
-            mosi_in     => pin_in(FN_MOSI0),
-            mosi_out    => pin_out(FN_MOSI0),
-            mosi_dir    => pin_dir(FN_MOSI0),
-            mosi_ren    => pin_ren(FN_MOSI0),
-            mosi_ren_in => pin_ren_in(FN_MOSI0),
+            -- Pin SCK0
+            sck_in      => pin_in(FN_SCK0),             -- in
+            sck_out     => pin_out(FN_SCK0),            -- out
+            sck_dir     => pin_dir(FN_SCK0),            -- out
+            sck_ren     => pin_ren(FN_SCK0),            -- out
+            sck_ren_in  => pin_ren_in(FN_SCK0),         -- in
 
-            miso_in     => pin_in(FN_MISO0),
-            miso_out    => pin_out(FN_MISO0),
-            miso_dir    => pin_dir(FN_MISO0),
-            miso_ren    => pin_ren(FN_MISO0),
-            miso_ren_in => pin_ren_in(FN_MISO0),
+            -- Pin MOSI0
+            mosi_in     => pin_in(FN_MOSI0),            -- in
+            mosi_out    => pin_out(FN_MOSI0),           -- out
+            mosi_dir    => pin_dir(FN_MOSI0),           -- out
+            mosi_ren    => pin_ren(FN_MOSI0),           -- out
+            mosi_ren_in => pin_ren_in(FN_MOSI0),        -- in
 
-            en_mem_flash    => mem_en_flash,
-            clk_mem_flash   => clk_mem_flash,
-            mab             => mab_flash,
-            rdata_flash     => flash_dout,
-            disable_clk_cpu => flash_ext_meming,
+            -- Pin MISO0
+            miso_in     => pin_in(FN_MISO0),            -- in
+            miso_out    => pin_out(FN_MISO0),           -- out
+            miso_dir    => pin_dir(FN_MISO0),           -- out
+            miso_ren    => pin_ren(FN_MISO0),           -- out
+            miso_ren_in => pin_ren_in(FN_MISO0),        -- in
 
-            cs_flash_out   => pin_out(FN_CS0),
-            cs_flash_dir   => pin_dir(FN_CS0),
-            cs_flash_ren   => pin_ren(FN_CS0)
+            -- Code from flash
+            en_mem_flash    => mem_en_flash,            -- in
+            clk_mem_flash   => clk_mem_flash,           -- in
+            mab             => mab_flash,               -- in
+            rdata_flash     => flash_dout,              -- out
+            disable_clk_cpu => flash_ext_meming,        -- out
+
+            -- Pin CS0
+            cs_flash_out   => pin_out(FN_CS0),          -- out
+            cs_flash_dir   => pin_dir(FN_CS0),          -- out
+            cs_flash_ren   => pin_ren(FN_CS0)           -- out
         );
 
     -- SPI1
@@ -1792,103 +2137,125 @@ begin
             ENABLE_EXTENDED_MEM => false
         )
         port map (
-            clk             => smclk,
-            mclk            => mclk,
-            resetn          => resetn,
-            irq_tc          => irq_comb(IRQB_SPI1_TC),
-            irq_te          => irq_comb(IRQB_SPI1_TE),
+            -- Clock and reset
+            clk             => smclk,                   -- in
+            mclk            => mclk,                    -- in
+            resetn          => resetn,                  -- in
 
-            clk_mem         => mclk,
-            en_mem          => slave_en_n(SLV_SPI1),
-            wen             => sh_wen_n,
-            write_data      => sh_wdata,
-            read_data       => slave_rdata(SLV_SPI1),
-            addr_periph     => sh_addr(5 downto 0),
+            -- Interrupts
+            irq_tc          => irq_comb(IRQB_SPI1_TC),  -- out
+            irq_te          => irq_comb(IRQB_SPI1_TE),  -- out
 
-            cs_in       => pin_in(FN_CS1),
+            -- Data bus
+            clk_mem         => mclk,                    -- in, bus clock
+            en_mem          => slave_en_n(SLV_SPI1),    -- in, select
+            wen             => sh_wen_n,                -- in, write enable
+            write_data      => sh_wdata,                -- in, write data
+            read_data       => slave_rdata(SLV_SPI1),   -- out, read data
+            addr_periph     => sh_addr(5 downto 0),     -- in, address
 
-            sck_in      => pin_in(FN_SCK1),
-            sck_out     => pin_out(FN_SCK1),
-            sck_dir     => pin_dir(FN_SCK1),
-            sck_ren     => pin_ren(FN_SCK1),
-            sck_ren_in  => pin_ren_in(FN_SCK1),
+            -- Pin CS1
+            cs_in       => pin_in(FN_CS1),              -- in
 
-            mosi_in     => pin_in(FN_MOSI1),
-            mosi_out    => pin_out(FN_MOSI1),
-            mosi_dir    => pin_dir(FN_MOSI1),
-            mosi_ren    => pin_ren(FN_MOSI1),
-            mosi_ren_in => pin_ren_in(FN_MOSI1),
+            -- Pin SCK1
+            sck_in      => pin_in(FN_SCK1),             -- in
+            sck_out     => pin_out(FN_SCK1),            -- out
+            sck_dir     => pin_dir(FN_SCK1),            -- out
+            sck_ren     => pin_ren(FN_SCK1),            -- out
+            sck_ren_in  => pin_ren_in(FN_SCK1),         -- in
 
-            miso_in     => pin_in(FN_MISO1),
-            miso_out    => pin_out(FN_MISO1),
-            miso_dir    => pin_dir(FN_MISO1),
-            miso_ren    => pin_ren(FN_MISO1),
-            miso_ren_in => pin_ren_in(FN_MISO1),
+            -- Pin MOSI1
+            mosi_in     => pin_in(FN_MOSI1),            -- in
+            mosi_out    => pin_out(FN_MOSI1),           -- out
+            mosi_dir    => pin_dir(FN_MOSI1),           -- out
+            mosi_ren    => pin_ren(FN_MOSI1),           -- out
+            mosi_ren_in => pin_ren_in(FN_MOSI1),        -- in
 
-            en_mem_flash    => '1',
-            clk_mem_flash   => '1',
-            mab             => (others => '1'),
-            rdata_flash     => open,
-            disable_clk_cpu => open,
+            -- Pin MISO1
+            miso_in     => pin_in(FN_MISO1),            -- in
+            miso_out    => pin_out(FN_MISO1),           -- out
+            miso_dir    => pin_dir(FN_MISO1),           -- out
+            miso_ren    => pin_ren(FN_MISO1),           -- out
+            miso_ren_in => pin_ren_in(FN_MISO1),        -- in
 
-            cs_flash_out   => open,
-            cs_flash_dir   => open,
-            cs_flash_ren   => open
+            -- Code from flash
+            en_mem_flash    => '1',                     -- in
+            clk_mem_flash   => '1',                     -- in
+            mab             => (others => '1'),         -- in
+            rdata_flash     => open,                    -- out
+            disable_clk_cpu => open,                    -- out
+
+            -- Flash select
+            cs_flash_out   => open,                     -- out
+            cs_flash_dir   => open,                     -- out
+            cs_flash_ren   => open                      -- out
     );
 
     -- UART0
     uart0: entity work.UART
         port map (
-            clk    => smclk,
-            resetn => resetn,
+            -- Clock and reset
+            clk    => smclk,                          -- in
+            resetn => resetn,                         -- in
 
-            irq_rc       => irq_comb(IRQB_UART0_RC),
-            irq_te       => irq_comb(IRQB_UART0_TE),
-            irq_tc       => irq_comb(IRQB_UART0_TC),
-            evt_rx       => evfab0_uart0_rx,
+            -- Interrupts
+            irq_rc       => irq_comb(IRQB_UART0_RC),  -- out
+            irq_te       => irq_comb(IRQB_UART0_TE),  -- out
+            irq_tc       => irq_comb(IRQB_UART0_TC),  -- out
 
-            clk_mem     => mclk,
-            en_mem      => slave_en_n(SLV_UART0),
-            wen         => sh_wen_n,
-            addr_periph => sh_addr(5 downto 0),
-            write_data  => sh_wdata,
-            read_data   => slave_rdata(SLV_UART0),
+            -- Events and tasks
+            evt_rx       => evfab0_uart0_rx,          -- out
 
-            TX_OUT      => pin_out(FN_TX0),
-            TX_DIR      => pin_dir(FN_TX0),
-            TX_REN      => pin_ren(FN_TX0),
+            -- Data bus
+            clk_mem     => mclk,                      -- in, bus clock
+            en_mem      => slave_en_n(SLV_UART0),     -- in, select
+            wen         => sh_wen_n,                  -- in, write enable
+            addr_periph => sh_addr(5 downto 0),       -- in, address
+            write_data  => sh_wdata,                  -- in, write data
+            read_data   => slave_rdata(SLV_UART0),    -- out, read data
 
-            RX_IN       => pin_in(FN_RX0),
-            RX_OUT      => pin_out(FN_RX0),
-            RX_DIR      => pin_dir(FN_RX0),
-            RX_REN      => pin_ren(FN_RX0)
+            -- Pin TX0
+            TX_OUT      => pin_out(FN_TX0),           -- out
+            TX_DIR      => pin_dir(FN_TX0),           -- out
+            TX_REN      => pin_ren(FN_TX0),           -- out
+
+            -- Pin RX0
+            RX_IN       => pin_in(FN_RX0),            -- in
+            RX_OUT      => pin_out(FN_RX0),           -- out
+            RX_DIR      => pin_dir(FN_RX0),           -- out
+            RX_REN      => pin_ren(FN_RX0)            -- out
     );
 
     -- UART1
     uart1: entity work.UART
         port map (
-            clk    => smclk,
-            resetn => resetn,
+            -- Clock and reset
+            clk    => smclk,                          -- in
+            resetn => resetn,                         -- in
 
-            irq_rc       => irq_comb(IRQB_UART1_RC),
-            irq_te       => irq_comb(IRQB_UART1_TE),
-            irq_tc       => irq_comb(IRQB_UART1_TC),
+            -- Interrupts
+            irq_rc       => irq_comb(IRQB_UART1_RC),  -- out
+            irq_te       => irq_comb(IRQB_UART1_TE),  -- out
+            irq_tc       => irq_comb(IRQB_UART1_TC),  -- out
 
-            clk_mem     => mclk,
-            en_mem      => slave_en_n(SLV_UART1),
-            wen         => sh_wen_n,
-            addr_periph => sh_addr(5 downto 0),
-            write_data  => sh_wdata,
-            read_data   => slave_rdata(SLV_UART1),
+            -- Data bus
+            clk_mem     => mclk,                      -- in, bus clock
+            en_mem      => slave_en_n(SLV_UART1),     -- in, select
+            wen         => sh_wen_n,                  -- in, write enable
+            addr_periph => sh_addr(5 downto 0),       -- in, address
+            write_data  => sh_wdata,                  -- in, write data
+            read_data   => slave_rdata(SLV_UART1),    -- out, read data
 
-            TX_OUT      => pin_out(FN_TX1),
-            TX_DIR      => pin_dir(FN_TX1),
-            TX_REN      => pin_ren(FN_TX1),
+            -- Pin TX1
+            TX_OUT      => pin_out(FN_TX1),           -- out
+            TX_DIR      => pin_dir(FN_TX1),           -- out
+            TX_REN      => pin_ren(FN_TX1),           -- out
 
-            RX_IN       => pin_in(FN_RX1),
-            RX_OUT      => pin_out(FN_RX1),
-            RX_DIR      => pin_dir(FN_RX1),
-            RX_REN      => pin_ren(FN_RX1)
+            -- Pin RX1
+            RX_IN       => pin_in(FN_RX1),            -- in
+            RX_OUT      => pin_out(FN_RX1),           -- out
+            RX_DIR      => pin_dir(FN_RX1),           -- out
+            RX_REN      => pin_ren(FN_RX1)            -- out
     );
 
     -- I2C0
@@ -1898,41 +2265,46 @@ begin
         )
         port map
         (
-            smclk           => smclk,
-            resetn          => resetn,
+            -- Clock and reset
+            smclk           => smclk,                     -- in
+            resetn          => resetn,                    -- in
 
-            irq_str         => irq_comb(IRQB_I2C0_STR),
-            irq_spr         => irq_comb(IRQB_I2C0_spr),
-            irq_msts        => irq_comb(IRQB_I2C0_msts),
-            irq_msps        => irq_comb(IRQB_I2C0_msps),
-            irq_marb        => irq_comb(IRQB_I2C0_marb),
-            irq_mtxe        => irq_comb(IRQB_I2C0_mtxe),
-            irq_mnr         => irq_comb(IRQB_I2C0_mnr),
-            irq_mxc         => irq_comb(IRQB_I2C0_mxc),
-            irq_sa          => irq_comb(IRQB_I2C0_sa),
-            irq_stxe        => irq_comb(IRQB_I2C0_stxe),
-            irq_sovf        => irq_comb(IRQB_I2C0_sovf),
-            irq_snr         => irq_comb(IRQB_I2C0_snr),
-            irq_sxc         => irq_comb(IRQB_I2C0_sxc),
+            -- Interrupts
+            irq_str         => irq_comb(IRQB_I2C0_STR),   -- out
+            irq_spr         => irq_comb(IRQB_I2C0_spr),   -- out
+            irq_msts        => irq_comb(IRQB_I2C0_msts),  -- out
+            irq_msps        => irq_comb(IRQB_I2C0_msps),  -- out
+            irq_marb        => irq_comb(IRQB_I2C0_marb),  -- out
+            irq_mtxe        => irq_comb(IRQB_I2C0_mtxe),  -- out
+            irq_mnr         => irq_comb(IRQB_I2C0_mnr),   -- out
+            irq_mxc         => irq_comb(IRQB_I2C0_mxc),   -- out
+            irq_sa          => irq_comb(IRQB_I2C0_sa),    -- out
+            irq_stxe        => irq_comb(IRQB_I2C0_stxe),  -- out
+            irq_sovf        => irq_comb(IRQB_I2C0_sovf),  -- out
+            irq_snr         => irq_comb(IRQB_I2C0_snr),   -- out
+            irq_sxc         => irq_comb(IRQB_I2C0_sxc),   -- out
 
-            ClkMem          => mclk,
-            EnMemPeriph     => slave_en_n(SLV_I2C0),
-            WEn             => sh_wen_n,
-            MABPart         => sh_addr(5 downto 0),
-            wdata           => sh_wdata,
-            rdata_out       => i2c0_sh_rdata_c,
+            -- Data bus
+            ClkMem          => mclk,                      -- in, bus clock
+            EnMemPeriph     => slave_en_n(SLV_I2C0),      -- in, select
+            WEn             => sh_wen_n,                  -- in, write enable
+            MABPart         => sh_addr(5 downto 0),       -- in, address
+            wdata           => sh_wdata,                  -- in, write data
+            rdata_out       => i2c0_sh_rdata_c,           -- out, read data
 
-            SCL_IN          => pin_in(FN_SCL0),
-            SCL_OUT         => pin_out(FN_SCL0),
-            SCL_DIR         => scl0_dir,
-            SCL_REN_in      => pin_ren_in(FN_SCL0),
-            SCL_REN         => pin_ren(FN_SCL0),
+            -- Pin SCL0
+            SCL_IN          => pin_in(FN_SCL0),           -- in
+            SCL_OUT         => pin_out(FN_SCL0),          -- out
+            SCL_DIR         => scl0_dir,                  -- out
+            SCL_REN_in      => pin_ren_in(FN_SCL0),       -- in
+            SCL_REN         => pin_ren(FN_SCL0),          -- out
 
-            SDA_IN          => pin_in(FN_SDA0),
-            SDA_OUT         => pin_out(FN_SDA0),
-            SDA_DIR         => sda0_dir,
-            SDA_REN_in      => pin_ren_in(FN_SDA0),
-            SDA_REN         => pin_ren(FN_SDA0)
+            -- Pin SDA0
+            SDA_IN          => pin_in(FN_SDA0),           -- in
+            SDA_OUT         => pin_out(FN_SDA0),          -- out
+            SDA_DIR         => sda0_dir,                  -- out
+            SDA_REN_in      => pin_ren_in(FN_SDA0),       -- in
+            SDA_REN         => pin_ren(FN_SDA0)           -- out
     );
 
     -- I2C1
@@ -1942,136 +2314,163 @@ begin
         )
         port map
         (
-            smclk           => smclk,
-            resetn          => resetn,
+            -- Clock and reset
+            smclk           => smclk,                     -- in
+            resetn          => resetn,                    -- in
 
-            irq_str         => irq_comb(IRQB_I2C1_STR),
-            irq_spr         => irq_comb(IRQB_I2C1_spr),
-            irq_msts        => irq_comb(IRQB_I2C1_msts),
-            irq_msps        => irq_comb(IRQB_I2C1_msps),
-            irq_marb        => irq_comb(IRQB_I2C1_marb),
-            irq_mtxe        => irq_comb(IRQB_I2C1_mtxe),
-            irq_mnr         => irq_comb(IRQB_I2C1_mnr),
-            irq_mxc         => irq_comb(IRQB_I2C1_mxc),
-            irq_sa          => irq_comb(IRQB_I2C1_sa),
-            irq_stxe        => irq_comb(IRQB_I2C1_stxe),
-            irq_sovf        => irq_comb(IRQB_I2C1_sovf),
-            irq_snr         => irq_comb(IRQB_I2C1_snr),
-            irq_sxc         => irq_comb(IRQB_I2C1_sxc),
+            -- Interrupts
+            irq_str         => irq_comb(IRQB_I2C1_STR),   -- out
+            irq_spr         => irq_comb(IRQB_I2C1_spr),   -- out
+            irq_msts        => irq_comb(IRQB_I2C1_msts),  -- out
+            irq_msps        => irq_comb(IRQB_I2C1_msps),  -- out
+            irq_marb        => irq_comb(IRQB_I2C1_marb),  -- out
+            irq_mtxe        => irq_comb(IRQB_I2C1_mtxe),  -- out
+            irq_mnr         => irq_comb(IRQB_I2C1_mnr),   -- out
+            irq_mxc         => irq_comb(IRQB_I2C1_mxc),   -- out
+            irq_sa          => irq_comb(IRQB_I2C1_sa),    -- out
+            irq_stxe        => irq_comb(IRQB_I2C1_stxe),  -- out
+            irq_sovf        => irq_comb(IRQB_I2C1_sovf),  -- out
+            irq_snr         => irq_comb(IRQB_I2C1_snr),   -- out
+            irq_sxc         => irq_comb(IRQB_I2C1_sxc),   -- out
 
-            ClkMem          => mclk,
-            EnMemPeriph     => slave_en_n(SLV_I2C1),
-            WEn             => sh_wen_n,
-            MABPart         => sh_addr(5 downto 0),
-            wdata           => sh_wdata,
-            rdata_out       => i2c1_sh_rdata_c,
+            -- Data bus
+            ClkMem          => mclk,                      -- in, bus clock
+            EnMemPeriph     => slave_en_n(SLV_I2C1),      -- in, select
+            WEn             => sh_wen_n,                  -- in, write enable
+            MABPart         => sh_addr(5 downto 0),       -- in, address
+            wdata           => sh_wdata,                  -- in, write data
+            rdata_out       => i2c1_sh_rdata_c,           -- out, read data
 
-            SCL_IN          => pin_in(FN_SCL1),
-            SCL_OUT         => pin_out(FN_SCL1),
-            SCL_DIR         => pin_dir(FN_SCL1),
-            SCL_REN_in      => pin_ren_in(FN_SCL1),
-            SCL_REN         => pin_ren(FN_SCL1),
+            -- Pin SCL1
+            SCL_IN          => pin_in(FN_SCL1),           -- in
+            SCL_OUT         => pin_out(FN_SCL1),          -- out
+            SCL_DIR         => pin_dir(FN_SCL1),          -- out
+            SCL_REN_in      => pin_ren_in(FN_SCL1),       -- in
+            SCL_REN         => pin_ren(FN_SCL1),          -- out
 
-            SDA_IN          => pin_in(FN_SDA1),
-            SDA_OUT         => pin_out(FN_SDA1),
-            SDA_DIR         => pin_dir(FN_SDA1),
-            SDA_REN_in      => pin_ren_in(FN_SDA1),
-            SDA_REN         => pin_ren(FN_SDA1)
+            -- Pin SDA1
+            SDA_IN          => pin_in(FN_SDA1),           -- in
+            SDA_OUT         => pin_out(FN_SDA1),          -- out
+            SDA_DIR         => pin_dir(FN_SDA1),          -- out
+            SDA_REN_in      => pin_ren_in(FN_SDA1),       -- in
+            SDA_REN         => pin_ren(FN_SDA1)           -- out
     );
 
     -- TIMER0
     timer0 : entity work.TIMER
         port map (
-            mclk         => mclk,
-            smclk        => smclk,
-            clk_lfxt     => clk_lfxt,
-            clk_hfxt     => clk_hfxt,
-            resetn       => resetn,
+            -- Clock and reset
+            mclk         => mclk,                      -- in
+            smclk        => smclk,                     -- in
+            clk_lfxt     => clk_lfxt,                  -- in
+            clk_hfxt     => clk_hfxt,                  -- in
+            resetn       => resetn,                    -- in
 
-            irq_cap0     => irq_comb(IRQB_TIM0_CAP0),
-            irq_cap1     => irq_comb(IRQB_TIM0_CAP1),
-            irq_ovf      => irq_comb(IRQB_TIM0_OVF),
-            irq_cmp0     => irq_comb(IRQB_TIM0_CMP0),
-            irq_cmp1     => irq_comb(IRQB_TIM0_CMP1),
-            irq_cmp2     => irq_comb(IRQB_TIM0_CMP2),
-            clk_req      => tim0_clk_req,
-            evt_compare0 => evfab0_tim0_cmp0,
-            evt_overflow => evfab0_tim0_ovf,
-            task_start   => evfab0_task_pulse(2),
-            task_stop    => evfab0_task_pulse(3),
+            -- Interrupts
+            irq_cap0     => irq_comb(IRQB_TIM0_CAP0),  -- out
+            irq_cap1     => irq_comb(IRQB_TIM0_CAP1),  -- out
+            irq_ovf      => irq_comb(IRQB_TIM0_OVF),   -- out
+            irq_cmp0     => irq_comb(IRQB_TIM0_CMP0),  -- out
+            irq_cmp1     => irq_comb(IRQB_TIM0_CMP1),  -- out
+            irq_cmp2     => irq_comb(IRQB_TIM0_CMP2),  -- out
 
-            clk_mem      => mclk,
-            en_mem       => slave_en_n(SLV_TIMER0),
-            wen          => sh_wen_n,
-            addr_periph  => sh_addr(5 downto 0),
-            write_data   => sh_wdata,
-            read_data    => slave_rdata(SLV_TIMER0),
+            -- Clock requests
+            clk_req      => tim0_clk_req,              -- out
 
-            cmp0_ren_in  => pin_ren_in(FN_T0CMP0),
-            cmp0_out     => pin_out(FN_T0CMP0),
-            cmp0_dir     => pin_dir(FN_T0CMP0),
-            cmp0_ren     => pin_ren(FN_T0CMP0),
+            -- Events and tasks
+            evt_compare0 => evfab0_tim0_cmp0,          -- out
+            evt_overflow => evfab0_tim0_ovf,           -- out
+            task_start   => evfab0_task_pulse(2),      -- in
+            task_stop    => evfab0_task_pulse(3),      -- in
 
-            cmp1_ren_in  => pin_ren_in(FN_T0CMP1),
-            cmp1_out     => pin_out(FN_T0CMP1),
-            cmp1_dir     => pin_dir(FN_T0CMP1),
-            cmp1_ren     => pin_ren(FN_T0CMP1),
+            -- Data bus
+            clk_mem      => mclk,                      -- in, bus clock
+            en_mem       => slave_en_n(SLV_TIMER0),    -- in, select
+            wen          => sh_wen_n,                  -- in, write enable
+            addr_periph  => sh_addr(5 downto 0),       -- in, address
+            write_data   => sh_wdata,                  -- in, write data
+            read_data    => slave_rdata(SLV_TIMER0),   -- out, read data
 
-            cap0_ren_in  => pin_ren_in(FN_T0CAP0),
-            cap0_ren     => pin_ren(FN_T0CAP0),
-            cap0_dir     => pin_dir(FN_T0CAP0),
-            cap0_in      => pin_in(FN_T0CAP0),
+            -- Pin T0CMP0
+            cmp0_ren_in  => pin_ren_in(FN_T0CMP0),     -- in
+            cmp0_out     => pin_out(FN_T0CMP0),        -- out
+            cmp0_dir     => pin_dir(FN_T0CMP0),        -- out
+            cmp0_ren     => pin_ren(FN_T0CMP0),        -- out
 
-            cap1_ren_in  => pin_ren_in(FN_T0CAP1),
-            cap1_ren     => pin_ren(FN_T0CAP1),
-            cap1_dir     => pin_dir(FN_T0CAP1),
-            cap1_in      => pin_in(FN_T0CAP1)
+            -- Pin T0CMP1
+            cmp1_ren_in  => pin_ren_in(FN_T0CMP1),     -- in
+            cmp1_out     => pin_out(FN_T0CMP1),        -- out
+            cmp1_dir     => pin_dir(FN_T0CMP1),        -- out
+            cmp1_ren     => pin_ren(FN_T0CMP1),        -- out
+
+            -- Pin T0CAP0
+            cap0_ren_in  => pin_ren_in(FN_T0CAP0),     -- in
+            cap0_ren     => pin_ren(FN_T0CAP0),        -- out
+            cap0_dir     => pin_dir(FN_T0CAP0),        -- out
+            cap0_in      => pin_in(FN_T0CAP0),         -- in
+
+            -- Pin T0CAP1
+            cap1_ren_in  => pin_ren_in(FN_T0CAP1),     -- in
+            cap1_ren     => pin_ren(FN_T0CAP1),        -- out
+            cap1_dir     => pin_dir(FN_T0CAP1),        -- out
+            cap1_in      => pin_in(FN_T0CAP1)          -- in
     );
 
     -- TIMER1
     timer1 : entity work.TIMER
         port map (
-            mclk         => mclk,
-            smclk        => smclk,
-            clk_lfxt     => clk_lfxt,
-            clk_hfxt     => clk_hfxt,
-            resetn       => resetn,
+            -- Clock and reset
+            mclk         => mclk,                      -- in
+            smclk        => smclk,                     -- in
+            clk_lfxt     => clk_lfxt,                  -- in
+            clk_hfxt     => clk_hfxt,                  -- in
+            resetn       => resetn,                    -- in
 
-            irq_cap0     => irq_comb(IRQB_TIM1_CAP0),
-            irq_cap1     => irq_comb(IRQB_TIM1_CAP1),
-            irq_ovf      => irq_comb(IRQB_TIM1_OVF),
-            irq_cmp0     => irq_comb(IRQB_TIM1_CMP0),
-            irq_cmp1     => irq_comb(IRQB_TIM1_CMP1),
-            irq_cmp2     => irq_comb(IRQB_TIM1_CMP2),
-            clk_req      => tim1_clk_req,
-            evt_compare0 => evfab0_tim1_cmp0,
+            -- Interrupts
+            irq_cap0     => irq_comb(IRQB_TIM1_CAP0),  -- out
+            irq_cap1     => irq_comb(IRQB_TIM1_CAP1),  -- out
+            irq_ovf      => irq_comb(IRQB_TIM1_OVF),   -- out
+            irq_cmp0     => irq_comb(IRQB_TIM1_CMP0),  -- out
+            irq_cmp1     => irq_comb(IRQB_TIM1_CMP1),  -- out
+            irq_cmp2     => irq_comb(IRQB_TIM1_CMP2),  -- out
 
-            clk_mem      => mclk,
-            en_mem       => slave_en_n(SLV_TIMER1),
-            wen          => sh_wen_n,
-            addr_periph  => sh_addr(5 downto 0),
-            write_data   => sh_wdata,
-            read_data    => slave_rdata(SLV_TIMER1),
+            -- Clock requests
+            clk_req      => tim1_clk_req,              -- out
 
-            cmp0_ren_in  => pin_ren_in(FN_T1CMP0),
-            cmp0_out     => pin_out(FN_T1CMP0),
-            cmp0_dir     => pin_dir(FN_T1CMP0),
-            cmp0_ren     => pin_ren(FN_T1CMP0),
+            -- Events and tasks
+            evt_compare0 => evfab0_tim1_cmp0,          -- out
 
-            cmp1_ren_in  => pin_ren_in(FN_T1CMP1),
-            cmp1_out     => pin_out(FN_T1CMP1),
-            cmp1_dir     => pin_dir(FN_T1CMP1),
-            cmp1_ren     => pin_ren(FN_T1CMP1),
+            -- Data bus
+            clk_mem      => mclk,                      -- in, bus clock
+            en_mem       => slave_en_n(SLV_TIMER1),    -- in, select
+            wen          => sh_wen_n,                  -- in, write enable
+            addr_periph  => sh_addr(5 downto 0),       -- in, address
+            write_data   => sh_wdata,                  -- in, write data
+            read_data    => slave_rdata(SLV_TIMER1),   -- out, read data
 
-            cap0_ren_in  => pin_ren_in(FN_T1CAP0),
-            cap0_ren     => pin_ren(FN_T1CAP0),
-            cap0_dir     => pin_dir(FN_T1CAP0),
-            cap0_in      => pin_in(FN_T1CAP0),
+            -- Pin T1CMP0
+            cmp0_ren_in  => pin_ren_in(FN_T1CMP0),     -- in
+            cmp0_out     => pin_out(FN_T1CMP0),        -- out
+            cmp0_dir     => pin_dir(FN_T1CMP0),        -- out
+            cmp0_ren     => pin_ren(FN_T1CMP0),        -- out
 
-            cap1_ren_in  => pin_ren_in(FN_T1CAP1),
-            cap1_ren     => pin_ren(FN_T1CAP1),
-            cap1_dir     => pin_dir(FN_T1CAP1),
-            cap1_in      => pin_in(FN_T1CAP1)
+            -- Pin T1CMP1
+            cmp1_ren_in  => pin_ren_in(FN_T1CMP1),     -- in
+            cmp1_out     => pin_out(FN_T1CMP1),        -- out
+            cmp1_dir     => pin_dir(FN_T1CMP1),        -- out
+            cmp1_ren     => pin_ren(FN_T1CMP1),        -- out
+
+            -- Pin T1CAP0
+            cap0_ren_in  => pin_ren_in(FN_T1CAP0),     -- in
+            cap0_ren     => pin_ren(FN_T1CAP0),        -- out
+            cap0_dir     => pin_dir(FN_T1CAP0),        -- out
+            cap0_in      => pin_in(FN_T1CAP0),         -- in
+
+            -- Pin T1CAP1
+            cap1_ren_in  => pin_ren_in(FN_T1CAP1),     -- in
+            cap1_ren     => pin_ren(FN_T1CAP1),        -- out
+            cap1_dir     => pin_dir(FN_T1CAP1),        -- out
+            cap1_in      => pin_in(FN_T1CAP1)          -- in
     );
 
     -- Neural network accelerator
@@ -2084,46 +2483,55 @@ begin
             RHO      => 2
         )
         port map (
-            clk         => mclk,
-            resetn      => resetn,
+            -- Clock and reset
+            clk         => mclk,                       -- in
+            resetn      => resetn,                     -- in
 
-            MabMmrA     => sh_addr(3 downto 0),
-            MabMmrD     => sh_wdata,
-            MabMmrCLK   => mclk,
-            MabMmrCEN   => slave_en_n(SLV_NPU),
-            MabMmrWEN   => sh_wen_n,
-            MabMmrQ     => npu_sh_rdata_c,
+            -- Data bus
+            MabMmrA     => sh_addr(3 downto 0),        -- in, address
+            MabMmrD     => sh_wdata,                   -- in, write data
+            MabMmrCLK   => mclk,                       -- in, bus clock
+            MabMmrCEN   => slave_en_n(SLV_NPU),        -- in, select
+            MabMmrWEN   => sh_wen_n,                   -- in, write enable
+            MabMmrQ     => npu_sh_rdata_c,             -- out, read data
 
-            SramQ_in      => slave_rdata(SLV_NPURAM),
-            SramA_in      => sh_addr(11 downto 0),
-            SramD_in      => sh_wdata,
-            SramCLK_in    => mclk,
-            SramCEN_in    => slave_en_n(SLV_NPURAM),
-            SramGWEN_in   => shmem_gwen_n,
-            SramWEN_in    => sh_wen_n,
+            -- Data bus to the NPU memory
+            SramQ_in      => slave_rdata(SLV_NPURAM),  -- in, read data
+            SramA_in      => sh_addr(11 downto 0),     -- in, address
+            SramD_in      => sh_wdata,                 -- in, write data
+            SramCLK_in    => mclk,                     -- in, bus clock
+            SramCEN_in    => slave_en_n(SLV_NPURAM),   -- in, select
+            SramGWEN_in   => shmem_gwen_n,             -- in, write enable
+            SramWEN_in    => sh_wen_n,                 -- in, write enable
 
-            NpuSramA_out    => npu0_mux_ram_a,
-            NpuSramD_out    => npu0_mux_ram_d,
-            NpuSramCLK_out  => npu0_mux_ram_clk,
-            NpuSramCEN_out  => npu0_mux_ram_cen,
-            NpuSramGWEN_out => npu0_mux_ram_gwen,
-            NpuSramWEN_out  => npu0_mux_wen,
+            -- NPU memory
+            NpuSramA_out    => npu0_mux_ram_a,         -- out
+            NpuSramD_out    => npu0_mux_ram_d,         -- out
+            NpuSramCLK_out  => npu0_mux_ram_clk,       -- out
+            NpuSramCEN_out  => npu0_mux_ram_cen,       -- out
+            NpuSramGWEN_out => npu0_mux_ram_gwen,      -- out
+            NpuSramWEN_out  => npu0_mux_wen,           -- out
 
-            NpuActive       => npu0_active,
-            task_think      => evfab0_task_pulse(6),
-            ThinkDoneIrq    => irq_comb(IRQB_NPU0_TD)
+            -- Status
+            NpuActive       => npu0_active,            -- out
+
+            -- Events and tasks
+            task_think      => evfab0_task_pulse(6),   -- in
+
+            -- Interrupts
+            ThinkDoneIrq    => irq_comb(IRQB_NPU0_TD)  -- out
     );
 
     -- === Boot ROM and NPU memory ===
     -- Boot ROM
     rom0: entity work.rom2k_hvt_pg
         port map (
-            Q    => slave_rdata(SLV_ROM),
-            CLK  => mclk,
-            CEN  => slave_en_n(SLV_ROM),
-            A    => sh_addr(RomMacroAddrBits - 1 downto 0),
-            EMA  => "000",
-            PGEN => pgen_mem(0)
+            Q    => slave_rdata(SLV_ROM),                    -- out, read data
+            CLK  => mclk,                                    -- in, clock
+            CEN  => slave_en_n(SLV_ROM),                     -- in, select
+            A    => sh_addr(RomMacroAddrBits - 1 downto 0),  -- in, address
+            EMA  => "000",                                   -- in, access time setting
+            PGEN => pgen_mem(0)                              -- in, power off
     );
 
     -- The ROM macro must match the configured size
@@ -2140,16 +2548,16 @@ begin
     -- NPU RAM
     npuram0: entity work.sram1p16k_hvt_pg
         port map (
-            Q     => slave_rdata(SLV_NPURAM),
-            CLK   => npu0_mux_ram_clk,
-            CEN   => npu0_mux_ram_cen,
-            WEN   => npu0_mux_wen,
-            A     => npu0_mux_ram_a,
-            D     => npu0_mux_ram_d,
-            EMA   => "000",
-            GWEN  => npu0_mux_ram_gwen,
-            RETN  => '1',
-            PGEN  => pgen_mem(2)
+            Q     => slave_rdata(SLV_NPURAM),  -- out, read data
+            CLK   => npu0_mux_ram_clk,         -- in, clock
+            CEN   => npu0_mux_ram_cen,         -- in, select
+            WEN   => npu0_mux_wen,             -- in, write enable
+            A     => npu0_mux_ram_a,           -- in, address
+            D     => npu0_mux_ram_d,           -- in, write data
+            EMA   => "000",                    -- in, access time setting
+            GWEN  => npu0_mux_ram_gwen,        -- in, write enable
+            RETN  => '1',                      -- in, retention, active low
+            PGEN  => pgen_mem(2)               -- in, power off
     );
 
     -- === Reset, interrupt filters and oscillators ===
@@ -2157,34 +2565,34 @@ begin
     por: entity work.PowerOnResetCheng
         port map
         (
-            resetn_in   => resetn_in,
-            resetn_out  => resetn_por
+            resetn_in   => resetn_in,  -- in
+            resetn_out  => resetn_por  -- out
     );
 
     -- Glitch filters, 32 interrupts each
     irq_gf0 : entity work.GlitchFilter
         port map
         (
-            IrqGlitchy    => irq_comb(31 downto 0),
-            IrqDeglitched => gf_out(31 downto 0)
+            IrqGlitchy    => irq_comb(31 downto 0),  -- in
+            IrqDeglitched => gf_out(31 downto 0)     -- out
         );
     irq_gf1 : entity work.GlitchFilter
         port map
         (
-            IrqGlitchy    => irq_comb(63 downto 32),
-            IrqDeglitched => gf_out(63 downto 32)
+            IrqGlitchy    => irq_comb(63 downto 32),  -- in
+            IrqDeglitched => gf_out(63 downto 32)     -- out
         );
     irq_gf2 : entity work.GlitchFilter
         port map
         (
-            IrqGlitchy    => irq_comb(95 downto 64),
-            IrqDeglitched => gf_out(95 downto 64)
+            IrqGlitchy    => irq_comb(95 downto 64),  -- in
+            IrqDeglitched => gf_out(95 downto 64)     -- out
         );
     irq_gf3 : entity work.GlitchFilter
         port map
         (
-            IrqGlitchy    => irq_comb(127 downto 96),
-            IrqDeglitched => gf_out(127 downto 96)
+            IrqGlitchy    => irq_comb(127 downto 96),  -- in
+            IrqDeglitched => gf_out(127 downto 96)     -- out
         );
     irq_deglitch <= gf_out(NUM_IRQ_SRCS-1 downto 0);
 
@@ -2192,7 +2600,7 @@ begin
     IrqGlitchyZeroTieLow: entity work.TieLow
     port map
     (
-        Zero    => irq_tielow
+        Zero    => irq_tielow  -- out
     );
 
     -- Digitally controlled oscillators
@@ -2200,19 +2608,19 @@ begin
     dco0: entity work.OscillatorCurrentStarved
     port map
     (
-        Reset   => reset_dco,
-        En      => en_dco0,
-        Freq    => DCO0_BIAS,
-        ClkOut  => clk_osc_dco0
+        Reset   => reset_dco,    -- in
+        En      => en_dco0,      -- in
+        Freq    => DCO0_BIAS,    -- in
+        ClkOut  => clk_osc_dco0  -- out
     );
 
     dco1: entity work.OscillatorCurrentStarved
     port map
     (
-        Reset   => reset_dco,
-        En      => en_dco1,
-        Freq    => DCO1_BIAS,
-        ClkOut  => clk_osc_dco1
+        Reset   => reset_dco,    -- in
+        En      => en_dco1,      -- in
+        Freq    => DCO1_BIAS,    -- in
+        ClkOut  => clk_osc_dco1  -- out
     );
 
 end architecture behav;

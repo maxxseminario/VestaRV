@@ -10,6 +10,7 @@ import os
 import re
 
 from pin_functions_vhd import PinFunctions, writeFiles
+from port_labels import labelPorts
 from slave_bus_vhd import SlaveBus
 from vhdl_comments import addComments
 from vhdl_lists import oneNamePerLine, onePerLine
@@ -3436,7 +3437,7 @@ def generateMcuVhd(gen, templatePath, outPath):
 	if not emitter.isArgusFamily():
 		text = emitter.pins.renameSignals(text)
 		bus = SlaveBus(emitter)
-		text = oneNamePerLine(addComments(bus.groupBus(onePerLine(text))))
+		text = labelPorts(oneNamePerLine(addComments(bus.groupBus(onePerLine(text)))), emitter.pins)
 		outDir = os.path.dirname(outPath)
 		writeFiles(emitter.pins, bus, os.path.join(outDir, 'mcu_types.vhd'), os.path.join(outDir, 'pin_functions.vhd'))
 	with open(outPath, 'w', newline='\n') as f:
