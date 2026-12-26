@@ -62,7 +62,8 @@ ghdl_test(
 # there.
 ghdl_test(
     name = "boot",
-    size = "medium",
+    # A GitHub-hosted runner can need more than 280 s. Same limits as the board with five harts.
+    size = "enormous",
     srcs = _SIM_SRCS + [
         "//implementations/fpga/bringup:tb_srcs",
         "nexys_video_1hart_tb.vhd",
@@ -75,7 +76,7 @@ ghdl_test(
     flags = _FLAGS,
     pass_pattern = "NEXYS VIDEO 1-HART FLASH BOOT PASSED",
     run_options = ["--assert-level=failure"],
-    sim_timeout_s = 280,
+    sim_timeout_s = 1500,
     stop_time = "400ms",
     tags = ["ghdl"],
 )
