@@ -64,6 +64,9 @@ architecture testbench of NPU_tb is
     signal NpuSramWEN_out  : std_logic_vector(3 downto 0);
     signal sram_q          : std_logic_vector(31 downto 0);
 
+    -- Memory clock pulses that end while the clock is high
+    signal cut_pulses : natural := 0;
+
     -- Pass and fail counts
     shared variable sb : scoreboard;
 
@@ -120,6 +123,14 @@ begin
         PGEN => '0',
         RETN => '1'
     );
+
+    -- Counts memory clock pulses cut by the handover between bus and NPU
+    cut_pulse_proc: process(NpuSramCLK_out)
+    begin
+        if falling_edge(NpuSramCLK_out) and Clk = '1' then
+            cut_pulses <= cut_pulses + 1;
+        end if;
+    end process;
 
     -- Clock and time limit
     clock_gen(Clk, CLK_PERIOD);
@@ -358,6 +369,7 @@ begin
         test_irq_disable;
         test_start_pulse;
         test_pulse_with_write;
+        sb.check(cut_pulses = 0, "RAMCLK: " & integer'image(cut_pulses) & " memory clock pulses cut");
 
         sb.finish("NPU TB");
         wait;
