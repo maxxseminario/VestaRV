@@ -13,6 +13,7 @@ or to the Myshkin tape-out tree.
 | `TEST=periph RUN="180 ms" chip.sh <dir> <kind>` | `errata_periph.S`: SPI, UART, TIMER and I2C flags, I2C reads, clocks, reserved encodings, nested interrupts | As above |
 | `TEST=i2c RUN="60 ms" chip.sh <dir> <kind>` | `errata_i2c.S`: the I2C master with a slave that holds SCL low, its NACK flag, lost arbitration, and compressed shifts with bit 12 set | As above |
 | `TEST=lib RUN="20 ms" chip.sh <dir> behavioral` | `lib_test.c`: the C library of `platform/myshkin/gcc/lib` and `software/commune`: `RVISR`, sleep and wake, two interrupt sources in turn, watchdog registers. `LIBROOT=<tree>` takes the library from another checkout | Fabricated RTL |
+| `uart_rx.sh <dir>` | `uart_rx_tb.v`: the start edge of a byte at every phase of SMCLK, on UART0 alone, about 10 seconds | Tape-out netlist and SDF |
 | `TEST=clock_mux run.sh <dir>` | `clock_mux_tb.vhd`: short pulses when a clock select is taken back early, and none after four periods | As for `run.sh` |
 
 `lib_test.c` passes when it ends with `600D0001` and each result has the value in its comment.

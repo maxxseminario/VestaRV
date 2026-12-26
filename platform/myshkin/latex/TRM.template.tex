@@ -930,9 +930,10 @@ Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten i
 
 % ERRATA2 2026-12-22
 \subsection*{Peripheral, clock and interrupt defects}
-The sixteen defects below were found after tape-out. All were reproduced by simulating the tape-out RTL
+The seventeen defects below were found after tape-out. All were reproduced by simulating the tape-out RTL
 and the tape-out netlist with sign-off timing, with the mask ROM, except the short clock pulses and the
-stop of MCLK on a return to /1, which were reproduced in the RTL only. The netlist run that moves input
+stop of MCLK on a return to /1, which were reproduced in the RTL only, and the corrupt UART byte, which was
+reproduced on the netlist of \peripheral{UART0} alone at its slow corner. The netlist run that moves input
 edges across the clock edge had the timing checks switched off; it covers the SPI slave, input capture,
 I2C, clock, timer source and reserved encoding defects. None has been tested on silicon.
 
@@ -956,6 +957,16 @@ I2C, clock, timer source and reserved encoding defects. None has been tested on 
 	\register{UARTxRX}. Read \register{UARTxSR} once after every read of \register{UARTxRX} and
 	after every flag clear. Code that polls \register{UARTxSR}, as the listings in this manual and
 	the mask ROM do, is not affected.
+
+	\item \textbf{The UART sometimes receives a wrong byte or misses one.}
+	The receiver uses \pin{RXx} without synchronizing it to SMCLK. If the start edge arrives within about
+	0.3~\si{\nano\second} of the falling SMCLK edge, the start bit is missed: the receiver starts at a later
+	falling edge and stores a wrong byte, or stores none. With a sender slightly slower than the receiver, a data
+	edge at the first sample of a bit can also invert that bit. In simulation with SMCLK at 20~\si{\mega\hertz},
+	0.6\% of the bytes had a missed start bit, up to 2.2\% were wrong with a sender 0.6\% slower, and
+	\bitfield{FEF} stayed 0. The rate is proportional to the SMCLK frequency. \peripheral{UART1} has the same
+	logic and similar delays. Protect every message with a checksum and repeat it on an error, and use the slowest
+	SMCLK that gives the baud rate. Parity finds only some of these errors.
 
 	\item \textbf{\bitfield{SPITCIF} is lost when a frame ends while \register{SPIxRX} is read.}
 	If a frame ends within about one MCLK cycle of a read of \register{SPIxRX}, the flag of that
@@ -1122,20 +1133,21 @@ RTL for subsequent chips.
 \end{itemize}
 
 \subsection*{I2C master and compressed shift defects}
-The five defects below were found after tape-out. All were reproduced by simulating the tape-out RTL and
-the tape-out netlist with sign-off timing, with the mask ROM, and every workaround given for the I2C
-defects was checked in the same runs. None has been tested on silicon. All are corrected in the RTL for
-subsequent chips. In master mode one SCL period is four master clocks, and one master clock is
-$2^\mathrm{I2CMDIV}$ SMCLK periods. Read the I2C flags with \asminline{lr.w} (see above).
+The six defects below were found after tape-out. All but the last I2C defect were reproduced by simulating the
+tape-out RTL and the tape-out netlist with sign-off timing, with the mask ROM, and every workaround given for
+them was checked in the same runs. The last I2C defect was found in the RTL and in the sign-off delays. None
+has been tested on silicon. All are corrected in the RTL for subsequent chips. In master mode one SCL period
+is four master clocks, and one master clock is $2^\mathrm{I2CMDIV}$ SMCLK periods. Read the I2C flags with
+\asminline{lr.w} (see above).
 
 \begin{itemize}
 	\item \textbf{The I2C master ignores a slave that holds SCL low during the master's acknowledge.}
 	When the master answers a byte that it has read, it does not wait for SCL to rise. If the slave holds
 	SCL low at that time, the acknowledge clock is missing on the bus, and the next byte is received wrong:
 	in simulation \texttt{0x3C} was read as \texttt{0x9E}. No flag shows it. SCL held low in the
-	address and data bits, or in the acknowledge of the slave, is handled correctly. With a slave that
-	stretches the clock after a byte, wait after \bitfield{I2CMXC} for the longest time that the slave can
-	hold SCL, and only then set \bitfield{I2CMRB}, \bitfield{I2CMSP} or \bitfield{I2CMST}.
+	address and data bits, or in the acknowledge of the slave, is handled correctly, except for the rare case in
+	the last I2C defect below. With a slave that stretches the clock after a byte, wait after
+	\bitfield{I2CMXC} for the longest time that the slave can hold SCL, and only then set \bitfield{I2CMRB}, \bitfield{I2CMSP} or \bitfield{I2CMST}.
 
 	\item \textbf{\bitfield{I2CMNR} also sets when the master ends a read.}
 	The master ends a read with a NACK of its own, before the STOP or repeated START, and this sets
@@ -1159,6 +1171,15 @@ $2^\mathrm{I2CMDIV}$ SMCLK periods. Read the I2C flags with \asminline{lr.w} (se
 	again for two master clocks. This can turn a 1 of the winning master into a 0. In simulation it
 	happened when the other master was twice as fast. If there are other masters on the bus, set \bitfield{I2CMDIV} so that the SCL
 	period of this master is at most half that of every other master.
+
+	\item \textbf{The I2C master can lose or repeat a bit when SCL rises at its clock edge.}
+	The master uses \pin{SCL} and \pin{SDA} without synchronizing them. If SCL rises within about
+	0.2~\si{\nano\second} of an edge of the master clock, parts of the master can see different values. A received
+	bit is then lost or repeated, or \bitfield{I2CMNR} is wrong, and no flag shows it. This needs a slave that holds
+	SCL low, a second master, or an SCL rise time close to a whole number of master clocks. The chance is about
+	0.2~\si{\nano\second} divided by the master clock period for each such release of SCL: at most 1 in 4000
+	with SMCLK at 20~\si{\mega\hertz} and \bitfield{I2CMDIV}~=~4. Use a larger \bitfield{I2CMDIV}, and
+	check the data with a checksum or a second read.
 
 	\item \textbf{Compressed shifts with instruction bit 12 set execute.}
 	\asminline{c.slli}, \asminline{c.srli} and \asminline{c.srai} with this bit set are reserved for custom
