@@ -140,10 +140,16 @@ bit rate, orders of magnitude slower than two `mclk` periods.
 **`SYSTEM` was the one block genuinely exposed (closed by Z2b).** Its four bus levels
 -- `unlock`, `clr_wdt`, `clr_wdt_rf` and `clr_wdt_if` -- each reach a process clocked or
 reset in another domain, and `clr_wdt_if` is sampled SYNCHRONOUSLY on `clk_wdt`, so a
-select-wide level reached no edge of it at all. All four now take the same additive
-`clk_mem` level. `SYSTEM_tb` GROUP 5d measures the WIDTH at the signal rather than the
-value, because an event simulator resolves the race in delta cycles and can show the
-clear landing anyway: 50 ns before, 250 ns after, against a 100 ns bus period.
+select-wide level reached no edge of it at all. All four now take the same `clk_mem`
+level. `SYSTEM_tb` GROUP 5d measures the WIDTH at the signal rather than the value,
+because an event simulator resolves the race in delta cycles and can show the clear
+landing anyway: 50 ns before, at least 200 ns after, against a 100 ns bus period.
+
+**A level that loads or clears a flop asynchronously takes the two stages only.** The
+combinational access condition follows every glitch of the bus, and an asynchronous pin
+acts on a glitch. `unlock`, `clr_wdt` and `clr_wdt_rf` in `SYSTEM` and `clr_spi_teif`
+in `SPI` therefore leave out the held strobe and the access condition, and start at the
+`clk_mem` edge that ends the write.
 
 **`DMA` was never exposed, and the reason is the pattern to copy.** Every
 `periph_regs` strobe port in `DMA.vhd` is left `open`. Each of its five commands
