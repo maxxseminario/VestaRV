@@ -272,41 +272,43 @@ CATALOG = [
     #             asserts the read-back, so its pass is a statement about standard delivery
     #             (vesta.vhd: std_mode <= '1' when ENABLE_TRAPCSR and trap_legacy_mode = '0'),
     #             not merely about a trap having happened.
-    #   rocsrwmp  default build, so untagged and in the smoke set: the ruling changes the
+    #   rocsrwmp  default build, so no knob tag and in the smoke set: the ruling changes the
     #             default build, so the standing coverage has to be on the default build. It has
-    #             no build-time dispatch at all, so it is polarity-neutral and runs everywhere.
+    #             no build-time dispatch at all, so it is polarity-neutral and runs on every
+    #             build with tile harts, which it needs (`tiles`).
     #             Its victims, harts 1 and 2, wedge in the terminal TRAP_STATE by design and
     #             never write a0_1 or a0_2, so riscv_tb reports "tile hart(s) silent/parked",
     #             which is a note and not a failure; hart 0 is the observer and the a0 gate.
     #             It stays out of xrun_parallel.sh's TEST_FILES array, as its own header asks,
     #             so the 136-test floor does not move; this catalog is a different list.
     T('rv32ua-p-rocsrw', 'atomics trapCsr', True),
-    T('rv32ua-p-rocsrwmp', 'atomics', True),
+    T('rv32ua-p-rocsrwmp', 'atomics tiles', True),
     # idcsrmp is the detector for the identity-CSR hole: mvendorid, marchid, mimpid and
     # mconfigptr were absent from csr_addr_valid, so reading a required read-only M-mode CSR
     # wedged the hart in the terminal TrapState. It joins both standing lists,
     # xrun_parallel.sh's TEST_FILES and this catalog, because its own header asks for that.
-    # Untagged in the knob sense and therefore in the smoke set: the file has no CORE_ENABLE_*
+    # No knob tag and therefore in the smoke set: the file has no CORE_ENABLE_*
     # dispatch, every encoding hart 0 executes is unconditionally legal on all matrix rows, and
     # it must run on castalia_notrapcsr, the one row exercising the trapCsr-OFF arm.
+    # `tiles` because the offending reads run on harts 1..3.
     # `atomics` here is a group tag, not a claim that the test executes an AMO: on an rv32ua-p-*
     # row the tag says the row's image comes from the rv32ua group, since test_groups() derives
     # the build set from the selected names.
-    T('rv32ua-p-idcsrmp', 'atomics', True),
+    T('rv32ua-p-idcsrmp', 'atomics tiles', True),
     # rdtimemp is the detector for the `time` CSR hole: 0xC01 and 0xC81 were admitted by
     # csr_addr_valid with no read arm behind them, so rdtime retired a constant zero, a stopped
     # clock software could not detect. Both are now out of the map and raise
     # illegal-instruction in every build; the file also guards the fix against being over-wide,
     # since 0xC00, 0xC02, 0xC03 and, because 0xC81 shared a source line with them, 0xC80 and
     # 0xC82 must all still retire. Like idcsrmp it joins both standing lists.
-    # Untagged for the idcsrmp reason: no CORE_ENABLE_* dispatch anywhere in the file, and the
+    # Only `tiles`, for the idcsrmp reason: no CORE_ENABLE_* dispatch anywhere in the file, and the
     # only encodings hart 0, the observer and a0 gate, executes are base ISA plus csrr mhartid,
     # the first ungated term of csr_addr_valid. `atomics` is the group tag, not an AMO claim.
     # Its three victims wedge in the terminal TrapState by design, correct RTL being that the
     # read traps, so "tile hart(s) silent/parked" is the expected note. Deliberately not in
     # either cosim list: trap-poison class, and the oracle --isa always carries _zicntr, so
     # Spike retires what must trap.
-    T('rv32ua-p-rdtimemp', 'atomics', True),
+    T('rv32ua-p-rdtimemp', 'atomics tiles', True),
     T('rv32ui-p-add', '', True),
     T('rv32ui-p-lb'), T('rv32ui-p-lh'),
     T('rv32ui-p-lw', '', True),
@@ -389,7 +391,8 @@ CATALOG = [
 
     # The five standing detectors. Each is the regression form of a real finding; none is
     # polarity-sensitive at build time (measured: byte-identical images across the trapCsr
-    # polarities), so they carry only the tags their architecture requires.
+    # polarities), so they carry only the tags their architecture requires. trapstor, packalias
+    # and fk51mp launch tile harts, hence `tiles`.
     #   trapstor  the S-series residue item. `atomics` per the rv32ua-group convention.
     #   packalias the zext.h decode was not qualified on rs2=0, so the Zbkb pack space aliased
     #             onto it and retired on every shipped config. `bitmanip` because zext.h is a
@@ -406,14 +409,14 @@ CATALOG = [
     #             also `compressed`, because the bubble exists only at a divide sitting at
     #             pc = 2 (mod 4), which a no-C build cannot construct. Measured: it failed on
     #             the C3 row, 144 of 146, before this tag existed.
-    T('rv32ua-p-trapstor', 'atomics', True),
-    T('rv32ua-p-packalias', 'atomics bitmanip', True),
+    T('rv32ua-p-trapstor', 'atomics tiles', True),
+    T('rv32ua-p-packalias', 'atomics bitmanip tiles', True),
     # RETAGGED bitmanip -> tilebitmanip: this is the MP variant, and
     # its tile arm executes the reserved-shamt encodings on harts 1..N-1. Those
     # harts are rv32iac now, so the encoding is illegal there for a SECOND,
     # unrelated reason and the test cannot distinguish the two -- measured: the
     # tiles park and hart 0 never passes (150/151, failing exactly this row).
-    T('rv32ua-p-fk51mp', 'atomics tilebitmanip nozkn', True),
+    T('rv32ua-p-fk51mp', 'atomics tilebitmanip nozkn tiles', True),
     T('rv32um-p-dvintmin', 'div', True),
     T('rv32um-p-dvbubble', 'div compressed', True),
     # B5 (2026-11-28): interrupts landing on DIV_DONE, legacy half on every build and a

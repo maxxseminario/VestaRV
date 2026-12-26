@@ -466,8 +466,8 @@ rather than to report.
 # "clkgate_B*", not "clkgate_Bbehavioral".
 #
 # BLACK BOXES.  Three targets synthesize a block that instantiates a cell GHDL
-# must not look inside: a compiled memory macro, an analog cell, or SYSTEM,
-# which crashes ghdl --synth 6.0.0.  `blackbox_srcs` takes port-compatible
+# must not look inside: a compiled memory macro or an analog cell.
+# `blackbox_srcs` takes port-compatible
 # stubs and analyzes them AHEAD of `srcs`, because a direct `entity work.<name>`
 # association binds at ANALYSIS and the stub has to be in the library first.
 # The stub file basenames become part of the frozen census, so black-boxing a

@@ -69,13 +69,13 @@ filegroup(
 # working directory: hdl/fpga/ARM_IP_ROM.vhd opens "rom.rcf" there (MCU.vhd binds it with
 # no generic map), and hdl/common/tb/serial_flash.vhd takes a path of exactly 29
 # characters. Read by //implementations/fpga/bringup:fpga_flash_boot, whose payload is the
-# rv32ui-p-simple ISA test.
+# rv32ui-p-simple ISA test, and by the board benches beside it.
 genrule(
     name = "fpga_bringup_rom_rcf",
     srcs = ["//software/bootrom_mp:rom_rcf"],
     outs = ["rom.rcf"],
     cmd = "cp $< $@",
-    visibility = ["//implementations/fpga/bringup:__pkg__"],
+    visibility = ["//implementations/fpga:__subpackages__"],
 )
 
 genrule(
@@ -83,7 +83,7 @@ genrule(
     srcs = ["//verification/isa:rv32ui-p-simple_flashed"],
     outs = ["fpga_bringup_flashpayload.rcf"],
     cmd = "cp $< $@",
-    visibility = ["//implementations/fpga/bringup:__pkg__"],
+    visibility = ["//implementations/fpga:__subpackages__"],
 )
 
 # The five firmware apps' flash images, staged the same way for the per-app boot tests
@@ -94,5 +94,5 @@ genrule(
     srcs = ["//software/%s:%s_flashed_rcf" % (app, app)],
     outs = [flash_padded_name(app, 29)],
     cmd = "cp $< $@",
-    visibility = ["//implementations/fpga/bringup:__pkg__"],
+    visibility = ["//implementations/fpga:__subpackages__"],
 ) for app in ["blinky", "gpiotoggle", "looptest", "slowblink", "traptest"]]

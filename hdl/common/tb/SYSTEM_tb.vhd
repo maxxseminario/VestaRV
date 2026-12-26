@@ -217,6 +217,32 @@ begin
             bus_write(clk, pbus, RegSlotSYS_WDT_CR, data);
         end procedure;
 
+        -- Writes two registers in two consecutive clocks
+        procedure write_pair(
+            slot_a : natural;
+            data_a : std_logic_vector(31 downto 0);
+            slot_b : natural;
+            data_b : std_logic_vector(31 downto 0)) is
+        begin
+            wait until clk = '0';
+            pbus <= ('0', "0000", std_logic_vector(to_unsigned(slot_a, 6)), data_a);
+            wait until clk = '0';
+            pbus <= ('0', "0000", std_logic_vector(to_unsigned(slot_b, 6)), data_b);
+            wait until clk = '0';
+            pbus <= PERIPH_BUS_IDLE;
+        end procedure;
+
+        -- Puts a write on the bus that is gone before the clock edge
+        procedure write_glitch(
+            slot : natural;
+            data : std_logic_vector(31 downto 0)) is
+        begin
+            wait until clk = '0';
+            pbus <= ('0', "0000", std_logic_vector(to_unsigned(slot, 6)), data);
+            wait for PERIOD / 4;
+            pbus <= PERIPH_BUS_IDLE;
+        end procedure;
+
         -- Reads the watchdog counter
         procedure read_wdt_count(count : out natural) is
             variable got : std_logic_vector(31 downto 0);
@@ -459,6 +485,16 @@ begin
             bus_write(clk, pbus, RegSlotSYS_WDT_CR, x"000000FC");
             check_reg("a wrong password does not unlock", RegSlotSYS_WDT_CR, x"00");
             check_reg("WDT_PASS reads 0", RegSlotSYS_WDT_PASS, x"00000000");
+            write_glitch(RegSlotSYS_WDT_PASS, WDT_UNLCK_PASSWD);
+            bus_write(clk, pbus, RegSlotSYS_WDT_CR, x"000000FC");
+            check_reg("a password glitch between clock edges does not unlock", RegSlotSYS_WDT_CR, x"00");
+
+            -- The control register is open in the clock right after the password, and locks again
+            write_pair(RegSlotSYS_WDT_PASS, WDT_UNLCK_PASSWD, RegSlotSYS_WDT_CR, x"0000003C");
+            check_reg("WDT_CR written in the clock after the password", RegSlotSYS_WDT_CR, x"3C");
+            wait for 70 * PERIOD;
+            bus_write(clk, pbus, RegSlotSYS_WDT_CR, x"00000000");
+            check_reg("WDT_CR locks again after the unlock time", RegSlotSYS_WDT_CR, x"3C");
 
             -- Unlock and enable, with the interrupt routed so that a timeout does not reset
             wdt_irq_routed <= '1';

@@ -755,6 +755,15 @@ chip_artifacts(
     out_of_tree_srcs = OUT_OF_TREE_SRCS,
 )
 
+# Castalia plus the a0 ports, for the pass LEDs of an FPGA board (//opensource_sim/fpga_castalia).
+chip_artifacts(
+    name = "chip_artifacts_fpga_castalia",
+    srcs = ["//platform/common/python:generator_srcs"],
+    chip_root_srcs = CHIP_ROOT_SRCS,
+    config = "config/fpga_castalia.json",
+    out_of_tree_srcs = OUT_OF_TREE_SRCS,
+)
+
 # Castalia plus the ports that reach no pin (testPorts.*), for the benches that drive them.
 chip_artifacts(
     name = "chip_artifacts_castalia_bench",
@@ -830,6 +839,7 @@ py_test(
     for cfg in [
         "castalia_b",
         "castalia_bench",
+        "fpga_castalia",
     ]
 ]
 

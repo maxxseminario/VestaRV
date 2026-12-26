@@ -1,0 +1,138 @@
+# CASTALIA ON AN FPGA: config/fpga_castalia.json, five harts, elaborated against
+# the synthesizable stand-in cells in hdl/fpga/.
+#
+# //opensource_sim/fpga_default is the one-hart cut of the same idea and the
+# place to read why the substitution exists. This package is the whole chip:
+# the tracked RTL in //opensource_sim/mcu's order with hdl/fpga/ in place of the
+# cells defs.bzl names, under a generated top level that also has the a0 ports.
+#
+# :fpga_castalia_elaborate analyzes that list with hdl/fpga/'s memory macros
+# and runs it for 1 ns, which is what executes MCU.vhd's
+# `assert RomAddrBits = RomMacroAddrBits` and hart_tile.vhd's
+# `assert RamSize = 8192`. A pass means the MCU binds every stand-in by
+# name and the block RAM depths agree with the memory map. The ROM is empty.
+#
+# :fpga_top is the board-facing wrapper, one port per bonded pin of the
+# LQFP-100 pad ring, and :fpga_castalia_top_elaborate binds it. The boot through
+# that wrapper is //implementations/fpga/nexys-video-castalia:boot.
+
+load("//platform/common/bazel:chipgen.bzl", "chip_artifact", "chip_top_rtl")
+load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_manifest", "vhdl_source_set")
+load(":defs.bzl", "FPGA_CASTALIA_MACROS", "FPGA_CASTALIA_RTL", "FPGA_CASTALIA_RTL_VIVADO")
+
+package(default_visibility = ["//visibility:public"])
+
+vhdl_source_set(
+    name = "fpga_castalia_srcs",
+    paths = FPGA_CASTALIA_RTL,
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# hdl/fpga/'s memory macro models, in place of //opensource_sim/mcu:
+# mem_macros_sim.vhd: the arrays a bitstream is built from.
+vhdl_source_set(
+    name = "fpga_castalia_macro_srcs",
+    paths = FPGA_CASTALIA_MACROS,
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# The same list with hdl/fpga/ClockPrimitives_xilinx.vhd in place of
+# ClockPrimitives_generic.vhd, for the Vivado manifest below. It is NOT analyzed
+# by any GHDL target: BUFGCE and BUFG have no model here.
+vhdl_source_set(
+    name = "fpga_castalia_vivado_srcs",
+    paths = FPGA_CASTALIA_RTL_VIVADO,
+    pool = ["//hdl:vhdl_sources"],
+)
+
+# The generated top level, and its MCU.vhd alone for the generator below.
+chip_top_rtl(
+    name = "fpga_castalia_top_rtl",
+    target = "//platform/common:chip_artifacts_fpga_castalia",
+)
+
+chip_artifact(
+    name = "fpga_castalia_mcu_vhd",
+    rel_path = "out/hdl/MCU.vhd",
+    target = "//platform/common:chip_artifacts_fpga_castalia",
+)
+
+_FLAGS = [
+    # hdl/fpga/ARM_IP_ROM.vhd and ARM_IP_RAM.vhd use ieee.std_logic_arith.
+    "-fsynopsys",
+    # hdl/common/periph/SYSTEM.vhd associates one element of a port array with
+    # `open`, which is an error under plain --std=08.
+    "-frelaxed",
+]
+
+# Order is analysis order: a direct `entity work.x` instantiation binds at
+# ANALYSIS, so the macro models precede hart_tile.vhd and MCU.vhd.
+ghdl_test(
+    name = "fpga_castalia_elaborate",
+    size = "small",
+    srcs = [
+        ":fpga_castalia_macro_srcs",
+        ":fpga_castalia_srcs",
+        ":fpga_castalia_top_rtl",
+    ],
+    entity = "MCU",
+    flags = _FLAGS,
+    sim_timeout_s = 120,
+    stop_time = "1ns",
+    tags = ["ghdl"],
+)
+
+# ---------------------------------------------------------------------------
+# The board top level, generated from that MCU.vhd and Castalia's pad
+# ring by the generator //implementations/fpga/bringup uses for fpga_default:
+# fpga_top.vhd wraps MCU with one inout port per bonded pin, the JTAG pins, and
+# a pass flag per hart; fpga_pins.xdc carries the clocks and a labelled pin
+# line per port.
+#
+# The two ties are pins the package bonds and the chip reads, which no board
+# here wires: P5.7 is PGOOD, and the boot ROM waits on it before it leaves
+# reset, so it reads 1; P5.6 is the harvester strap and reads 0.
+# ---------------------------------------------------------------------------
+genrule(
+    name = "fpga_top",
+    srcs = [
+        ":fpga_castalia_mcu_vhd",
+        "//platform/common:castalia_padring_json",
+    ],
+    outs = [
+        "fpga_top.vhd",
+        "fpga_pins.xdc",
+    ],
+    cmd = "$(location //implementations/fpga/bringup:gen_fpga_top) $(location :fpga_castalia_mcu_vhd) " +
+          "$(location //platform/common:castalia_padring_json) $(location fpga_top.vhd) $(location fpga_pins.xdc) " +
+          "--tie P5.7=1 --tie P5.6=0",
+    tools = ["//implementations/fpga/bringup:gen_fpga_top"],
+)
+
+ghdl_test(
+    name = "fpga_castalia_top_elaborate",
+    size = "small",
+    srcs = [
+        ":fpga_castalia_macro_srcs",
+        ":fpga_castalia_srcs",
+        ":fpga_castalia_top_rtl",
+        "fpga_top.vhd",
+    ],
+    entity = "fpga_top",
+    flags = _FLAGS,
+    sim_timeout_s = 120,
+    stop_time = "1ns",
+    tags = ["ghdl"],
+)
+
+# The ordered file list a Vivado run reads, MCU.vhd last. A board package
+# appends fpga_top.vhd and its own files:
+# //implementations/fpga/nexys-video-castalia:vivado_files.
+vhdl_source_manifest(
+    name = "fpga_castalia_vivado_files",
+    srcs = [
+        ":fpga_castalia_macro_srcs",
+        ":fpga_castalia_vivado_srcs",
+        ":fpga_castalia_top_rtl",
+    ],
+)

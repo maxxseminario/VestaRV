@@ -1,0 +1,99 @@
+# VestaRV: Castalia, five harts, on the Digilent Nexys Video. README.md is the procedure.
+#
+#   :vivado_files  the ordered file list build.tcl reads: the fpga_castalia list, the generated
+#                  fpga_top, the 1 MHz clock source, the LFXT generator, and the board top
+#   :elaborate     GHDL: the board top binds the chip, the clock source, and the LFXT generator
+#   :boot          GHDL: the board boots rv32ui-p-simple out of a SPI flash model on Pmod JB
+#                  through the real boot ROM, and LD1 comes on
+#
+# The chip is exactly //opensource_sim/fpga_castalia's: the generated MCU.vhd of
+# config/fpga_castalia.json and the same hdl/fpga/ cells. This package adds the board around it and
+# nothing to it. build.tcl and program.tcl run in Vivado and are not Bazel targets.
+#
+# The bench needs two files at the runfiles root, as //implementations/fpga/bringup's do:
+# //:fpga_bringup_rom_rcf and //:fpga_bringup_flash_rcf in the root BUILD.bazel stage them.
+
+load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_manifest")
+
+package(default_visibility = ["//visibility:public"])
+
+# The board, above the chip: fpga_top wraps MCU, the board top wraps fpga_top, the clock
+# source, and the LFXT generator. `entity work.x` binds at ANALYSIS, so each file follows
+# what it instantiates.
+_CHIP_TOP = "//opensource_sim/fpga_castalia:fpga_top.vhd"
+
+_BOARD_SRCS = [
+    "lfxt_gen.vhd",
+    "nexys_video_castalia.vhd",
+]
+
+# The GHDL list: ClockPrimitives_generic.vhd inside the chip, and the clock source's
+# free-running model in place of the MMCM, which has no model here.
+_SIM_SRCS = [
+    "//opensource_sim/fpga_castalia:fpga_castalia_macro_srcs",
+    "//opensource_sim/fpga_castalia:fpga_castalia_srcs",
+    "//opensource_sim/fpga_castalia:fpga_castalia_top_rtl",
+    _CHIP_TOP,
+    "//implementations/fpga/synth:mmcm_1mhz_sim.vhd",
+] + _BOARD_SRCS
+
+_FLAGS = [
+    # hdl/fpga/ARM_IP_ROM.vhd and ARM_IP_RAM.vhd use ieee.std_logic_arith.
+    "-fsynopsys",
+    # The board top leaves the unused inout pins of fpga_top open.
+    "-frelaxed",
+]
+
+# The ROM is empty and no flash is attached: this says the file set binds, not that it boots.
+ghdl_test(
+    name = "elaborate",
+    size = "small",
+    srcs = _SIM_SRCS,
+    entity = "nexys_video_castalia",
+    flags = _FLAGS,
+    sim_timeout_s = 120,
+    stop_time = "1ns",
+    tags = ["ghdl"],
+)
+
+# The same boot as //implementations/fpga/nexys-video-1hart:boot with the whole chip: five
+# harts on the clock source's model at the default 1 MHz. The bench ends the run itself two
+# milliseconds after LD1; stop_time only bounds a boot that never gets there.
+ghdl_test(
+    name = "boot",
+    # MEASURED at 197 s on an eight-core desktop: LD1 comes on 303.7 ms into the simulation,
+    # about 304,000 chip clock cycles of five harts. Sized and budgeted as
+    # //opensource_sim/rv4th:rv4th_forth is, and for its reason: a GitHub-hosted runner has a
+    # fraction of that per-core budget. sim_timeout_s cuts in before bazel's own timeout, so
+    # a hang is reported by the rule with a log tail.
+    size = "enormous",
+    srcs = _SIM_SRCS + [
+        "//implementations/fpga/bringup:tb_srcs",
+        "nexys_video_castalia_tb.vhd",
+    ],
+    data = [
+        "//:fpga_bringup_flash_rcf",
+        "//:fpga_bringup_rom_rcf",
+    ],
+    entity = "nexys_video_castalia_tb",
+    flags = _FLAGS,
+    pass_pattern = "NEXYS VIDEO CASTALIA FLASH BOOT PASSED",
+    run_options = ["--assert-level=failure"],
+    sim_timeout_s = 1500,
+    stop_time = "400ms",
+    tags = ["ghdl"],
+)
+
+# The ordered file list build.tcl reads, so the vendor flow cannot invent its own order and
+# bind the simulation cells. It is //opensource_sim/fpga_castalia:fpga_castalia_vivado_files
+# with the board on top: ClockPrimitives_xilinx.vhd inside the chip, and the MMCM clock source.
+vhdl_source_manifest(
+    name = "vivado_files",
+    srcs = [
+        "//opensource_sim/fpga_castalia:fpga_castalia_macro_srcs",
+        "//opensource_sim/fpga_castalia:fpga_castalia_vivado_srcs",
+        "//opensource_sim/fpga_castalia:fpga_castalia_top_rtl",
+        _CHIP_TOP,
+        "//implementations/fpga/synth:mmcm_1mhz.vhd",
+    ] + _BOARD_SRCS,
+)

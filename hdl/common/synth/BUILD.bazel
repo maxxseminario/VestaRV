@@ -21,7 +21,6 @@ filegroup(
     srcs = [
         "afe_stub_top.vhd",
         "macro_blackbox.vhd",
-        "system_blackbox.vhd",
     ],
 )
 
@@ -284,29 +283,12 @@ VESTA_SWITCHES = [
 
 # The seventeen peripherals
 
-# SKIPPED, and the only target here that is skipped for a TOOL defect rather
-# than a design one.  SYSTEM.vhd writes `ClkEn(1) => open` in an
-# individual association.  `ghdl -a -frelaxed` accepts it (warning
-# -Wopen-assoc, the same waiver xcelium's -relax gives, and the reason
-# SYSTEM_tb carries -frelaxed), but `ghdl --synth` then dies inside its own
-# front end:
-#
-#     Exception CONSTRAINT_ERROR raised
-#     raised CONSTRAINT_ERROR : vhdl-nodes.adb:407 index check failed
-#
-# Two synth-side workarounds were tried and both crash identically: --out=none
-# instead of --out=raw, and the file-list form (`--synth FILES -e SYSTEM`)
-# instead of a pre-analysed library.  Fixing it on the RTL side means editing
-# SYSTEM.vhd, which is out of scope here.  SYSTEM's synthesizability rests on
-# Genus, as it did before this suite.
 ghdl_synth_test(
     name = "SYSTEM",
     size = "small",
+    srcs = ["//hdl/common/tb:system_rtl"],
+    allow_latches = ICG_LATCHES,
     entity = "SYSTEM",
-    skip_reason = "ghdl --synth 6.0.0 raises CONSTRAINT_ERROR at " +
-                  "vhdl-nodes.adb:407 on the `ClkEn(1) => open` individual " +
-                  "association at SYSTEM.vhd; --out=none and the " +
-                  "file-list form crash identically",
     tags = ["ghdl"],
 )
 
@@ -739,18 +721,12 @@ ghdl_synth_test(
 )
 
 # The cells the MCU reaches that are not RTL, dropped from the analysis list
-# and replaced by hdl/common/synth/*_blackbox.vhd.  Three are analog or
-# compiled cells whose only HDL is a behavioural model; the fourth is SYSTEM,
-# which is here for a TOOL defect and not a design one -- ghdl --synth 6.0.0
-# crashes on its `ClkEn(1) => open` individual association, which is why
-# //hdl/common/synth:SYSTEM is already a documented skip.  Without that stub
-# the crash propagates to the chip top and 29130 flop bits of coverage are
-# lost to protect one block that is ungraded either way.
+# and replaced by hdl/common/synth/*_blackbox.vhd: analog or compiled cells
+# whose only HDL is a behavioural model.
 MCU_BLACKBOXED = [
     "hdl/common/sim/PowerOnResetCheng_behav.vhd",
     "hdl/common/sim/OscillatorCurrentStarved_simulation.vhd",
     "hdl/common/sim/GlitchFilter_behav.vhd",
-    "hdl/common/periph/SYSTEM.vhd",
 ]
 
 # The analysis order comes from //opensource_sim/mcu, not from a copy here.
@@ -779,10 +755,7 @@ ghdl_synth_test(
     size = "small",
     srcs = [":mcu_rtl"],
     allow_latches = ICG_LATCHES,
-    blackbox_srcs = [
-        "macro_blackbox.vhd",
-        "system_blackbox.vhd",
-    ],
+    blackbox_srcs = ["macro_blackbox.vhd"],
     entity = "MCU",
     tags = ["ghdl"],
 )

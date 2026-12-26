@@ -601,7 +601,7 @@ begin
                            and (mode_run /= MODE_CONV or conv_c = Cin_m1_run) else '0';
 
     -- === Activation functions ===
-    acc_word <= (31 downto Y_HI + 1 => '0') & AccOutLtchd;
+    acc_word <= std_logic_vector(resize(unsigned(AccOutLtchd), 32));
 
     -- tanh(x) = 2 * sigmoid(2x) - 1, with 2x saturated
     tanh_pre <= AccOutLtchd(Y_HI - 1 downto 0) & '0' when AccOutLtchd(Y_HI) = AccOutLtchd(Y_HI - 1) else

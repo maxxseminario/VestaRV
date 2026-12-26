@@ -57,6 +57,19 @@ Outputs in `bazel-bin/implementations/fpga/bringup/`, generated from the chip's
 
 `:fpga_top_flash_boot` runs the step-4 boot through these pins.
 
+`gen_fpga_top.py` reads any chip's `MCU.vhd` and `PadRing.json`. For a configuration
+other than `fpga_default` it adds:
+- `tck`, `tms`, `tdi`, `tdo`, `trstn`: ports of their own when the pad ring bonds the
+  debug transport's pins, with a `tck` clock in `fpga_pins.xdc`.
+- `pass_harts(k)`: on while `a0_k = 0xCAFEBABE`, one bit per tile hart.
+- `--tie PK.B=0|1`: no port for pad-ring pin `PK.B`. The pin reads the given level
+  while the chip does not drive it. A board without Castalia's field-power circuit
+  passes `--tie P5.7=1 --tie P5.6=0`, PGOOD and its strap, or the boot gate holds
+  every hart in reset.
+
+`//opensource_sim/fpga_castalia:fpga_top` is that top for Castalia,
+`config/fpga_castalia.json`. The configuration needs `testPorts.a0`.
+
 | `fpga_top` port | Wire to |
 |---|---|
 | `p0_0` / `p0_1` / `p0_2` / `p0_3` | Flash CS / MISO / MOSI / SCK |
