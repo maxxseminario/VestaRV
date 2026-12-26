@@ -1284,7 +1284,7 @@
             "ack"
           ],
           "depth": "4",
-          "line": 298,
+          "line": 305,
           "name": "u_sync_ack",
           "q": [
             "ack_s"
@@ -1299,7 +1299,7 @@
             "capture0_lvl"
           ],
           "depth": "2",
-          "line": 401,
+          "line": 426,
           "name": "u_sync_capture0_lvl",
           "q": [
             "capture0_s2"
@@ -1314,7 +1314,7 @@
             "capture1_lvl"
           ],
           "depth": "2",
-          "line": 440,
+          "line": 465,
           "name": "u_sync_capture1_lvl",
           "q": [
             "capture1_s2"
@@ -1329,7 +1329,7 @@
             "outputs"
           ],
           "depth": "2",
-          "line": 541,
+          "line": 566,
           "name": "u_sync_outputs",
           "q": [
             "outputs_mem"
@@ -1344,7 +1344,7 @@
             "req"
           ],
           "depth": "2",
-          "line": 289,
+          "line": 296,
           "name": "u_sync_req",
           "q": [
             "req_s"
@@ -1356,10 +1356,25 @@
           "areset": "resetn",
           "clk": "clk_mem",
           "d": [
+            "restart"
+          ],
+          "depth": "2",
+          "line": 397,
+          "name": "u_sync_restart",
+          "q": [
+            "restart_s2"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "resetn",
+          "clk": "clk_mem",
+          "d": [
             "timer_gray"
           ],
           "depth": "2",
-          "line": 375,
+          "line": 385,
           "name": "u_sync_timer_gray",
           "q": [
             "timer_gray_s2"

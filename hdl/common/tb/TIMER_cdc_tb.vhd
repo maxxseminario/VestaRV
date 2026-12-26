@@ -437,14 +437,28 @@ begin
                 good := signed(r - x) >= (t_e - t_aim) / T - 2 and signed(r - x) <= (t_e - t_aim) / T + 5
                     and (f(4) = '1' or t_e < t_wr);
 
-            -- Reads around the restart at CMP2, whose Gray code changes in every bit
+            -- Reads around the restart at CMP2, whose Gray code changes in every bit. The count goes back only once.
             elsif name = "read" then
                 x := x"AAAAAAAA";
                 start(x, CMP2RST, x"00000000", x);
                 aim;
+                a := x - 2000;
                 for k in 1 to 8 loop
                     rd(RegSlotTIMxVAL, r);
-                    good := good and not is_x(std_logic_vector(r)) and (r < 2000 or (r <= x and r > x - 2000));
+                    good := good and not is_x(std_logic_vector(r)) and r <= x and (r >= a or (a >= x - 2000 and r < 2000));
+                    a    := r;
+                end loop;
+
+            -- Reads over many short periods
+            elsif name = "period" then
+                x := to_unsigned(16 + rnd(48), 32);
+                start(x, CMP2RST, x"00000000", x);
+                if t_aim > now then
+                    wait for t_aim - now;
+                end if;
+                for k in 1 to 40 loop
+                    rd(RegSlotTIMxVAL, r);
+                    good := good and not is_x(std_logic_vector(r)) and r <= x;
                 end loop;
 
             -- Several writes in a row, of one register twice, then the start: the last values count
@@ -502,9 +516,8 @@ begin
         run("clear");
         run("capture");
         run("burst");
-        if TEST /= "all" then
-            run("read");
-        end if;
+        run("read");
+        run("period");
 
         -- Verdict
         sb.finish("TIMER_CDC_TB");
