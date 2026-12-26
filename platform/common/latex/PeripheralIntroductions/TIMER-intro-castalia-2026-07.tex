@@ -164,6 +164,10 @@ Each flag has an enable bit in \register{TIMxCR}; the interrupt is a level asser
 
 \paragraph{Poll \register{TIMxVAL} after enabling.} Two reads immediately after setting \bitfield{TEN} may return the same value while the clock handoff completes; the timer is running once the value has changed.
 
+\paragraph{Measure an interval as the difference of two reads of \register{TIMxVAL}.} A write of 0 to a running timer reads back at once, but the count restarts up to three cycles of the selected clock later. With LFXT, an interval measured from the write is therefore up to 92 \si{\micro\second} too long.
+
+\paragraph{Wait after a stop before the final read of \register{TIMxVAL}.} After the write that clears \bitfield{TEN}, wait five MCLK cycles and four cycles of the clock that \bitfield{SSEL} selects; until then the counter can take a few more counts.
+
 \paragraph{Do not change \bitfield{CAPyFE} while \bitfield{CAPyEN} is set.} The edge detector can see the change as a capture event.
 
 \paragraph{Keep \register{TIMxVAL} below \register{TIMxCMP2} when \bitfield{CMP2RST} is set.} The rollover fires on equality only; a counter above the compare value runs to $2^{32} - 1$.

@@ -191,7 +191,7 @@ reg TIMxCR_t {
         reset = 1'h0;
         vesta_access = "rw";
         encode = timxcr_ten_e;
-        desc = "Timer/Counter enable. When disabled, timer clock is gated off and TIMxVAL holds its value.";
+        desc = "Timer/Counter enable. When disabled, TIMxVAL holds its value. The timer starts and stops two to three cycles of the clock selected by SSEL after the write, so it can take a few counts after a stop.";
     } TEN[6:6];
     field {
         sw = rw; hw = r;
@@ -301,7 +301,7 @@ reg TIMxSR_t {
 
 reg TIMxVAL_t {
     regwidth = 32;
-    desc = "Timer/Counter value register. Reads the current timer count. Writes immediately update the timer value regardless of enable state. The value is latched on the falling edge of the memory enable signal for stable reads.";
+    desc = "Timer/Counter value register. Reads the current timer count. A write reads back at once and reaches the counter two to three cycles of the clock selected by SSEL later, regardless of enable state. The value is latched on the falling edge of the memory enable signal for stable reads.";
     // NO byte lanes: `if wen /= "1111"` then the full 32-bit write_data is loaded. Reads return the clk_mem-domain copy of the free-running counter.
     field {
         sw = rw; hw = rw;
