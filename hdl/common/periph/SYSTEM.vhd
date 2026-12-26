@@ -95,7 +95,6 @@ architecture rtl of SYSTEM is
     signal hw_rd_s : reg_arr_t;
     signal w1c_s   : reg_arr_t;
     signal acc_s   : std_logic_vector(0 to NWORDS-1);
-    signal wr_str  : std_logic_vector(0 to NWORDS-1);
     signal wr_inh  : std_logic_vector(0 to NWORDS-1);
 
     -- Reset synchronizer
@@ -587,7 +586,6 @@ begin
             wr_inhibit  => wr_inh,
             hw_rd       => hw_rd_s,
             acc_hit     => acc_s,
-            wr_strobe   => wr_str,
             w1c_hit     => w1c_s
         );
 
@@ -628,14 +626,12 @@ begin
         end if;
     end process;
 
-    -- Unlock and counter-clear requests; unlock loads a timer asynchronously, so only flops may drive it
-    unlock  <= lvl_pipe0(LVL_UNLOCK) or lvl_pipe1(LVL_UNLOCK);
-    clr_wdt <= '1' when (wr_str(RegSlotSYS_WDT_PASS) = '1' and write_data = WDT_CLR_PASSWD)
-                     or (lvl_now(LVL_CLRWDT) or lvl_pipe0(LVL_CLRWDT) or lvl_pipe1(LVL_CLRWDT)) = '1' else '0';
+    -- Unlock and clear requests; they load or clear flops asynchronously, so only flops may drive them
+    unlock     <= lvl_pipe0(LVL_UNLOCK) or lvl_pipe1(LVL_UNLOCK);
+    clr_wdt    <= lvl_pipe0(LVL_CLRWDT) or lvl_pipe1(LVL_CLRWDT);
+    clr_wdt_rf <= lvl_pipe0(LVL_WDTRF)  or lvl_pipe1(LVL_WDTRF);
 
-    -- Flag-clear requests
-    clr_wdt_rf <= w1c_s(RegSlotSYS_WDT_SR)(SYSWDTRF_LSB)
-                  or lvl_now(LVL_WDTRF) or lvl_pipe0(LVL_WDTRF) or lvl_pipe1(LVL_WDTRF);
+    -- Interrupt flag clear, sampled by clk_wdt
     clr_wdt_if <= w1c_s(RegSlotSYS_WDT_SR)(SYSWDTIF_LSB)
                   or lvl_now(LVL_WDTIF) or lvl_pipe0(LVL_WDTIF) or lvl_pipe1(LVL_WDTIF);
 
