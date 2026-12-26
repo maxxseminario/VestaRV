@@ -206,17 +206,18 @@ begin
     irq_sys_wdt  <= wdt_if and wdt_ie;
 
     -- === System reset ===
-    -- Asserts the system reset at once and releases it in step with mclk
+    -- Asserts the system reset at once and releases it on a rising edge, so that the first cycle has its full length.
+    -- Clocked by mclk_out: in simulation the release then comes after that edge in every flop on mclk.
     sync_proc: process(
         resetn_por,
         resetn_wdt,
-        mclk,
+        mclk_out,
         wdt_hwrst)
     begin
         if resetn_por = '0' or resetn_wdt = '0' or wdt_hwrst = '1' then
             resetn_sync <= '0';
             resetn_sys  <= '0';
-        elsif falling_edge(mclk) then
+        elsif rising_edge(mclk_out) then
             resetn_sync <= resetn_por;
             resetn_sys  <= resetn_sync;
         end if;
