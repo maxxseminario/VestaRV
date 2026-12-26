@@ -86,7 +86,7 @@ begin
         SramQ_in        => sram_q,
         SramA_in        => sram.a,
         SramD_in        => sram.d,
-        SramCLK_in      => sram_clk,
+        SramCLK_in      => Clk,
         SramCEN_in      => sram.cen,
         SramGWEN_in     => sram.gwen,
         SramWEN_in      => sram.wen,

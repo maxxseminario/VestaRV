@@ -104,7 +104,6 @@ architecture behavioral of NPU is
     -- NPU side of the staging RAM port
     signal NpuSramA    : std_logic_vector(11 downto 0);
     signal NpuSramD    : std_logic_vector(31 downto 0);
-    signal NpuSramCLK  : std_logic;
     signal NpuSramCEN  : std_logic;
     signal NpuSramGWEN : std_logic;
     signal NpuSramWEN  : std_logic_vector(3 downto 0);
@@ -256,7 +255,6 @@ begin
     -- Gives the RAM port to the NPU during a run
     NpuSramA_out    <= SramA_in    when NpuMuxSel = '0' else NpuSramA;
     NpuSramD_out    <= SramD_in    when NpuMuxSel = '0' else NpuSramD;
-    NpuSramCLK_out  <= SramCLK_in  when NpuMuxSel = '0' else NpuSramCLK;
     NpuSramCEN_out  <= SramCEN_in  when NpuMuxSel = '0' else NpuSramCEN;
     NpuSramGWEN_out <= SramGWEN_in when NpuMuxSel = '0' else NpuSramGWEN;
     NpuSramWEN_out  <= SramWEN_in  when NpuMuxSel = '0' else NpuSramWEN;
@@ -290,12 +288,12 @@ begin
             ClkOut => MacClk
         );
 
-    -- Staging RAM clock
+    -- Staging RAM clock: one gate for the bus and the NPU, so the handover cuts or delays no pulse
     SRAM_CLK_CG: entity work.ClkGate
         port map (
-            ClkIn  => Clk,
+            ClkIn  => SramCLK_in,
             En     => SramClkEn,
-            ClkOut => NpuSramCLK
+            ClkOut => NpuSramCLK_out
         );
 
     -- === Arithmetic units ===
@@ -564,7 +562,7 @@ begin
     -- Clock gate enables
     NpuClkEn    <= NPUTHINK or NpuDone;
     MacClkEn    <= '1' when NpuState = NPU_MAC and mode_run /= MODE_XNOR else '0';
-    SramClkEn   <= '1' when NpuSramCEN = '0' else '0';
+    SramClkEn   <= '1' when NpuMuxSel = '0' or NpuSramCEN = '0' else '0';
 
     -- RAM write controls and address select
     NpuSramGWEN <= '0' when NpuState = NPU_SET_OUTPUT else '1';
