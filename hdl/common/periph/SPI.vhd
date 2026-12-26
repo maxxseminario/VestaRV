@@ -128,7 +128,6 @@ architecture behavioral of SPI is
     -- Register file
     signal regs_q     : reg_arr_t;
     signal hw_rd_s    : reg_arr_t;
-    signal w1c_s      : reg_arr_t;
     signal acc_s      : std_logic_vector(0 to NWORDS-1);
     signal wrh_s      : std_logic_vector(0 to NWORDS-1);
     signal rd_str     : std_logic_vector(0 to NWORDS-1);
@@ -840,12 +839,11 @@ begin
             acc_hit     => acc_s,
             wr_hit      => wrh_s,
             rd_strobe   => rd_str,
-            wr_strobe   => wr_str,
-            w1c_hit     => w1c_s
+            wr_strobe   => wr_str
         );
 
-    -- Clears the transmit-empty flag in the serial domain
-    clr_spi_teif <= w1c_s(RegSlotSPIxSR)(SPITEIF_LSB) or clr_teif_now or teif_shadow;
+    -- Clears the transmit-empty flag in the serial domain; the clear is asynchronous, so only flops may drive it
+    clr_spi_teif <= teif_shadow;
 
     -- Starts a master transfer on a transmit write
     start_tx_proc: process(

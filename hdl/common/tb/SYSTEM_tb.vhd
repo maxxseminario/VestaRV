@@ -232,17 +232,6 @@ begin
             pbus <= PERIPH_BUS_IDLE;
         end procedure;
 
-        -- Puts a write on the bus that is gone before the clock edge
-        procedure write_glitch(
-            slot : natural;
-            data : std_logic_vector(31 downto 0)) is
-        begin
-            wait until clk = '0';
-            pbus <= ('0', "0000", std_logic_vector(to_unsigned(slot, 6)), data);
-            wait for PERIOD / 4;
-            pbus <= PERIPH_BUS_IDLE;
-        end procedure;
-
         -- Reads the watchdog counter
         procedure read_wdt_count(count : out natural) is
             variable got : std_logic_vector(31 downto 0);
@@ -485,7 +474,7 @@ begin
             bus_write(clk, pbus, RegSlotSYS_WDT_CR, x"000000FC");
             check_reg("a wrong password does not unlock", RegSlotSYS_WDT_CR, x"00");
             check_reg("WDT_PASS reads 0", RegSlotSYS_WDT_PASS, x"00000000");
-            write_glitch(RegSlotSYS_WDT_PASS, WDT_UNLCK_PASSWD);
+            bus_write_glitch(clk, pbus, RegSlotSYS_WDT_PASS, WDT_UNLCK_PASSWD, PERIOD / 4);
             bus_write(clk, pbus, RegSlotSYS_WDT_CR, x"000000FC");
             check_reg("a password glitch between clock edges does not unlock", RegSlotSYS_WDT_CR, x"00");
 
@@ -513,6 +502,24 @@ begin
             -- Clear the flag, with a write held long enough to meet a watchdog clock edge
             bus_write_hold(clk, pbus, RegSlotSYS_WDT_SR, x"00000002", 3);
             check_reg_bit("wdt_if cleared via SR write", RegSlotSYS_WDT_SR, 1, '0');
+
+            -- A glitch of the clear password leaves the counter alone
+            read_wdt_count(before);
+            bus_write_glitch(clk, pbus, RegSlotSYS_WDT_PASS, WDT_CLR_PASSWD, PERIOD / 4);
+            read_wdt_count(count);
+            sb.check_true("a clear password glitch between clock edges does not reset the counter", count > before);
+
+            -- So does the clear password on the data lines after the clock edge of another password write
+            read_wdt_count(before);
+            wait until clk = '0';
+            pbus <= ('0', "0000", std_logic_vector(to_unsigned(RegSlotSYS_WDT_PASS, 6)), x"DEADBEEF");
+            wait until clk = '1';
+            wait for PERIOD / 8;
+            pbus.write_data <= WDT_CLR_PASSWD;
+            wait for PERIOD / 8;
+            pbus <= PERIPH_BUS_IDLE;
+            read_wdt_count(count);
+            sb.check_true("the clear password after a clock edge does not reset the counter", count > before);
 
             -- Clear the counter with its password
             read_wdt_count(before);
@@ -559,6 +566,9 @@ begin
 
             -- Let the unrouted watchdog time out
             check_wdt_reset("an unrouted WDT timeout pulses resetn_sys low", x"00000096");
+
+            bus_write_glitch(clk, pbus, RegSlotSYS_WDT_SR, x"00000001", PERIOD / 4);
+            check_reg_bit("a write glitch between clock edges does not clear WDTRF", RegSlotSYS_WDT_SR, 0, '1');
 
             bus_write(clk, pbus, RegSlotSYS_WDT_SR, x"00000001");
             check_reg_bit("a written 1 clears WDTRF", RegSlotSYS_WDT_SR, 0, '0');
