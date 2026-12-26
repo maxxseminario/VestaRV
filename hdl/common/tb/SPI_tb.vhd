@@ -409,6 +409,11 @@ begin
             bus_read(smclk, pbus, read_data, RegSlotSPIxRX, rdw);
             sb.check_bit("irq_tc cleared by RX read", irq_tc, '0');
 
+            -- A write that ends before the clock edge does not clear the TE flag
+            bus_write_glitch(smclk, pbus, RegSlotSPIxSR, x"00000001", PERIOD / 4);
+            wait for 4 * PERIOD;
+            sb.check_bit("a write glitch does not clear the TX-empty flag", irq_te, '1');
+
             -- Writing a 1 clears the TE flag
             bus_write(smclk, pbus, RegSlotSPIxSR, x"00000001");
             bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
@@ -547,6 +552,10 @@ begin
         begin
             -- The first bit ends the gap between words, so the flag can be cleared
             spi_ext_send_bit(spie, word(0), SCK_ASY);
+            sb.check_bit(TAG & ": irq_te still high one bit into the word", irq_te, '1');
+            bus_write_glitch(smclk, pbus, RegSlotSPIxSR, x"00000001", PERIOD / 4);
+            wait for 1 ns;
+            sb.check_bit(TAG & ": a write glitch does not clear TEIF", irq_te, '1');
             bus_write(smclk, pbus, RegSlotSPIxSR, x"00000001");
             bus_read(smclk, pbus, read_data, RegSlotSPIxSR, rdw);
             sb.check_bit(TAG & ": TEIF cleared one bit into the word", rdw(0), '0');

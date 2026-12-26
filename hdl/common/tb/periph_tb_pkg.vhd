@@ -166,6 +166,14 @@ package periph_tb_pkg is
         data       : in    std_logic_vector(31 downto 0);
         ncyc       : in    natural);
 
+    -- Write that is gone before the clock edge, so it must do nothing
+    procedure bus_write_glitch(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        slot       : in    natural;
+        data       : in    std_logic_vector(31 downto 0);
+        width      : in    time);
+
 end package periph_tb_pkg;
 
 package body periph_tb_pkg is
@@ -594,6 +602,20 @@ package body periph_tb_pkg is
         wait until clk = '0';
         b.en_mem <= '1';
         b.wen    <= (others => '1');
+    end procedure;
+
+    -- One write that ends before the clock edge
+    procedure bus_write_glitch(
+        signal clk : in    std_logic;
+        signal b   : inout periph_bus_t;
+        slot       : in    natural;
+        data       : in    std_logic_vector(31 downto 0);
+        width      : in    time) is
+    begin
+        wait until clk = '0';
+        b <= ('0', "0000", std_logic_vector(to_unsigned(slot, 6)), data);
+        wait for width;
+        b <= PERIPH_BUS_IDLE;
     end procedure;
 
 end package body periph_tb_pkg;
