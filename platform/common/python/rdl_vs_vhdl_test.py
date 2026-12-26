@@ -449,7 +449,8 @@ GENERIC_BLOCKS = {
                          r'STROBE_HOLD\s*=>\s*true',
                          r'RDTHRU\s*=>\s*SPI_RDTHRU',
                          r'r\(RegSlotSPIxFOS\) := \x271\x27;',
-                         r'clr_spi_teif <= w1c_s\(RegSlotSPIxSR\)\(SPITEIF_LSB\) or clr_teif_now or teif_shadow;',
+                         r'clr_teif_now <= wrh_s\(RegSlotSPIxSR\) and not wen\(0\) and write_data\(SPITEIF_LSB\);',
+                         r'clr_spi_teif <= teif_shadow;',
                          r'or rd_str\(RegSlotSPIxRX\) or wr_str\(RegSlotSPIxRX\)',
                          r"if wrh_s\(RegSlotSPIxTX\) = '1'"]),
     # TIMER is a periph_regs pilot: no case decode, no reset
