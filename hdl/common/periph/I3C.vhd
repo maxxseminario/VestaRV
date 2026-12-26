@@ -1034,8 +1034,9 @@ begin
             when P_ADDR =>
                 next_ph <= P_ACK;
                 if arb_lost = '1' then
-                    next_ph  <= P_DONE;
-                    ends_daa <= t_daa;
+                    next_ph   <= P_DONE;
+                    ends_xfer <= '1';
+                    ends_daa  <= t_daa;
                 end if;
             when P_ACK =>
                 if ack_r /= '0' then
@@ -1085,14 +1086,16 @@ begin
             when P_DAA_RESTART    => send(x"FD", P_DAA_HDR);
             when P_DAA_HDR        => next_ph <= P_DAA_HDR_ACK;
             when P_DAA_HDR_ACK    => go_on_daa(ack_r = '0' and daa_has_free = '1', P_DAA_ARB);
-            when P_DAA_ARB        => send(daa_assign_addr & daa_addr_parity, P_DAA_CAPTURE);
+            when P_DAA_ARB        => send(daa_assign_addr & daa_addr_parity, P_DAA_ASSIGN);
             when P_DAA_ASSIGN     => next_ph <= P_DAA_ASSIGN_ACK;
-            when P_DAA_ASSIGN_ACK => go_on_daa(ack_r = '0' and daa_has_free = '1', P_DAA_RESTART);
+            when P_DAA_ASSIGN_ACK =>
+                refused <= bool2sl(ack_r /= '0');
+                go_on_daa(ack_r = '0', P_DAA_CAPTURE);
 
             -- Table update, shared by both kinds of assignment
             when P_DAA_CAPTURE =>
                 if t_daarun = '1' then
-                    next_ph <= P_DAA_ASSIGN;
+                    go_on_daa(daa_has_free = '1', P_DAA_RESTART);
                 else
                     next_ph <= P_DASA_DATA;
                 end if;
@@ -1213,7 +1216,7 @@ begin
     -- Events for the status flags
     evt_new(I3CTCIF_LSB)    <= phase_end and ends_xfer;
     evt_new(I3CDAADONE_LSB) <= phase_end and ends_daa;
-    evt_new(I3CDAAFULL_LSB) <= phase_end and bool2sl(ph = P_DAA_ARB);
+    evt_new(I3CDAAFULL_LSB) <= phase_end and t_daarun and bool2sl(ph = P_DAA_CAPTURE);
     evt_new(I3CRXFULL_LSB)  <= phase_end and bool2sl(ph = P_RDATA);
     evt_new(I3CEODF_LSB)    <= phase_end and bool2sl(ph = P_RDATA_T) and eod;
     evt_new(I3CARBLOST_LSB) <= arb_lost;

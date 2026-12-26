@@ -821,7 +821,7 @@ begin
         -- A finished transaction reports one end, and an address assignment also its own flag
         procedure check_one_end(t : i3c_txn_t) is
         begin
-            check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+            check(flags(SrBitTCIF) = '1', "I3CTCIF after every transaction");
             check(flags(SrBitDAADONE) = (t.daarun or t.dasa), "I3CDAADONE after every address assignment only");
         end procedure;
 
@@ -1037,11 +1037,11 @@ begin
             variable d : std_logic_vector(31 downto 0);
         begin
             run_txn(t);
-            if flags(SrBitTCIF) = '0' and flags(SrBitARBLOST) = '0' then
+            if flags(SrBitTCIF) = '0' then
                 check(a_obs_ibi_count = before + 1, "a launch is refused only for an IBI");
                 run_txn(t);
             end if;
-            if flags(SrBitTCIF) = '1' then
+            if flags(SrBitARBLOST) = '0' then
                 grade(t, nread, hit);
             else
                 check(t.ccc = '1' or t.addr > "0001000", "only a header above the target's address can lose");
@@ -1621,7 +1621,7 @@ begin
             constant DONE      : std_logic_vector(31 downto 0) := sr_mask(SrBitDAADONE);
             constant TC        : std_logic_vector(31 downto 0) := sr_mask(SrBitTCIF);
             constant NACK      : std_logic_vector(31 downto 0) := sr_mask(SrBitTCIF) or sr_mask(SrBitANACK);
-            constant LOST      : std_logic_vector(31 downto 0) := sr_mask(SrBitARBLOST);
+            constant LOST      : std_logic_vector(31 downto 0) := sr_mask(SrBitTCIF) or sr_mask(SrBitARBLOST);
         begin
             report "=== GROUP 13c: done flag at every end of a command ===";
             a_enable       <= false;
@@ -1649,13 +1649,11 @@ begin
             -- Refused after the first header
             expect_end("GROUP13c: SETDASA, address refused", SETDASA, DONE or NACK, silent_at => 20);
             expect_end("GROUP13c: ENTDAA, no device left", ENTDAA, DONE or TC, silent_at => 20);
-            expect_end(
-                "GROUP13c: ENTDAA, new address refused",
-                ENTDAA,
-                DONE or TC or sr_mask(SrBitDAAFULL),
-                silent_at => 95);
+            expect_end("GROUP13c: ENTDAA, new address refused", ENTDAA, DONE or NACK, silent_at => 95);
 
-            -- The refused address has filled the last entry
+            -- A refused address leaves the entry free, so the next run fills it
+            expect_reg("GROUP13c: entry 3 stays free", SlotI3CxDAT, i3c_mk_dat(3, '0', "0001011"));
+            expect_end("GROUP13c: ENTDAA, last entry", ENTDAA, DONE or TC or sr_mask(SrBitDAAFULL));
             expect_end("GROUP13c: ENTDAA, table full", ENTDAA, DONE or TC);
 
             -- Other commands
@@ -2536,7 +2534,7 @@ begin
                 end if;
                 await_idle(rdw);
                 check(
-                    ((rdw(SrBitTCIF) xor rdw(SrBitARBLOST)) = '0') = refused,
+                    (rdw(SrBitTCIF) = '0') = refused,
                     "a launch beside an IBI runs, I3CxSR = " & hex(rdw));
                 release_targets;
                 bus_write(ClkMem, pbus, SlotI3CxSR, SR_ALL_FLAGS);

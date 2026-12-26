@@ -348,7 +348,7 @@ reg I3CxSR_t {
         reset = 1'h0;
         vesta_access = "rw1";
         encode = i3cxsr_i3cdaafull_e;
-        desc = "DAA capture-full flag. Set when a DAA run captured a newly discovered device into a DAT entry. Write 1 to clear.";
+        desc = "DAA capture-full flag. Set when a DAA run captured a newly discovered device into a DAT entry, after the device has accepted its address. Write 1 to clear.";
     } I3CDAAFULL[8:8];
     field {
         sw = rw; hw = w; onwrite = woclr;
@@ -376,7 +376,7 @@ reg I3CxSR_t {
         reset = 1'h0;
         vesta_access = "rw1";
         encode = i3cxsr_i3canack_e;
-        desc = "Address-NACK flag. Set when a target NACKs the address (or a legacy per-byte NACK occurs); drives vector 89 when I3CERRIE is set. Write 1 to clear.";
+        desc = "Address-NACK flag. Set when a target NACKs the address or, in ENTDAA, its new dynamic address (or a legacy per-byte NACK occurs); drives vector 89 when I3CERRIE is set. Write 1 to clear.";
     } I3CANACK[4:4];
     field {
         sw = rw; hw = w; onwrite = woclr;
@@ -397,7 +397,7 @@ reg I3CxSR_t {
         reset = 1'h0;
         vesta_access = "rw1";
         encode = i3cxsr_i3ctcif_e;
-        desc = "Transfer-complete flag. Set when a transaction finishes; drives vector 86 when I3CTCIE is set. Write 1 to clear.";
+        desc = "Transfer-complete flag. Set when a launched transaction ends, also when it is refused (I3CANACK) or loses arbitration (I3CARBLOST), but not when clearing I3CEN stops it; drives vector 86 when I3CTCIE is set. Write 1 to clear.";
     } I3CTCIF[1:1];
     field {
         sw = r; hw = w;
