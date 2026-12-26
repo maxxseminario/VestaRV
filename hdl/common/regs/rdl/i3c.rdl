@@ -355,7 +355,7 @@ reg I3CxSR_t {
         reset = 1'h0;
         vesta_access = "rw1";
         encode = i3cxsr_i3cdaadone_e;
-        desc = "Dynamic-address-assignment done flag. Set when an ENTDAA/SETDASA run completes; drives vector 92 when I3CDAAIE is set. Write 1 to clear.";
+        desc = "Dynamic-address-assignment done flag. Set once when an ENTDAA/SETDASA run ends, also when its header is refused (I3CANACK) or loses arbitration (I3CARBLOST); drives vector 92 when I3CDAAIE is set. Write 1 to clear.";
     } I3CDAADONE[7:7];
     field {
         sw = rw; hw = w; onwrite = woclr;

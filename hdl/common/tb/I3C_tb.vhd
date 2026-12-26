@@ -818,10 +818,11 @@ begin
             serve(t);
         end procedure;
 
-        -- A finished transaction reports one end
-        procedure check_one_end is
+        -- A finished transaction reports one end, and an address assignment also its own flag
+        procedure check_one_end(t : i3c_txn_t) is
         begin
             check((flags(SrBitTCIF) xor flags(SrBitARBLOST)) = '1', "exactly one of done and arbitration lost");
+            check(flags(SrBitDAADONE) = (t.daarun or t.dasa), "I3CDAADONE after every address assignment only");
         end procedure;
 
         -- Clears every flag, then checks that nothing moves on its own
@@ -1560,6 +1561,112 @@ begin
             clear_flags(SR_ALL_FLAGS);
         end procedure;
 
+        -- Runs a command that a fault may end, checks every flag and interrupt, then runs a plain write
+        procedure expect_end(
+            tag       : string;
+            cmd       : std_logic_vector(31 downto 0);
+            want      : std_logic_vector(31 downto 0);
+            low_at    : integer := -1;
+            silent_at : integer := -1) is
+            variable rdw    : std_logic_vector(31 downto 0);
+            variable before : natural;
+            variable rises  : natural := 0;
+        begin
+            forget_targets;
+            clear_flags(SR_ALL_FLAGS);
+            before    := daa_count;
+            inj_bit   <= low_at;
+            inj_len   <= 19 * PERIOD;
+            mute_from <= silent_at;
+            fault_arm <= not fault_arm;
+            bus_write(clk, pbus, SlotI3CxCR, i3c_mk_cr(tcie => '1', errie => '1', daaie => '1'));
+            bus_write(clk, pbus, SlotI3CxCMD, cmd);
+
+            -- The done flag comes with the error flag; cleared at once, so that a second event would show
+            if want(SrBitDAADONE) = '1' then
+                rises := 1;
+                expect_flag(tag & ": DAADONE set", SrBitDAADONE);
+                sb.check_bit(tag & ": irq_daa asserted", irq_daa, '1');
+                bus_read(clk, pbus, rdata_out, SlotI3CxSR, rdw);
+                rdw(SrBitBUSY) := '0';
+                sb.check_slv(tag & ": flags with DAADONE", rdw, want);
+                clear_flags(sr_mask(SrBitDAADONE));
+            end if;
+            expect_idle(tag & ": run finished within bound");
+            expect_reg(tag & ": flags at the end", SlotI3CxSR, want and not sr_mask(SrBitDAADONE));
+            sb.check_bit(tag & ": irq_daa at the end", irq_daa, '0');
+            sb.check_bit(tag & ": irq_nack follows ANACK", irq_nack, want(SrBitANACK));
+            sb.check_bit(tag & ": irq_arb follows ARBLOST", irq_arb, want(SrBitARBLOST));
+            sb.check_true(tag & ": irq_daa rises, " & integer'image(rises) & " wanted", daa_count = before + rises);
+
+            -- The next command
+            forget_targets;
+            clear_flags(SR_ALL_FLAGS);
+            bus_write(clk, pbus, SlotI3CxTX, x"000000C3");
+            bus_write(clk, pbus, SlotI3CxCMD, i3c_mk_cmd("1010101", dlen => x"01"));
+            expect_idle(tag & ": next write finished within bound");
+            expect_reg(tag & ": flags of the next write", SlotI3CxSR, sr_mask(SrBitTCIF) or sr_mask(SrBitTXEIF));
+            sb.check_true(tag & ": next write arrives", model_obs_wcount = 1 and model_obs_wdata(0) = x"C3");
+        end procedure;
+
+        -- Group 13c: every way in which a command ends, and which of them set the done flag
+        procedure test_daa_ends is
+            constant ENTDAA    : std_logic_vector(31 downto 0) := i3c_mk_cmd(ccc => '1', daarun => '1', ccop => x"07");
+            constant SETDASA   : std_logic_vector(31 downto 0) := i3c_mk_cmd("1010101", dasa => '1', ccop => x"87");
+            constant BROADCAST : std_logic_vector(31 downto 0) := i3c_mk_cmd(ccc => '1', ccop => x"06");
+            constant DIRECT    : std_logic_vector(31 downto 0) :=
+                i3c_mk_cmd("1010101", rnw => '1', ccc => '1', cccdir => '1', dlen => x"01", ccop => x"8D");
+            constant PRIVATE   : std_logic_vector(31 downto 0) := i3c_mk_cmd("1010101");
+            constant NO_STOP   : std_logic_vector(31 downto 0) := x"FFFFFDFF";
+            constant DONE      : std_logic_vector(31 downto 0) := sr_mask(SrBitDAADONE);
+            constant TC        : std_logic_vector(31 downto 0) := sr_mask(SrBitTCIF);
+            constant NACK      : std_logic_vector(31 downto 0) := sr_mask(SrBitTCIF) or sr_mask(SrBitANACK);
+            constant LOST      : std_logic_vector(31 downto 0) := sr_mask(SrBitARBLOST);
+        begin
+            report "=== GROUP 13c: done flag at every end of a command ===";
+            a_enable       <= false;
+            b_enable       <= false;
+            cfg_daa_enable <= true;
+            set_target("1010101");
+            -- Entry 2 has a static address, and entry 3 is the only free one
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(0, '1'));
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(1, '1'));
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(2, '1', "0001010", '0', "1010101", '1'));
+            bus_write(ClkMem, pbus, SlotI3CxDAT, i3c_mk_dat(3, '0', "0001011"));
+
+            -- First header refused, with and without a STOP
+            expect_end("GROUP13c: SETDASA, header refused", SETDASA, DONE or NACK, silent_at => 0);
+            expect_end("GROUP13c: ENTDAA, header refused", ENTDAA, DONE or NACK, silent_at => 0);
+            expect_end("GROUP13c: SETDASA, refused, no STOP", SETDASA and NO_STOP, DONE or NACK, silent_at => 0);
+            expect_end("GROUP13c: ENTDAA, refused, no STOP", ENTDAA and NO_STOP, DONE or NACK, silent_at => 0);
+
+            -- First header lost at each of its ones
+            for i in 0 to 5 loop
+                expect_end("GROUP13c: SETDASA, lost at bit " & integer'image(i), SETDASA, DONE or LOST, low_at => i);
+                expect_end("GROUP13c: ENTDAA, lost at bit " & integer'image(i), ENTDAA, DONE or LOST, low_at => i);
+            end loop;
+
+            -- Refused after the first header
+            expect_end("GROUP13c: SETDASA, address refused", SETDASA, DONE or NACK, silent_at => 20);
+            expect_end("GROUP13c: ENTDAA, no device left", ENTDAA, DONE or TC, silent_at => 20);
+            expect_end(
+                "GROUP13c: ENTDAA, new address refused",
+                ENTDAA,
+                DONE or TC or sr_mask(SrBitDAAFULL),
+                silent_at => 95);
+
+            -- The refused address has filled the last entry
+            expect_end("GROUP13c: ENTDAA, table full", ENTDAA, DONE or TC);
+
+            -- Other commands
+            expect_end("GROUP13c: broadcast, header refused", BROADCAST, NACK, silent_at => 0);
+            expect_end("GROUP13c: broadcast, header lost", BROADCAST, LOST, low_at => 0);
+            expect_end("GROUP13c: direct, address refused", DIRECT, NACK, silent_at => 20);
+            expect_end("GROUP13c: private, header refused", PRIVATE, NACK, silent_at => 0);
+            expect_end("GROUP13c: private, header lost", PRIVATE, LOST, low_at => 0);
+            clear_flags(SR_ALL_FLAGS);
+        end procedure;
+
         -- Group 14: an accepted IBI with a data byte, raised by target A
         procedure test_ibi is
             variable rdw : std_logic_vector(31 downto 0);
@@ -1813,7 +1920,7 @@ begin
                     inj_len   <= 9 * PERIOD;
                     fault_arm <= not fault_arm;
                     run_txn(q);
-                    check_one_end;
+                    check_one_end(q);
                     if q.ccc = '0' and d < 7 then
                         check((flags(SrBitARBLOST) = '1') = (q.addr(6 - d) = '1'), "a 1 that reads 0 loses the header");
                     end if;
@@ -1866,7 +1973,7 @@ begin
                         fault_arm <= not fault_arm;
                         run_txn(q);
                         if not stopped then
-                            check_one_end;
+                            check_one_end(q);
                         end if;
                         cfg_daa_enable <= false;
                     end loop;
@@ -1922,7 +2029,7 @@ begin
                 end if;
             end loop;
             check(flags(SrBitTCIF) = '1', "ENTDAA sets I3CTCIF");
-            check((flags(SrBitDAADONE) = '1') = (total > 0), "I3CDAADONE");
+            check(flags(SrBitDAADONE) = '1', "ENTDAA sets I3CDAADONE, also without a target");
             check((flags(SrBitDAAFULL) = '1') = (total > 0 and free > 0), "I3CDAAFULL");
         end procedure;
 
@@ -2106,7 +2213,7 @@ begin
             fault_arm <= not fault_arm;
             run_txn(q);
             if not stopped then
-                check_one_end;
+                check_one_end(q);
             end if;
             recover;
         end procedure;
@@ -2874,6 +2981,7 @@ begin
         test_ibi;
         test_refused_ibi;
         test_ibi_phases;
+        test_daa_ends;
 
         -- Random groups start with target A alone on the bus
         rand.seed(STRESS_SEED, STRESS_SEED * 7919 + 13);

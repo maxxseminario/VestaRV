@@ -220,6 +220,7 @@ architecture behavioral of I3C is
     signal t_cccdir   : std_logic;
     signal t_daarun   : std_logic;
     signal t_dasa     : std_logic;
+    signal t_daa      : std_logic;
     signal t_dlen     : natural range 0 to 255;
     signal t_odbr     : std_logic_vector(7 downto 0);
     signal t_ppbr     : std_logic_vector(7 downto 0);
@@ -666,6 +667,9 @@ begin
     hdr_byte  <= x"FC" when cmd_7e = '1' else cmd_q(I3CADDR_MSB downto I3CADDR_LSB) & cmd_q(I3CRNW_LSB);
     last_byte <= bool2sl(dbyte = t_dlen - 1);
 
+    -- An address assignment of either kind
+    t_daa <= t_daarun or t_dasa;
+
     -- Another device pulls SDA low while the header sends a one
     arb_lost <= bool2sl(ph = P_ADDR and sub = 2 and shift(7) = '1' and SDA_IN = '0');
 
@@ -1030,12 +1034,14 @@ begin
             when P_ADDR =>
                 next_ph <= P_ACK;
                 if arb_lost = '1' then
-                    next_ph <= P_DONE;
+                    next_ph  <= P_DONE;
+                    ends_daa <= t_daa;
                 end if;
             when P_ACK =>
                 if ack_r /= '0' then
                     refused   <= '1';
                     ends_xfer <= '1';
+                    ends_daa  <= t_daa;
                 elsif in_ccc_hdr = '1' then
                     send(t_cccop, P_CCCOP);
                 elsif t_rnw = '1' then
