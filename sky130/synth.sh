@@ -5,7 +5,8 @@
 # committed. This script owns the analysis order and the top entity, and the file
 # list is hand curated: ClkGate comes from hdl/common/sim/ and is swapped below
 # for a real sky130 integrated clock gate, because the behavioural latch-and-AND form simulates fine but generic CTS
-# mis-times the gated clock branch by half a period on hold checks. --latches is
+# mis-times the gated clock branch by half a period on hold checks. The gate is the
+# largest size: it drives the whole gated branch, and dlclkp_1 is overloaded. --latches is
 # required: the ClkGate body and a latched result net in div.vhd are intentional.
 # --no-formal is required too: GHDL writes VHDL asserts as $fatal, which Yosys
 # rejects ("Can't resolve task name"). The asserts still run in simulation.
@@ -68,7 +69,7 @@ awk '
   print "  (input  clkin,"
   print "   input  en,"
   print "   output clkout);"
-  print "  sky130_fd_sc_hd__dlclkp_1 icg (.CLK(clkin), .GATE(en), .GCLK(clkout));"
+  print "  sky130_fd_sc_hd__dlclkp_4 icg (.CLK(clkin), .GATE(en), .GCLK(clkout));"
   print "endmodule"
   next }
 inswap && /^endmodule([[:space:]].*)?$/ { inswap=0; next }
@@ -80,7 +81,7 @@ inswap && /^endmodule([[:space:]].*)?$/ { inswap=0; next }
 # header is safe, and it is a no-op under a GHDL that emits the plain name.
 sed -i -E "s/^module ${TOP}_B[A-Za-z0-9_]*/module ${TOP}/" "src/${TOP}.v"
 
-grep -q "sky130_fd_sc_hd__dlclkp_1" "src/${TOP}.v" || {
+grep -q "sky130_fd_sc_hd__dlclkp_4" "src/${TOP}.v" || {
     echo "error: ICG substitution did not land in src/${TOP}.v" >&2
     # Diagnostic: every module header, and every line naming the clock gate under
     # any casing, so the failure says what the writer actually emitted.
