@@ -8,12 +8,15 @@ Run from the repo root with host `python3` (3.6) or CI's 3.11. Exit 0 = pass, 1 
 | `check_line_endings.py` | Every CRLF file stays CRLF; no unallowlisted mixed endings | CI only (git-based) |
 | `check_vhdl_style.py [path…] [--all]` | VHDL is ASCII only (no smart quotes, dashes, arrows, NBSP) | `//tools/ci:check_vhdl_style_test` |
 | `check_bazelignore.py` | `.bazelignore` names every EDA output tree; no tracked files under them | `//tools/ci:check_bazelignore_test` (`--no-git` half) |
-| `check_repo_hygiene.py [--base main]` | No tracked `*.rcf`, nothing over 16 MiB, nothing under an ignored tree, no local flow file; no text that names a file `.gitignore` keeps local, no kit path in a cell list. `check_repo_hygiene_test.py` holds the negative controls | CI only |
+| `check_repo_hygiene.py [--base main]` | No tracked `*.rcf`, nothing over 16 MiB, nothing under an ignored tree, no local flow file | CI only |
 
 Rules:
 
 - `check_line_endings.py --update` regenerates `crlf_manifest.txt` and
   `mixed_endings_allowlist.txt`; commit the result in the same commit as the change it blesses.
+- `check_repo_hygiene.py` also reads the text: it fails on a name that `.gitignore` marks as local
+  only, and on a path outside the repository in a `cell_list*.txt`. `check_repo_hygiene_test.py`
+  adds one fault at a time to a small repository; CI runs it next to the check.
 - `check_vhdl_style.py` skips `EXCLUDED_TREES` (`hdl/myshkin/`, `hdl/argus/`, `tools/cosim/gate/`:
   frozen or vendored). Un-freezing a tree means deleting its line in the same commit.
 - `check_bazelignore.py`: the required set is a constant in the script; the tracked-content
