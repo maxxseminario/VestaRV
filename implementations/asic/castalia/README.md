@@ -4,6 +4,8 @@ Five-hart VestaRV MCU in 65 nm, and the default configuration of the [generator]
 Hart 0 is the orchestrator. Harts 1 to 4 are four copies of one hardened `hart_tile`, each with its own power gate.
 The reference manual is [`docs/TRM.pdf`](docs/TRM.pdf).
 
+![Castalia layout with its blocks marked](../../../assets/figures/castalia_floorplan.png)
+
 | | |
 |---|---|
 | Hart 0 (`orch_tile`) | `rv32imac_zba_zbb_zbs_zbc`. Runs the boot, owns the console, the CLINT and the SPI0 flash port. Always on |
@@ -20,6 +22,24 @@ The reference manual is [`docs/TRM.pdf`](docs/TRM.pdf).
 tiles keep A for the locks on the shared memory, and C because it makes code smaller in an 8 KiB TCM.
 
 Any set of harts 1 to 4 can be switched off by a write to PWRCR. The bit of hart 0 reads 0 and ignores writes.
+
+## Memory map
+
+![Address map of Castalia](../../../assets/figures/memory_map.png)
+
+## Boot
+
+Hart 0 loads the program from flash. It then starts each tile through a mailbox in shared RAM and a software interrupt.
+
+![Boot of hart 0 and of the tiles](../../../assets/figures/boot_flow.png)
+
+## Tile
+
+One tile holds a core, its TCM and one analog channel, a potentiostat with a 10-bit SAR ADC.
+
+![Layout of one tile with its blocks marked](../../../assets/figures/hart_tile_floorplan.png)
+
+![Schematic of the potentiostat channel](../../../assets/figures/potentiostat.png)
 
 ## Build
 

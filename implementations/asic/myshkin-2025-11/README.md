@@ -4,6 +4,8 @@ First VestaRV tape-out: single-core mixed-signal MCU, 65 nm, November 2025.
 Silicon received and validated March 2026. RTL is the frozen
 [`hdl/myshkin/`](../../../hdl/myshkin/README.md) tree.
 
+![Photo of the bonded die](../../../assets/figures/myshkin_die.jpg)
+
 | | |
 |---|---|
 | Application | Mixed-signal electrochemical sensing SoC for autonomous wound monitoring |

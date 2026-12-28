@@ -18,7 +18,7 @@ are in the [Castalia TRM](../implementations/asic/castalia/docs/TRM.pdf).
 | CLINT | Software interrupt and timer compare per hart, one shared `mtime` | 1 | |
 | IRQROUTER | Interrupt routing and enables per hart, claim and complete | 1 | |
 | MUTEX | Locks between harts, taken with one instruction | 1, with 16 locks | `numMutexes` (top level) sets the locks |
-| NPU | Fixed-point MLP accelerator, one fully connected layer per pass | 1 | `npu` |
+| NPU | Fixed-point accelerator for one layer per run: fully connected, 1-D convolution, binary (XNOR) or matrix multiply | 1 | `npu` |
 | QSPI | Quad-SPI flash controller with execute in place | 1 | `qspi` |
 | I3C | MIPI I3C basic single controller: dynamic addresses, in-band interrupts, legacy I2C targets | 1 | `i3c` |
 | NFC | ISO/IEC 14443A tag and card emulation; the RF front end is off the chip | 1 | `nfc` |
@@ -36,6 +36,26 @@ are in the [Castalia TRM](../implementations/asic/castalia/docs/TRM.pdf).
 
 Each block has a bench in `hdl/common/tb/`, named `<Block>_tb`. The exceptions are `pwr_ctrl_tb`,
 `irq_router_tb`, `irq_sys_tb` for the CLINT, and MUTEX, which has no bench of its own.
+
+## Interrupts
+
+IRQROUTER sends each peripheral interrupt to the harts that enable it. The CLINT interrupts go straight to
+their hart.
+
+![Interrupt sources, router and harts](../assets/figures/interrupt_fabric.png)
+
+## NPU
+
+The NPU works on vectors and weights in its own RAM. While it runs, the harts cannot use that RAM.
+
+![NPU engine, registers and RAM](../assets/figures/npu_datapath.png)
+
+## Debug
+
+The Debug Module is reached over JTAG. It halts and resumes the harts, and keeps its data and program
+buffer in shared RAM.
+
+![Path from the debug probe to the harts](../assets/figures/debug_path.png)
 
 ## Register flow
 

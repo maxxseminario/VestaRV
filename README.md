@@ -25,6 +25,10 @@ below it, and the package boundary in red.
 - **Open process:** the core has a sky130 layout, clean in DRC, LVS, setup and hold; its slew,
   capacitance and fanout violations are [still open](kits/sky130/README.md#open).
 
+| Myshkin, fabricated | Castalia, layout |
+|---|---|
+| ![Photo of the bonded Myshkin die](assets/figures/myshkin_die.jpg) | ![Castalia layout with its blocks marked](assets/figures/castalia_floorplan.png) |
+
 The [changelog](CHANGELOG.md) has the history and the meaning of the version numbers.
 
 ## Build and verify

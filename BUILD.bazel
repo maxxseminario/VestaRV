@@ -55,11 +55,14 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Link TARGETS for the documentation link check (the published TRM PDFs).
+# Link TARGETS for the documentation link check (the published TRM PDFs and the figures).
 filegroup(
     name = "doc_link_targets",
     srcs = glob(
-        ["implementations/asic/*/docs/TRM.pdf"],
+        [
+            "assets/figures/*",
+            "implementations/asic/*/docs/TRM.pdf",
+        ],
         allow_empty = True,
     ),
     visibility = ["//visibility:public"],
