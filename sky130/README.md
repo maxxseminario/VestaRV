@@ -2,8 +2,9 @@
 
 Takes the `vesta` core (RV32IMAC+Zb\*, multicycle) from VHDL to signoff-clean sky130 GDSII
 with FOSS tools only: GHDL, Yosys, OpenROAD via LibreLane, magic, KLayout, netgen, cocotb.
-Result: magic DRC 0, KLayout DRC 0, LVS 0, setup and hold clean at all 9 corners at 125 ns
-(8 MHz); 304k instances, 1.38 mm², `sky130_fd_sc_hd`.
+Result: magic DRC 0, KLayout DRC 0, LVS 0, antenna 0, setup and hold clean at all 9 corners at
+125 ns (8 MHz), worst slack +26.5 ns setup and +0.42 ns hold; 401k instances (273k of them fill),
+1.64 mm² die, `sky130_fd_sc_hd`. Max slew and max cap are not gated and still report violations.
 
 ## Prerequisites
 
@@ -17,7 +18,7 @@ Result: magic DRC 0, KLayout DRC 0, LVS 0, setup and hold clean at all 9 corners
 ```sh
 cd sky130
 ./synth.sh                                               # VHDL -> src/vesta.v (generated)
-python3 -m librelane --pdk-root <PDK_ROOT> config.yaml   # ~4-5 h -> runs/<tag>/final/
+python3 -m librelane --pdk-root <PDK_ROOT> config.yaml   # ~2 h on 16 threads -> runs/<tag>/final/
 cd sim && make                                           # cocotb smoke: results.xml + vesta_smoke.vcd
 ```
 
@@ -28,7 +29,7 @@ Verify signoff from `runs/<tag>/final/metrics.json`, not the logs: `magic__drc_e
 
 | File | Role |
 |---|---|
-| `synth.sh` | Curated VHDL analysis order; swaps the behavioural clock gate for `sky130_fd_sc_hd__dlclkp_1` |
+| `synth.sh` | Curated VHDL analysis order; swaps the behavioural clock gate for `sky130_fd_sc_hd__dlclkp_4` |
 | `config.yaml` | LibreLane config; comments record the timing recipe |
 | `pin_order.cfg`, `src/impl.sdc`, `src/signoff.sdc` | Pins and constraints (async `resetn` false-pathed) |
 | `sim/` | cocotb-on-GHDL smoke test: core fetches and executes a 3-instruction program |
@@ -67,9 +68,12 @@ the TRM. `GHDL_VERSION` and `LIBRELANE_VERSION` in the workflow move together wi
 ## Rules for modifying the flow
 
 - `--latches` is required: the `ClkGate` body and a latched net in `div.vhd` are intentional.
+- `--no-formal` is required: GHDL writes VHDL asserts as `$fatal`, which Yosys rejects.
+- A new port on `vesta` needs a line in `pin_order.cfg`, or I/O placement stops.
 - The ICG swap is mandatory: with the behavioural clock gate, CTS mis-times the gated
-  `clk_cpu` branch by half a period (hold WNS −38 ns).
-- `ERROR_ON_SYNTH_CHECKS: false` waives ~66 false-positive Yosys logic loops through the
-  register-file `sp_in` muxes (`check -force-detailed-loop-check` reports 0).
-- Fmax is limited by the combinational memory-bus store cone (107.5 ns at ss_100C_1v60), not
-  the core (~13 ns reg-to-reg). 40 ns does not close; keep `FP_CORE_UTIL` ≤ 28.
+  `clk_cpu` branch by half a period (hold WNS −38 ns). `dlclkp_1` is too weak for that branch.
+- `ERROR_ON_SYNTH_CHECKS: false` waived ~66 false-positive Yosys logic loops through the
+  register-file `sp_in` muxes. The current netlist reports 0.
+- Fmax is limited by the core: 98.5 ns from the FSM state to the register file at the slowest corner
+  (max_ss_100C_1v60), then the `data_addr` outputs. 40 ns does not close; keep `FP_CORE_UTIL` ≤ 22,
+  global routing overflowed at 25.

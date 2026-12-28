@@ -13,9 +13,8 @@ VERILOG_FILES: dir::src/vesta.v
 # but extracted parasitics put the FF->write_data/data_addr store cone at
 # 107.5 ns at max_ss (-26.6 ns): mid-flow STA prints nom_tt only — trust
 # final/metrics.json per-corner numbers, never the pretty mid-run slack.
-# 125 ns (8 MHz) closes all 9 corners with ~+5 ns. Honest first-pass number;
-# reg-to-reg the core is ~13 ns deep — the Fmax lever is a registered memory
-# interface (TCM macro story), not a config knob.
+# 125 ns (8 MHz) closes all 9 corners with +26 ns. The worst path is now
+# FSM state to register file, 98.5 ns at max_ss.
 CLOCK_PERIOD: 125
 CLOCK_PORT: clk
 PNR_SDC_FILE: dir::src/impl.sdc

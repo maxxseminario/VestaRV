@@ -39,6 +39,7 @@ anchored to.
 - The CI simulation tier is now the open-source GHDL ISA regression, run as bazel tests (`//opensource_sim`) with a hermetic `@ghdl` toolchain.
 
 ### Fixed
+- sky130: hardening passes signoff again. The bridge netlist no longer carries VHDL asserts, the debug pins are placed, the clock gate is large enough for its load, and core utilization is 22 percent.
 - TIMER: with a timer clock that is not synchronous to MCLK, a read of `TIMxVAL` during the restart at `TIMxCMP2` could return a mix of the old and new count. Such a read now returns 0.
 - TIMER: a write to `TIMxCR`, `TIMxVAL` or `TIMxCMP0-2` near a timer clock edge could corrupt the count or give a false compare match. Whole words now cross into the timer clock with a handshake, and the divider is a clock enable instead of a divided clock. Writes, starts and stops therefore act a few timer clock cycles later: up to 0.5 ms with LFXT, and 3 to 4 more counts after a stop.
 - UART: a start edge near the falling SMCLK edge could be missed, so a byte was wrong or lost. The receive pin now passes a two-stage synchronizer.
