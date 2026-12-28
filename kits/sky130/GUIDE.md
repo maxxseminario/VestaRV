@@ -26,10 +26,10 @@ layout at that commit.
 | PDK | not measured | 0.34 GB compressed download; about 2 GB unpacked, not measured |
 | VHDL to Verilog | under 5 s (CI) | not measured |
 | Smoke test | under 5 s (CI) | not measured |
-| Layout | 4 to 5 h, not confirmed by a CI run | not measured; keep 20 GB free (a guess) |
+| Layout | 1 h 52 min with 16 threads; about 3 h with 4 threads (estimate) | 6.6 GB for one run |
 
-LibreLane asks for 4 cores and 8 GB of memory and recommends 16 GB. The need of this
-design is not measured.
+LibreLane asks for 4 cores and 8 GB of memory and recommends 16 GB. The largest step of this
+design, detailed routing, takes 6 GB with 16 threads.
 
 ## 1. Install the tools
 
@@ -87,7 +87,8 @@ klayout runs/<tag>/final/gds/vesta.gds
 ```
 
 The layout is good only if `check_metrics.py` prints `PASS`. Do not judge it from the
-log: the timing printed during the run covers one corner.
+log: the timing printed during the run covers one corner. It does not cover
+[slew and capacitance](README.md#open), which still have violations.
 
 To free the disk, delete `kits/sky130/runs/`, `~/.ciel`, `~/ghdl` and `~/vesta-venv`, and remove
 the LibreLane image with `docker rmi`.

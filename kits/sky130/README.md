@@ -4,7 +4,7 @@ Takes the `vesta` core (RV32IMAC+Zb\*, multicycle) from VHDL to signoff-clean sk
 with FOSS tools only: GHDL, Yosys, OpenROAD via LibreLane, magic, KLayout, netgen, cocotb.
 Result: magic DRC 0, KLayout DRC 0, LVS 0, antenna 0, setup and hold clean at all 9 corners at
 125 ns (8 MHz), worst slack +26.5 ns setup and +0.42 ns hold; 401k instances (273k of them fill),
-1.64 mm² die, `sky130_fd_sc_hd`. Max slew and max cap are not gated and still report violations.
+1.64 mm² die, `sky130_fd_sc_hd`. Max slew, max capacitance and max fanout are [open](#open).
 
 New to the tools: [from zero to a sky130 layout](GUIDE.md).
 Rules for the files in this folder: [process kits](../README.md).
@@ -39,6 +39,23 @@ Verify signoff from `runs/<tag>/final/metrics.json`, not the logs: `magic__drc_e
 | `LICENSES/` | Licence of the two `.sdc` files, which come from LibreLane |
 | `sim/` | cocotb-on-GHDL smoke test: core fetches and executes a 3-instruction program |
 | `check_metrics.py` | Signoff gate on `final/metrics.json` |
+
+## Open
+
+`check_metrics.py` prints these counts but does not gate them, so a PASS does not cover them.
+
+| Check | At max_ss_100C_1v60 | At nom_tt_025C_1v80 |
+|---|---|---|
+| Max slew, library limit 1.5 ns | 7152 pins on 504 nets, worst 6.1 ns | 585 pins on 64 nets |
+| Max capacitance, library limit per cell | 497 | 56 |
+| Max fanout, limit 10 | 4690 nets, all but 2 only through antenna diodes | the same |
+
+- The design repair uses `clkdlybuf4s25_1`, a weak delay cell, as fanout buffer. It drives 357 of the 504 nets.
+  Most of the others are long wires: the repair runs after placement, on estimated wires.
+- Slews above 1.5 ns are outside the library tables, so delays on these paths are extrapolated.
+- `RUN_POST_GRT_DESIGN_REPAIR: true` lowers the counts to 5517 and 430 only. That trial stopped after timing analysis.
+- `EXTRA_EXCLUDED_CELLS: ["sky130_fd_sc_hd__clkdlybuf4s*"]` made global routing overflow at 22 percent
+  utilization. Not tried yet: the same with a lower `FP_CORE_UTIL`.
 
 ## Chip
 

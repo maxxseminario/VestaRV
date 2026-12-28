@@ -36,6 +36,9 @@ INFO = [
     "design__instance__count",
     "design__die__area",
     "route__wirelength",
+    "design__max_slew_violation__count",
+    "design__max_cap_violation__count",
+    "design__max_fanout_violation__count",
     "power__total",
 ]
 

@@ -4,7 +4,7 @@ name: Physical (sky130 RTL-to-GDSII)
 # netgen LVS, 9-corner STA; see kits/sky130/README.md).
 #   verilog-bridge, sim-smoke  minutes; on pushes/PRs that touch the core RTL
 #                              or kits/sky130/, and on every merge-group candidate
-#   harden                     the full RTL-to-GDSII run, ~4-5 h; weekly, manual,
+#   harden                     the full RTL-to-GDSII run, 3 to 5 h; weekly, manual,
 #                              per release (workflow_call from release.yml), the
 #                              `run-physical` PR label, or "[run-physical]" in a
 #                              pushed head commit message (the credential-less
@@ -139,7 +139,7 @@ jobs:
 
   harden:
     name: Full GDSII hardening + signoff gate (LibreLane)
-    # Never on plain pushes or merge groups: a 4-5 h job stays out of every
+    # Never on plain pushes or merge groups: a job of hours stays out of every
     # merge path. A labeled event hardens only when the new label is
     # run-physical, so unrelated labels do not restart it.
     if: >-
@@ -153,8 +153,9 @@ jobs:
        contains(github.event.head_commit.message, '[run-physical]'))
     needs: verilog-bridge
     runs-on: ubuntu-24.04
-    # Inside the 6 h hosted ceiling. If it ever times out, the fix is a bigger
-    # runner, not fewer signoff corners.
+    # Inside the 6 h hosted ceiling. With 4 threads on a desktop CPU the run takes about
+    # 3 h, half of it detailed routing. If it ever times out, split the job after that step
+    # (LibreLane --to and --from); do not drop signoff corners.
     timeout-minutes: 350
     concurrency:
       group: physical-harden-${{ github.ref }}
