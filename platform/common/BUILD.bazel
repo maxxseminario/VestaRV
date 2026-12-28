@@ -167,6 +167,16 @@ chip_artifacts(
     out_of_tree_srcs = ["//hdl:vhdl_sources"],
 )
 
+# sky130_mcu (1 hart), the first whole chip for the open sky130 process.
+# //opensource_sim/sky130_mcu boots it on the cells of hdl/sky130.
+chip_artifacts(
+    name = "chip_artifacts_sky130_mcu",
+    srcs = ["//platform/common/python:generator_srcs"],
+    chip_root_srcs = CHIP_ROOT_SRCS,
+    config = "config/sky130_mcu.json",
+    out_of_tree_srcs = ["//hdl:vhdl_sources"],
+)
+
 # ---------------------------------------------------------------------------
 # Named handles on individual artifacts. These are the labels other packages
 # consume; the underlying output-group names are an implementation detail.
@@ -298,6 +308,7 @@ chip_artifact(
         "asic_default",
         "castalia_b",
         "fpga_default",
+        "sky130_mcu",
     ]
     for f in [
         "linker-scripts/memory.x",
@@ -630,6 +641,27 @@ py_test(
         "platform/common/chip_artifacts_fpga_default/latex/TRM/",
     ],
     data = [":chip_artifacts_fpga_default"],
+    main = "assert_artifacts.py",
+)
+
+# The same bar for config/sky130_mcu.json.
+py_test(
+    name = "sky130_mcu_generation_test",
+    size = "small",
+    srcs = ["//platform/common/bazel:assert_artifacts.py"],
+    args = [
+        "platform/common/chip_artifacts_sky130_mcu/out/hdl/MCU.vhd",
+        "platform/common/chip_artifacts_sky130_mcu/out/hdl/MemoryMap.vhd",
+        "platform/common/chip_artifacts_sky130_mcu/out/hdl/riscv_tb.vhd",
+        "platform/common/chip_artifacts_sky130_mcu/out/software/include/MemoryMap.h",
+        "platform/common/chip_artifacts_sky130_mcu/out/software/include/periph.S",
+        "platform/common/chip_artifacts_sky130_mcu/out/web/chip_data.js",
+        "platform/common/chip_artifacts_sky130_mcu/out/web/MemoryMap.json",
+        "platform/common/chip_artifacts_sky130_mcu/config/ChipConfig.resolved.json",
+        "platform/common/chip_artifacts_sky130_mcu/config/PadRing.json",
+        "platform/common/chip_artifacts_sky130_mcu/latex/TRM/",
+    ],
+    data = [":chip_artifacts_sky130_mcu"],
     main = "assert_artifacts.py",
 )
 

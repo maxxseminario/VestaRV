@@ -6,6 +6,10 @@ use ieee.std_logic_1164.all;
 use work.MemoryMap.all;
 
 entity flash_boot_tb is
+    generic (
+        -- Flash image, a path of 29 characters
+        FLASH_IMAGE : string := "software/boottest/xxxboot.rcf"
+    );
 end entity;
 
 architecture sim of flash_boot_tb is
@@ -63,7 +67,7 @@ begin
             MISO          => miso,
             mem_reset     => load,
             awake         => open,
-            RAM_FILE_PATH => "software/boottest/xxxboot.rcf"
+            RAM_FILE_PATH => FLASH_IMAGE
         );
 
     -- === Device under test ===

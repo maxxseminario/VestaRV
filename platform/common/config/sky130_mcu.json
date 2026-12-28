@@ -1,0 +1,45 @@
+{
+  "_comment": "sky130_mcu: the first whole chip for the open sky130 process - one rv32imac hart, 8 KiB TCM, 16 KiB shared RAM, one UART, SPI, I2C and timer, and GPIO. The cells that replace the memory and clock macros are in hdl/sky130. Prove with: tools/bin/bazel test //opensource_sim/sky130_mcu:all",
+
+  "chipName": "sky130_mcu",
+  "numHarts": 1,
+  "orchestrator": false,
+
+  "isa": {
+    "compressed": true,
+    "bitmanip": false,
+    "minimalTiles": false
+  },
+
+  "memory": {
+    "sharedBulkRamSize": 16384
+  },
+
+  "peripherals": {
+    "npu": false,
+    "nfc": false,
+    "cqAfeStubs": false,
+    "fieldPower": false,
+    "i2c1": false,
+    "uart1": false,
+    "spi1": false,
+    "timer1": false,
+    "qspi": false,
+    "i3c": false,
+    "rtc": false,
+    "pwm": false,
+    "onewire": false,
+    "dma": false,
+    "i2ctarget": false,
+    "trng": false,
+    "eventFabric": false, "pinmux": false
+  },
+
+  "debug": {
+    "enable": false
+  },
+
+  "package": {
+    "model": "myshkin-qfn44"
+  }
+}

@@ -593,7 +593,7 @@
             "ack_d"
           ],
           "depth": "2",
-          "line": 478,
+          "line": 479,
           "name": "u_sync_ack",
           "q": [
             "ack_q"
@@ -608,7 +608,7 @@
             "hs_ack_d"
           ],
           "depth": "2",
-          "line": 520,
+          "line": 521,
           "name": "u_sync_hs_ack",
           "q": [
             "hs_ack_q"
@@ -623,7 +623,7 @@
             "hs_req"
           ],
           "depth": "2",
-          "line": 506,
+          "line": 507,
           "name": "u_sync_hs_req",
           "q": [
             "hs_req_q"
@@ -638,7 +638,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 1244,
+          "line": 1253,
           "name": "u_sync_i3c_pins",
           "q": [
             "pin_sync_q"
@@ -653,7 +653,7 @@
             "ibip_d"
           ],
           "depth": "2",
-          "line": 763,
+          "line": 767,
           "name": "u_sync_ibip_flag",
           "q": [
             "ibip_q"
@@ -668,7 +668,7 @@
             "launch_done_d"
           ],
           "depth": "3",
-          "line": 492,
+          "line": 493,
           "name": "u_sync_launch_done",
           "q": [
             "launch_done_q"
@@ -683,7 +683,7 @@
             "req_d"
           ],
           "depth": "2",
-          "line": 460,
+          "line": 461,
           "name": "u_sync_req",
           "q": [
             "req_q"
@@ -698,7 +698,7 @@
             "sr_level"
           ],
           "depth": "2",
-          "line": 321,
+          "line": 322,
           "name": "u_sync_sr_level",
           "q": [
             "sr_level_q"
@@ -1102,7 +1102,7 @@
             "cfa_sync_d"
           ],
           "depth": "2",
-          "line": 554,
+          "line": 553,
           "name": "u_sync_ClearFlashActive_smclk",
           "q": [
             "cfa_sync_q"
@@ -1117,7 +1117,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 708,
+          "line": 707,
           "name": "u_sync_SPIxSR",
           "q": [
             "sr_sync_q"
@@ -1132,7 +1132,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 764,
+          "line": 763,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
@@ -1147,7 +1147,7 @@
             "slv_sync_d"
           ],
           "depth": "2",
-          "line": 443,
+          "line": 442,
           "name": "u_sync_slave_pins",
           "q": [
             "slv_sync_q"
@@ -1162,7 +1162,7 @@
             "start_tx"
           ],
           "depth": "2",
-          "line": 343,
+          "line": 342,
           "name": "u_sync_start_tx",
           "q": [
             "start_q"
@@ -2008,6 +2008,36 @@
           "width": "COUNT"
         }
       ]
+    },
+    "hdl/sky130/sim/cells_sim.vhd": {
+      "clocks": {
+        "clk0": {
+          "main": true,
+          "port": true,
+          "processes": 2,
+          "sync": false
+        }
+      },
+      "main_clock": "clk0",
+      "syncs": []
+    },
+    "hdl/sky130/sram.vhd": {
+      "clocks": {
+        "ck": {
+          "main": false,
+          "port": false,
+          "processes": 1,
+          "sync": false
+        },
+        "clk": {
+          "main": true,
+          "port": true,
+          "processes": 1,
+          "sync": false
+        }
+      },
+      "main_clock": "clk",
+      "syncs": []
     }
   }
 }

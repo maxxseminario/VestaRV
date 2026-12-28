@@ -96,7 +96,10 @@ load(":defs.bzl", "VESTA_MCU_RTL", "rom_image_pkg")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["mem_macros_sim.vhd"])
+exports_files([
+    "flash_boot_tb.vhd",
+    "mem_macros_sim.vhd",
+])
 
 # No image: this gate elaborates and runs 1 ns, and reads no memory contents.
 # //opensource_sim/rv4th generates the same package with the real boot image.

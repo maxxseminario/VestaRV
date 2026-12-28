@@ -44,6 +44,9 @@ load(":defs.bzl", "ASIC_DEFAULT_HEAD", "ASIC_DEFAULT_MID", "ASIC_DEFAULT_TB")
 
 package(default_visibility = ["//visibility:public"])
 
+# //opensource_sim/sky130_mcu boots its chip with the same bench.
+exports_files(["asic_default_boot_tb.vhd"])
+
 # No image: the elaboration gate reads no memory contents.
 rom_image_pkg(name = "asic_default_rom_image_empty")
 

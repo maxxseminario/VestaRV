@@ -33,7 +33,7 @@ replaces both. Neither hdl/common/ file changes.
 WHAT IS DROPPED. hdl/common/periph/NPU.vhd, for the configuration and not for
 convenience: fpga_default.json sets peripherals.npu false, so the generated
 MemoryMap.vhd declares no MmrAddrNPU* constants and NPU.vhd does not ANALYZE
-against it. _FPGA_DROP carries it, alongside the DMA and TRNG sources, which
+against it. FPGA_DROP carries it, alongside the DMA and TRNG sources, which
 fpga_default.json pins off the same way and which the shared spine does not carry
 today. That half of the set is TOLERANT of absence on purpose: the spine
 follows the tracked MCU.vhd, so a block arriving there later must not silently
@@ -55,7 +55,7 @@ _NPU = "hdl/common/periph/NPU.vhd"
 # because it is in the spine today and its drop is load bearing; the rest are
 # dropped only if they appear, since the spine tracks a generation that does
 # not carry them yet.
-_FPGA_DROP = [
+FPGA_DROP = [
     _NPU,
     "hdl/common/regs/vhdl/dma_regs_pkg.vhd",
     "hdl/common/periph/DMA.vhd",
@@ -128,7 +128,7 @@ def _split():
 
     mid = []
     for f in VESTA_MCU_RTL[2:-_TOP]:
-        if f in _FPGA_DROP:
+        if f in FPGA_DROP:
             continue
         if f in FPGA_SUBS:
             mid.extend(FPGA_SUBS[f])

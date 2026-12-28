@@ -11,6 +11,7 @@ frozen.
 | `argus/` | Frozen 18-hart Argus snapshot |
 | [`myshkin/`](myshkin/README.md) | Frozen single-core tape-out snapshot |
 | [`fpga/`](fpga/README.md) | Synthesizable FPGA stand-ins for ASIC cells |
+| [`sky130/`](sky130/README.md) | The same cells on open sky130 macros |
 
 ## Build and test
 

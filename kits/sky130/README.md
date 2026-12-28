@@ -40,6 +40,21 @@ Verify signoff from `runs/<tag>/final/metrics.json`, not the logs: `magic__drc_e
 | `sim/` | cocotb-on-GHDL smoke test: core fetches and executes a 3-instruction program |
 | `check_metrics.py` | Signoff gate on `final/metrics.json` |
 
+## Chip
+
+`config/sky130_mcu.json` is a whole one-hart chip on the cells of
+[`hdl/sky130`](../../hdl/sky130/README.md). It simulates and synthesizes; it has no layout yet.
+`synth_chip.sh` maps it to `sky130_fd_sc_hd` and prints cells and area. It needs the Liberty
+files of the standard cells and of the OpenRAM macro:
+
+```sh
+tools/bin/bazel build //opensource_sim/sky130_mcu:files //software/bootrom_mp:rom_rcf
+kits/sky130/synth_chip.sh <sky130_fd_sc_hd .lib> <OpenRAM macro .lib> <output directory>
+```
+
+GHDL 6.0 writes an inferred latch to Verilog without its enable. The script repairs this;
+a flow that reads the GHDL output directly must do the same.
+
 ## Bazel (verification only)
 
 The flow above is not Bazel-managed. Bazel runs the GHDL ISA regression over the same RTL,

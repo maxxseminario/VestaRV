@@ -40,6 +40,7 @@ filegroup(
 exports_files([
     "fpu_vec_gen.c",
     "gen_fpu_vectors.sh",
+    "must_fail_test.sh",
 ])
 
 # FPU reference vector generator: an exact integer model, which the generator itself checks

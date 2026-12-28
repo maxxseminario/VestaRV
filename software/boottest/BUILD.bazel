@@ -12,6 +12,14 @@ _PROGRAMS = {
     "boot_castalia_b": "castalia_b",
     "boot_asic_default": "asic_default",
     "boot_fpga_default": "fpga_default",
+    "boot_sky130_mcu": "sky130_mcu",
+}
+
+# Programs that a bench loads from flash: length of the image name. serial_flash.vhd takes a path of
+# exactly 29 characters: software/boottest/xxxboot.rcf or ../rcf/xxxboot_sky130_mcu.rcf
+_FLASH_NAME_LEN = {
+    "boot": 11,
+    "boot_sky130_mcu": 22,
 }
 
 [rv32_firmware(
@@ -33,9 +41,8 @@ _PROGRAMS = {
         "-D__nostdlib__",
     ],
     emit_hex = False,
-    # serial_flash.vhd takes a path of exactly 29 characters: software/boottest/xxxboot.rcf
-    flash = name == "boot",
-    flash_basename_len = 11,
+    flash = name in _FLASH_NAME_LEN,
+    flash_basename_len = _FLASH_NAME_LEN.get(name, 22),
     includes = [
         "$$(dirname $(execpath //platform/common:%s_memorymap_h))" % chip,
         "software/commune/include",
