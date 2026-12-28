@@ -12,9 +12,9 @@
 % deck simruns/postfix_canon/input.scs, netlisted from the OA by
 % skill/eis_headless_run.sh; engine skill/pixchar_engine.py --mode smallsig,
 % margins from spectre's own stbF/stbC.margin.stb):
-%   C_F_TIA = mimcap_sin, 22.0052 pF,
+%   C_F_TIA = MIM capacitor, 22.0052 pF,
 %     FB -> V_OUT inside castalia/anatop_tia.
-%     All three mimcap_sin in that cell now carry mismatchflag=1 (owner's edit,
+%     All three MIM capacitors in that cell now carry mismatchflag=1 (owner's edit,
 %     2026-08-23) -- this is the second of the two Monte Carlo blockers of
 %     sss:pixtop-open, now cleared.
 %   24-point grid, PM/GM/peaking/f3dB, pre- and post-fix side by side:
@@ -33,7 +33,7 @@
 % still 75.71 deg at cdl100n_rct1M_n63.  The two new buffers are OUTSIDE both
 % loops (BUF_ADC between ADC_MUX and the converter, BUF_ATP between ATP_MUX and
 % ATP), so neither enters stbF (DUT.TIA.IPRB_F) or stbC (DUT.IPRB1).  Everything
-% that moved is C_CMP1/2_CTRL becoming a real mimcap_sin, 492 fF,
+% that moved is C_CMP1/2_CTRL becoming a real MIM capacitor, 492 fF,
 % against the ideal capacitor c=cc_ab = 500 fF it replaced:
 %   PM_tia  +0.36 deg everywhere except n63 (unchanged) -> 79.30-79.69 deg
 %   GM_tia  -0.43 .. -0.74 dB -> 20.72-21.97 dB

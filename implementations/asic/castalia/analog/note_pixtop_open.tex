@@ -13,7 +13,7 @@
 % REVISED AGAIN 2026-08-24 after simruns/pixmc_20260823 (the first Monte Carlo
 %   on this cell, 200 samples, process + mismatch, section castalia_pm_25).
 % REMOVED: the Monte Carlo bullet -- run, sss:pixtop-mc, tab:pixtop-mc,
-%   fig:pixtop-mc.  Both of its blockers are gone: the three mimcap_sin in
+%   fig:pixtop-mc.  Both of its blockers are gone: the three MIM capacitors in
 %   anatop_tia carry mismatchflag=1 (owner's edit 2026-08-23) and the deck was
 %   spliced onto castalia_pm_25 rather than the typical-only castalia_typ_25
 %   the setup names.
@@ -23,7 +23,7 @@
 % ADDED: the readout path (no run has converted a real electrode current through
 %   the on-chip converter -- sss:pixtop-cv reads currents from an in-line probe
 %   and from Zt, not from a code), and the layout parasitics on the new
-%   capacitor's node (the mimcap_sin on the TIA summing node;
+%   capacitor's node (the MIM capacitor on the TIA summing node;
 %   no extracted view of anatop_tia exists).
 %
 % 2026-08-24 RE-BASELINE, simruns/rebase_20260824/canon/mismatch_census_full.txt
@@ -32,26 +32,26 @@
 % where spectre's "Series configuration of R.." expansion emits two; every
 % archived census, pixmc_20260823 included, has that hole).  Executed netlist:
 %   mismatchflag=1                    573
-%   mismatchflag=0 (explicit)          18  = 8 rppolywo in anatop_pixel_adc
-%                                           + 6 mimcap_sin in anatop_pixel
-%                                           + 4 mimcap_sin in anatop_biasgen_local
+%   mismatchflag=0 (explicit)          18  = 8 poly resistors in anatop_pixel_adc
+%                                           + 6 MIM capacitors in anatop_pixel
+%                                           + 4 MIM capacitors in anatop_biasgen_local
 %   no mismatchflag (raw model card)  151
-% RESOLVED: the four amplifier devices (anatop_tia_amp_ab M48/M49 nch_25,
-%   M57/M58 pch_25) are now on the _mac wrappers at mismatchflag=1, in all FOUR
+% RESOLVED: the four amplifier devices (anatop_tia_amp_ab M48/M49 NMOS,
+%   M57/M58 PMOS) are now on the mismatch wrappers at mismatchflag=1, in all FOUR
 %   instantiations.  The bullet no longer claims otherwise.
-% NEW and material: anatop_pixel_adc R0_1..R0_4 / R1_1..R1_4, eight rppolywo
+% NEW and material: anatop_pixel_adc R0_1..R0_4 / R1_1..R1_4, eight poly resistors
 %   l=30u w=400n at an explicit mismatchflag=0 -- R0 from VDDA25 to net07, R1
 %   from net07 to VSSA25, and net07 is Comparator_2V5_Mei's reference input.  A
 %   matched pair setting the converter's threshold, with matching switched off.
 %   No prior census saw it (the tool defect above).  It is why the spreads are
 %   still an underestimate.
-% The six mimcap_sin in anatop_pixel are C0-C3 (buffer compensation) and
+% The six MIM capacitors in anatop_pixel are C0-C3 (buffer compensation) and
 %   C_CMP1_CTRL / C_CMP2_CTRL (A1's) -- ideal `capacitor` statements before the
 %   edit, real devices outside the statistics now.  The four in
 %   anatop_biasgen_local are CBP/CBPC/CBNC/CBN, bias-rail decoupling, out by
 %   intent.  The three in anatop_tia (C_F_TIA, C_CMP1_TIA, C_CMP2_TIA) are at
 %   mismatchflag=1.
-% TRAP: the _mac wrappers default to mismatchflag=1 in this kit, so what defeats
+% TRAP: the mismatch wrappers default to mismatchflag=1 in this kit, so what defeats
 %   mismatch is an instance on the RAW model card, not a 0 -- count models, not
 %   just flags.
 % REMOVED from the Wiring bullet, both now fixed in the cell:

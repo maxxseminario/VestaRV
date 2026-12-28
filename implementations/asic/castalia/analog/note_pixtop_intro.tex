@@ -18,13 +18,13 @@
 %   + BUF_ATP   anatop_tia_amp_ab, unity-gain, ATPY -> ATP
 %     -- so anatop_tia_amp_ab is now instantiated FOUR times per channel
 %        (CONTROLAMP = A1, TIA.TIAAMP = A2, BUF_ADC, BUF_ATP)
-%   + C0-C3     mimcap_sin 492 fF, buffer compensation
-%   ~ C_CMP1_CTRL / C_CMP2_CTRL now mimcap_sin (492 fF) instead of an ideal
+%   + C0-C3     MIM capacitor 492 fF, buffer compensation
+%   ~ C_CMP1_CTRL / C_CMP2_CTRL now MIM capacitors (492 fF) instead of an ideal
 %     capacitor c=cc_ab (500 fF)
 %   - DAC_VP_PSU, DAC_VCM_PSU and the whole anatop_pixel_dac_psu subckt DELETED,
 %     with anatop_inv_sm I1 -- F-4 is closed, and both ladders now run from the
 %     2.5 V analog rail directly (which they effectively already did)
-%   ~ M48/M49 (nch_25->nch_25_mac) and M57/M58 (pch_25->pch_25_mac) inside
+%   ~ M48/M49 (NMOS, now with a mismatch model) and M57/M58 (PMOS, now with a mismatch model) inside
 %     anatop_tia_amp_ab now carry mismatchflag=1
 % Every number in this subsection now comes from rebase_20260824.
 % Library cell names are deliberately kept OUT of the rendered prose (owner
