@@ -256,3 +256,6 @@ jobs:
           else
             python3 tools/ci/check_repo_hygiene.py
           fi
+
+      - name: Repo hygiene negative controls
+        run: python3 tools/ci/check_repo_hygiene_test.py

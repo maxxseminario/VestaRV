@@ -80,6 +80,7 @@ logo/
 *.lvs.v
 *.route.gz
 # any file whose name carries the foundry/PDK name:
+# (check_repo_hygiene.py: not in the text of a tracked file either)
 *tsmc*
 
 # Generic EDA and simulation intermediates, in case a tool runs outside its tree.
@@ -193,6 +194,7 @@ tools/debug/fast_saradc/logs/
 myshkin_commands.log
 
 # AI assistant instructions: local only, never committed.
+# (check_repo_hygiene.py: not in the text of a tracked file either)
 CLAUDE.md
 **/CLAUDE.md
 .claude/

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """VestaRV: catch EDA and build output leaking into git.
 
-Four things are policed: tracked *.rcf firmware images, which are globally gitignored with
+Six things are policed: tracked *.rcf firmware images, which are globally gitignored with
 exactly one documented negation (RCF_BLESSED_DIR); files over a size ceiling, past which a
 file is almost certainly generated; tracked files under a .bazelignore'd EDA tree;
-and local flow files (LOCAL_ONLY). --base
+local flow files (LOCAL_ONLY); text that names a local-only file (NAME_MARK); and a kit path
+in a cell list (LIST_LINE). --base
 grades only what the branch touched. Exit 0 pass, 1 something unwanted, 2 not live.
 """
 
@@ -100,6 +101,62 @@ TRACKED_CONTENT_ALLOWED = {
     # the lists are gone. Re-adding one needs the matching .gitignore negation
     # and a reason, in the same commit -- see the header above.
 }
+
+# NAMES THAT STAY OUT OF THE TEXT.
+#
+# The words are not listed here: they are the patterns of .gitignore below a comment line
+# with NAME_MARK, up to the next empty line. The files in NAME_EXEMPT hold such a rule.
+NAME_MARK = "check_repo_hygiene.py: not in the text"
+NAME_EXEMPT = (".gitignore", ".bazelignore", "tools/ci/", "tools/python/check_doc_links.py")
+
+# WHAT A CELL LIST MAY HOLD.
+#
+# A path inside the repository or a variable of cdspaths.sh. Only the folder of our own
+# memory macros takes a path behind the variable.
+LIST_NAME = re.compile(r"(^|/)cell_list[^/]*\.txt$")
+LIST_LINE = re.compile(r"^(#.*|\$\w+|\$MYSHKIN_IP/\S+|[\w.][^\s$:]*|)$")
+
+
+def ignored_names(root):
+    """The words of .gitignore that no other tracked text may hold."""
+    names, active = set(), False
+    try:
+        with open(os.path.join(root, ".gitignore"), "r") as handle:
+            lines = handle.read().splitlines()
+    except (IOError, OSError) as exc:
+        raise ToolError("cannot read .gitignore: %s" % exc)
+    for line in lines:
+        if NAME_MARK in line:
+            active = True
+        elif not line.strip():
+            active = False
+        elif active and not line.startswith("#"):
+            names.add(line.replace("*", "").strip("/").lower())
+    names.discard("")
+    if not names:
+        raise ToolError("no name below '%s' in .gitignore" % NAME_MARK)
+    return names
+
+
+def text_findings(root, paths, names):
+    """(lines that hold an ignored name, cell list lines with a kit path)."""
+    named, listed = [], []
+    for rel in paths:
+        abspath = os.path.join(root, rel)
+        if os.path.islink(abspath) or not os.path.isfile(abspath):
+            continue
+        with open(abspath, "rb") as handle:
+            data = handle.read()
+        if b"\0" in data:
+            continue
+        lines = data.decode("utf-8", "replace").splitlines()
+        for number, line in enumerate(lines, 1):
+            low = line.lower()
+            if not rel.startswith(NAME_EXEMPT) and any(n in low for n in names):
+                named.append("%s:%d" % (rel, number))
+            if LIST_NAME.search(rel) and not LIST_LINE.match(line.strip()):
+                listed.append("%s:%d" % (rel, number))
+    return named, listed
 
 
 def _glob_to_regex(pattern):
@@ -207,6 +264,7 @@ def main(argv):
     try:
         paths = inspected_paths(root, args.base)
         trees = ignored_trees(root)
+        named, listed = text_findings(root, paths, ignored_names(root))
     except ToolError as exc:
         sys.stderr.write("ERROR: %s\n" % exc)
         return 2
@@ -248,6 +306,20 @@ def main(argv):
             print("  %s" % rel)
         print("  They stay on disk only: git rm --cached them.")
 
+    if named:
+        failed = True
+        print("FAIL: %d line(s) name a file that .gitignore keeps local:" % len(named))
+        for where in named:
+            print("  %s" % where)
+        print("  Say the fact itself or use a generic word.")
+
+    if listed:
+        failed = True
+        print("FAIL: %d cell list line(s) hold a path outside the repository:" % len(listed))
+        for where in listed:
+            print("  %s" % where)
+        print("  Name the file by a variable, and set it in cdspaths.sh.")
+
     if rcf:
         failed = True
         print("FAIL: %d *.rcf firmware image(s) are tracked:" % len(rcf))
@@ -284,7 +356,8 @@ def main(argv):
 
     scope = "whole tree" if args.base is None else "changes since %s" % args.base
     print("OK: %d tracked file(s) inspected (%s) - no stray .rcf, none over "
-          "%d bytes, none under an ignored EDA tree, no local flow file."
+          "%d bytes, none under an ignored EDA tree, no local flow file, "
+          "no local name in text, no kit path in a cell list."
           % (len(paths), scope, args.max_bytes))
     return 0
 
