@@ -1,188 +1,82 @@
-# verification/formal — status, 2026-11-28 (backlog B8)
+# PSL properties: status
 
-Branch `backlog/b8-formal-rebase-2026-11-28` = `wip/formal-verification` (45ec690, one
-commit, 21 files) rebased onto `main` bf32098. Clean rebase, no conflicts; `hdl/` is
-byte-identical to main. The original branch is untouched. Nothing is pushed.
+**Nothing here is proven.** No formal engine has run on this RTL. The PSL properties are checked as assertions in
+simulation, so a pass means that no property fired on the stimulus of its bench. Engines, proof scripts and
+equivalence checking: [`formal_lec.md`](formal_lec.md).
 
-**No formal engine ran.** Jasper and Conformal are not installed (backlog D11).
-Everything below is Xcelium 20.09-s006 simulation with the PSL vunits bound as
-assertions (`-assert_vhdl -propfile_vhdl`). "Pass" means zero fires over the bench's
-stimulus; "non-vacuous" means Xcelium's `assertion -summary` shows Finish > 0, i.e. the
-antecedent was reached and the consequent was checked. A property with Finish = 0 and
-Failed = 0 is listed as **vacuous**: the stimulus never reached it and its green means
-nothing. (The scripts now print this summary; see "Changes on this branch".)
+The Xcelium numbers are from 2026-11-28 and the GHDL mutation numbers from 2026-11-04. They describe the RTL of
+those dates. No property fired on unmodified RTL and no RTL defect was found.
 
-## Results
+## Property sets
 
-### 1. `run_fabric_props.sh` — fabric_props.psl over arb_lat_tb, N_MASTERS=4, N_DELAY 0/1/2
-
-Bench verdict ALL CHECKS PASSED at every depth. 12 properties, 0 fires. Finish counts:
-
-| Property | d0 | d1 | d2 | Status |
-|---|---|---|---|---|
-| P_ARB_MUTEX | 2076 | 2354 | 2680 | pass |
-| P_ARB_SEN_UNDER_GRANT | 618 | 620 | 635 | pass |
-| P_ATTRIB_M0..M3 | 146–169 | 149–164 | 141–168 | pass |
-| P_NOREGRANT_M0..M3, as committed (`until`) | **0 (vacuous)** | 149–164 | 141–168 | vacuous at d0 |
-| P_NOREGRANT_M0..M3, this branch (`until_`) | 146–169 | 149–164 | 141–168 | pass, non-vacuous |
-| P_RESV_SUPPRESS_ONLY | 138 | 153 | 139 | pass |
-| P_RESV_GATED_IS_QUIET | 420 | 422 | 437 | **tautology** (finishes, checks nothing; see below) |
-
-Witness mode: 13/13 witnesses fire at every depth (4488 / 4548 / 4659 fires).
-
-**Finding, property defect (fixed on this branch).** `P_NOREGRANT_Mi` was
-`done -> next (gnt='0' until req='0')`. At N_DELAY=0 the master's req is already
-observed low in the first cycle after done, so the weak exclusive `until` releases
-before `gnt` is ever evaluated: Finish = 0 at d0, and a ghost re-grant in that very
-cycle (the M5a class) would be missed. This is the "P_NOREGRANT mutant silent at d0"
-row in `formal_lec.md`, now explained. Changed to the inclusive `until_`. Fail-first
-evidence, mutant = `need_release(cur) <= '1'` deleted from `mp_arbiter.vhd` DATA arm
-(scratch copy, `hdl/` untouched):
-
-| Mutant run | `until` (old) | `until_` (new) |
-|---|---|---|
-| d0 | 0 fires, 4 unchecked | **3 fires** (M0 ×2, M1 ×1), bench cs_chk error at 6015 ns |
-| d1 | 8 fires | 8 fires |
-
-Clean RTL with the new form: 0 fires at d0/d1/d2, 146–169 finishes per property.
-
-**Open (owner decision, carried from formal_lec.md).** `P_RESV_GATED_IS_QUIET` is
-`(s_en and s_we_g="0000") -> (s_we_g /= s_we or s_we = "0000")`, which is true for
-every value of `s_we`. Delete it or rewrite it; `P_RESV_FAILED_SC_NO_WRITE` in
-fabric_formal_props.psl already states the intent and is mutant-proven. Not changed here.
-
-### 2. `run_pmp_props.sh` — pmp_grant_props.psl over pmp_formal_tb (pmp_unit, 16 and 8 entries)
-
-16 properties, 0 fires, all non-vacuous. Finish: P_OFF_PERMISSIVE_F/D 25 each,
-P_NO_META_{F16,D16,F8,D8} 25 each, P_DUT8_UPPER_DEAD_{FETCH,DATA} 5, P_MMODE_NOMATCH_*
-3, P_UMODE_NOMATCH_* 3, P_NAPOT_IN_GRANTS 3, P_NAPOT_OUT_DENIES 3, P_TOR_IN_GRANTS 2,
-P_TOR_AT_HI_DENIES 1. Witness mode: 16/16 fire (132 fires; W_TOR_AT_HI fires once,
-W_TOR_IN twice — the TOR corner is covered by one vector each, thin but reached).
-
-### 3. `run_fabric_formal.sh` — fabric_formal_props.psl over the directed fabric bench
-
-6 properties, 0 fires, all non-vacuous: P_LOCK_ATOMIC 5, P_MTX_CLAIM_RETURNS_OLD 4,
-P_MTX_NO_STEAL 2, P_RESV_FOREIGN_WRITE_KILLS 37, P_RESV_SC_AFTER_FOREIGN_FAILS 1,
-P_RESV_FAILED_SC_NO_WRITE 1. Witness: 8/8 fire (88 fires). The WIP's N-generic bench
-was also run under Xcelium at **N=5 and N=7** (the chip's `mp_arbiter` is N=7, MW=3
-in `hdl/common/MCU.vhd`; the 4-hart CastaliaPmp build is N=6): identical counts,
-0 fires, 8/8 witnesses at both. The script itself still runs N=4 only.
-
-### 4. `run_core_pmp_props.sh` — core_pmp_props.psl on the whole core, rv32ua-p-pmpfq
-
-Stage: CastaliaPmp = `config/castalia.json` + `priv {trapCsr, umode, pmp}` at
-numHarts=4 (scratch config, the K4 row), generated and staged in the worktree today;
-image set rcf_k74 (`NHARTS=4 DEFINES=-DCORE_ENABLE_TRAPCSR -DCORE_ENABLE_UMODE
--DCORE_ENABLE_PMP TCM=0x2000`, rv32ua group, built with the xpack 13.2 toolchain).
-TEST PASSED in 34 s wall.
-
-| Property (hart0:tile:core) | Finish | Failed | Status |
+| Set | Bench | Properties | Witnesses reached |
 |---|---|---|---|
-| P_D5_DATA_DENY_NO_TXN | 1 | 0 | pass, non-vacuous |
-| P_D5_FETCH_DENY_NO_TXN | 1 | 0 | pass, non-vacuous |
-| same two on hart1..hart3 | 0 | 0 | vacuous — pmpfq runs on hart 0 only |
+| `fabric_props.psl` | `hdl/common/tb/arb_lat_tb.vhd`, 4 masters, boundary delay 0, 1 and 2 | 12 | 13 of 13 |
+| `fabric_formal_props.psl` | `fabric_formal_tb.vhd`, directed, 4, 5 and 7 masters | 6 | 8 of 8 |
+| `pmp_grant_props.psl` | `pmp_formal_tb.vhd`, `pmp_unit` with 16 and 8 entries | 16 | 16 of 16 |
+| `core_pmp_props.psl` | Whole chip running `rv32ua-p-pmpfq`, 4 harts with PMP | 2 | 3 of 3, on hart 0 |
+| `core_commit_witness.psl` | Bare core with the optional extensions on, 13 images | | 21 of 21 permission rows |
 
-Witness mode: W_D5_DATA_DENY, W_D5_FETCH_DENY and W_F55_EXPOSED each fire exactly once
-on hart 0 (the three antecedents the test is built to produce; F5.5's four-conjunct
-exposure path is entered). Each antecedent holds for a single cycle in the whole run,
-so the core-level claim rests on one data denial and one fetch denial.
+The chip has 7 masters on the fabric: five harts and two others (`NUM_MASTERS` in `MCU.vhd`).
 
-Fail-first control: `VESTA_SRC` scratch mutant with `d_fault <= mis_d_fault`
-(vesta.vhd, PMP data deny no longer gates dispatch): `P_D5_DATA_DENY_NO_TXN` fires
-once on hart 0 at the same timestamp its witness fired on clean RTL, the fetch-side
-property still finishes 1/0, and the test reports TEST FAILED. The property sees the
-defect it exists for; `hdl/` was not edited (scratch copy via the script's hook).
+**Vacuity.** A property whose trigger never occurs also passes. The Xcelium runs print `assertion -summary`
+through `assert_summary.tcl`; a property with 0 finishes and 0 failures was never checked. In addition, each set
+has a witness file of `assert never` triggers, all of which must fire.
 
-### Summary
+## Mutants
 
-| Flow | Props | Fires | Vacuous | Witnesses |
-|---|---|---|---|---|
-| fabric_props (d0/d1/d2) | 12 | 0 | 0 after the `until_` fix (4 before, at d0) | 13/13 |
-| pmp_grant_props | 16 | 0 | 0 | 16/16 |
-| fabric_formal_props (N=4,5,7) | 6 | 0 | 0 | 8/8 |
-| core_pmp_props (hart 0) | 2 | 0 | 0 (harts 1–3 unreached by design) | 3/3 |
+Each mutant is an edit in a scratch copy, never in `hdl/`.
 
-**RTL bugs found: none.** No property fired on clean RTL in any flow. The one defect
-is in a property (`P_NOREGRANT_*`, vacuous at d0), plus the known tautology.
+- 33 of the 34 fabric and PMP properties have been seen to fail on a mutant. The other one is the tautology
+  listed under [Open points](#open-points).
+- With `mis_d_fault` alone driving `d_fault` in `vesta.vhd`, `P_D5_DATA_DENY_NO_TXN` fires and the test fails.
+- Each of the 21 permission rows in `vesta.vhd` was deleted in turn, and the assertion named the right state each
+  time. Dropping `FPU_DONE` from the hold of `instr_curr` was caught too.
+- `P_NOREGRANT_M*` uses the inclusive `until_`. With `until` it was vacuous at delay 0 and missed a second grant in
+  the cycle after `done`.
 
-## What a real FPV tool (JasperGold) would add
+## Open points
 
-1. **Proofs instead of coverage.** Every row above is bounded by one bench's stimulus.
-   `P_ARB_MUTEX`, `P_ARB_SEN_UNDER_GRANT`, `P_ATTRIB_*` and `P_NOREGRANT_*` are
-   bounded-safety properties on a small FSM (mp_arbiter at N=7 is a few hundred flops):
-   full proofs are expected in seconds, over *every* request interleaving, lock pattern
-   and boundary depth, not the three the bench sweeps.
-2. **Vacuity and cover natively.** Here vacuity is read off `assertion -summary` and
-   every property needs a hand-written `assert never` twin because PSL `cover` prints
-   nothing in this flow. Jasper reports vacuous passes, unreachable covers and
-   dead-code as a matter of course, and would have flagged `P_RESV_GATED_IS_QUIET`
-   as a tautology and `P_NOREGRANT` d0 vacuity immediately.
-3. **Environment assumptions as assumptions.** `fv/fabric_fv.vhd` already states the
-   one assumption the fabric needs (req held through done); under Jasper it becomes an
-   `assume`, and the tool checks it against the tile RTL as an assertion when the
-   arbiter is proven inside hart_tile/MCU — the registered-boundary limit noted for
-   `P_LOCK_ATOMIC` disappears.
-4. **pmp_unit equivalence.** It is a pure combinational grant function; the
-   range-based reference in `fv/pmp_fv.vhd` is a one-shot full equivalence proof
-   (all addresses × all 16 cfg/addr entries × both modes), replacing 2 × 100k random
-   vectors. `P_NO_META_*` stays simulation-only: a two-valued engine has no 'X'.
-5. **Core-level D5 on every hart and every shape.** The core property finished once
-   per side on hart 0. A proof over `vesta(struct)` with ENABLE_PMP=true covers all
-   four EXECUTE shapes, every instruction class and every hart instance, and gives a
-   counterexample trace if any shape lacks its fault arm.
-6. **Liveness.** Nothing here states "a requesting master is eventually granted" or
-   "LOCKED is eventually left" (the release valve). Both are natural Jasper liveness
-   or bounded-liveness properties; neither is checkable as a simulation assertion.
-7. **LEC** (Conformal) for RTL-to-netlist of the cut of record; `fv/run_lec.sh` is a
-   plan only and `write_do_lec` must be regenerated at fp22b. Out of scope here.
+- **`P_RESV_GATED_IS_QUIET` checks nothing**: its body is true for every input. Delete or rewrite it;
+  `P_RESV_FAILED_SC_NO_WRITE` already states the intent and has been seen to fail on a mutant.
+- The core-level PMP claim rests on one denied data access and one denied fetch, both on hart 0. The test does not
+  run on harts 1 to 3, so the properties are vacuous there.
+- The TOR corner of the PMP is covered by one or two vectors.
+- `P_NOREGRANT_*` needs `req` to be held until `done`. The tiles do this, but no check enforces it.
+- `P_LOCK_ATOMIC` is checked on the arbiter alone, without the registered tile boundary.
+- `P_NO_META_*` can only be checked in simulation: a two-valued engine has no `X`.
+- No property states that a requesting master is granted in the end, or that a lock is released.
+- The permission rows were simulated on one core only.
 
-Day-one Tcl is in `fv/{fabric_fv,pmp_fv,core_commit}.tcl` — unexecuted, syntax checked
-against a 2016 help only.
+## Run
 
-## Changes on this branch (beyond the rebased WIP commit)
+Under GHDL, without licences:
 
-- `fabric_props.psl`: `P_NOREGRANT_M0..M3` use `until_`; comment records the measurement.
-- `assert_summary.tcl` (new) + `-input` in `run_fabric_props.sh`, `run_pmp_props.sh`,
-  `run_fabric_formal.sh`; same `assertion -summary -all` line in
-  `run_core_pmp_props.sh`'s generated go.tcl. Every run now prints per-property
-  Finish/Failed, so vacuity is visible without a witness run.
-- `run_core_pmp_props.sh`: expands a cell-list line that is a variable
-  (`$VESTA_PAD_MODEL`, the perf_mp/riscof convention) instead of prefixing
-  it with the stage path; needed since the tracked cell list tokenised that path.
+```sh
+tools/bin/bazel test //verification/formal:psl_props //verification/formal:psl_witness
+tools/bin/bazel test //verification/formal:psl_props_castalia      # 5 and 7 masters
+tools/bin/bazel build //toolchains/ghdl:ghdl //verification/isa:os_rv32{ui,um,ua,uzf}_rcfs     # for the two scripts below
+verification/formal/run_mutation.py --work <dir> --ns 4,5,7
+verification/formal/run_core_commit.py --work <dir> --images bazel-bin/verification/isa/os --stage all --irq
+```
 
-## Reproduce (worktree, from `verification/formal/`)
+- `run_mutation.py` prints `KILL` for the three `q_*` rows because they require nothing. Read their fire counts.
+- The images of `run_core_commit.py` are the `os_` builds of rv32uzf `fadd fdiv fmadd`, rv32ua `amoadd_w lrsc
+  extzcmp extzcmt extzicboz shcmp shcmt`, rv32um `div` and rv32ui `lw sw`. `--irq` is needed to reach the two
+  interrupt states.
 
-    MODE=props   ./run_fabric_props.sh      # DELAYS="0 1 2"
-    MODE=witness ./run_fabric_props.sh
-    MODE=props   ./run_pmp_props.sh ; MODE=witness ./run_pmp_props.sh
-    MODE=props   ./run_fabric_formal.sh ; MODE=witness ./run_fabric_formal.sh
-    # core level: stage first (needs ../xcelium/riscv_test/behavioral_mp restored,
-    # python3 tools/cosim/check_gate_files.py --restore, or copied from tools/cosim/gate/,
-    # the private/ overlay and hdl/common/sim/ARM_IP_{ROM,RAM}.vhd present, and the
-    # generator python from tools/bin/bazel build //tools/rdl:all)
-    (cd platform/common && make generate CONFIG=<castalia + priv pmp, numHarts 4> && python3 python/verify_stage.py)
-    # build rcf_<link> with the printed DEFINES/IMGSET (verification/isa/build_mp_images.sh 4 <dest> rv32ua),
-    # write wrappers/tb_rv32ua_p_pmpfq.vhd as xrun_parallel.sh does, then
-    CHIP=verify_castaliapmp TEST=rv32ua-p-pmpfq MODE=props   ./run_core_pmp_props.sh
-    CHIP=verify_castaliapmp TEST=rv32ua-p-pmpfq MODE=witness ./run_core_pmp_props.sh
+Under Xcelium, from this folder; `MODE=witness` runs the witnesses:
 
-Untracked, regenerable leftovers in the worktree (all gitignored): `xcelium/`,
-`private` (symlink to the main checkout's overlay), `hdl/common/sim/ARM_IP_{ROM,RAM}.vhd`
-(symlinks), `verification/isa/rcf_k74/`, `platform/common/out/`.
+```sh
+MODE=props ./run_fabric_props.sh          # DELAYS="0 1 2"
+MODE=props ./run_pmp_props.sh
+MODE=props ./run_fabric_formal.sh         # 4 masters
+CHIP=verify_castaliapmp TEST=rv32ua-p-pmpfq MODE=props ./run_core_pmp_props.sh
+```
 
-## JasperGold scripts (backlog B9, 2026-11-28)
+The last one needs a staged configuration first: Castalia with `numHarts` 4 and `trapCsr`, `umode` and `pmp` on.
 
-`jasper/` holds ready-to-run FPV for the three PSL sets, **still unexecuted**: Jasper
-is not installed (owner action D11). `tclsh jasper/dryrun.tcl` (or
-`jasper/run_jg.sh --dryrun`) runs every script in 7 modes against stub commands and
-checks every property's signal names, every generic and every analyzed file against
-the VHDL; it is clean, and a planted bad name is caught (negative control).
-
-| Script | DUT / top | Restates | Environment |
-|---|---|---|---|
-| `fabric_props.tcl` | `fv/fabric_fv` (mp_arbiter+resv_unit+mutex_bank), N=7 | fabric_props.psl, all 12, generalised to N; harness viol bits = fabric_formal_props.psl contracts; liveness | `JG_ENV=free` (no assumption) and `tile` (hart_tile depth-1 boundary: hold, stable, release <= 4 cycles, MCU ties, asm_ok; fairness for liveness) |
-| `pmp_props.tcl` | `fv/pmp_fv` (16/8/off pmp_unit + reference) | pmp_grant_props.psl except P_NO_META_* (two-valued engine), NAPOT/TOR generalised to every base/hi/address | none needed (pure function) |
-| `core_d5.tcl` | `vesta` with TRAPCSR+UMODE+PMP | core_pmp_props.psl, both properties | free instruction stream; `JG_ABSTRACT_PMP=1` stopats the grants (sound over-approximation); `tile` adds the hart_id/IRQ strap facts |
-
-`run_jg.sh` runs the clean set and four fail-first mutants (arb_norel, resv_widen,
-pmp_tor, core_d5), each of which must produce a CEX on its named property.
+1. Restore the runners with `python3 tools/cosim/check_gate_files.py --restore`.
+2. In `platform/common`, run `make generate CONFIG=<file>` and `python3 python/verify_stage.py`.
+3. Build the images with the printed settings (`verification/isa/build_mp_images.sh 4 <dir> rv32ua`).
+4. Write `wrappers/tb_rv32ua_p_pmpfq.vhd` in the stage as `xrun_parallel.sh` does.
