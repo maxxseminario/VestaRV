@@ -7,6 +7,8 @@
 # for a real sky130 integrated clock gate, because the behavioural latch-and-AND form simulates fine but generic CTS
 # mis-times the gated clock branch by half a period on hold checks. --latches is
 # required: the ClkGate body and a latched result net in div.vhd are intentional.
+# --no-formal is required too: GHDL writes VHDL asserts as $fatal, which Yosys
+# rejects ("Can't resolve task name"). The asserts still run in simulation.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -49,7 +51,7 @@ done
 mkdir -p src
 
 echo "== ghdl synth: ${TOP} -> src/${TOP}.v =="
-ghdl --synth --std=08 -fsynopsys --latches --workdir="${WORKDIR}" \
+ghdl --synth --std=08 -fsynopsys --latches --no-formal --workdir="${WORKDIR}" \
      --out=verilog "${TOP}" > "src/${TOP}.v"
 
 echo "== swap behavioral clkgate for the sky130 ICG cell =="
