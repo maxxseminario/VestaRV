@@ -1,14 +1,11 @@
-# A chip of your own, and a peripheral to put in it
+# A new chip and a new peripheral
 
-Two recipes for the VestaRV generator. The first configures a chip and proves it
-generates, elaborates and boots. The second adds a peripheral to the register
-flow, RTL, benches and TRM, with the gate that refuses each mistake named beside
-the step that can make it.
+Two recipes. The first configures a chip and proves that it generates, elaborates and boots. The
+second adds a peripheral: register description, RTL, bench and TRM chapter. Each step names the
+test that catches a mistake in it.
 
-Run every command from the repository root. The build needs no locally installed
-toolchain: `sh tools/get_bazel.sh` fetches bazelisk into `tools/bin/bazel`, and
-Bazel provisions Python, a C/C++ toolchain, the RISC-V cross-compiler, GHDL and
-TeX Live.
+Run every command from the repository root, after `sh tools/get_bazel.sh`
+([building.md](building.md)).
 
 ---
 
@@ -21,27 +18,26 @@ cp platform/common/config/asic_default.json platform/common/config/mychip.json
 ```
 
 `asic_default.json` is one hart, no orchestrator, and the smallest configuration
-that goes through synthesis, place-and-route and LVS. Every key is optional and a
-missing key takes the Castalia default, which since 2026-09-12 is
-`config/castalia.json` itself. An unknown key or an out-of-range value is a
-hard error, never a silent fallback.
+that goes through synthesis, place-and-route and LVS. For an FPGA, start from
+`fpga_default.json`, which has nothing without an FPGA counterpart. Every key is
+optional; a missing key takes the Castalia value. An unknown key or an
+out-of-range value is an error.
 
-### 2. The five knobs that matter
+### 2. The knobs that matter
 
-The authoritative list is `_CONFIG_SCHEMA` in
-`platform/common/python/generate.py`, 61 knobs. Five decide what the chip is.
+The full list is `_CONFIG_SCHEMA` in `platform/common/python/generate.py`; the ISA
+keys are in [isa.md](isa.md), the peripheral keys in [peripherals.md](peripherals.md).
 
 | Knob | What it does | What to know |
 |---|---|---|
-| `numHarts` | Hart and tile count | 1, 4 and 5 are the verified counts. Any other value emits well-formed but unproven RTL, and the generator says so on the console. 18 generates and no longer elaborates: `hdl/common/hart_tile.vhd` asserts `RamSize = 8192` and every Argus configuration asks for a 16 KiB TCM |
+| `numHarts` | Hart and tile count | 1, 4 and 5 are the verified counts. Any other value gives unproven RTL, and the generator says so. 18 (Argus) generates but no longer elaborates: `hdl/common/hart_tile.vhd` asserts `RamSize = 8192`, and the Argus configurations set a 16 KiB TCM |
 | `orchestrator` | Hart 0's shape | `true` = hart 0 is the always-on soft `orch_tile` and harts 1..N-1 are gateable channel tiles, on memory map v2. `false` = every hart a hardened `hart_tile` |
-| `isa.*` | The instruction set | Each knob generates its hardware away when off and traps the encoding as illegal. `isa.minimalTiles` builds harts 1..N-1 as rv32iac, plus Zmmul with `isa.tileMul`, while hart 0 keeps the full ISA, so no binary may migrate between the two |
-| `memory.*` | `romSize`, `tcmSizePerHart`, `sharedBulkRamSize`, `npuStagingRamSize`, in bytes | The schema checks range and step only. `tcmSizePerHart: 4096` passes it and then fails in `ChipGenerator.py` with `PROGADDR_IRQ must be located in RAM, not in the interrupt vector table`; 8192 is the value that both generates and elaborates today |
+| `isa.*` | The instruction set | `isa.minimalTiles` gives harts 1..N-1 a smaller ISA than hart 0; see [hart classes](isa.md#hart-classes) for what that means for software |
+| `memory.*` | `romSize`, `tcmSizePerHart`, `sharedBulkRamSize`, `npuStagingRamSize`, in bytes | The schema checks range and step only. `tcmSizePerHart: 4096` passes it and then fails in `ChipGenerator.py` with `PROGADDR_IRQ must be located in RAM, not in the interrupt vector table`; 8192 is the only value that generates and elaborates |
 | `peripherals.*` | Which blocks exist | A dropped instance's window reads zero, its interrupt vectors become reserved gaps because the numbering is frozen, and its pins revert to plain GPIO |
 
-`package.model` is the sixth knob worth naming: it is the single source of the
-pad ring, which is derived and not configured, and only `castalia-lqfp100` bonds
-the JTAG TAP.
+`package.model` sets the pad ring, which cannot be configured pin by pin. Only
+`castalia-lqfp100` bonds the JTAG port.
 
 ### 3. Generate
 
@@ -49,42 +45,37 @@ the JTAG TAP.
 make -C platform/common generate CONFIG=config/mychip.json
 ```
 
-The generation is itself a gate chain: schema validation and the
-`check_config_defaults` axis, a C compile of the emitted `MemoryMap.h` with
-`riscv-none-elf-gcc -fsyntax-only`, and
-`check_intro_names` against every TRM intro chapter. Any of them failing stops
-the run.
+This validates the configuration, compiles the new `MemoryMap.h` and checks the names in the TRM
+chapters against the register map. A failure stops the run.
 
-It also rewrites two TRACKED files for the configuration in hand:
-`platform/common/config/ChipConfig.resolved.json` and
-`platform/common/config/PadRing.json`. Restore them with `git checkout` before
-committing anything else, or skip the Makefile and build hermetically instead
-(step 4), which writes only into `bazel-bin`.
+The output is in `platform/common/out/`. The tracked `ChipConfig.resolved.json` and `PadRing.json`
+in `platform/common/config/` describe the default chip and do not change; the ones for your chip are
+in `out/config/`. Run `make -C platform/common generate` to put `out/` back to Castalia.
 
-### 4. The three gates
+### 4. Prove it
 
-Shown on `asic_default`, which has the two Bazel rules already.
+A new configuration first needs two Bazel rules:
+
+- a `chip_artifacts` target in `platform/common/BUILD.bazel` that names `config/mychip.json` (copy
+  `chip_artifacts_asic_default`, and `asic_default_generation_test` with it);
+- a package in `opensource_sim/` (copy `opensource_sim/asic_default`; its `defs.bzl` puts the
+  generated files into the shared analysis order).
+
+`asic_default` has them already:
 
 ```bash
 tools/bin/bazel build //platform/common:chip_artifacts_asic_default
+tools/bin/bazel test //platform/common:asic_default_generation_test
 tools/bin/bazel test //opensource_sim/asic_default:asic_default_elaborate
 tools/bin/bazel test //opensource_sim/asic_default:asic_default_boot
 ```
 
-The first is the same generation inside a staged copy with declared outputs, so
-it proves the configuration generates from a clean tree.
-`:asic_default_generation_test` asserts every artifact it should emit is there
-and parses. The elaborate gate binds the generated hierarchy and runs it for 1 ns,
-which is what the concurrent size assertions in `MCU.vhd` and `hart_tile.vhd`
-need. The boot gate releases reset on the real mask-ROM image and grades the
-banner the ROM-resident Forth monitor prints on UART0: it proves the chip
-fetched through the arbiter, ran C out of its TCM and drove a pad.
-
-A new configuration needs two rules before those commands exist: a
-`chip_artifacts` target in `platform/common/BUILD.bazel` naming
-`config/mychip.json` (copy `chip_artifacts_asic_default`), and a package under
-`opensource_sim/` (copy `opensource_sim/asic_default`, whose `defs.bzl` splices
-the two generated labels into the shared analysis order).
+| Target | Proves |
+|---|---|
+| `chip_artifacts_*` | The configuration generates from a clean tree |
+| `*_generation_test` | Every output is there and parses |
+| `*_elaborate` | The hierarchy binds, and the size assertions in `MCU.vhd` and `hart_tile.vhd` hold |
+| `*_boot` | The chip starts from the real boot ROM and prints the banner of the ROM monitor on UART0, so the arbiter, the TCM and a pad work |
 
 ### 5. Where the outputs are
 
@@ -99,7 +90,7 @@ the two generated labels into the shared analysis order).
 | `out/pnr/chip_top_padring.tcl` | The pad ring as ordered per-side lists |
 | `out/web/chip_data.js`, `MemoryMap.json` | Machine-readable chip data |
 | `config/MemoryMap.json` | The machine-readable memory map |
-| `config/ChipConfig.resolved.json`, `PadRing.json` | The resolved knobs and the derived pad ring, both TRACKED |
+| `out/config/ChipConfig.resolved.json`, `PadRing.json` | The resolved knobs and the pad ring |
 | `platform/common/latex/TRM/` | The TRM LaTeX project for exactly this configuration |
 
 ---
@@ -117,21 +108,14 @@ throughout, and put each file where the step below says.
 tools/bin/bazel test //hdl/common/regs/templates:skel_smoke
 ```
 
-That gate re-emits the skeleton's package with the real emitter into a scratch
-directory, analyses `SKEL.vhd` against it and runs `SKEL_tb` under GHDL, so the
-template cannot rot against a change to `rdl_vhdl.py` or `periph_regs.vhd`. The
-skeleton is deliberately registered in neither `config/rdl.json` nor
-`rdl_vhdl.RTL_PACKAGES`; `skel_emit.py` supplies those two rows for one emission
-only, which is why a copy of it can never ship as a phantom peripheral.
+This test generates the package of the skeleton, compiles `SKEL.vhd` against it and runs
+`SKEL_tb`. The skeleton is in no registry, so it cannot get into a chip by accident.
 
 ### 1. Write the `.rdl`
 
-`hdl/common/regs/rdl/<block>.rdl`, beside the twenty-two others. It is the
-authority: a width, an access code, a reset value or a field description written
-there reaches the VHDL package, the C header, the TRM table, `MemoryMap.h`,
-and `MemoryMap.vhd`. Reserved bits are
-absent, as SystemRDL intends. `vesta_access` is written on every field and is
-redundant on purpose.
+Add `hdl/common/regs/rdl/<block>.rdl` beside the others. The VHDL package, the C header, the memory
+map and the TRM table all [come from it](peripherals.md#register-flow). Leave reserved bits out.
+Write `vesta_access` on every field; it is redundant on purpose.
 
 **The gate.** `rdl_model.py` re-derives `vesta_access` from the
 `(sw, hw, onwrite, singlepulse)` tuple and refuses to compile a file where the two
@@ -162,7 +146,7 @@ Five rows, all of them in lists that already exist.
   `{'style': 'strip', 'strip': '<PREFIX>x', 'prefix': 'SLOT_'}`, which emits
   `SLOT_CR`, `SLOT_SR` and so on.
 - `rdl_vhdl._REGFILE`: add the addrmap name. Without it the package carries the
-  scalar constants and no `NWORDS`, `reg_arr_t` or eight-table section, and the
+  scalar constants and no `NWORDS`, `reg_arr_t` or table section, and the
   entity cannot instantiate `periph_regs`.
 
 **The gates.** `//platform/common:rdl_vhdl_pkg_test` fails when a tracked package
@@ -199,10 +183,10 @@ macro compiles freestanding at `-Wall -Wextra -Werror`).
 
 `hdl/common/periph/<BLOCK>.vhd`. The context clause is
 `use work.<block>_regs_pkg.all;`, which REPLACES `use work.MemoryMap.all` rather
-than joining it. The entity instantiates `periph_regs` with the package's eight
-tables and keeps only its datapath: the FSMs, every clock domain but `ClkMem`,
-hardware-set flags with their CDC, and the falling-`EnMemPeriph` pre-latch of
-asynchronous read values, which feeds `hw_rd`.
+than joining it. The entity instantiates `periph_regs` with the package's
+tables and keeps only its datapath: the FSMs, every clock domain but `ClkMem`, the
+flags set by hardware, and the synchronizers that bring values from other clocks to
+`hw_rd`.
 
 The hooks, from `hdl/common/regs/REGFILE.md`:
 
@@ -216,20 +200,19 @@ The hooks, from `hdl/common/regs/REGFILE.md`:
 | `singlepulse` | `PULSE` | `wr_pulse` |
 | `onread=rclr` | `RCLR` | `rd_clr` |
 
-Four generics are the RTL's, because SystemRDL cannot express them: `RDTHRU` (the
-read does not come from storage), `WIDEWR` (any enabled lane writes all 32 bits),
-`FULLWR` (only `WEn = "0000"` is a write at all) and `STROBE_HOLD`. `STROBE_HOLD`
-is a property of who CONSUMES the strobe: `false` retires on the next `ClkMem`
-edge, for a consumer clocked on `ClkMem`; `true` retires on deselect, for a
-level-sensitive consumer in another clock domain. Getting it wrong loses the event
-in one direction and widens the pulse in the other.
+SystemRDL cannot express four options, so they are generics of the instance:
 
-Which hook is a timing question. `acc_hit`, `rd_hit` and `wr_hit` are
-combinational and valid during the access, and are mandatory where `ClkMem` is
-GATED by `EnMemPeriph`, because such an access presents one rising edge and a
-registered strobe is sampled a whole bus access late. The registered
-`rd_strobe` / `wr_strobe` are the same condition one flop later, for a consumer
-downstream of the access edge with a free-running `ClkMem`.
+| Generic | Meaning |
+|---|---|
+| `RDTHRU` | The read does not come from storage |
+| `WIDEWR` | Any enabled lane writes all 32 bits |
+| `FULLWR` | Only a write of all four lanes counts |
+| `STROBE_HOLD` | `false`: the strobe ends at the next `ClkMem` edge, for a consumer on `ClkMem`. `true`: it ends at deselect, for a level-sensitive consumer in another clock domain. The wrong choice loses the event or widens the pulse |
+
+`acc_hit`, `rd_hit` and `wr_hit` are combinational and valid during the access. Use them where
+`ClkMem` is gated by `EnMemPeriph`: such an access has one rising edge, and a registered strobe
+comes one access late. With a free-running `ClkMem`, `rd_strobe` and `wr_strobe` give the same
+condition one flop later.
 
 **The gates.** `//platform/common:rdl_vs_vhdl_<block>_test` re-derives the decode
 out of the VHDL and compares it against the description; add the block to the
@@ -252,7 +235,7 @@ bench compiles standalone. End with exactly one deliberate negative control and
 passing run reports exactly one failure and proves the scoreboard can fail at all.
 `PWM_tb.vhd` is the example to follow.
 
-Two sharp edges. The lanes of `bus_write_lanes` are active low, like `wen`. And an
+The lanes of `bus_write_lanes` are active low, like `wen`. An
 undefined bit in the value under test fails `check_bit` and `check_slv` even when the
 expected value holds the same undefined bit.
 
@@ -340,8 +323,7 @@ tools/bin/bazel test //...
 
 ## Further reading
 
-`hdl/common/regs/README.md` is the two register trees and how to regenerate them.
-`hdl/common/regs/REGFILE.md` is the `periph_regs` design note, the full
-property-to-mask table and the migration recipe for an existing block.
-`tools/rdl/README.md` is the SystemRDL toolchain, the four emitters, the registry
-and the four adoption levels. The root `README.md` (Build and verify) lists the key targets.
+- [`hdl/common/regs/README.md`](../hdl/common/regs/README.md): the register sources and packages.
+- [`hdl/common/regs/REGFILE.md`](../hdl/common/regs/REGFILE.md): the design of `periph_regs` and how
+  to move an existing block to it.
+- [`tools/rdl/README.md`](../tools/rdl/README.md): the SystemRDL tools, the registry and all gates.
