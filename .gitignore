@@ -14,6 +14,14 @@ innovus/
 innovus_mp/
 signoff_mp/
 cpf/
+# Local folder with one subfolder per process kit. The folders above can be links
+# into it, and a rule that ends in a slash does not match a link.
+/kits
+/genus
+/innovus
+/signoff_mp
+/cpf
+/std_cells
 # Local flow files, not tracked. "git clean -x" would delete them.
 # tools/ci/check_repo_hygiene.py keeps the same list.
 /tools/pnr/*

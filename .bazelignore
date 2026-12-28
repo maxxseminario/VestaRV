@@ -3,6 +3,7 @@
 # these entries every "bazel build //..." walks all of it looking for BUILD files.
 # tools/ci/check_bazelignore.py holds the required subset in a constant and fails
 # if a line here goes missing, so dropping one means editing that file too.
+kits
 signoff_mp
 xcelium
 xcelium.d

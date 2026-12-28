@@ -48,7 +48,7 @@ RCF_BLESSED_DIR = "tools/cosim/gate"
 # Local flow files, not tracked. Kept in step with the same entries in .gitignore,
 # which "git add -f" can bypass.
 LOCAL_ONLY = re.compile(
-    r"^(genus|innovus|innovus_mp|signoff_mp|cpf)/"
+    r"^(kits|genus|innovus|innovus_mp|signoff_mp|cpf|std_cells|private|xcelium)(/|$)"
     r"|^tools/pnr/(?!die_logo/)"
     r"|^tools/cosim/gate/flow/"
     r"|^tools/python/(\w*InnovusPins\.py|MCU\.io|fix_lef_from_abstract\.py"

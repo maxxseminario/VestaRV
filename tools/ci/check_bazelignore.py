@@ -29,6 +29,7 @@ import sys
 # whatever .bazelignore actually lists.
 REQUIRED_ENTRIES = (
     # Root-level EDA working trees.
+    "kits",
     "signoff_mp",
     "xcelium",
     "xcelium.d",
