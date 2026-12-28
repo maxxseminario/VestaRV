@@ -62,11 +62,11 @@ class TextRules(unittest.TestCase):
         self.expect("b.vhd:1")
 
     def test_absolute_path_in_list(self):
-        self.put("sim/cell_list.txt", "/kits/pads.v\n")
+        self.put("sim/cell_list.txt", "/models/pads.v\n")
         self.expect("cell_list.txt:1")
 
     def test_home_path_in_list(self):
-        self.put("sim/cell_list_b.txt", "c.v\n~/kits/pads.v\n")
+        self.put("sim/cell_list_b.txt", "c.v\n~/models/pads.v\n")
         self.expect("cell_list_b.txt:2")
 
     def test_path_behind_variable_in_list(self):
