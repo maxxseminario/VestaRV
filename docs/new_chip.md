@@ -115,7 +115,7 @@ This test generates the package of the skeleton, compiles `SKEL.vhd` against it 
 
 Add `hdl/common/regs/rdl/<block>.rdl` beside the others. The VHDL package, the C header, the memory
 map and the TRM table all [come from it](peripherals.md#register-flow). Leave reserved bits out.
-Write `vesta_access` on every field; it is redundant on purpose.
+Write `vesta_access` on every field; it must match the standard properties.
 
 **The gate.** `rdl_model.py` re-derives `vesta_access` from the
 `(sw, hw, onwrite, singlepulse)` tuple and refuses to compile a file where the two
@@ -219,7 +219,7 @@ out of the VHDL and compares it against the description; add the block to the
 `for periph in [...]` list in `platform/common/BUILD.bazel` and to
 `GENERIC_BLOCKS` and `_RDL_FOR` in
 `platform/common/python/rdl_vs_vhdl_test.py`, with `regfile=<block>_regs_pkg` and
-a `require` list of the instance's load-bearing lines. A hook wired to a bit
+a `require` list of the instance's required lines. A hook wired to a bit
 outside `IMPL and (HWOWN or HWALIAS)` reaches no logic, and a concurrent
 assertion inside `periph_regs`, fenced with `-- pragma translate_off`, reports
 that instead of dropping it silently.
@@ -230,7 +230,7 @@ that instead of dropping it silently.
 record and `PERIPH_BUS_IDLE`, the `bus_write` / `bus_write_lanes` / `bus_read` /
 `bus_write_hold` BFM, the `scoreboard` and `random_gen` protected types, and
 `clock_gen`, `reset_pulse` and `time_limit`. Declare the DUT as a `component` so the
-bench compiles standalone. End with exactly one deliberate negative control and
+bench compiles standalone. End with exactly one planted error and
 `sb.finish("<BLOCK>_TB", expected_errors => 1)`, which prints the only verdict, so a
 passing run reports exactly one failure and proves the scoreboard can fail at all.
 `PWM_tb.vhd` is the example to follow.
