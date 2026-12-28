@@ -1,10 +1,14 @@
 # sky130: open-source RTL-to-GDSII flow
 
-Takes the `vesta` core (RV32IMAC+Zb\*, multicycle) from VHDL to signoff-clean sky130 GDSII
-with FOSS tools only: GHDL, Yosys, OpenROAD via LibreLane, magic, KLayout, netgen, cocotb.
-Result: magic DRC 0, KLayout DRC 0, LVS 0, antenna 0, setup and hold clean at all 9 corners at
-125 ns (8 MHz), worst slack +26.5 ns setup and +0.42 ns hold; 401k instances (273k of them fill),
-1.64 mm² die, `sky130_fd_sc_hd`. Max slew, max capacitance and max fanout are [open](#open).
+Takes the `vesta` core (RV32IMAC+Zb\*) from VHDL to a sky130 layout with open tools: GHDL, Yosys, OpenROAD through
+LibreLane, magic, KLayout, netgen and cocotb.
+
+| Result | |
+|---|---|
+| DRC (magic and KLayout), LVS, antenna | 0 errors |
+| Clock | 125 ns (8 MHz); setup and hold clean at all 9 corners, worst slack +26.5 ns and +0.42 ns |
+| Size | 1.64 mm² die, 401k instances, 273k of them fill, `sky130_fd_sc_hd` |
+| Max slew, capacitance and fanout | [Open](#open) |
 
 New to the tools: [from zero to a sky130 layout](GUIDE.md).
 Rules for the files in this folder: [process kits](../README.md).
@@ -72,35 +76,22 @@ kits/sky130/synth_chip.sh <sky130_fd_sc_hd .lib> <OpenRAM macro .lib> <output di
 GHDL 6.0 writes an inferred latch to Verilog without its enable. The script repairs this;
 a flow that reads the GHDL output directly must do the same.
 
-## Bazel (verification only)
+## Before a run, and in CI
 
-The flow above is not Bazel-managed. Bazel runs the GHDL ISA regression over the same RTL,
-with GHDL built from source. From the repo root (Bazel overview: [root README](../../README.md#build-and-verify)):
+Bazel does not run this flow, only the ISA tests of the same RTL. From the repo root:
 
 ```sh
 sh tools/get_bazel.sh
-tools/bin/bazel test //opensource_sim:isa_regression     # run before a harden
+tools/bin/bazel test //opensource_sim:isa_regression
 ```
 
-| Target | Role |
-|---|---|
-| `//opensource_sim:isa_regression` | All nine ISA suites |
-| `//opensource_sim:isa_rv32ui` … `:isa_rv32uzf` | One suite each (`ui um ua uc uzba uzbb uzbc uzbs uzf`) |
-| `//opensource_sim/isa:rv32ui` | Per-image tests, e.g. `//opensource_sim/isa:rv32ui-p-add` |
-| `//toolchains/ghdl:ghdl` | GHDL built by Bazel; independent of `GHDL_VERSION` in `physical.yml` |
-| `//hdl:vhdl_sources` | All tracked VHDL (`synth.sh` uses its own subset and order) |
+In CI (`.github/workflows/physical.yml`) the jobs `verilog-bridge` and `sim-smoke` run on every pull request and push.
+`harden`, the full flow with `check_metrics.py`, runs weekly, by hand, on pull requests with the label `run-physical`
+and on release tags.
 
-## CI (`.github/workflows/physical.yml`)
-
-| Job | When |
-|---|---|
-| `verilog-bridge`, `sim-smoke` | Every PR / push / merge group |
-| `harden` (full LibreLane + `check_metrics.py`) | Weekly, `workflow_dispatch`, `run-physical` PR label, release tags |
-
-A tag `vX.Y.Z` runs `release.yml`: it requires a `## [X.Y.Z]` section in `CHANGELOG.md`
-(used as release notes), reruns this workflow with the signoff gate, and publishes the GHDL
-bridge netlist, the LibreLane signoff bundle (GDSII, netlists, `metrics.json`, reports) and
-the TRM. `GHDL_VERSION` and `LIBRELANE_VERSION` in the workflow move together with this file.
+A tag `vX.Y.Z` runs `release.yml`. It needs a section `## [X.Y.Z]` in `CHANGELOG.md`, repeats the flow, and publishes
+the netlist, the layout with its reports, and the TRM. Change `GHDL_VERSION` and `LIBRELANE_VERSION` in the workflow
+together with this file.
 
 ## Rules for modifying the flow
 

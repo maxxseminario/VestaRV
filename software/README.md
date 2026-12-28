@@ -1,67 +1,64 @@
-# software: VestaRV firmware
+# Firmware
 
-Firmware for the VestaRV core: the mask boot ROM, the debug trampoline, and small
-RAM applications. Bazel provisions the pinned RISC-V compiler and gates every image
-against a tracked golden. Run from the repo root.
+The boot ROM, the debug trampoline and small RAM applications. Bazel fetches the pinned RISC-V compiler and compares
+every image with a tracked golden file. Run from the repo root:
 
 ```sh
-sh tools/get_bazel.sh                                  # bazelisk -> tools/bin/bazel
+sh tools/get_bazel.sh
 tools/bin/bazel build //software/blinky:blinky_flashed_rcf
 tools/bin/bazel test  //software/...
 ```
 
+| Path | Contents |
+|---|---|
+| `bootrom_mp/` | Mask boot ROM |
+| `bootrom/` | Boot ROM with a Forth interpreter |
+| `dbg_trampoline/` | Trampoline of the debug module |
+| `boottest/` | Checks that a program linked with the generated files starts where the boot ROM jumps |
+| `dpv/` | [Electrochemical readout library](dpv/README.md) |
+| `commune/` | Shared headers (`include/`) and library code (`src/`) |
+| `include/regs/` | Generated register headers |
+
 ## Applications
 
-`blinky`, `gpiotoggle`, `looptest`, `slowblink` and `traptest` are `myshkin_app`
-packages (`//software/<app>`), each with the same targets:
+`blinky`, `gpiotoggle`, `looptest`, `slowblink` and `traptest` have the same targets in `//software/<app>`:
 
 | Target | Artifact |
 |---|---|
 | `<app>_elf`, `_bin`, `_hex`, `_dump` | ELF with debug symbols, raw binary, Intel HEX, disassembly |
-| `<app>_rcf` | RCF for the VHDL testbench |
-| `<app>_flashed_rcf` | RCF with SPI-flash protocol headers prepended |
-| `<app>_flashed_rcf_test` | byte-identical to `<app>/testdata/<app>_flashed_rcf_golden.txt` |
+| `<app>_rcf` | Image for the VHDL testbench |
+| `<app>_flashed_rcf` | The same with the headers of the SPI-flash protocol |
+| `<app>_flashed_rcf_test` | Compares it with `<app>/testdata/<app>_flashed_rcf_golden.txt` |
 
-Each app is entered at `0x8200`, the address the boot ROM jumps to (`PROG_BASE_ADDR`);
-a zero word at `0x8000` anchors the flash image there (`toolchains/riscv/app_base.S`).
-`//implementations/fpga/bringup:<app>_flash_boot` boots each one from a flash model through
-the real ROM and checks it does what it says; the golden tests only check bytes.
+An application starts at `0x8200`, where the boot ROM jumps. The linker memory definitions are in
+`platform/myshkin/gcc/lib/linker/`. `//implementations/fpga/bringup:<app>_flash_boot` boots each one from a flash model
+through the real ROM and checks what it does; the golden tests compare bytes only.
 
-## Boot ROM and debug trampoline
+To simulate one under Xcelium, copy the flashed image to `verification/isa/rcf/`, pad its name on the left with `x` to
+22 characters, and set `RCF_FILE` in the testbench ([`hdl/myshkin/tb/`](../hdl/myshkin/tb/)):
+
+```vhdl
+constant RCF_FILE : string := "../../../verification/isa/rcf/xxxxxxxblinky.rcf";
+```
+
+## Boot ROM and trampoline
 
 | Target | Purpose |
 |---|---|
-| `//software/bootrom_mp:rom_rcf` | mask-ROM image (the built `flashboot` RCF) |
-| `//software/bootrom_mp:flashboot_{elf,bin,hex,dump,rcf}` | boot ROM intermediates |
-| `//software/bootrom_mp:rom_rcf_reproducibility_test` | rebuilt ROM is byte-identical to its golden |
-| `//software/dbg_trampoline:dbg_trampoline_words_test` | trampoline word table matches its golden |
-| `//tools/cosim:check_dbg_trampoline_test` | word table matches the copy in `hdl/common/debug_module.vhd` |
-
-## Goldens
-
-Images are locked by `testdata/*_golden.txt` (`.txt` because `*.rcf` is gitignored).
-A firmware change must regenerate its golden in the same commit, or the gate fails.
+| `//software/bootrom_mp:rom_rcf` | The ROM image |
+| `//software/bootrom_mp:flashboot_{elf,bin,hex,dump,rcf}` | Its intermediate files |
+| `//software/bootrom_mp:rom_rcf_reproducibility_test` | Compares the rebuilt ROM with its golden file |
+| `//software/dbg_trampoline:dbg_trampoline_words_test` | Compares the trampoline words with their golden file |
+| `//tools/cosim:check_dbg_trampoline_test` | Compares them with the copy in `hdl/common/debug_module.vhd` |
 
 ## New application
 
 ```sh
-make -C software new PROJECT=my-app          # scaffold src/, include/, main.c, start.S
+make -C software new PROJECT=my-app          # src/, include/, main.c, start.S
 make -C software new PROJECT=my-boot TYPE=rom
 ```
 
-Then copy [`blinky/BUILD.bazel`](blinky/BUILD.bazel) (a `myshkin_app` from
-[`//toolchains/riscv:defs.bzl`](../toolchains/riscv/defs.bzl)) and add a
-`firmware_image_test` with a tracked golden.
+Copy [`blinky/BUILD.bazel`](blinky/BUILD.bazel) and add a `firmware_image_test` with a tracked golden file. A golden
+file is named `*_golden.txt`, because `*.rcf` is ignored by git; commit it together with the firmware change.
 
-## Layout
-
-| Path | Contents |
-|---|---|
-| `bootrom_mp/` | mask boot ROM (`rom_rcf`) |
-| `bootrom/` | boot ROM with Forth interpreter |
-| `boottest/` | program linked with the generated files; checks that it starts where the boot ROM jumps |
-| `dbg_trampoline/` | debug-module trampoline |
-| `commune/` | shared headers (`include/`) and library code (`src/`) |
-
-A host `riscv-none-elf-` toolchain is needed only outside Bazel (bench tools,
-Cadence simulation): [`tools/build/README.md`](../tools/build/README.md). Bazel overview: [root README](../README.md#build-and-verify). Testbenches: [`hdl/myshkin/tb/`](../hdl/myshkin/tb/).
+A host `riscv-none-elf-` toolchain is needed only outside Bazel: [`tools/build/`](../tools/build/README.md).

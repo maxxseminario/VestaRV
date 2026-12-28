@@ -31,7 +31,7 @@ tools/bin/bazel test  //software/...        # firmware goldens exercise both con
 | `//tools/build:firmware_image_map_test` | Product images' sections stay inside the memory map |
 | `//tools/build:verification_image_map_test` | Same check over the ISA and CPI verification images |
 
-Bazel overview: [root README](../../README.md#build-and-verify). Firmware targets: [`software/README.md`](../../software/README.md).
+Firmware targets: [`software/README.md`](../../software/README.md).
 
 ## Outside Bazel
 

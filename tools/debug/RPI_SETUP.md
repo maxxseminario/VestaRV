@@ -1,81 +1,63 @@
-# rv4th terminal on a Raspberry Pi 4
+# Forth terminal on a Raspberry Pi 4
 
-`rv4th_terminal.py` gives you the myshkin chip's Forth prompt over the Pi's UART.
-It is the interactive version of what `rv4th_tb.vhd` does in simulation.
-
-Hold the BOOT pin (P1.7) low at reset and the chip runs the rv4th ROM instead of
-loading from SPI flash: it prints `myshkin rv4th-rom!` at 115200 8N1 and drops to
-a `>` prompt. The script is a transparent pipe between the keyboard and the UART;
-the chip echoes what it receives, so there is no local echo.
+`rv4th_terminal.py` connects the keyboard to the Forth prompt of the Myshkin chip over the UART of the Pi. The chip
+runs its Forth ROM instead of the program in the flash when BOOT (P1.7) is low at reset. It then prints
+`myshkin rv4th-rom!` at 115200 baud, 8N1, and a `>` prompt.
 
 ## Wiring
 
-| myshkin pad | RPi header |
+| Chip pad | Pi header |
 |---|---|
-| P2.4, TX0 | pin 10, GPIO15 / RXD0 |
-| P2.5, RX0 | pin 8, GPIO14 / TXD0 |
-| GND | pin 6 |
-| resetn, optional | pin 11, GPIO17 |
-| BOOT through the PCB inverter, optional | pin 12, GPIO18 |
+| P2.4, TX0 | Pin 10, GPIO15, RXD0 |
+| P2.5, RX0 | Pin 8, GPIO14, TXD0 |
+| GND | Pin 6 |
+| `resetn`, optional | Pin 11, GPIO17 |
+| BOOT through the inverter on the board, optional | Pin 12, GPIO18 |
 
-Both sides are 3.3 V, so no level shifter. A 1 kΩ series resistor on TX is cheap
-insurance.
+Both sides use 3.3 V. A 1 kΩ resistor in series with TX is a cheap protection.
 
-## Pi setup (once)
+## Setup, once
 
-The PL011 UART is claimed by Bluetooth out of the box. Add to
-`/boot/firmware/config.txt` (`/boot/config.txt` on older images):
+By default Bluetooth uses the UART. Add to `/boot/firmware/config.txt` (`/boot/config.txt` on older images):
 
 ```ini
 enable_uart=1
 dtoverlay=disable-bt
 ```
 
-Then:
-
-```bash
-sudo usermod -aG dialout $USER
-sudo apt install python3-serial python3-gpiozero   # gpiozero only for --reset-pin
+```sh
+sudo usermod -aG dialout,gpio $USER
+sudo apt install python3-serial python3-gpiozero   # gpiozero only for the pin options
 sudo reboot
 ```
 
-Check `/dev/ttyAMA0` exists afterwards. If characters come back doubled, the
-serial login shell is still running: `sudo raspi-config` → Interface Options →
-Serial Port → console off, hardware on.
-
 ## Use
 
-```bash
+```sh
 python3 rv4th_terminal.py --reset-pin 17
 ```
 
-| Option | Default | |
+| Option | Default | Meaning |
 |---|---|---|
-| `-p`, `--port` | `/dev/ttyAMA0` | serial device |
-| `-b`, `--baud` | `115200` | baud rate |
-| `--reset-pin BCM` | none | pulse resetn on start |
-| `--boot-pin BCM` | `18` | held high for the session; `0` disables |
-| `--log FILE` | none | append all I/O |
+| `-p`, `--port` | `/dev/ttyAMA0` | Serial device |
+| `-b`, `--baud` | `115200` | Baud rate |
+| `--reset-pin BCM` | none | Pulses `resetn` at the start. Without it, hold BOOT and press reset by hand |
+| `--boot-pin BCM` | `18` | Held high for the session; `0` turns it off |
+| `--log FILE` | none | Appends all input and output |
 
-Without `--reset-pin`, hold BOOT and press reset by hand. Either way the banner
-and `>` appear.
-
-Enter sends LF, backspace sends DEL, Ctrl-C or Ctrl-D exits.
-
-## Forth to try
-
-The words the testbench exercises:
+Ctrl-C or Ctrl-D exits. To try:
 
 ```
 123 0x04C00 !      write 123 to 0x04C00
-0x04C00 @ .        read it back            -> 123
--500 75689 * .     multiply                -> -37844500
+0x04C00 @ .        read it back: 123
+-500 75689 * .     multiply: -37844500
 3 1 clk .          measure the MCU clock
 ```
 
-## When it does not work
+## Problems
 
-- **Cannot open /dev/ttyAMA0** — check the two `config.txt` lines, that you
-  rebooted, and that you are in `dialout`.
-- **Nothing after reset** — BOOT was not low during reset, or TX/RX are not
-  crossed (chip TX to Pi RX), or the baud is wrong.
+| Symptom | Check |
+|---|---|
+| Cannot open `/dev/ttyAMA0` | The two lines in `config.txt`, the reboot, the group `dialout` |
+| Nothing after reset | BOOT low during reset, chip TX to Pi RX and the reverse, baud rate |
+| Every character appears twice | Turn the serial console off: `sudo raspi-config`, Interface Options, Serial Port, console off, hardware on |
