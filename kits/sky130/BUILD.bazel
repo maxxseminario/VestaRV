@@ -7,6 +7,7 @@
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "README.md",
     "synth.sh",
     "sim/Makefile",
 ])

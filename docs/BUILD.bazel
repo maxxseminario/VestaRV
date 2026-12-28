@@ -6,5 +6,11 @@ package(default_visibility = ["//visibility:public"])
 # not globbed, so untracked local notes in docs/ never enter the scan.
 filegroup(
     name = "pages",
-    srcs = ["new_chip.md"],
+    srcs = [
+        "building.md",
+        "ci.md",
+        "isa.md",
+        "new_chip.md",
+        "peripherals.md",
+    ],
 )

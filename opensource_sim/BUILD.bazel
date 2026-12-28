@@ -9,6 +9,8 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files(["README.md"])
+
 _ISA_SUITES = [
     ("rv32ui", "long"),
     ("rv32um", "moderate"),

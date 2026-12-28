@@ -3,6 +3,8 @@ load("//platform/common/bazel:chipgen.bzl", "chip_artifact", "chip_artifacts", "
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files(["README.md"])
+
 # ---------------------------------------------------------------------------
 # THE MEASURED ANALOG CHAPTER IS NOT WIRED IN YET.
 #

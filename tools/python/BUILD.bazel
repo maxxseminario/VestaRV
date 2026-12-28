@@ -31,7 +31,8 @@ genrule(
     cmd = "for f in $(SRCS); do echo $$f; done > $@",
 )
 
-# SCANS the docs/ pages, with the published TRM PDFs staged as link targets.
+# SCANS the docs/ pages, with the files they link to staged. A page that links to
+# another file needs that file in data.
 # The root README and CHANGELOG link to assets and per-package
 # READMEs scattered across many bazel packages, so staging their target set
 # is not worth it here; the standalone git-mode default (CI) still covers
@@ -49,7 +50,15 @@ py_test(
     data = [
         ":docs_page_manifest",
         "//:doc_link_targets",
+        "//:root_docs",
         "//docs:pages",
+        "//hdl:common/regs/README.md",
+        "//hdl:common/regs/REGFILE.md",
+        "//kits/sky130:README.md",
+        "//opensource_sim:README.md",
+        "//platform/common:README.md",
+        "//tools/ci:README.md",
+        "//tools/rdl:README.md",
     ],
     main = "check_doc_links.py",
 )

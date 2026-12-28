@@ -5,6 +5,7 @@ load("@rules_python//python:defs.bzl", "py_test")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "README.md",
     "check_bazelignore.py",
     "check_line_endings.py",
     "check_open_kits.py",

@@ -44,6 +44,12 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# Link targets of the pages in docs/, for //tools/python:check_doc_links_test.
+exports_files([
+    "common/regs/README.md",
+    "common/regs/REGFILE.md",
+])
+
 # The SystemRDL register descriptions (tools/rdl/README.md, hdl/common/regs/README.md).
 # They and the VHDL packages generated from them share one root, hdl/common/regs/.
 # .rdl carries no VHDL extension, so :vhdl_sources does not pick these up and no

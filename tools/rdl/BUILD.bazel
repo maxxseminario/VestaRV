@@ -8,6 +8,7 @@ load("@rdl_deps//:requirements.bzl", "requirement")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "README.md",
     "requirements.in",
     "requirements_lock.txt",
 ])
