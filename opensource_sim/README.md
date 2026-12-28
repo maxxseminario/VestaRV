@@ -2,7 +2,7 @@
 
 License-free functional verification of the bare `vesta` core (RV32IMAC + Zb\*,
 X-series Z-extensions, Zfinx FPU): GHDL simulator, a cocotb smoke test, and the
-riscv-tests-derived ISA suite. Simulation only; [`sky130/`](../sky130/README.md)
+riscv-tests-derived ISA suite. Simulation only; [`kits/sky130/`](../kits/sky130/README.md)
 takes the same RTL to GDSII.
 
 ## ISA regression (Bazel)
@@ -21,7 +21,7 @@ tools/bin/bazel test //opensource_sim:isa_regression
 | `//opensource_sim:isa_rv32ui` | test | one suite; likewise `isa_rv32um`, `_rv32ua`, `_rv32uc`, `_rv32uzba`, `_rv32uzbb`, `_rv32uzbc`, `_rv32uzbs`, `_rv32uzf` |
 | `//opensource_sim/isa:rv32ui` | test | one target per rv32ui image |
 | `//opensource_sim/isa:rv32ui-p-add` | test | a single image (debug loop) |
-| `//opensource_sim/isa:source_list_sync_test` | test | curated RTL order matches `run_isa.sh`, `sky130/synth.sh`, `sky130/sim/Makefile` |
+| `//opensource_sim/isa:source_list_sync_test` | test | curated RTL order matches `run_isa.sh`, `kits/sky130/synth.sh`, `kits/sky130/sim/Makefile` |
 | `//verification/isa:os_rv32ui_rcfs` | build | ON-polarity images a suite consumes |
 | `//toolchains/ghdl:ghdl` | build | the from-source GHDL |
 
@@ -42,13 +42,13 @@ Bazel overview: [root README](../README.md#build-and-verify).
 ## cocotb smoke test (outside Bazel)
 
 Runs the bare core through a 3-instruction program
-([`sky130/sim/test_vesta_smoke.py`](../sky130/sim/test_vesta_smoke.py)). CI runs it as
+([`kits/sky130/sim/test_vesta_smoke.py`](../kits/sky130/sim/test_vesta_smoke.py)). CI runs it as
 the `sim-smoke` job of `.github/workflows/physical.yml`.
 
 ```sh
 ./opensource_sim/setup_env.sh && source opensource_sim/env.sh
 ./opensource_sim/run_sim.sh --smoke-only        # --isa-only, or no flag for both
-gtkwave sky130/sim/vesta_smoke.vcd              # waveform
+gtkwave kits/sky130/sim/vesta_smoke.vcd              # waveform
 ```
 
 `setup_env.sh` installs GHDL/gcc/make, a cocotb venv, and an xPack

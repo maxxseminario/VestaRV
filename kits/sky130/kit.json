@@ -1,0 +1,7 @@
+{
+  "pdk": "sky130A",
+  "licence": "Apache-2.0",
+  "source": "https://github.com/fossi-foundation/open-pdks",
+  "revision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+  "cell_prefixes": ["sky130_fd_", "sky130_ef_", "sky130_sram_", "sky130_ml_"]
+}

@@ -179,7 +179,7 @@ A fully open-source path needs no proprietary EDA license:
 `//opensource_sim:isa_regression` runs the riscv-tests-derived suite on a GHDL
 built from source. The cocotb smoke test, `./opensource_sim/run_sim.sh --smoke-only`,
 runs outside Bazel. See [`opensource_sim/README.md`](opensource_sim/README.md)
-and [`sky130/README.md`](sky130/README.md), the companion flow that takes the
+and [`kits/sky130/README.md`](kits/sky130/README.md), the companion flow that takes the
 same RTL to a signed-off sky130 GDSII.
 
 ### Writers
@@ -247,7 +247,7 @@ tools/bin/bazel run //:regs                    # .rdl -> VHDL packages -> C head
 | `ci.yml` **Bazel hermetic gates** | Lockfile check, analysis of `//...`, then every test outside the GHDL trees; asserts `git status --porcelain` is empty afterwards |
 | `sim.yml` **GHDL ISA regression (bazel)** | The GHDL targets, each named explicitly |
 | `ci.yml` **Chip generator gates**, **Docs link + generator syntax gates**, **Bootrom + ISA image builds**, **Repo hygiene gates** | Scripts run directly (the hygiene checks need git history) |
-| `physical.yml` **Verilog bridge (GHDL synth)**, **Core smoke sim (cocotb on GHDL)**, **Full GDSII hardening + signoff gate (LibreLane)** | Bridge and smoke when `hdl/` or `sky130/` changes; hardening weekly, on dispatch, on the `run-physical` label and per release ([`sky130/README.md`](sky130/README.md)) |
+| `physical.yml` **Verilog bridge (GHDL synth)**, **Core smoke sim (cocotb on GHDL)**, **Full GDSII hardening + signoff gate (LibreLane)** | Bridge and smoke when `hdl/` or `kits/sky130/` changes; hardening weekly, on dispatch, on the `run-physical` label and per release ([`kits/sky130/README.md`](kits/sky130/README.md)) |
 | `release.yml` | Tag `vX.Y.Z`: changelog gate, `physical.yml` with hardening, GitHub release |
 
 ```bash
@@ -265,7 +265,7 @@ tools/bin/bazel test --build_tests_only --test_tag_filters=-known_red \
   analyzed in `ci.yml`, which catches a broken BUILD file in seconds.
 - `ci.yml` runs on every push to `main`, PR and merge-queue candidate. `sim.yml`
   skips changes confined to `docs/` and `*.md`; `physical.yml`'s fast jobs run
-  only when `hdl/` or `sky130/` changes. Superseded PR runs are cancelled.
+  only when `hdl/` or `kits/sky130/` changes. Superseded PR runs are cancelled.
 - `sim.yml` never uses `//opensource_sim/...` by wildcard. A new GHDL target runs
   in a local `bazel test //...` but in **neither** workflow until it is named in
   `sim.yml`.
@@ -354,15 +354,15 @@ Regenerate the whole chain with `tools/bin/bazel run //:regs`, then review with
 | [`software/`](software/README.md) | Mask boot ROM, debug trampoline, firmware apps, shared headers |
 | [`verification/`](verification/README.md) | ISA test images, NPU golden model, CPI and multi-hart performance harnesses, coverage, conformance |
 | [`opensource_sim/`](opensource_sim/README.md) | License-free GHDL simulation targets |
-| [`sky130/`](sky130/README.md) | Open-source RTL-to-GDSII flow on SkyWater sky130 |
+| [`kits/`](kits/README.md) | Process kits. [`kits/sky130`](kits/sky130/README.md) is the open-source RTL-to-GDSII flow on SkyWater sky130, with a [guide from zero to a layout](kits/sky130/GUIDE.md) |
 | `tools/` | Build scripts ([`build`](tools/build/README.md)), CI checks ([`ci`](tools/ci/README.md)), Spike lockstep ([`cosim`](tools/cosim/README.md)), SystemRDL ([`rdl`](tools/rdl/README.md)), bench debug ([`debug`](tools/debug/README.md)), random-program generator (`randgen`), Python utilities |
 | `toolchains/` | Bazel toolchain rules: from-source GHDL, pinned RISC-V GCC |
 | `docs/` | New-chip guide ([`docs/new_chip.md`](docs/new_chip.md)) |
 | `assets/` | Logos and README figures |
 | `cdspaths.example.sh` | Template for `cdspaths.sh` (gitignored), the environment for the licensed Cadence flows; scripts source it via `tools/source_cdspaths.sh` |
 
-`genus/`, `innovus/`, `xcelium/`, `signoff_mp/`, `cpf/`, `std_cells/` and
-`private/` are gitignored working trees for the licensed flows.
+`genus/`, `innovus/`, `xcelium/`, `signoff_mp/`, `cpf/`, `std_cells/`,
+`kits/private/` and `private/` are gitignored working trees for the licensed flows.
 
 ## Author and support
 

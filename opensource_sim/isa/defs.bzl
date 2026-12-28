@@ -2,8 +2,8 @@
 
 VESTA_ISA_RTL is the curated analysis order of opensource_sim/isa/run_isa.sh's
 SOURCES array, transcribed as workspace-relative paths.
-THIS LIST MUST STAY IN SYNC with run_isa.sh, sky130/synth.sh and
-sky130/sim/Makefile. Two points in it are load bearing:
+THIS LIST MUST STAY IN SYNC with run_isa.sh, kits/sky130/synth.sh and
+kits/sky130/sim/Makefile. Two points in it are load bearing:
 
   * ClkGate must come from hdl/common/sim/, not from a synthesis stub.
   * fpu_simple.vhd and fpu.vhd MUST be analyzed, because the testbench sets

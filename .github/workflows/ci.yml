@@ -246,6 +246,11 @@ jobs:
       - name: .bazelignore guard
         run: python3 tools/ci/check_bazelignore.py
 
+      - name: Open process kit gate
+        run: |
+          python3 tools/ci/check_open_kits.py
+          python3 tools/ci/check_open_kits_test.py
+
       # Diff-scoped on pull requests, whole-tree otherwise.
       - name: Repo hygiene gate
         env:

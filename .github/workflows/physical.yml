@@ -1,15 +1,15 @@
 name: Physical (sky130 RTL-to-GDSII)
 
 # Tier 3: the FOSS sky130 flow (GHDL bridge, LibreLane, magic/KLayout DRC,
-# netgen LVS, 9-corner STA; see sky130/README.md).
+# netgen LVS, 9-corner STA; see kits/sky130/README.md).
 #   verilog-bridge, sim-smoke  minutes; on pushes/PRs that touch the core RTL
-#                              or sky130/, and on every merge-group candidate
+#                              or kits/sky130/, and on every merge-group candidate
 #   harden                     the full RTL-to-GDSII run, ~4-5 h; weekly, manual,
 #                              per release (workflow_call from release.yml), the
 #                              `run-physical` PR label, or "[run-physical]" in a
 #                              pushed head commit message (the credential-less
 #                              escape hatch). Signoff is judged from
-#                              final/metrics.json by sky130/check_metrics.py.
+#                              final/metrics.json by kits/sky130/check_metrics.py.
 #
 # The path filters also gate the label and commit-message routes; to harden a
 # change outside them, dispatch this workflow on its branch.
@@ -22,7 +22,7 @@ on:
     branches: [main]
     paths:
       - "hdl/**"
-      - "sky130/**"
+      - "kits/sky130/**"
       - ".github/workflows/physical.yml"
       - ".github/actions/setup-ghdl/**"
   pull_request:
@@ -30,7 +30,7 @@ on:
     types: [opened, synchronize, reopened, labeled]
     paths:
       - "hdl/**"
-      - "sky130/**"
+      - "kits/sky130/**"
       - ".github/workflows/physical.yml"
       - ".github/actions/setup-ghdl/**"
   merge_group:
@@ -78,7 +78,7 @@ jobs:
       # failure the log tail is re-emitted as annotations: they are readable
       # anonymously through the check-runs API, raw job logs are not.
       - name: VHDL -> Verilog (synth.sh)
-        working-directory: sky130
+        working-directory: kits/sky130
         run: |
           ghdl --version
           if ! ./synth.sh > synth_ci.log 2>&1; then
@@ -96,7 +96,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vesta-verilog
-          path: sky130/src/vesta.v
+          path: kits/sky130/src/vesta.v
           if-no-files-found: error
 
   sim-smoke:
@@ -116,13 +116,13 @@ jobs:
         run: python3 -m pip install "cocotb~=2.0"
 
       - name: Run smoke test
-        working-directory: sky130/sim
+        working-directory: kits/sky130/sim
         run: make
 
       # cocotb makefiles have returned 0 with failures in results.xml; fail on
       # any recorded failure or an empty run.
       - name: Verify results.xml
-        working-directory: sky130/sim
+        working-directory: kits/sky130/sim
         run: |
           python3 - <<'EOF'
           import sys, xml.etree.ElementTree as ET
@@ -167,7 +167,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: vesta-verilog
-          path: sky130/src
+          path: kits/sky130/src
 
       # LibreLane fetches the ~2 GB sky130A PDK via ciel, pinned by its version.
       - name: Cache sky130 PDK
@@ -190,7 +190,7 @@ jobs:
         run: |
           set -o pipefail
           if ! python3 -m librelane --docker-no-tty --dockerized \
-                 --pdk-root "$HOME/.ciel" sky130/config.yaml 2>&1 | tee harden_ci.log; then
+                 --pdk-root "$HOME/.ciel" kits/sky130/config.yaml 2>&1 | tee harden_ci.log; then
             echo "librelane FAILED; last 40 lines:"
             tail -40 harden_ci.log
             tail -12 harden_ci.log | while IFS= read -r line; do
@@ -210,9 +210,9 @@ jobs:
       # Signoff is judged from final/metrics.json, never from logs.
       - name: Signoff gate (check_metrics.py)
         run: |
-          metrics="$(find sky130/runs -path '*/final/metrics.json' 2>/dev/null | sort | tail -1)"
+          metrics="$(find kits/sky130/runs -path '*/final/metrics.json' 2>/dev/null | sort | tail -1)"
           test -n "$metrics" || { echo "::error::no final/metrics.json produced"; exit 1; }
-          python3 sky130/check_metrics.py "$metrics"
+          python3 kits/sky130/check_metrics.py "$metrics"
 
       - name: Upload signoff results (GDS, netlists, metrics, reports)
         if: always()
@@ -220,6 +220,6 @@ jobs:
         with:
           name: vesta-sky130-signoff
           path: |
-            sky130/runs/*/final
-            sky130/runs/*/resolved.json
+            kits/sky130/runs/*/final
+            kits/sky130/runs/*/resolved.json
           if-no-files-found: error

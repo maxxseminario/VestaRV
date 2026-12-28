@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 TOP=vesta
-COMMON=../hdl/common
+COMMON=../../hdl/common
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "${WORKDIR}"' EXIT
 

@@ -13,6 +13,8 @@ import re
 import subprocess
 import sys
 
+from check_open_kits import stray_kit_paths
+
 # THE REQUIRED SET. Every entry below must be present in .bazelignore.
 #
 # Block one is the root-level EDA working trees - the ~450 GB the header
@@ -29,7 +31,7 @@ import sys
 # whatever .bazelignore actually lists.
 REQUIRED_ENTRIES = (
     # Root-level EDA working trees.
-    "kits",
+    "kits/private",
     "signoff_mp",
     "xcelium",
     "xcelium.d",
@@ -232,6 +234,19 @@ def main(argv):
                     allowed_total += 1
                 else:
                     leaks.append((entry, rel))
+        # Bazel walks every folder in kits/ but private/, also when git ignores it.
+        kits = os.path.join(root, "kits")
+        names = os.listdir(kits) if os.path.isdir(kits) else []
+        walked = [n for n in names if os.path.isdir(os.path.join(kits, n))
+                  and n != "private" and stray_kit_paths(["kits/%s/x" % n])]
+        if walked:
+            failed = True
+            print("FAIL: %d local folder(s) in kits/ are not public:" % len(walked))
+            for name in sorted(walked):
+                print("  kits/%s" % name)
+            print("  Bazel would load them. Move them to kits/private/.")
+        leaks += [("kits", rel) for rel in stray_kit_paths(tracked_under(root, "kits"))
+                  if ("kits/private", rel) not in leaks]
         if leaks:
             failed = True
             print("FAIL: %d tracked file(s) under an ignored tree are not on"

@@ -254,14 +254,14 @@ py_test(
     args = [
         "$(location run_isa.sh)",
         "$(location defs.bzl)",
-        "$(location //sky130:synth.sh)",
-        "$(location //sky130:sim/Makefile)",
+        "$(location //kits/sky130:synth.sh)",
+        "$(location //kits/sky130:sim/Makefile)",
     ],
     data = [
         "defs.bzl",
         "run_isa.sh",
-        "//sky130:sim/Makefile",
-        "//sky130:synth.sh",
+        "//kits/sky130:sim/Makefile",
+        "//kits/sky130:synth.sh",
     ],
     main = "source_list_sync_test.py",
 )

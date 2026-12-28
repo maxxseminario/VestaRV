@@ -30,8 +30,8 @@ GHDL="${GHDL:-ghdl}"
 RISCV_PREFIX="${RISCV_PREFIX:-riscv-none-elf-}"
 TIMEOUT_S="${TIMEOUT_S:-90}"
 
-# Curated analysis order. This list must stay in step with sky130/synth.sh and
-# sky130/sim/Makefile, and ClkGate must come from hdl/common/sim/ rather than
+# Curated analysis order. This list must stay in step with kits/sky130/synth.sh and
+# kits/sky130/sim/Makefile, and ClkGate must come from hdl/common/sim/ rather than
 # from a synthesis stub.
 SOURCES=(
     "$COMMON/constants.vhd"

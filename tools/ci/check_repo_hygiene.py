@@ -15,6 +15,8 @@ import re
 import subprocess
 import sys
 
+from check_open_kits import stray_kit_paths
+
 # THE SIZE CEILING.
 #
 # 16 MiB, chosen by measurement rather than taste: the largest tracked file at
@@ -47,9 +49,9 @@ RCF_BLESSED_DIR = "tools/cosim/gate"
 # WHAT STAYS LOCAL.
 #
 # Local flow files, not tracked. Kept in step with the same entries in .gitignore,
-# which "git add -f" can bypass.
+# which "git add -f" can bypass. kits/ has a list of its own, PUBLIC in check_open_kits.py.
 LOCAL_ONLY = re.compile(
-    r"^(kits|genus|innovus|innovus_mp|signoff_mp|cpf|std_cells|private|xcelium)(/|$)"
+    r"^(genus|innovus|innovus_mp|signoff_mp|cpf|std_cells|private|xcelium)(/|$)"
     r"|^tools/pnr/(?!die_logo/)"
     r"|^tools/cosim/gate/flow/"
     r"|^tools/python/(\w*InnovusPins\.py|MCU\.io|fix_lef_from_abstract\.py"
@@ -216,7 +218,7 @@ def inspected_paths(root, base):
     if base is None:
         return run_git(root, ["ls-files", "-z"])
     changed = run_git(root, ["diff", "--name-only", "-z",
-                             "--diff-filter=AM", "%s...HEAD" % base])
+                             "--no-renames", "--diff-filter=AM", "%s...HEAD" % base])
     # A path can be added on the branch and removed again by a later commit
     # in a merge, so intersect with what is actually tracked now.
     tracked = set(run_git(root, ["ls-files", "-z"]))
@@ -278,7 +280,7 @@ def main(argv):
     rcf = []
     oversize = []
     in_ignored = []
-    local_only = [rel for rel in paths if LOCAL_ONLY.search(rel)]
+    local_only = [rel for rel in paths if LOCAL_ONLY.search(rel)] + stray_kit_paths(paths)
 
     for rel in paths:
         if rel.endswith(".rcf") and os.path.dirname(rel) != RCF_BLESSED_DIR:

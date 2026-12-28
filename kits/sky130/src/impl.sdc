@@ -1,3 +1,9 @@
+# Copyright 2022-2025 UmbraLogic Technologies LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# From LibreLane 3.0.5, librelane/examples/spm/src/impl.sdc.
+# Modified for VestaRV: the resetn block at the end is added.
+
 set clock_port __VIRTUAL_CLK__
 if { [info exists ::env(CLOCK_PORT)] } {
     set port_count [llength $::env(CLOCK_PORT)]

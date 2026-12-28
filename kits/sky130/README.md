@@ -6,6 +6,9 @@ Result: magic DRC 0, KLayout DRC 0, LVS 0, antenna 0, setup and hold clean at al
 125 ns (8 MHz), worst slack +26.5 ns setup and +0.42 ns hold; 401k instances (273k of them fill),
 1.64 mm² die, `sky130_fd_sc_hd`. Max slew and max cap are not gated and still report violations.
 
+New to the tools: [from zero to a sky130 layout](GUIDE.md).
+Rules for the files in this folder: [process kits](../README.md).
+
 ## Prerequisites
 
 - GHDL ≥ 5.x (VHDL→Verilog bridge; LibreLane has no VHDL frontend).
@@ -16,7 +19,7 @@ Result: magic DRC 0, KLayout DRC 0, LVS 0, antenna 0, setup and hold clean at al
 ## Run
 
 ```sh
-cd sky130
+cd kits/sky130
 ./synth.sh                                               # VHDL -> src/vesta.v (generated)
 python3 -m librelane --pdk-root <PDK_ROOT> config.yaml   # ~2 h on 16 threads -> runs/<tag>/final/
 cd sim && make                                           # cocotb smoke: results.xml + vesta_smoke.vcd
@@ -29,16 +32,18 @@ Verify signoff from `runs/<tag>/final/metrics.json`, not the logs: `magic__drc_e
 
 | File | Role |
 |---|---|
+| `kit.json` | PDK name, licence, source and pinned revision |
 | `synth.sh` | Curated VHDL analysis order; swaps the behavioural clock gate for `sky130_fd_sc_hd__dlclkp_4` |
 | `config.yaml` | LibreLane config; comments record the timing recipe |
 | `pin_order.cfg`, `src/impl.sdc`, `src/signoff.sdc` | Pins and constraints (async `resetn` false-pathed) |
+| `LICENSES/` | Licence of the two `.sdc` files, which come from LibreLane |
 | `sim/` | cocotb-on-GHDL smoke test: core fetches and executes a 3-instruction program |
 | `check_metrics.py` | Signoff gate on `final/metrics.json` |
 
 ## Bazel (verification only)
 
 The flow above is not Bazel-managed. Bazel runs the GHDL ISA regression over the same RTL,
-with GHDL built from source. From the repo root (Bazel overview: [root README](../README.md#build-and-verify)):
+with GHDL built from source. From the repo root (Bazel overview: [root README](../../README.md#build-and-verify)):
 
 ```sh
 sh tools/get_bazel.sh

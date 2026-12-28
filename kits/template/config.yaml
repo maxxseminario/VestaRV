@@ -1,0 +1,14 @@
+# VestaRV core on <pdk>: LibreLane settings.
+DESIGN_NAME: vesta
+VERILOG_FILES: dir::src/vesta.v
+
+# Start slow. sky130 closes at 125 ns.
+CLOCK_PERIOD: <ns>
+CLOCK_PORT: clk
+IO_DELAY_CONSTRAINT: 10
+PNR_SDC_FILE: dir::constraints.sdc
+SIGNOFF_SDC_FILE: dir::constraints.sdc
+
+# Yosys reports loops through the register file muxes that are not real; see
+# kits/sky130/README.md.
+ERROR_ON_SYNTH_CHECKS: false

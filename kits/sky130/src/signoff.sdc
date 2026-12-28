@@ -1,3 +1,9 @@
+# Copyright 2022-2025 UmbraLogic Technologies LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# From LibreLane 3.0.5, librelane/examples/spm/src/signoff.sdc.
+# Modified for VestaRV: the resetn block at the end is added.
+
 # Compared to the implementation SDC, the signoff SDC relaxes
 # max capacitance and transition constraints. (Which are intentionally over-
 # constrained for implementation to yield better results.)

@@ -1,0 +1,7 @@
+{
+  "pdk": "<pdk>",
+  "licence": "<licence>",
+  "source": "<source>",
+  "revision": "<revision>",
+  "cell_prefixes": ["<prefix>"]
+}

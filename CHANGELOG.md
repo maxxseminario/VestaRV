@@ -30,7 +30,8 @@ anchored to.
 ## [Unreleased]
 
 ### Added
-- Physical CI (`physical.yml`): sky130 RTL-to-GDSII on GitHub-hosted runners — GHDL bridge and cocotb smoke on every PR/push, full LibreLane hardening weekly, on label, on dispatch and on release tags; signoff gated by `sky130/check_metrics.py` on `final/metrics.json`.
+- Physical CI (`physical.yml`): sky130 RTL-to-GDSII on GitHub-hosted runners — GHDL bridge and cocotb smoke on every PR/push, full LibreLane hardening weekly, on label, on dispatch and on release tags; signoff gated by `kits/sky130/check_metrics.py` on `final/metrics.json`.
+- Process kits have their own folder: `sky130/` moved to `kits/sky130/`, with a guide from zero to a layout, and `kits/template/` starts a new open kit. `tools/ci/check_open_kits.py` keeps closed process data out.
 - Release automation (`release.yml`): a `vX.Y.Z` tag re-proves the physical flow and publishes a GitHub Release with this changelog's section as notes and the signoff bundle, bridge netlist and TRM as assets.
 - Merge-queue support (`.github/MERGE_QUEUE.md`, `merge_group` triggers on the fast CI jobs).
 

@@ -14,9 +14,14 @@ innovus/
 innovus_mp/
 signoff_mp/
 cpf/
-# Local folder with one subfolder per process kit. The folders above can be links
-# into it, and a rule that ends in a slash does not match a link.
-/kits
+# Process kits. Only the kits named here are public; anything else in kits/ stays local.
+# Closed kits go to kits/private/. tools/ci/check_open_kits.py keeps the same list.
+/kits/*
+!/kits/README.md
+!/kits/sky130/
+!/kits/template/
+# The folders above can be links into a kit, and a rule that ends in a slash does not
+# match a link.
 /genus
 /innovus
 /signoff_mp
@@ -360,15 +365,6 @@ bazel-vestarv
 .bazelrc.user
 # The bazelisk binary itself is fetched by tools/get_bazel.sh, not committed.
 tools/bin/bazel
-
-# The sky130 open-source physical flow: the generated bridge netlist, the
-# LibreLane run directories and the cocotb smoke-test outputs. All are rebuilt by
-# the physical workflow.
-sky130/src/vesta.v
-sky130/runs/
-sky130/sim/sim_build/
-sky130/sim/results.xml
-sky130/sim/*.vcd
 
 # The analog interfacing overlay, kept outside the public tree. private/analog/
 # mirrors the original paths of the AFE2 and BIASG RTL, the register descriptions,

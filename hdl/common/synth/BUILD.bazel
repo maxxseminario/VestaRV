@@ -183,8 +183,8 @@ ghdl_synth_test(
 # makes the binding UNBOUND rather than absent, and an unbound component in a
 # synthesis run is exactly the class of defect this gate exists to catch.
 # ClkGate must come from hdl/common/sim/, not the ARM cell of the same entity
-# name in commune/.  Keep this list in step with run_isa.sh, sky130/synth.sh and
-# sky130/sim/Makefile.
+# name in commune/.  Keep this list in step with run_isa.sh, kits/sky130/synth.sh and
+# kits/sky130/sim/Makefile.
 VESTA_RTL_PATHS = [
     "hdl/common/constants.vhd",
     "hdl/common/MemoryMap.vhd",

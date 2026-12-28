@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # VestaRV: run the full open-source simulate and verify flow: the cocotb/GHDL
-# smoke test in sky130/sim, then the GHDL ISA regression in isa/run_isa.sh.
+# smoke test in kits/sky130/sim, then the GHDL ISA regression in isa/run_isa.sh.
 #   ./opensource_sim/run_sim.sh [suite ...]           both stages
 #   ./opensource_sim/run_sim.sh --smoke-only          the smoke test only
 #   ./opensource_sim/run_sim.sh --isa-only [suite ...] the ISA suite only
@@ -80,10 +80,10 @@ ISA_RESULT="SKIPPED"
 ISA_LINE=""
 EXIT_CODE=0
 
-# 1. The cocotb/GHDL smoke test in sky130/sim.
+# 1. The cocotb/GHDL smoke test in kits/sky130/sim.
 if [ "$RUN_SMOKE" -eq 1 ]; then
-    log "=== smoke test: make -C sky130/sim ==="
-    SMOKE_DIR="$REPO_ROOT/sky130/sim"
+    log "=== smoke test: make -C kits/sky130/sim ==="
+    SMOKE_DIR="$REPO_ROOT/kits/sky130/sim"
     RESULTS_XML="$SMOKE_DIR/results.xml"
     rm -f "$RESULTS_XML"
 
@@ -132,7 +132,7 @@ fi
 # Summary.
 echo
 echo "=== opensource_sim run summary ==="
-echo "  smoke test (sky130/sim) : $SMOKE_RESULT"
+echo "  smoke test (kits/sky130/sim) : $SMOKE_RESULT"
 if [ -n "$ISA_LINE" ]; then
     echo "  ISA suite                : $ISA_RESULT  ($ISA_LINE)"
 else

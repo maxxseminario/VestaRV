@@ -1,11 +1,11 @@
 # VestaRV: cocotb 2.x smoke test for the vesta core on GHDL. Run `make` from this
 # directory; it needs ghdl, cocotb 2.x and a host gcc and make.
-# The sources come from ../../hdl/common in a curated dependency order that must
+# The sources come from ../../../hdl/common in a curated dependency order that must
 # stay in step with ../synth.sh: sim/ClkGate.vhd is the only ClkGate.
 SIM ?= ghdl
 TOPLEVEL_LANG = vhdl
 
-COMMON = $(PWD)/../../hdl/common
+COMMON = $(PWD)/../../../hdl/common
 
 VHDL_SOURCES = \
     $(COMMON)/constants.vhd \

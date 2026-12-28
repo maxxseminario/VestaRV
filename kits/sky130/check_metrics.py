@@ -17,7 +17,7 @@ import json
 import sys
 
 # Metric -> what a nonzero value means. The six are the signoff definition from
-# sky130/README.md ("magic DRC 0 / KLayout DRC 0 / LVS 0 / setup and hold clean
+# kits/sky130/README.md ("magic DRC 0 / KLayout DRC 0 / LVS 0 / setup and hold clean
 # at all 9 corners").
 GATES = [
     ("magic__drc_error__count", "magic DRC errors"),

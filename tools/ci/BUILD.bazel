@@ -7,6 +7,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "check_bazelignore.py",
     "check_line_endings.py",
+    "check_open_kits.py",
     "check_repo_hygiene.py",
     "check_vhdl_style.py",
 ])
@@ -95,22 +96,29 @@ py_test(
 py_test(
     name = "check_bazelignore_test",
     size = "small",
-    srcs = ["check_bazelignore.py"],
+    srcs = [
+        "check_bazelignore.py",
+        "check_open_kits.py",
+    ],
     args = [
         "--root",
         ".",
         "--no-git",
     ],
     data = ["//:.bazelignore"],
+    imports = ["."],
     main = "check_bazelignore.py",
 )
 
-# NOT WIRED HERE: check_line_endings.py and check_repo_hygiene.py
+# NOT WIRED HERE: check_line_endings.py, check_repo_hygiene.py and check_open_kits.py
 #
-# Both are git-based by design - one reads the byte-level state of every
-# tracked file, the other asks what a branch added - and a bazel test runs in
+# All are git-based by design - one reads the byte-level state of every
+# tracked file, one asks what a branch added, one asks git for the tracked
+# files and the ignore rules of the open kits - and a bazel test runs in
 # a sandbox with no .git, so there is nothing for them to grade there. They
 # run CI-side only, straight from the workspace:
 #
 #     python3 tools/ci/check_line_endings.py
 #     python3 tools/ci/check_repo_hygiene.py --base <merge-base>
+#     python3 tools/ci/check_open_kits.py
+#     python3 tools/ci/check_open_kits_test.py

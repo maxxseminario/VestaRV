@@ -9,6 +9,7 @@ Run from the repo root with host `python3` (3.6) or CI's 3.11. Exit 0 = pass, 1 
 | `check_vhdl_style.py [path…] [--all]` | VHDL is ASCII only (no smart quotes, dashes, arrows, NBSP) | `//tools/ci:check_vhdl_style_test` |
 | `check_bazelignore.py` | `.bazelignore` names every EDA output tree; no tracked files under them | `//tools/ci:check_bazelignore_test` (`--no-git` half) |
 | `check_repo_hygiene.py [--base main]` | No tracked `*.rcf`, nothing over 16 MiB, nothing under an ignored tree, no local flow file | CI only |
+| `check_open_kits.py` | `kits/`: only the public kits are tracked; there, allowed licences, no PDK data, no banned file, foundry name or local path | CI only |
 
 Rules:
 
@@ -21,6 +22,10 @@ Rules:
   frozen or vendored). Un-freezing a tree means deleting its line in the same commit.
 - `check_bazelignore.py`: the required set is a constant in the script; the tracked-content
   half needs a real `.git`, so CI also runs the script bare.
+- `check_open_kits.py`: the rules are in [`kits/README.md`](../../kits/README.md). `PUBLIC` in the
+  script names what git may track in `kits/`; `check_repo_hygiene.py` and `check_bazelignore.py`
+  use the same list. `check_open_kits_test.py` adds one fault at a time to a copy of the kits;
+  CI runs it next to the check.
 
 ## Synthesis census (related gates, `toolchains/ghdl/`)
 
