@@ -1,65 +1,34 @@
-# hdl/common: shared multi-core RTL
+# Shared RTL
 
-Live RTL for every `platform/common/` configuration (Castalia, Argus, the ASIC and
-FPGA defaults): core, peripherals, multi-hart fabric and top level. All RTL changes
-go here; `hdl/argus/` and `hdl/myshkin/` are frozen snapshots.
+The RTL of every chip that [`platform/common/`](../../platform/common/README.md) generates.
 
 ## Rules
 
-- `MCU.vhd` and `MemoryMap.vhd` are generated; never hand-edit them. Regenerate with
-  `tools/bin/bazel run //:generate` (writes `platform/common/out/hdl/`) or hermetically
-  with `tools/bin/bazel build //platform/common:chip_artifacts_castalia`.
-  `//platform/common:check_mcu_vhd_test` and `:check_memorymap_vhd_test` fail on any
-  difference between the tracked files and a fresh generation.
-- Register packages in `regs/vhdl/` are generated from SystemRDL in `regs/rdl/`;
-  regenerate with `tools/bin/bazel run //:regs` ([`regs/README.md`](regs/README.md)).
-- Every clock-domain crossing uses `entity work.sync` (`sync.vhd`), instance named
-  `u_sync_<signal>`. The manifest gate and Genus census enforce it
-  ([`cdc/README.md`](cdc/README.md)).
-- Gate clocks with `ClkGate` (`commune/`), never with combinational enables.
+- Never edit `MCU.vhd`, `MemoryMap.vhd` or `pin_functions.vhd` by hand. `tools/bin/bazel run //:generate` writes new
+  ones to `platform/common/out/hdl/`, and tests compare them with the tracked files.
+- The packages in `regs/vhdl/` are generated too: [`regs/`](regs/README.md).
+- Every clock-domain crossing uses `entity work.sync`, with an instance named `u_sync_<signal>`:
+  [`cdc/`](cdc/README.md).
+- Gate a clock with `ClkGate`, never with combinational logic.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `MCU.vhd`, `MemoryMap.vhd` | Generated top level (port list = chip pads) and address constants |
-| `pin_functions.vhd` | Generated part of the top level: the pins with their alternate functions, and the types for them |
-| `orch_tile.vhd` | Hart 0 orchestrator tile, full chip ISA |
-| `hart_tile.vhd` | Hardened tile; every hart when `orchestrator = false` |
-| `mp_arbiter.vhd`, `resv_unit.vhd` | Round-robin shared-window arbiter; global LR/SC reservation table |
-| `clint.vhd`, `mutex_bank.vhd`, `irq_router.vhd` | Timer/software interrupts, hardware mutexes, per-hart interrupt routing |
-| `pwr_ctrl.vhd` | MTCMOS gate/wake sequencing of tile power domains |
-| `tile_isolation.vhd` | Isolation clamps: holds the outputs of a tile at 0 while its power is off |
-| `debug_module.vhd`, `jtag_dtm.vhd` | Debug transport (`debug.enable`) |
-| `adddec.vhd`, `constants.vhd`, `afe_stub.vhd` | Address decoder, global types, analog front-end stub |
-| `sync.vhd`, `w1c_flags.vhd` | Clock-domain synchronizer; write-one-to-clear flags set from another clock |
-| `periph_regs.vhd`, `regs/` | Shared register-file module; SystemRDL sources and generated packages |
-| [`vesta/`](vesta/README.md) | Core: multicycle FSM (`fsm_unit.vhd`), decoders, ALU, divider, CSRs, PMP, FPU, IRQ handler, tracer |
-| `periph/` | GPIO, SPI, QSPI, UART, I2C, I2CTarget, I3C, TIMER, PWM, RTC, OneWire, DMA, EVFAB, TRNG, NFC, NPU, SYSTEM |
-| `commune/` | Clock gate, divider, glitch-free clock mux, CRC16, NPU floating-point units, memory wrappers |
-| `sim/` | Behavioural models: RAM, ROM, clock cells, oscillator, POR |
-| `tb/`, `synth/`, `power/`, `cdc/` | Unit benches, synthesizability, isolation-clamp audit, CDC gate |
+| `MCU.vhd`, `MemoryMap.vhd`, `pin_functions.vhd` | Generated top level, addresses, and pins with their alternate functions |
+| [`vesta/`](vesta/README.md) | The core |
+| `orch_tile.vhd`, `hart_tile.vhd` | Hart 0 with the full ISA; the hardened tile, used for every hart when `orchestrator` is false |
+| `mp_arbiter.vhd`, `resv_unit.vhd` | Round-robin arbiter of the shared memory; LR/SC reservations |
+| `clint.vhd`, `mutex_bank.vhd`, `irq_router.vhd` | Timer and software interrupts, hardware mutexes, interrupt routing |
+| `pwr_ctrl.vhd`, `tile_isolation.vhd` | Power gating of the tiles; clamps that hold the outputs of an unpowered tile at 0 |
+| `debug_module.vhd`, `jtag_dtm.vhd` | Debug module and JTAG transport |
+| `periph/` | Peripherals |
+| `periph_regs.vhd`, `regs/` | [Shared register file](regs/REGFILE.md) and its tables |
+| `sync.vhd`, `w1c_flags.vhd` | Synchronizer; write-1-to-clear flags set from another clock |
+| `adddec.vhd`, `constants.vhd`, `afe_stub.vhd` | Address decoder, common types, stub of the analog front end |
+| `commune/`, `macros/` | Clock cells, CRC16, NPU arithmetic, memory wrappers |
+| `sim/` | Behavioral models of memories, clock cells, oscillators and reset |
+| `tb/`, `synth/`, `cdc/`, `power/` | Unit benches, synthesis check, crossing check, isolation clamp check |
 
-The core executes fetch→decode→execute→writeback under one FSM with stack-based
-re-entrant interrupts (vector count `NUM_IRQS` in `MemoryMap.vhd`). ISA knobs and the
-per-hart-class table are in the [root README](../../README.md) and the
-[Castalia TRM](../../implementations/asic/castalia/docs/TRM.pdf).
-
-## How the tree is consumed
-
-- GHDL simulation and unit benches through `//hdl:vhdl_sources` and
-  `//hdl/common/tb:tb_vhdl_sources`.
-- Genus synthesis and Xcelium simulation compile this tree directly (outside Bazel,
-  after `source cdspaths.sh`).
-- FPGA builds swap ASIC cells for the stand-ins in [`hdl/fpga/`](../fpga/README.md).
-
-## Test
-
-| Target | Covers |
-|---|---|
-| `//hdl/common/tb:all` | GHDL unit benches (core blocks and peripherals) |
-| `//hdl/common/synth:synth` | Synthesizability of every block |
-| `//opensource_sim:isa_regression` | Nine GHDL ISA suites; one image: `//opensource_sim/isa:rv32ui-p-add` |
-| `//hdl/common/cdc:cdc_manifest_test` | Sync instances and waiver list unchanged |
-| `//tools/python:check_core_readme_test` | Core guide names every state and file |
-| `//tools/python:check_entity_defaults_test` | Generic defaults in `vesta.vhd`, `hart_tile.vhd` agree with the generator |
+GHDL runs through Bazel. Genus and Xcelium read this folder directly, after `source cdspaths.sh`. FPGA builds replace the
+ASIC cells with [`hdl/fpga/`](../fpga/README.md). The tests are listed in [`hdl/`](../README.md).

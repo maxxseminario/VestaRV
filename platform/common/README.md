@@ -1,134 +1,107 @@
-# Castalia chip generator
+# Chip generator
 
-Generator for the VestaRV multi-core chips: Castalia (5 harts: soft orchestrator on hart 0,
-four rv32iac_zmmul tiles) and Argus (18 harts). `python/generate.py` is the single source of truth
-for the memory map, pinout, generated RTL, headers, linker scripts and TRM. Register maps
-come from SystemRDL ([`tools/rdl/README.md`](../../tools/rdl/README.md)). Outputs land in
-`out/`, `config/` and `latex/TRM/`; the tracked RTL in `hdl/common/` is never written, and
-gates prove the generated VHDL is a drop-in for it. Bazel overview: [root README](../../README.md#build-and-verify).
+`python/generate.py` generates a VestaRV chip from one JSON configuration: memory map, pinout, RTL, headers, linker
+scripts and the reference manual (TRM). It builds Castalia (5 harts), Argus (18 harts) and the smaller FPGA and ASIC
+chips. The register maps come from SystemRDL ([`tools/rdl/`](../../tools/rdl/README.md)). The generator never writes the
+tracked RTL in `hdl/common/`; tests compare the two.
 
-## Running the generator
+## Use
 
 From the repo root:
 
 ```sh
-sh tools/get_bazel.sh                                            # fetch bazelisk once
-tools/bin/bazel build //platform/common:chip_artifacts_castalia  # hermetic, sandboxed
-tools/bin/bazel test  //platform/...                             # generator gates
+sh tools/get_bazel.sh
+tools/bin/bazel run   //:generate -- --config platform/common/config/<cfg>.json --out <dir>
+tools/bin/bazel run   //:regs                                    # register descriptions first, then the generator
+tools/bin/bazel build //platform/common:chip_artifacts_castalia  # in the sandbox
+tools/bin/bazel test  //platform/...
 ```
 
-`//:generate` runs the same generator directly, writing to a directory of your choice:
+`--out` defaults to this folder. The configuration can also come from `CONFIG=` (Make) or `CHIP_CONFIG`
+(environment); two different files are an error.
 
-```sh
-tools/bin/bazel run //:generate -- --config platform/common/config/<cfg>.json --out <dir>
-tools/bin/bazel run //:regs        # .rdl -> VHDL packages -> C headers -> generator, in order
-```
-
-`--config` may also be given as `CONFIG=` (Make) or `CHIP_CONFIG` (environment); setting
-two different files is an error. `--out` defaults to this directory, which is the layout
-the byte-compare gates grade. Inputs (`hdl_templates/`, `latex/`, `config/rdl.json`) always
-come from this directory.
-
-Make, from `platform/common/` (`make help` lists everything):
+With Make, from this folder (`make help` lists everything):
 
 | Command | Action |
 |---|---|
 | `make generate [CONFIG=config/<cfg>.json]` | Generate in place |
-| `make chip` | `generate` plus TRM PDF |
-| `make show` | Print the resolved configuration and pad ring |
-| `make publish` / `make check-publish` | Copy TRM.pdf to `implementations/asic/castalia/docs/` / verify it is current |
-| `make verify [CONFIG=…] [SUITE=full]` | Stage generated RTL into Xcelium and run the ISA smoke suite; `SUITE=full` is the tape-out regression |
-| `make verify-lps [LPS_MODE=monitor\|plain\|nolps\|block]` | CPF-aware power-gate bench: gates tiles 1 and 4, checks clamps, relaunches |
-| `make iso-clamp-pertile` | Isolation-clamp audit on every per-tile (`afeTopology: per_tile`) overlay configuration, with negative controls; needs `private/analog/`. The Bazel row `//hdl/common/power:iso_clamp_pertile_test` runs the same check and reports SKIPPED without the overlay |
+| `make chip` | The same, plus the TRM as PDF |
+| `make show` | Print the resolved configuration and the pad ring |
+| `make publish`, `make check-publish` | Copy the TRM to `implementations/asic/castalia/docs/`, or check that it is current |
+| `make verify [CONFIG=...] [SUITE=full]` | Run the generated RTL under Xcelium: the smoke suite, or the tape-out regression |
+| `make verify-lps [LPS_MODE=monitor\|plain\|nolps\|block]` | Power-gate bench with the CPF: gates tiles 1 and 4, checks the clamps, starts them again |
+| `make iso-clamp-pertile` | Checks the isolation clamps of the per-tile overlay configurations; needs `private/analog/` |
 
-`make verify` and `verify-lps` need licensed Cadence tools and a host `riscv-none-elf-`
-toolchain. `make verify` is the only check that a configuration boots; only `verify-lps`
-exercises power intent. `xcelium/riscv_test/behavioral_mp/` is a smoke run, not the
-regression.
+`verify` and `verify-lps` need Cadence licences and a host `riscv-none-elf-` toolchain. Only `verify` shows that a
+configuration boots, and only `verify-lps` tests the power intent.
 
-## Targets and artifacts
+## Output
 
-| Target / output | Content |
+| Path | Contents |
 |---|---|
-| `//platform/common:chip_artifacts_castalia` | Full tree for the default chip, `config/castalia.json` |
-| `//platform/common:chip_artifacts_{argus,argus_debug,castalia_b,castalia_bench,asic_default,fpga_default,fpga_castalia,sky130_mcu}` | Same for the other configurations |
-| `//platform/common:castalia_*` | Single-file filegroups: `_mcu_vhd`, `_memorymap_vhd`, `_memorymap_h`, `_periph_s`, `_linker_scripts`, `_padring_tcl`, `_chip_data_js`, `_resolved_config`, … |
-| `//platform/common:trm_latex_tree` | Generated TRM LaTeX tree |
-| `//platform/common/latex/bazel:trm_pdf_local` | TRM PDF (host TeX, tagged `manual`) |
-| `out/hdl/MCU.vhd`, `pin_functions.vhd`, `MemoryMap.vhd` | Generated RTL, drop-in for `hdl/common/`; Argus has its pins and types in `MCU.vhd` |
-| `out/software/include/MemoryMap.h`, `periph.S` | C and assembly register definitions |
-| `out/linker-scripts/` | `memory.x`, `periph.x`, ROM/RAM size files |
-| `out/pnr/chip_top_padring.tcl` | Pad ring for the Innovus chip-top flow |
-| `out/web/chip_data.js`, `MemoryMap.json` | Machine-readable chip data (schema, defaults, memory map) |
-| `config/MemoryMap.json`, `ChipConfig.resolved.json`, `PadRing.json` | Memory map, resolved knobs, pad ring derived from the package model |
-| `latex/TRM/` | TRM LaTeX project |
+| `out/hdl/` | `MCU.vhd`, `MemoryMap.vhd`, `pin_functions.vhd` |
+| `out/software/include/` | `MemoryMap.h`, `periph.S` |
+| `out/linker-scripts/` | `memory.x`, `periph.x`, ROM and RAM sizes |
+| `out/pnr/chip_top_padring.tcl` | Pad ring for Innovus |
+| `out/web/` | Chip data for other tools |
+| `config/` | `MemoryMap.json`, `ChipConfig.resolved.json`, `PadRing.json` of the default chip |
+| `latex/TRM/` | LaTeX project of the TRM |
 
-## Gates
+Each configuration has a `chip_artifacts_<cfg>` target, and `//platform/common:castalia_*` selects single files.
+`//platform/common/latex/bazel:trm_pdf_local` builds the PDF with the TeX of the host.
 
-| Test (`//platform/common:` unless noted) | Proves |
-|---|---|
-| `check_mcu_vhd_test`, `check_memorymap_vhd_test` | Generated `MCU.vhd` / `MemoryMap.vhd` equal the tracked `hdl/common/` files |
-| `check_{common,castalia}_pin_functions_vhd_test` | The same for `pin_functions.vhd` |
-| `check_castalia_mcu_vhd_test`, `check_castalia_memorymap_vhd_test` | The same for the copies in `hdl/castalia/` |
-| `check_riscv_tb_vhd_test`, `check_castalia_riscv_tb_vhd_test` | Generated `riscv_tb.vhd` equals the tracked copies in `hdl/common/tb/` and `hdl/castalia/tb/` |
-| `check_memorymap_h_test` | `MemoryMap.h` compiles with the hermetic riscv-gcc |
-| `check_intro_names_test` | Every register/field named in the intro chapters exists |
-| `generation_determinism_test` | Two generations are byte-identical |
-| `argus_generation_test`, `argus_debug_generation_test`, `trm_latex_tree_test` | Both Argus configurations generate; TRM tree is complete |
-| `//platform/common/python:check_config_defaults_test` | Each knob's schema default equals its `_cfg()` fallback |
-| `//platform/common/latex/bazel:check_publish_test` | Published TRM is current (red until `make publish`) |
+A run with `CONFIG=` leaves `out/` on that chip and writes its resolved files to `out/config/`. Run `make generate` to
+return to Castalia.
 
 ## Configurations
 
-A configuration is a JSON file in `config/`, written by hand. Knobs: `_CONFIG_SCHEMA`
-in `python/generate.py`; unknown keys and out-of-range values are hard errors.
-
-| Config | Chip |
+| File in `config/` | Chip |
 |---|---|
-| `castalia.json` | Tape-out chip; equal to the built-in defaults |
-| `castalia_b.json` | Castalia with hart 0's ISA fully enabled |
-| `argus.json` | 18-hart Argus |
-| `argus_debug.json` | Argus plus the Debug Module, on the LQFP-100 that bonds JTAG |
-| `castalia_bench.json` | Castalia plus the ports that reach no pin, for benches that drive them |
-| `fpga_castalia.json` | Castalia plus the a0 ports, for the pass LEDs of an FPGA board |
-| `asic_default.json`, `fpga_default.json` | Minimal ASIC / FPGA starting points |
-| `sky130_mcu.json` | One-hart chip for the open sky130 process |
+| `castalia.json` | The tape-out chip; equal to the built-in defaults |
+| `castalia_b.json` | Castalia with every ISA extension on hart 0 |
+| `castalia_bench.json` | Castalia plus ports that reach no pin, for benches |
+| `argus.json`, `argus_debug.json` | Argus; the second one has the debug module and the LQFP-100 that bonds JTAG |
+| `fpga_default.json`, `asic_default.json` | Minimal starting points |
+| `fpga_castalia.json` | Castalia plus the `a0` ports for the pass LEDs |
+| `sky130_mcu.json` | One hart for the open sky130 process |
 
-Rules that change results:
+The knobs are defined in `_CONFIG_SCHEMA` in `generate.py`. An unknown key or a value out of range is an error.
 
-- A missing key takes the Castalia default; any other chip must pin what differs.
-- Keys starting with `_` are comments.
+- A missing key takes the Castalia value, so another chip must set everything that differs. Keys that start with `_`
+  are comments.
 - `chipName` is documentation only; the top entity is always `MCU`.
-- At `numHarts` 1, set `orchestrator` and `isa.minimalTiles` false.
-- `isa.minimalTiles` builds harts 1..N-1 as rv32iac, plus Zmmul when `isa.tileMul` is on:
-  tile code must be built without divide or B
-  and no binary may migrate between hart 0 and a tile.
-- `peripherals.cqAfeStubs` and `peripherals.qspi` share slot 12; set at most one.
-- `peripherals.cqAfeStubs` and `peripherals.pinmux` both claim 0x7C00; set at most one.
-- `peripherals.pinmux` (off by default) is for a package that bonds the pmx pads. No public model does;
-  a model that does must set it.
-- `debug.enable` requires `package.model` `castalia-lqfp100`, the only model bonding JTAG.
-- `testPorts.rawDmi` (off by default) adds the Debug Module's own `dmi_*` ports to `MCU`, for simulation.
-- `testPorts.a0` (off by default) makes each hart's `a0` a port of `MCU`. Without it the RTL benches read the
-  signals `a0` and `a0_<h>` inside `MCU` by external name; a gate-level bench needs the ports.
-- `memory.romSize` and `memory.tcmSizePerHart` must match the 8 KiB ROM and SRAM macros;
-  RTL asserts fail at elaboration otherwise.
-- A `CONFIG=` run leaves `out/` on that chip and writes its resolved config and pad ring to
-  `out/config/`; the tracked `config/*.json` follow only the default chip. Rerun
-  `make generate` to restore Castalia.
+- With `numHarts` 1, set `orchestrator` and `isa.minimalTiles` to false.
+- `isa.minimalTiles` builds harts 1 and up as rv32iac, plus Zmmul with `isa.tileMul`. Build tile code without divide
+  and B, and never move a binary between hart 0 and a tile.
+- `peripherals.cqAfeStubs` cannot be combined with `peripherals.qspi` (slot 12) or `peripherals.pinmux` (0x7C00).
+- `peripherals.pinmux` is for a package that bonds the pmx pads. No public package model does.
+- `debug.enable` needs `package.model` `castalia-lqfp100`, the only one that bonds JTAG.
+- `testPorts.rawDmi` adds the `dmi_*` ports of the debug module to `MCU`, for simulation.
+- `testPorts.a0` makes `a0` of each hart a port. RTL benches can read the signals by external name; a gate-level bench
+  needs the ports.
+- `memory.romSize` and `memory.tcmSizePerHart` must match the 8 KiB ROM and SRAM macros, or elaboration fails.
+
+## Gates
+
+In `//platform/common` unless noted:
+
+| Test | Checks |
+|---|---|
+| `check_*_vhd_test` | The generated VHDL equals the tracked files in `hdl/common/` and `hdl/castalia/` |
+| `check_intro_names_test` | Every register and field named in the TRM introductions exists |
+| `generation_determinism_test` | Two runs give identical bytes |
+| `argus_generation_test`, `argus_debug_generation_test`, `trm_latex_tree_test` | Argus generates; the TRM tree is complete |
+| `python:check_config_defaults_test` | Each default in the schema equals the one in the code |
+| `latex/bazel:check_publish_test` | The published TRM is current; fails until `make publish` |
 
 ## Extending
 
-- **Knob:** add it to `_CONFIG_SCHEMA` (validator) and `_CONFIG_META` (type, default,
-  bounds), read it with `_cfg('<key>', <default>)`, and keep both defaults equal
-  (`check_config_defaults_test`).
-- **Peripheral:** write its `.rdl` and registry entry ([`tools/rdl`](../../tools/rdl/README.md)),
-  declare the `PeripheralTemplate` in `generate.py` followed by `_rdlRegisters('<NAME>', p)`,
-  instantiate it with `CreatePeripheral`, and add
+- **Knob:** add it to `_CONFIG_SCHEMA` and `_CONFIG_META` and read it with `_cfg('<key>', <default>)`, with the same
+  default in both.
+- **Peripheral:** write its `.rdl` and registry entry ([`tools/rdl/`](../../tools/rdl/README.md)), declare the
+  `PeripheralTemplate` followed by `_rdlRegisters('<NAME>', p)`, instantiate it with `CreatePeripheral`, and add
   `latex/PeripheralIntroductions/<NAME>-intro-castalia-<date>.tex`.
-- **TRM prose:** edit `latex/TRM.template.tex` or the intro files, never `latex/TRM/`.
-  Figures are pre-converted PDFs: after editing an SVG run `python3 svg2pdf.py <name>` in
-  `latex/figures/` (needs `soffice` and ghostscript).
-- **Out-of-tree blocks:** `VESTA_OVERLAY` (or `"overlay"` in the config JSON) names a
-  directory mirroring the repo; contract in `python/overlay.py`. With no overlay the
-  generation is unchanged.
+- **TRM text:** edit `latex/TRM.template.tex` or the introductions, never `latex/TRM/`. After a change to an SVG, run
+  `python3 svg2pdf.py <name>` in `latex/figures/` (needs `soffice` and Ghostscript).
+- **Blocks outside the repo:** `VESTA_OVERLAY`, or `"overlay"` in the configuration, names a folder that mirrors the
+  repo. The contract is in `python/overlay.py`.
