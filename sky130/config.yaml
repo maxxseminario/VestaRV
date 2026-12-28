@@ -64,8 +64,8 @@ IO_PIN_ORDER_CFG: dir::pin_order.cfg
 
 # Technology-Specific Configs
 pdk::sky130*:
-  # 35 died in global routing (GRT-0116 congestion): the DELAY-strategy
+  # 35, 28 and 25 died in global routing (GRT-0116 congestion): the DELAY-strategy
   # netlist is buffer-rich and needs routing headroom. Die area is not a
   # goal for this example flow — keep it spacious.
-  FP_CORE_UTIL: 28
+  FP_CORE_UTIL: 22
   CLOCK_PERIOD: 125.0
