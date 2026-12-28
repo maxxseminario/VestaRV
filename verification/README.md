@@ -1,53 +1,33 @@
-# verification: VestaRV verification suite
+# Verification
 
-ISA test images, NPU golden model, CPI harness, benchmarks and the shared
-riscv-tests environment. Bazel fetches the pinned RISC-V compiler and GHDL; run
-from the repo root.
+Test images, models, coverage and property checks for VestaRV. Run from the repo root:
 
 ```sh
-sh tools/get_bazel.sh                    # bazelisk -> tools/bin/bazel
+sh tools/get_bazel.sh
 tools/bin/bazel test //verification/...
+tools/bin/bazel test //opensource_sim:isa_regression     # all ISA suites on the RTL, under GHDL
 ```
-
-| Target | Verb | Purpose |
-|---|---|---|
-| `//verification/isa:all_images` | build | every ISA image, flashed and unflashed |
-| `//verification/isa:ci_rcfs`, `:ci_images` | build | the set `./build_mp_images.sh 4 rcf_ci` stages |
-| `//verification/isa:image_contract_test` | test | image word count, flash header, execute word, name length |
-| `//verification:env_headers`, `:env_p_linker_scripts` | build | p-mode environment every image builds against |
-| `//verification/npu/...` | test | NPU golden model and vector regeneration |
-| `//verification/cpi/...` | test | CPI against recorded values |
-| `//opensource_sim:isa_regression` | test | all nine ISA suites on the RTL under GHDL |
-
-Bazel overview: [root README](../README.md#build-and-verify).
 
 | Directory | Contents |
 |---|---|
-| [`isa/`](isa/README.md) | riscv-tests-derived instruction tests plus peripheral/boot suites |
-| [`npu/`](npu/README.md) | bit-exact Python model of the NPU datapath |
-| [`cpi/`](cpi/README.md) | cycles-per-instruction harness behind the TRM CPI tables |
-| `benchmarks/` | UCB riscv-bmarks (dhrystone, qsort, spmv, `mt-*`, `vec-*`, …) |
-| `mt/` | multi-threaded matmul/vvadd variants |
-| `env/` | riscv-tests environment (`encoding.h`, `p/`, `pm/`, `pt/`, `v/`) |
-| `formal/` | PSL property benches for the fabric and PMP |
+| [`isa/`](isa/README.md) | Instruction, peripheral and boot tests |
+| [`npu/`](npu/README.md) | Bit-exact Python model of the NPU datapath |
+| [`cpi/`](cpi/README.md) | Cycles per instruction, the source of the CPI tables in the TRM |
+| [`perf_mp/`](perf_mp/README.md) | Performance measurements on Castalia with all harts running |
+| [`coverage/`](coverage/README.md) | Code and state coverage under Xcelium |
+| `formal/` | PSL properties of the fabric, the PMP and the core: [status](formal/formal_status.md), [formal engines](formal/formal_lec.md) |
+| [`riscof/`](riscof/README.md) | RISC-V architecture tests |
+| [`gate_xmon/`](gate_xmon/README.md) | X detector for gate-level simulation |
+| [`myshkin_errata/`](myshkin_errata/README.md) | Reproduction of the Myshkin errata |
+| `env/` | riscv-tests environment; Bazel targets `//verification:env_headers` and `:env_p_linker_scripts` |
+| `benchmarks/`, `mt/` | riscv-tests benchmarks and multi-threaded kernels |
 
-## Outside Bazel
+`benchmarks/` and `mt/` build outside Bazel, with a host `riscv-none-elf-gcc`
+([`tools/build/`](../tools/build/README.md)): `make -C verification/benchmarks`, `make -C verification/mt`.
 
-`benchmarks/` and `mt/` are not in the Bazel graph; build with `make` and a host
-`riscv-none-elf-gcc` ([`tools/build/README.md`](../tools/build/README.md)):
+## Conventions
 
-```sh
-make -C verification/benchmarks
-make -C verification/mt
-```
-
-## Pass/fail convention
-
-Tests write `a0`: `0xCAFEBABE` pass, `0xDEADBEEF` fail (`RVTEST_PASS`/`RVTEST_FAIL`
-in `env/p/riscv_test.h`). A hang is a fail.
-
-## Adding an ISA test
-
-Add the source under `isa/tests/<suite>/`; for a new suite also update
-`isa/BUILD.bazel` and `isa/Makefile`. Build with
-`tools/bin/bazel build //verification/isa:<suite>_rcfs`.
+- A test ends with `a0 = 0xCAFEBABE` for a pass or `0xDEADBEEF` for a fail (`RVTEST_PASS` and `RVTEST_FAIL` in
+  `env/p/riscv_test.h`). A hang is a fail.
+- To add an ISA test, put the source in `isa/tests/<suite>/`. For a new suite, also change `isa/BUILD.bazel` and
+  `isa/Makefile`. Build it with `tools/bin/bazel build //verification/isa:<suite>_rcfs`.

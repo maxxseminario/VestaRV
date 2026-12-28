@@ -21,7 +21,7 @@ tools/bin/bazel test //verification/npu/...     # from the repo root
 | `:validate_mlp` | runner binary; `bazel run` with an absolute `--data-dir` for the mismatch trace |
 | `:npu_golden_model`, `:xnor_gen_lib` | libraries: fixed-point arithmetic, XNOR encoders |
 
-All labels are in `//verification/npu`. Bazel overview: [root README](../../README.md#build-and-verify).
+All labels are in `//verification/npu`.
 
 ## Files
 

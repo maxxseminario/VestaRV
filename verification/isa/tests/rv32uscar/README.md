@@ -1,9 +1,7 @@
 # rv32uscar: bugs that reached silicon
 
-A scar is the mark a bug left on a taped-out chip. Each test here reproduces one defect from the
-Myshkin errata, and must fail if that defect returns. Nothing joins this directory unless the bug
-was in a taped-out design: a bug caught before tape-out is a regression test, and belongs in its
-ordinary suite.
+Each test here reproduces one defect from the Myshkin errata and must fail if that defect returns.
+Only a bug from a taped-out chip belongs here; a bug found earlier gets a test in its ordinary suite.
 
 Run them with the rest of the regression (`make verify SUITE=full`), or alone:
 

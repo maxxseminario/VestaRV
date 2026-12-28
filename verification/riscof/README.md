@@ -34,12 +34,11 @@ changes with it. `report.py` reads the signatures itself rather than RISCOF's ve
 
 ## What differs from a stock RISCOF target
 
-- The test environment is the stock one: the official `arch_test.h`, trap handlers in
-  shared RAM with the test body (`HANDLERS=stock`, the default since 2026-11-28).
-  `HANDLERS=tcm` has `sim/patch_arch_test.py` move the handlers into the running hart's
-  TCM, the workaround for the CSR-stall defect (`repro/`) that the record before the
-  2026-11-04 core fixes was taken with. Only the 16 tests that instantiate a handler
-  (the 15 `privilege` tests and `cebreak-01`) differ between the two.
+- The test environment is the stock one: the official `arch_test.h`, with the trap handlers in
+  shared RAM next to the test body (`HANDLERS=stock`, the default). `HANDLERS=tcm` moves the
+  handlers into the TCM of the running hart (`sim/patch_arch_test.py`), a workaround for an
+  older core with the CSR-stall defect (`repro/`). Only the 16 tests with a handler (the 15
+  `privilege` tests and `cebreak-01`) differ.
 - Tests too large for the chip's RAM cannot link. `sim/split_big.py` makes slices of them
   with every case kept in exactly one slice; run those with `SUITE=<dir>/rv32i_m`.
 - `LOAD=preload` (default) bakes the shared-RAM body into the RAM macros at elaboration,

@@ -1,46 +1,48 @@
-# verification/myshkin_errata: Myshkin errata checks
+# Myshkin errata checks
 
-Directed checks of the Myshkin core and peripheral errata. Nothing here writes to `hdl/myshkin`
-or to the Myshkin tape-out tree.
+Directed tests for the errata of the Myshkin core and peripherals. Nothing here writes to `hdl/myshkin` or to the
+tape-out tree.
 
-| Script | Runs | Reference |
+| Script | Runs | On |
 |---|---|---|
-| `run.sh <dir>` | `errata.S` on a bare core, without and with a clock freeze | `hdl/myshkin`, or `MYSHKIN_RTL=<tape-out tree>/hdl/MCU` for the fabricated RTL |
-| `chip.sh <dir> behavioral [hdl]` | `errata.S -DCHIP` on the whole chip through the original `riscv_tb` | Fabricated RTL |
-| `chip.sh <dir> innovus` | The same on `MCU.xsim.v` with the sign-off SDF, about 14 minutes | Tape-out netlist |
-| `TEST=flash chip.sh <dir> <kind>` | `errata_flash.S`: a CSR read-modify-write executed from flash | As above |
-| `TEST=flash_irq RUN="9 ms" chip.sh <dir> <kind>` | `errata_flash_irq.S`: `IRQCR` after the boot ROM, and an interrupt during execution from flash | As above |
-| `TEST=periph RUN="180 ms" chip.sh <dir> <kind>` | `errata_periph.S`: SPI, UART, TIMER and I2C flags, I2C reads, clocks, reserved encodings, nested interrupts | As above |
-| `TEST=i2c RUN="60 ms" chip.sh <dir> <kind>` | `errata_i2c.S`: the I2C master with a slave that holds SCL low, its NACK flag, lost arbitration, and compressed shifts with bit 12 set | As above |
-| `TEST=lib RUN="20 ms" chip.sh <dir> behavioral` | `lib_test.c`: the C library of `platform/myshkin/gcc/lib` and `software/commune`: `RVISR`, sleep and wake, two interrupt sources in turn, watchdog registers. `LIBROOT=<tree>` takes the library from another checkout | Fabricated RTL |
-| `uart_rx.sh <dir>` | `uart_rx_tb.v`: the start edge of a byte at every phase of SMCLK, on UART0 alone, about 10 seconds | Tape-out netlist and SDF |
-| `TEST=clock_mux run.sh <dir>` | `clock_mux_tb.vhd`: short pulses when a clock select is taken back early, and none after four periods | As for `run.sh` |
+| `run.sh <dir>` | `errata.S` on a bare core, with and without a clock freeze | `hdl/myshkin`, or `MYSHKIN_RTL=<tape-out tree>/hdl/MCU` |
+| `TEST=clock_mux run.sh <dir>` | `clock_mux_tb.vhd`: short pulses when a clock select is taken back early | As above |
+| `chip.sh <dir> behavioral [hdl]` | `errata.S -DCHIP` on the whole chip | Fabricated RTL |
+| `chip.sh <dir> innovus` | The same, about 14 minutes | Tape-out netlist with SDF |
+| `uart_rx.sh <dir>` | `uart_rx_tb.v`: a start edge at every phase of SMCLK, about 10 seconds | Tape-out netlist with SDF |
 
-`lib_test.c` passes when it ends with `600D0001` and each result has the value in its comment.
+`TEST` and `RUN` select another program for `chip.sh <dir> <kind>`:
 
-`chip.sh` needs the Myshkin tape-out tree (fabricated RTL, IP, netlist, SDF), which is not in this
-repository. `hdl/myshkin` carries fixes made after tape-out, so only the tape-out RTL and netlist
-show what was fabricated; `hdl/myshkin` serves as the control for those fixes.
+| Setting | Program | Subject |
+|---|---|---|
+| `TEST=flash` | `errata_flash.S` | A CSR read-modify-write executed from flash |
+| `TEST=flash_irq RUN="9 ms"` | `errata_flash_irq.S` | `IRQCR` after the boot ROM; an interrupt during execution from flash. Needs the time limit |
+| `TEST=periph RUN="180 ms"` | `errata_periph.S` | SPI, UART, TIMER and I2C flags, I2C reads, clocks, reserved encodings, nested interrupts. About 40 minutes on the netlist |
+| `TEST=i2c RUN="60 ms"` | `errata_i2c.S` | I2C master: slave that holds SCL low, NACK, lost arbitration; compressed shifts with bit 12 set |
+| `TEST=lib RUN="20 ms"` | `lib_test.c`, `behavioral` only | The C library: `RVISR`, sleep, two interrupts in turn, watchdog. `LIBROOT=<tree>` takes it from another checkout |
 
-The mask image is `ip/rom_hvt_pg/rom_hvt_pg_tmax.rcf` in the tape-out tree, from the ROM compiler
-run of 2025-11-18. `ip/rom_hvt_pg/rom_hvt_pg_verilog.rcf` was later overwritten with a different
-image, and the behavioral ROM model opens it by absolute path, so `chip.sh` swaps both.
+## What it needs
 
-The chip program reports through the `a0` port: a marker `A5A50000+n`, then signature word `n`.
-In `errata_periph.S` and `errata_i2c.S` the comment at each `PUT n` gives the value of a chip without the defect, and the
-lines marked "workaround" use the same setup. In a copy of the RTL with the
-five `errata_i2c.S` defects corrected, results 0 to 20 are the good values and the core halts at 21.
-The last step of `errata_periph.S` stops MCLK, so `a0` stays at `600D0001`.
-Options: `LAST=1` (divider back to /1) or `LAST=2` (`SMCLKOFF`) selects that step, and `DEFS` takes
-`-DSLAVE` (SPI slave checks only), `-DSHORT` (clock and encoding checks only) or `-DFIRST=k` (one
-nested interrupt, `k` cycles after the first). `errata_flash_irq.S` stops in its third pass, so it needs
-the `RUN` limit.
+`chip.sh` and `uart_rx.sh` need the Myshkin tape-out tree, which is not in this repository. `hdl/myshkin` has fixes made
+after tape-out, so only the tape-out tree shows what was fabricated.
 
-On the netlist, results 0 to 18, `-DFIRST=k` and `flash_irq` were run with the timing checks on. The edge
-sweeps that start at result 19 place edges inside setup and hold windows, which spreads X, so all results
-from 19 on were run with `XRUN_OPTS=-notimingchecks`. `clock_mux` and the MCLK stop of `LAST=1` were run
-on the RTL only. The `periph` netlist run takes about 40 minutes.
+The mask image is `ip/rom_hvt_pg/rom_hvt_pg_tmax.rcf` in that tree. The file `rom_hvt_pg_verilog.rcf`, which the ROM
+model opens, was later overwritten with a different image; `chip.sh` swaps both.
 
-`TEST=i2c` gives the same results on the RTL and on the netlist, with and without the timing checks.
+## Reading the results
+
+- The program reports on the `a0` port: a marker `A5A50000+n`, then result `n`. The comment at each `PUT n` in
+  `errata_periph.S` and `errata_i2c.S` gives the value of a chip without the defect. Lines marked "workaround" use the
+  same setup.
+- `lib_test.c` passes when it ends with `600D0001` and each result has the value in its comment.
+- With the five `errata_i2c.S` defects corrected in the RTL, results 0 to 20 are good and the core halts at 21.
+- The last step of `errata_periph.S` stops MCLK, so `a0` stays at `600D0001`. `LAST=1` (divider back to 1) or
+  `LAST=2` (`SMCLKOFF`) selects the step.
+- `DEFS` takes `-DSLAVE` (SPI slave only), `-DSHORT` (clocks and encodings only) or `-DFIRST=k` (one nested interrupt,
+  k cycles after the first).
+
+On the netlist, `periph` results 0 to 18, `-DFIRST=k` and `flash_irq` ran with timing checks. The sweeps from result 19
+on place edges inside setup and hold windows, so they need `XRUN_OPTS=-notimingchecks`. `i2c` gives the same results on
+RTL and netlist, with and without timing checks. `clock_mux` and `LAST=1` ran on the RTL only.
 
 Do not edit `chip.sh` while it runs: bash reads the script as it goes.

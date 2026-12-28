@@ -1,92 +1,60 @@
-# Coverage collection, Castalia multi-hart
+# Coverage
 
-Xcelium code and FSM coverage over the behavioral suite at the shipped configuration
-(five harts), merged per hart class, plus hand-defined crosses from a monitor.
+Code and state coverage of Castalia under Xcelium, for the behavioral suite on all five harts. Results are merged for
+hart 0 and for the tiles separately. A monitor adds crosses of its own.
 
-| File | Job |
+| File | Role |
 |---|---|
-| `run_coverage.sh` | compile once, elaborate two snapshots, run a test list, keep per-test results |
-| `castalia.ccf` | coverage scope: every `vesta` subtree, the arbiter, the reservation unit, the mutex bank; toggle on `maindec`, `c_dec`, `mp_arbiter` |
-| `gen_cov_mon.py` | writes the monitor and the two tops, taking the enum literals from the RTL |
-| `ucis_dump.py` | reads one `.ucd` through `libucis.so` with ctypes |
-| `merge_cov.py` | merges by summation, reports per class, compares the tool against the monitor |
-| `compare_verdicts.py` | instrumented run against the uninstrumented reference |
-| `crosses.py` | prints the crosses from a merged JSON |
+| `run_coverage.sh` | Builds the snapshots, runs a test list and keeps the result of each test |
+| `castalia.ccf` | Scope: every `vesta`, the arbiter, the reservation unit and the mutex bank; toggle coverage of the decoders and the arbiter |
+| `gen_cov_mon.py` | Writes the monitor and the two top levels |
+| `ucis_dump.py`, `merge_cov.py` | Read the databases, merge them and compare the tool with the monitor |
+| `compare_verdicts.py` | Compares the run with coverage against the run without |
+| `crosses.py` | Prints the crosses |
 
-## Why there is no IMC here
-
-Xcelium 20.09 ships `imc` only with vManager, and an older IMC (IUS 15.2) rejects a 20.09
-database with `serialization exception`. 20.09 does install the UCIS read API, so the per-test
-databases are read through it and merged by key. All tests share one snapshot, hence one
-model, which is the condition that makes a sum equal to an IMC union merge.
-
-## Prerequisites, once per tree
-
-```sh
-tools/bin/bazel build //tools/rdl:all          # the wheels make generate needs; in a worktree, link tools/bin/bazel first
-make -C platform/common generate
-python3 tools/cosim/check_gate_files.py --restore
-python3 platform/common/python/verify_stage.py  # run from platform/common
-# then verification/isa/build_mp_images.sh with the printed NHARTS, RCF_DEST, GROUPS and
-# DEFINES, exactly as platform/common/verify.sh does it
-```
+Xcelium 20.09 comes without `imc`, and an older one cannot read its databases. The scripts read them through the UCIS
+library instead and add them up. This equals a union merge because all tests share one snapshot.
 
 ## Run
 
+Once per tree, from the repo root:
+
+```sh
+tools/bin/bazel build //tools/rdl:all
+make -C platform/common generate
+python3 tools/cosim/check_gate_files.py --restore
+(cd platform/common && python3 python/verify_stage.py)
+```
+
+Then run `verification/isa/build_mp_images.sh` with the `NHARTS`, `RCF_DEST`, `GROUPS` and `DEFINES` that the last
+command prints, as `platform/common/verify.sh` does.
+
 ```sh
 verification/coverage/run_coverage.sh build
-verification/coverage/run_coverage.sh run cov     # coverage + monitor
-verification/coverage/run_coverage.sh run base    # uninstrumented reference
+verification/coverage/run_coverage.sh run cov      # with coverage and monitor
+verification/coverage/run_coverage.sh run base     # without, as the reference
 verification/coverage/compare_verdicts.py <work>/results/base <work>/results/cov
 verification/coverage/run_coverage.sh merge
 ```
 
-`<work>` is `xcelium/riscv_test/cov_castalia`. A rerun skips tests that have a verdict file;
-`FORCE=1` reruns them. A test can be left out of a merge with `merge --exclude name`, which
-is the negative control: the state only that test enters must fall to zero.
+`<work>` is `xcelium/riscv_test/cov_castalia`. Tests that have a verdict are skipped; `FORCE=1` runs them again.
+`merge --exclude <name>` leaves a test out. As a negative control, the count of a state that only this test enters must
+fall to zero.
 
-Random streams go through the same runner with a different image directory and result tag:
+`IMG_DIR`, `TESTS_FILE` and `RUN_TAG` run another image set, such as random streams, and `merge --tag cov,<tag>` adds it:
 
 ```sh
-IMG_DIR=verification/isa/rcf_kf8k TESTS_FILE=list RUN_TAG=rand \
-    verification/coverage/run_coverage.sh run cov
+IMG_DIR=verification/isa/rcf_kf8k TESTS_FILE=list RUN_TAG=rand verification/coverage/run_coverage.sh run cov
 verification/coverage/run_coverage.sh merge --tag cov,rand --out merged_rand
 ```
 
-The v1.3.0 streams (`k3*`) run on hart 0 only. The K6 streams (`k6l*` legacy delivery, `k6s*`
-mtvec delivery; `tools/randgen/mp.py`) run on every hart under a timer storm with cross-hart
-IPIs, shared-window and contended AMO/LR-SC traffic, and check interrupt transparency
-themselves. In a worktree, `SIM_MODELS` and `ROM_ABS` point the runner at a ROM model and
-`rom.rcf` built in that tree instead of `~/vestarv`'s.
+`SIM_MODELS` and `ROM_ABS` select the ROM model and `rom.rcf`.
 
-## Current numbers (2026-12-05)
+## Debug states
 
-Catalog (194 rows) plus the `dbgcovmp` harness row, `merge --tag cov,dbg`, 195 databases, 0 shape
-mismatches. Reachable = 41 minus the config-dead states (orch 18, tile 20). The run still had the state
-INITIALIZE, which no core ever entered; it has since been removed, and its one transition is counted below.
-
-| `cpu_state` | hart 0 (orch) | harts 1-4 (tile) |
-|---|---|---|
-| reachable states reached | 23 / 23 | 21 / 21 |
-| transitions reached (of 118), catalog alone -> with the harness row | 46 -> 56 | 41 -> 49 |
-
-Unreached transitions outside the config-dead set (12 per class): INITIALIZE -> EXECUTE and
-EXECUTE -> IRQ_REST are dead by construction; a halt landing on an atomic's (or divide's) one-cycle
-check point, on IRQ_REST or on SLEEPING (`* -> DBG_SV`), a second interrupt at iret (IRQ_REST -> IRQ_SV),
-hart 0 SLEEPING -> MTRAP_SV and tile IRQ_REST -> SLEEPING are reachable but untested; IRQ_REST -> MTRAP_SV
-needs an ISR that leaves legacy delivery before iret; the tile SLEEPING hold is never sampled because a
-sleeping tile's clk_cpu is gated.
-
-## Harness rows (debug states)
-
-No catalog row can reach the debug states: entering debug mode needs a debugger. `run dbg` runs
-rows of the form `<image> <harness.tcl>` against a third snapshot, `cov_dbg`: the same `cov_top`
-and coverage model elaborated with `-ACCESS +rwc`, so a `tools/cosim/gate/behavioral_mp/dbg_*.tcl`
-harness can force the DMI port, shared-RAM cells and pads. Each harness and the libraries it sources
-are copied into the run directory re-rooted under `uut` (`:dut:` becomes `:uut:dut:`), and `exit` is
-wrapped so the monitor still dumps. A harness row passes only on `TEST PASSED` plus the harness's own
-`ALL CHECKS PASSED` with no `CHECK FAILED`. Coverage keys are hierarchical paths, so the two snapshots
-merge by key:
+A test alone cannot enter debug mode. `run dbg` runs rows of the form `<image> <harness.tcl>` with a debug harness from
+`tools/cosim/gate/behavioral_mp/`. A row passes only if the image passes and the harness prints `ALL CHECKS PASSED`
+and no `CHECK FAILED`.
 
 ```sh
 echo "xrv32ua-p-dbgcovmp.rcf dbg_cov.tcl" > dbg_rows.txt
@@ -95,21 +63,27 @@ IMG_DIR=$PWD/verification/isa/rcf_kf8 TESTS_FILE=dbg_rows.txt RUN_TAG=dbg \
 verification/coverage/run_coverage.sh merge --tag cov,dbg --out merged_dbg
 ```
 
-`dbgcovmp` + `dbg_cov.tcl` drives DBG_SV, DBG_JUMP and DBG_RET on hart 0 and tiles 1 and 2, and
-TRAP_STATE on hart 0 (see the image header). Its negative controls are `DBGCOV_NC=rsthalt|ebreakm|trap`
-(a force in the harness) and `DBGCOV_NC=entry` against a mutant stage whose hart 0 and tile 1 carry the
-0xBE00 entry default: `STAGE=<mutant stage> COV_WORK=<scratch>` runs the same script on it.
+Negative controls: `DBGCOV_NC=rsthalt|ebreakm|trap`, and `DBGCOV_NC=entry` on a stage with a wrong debug entry address
+(`STAGE=<stage> COV_WORK=<dir>`).
 
-## Tests the runner cannot pass
+## Results
 
-`riscv_tb` keys two pin fixtures on the IMAGE NAME (`contains_uart`, `contains_wgpio` on
-`ram_file_name`): the UART pin short for `*UART*` and the GPIO4/5 loopback for `*wgpio*`. This
-runner presents every image under the one fixed link name the shared snapshot needs, so
-`rv32uscar-p-UARTov` times out and `rv32ui-p-wgpio` fails here by construction, not by RTL.
-Their verdicts are expected noise in a `run cov`; their partial coverage still merges.
+Measured 2026-12-05 on 194 tests and one debug row:
 
-## Reading the numbers
+| `cpu_state` | Hart 0 | Harts 1 to 4 |
+|---|---|---|
+| Reachable states | 23 of 23 | 21 of 21 |
+| Transitions, of 118 | 56 | 49 |
 
-The denominators come from the elaborated model, and one model serves both hart classes: a
-tile's FSM and block counts include arms its generics make unreachable. A state the tool
-lists and no test reaches therefore needs classifying before it means anything.
+One model serves both hart classes, so the totals include arms that the generics of a tile make unreachable. Classify a
+state or transition that no test reached before you call it a gap. These transitions can happen and are untested:
+
+- a halt at the check point of an atomic or a divide, in `IRQ_REST` or in `SLEEPING` (to `DBG_SV`);
+- a second interrupt at `iret` (`IRQ_REST` to `IRQ_SV`);
+- `SLEEPING` to `MTRAP_SV` on hart 0, and `IRQ_REST` to `SLEEPING` on a tile;
+- `IRQ_REST` to `MTRAP_SV`, which needs a handler that leaves legacy delivery before `iret`.
+
+The hold in `SLEEPING` on a tile is never sampled, because the clock of a sleeping tile is gated.
+
+**Two tests always fail here.** `riscv_tb` selects two pin loopbacks by image name, and this runner gives every image the
+same name. `rv32uscar-p-UARTov` times out and `rv32ui-p-wgpio` fails; their coverage still counts.
