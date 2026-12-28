@@ -34,9 +34,10 @@ anchored to.
 - Process kits have their own folder: `sky130/` moved to `kits/sky130/`, with a guide from zero to a layout, and `kits/template/` starts a new open kit. `tools/ci/check_open_kits.py` keeps closed process data out.
 - `sky130_mcu`: a one-hart chip on open sky130 cells and memory macros. It boots from SPI flash in simulation and synthesizes; it has no layout yet.
 - Release automation (`release.yml`): a `vX.Y.Z` tag re-proves the physical flow and publishes a GitHub Release with this changelog's section as notes and the signoff bundle, bridge netlist and TRM as assets.
-- Merge-queue support (`.github/MERGE_QUEUE.md`, `merge_group` triggers on the fast CI jobs).
+- Merge-queue support (`docs/ci.md`, `merge_group` triggers on the fast CI jobs).
 
 ### Changed
+- The README is shorter. Building, CI, the ISA and the peripherals have their own pages in `docs/`, and `docs/ci.md` replaces `.github/MERGE_QUEUE.md`.
 - CI runs on GitHub-hosted runners only, enforced by a `ci.yml` gate that rejects self-hosted targets.
 - The CI simulation tier is now the open-source GHDL ISA regression, run as bazel tests (`//opensource_sim`) with a hermetic `@ghdl` toolchain.
 

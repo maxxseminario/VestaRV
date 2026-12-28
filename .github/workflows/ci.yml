@@ -11,7 +11,7 @@ name: CI
 #
 # The make/gcc jobs and bazel-gates prove the same generator and firmware two
 # ways on purpose; a disagreement between them is itself the finding.
-# Job names are the merge-queue required checks (.github/MERGE_QUEUE.md).
+# Job names are the merge-queue required checks (docs/ci.md).
 
 on:
   push:
@@ -188,7 +188,7 @@ jobs:
             -- //... -//opensource_sim/... -//hdl/common/tb/... -//toolchains/...
 
       # synth, cpi and the fpga packages run GHDL; they are tested in sim.yml.
-      # -known_red: see README.md "Known red" (no target carries the tag today).
+      # -known_red: see docs/ci.md "Known red" (no target carries the tag today).
       - name: Run the hermetic gate set
         run: |
           set -o pipefail
@@ -203,7 +203,7 @@ jobs:
                -//implementations/fpga/... \
             2>&1 | tee bazel_ci.log
 
-      # README.md's claim that build/test never write the source tree, as a
+      # docs/building.md's claim that build/test never write the source tree, as a
       # gate. The convenience symlinks are named after the checkout directory
       # (not the gitignored bazel-vestarv), so they are filtered here.
       - name: Prove the build did not write into the source tree
