@@ -61,7 +61,7 @@
 #
 # This is the tree's EXISTING answer to the same problem one level down, not
 # a new one. `ClkGate` has two architectures of one entity: the technology
-# cell wrapper in hdl/common/commune/ClkGate_cmn65gp_ARM.vhd, which the same
+# cell wrapper in hdl/common/commune/, local only, which the same
 # `*ARM*` pattern hides, and the tracked behavioural model in
 # hdl/common/sim/ClkGate.vhd that every open-source-sim list names instead
 # (//opensource_sim/isa:defs.bzl calls that substitution load bearing). The

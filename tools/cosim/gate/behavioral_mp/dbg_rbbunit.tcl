@@ -83,7 +83,7 @@ edge 1 [expr {($d2 >> 31) & 1}]
 edge 1
 chk {$::RBB_DMIRESETS == 1} "dmireset (dtmcs bit 16) DETECTED -- the known-nonzero leg (got $::RBB_DMIRESETS)"
 
-# THE RE-ENTRANCY LEG (added 2026-08-10, ordered by Fable after the defect it
+# THE RE-ENTRANCY LEG (added 2026-08-10, after the defect it
 # proves was found on the chip).  THE THIRD REAL DEFECT THIS FILE HAS CAUGHT,
 # and the only one that had already reached silicon-facing measurements.
 #

@@ -23,7 +23,7 @@ python3.6 check_results.py results/mpcpi.json t1_lw_n0   # gate against expected
 Needs the gitignored `ARM_IP_RAM.vhd`/`ARM_IP_ROM.vhd` in `hdl/common/sim`, or the directory named by
 `VESTA_SIMHDL` (read only; the ROM path is
 retargeted to this tree's `software/bootrom_mp/bin/rom.rcf`, built by `make -C software/bootrom_mp` and checked against
-the md5 in `software/bootrom_mp/rom_rcf.md5`) and the pad Verilog named in `cell_list.txt`.
+the md5 in `software/bootrom_mp/rom_rcf.md5`) and the pad Verilog model named by `VESTA_PAD_MODEL` in `cdspaths.sh`.
 
 ## Files
 

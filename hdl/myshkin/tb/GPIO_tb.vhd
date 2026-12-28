@@ -13,7 +13,7 @@
 -- failures are warnings (so the whole suite runs) and a final banner reports
 -- the verdict before std.env.stop halts the sim.
 --
--- Bus contract (shared with the other periph benches; see tb/CLAUDE.md):
+-- Bus contract (shared with the other periph benches):
 --   * en  is ACTIVE-LOW ('0' selects the GPIO)
 --   * wen is ACTIVE-LOW per byte lane (only wen(0) used for 8 pins)
 --   * clk_mem = clk while en='0' ; writes/reads register on rising_edge

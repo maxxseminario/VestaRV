@@ -17,6 +17,12 @@ export CDS_LIC_ONLY
 export CADENCE_HOME=${CADENCE_HOME:-/path/to/cadence}
 export KIT_HOME=${KIT_HOME:-/path/to/design_kits}
 
+# SITE: Verilog models of the kit, one file each. The tracked cell lists name these
+# variables, so no kit path is in git.
+export VESTA_PAD_MODEL=${VESTA_PAD_MODEL:-/path/to/pad_cells.v}
+export VESTA_STDCELL_MODEL=${VESTA_STDCELL_MODEL:-/path/to/standard_cells.v}
+export VESTA_STDCELL_PM_MODEL=${VESTA_STDCELL_PM_MODEL:-/path/to/power_management_cells.v}
+
 export VIRTUOSO_HOME=$CADENCE_HOME/IC618
 export cdsPath=$VIRTUOSO_HOME/tools/bin:$VIRTUOSO_HOME/tools/dfII/bin
 export CDS_AUTO_64BIT=ALL

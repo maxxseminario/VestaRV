@@ -3,8 +3,8 @@
 # $1 = run dir under xcelium/riscv_test (relative paths in cell_list.txt assume that depth).
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tools/source_cdspaths.sh" >/dev/null 2>&1
-# cell_list.txt names the pad library as $VESTA_TSMC65_IP; expanded below.
-VESTA_TSMC65_IP="${VESTA_TSMC65_IP:-$HOME/lib/TSMC65-IP}"
+# cell_list.txt names the pad model as $VESTA_PAD_MODEL; expanded below.
+: "${VESTA_PAD_MODEL:?is not set; add it to cdspaths.sh, see cdspaths.example.sh}"
 cd "$1" || exit 1
 mkdir -p xcelium.d/work log
 cat > cds.lib <<LIB
@@ -12,7 +12,7 @@ SOFTINCLUDE ${XCELIUM_HOME}/tools/xcelium/files/cds.lib
 DEFINE work $PWD/xcelium.d/work
 LIB
 V=(); H=()
-for f in $(< cell_list.txt); do f="${f//\$VESTA_TSMC65_IP/$VESTA_TSMC65_IP}"; case "${f##*.}" in v) V+=("$f");; vhd|vhdl) H+=("$f");; esac; done
+for f in $(< cell_list.txt); do f="${f/#\$VESTA_PAD_MODEL/$VESTA_PAD_MODEL}"; case "${f##*.}" in v) V+=("$f");; vhd|vhdl) H+=("$f");; esac; done
 xmvlog -WORK work "${V[@]}" > log/vlog.log 2>&1 || { tail log/vlog.log; exit 1; }
 xmvhdl -V200X -WORK work -CONTROLRELAX nlstex -RELAX "${H[@]}" > log/vhdl.log 2>&1 || { grep -n "\*E\|\*F" log/vhdl.log | head; exit 1; }
 xmvhdl -V200X -WORK work -CONTROLRELAX nlstex -RELAX ../../../verification/perf_mp/perf_mon.vhd ../../../verification/perf_mp/perf_top.vhd > log/mon.log 2>&1 || { grep -n "\*E\|\*F" log/mon.log | head; exit 1; }

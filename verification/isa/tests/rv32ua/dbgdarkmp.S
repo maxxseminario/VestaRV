@@ -337,7 +337,7 @@ dk_wasresumed:
     #     0x0000814C -> TRAP_STATE, terminal.  The hart takes the pending
     #     interrupt on its first instruction back and lands on a slot the
     #     bootrom never got to arm.
-    # That is a real park/wake interaction (CLAUDE.md's PARK/WAKE HAZARD
+    # That is a real park/wake interaction (the PARK/WAKE HAZARD
     # neighbourhood) and it belongs in the D-series ledger, but it is NOT a
     # Debug Module defect and this instrument must not report it as one.
     # THE ASSERTION IS THE ORDERING -- RACK before RAN, i.e. the victim did

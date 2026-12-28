@@ -4,7 +4,7 @@
 # SOURCED by every D3 tcl harness; it is not a harness itself.
 #
 # BLIND-AUTHORED 2026-08-06 against d3_spec.md and d3_cdc_spec.md (both FROZEN)
-# by an agent that has not seen and will never see the D3 implementation.  At
+# by an author who has not seen and will never see the D3 implementation.  At
 # authoring time (HEAD f3d5172) NO JTAG PORT EXISTS anywhere in hdl/common,
 # hdl/argus or platform/common -- verified, not assumed -- so every check in
 # this family is written against the frozen text alone.

@@ -67,10 +67,10 @@ FILES="$FILES $TB/dbg_board.vhd $TB/dbg_dmi_tb.vhd"
 # WALL-CLOCK TIMEOUT, and it is not decoration.  MEASURED at authoring time
 # (2026-08-05): the MCU-level bench environment in this file does NOT free-run
 # at HEAD -- simulation time freezes around 0.7 ms with xmsim at 100% CPU,
-# which is CLAUDE.md's combinational-loop signature, and it happens with the
+# which is the signature of a combinational loop, and it happens with the
 # stimulus process idle (a variant that only waits proves it is not the check
-# sequence).  Root cause NOT found in the D2 acceptance wave; reported to
-# Fable.  A VHDL `wait for` watchdog cannot fire when simulation time itself
+# sequence).  Root cause NOT found in the D2 acceptance wave; it was
+# reported.  A VHDL `wait for` watchdog cannot fire when simulation time itself
 # stops advancing, so the bound has to be in WALL clock.  The bench also
 # carries a 60 ms sim-time watchdog for the ordinary case.
 TMO="${DBG_DMI_TIMEOUT:-2400}"   # 900 was short of the knob-ON tree; see the rc=124 arm

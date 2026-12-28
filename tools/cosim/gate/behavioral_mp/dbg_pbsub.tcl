@@ -159,8 +159,8 @@ set ::R_A6 0x1010                ;# x16 -- the ADDRESS operand
 set ::R_A7 0x1011                ;# x17 -- the VALUE operand
 set ::R_S0 0x1008                ;# x8  -- probed as a control ONLY, never graded
 
-# The memory target: a TCM word in the RETIRED 0xBE00-0xBEFF claim (CLAUDE.md
-# -- the D1 instruments' old debug-entry band, given up when DEBUG_ENTRY_ADDR
+# The memory target: a TCM word in the RETIRED 0xBE00-0xBEFF claim
+# (the D1 instruments' old debug-entry band, given up when DEBUG_ENTRY_ADDR
 # moved into the shared page).  Private to the tile, unreachable from the
 # shared bus, well clear of the ISR bank (ends 0xBAFF) and below the stack top
 # (0xBFF0).  The pre-value is READ and required to differ from the cookie, so

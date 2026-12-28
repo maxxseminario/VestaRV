@@ -53,7 +53,7 @@
 //                       --inject F   <-- MANDATORY in cosim mode
 //                       [--interrupt F] [--bracket F] [--mmio-log F]
 //     The compared flow never fabricates an unmodelled-load value, so cosim
-//     REFUSES to start without a replay list (Fable ruling 2026-07-30, exit 1).
+//     REFUSES to start without a replay list (ruling 2026-07-30, exit 1).
 //     identity/selftest may omit it: there the absence of a replay is the
 //     point, and neither mode feeds the comparator.
 //   vesta_ref selftest
@@ -424,7 +424,7 @@ public:
       inject_idx++;
     } else {
       // Reachable ONLY from identity/selftest/smoke contexts: `cosim` mode
-      // REFUSES to start without --inject (Fable ruling, 2026-07-30), because
+      // REFUSES to start without --inject (ruling, 2026-07-30), because
       // the compared flow must never fabricate a value.  Serving 0 here is the
       // ABSENCE of a replay, not a fallback within one -- once a list exists
       // every access is strict.
@@ -1078,7 +1078,7 @@ int main(int argc, char **argv)
   if (o.pc_given) start_pc = o.pc;
 
   // ---- lists -------------------------------------------------------------
-  // FABLE RULING 2026-07-30: --inject is MANDATORY in `cosim` mode. The
+  // RULING 2026-07-30: --inject is MANDATORY in `cosim` mode. The
   // compared flow never fabricates a load value; a missing replay list is a
   // usage error, not a silent read-0. (identity/selftest deliberately still
   // allow it -- there the absence of a replay is the point, and neither one

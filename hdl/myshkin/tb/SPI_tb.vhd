@@ -16,7 +16,7 @@
 -- Clocking: one free-running clock (smclk) drives both the SPI core (port clk)
 -- and the gated register bus (clk_mem = smclk while en_mem='0').
 --
--- Bus contract (see tb/CLAUDE.md): en_mem active-low, wen active-low per byte
+-- Bus contract: en_mem active-low, wen active-low per byte
 -- lane, SR/RX read a snapshot latched on the falling edge of en_mem; reading
 -- the RX slot also clears the transmit-complete flag.
 -------------------------------------------------------------------------------

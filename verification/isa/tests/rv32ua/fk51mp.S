@@ -13,7 +13,7 @@
 #include "mp_boot.h"
 
 # Shared observation words.  All < 0x10500 (the loader-row block) and inside the
-# bootrom zero range < 0x10800, per the CLAUDE.md shared-window ledger rule.
+# bootrom zero range < 0x10800, per the shared-window ledger rule.
 # The band 0x104A0-0x104BC is free at N=4: shfault's DONE base is 0x10450,
 # shafe's TURN tops out at 0x10498, and the K5 detector family starts at
 # 0x104D0.  Tests run in isolation, so a same-address neighbour at another

@@ -239,8 +239,8 @@ dd_plant:
     # whose offset is the same wherever the block lands.  `li` of an absolute
     # constant and `csrr` of an absolute CSR number are both position-free.
     # It reads mhartid so ONE copy serves all four harts.  NO .align here:
-    # `.balign`/`.align` are silent no-ops inside a `.option norvc` region
-    # (CLAUDE.md), and every instruction in this file is 4 bytes anyway, so
+    # `.balign`/`.align` are silent no-ops inside a `.option norvc` region,
+    # and every instruction in this file is 4 bytes anyway, so
     # the block is word-aligned by construction.
 dd_stub_start:
     .option push

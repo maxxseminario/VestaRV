@@ -2,7 +2,7 @@
 #
 #   ./xrun_dbg_verify.sh verify_castaliadebug ../rcf/xxxxrv32ua-p-dbgtrpmp.rcf dbg_tramp.tcl
 #
-# BLIND-AUTHORED 2026-08-07 against d4_spec.md (FROZEN) by an agent that has
+# BLIND-AUTHORED 2026-08-07 against d4_spec.md (FROZEN) by an author who has
 # not seen and will never see the D4 implementation.  Committed polarity
 # (R-K5-8): CORRECT RTL = PASS.  NO tcl force plants anything here -- the
 # no-force guard in dbg_tramp_lib.tcl makes that a run-failing offence rather

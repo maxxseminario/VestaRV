@@ -146,9 +146,9 @@ against a 2016 help only.
   `run_fabric_formal.sh`; same `assertion -summary -all` line in
   `run_core_pmp_props.sh`'s generated go.tcl. Every run now prints per-property
   Finish/Failed, so vacuity is visible without a witness run.
-- `run_core_pmp_props.sh`: passes `$VESTA_TSMC65_IP/...` cell-list lines through
-  (default `$HOME/lib/TSMC65-IP`, the perf_mp/riscof convention) instead of prefixing
-  them with the stage path; needed since the tracked cell list tokenised that path.
+- `run_core_pmp_props.sh`: expands a cell-list line that is a variable
+  (`$VESTA_PAD_MODEL`, the perf_mp/riscof convention) instead of prefixing
+  it with the stage path; needed since the tracked cell list tokenised that path.
 
 ## Reproduce (worktree, from `verification/formal/`)
 

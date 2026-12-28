@@ -97,7 +97,7 @@ help:
 	@echo "  make install-deps - Check Python/LaTeX dependencies"
 	@echo ""
 	@echo "Source of truth: python/generate.py"
-	@echo "Documentation:   README.md (and CLAUDE.md for AI sessions)"
+	@echo "Documentation:   README.md"
 	@echo "=========================================="
 
 # Chip artifacts: memory map to headers, linker scripts, HDL, JSON, TRM LaTeX.

@@ -12,7 +12,7 @@
 #   TESTS_FILE=mini.txt ./xrun_cosim.sh   # sweep an alternate list file
 #
 # ─────────────────────────────────────────────────────────────────────────────
-# THE PREFIX-COMPARE SOUNDNESS CONDITION (Fable's V2 ruling — binding)
+# THE PREFIX-COMPARE SOUNDNESS CONDITION (V2 ruling — binding)
 #
 #   A test is PASS if and ONLY IF BOTH of these hold:
 #     (a) the RTL sim itself reported TEST PASSED via the a0 watch (0xCAFEBABE)
@@ -260,7 +260,7 @@ COMPARE_AMEND="${COMPARE_AMEND-}"
 #     injection and pc=0x0 boot (stock spike's sim_t nails a Debug Module over
 #     [0x0,0x1000) unconditionally, riscv/sim.cc:72).
 #   REF_MODE=spike -- the V2 stock-binary path, kept as the A/B control.
-# The IDENTITY GATE (Fable/user ruling 2026-07-30) runs once per sweep and
+# The IDENTITY GATE (ruling 2026-07-30) runs once per sweep and
 # proves the harness still reproduces stock spike byte-for-byte. A
 # libriscv-interface drift must fail LOUDLY, never silently.
 # ---------------------------------------------------------------------------
@@ -272,7 +272,7 @@ IDENTITY_GATE=${IDENTITY_GATE:-1}
 IDENTITY_N=${IDENTITY_N:-2000}
 # Bounded on purpose: stock spike on a passing test never terminates and writes
 # ~1.4 GB in 2 min. Bound with --instructions, NEVER `head -N` on the producer
-# (SIGPIPE kills it and leaves a stale log -- the CLAUDE.md xrun_batch trap).
+# (SIGPIPE kills it and leaves a stale log -- the xrun_batch trap).
 IDENTITY_ELF="${IDENTITY_ELF:-$ISA_DIR/build/rv32ui/rv32ui-p-add}"
 
 # ---------------------------------------------------------------------------
@@ -805,7 +805,7 @@ strip_pad() { local s="$1"; echo "${s#"${s%%[!x]*}"}"; }
 suite_of() { local s; s="$(strip_pad "$1")"; echo "${s%%-p-*}"; }
 
 # PATTERN -> full rcf basename, exactly one ../rcf/*PAT*.rcf match.
-# CLAUDE.md: the glob is *PAT*.rcf, so a pattern containing ".rcf" never
+# The glob is *PAT*.rcf, so a pattern containing ".rcf" never
 # matches — full basenames only.
 resolve_rcf() {
     local pat="$1" m
@@ -913,7 +913,7 @@ sync_elf_cache() {
 
 # ── ELF (and its raw rcf) for one test, built if missing ──────────────────────
 # ONLY the single-target `make build/<suite>/<test>` form: `make <suite>-flash`
-# riscv32-cleans and rebuilds all 80 images AND rewrites ../rcf (CLAUDE.md).
+# riscv32-cleans and rebuilds all 80 images AND rewrites ../rcf.
 ensure_elf() {
     local suite="$1" test="$2" want_rcf="$3" out built=0
     local elf="$ISA_DIR/build/$suite/$test"
@@ -1437,7 +1437,7 @@ run_one() {
     # per-hart HART<h> lines are re-grepped inside compare_hart.
     local tile_fail_any=0
 
-    # -- 0. TEST_FILE is a FIXED 29-char generic (CLAUDE.md) -------------------
+    # -- 0. TEST_FILE is a FIXED 29-char generic -------------------
     if [ ${#rcfpath} -ne 29 ]; then
         status="INFRA-FAIL(testfile-len${#rcfpath})"
         detail="TEST_FILE must be exactly 29 chars"
@@ -1701,7 +1701,7 @@ compare_hart() {
     # than the RTL stream would hand the comparator a truncated reference (a
     # SILENT failure mode — v0_report.md §10.3). Deriving it from the RTL count
     # guarantees Spike is never the short side of a legitimate run.
-    # V4/C1 REFINEMENT (Fable, v4_design.md §8.4): a TILE gets ZERO slack.
+    # V4/C1 REFINEMENT (v4_design.md §8.4): a TILE gets ZERO slack.
     # A tile's stream ends at its sleep point, and one retire past it the
     # reference executes EXTINGUISH (0x0000100b, a custom opcode) -> illegal
     # instruction -> with mtvec=0 it vectors to 0 and RE-RUNS THE BOOT ROM
@@ -1831,7 +1831,7 @@ compare_hart() {
         detail="rc=0 but no commit log (REF_MODE=$REF_MODE)"
         emit_result; return
     fi
-    # V4/C1 REFINEMENT (Fable, v4_design.md §8.4): a TILE reference must report
+    # V4/C1 REFINEMENT (v4_design.md §8.4): a TILE reference must report
     # traps=0. The reference is NEVER interrupted by design (V3: the legacy
     # vectored path is bracketed OUT, not modelled), and no --interrupt schedule
     # is wired in this runner, so for a correctly-bounded tile `traps` is exactly
@@ -1875,7 +1875,7 @@ compare_hart() {
             status="${cres%% *}"; ncmpr="${cres##* }"
             detail="spike_bound=$bound->$big(retried after exit 3)"
         fi
-        # Fable's ruling: exit 3 that SURVIVES the bound escalation is not a
+        # Ruling: exit 3 that SURVIVES the bound escalation is not a
         # bound artifact, so it is reported as INFRA-FAIL and not as a clean
         # divergence. Keep the name explicit — per the README exit 3 is also the
         # normal shape of a real illegal-instruction / unmapped-access
@@ -1885,7 +1885,7 @@ compare_hart() {
     fi
     t1=$(date +%s%N); cmp_ms=$(( (t1-t0)/1000000 ))
 
-    # ── THE PREFIX-COMPARE SOUNDNESS CONDITION (Fable's ruling, binding) ──────
+    # ── THE PREFIX-COMPARE SOUNDNESS CONDITION (binding ruling) ──────
     # V4 ruling, in the same spirit: a (test,hart) CELL is PASS if and ONLY IF
     #   (a) ITS comparator exited 0  (already the value of $status here)
     #   (b) hart 0's a0 watch reported TEST PASSED — the sim-level gate, which
@@ -2159,7 +2159,7 @@ fi
 echo ""
 
 # ── THE IDENTITY GATE (standing, per sweep) ──────────────────────────────────
-# Fable/user ruling 2026-07-30: a libriscv-interface drift must fail LOUDLY.
+# Ruling 2026-07-30: a libriscv-interface drift must fail LOUDLY.
 # The whole D1 argument is that the harness adds no ISA semantics; this is what
 # keeps that claim honest, so a failure aborts the sweep rather than warning.
 mkdir -p "$LOG_DIR"
@@ -2279,7 +2279,7 @@ SWEEP_T1=$(date +%s)
   echo '#             not by an MMIO callback — a callback region would make lr.w/sc.w fault,'
   echo '#             and LR/SC on the shared window is the whole subject of shcount/shspin/'
   echo '#             shlrsc/shlock). P records ride the --bracket-out script.'
-  echo '# LEGEND / THE PREFIX-COMPARE SOUNDNESS CONDITION (Fable ruling, binding):'
+  echo '# LEGEND / THE PREFIX-COMPARE SOUNDNESS CONDITION (binding ruling):'
   echo '#   PASS       = the RTL sim reported TEST PASSED via the a0 watch (column a0)'
   echo '#                AND compare.py exited 0. BOTH are required: the compare is'
   echo '#                bounded at N = the RTL stream'"'"'s own compared-record count, so a'

@@ -260,7 +260,7 @@ def main():
     with open(CHECKER) as f:
         first = f.readline()
     # The spec names "/usr/bin/python3.6".  What that clause is really about is
-    # CLAUDE.md's trap: this machine's BARE `python3` is Calibre's aoj_cal
+    # a known trap: this machine's BARE `python3` is Calibre's aoj_cal
     # wrapper, which re-evaluates its arguments and strips quotes.  A shebang of
     # `#!/usr/bin/env python3.6` names a real 3.6 interpreter and is not that
     # trap, so it passes with a note; a shebang naming plain `python3` is the
@@ -277,7 +277,7 @@ def main():
     else:
         FAILS.append('V6')
         say('V6 FAILED: shebang is %r -- this machine\'s bare python3 is'
-            ' Calibre\'s quote-stripping wrapper (CLAUDE.md).' % sb)
+            ' Calibre\'s quote-stripping wrapper.' % sb)
 
     vhdl_text = open(VHDL).read()
     words_text = open(WORDS).read()

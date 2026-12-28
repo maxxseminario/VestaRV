@@ -3315,7 +3315,7 @@ _resolvedConfig = [
 	('isa', _isa),
 	('priv', _priv),
 	# The debug branch. Without it a debug-ON build's ChipConfig.resolved.json is
-	# byte-indistinguishable from a debug-OFF one, in the artifact CLAUDE.md calls a live input
+	# byte-indistinguishable from a debug-OFF one, in an artifact that is a live input
 	# to the lockstep oracle, so nothing downstream can derive from the knob. verify_stage.py's
 	# config_tags() is the first consumer. oracle_isa.py is deliberately not keyed on it: its
 	# derive_triggers() returns 0 unconditionally, so no oracle behaviour changes.
@@ -3624,7 +3624,7 @@ _writeResolvedRecord('PadRing.json', m.PadRing, 'derived pad ring')
 # geometric order (+x for the bottom and top rows, +y for the left and right rows), and QFN
 # pin 1 sits at the top of the left edge under top-view counter-clockwise numbering, so the
 # W and N side lists run in descending pin order. Pad instance names are placeholders,
-# PAD_<pad>, bound to tphn65gpgv2od3_sl cells and nets downstream.
+# PAD_<pad>, bound to the kit's pad cells and nets downstream.
 # (PadRing side, Flavor-A side name). The geometric pin order within a side is
 # Package.PadListRows': W and N descending (pin 1 at the top of the left edge, +y order
 # 11..1; 34 at the right of the top edge, +x order 44..34), S and E ascending.

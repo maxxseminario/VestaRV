@@ -62,6 +62,10 @@ lists that execute there (mainly `xcelium/riscv_test/behavioral_mp/`). `GATE_FIL
 /usr/bin/python3.6 tools/cosim/check_gate_files.py --restore  # canonical -> live (fresh clone)
 ```
 
+The cell lists name the Verilog models of the process kit by variables (`$VESTA_PAD_MODEL`,
+`$VESTA_STDCELL_MODEL`). Set them in `cdspaths.sh`; the script reads that file, and rc 2 names a
+variable that is missing.
+
 - `--update` is the only way to move the record; commit `gate/` with the change that motivated it.
 - `--restore` refuses to overwrite a differing live file unless `--force` is given.
 

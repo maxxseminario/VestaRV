@@ -25,7 +25,7 @@
     },
     {
       "pattern": "\\$-0\\.511\\$ & \\$-0\\.512\\$ & \\$-0\\.500\\$ & \\$-0\\.511\\$ & \\$-0\\.535\\$",
-      "why": "12-bit DAC 'DNL, most negative' corner row measured with the removed 1.0 V AND2X8MA10TH bit driver (Interactive.34). The shipping cell reads -0.423 / -0.374 / -0.424 / -0.424 / -0.479 LSB; source simarchive/tb_anatop_pixel_dacR2R12/20260906_corners_driverfix/. This row can only come back by re-extracting dr_ideal against Interactive.34, which the corners config's _note forbids."
+      "why": "12-bit DAC 'DNL, most negative' corner row measured with the removed 1.0 V AND-gate bit driver (Interactive.34). The shipping cell reads -0.423 / -0.374 / -0.424 / -0.424 / -0.479 LSB; source simarchive/tb_anatop_pixel_dacR2R12/20260906_corners_driverfix/. This row can only come back by re-extracting dr_ideal against Interactive.34, which the corners config's _note forbids."
     }
   ]
 }

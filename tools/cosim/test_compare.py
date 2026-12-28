@@ -1390,7 +1390,7 @@ core   0: 3 0x00008204 (0x00000013)
 
     # THE COUNT-AWARE BOUND, and the shape it exists for: the K2b spec names
     # `negctrl/x3_zicboz_partial.patch` (a sequencer that stops one word early)
-    # as the acceptance control for exactly this.  The BLIND agent owns that
+    # as the acceptance control for exactly this.  The BLIND author owns that
     # control; this is the synthetic 15-store form of it, proving the refusal
     # fires and that the refusal is LOUD (the stores stay in the stream, so the
     # comparison diverges rather than passing).

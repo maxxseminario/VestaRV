@@ -337,7 +337,7 @@ begin
         --   Receiving a second byte before the first is read sets the overflow
         --   flag (SR bit3). clr_SR_RX (from reading RX) is a gated pulse that
         --   sticks until the next UART access, so a dummy non-RX access is
-        --   issued to retire it before setting up the overflow. See tb/CLAUDE.md.
+        --   issued to retire it before setting up the overflow.
         ----------------------------------------------------------------
         report "=== GROUP 9: RX overflow ===" severity note;
 

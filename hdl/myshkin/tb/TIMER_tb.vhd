@@ -15,7 +15,7 @@
 -- pulsed in controlled bursts (timer_ticks) so counts are exact; the register
 -- bus runs off a separate free-running clk. mclk/lfxt/hfxt are unused here.
 --
--- Bus contract (see tb/CLAUDE.md): en_mem active-low, wen active-low per byte
+-- Bus contract: en_mem active-low, wen active-low per byte
 -- lane, clk_mem = clk while en_mem='0', SR/CAP read a snapshot taken on the
 -- falling edge of en_mem.
 -------------------------------------------------------------------------------

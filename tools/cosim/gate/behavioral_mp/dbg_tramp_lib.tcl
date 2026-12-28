@@ -4,7 +4,7 @@
 # SOURCED by every D4 harness AFTER dbg_bfm.tcl.  It is not a harness itself.
 #
 # BLIND-AUTHORED 2026-08-07 against d4_spec.md (FROZEN 2026-08-07) sections 1,
-# 2, 3, 6 by an agent that has not seen and will never see the D4 implementation.
+# 2, 3, 6 by an author who has not seen and will never see the D4 implementation.
 # Committed polarity (R-K5-8): CORRECT RTL = PASS.  Every check below is
 # written so that a chip whose Debug Module plants the trampoline passes it and
 # the tree at 286921d -- which plants nothing -- fails it for a NAMED reason.

@@ -3,7 +3,7 @@
 # plant.  SOURCED by every D2 tcl harness; it is not a harness itself.
 #
 # BLIND-AUTHORED 2026-08-05 against d2_spec.md sections 2-4 (FROZEN) by an
-# agent that has not seen and will never see the D2 implementation.
+# author who has not seen and will never see the D2 implementation.
 #
 # ---------------------------------------------------------------------------
 # WHY A FORCE-DRIVEN BFM AND NOT A VHDL ONE
@@ -29,7 +29,7 @@
 #     ** d2_spec 1 says the trampoline is "planted into the RAM model by the TB
 #     (tcl deposit)".  Measured, a deposit cannot do it; `force` can, and is
 #     also the semantically right verb -- a forced word IS read-only memory,
-#     which is what a D4-ROM stand-in is.  Reported to Fable as a mechanism
+#     which is what a D4-ROM stand-in is.  Reported as a mechanism
 #     correction. **
 #   * end-to-end known-nonzero (d2_methodcheck.tcl): forcing shared 0x10060
 #     during rv32ua-p-dbgdenymp's watch loop turned a PASS into the exact

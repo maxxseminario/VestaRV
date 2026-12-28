@@ -34,9 +34,9 @@
 # stub inside the tile, not the top-level bench.
 #
 # The ROM MODEL IS NOT LISTED HERE (the runner derives it from the netlist).
-$VESTA_TSMC65_IP/tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v
-$KIT_HOME/TSMC65-IP/arm/sc10/hvt/aci/sc-ad10/verilog/tsmc65_hvt_sc_adv10.v
-$KIT_HOME/TSMC65-IP/arm/sc10/hvt/aci/sc-ad10-pmk/verilog/tsmc65_hvt_sc_adv10_pmk.v
+$VESTA_PAD_MODEL
+$VESTA_STDCELL_MODEL
+$VESTA_STDCELL_PM_MODEL
 $MYSHKIN_IP/sram1p16k_hvt_pg/sram1p16k_hvt_pg.v
 $MYSHKIN_IP/sram1p8k_hvt_pg/sram1p8k_hvt_pg.v
 # THE _pt NETLIST. Self-contained in the same sense as topology A's: genus

@@ -181,7 +181,7 @@ I2C_FABRIC_DECLS = [
 #
 # A function name in the menu file with no row here is an error, which is the check that the
 # config and the RTL spellings cannot drift apart.
-# The I/O PAD TERMINAL POLARITIES. They are properties of the tphn PDUW16SDGZ_G cell, not of
+# The I/O PAD TERMINAL POLARITIES. They are properties of the pad cell, not of
 # any register: the signoff model (the foundry pad library's Verilog model,
 # transcribed in opensource_sim/rv4th/pads_sim.vhd) drives the pad with `PAD <= I when
 # OEN = '0'` and pulls the receiver with `C <= '1' when (REN = '0' and PAD = 'Z')` -- so I is
@@ -1600,7 +1600,7 @@ class McuVhdEmitter():
 			'            POL_REN        => PMX_POL_REN,',
 			'            SLOT_IDLE      => PMX_SLOT_IDLE,',
 			# The pad terminal polarities, from the MemoryMap constants rather than literals:
-			# OEN and REN on the tphn pad are ACTIVE LOW. See PAD_POL_* at the top of this file
+			# OEN and REN on the pad cell are ACTIVE LOW. See PAD_POL_* at the top of this file
 			# for what passing true here did.
 			'            PadOUTPosLogic => ' + PAD_POL_OUT + ',',
 			'            PadOENPosLogic => ' + PAD_POL_OEN + ',',

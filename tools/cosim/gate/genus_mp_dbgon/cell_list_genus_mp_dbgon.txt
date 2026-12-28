@@ -1,5 +1,5 @@
-$VESTA_TSMC65_IP/tsmc/pads/tphn65gpgv2od3_sl/verilog/tphn65gpgv2od3_sl.v
-$KIT_HOME/TSMC65-IP/arm/sc10/hvt/aci/sc-ad10/verilog/tsmc65_hvt_sc_adv10.v
+$VESTA_PAD_MODEL
+$VESTA_STDCELL_MODEL
 $MYSHKIN_IP/rom_hvt_pg/rom_hvt_pg.v
 $MYSHKIN_IP/sram1p16k_hvt_pg/sram1p16k_hvt_pg.v
 ../../../genus/MCU_MP/out/MCU_MP.genus.dbgon.v

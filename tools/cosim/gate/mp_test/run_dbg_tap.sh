@@ -86,7 +86,7 @@ FILES="$FILES $TB/dbg_board.vhd $TB/dbg_tap_tb.vhd"
 
 # WALL-CLOCK TIMEOUT.  The J1 runner needed one because the MCU-level bench
 # environment was MEASURED not to free-run at D2 (sim time freezes ~0.7 ms with
-# xmsim at 100% CPU, root cause never found, reported to Fable).  This bench
+# xmsim at 100% CPU, root cause never found).  This bench
 # shares that environment, so it inherits the hazard and the arm: a timeout
 # with the check sequence COMPLETE and clean is reported differently from a
 # timeout mid-sequence, and neither is silently upgraded to PASS.

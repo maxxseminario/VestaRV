@@ -1,7 +1,7 @@
 VestaRV: P3 RED-TEAM fix negative controls, seeded-bug repro
 
 The P3 PMP red team found FOUR real defects (F1-F4) + a test-gap (F5). F1/F2/F4
-are shared-RTL fixes by Fable; each fix is guarded by a seed that REVERTS it, and
+are shared-RTL fixes; each fix is guarded by a seed that REVERTS it, and
 the red team's own reproducer catches the revert. F3 was RULED intentional
 (documented exemption, not a fix) and is pinned by pmprt3. F5 is a test fix
 (the U-entry PMP prologue), not an RTL change.

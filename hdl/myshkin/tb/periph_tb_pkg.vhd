@@ -18,8 +18,8 @@
 -- peripheral): en_mem => b.en_mem, wen => b.wen, addr_periph => b.addr_periph,
 -- write_data => b.write_data, read_data => read_data.
 --
--- See tb/CLAUDE.md for the sharp edges of this bus (gated clk_mem, snapshot-on-
--- select SR reads, clear-pulses that stick until the next access).
+-- Sharp edges of this bus: gated clk_mem, snapshot-on-
+-- select SR reads, clear-pulses that stick until the next access.
 -------------------------------------------------------------------------------
 
 library ieee;
@@ -83,7 +83,7 @@ package periph_tb_pkg is
     -- Multi-cycle write: holds the select low across `ncyc` bus clocks. Needed
     -- to clear flags whose clear pulse is consumed synchronously on a different
     -- (peripheral) clock and must overlap one of its edges -- e.g. SYSTEM's
-    -- wdt_if. See tb/CLAUDE.md.
+    -- wdt_if.
     procedure bus_write_hold(signal clk : in    std_logic;
                              signal b   : inout periph_bus_t;
                              slot : in natural;

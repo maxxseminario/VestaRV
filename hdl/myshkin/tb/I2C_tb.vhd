@@ -15,7 +15,7 @@
 -- (address + data byte, ACK, flags, SRX capture), slave-not-addressed, interrupt
 -- flag/enable/clear, and a master transmit (START, byte, absent-slave NACK, STOP).
 --
--- Bus contract (see tb/CLAUDE.md): en_mem active-low, wen active-low per byte
+-- Bus contract: en_mem active-low, wen active-low per byte
 -- lane, SR/SRX read a snapshot latched on the falling edge of en_mem.
 -------------------------------------------------------------------------------
 

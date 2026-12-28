@@ -12,7 +12,7 @@ the tool silently binds the last one analyzed. Use
 
 | Flow | `ClkGate` file | Gate |
 |---|---|---|
-| ASIC (Genus) | `common/commune/ClkGate_cmn65gp_ARM.vhd` | `PREICGX1BA10TH` |
+| ASIC (Genus) | wrapper in `common/commune/`, local only | clock gate cell of the kit |
 | Simulation | `common/sim/ClkGate.vhd` | latch + AND |
 | FPGA, Vivado | `fpga/ClkGate.vhd` | flop clock enables, with `synth_design -gated_clock_conversion on` |
 | FPGA, GHDL | `fpga/ClkGate.vhd` | latch + AND |

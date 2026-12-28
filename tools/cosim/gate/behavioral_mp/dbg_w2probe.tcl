@@ -98,7 +98,7 @@ puts "DMILOG                   its next command refused, with no register that e
 puts "DMILOG   W2-BUSY-HONEST  cmderr=BUSY(1) with busy=1 -- benign; a retry loop is right."
 puts "DMILOG   W2-ABSENT       cmderr=NONE -- the command was accepted; no wart in this shape."
 puts "DMILOG   This line is an OBSERVATION.  It is not a pass, it is not a failure, and"
-puts "DMILOG   it is the input to the 5.4-5 disposition, which is Fable's to rule."
+puts "DMILOG   it is the input to the 5.4-5 disposition, which is not ruled here."
 flush stdout
 
 # Did the resume actually take?  Reported alongside, because "the command was

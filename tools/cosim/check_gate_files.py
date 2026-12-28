@@ -11,6 +11,7 @@ import hashlib
 import os
 import shutil
 import stat
+import subprocess
 import sys
 
 
@@ -176,10 +177,10 @@ GATE_FILES = [
      'the batch sim driver the 136-suite runs each snapshot under'),
     ('behavioral_mp/smoke.txt',
      'xcelium/riscv_test/behavioral_mp/smoke.txt',
-     'the 29-test smoke list CLAUDE.md documents as TESTS_FILE=smoke.txt'),
+     'the 29-test smoke list, run with TESTS_FILE=smoke.txt'),
     ('behavioral_mp/xrun.sh',
      'xcelium/riscv_test/behavioral_mp/xrun.sh',
-     'single-test GUI driver (CLAUDE.md "Test flows")'),
+     'single-test GUI driver'),
     ('behavioral_mp/xrun_batch.sh',
      'xcelium/riscv_test/behavioral_mp/xrun_batch.sh',
      'single-test headless driver — the F10 detector recipe drives it directly'),
@@ -272,7 +273,7 @@ GATE_FILES = [
     # everything above -- they are the standing acceptance of a shipped
     # feature, they live in the gitignored `xcelium/` tree, and a
     # `git clean -xdf` deletes every one of them -- with one difference worth
-    # stating: they were written BLIND, before the RTL existed, by an agent
+    # stating: they were written BLIND, before the RTL existed, by an author
     # barred from ever reading it. That provenance is not reproducible, so a
     # lost copy could not be honestly rewritten, only re-derived from the
     # implementation it is supposed to be independent of.
@@ -684,50 +685,75 @@ def checkRom(root):
 	return None
 
 
-# Host-specific install prefixes. The tracked cell lists name them by token at the
-# start of a line, because Xcelium does not expand $VAR in a file argument
-# (*E,COFILE): --restore writes the live copy with each token expanded, the drift
-# check compares against the expanded text, and --update folds the prefixes back
-# into tokens. Same convention as verification/perf_mp/build.sh and
-# verification/riscof/sim/stage.sh ($VESTA_TSMC65_IP), the genus flow tcl
-# ($MYSHKIN_IP) and cdspaths.example.sh ($KIT_HOME).
-PATH_TOKENS = [
-	('$VESTA_TSMC65_IP', 'VESTA_TSMC65_IP', os.path.join('~', 'lib', 'TSMC65-IP')),
-	('$MYSHKIN_IP', 'MYSHKIN_IP', os.path.join('~', 'chips', 'myshkin', 'ip')),
-	('$KIT_HOME', 'KIT_HOME', '/opt/design_kits'),
+# Host-specific model files and folders. The tracked cell lists name them by a
+# variable at the start of a line, because Xcelium does not expand $VAR in a file
+# argument (*E,COFILE): --restore writes the live copy with each variable expanded,
+# the drift check compares against the expanded text, and --update folds the paths
+# back into variables. The values come from the environment or from cdspaths.sh, see
+# cdspaths.example.sh; None means that there is no default.
+PATH_VARS = [
+	('VESTA_PAD_MODEL', None),
+	('VESTA_STDCELL_MODEL', None),
+	('VESTA_STDCELL_PM_MODEL', None),
+	('MYSHKIN_IP', os.path.join('~', 'chips', 'myshkin', 'ip')),
 ]
 
 
+class SiteError(Exception):
+	"""A cell list and the local settings do not fit together."""
+
+
 def isTemplated(name):
-	"""Only the HDL cell lists carry path tokens; every other file is copied verbatim."""
+	"""Only the HDL cell lists carry path variables; every other file is copied verbatim."""
 	return os.path.basename(name).startswith('cell_list')
 
 
-def tokenValues():
-	"""token -> expanded prefix, from the environment or the documented default."""
-	return [(tok, os.path.expanduser(os.environ.get(var) or default).rstrip('/'))
-	        for tok, var, default in PATH_TOKENS]
+def siteValues():
+	"""The variables of PATH_VARS as cdspaths.sh sets them, {} without that file."""
+	names = [var for var, _default in PATH_VARS]
+	script = ('. "$1/tools/source_cdspaths.sh" >/dev/null 2>&1; shift; '
+	          'for v; do printf "%s=%s\\n" "$v" "${!v}"; done')
+	out = subprocess.check_output(['bash', '-c', script, 'bash', repoRoot()] + names,
+	                              universal_newlines=True)
+	return dict(line.split('=', 1) for line in out.splitlines())
+
+
+_values = []
+
+
+def pathValues():
+	"""[(variable, path or None)]: the environment, then cdspaths.sh, then the default."""
+	if not _values:
+		site = {} if all(os.environ.get(var) for var, _default in PATH_VARS) else siteValues()
+		for var, default in PATH_VARS:
+			val = os.environ.get(var) or site.get(var) or default
+			_values.append((var, os.path.expanduser(val).rstrip('/') if val else None))
+	return _values
 
 
 def expandLine(line, values):
-	for tok, val in values:
-		if line.startswith(tok + '/'):
-			return val + line[len(tok):]
+	for var, val in values:
+		if line == '$' + var or line.startswith('$' + var + '/'):
+			if val is None:
+				raise SiteError(var + ' is not set; add it to cdspaths.sh, see cdspaths.example.sh')
+			return val + line[len(var) + 1:]
 	return line
 
 
 def collapseLine(line, values):
-	for tok, val in sorted(values, key=lambda tv: -len(tv[1])):
-		if line.startswith(val + '/'):
-			return tok + line[len(val):]
+	for var, val in values:
+		if val is not None and (line == val or line.startswith(val + '/')):
+			return '$' + var + line[len(val):]
+	if line.startswith(('/', '~')):
+		raise SiteError('no variable stands for the absolute path ' + line)
 	return line
 
 
 def canonLines(name, canonPath):
-	"""The canonical file as its live copy should read (tokens expanded)."""
+	"""The canonical file as its live copy should read (variables expanded)."""
 	lines = readLines(canonPath)
 	if isTemplated(name):
-		values = tokenValues()
+		values = pathValues()
 		lines = [expandLine(l, values) for l in lines]
 	return lines
 
@@ -745,7 +771,7 @@ def writeLines(lines, src, dst):
 
 
 def installCanon(name, canonPath, liveAbs):
-	"""--restore: canonical -> live, expanding path tokens in a cell list."""
+	"""--restore: canonical -> live, expanding the variables in a cell list."""
 	if isTemplated(name):
 		writeLines(canonLines(name, canonPath), canonPath, liveAbs)
 	else:
@@ -753,9 +779,9 @@ def installCanon(name, canonPath, liveAbs):
 
 
 def recordLive(name, liveAbs, canonPath):
-	"""--update: live -> canonical, folding host prefixes back into tokens."""
+	"""--update: live -> canonical, folding host paths back into variables."""
 	if isTemplated(name):
-		values = tokenValues()
+		values = pathValues()
 		writeLines([collapseLine(l, values) for l in readLines(liveAbs)], liveAbs, canonPath)
 	else:
 		copyPreservingMode(liveAbs, canonPath)
@@ -830,6 +856,14 @@ def main():
 			print('MISSING canonical copy: ' + canonPath + '   (' + what + ')')
 			missing.append(name)
 			continue
+
+		if liveRel is not None:
+			try:
+				canonLines(name, canonPath)
+			except SiteError as exc:
+				print('MISSING setting for ' + name + ': ' + str(exc))
+				missing.append(name)
+				continue
 
 		if liveRel is None:
 			canonicalOnly += 1
@@ -911,7 +945,7 @@ def main():
 		print('  The live gate infrastructure no longer matches the tracked record.')
 		print('  This is NOT a formatting nit: these files decide which tests run, what')
 		print('  the reference model is fed, and what the comparator forgives. A drifted')
-		print('  copy means the pinned gate numbers in CLAUDE.md describe a different')
+		print('  copy means the pinned gate numbers describe a different')
 		print('  experiment from the one on disk.')
 		print('')
 		print('  If the LIVE version is correct (you changed a gate deliberately):')
@@ -928,4 +962,8 @@ def main():
 
 
 if __name__ == '__main__':
-	sys.exit(main())
+	try:
+		sys.exit(main())
+	except SiteError as exc:
+		print('check_gate_files: ' + str(exc))
+		sys.exit(2)

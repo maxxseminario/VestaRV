@@ -46,7 +46,7 @@ vunit fabric_props (arb_lat_tb(sim)) {
 
     -- ---------------------------------------------------------------
     -- mutex_bank / mp_arbiter -- s_master ATTRIBUTION.
-    -- Contract (CLAUDE.md): the mutex bank's claim-read is attributed
+    -- Contract: the mutex bank's claim-read is attributed
     -- to the master the arbiter granted -- "the arbiter's s_master
     -- attributes the read".  If s_master ever named a master that was
     -- not granted, a claim would be credited to the wrong hart.

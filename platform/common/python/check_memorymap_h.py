@@ -21,7 +21,7 @@ def _defaultHeaderPath():
 
 def _findCompiler():
     # Allow an override for unusual toolchain installs; default to the documented
-    # RISC-V prefix (see the repo CLAUDE.md: riscv-none-elf-).
+    # RISC-V prefix (riscv-none-elf-).
     cc = os.environ.get('RISCV_CC', 'riscv-none-elf-gcc')
     # shutil.which honours PATH and absolute paths alike.
     try:

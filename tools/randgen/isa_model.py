@@ -180,7 +180,7 @@ FORBIDDEN = (
      'which the V3 BRACKET_ISR channel excises from the comparison; anywhere '
      'the reference actually executes, it is fatal.'),
     ('mutex-bank AMO/LR/SC',
-     'CLAUDE.md: an `lw` of a mutex address is an atomic claim WITH A SIDE '
+     'an `lw` of a mutex address is an atomic claim WITH A SIDE '
      'EFFECT; never AMO or LR/SC one.'),
     ('mhpmevent write on a non-ZIHPM config',
      'D-2026-07-29-1, the standing rv32ua-p-extzihpm divergence.'),

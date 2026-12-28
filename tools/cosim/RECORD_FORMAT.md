@@ -590,7 +590,7 @@ Amendments are numbered, dated, and never silently rewrite frozen semantics.
   G <retire_index> <rd> <val>        poke reference GPR <rd> (2 hex, 00-1f)
   ```
   applied at the same index as that bracket's `S` set. Rationale: V3's
-  store-only bracket rests on the `CLAUDE.md` ISR contract that an ISR
+  store-only bracket rests on the ISR contract that an ISR
   saves/restores its own registers. **The ROM loader ISR does not** — the tile
   entry ABI is "sp valid, everything else undefined" (`start.S:471-474`: *"The
   interrupted context is the park loop, which we never return to — every register

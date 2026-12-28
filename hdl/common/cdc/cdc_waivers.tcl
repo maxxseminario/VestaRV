@@ -54,7 +54,7 @@
 # set "eight", which was a miscount of the same block. The registers do not exist: a grep of
 # hdl/common/ for each signal name returns nothing outside hdl/myshkin/, which is another chip.
 #
-# The other EIGHTEEN zero-hit waivers are NOT this agent's to retire and stay: timer?/capture0_reg,
+# The other EIGHTEEN zero-hit waivers are NOT this pass's to retire and stay: timer?/capture0_reg,
 # timer?/capture1_reg and timer?/RC_CG_HIER_INST*/RC_CGIC_INST (X2's parked item, the pin-event
 # capture class f1082c42 deleted), and the eleven i2c slave plus four spi slave entries that went
 # dead when Z2a oversampled those slaves. Z2a kept them deliberately, pending exactly this census;
@@ -69,7 +69,7 @@
 # u_sync_rf_pub), the RTL line where the payload and the toggle are written on one source
 # edge, and the line where the destination copies the group. The 18 zero-hit waivers Z4
 # listed are STILL zero-hit on Z5's cuts (out.z5b_20260915, out.z5a_20260915) and are
-# still left in place: they are X2's and Z2a's to retire, not this agent's.
+# still left in place: they are X2's and Z2a's to retire, not this pass's.
 
 proc cdc_waiver_list {} {
 	return {
@@ -108,10 +108,10 @@ proc cdc_waiver_list {} {
 		{spi?/s_gap_reg "the inter-transfer gap, one clk flop raised at the decoded sck_slave edge that opens it, whose D cone reaches mclk only through the quasi-static spi_dl field of SPIxCR that selects the terminal count, the same dependence spi?/s_counter_reg is waived for; spi_dl is programmed before CS falls and holds still for the whole selected window, because the slave sample process is held in asynchronous reset whenever spi_en, spi_mode or the synchronised cs_s deselects the slave, so a mid-word spi_dl change can move nothing but SPITEIF, by one sck edge, with no data captured on it. The sck_slave domain this register used to live in is gone: the slave is oversampled on clk and u_sync_s_gap went with the crossing"}
 		{spi?/RC_CG_HIER_INST*/RC_CGIC_INST "the clock gate Genus inserts for the slave counter bank; its enable is the same quasi-static spi_dl compare that qualifies the D pins, and Genus renumbers the instance every run"}
 
-		{timer?/clk_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the clock mux's per-slice two-flop synchroniser: SYNCDFF1 on the same ClkIn resolves it and the break-before-make interlock stops two slices enabling at once (generate MuxGen in ClockMuxGlitchFree_cmn65gp_ARM.vhd)"}
-		{system0/mclk_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the clock mux's per-slice two-flop synchroniser; a 2-FF sync on the selector would be wrong because the destination is the clock being switched (instance mclk_mux in SYSTEM.vhd, generate MuxGen in ClockMuxGlitchFree_cmn65gp_ARM.vhd)"}
-		{system0/smclk_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the clock mux's per-slice two-flop synchroniser; a 2-FF sync on the selector would be wrong because the destination is the clock being switched (instance smclk_mux in SYSTEM.vhd, generate MuxGen in ClockMuxGlitchFree_cmn65gp_ARM.vhd)"}
-		{system0/mclk_div_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the divider mux's per-slice two-flop synchroniser; the ripple divider it selects is clocked off the same switched clock (mclk_div_proc in SYSTEM.vhd, generate MuxGen in ClockMuxGlitchFree_cmn65gp_ARM.vhd)"}
+		{timer?/clk_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the clock mux's per-slice two-flop synchroniser: SYNCDFF1 on the same ClkIn resolves it and the break-before-make interlock stops two slices enabling at once (generate MuxGen in ClockMuxGlitchFree.vhd)"}
+		{system0/mclk_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the clock mux's per-slice two-flop synchroniser; a 2-FF sync on the selector would be wrong because the destination is the clock being switched (instance mclk_mux in SYSTEM.vhd, generate MuxGen in ClockMuxGlitchFree.vhd)"}
+		{system0/smclk_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the clock mux's per-slice two-flop synchroniser; a 2-FF sync on the selector would be wrong because the destination is the clock being switched (instance smclk_mux in SYSTEM.vhd, generate MuxGen in ClockMuxGlitchFree.vhd)"}
+		{system0/mclk_div_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the divider mux's per-slice two-flop synchroniser; the ripple divider it selects is clocked off the same switched clock (mclk_div_proc in SYSTEM.vhd, generate MuxGen in ClockMuxGlitchFree.vhd)"}
 		{system0/smclk_divider_mux/MuxGen\\[*\\].*Slice.SYNCDFF0 "first stage of the divider mux's per-slice two-flop synchroniser; the ripple divider it selects increments on the falling edge of smclk_undiv for exactly this reason (smclk_div_proc in SYSTEM.vhd)"}
 		{system0/cg_clk_hfxt/CG1 "no crossing in the current RTL: the gate enable is the output of u_sync_en_clk_hfxt, clocked by the raw clk_hfxt_in the gate stops (SYSTEM.vhd); the next armed census should match 0 endpoints, which is the evidence to delete this entry"}
 		{system0/cg_clk_lfxt/CG1 "no crossing in the current RTL: the gate enable is the output of u_sync_en_clk_lfxt, clocked by the raw clk_lfxt_in the gate stops (SYSTEM.vhd); the next armed census should match 0 endpoints, which is the evidence to delete this entry"}

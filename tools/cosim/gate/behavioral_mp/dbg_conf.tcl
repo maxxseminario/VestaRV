@@ -11,9 +11,9 @@
 # doing it (8 x *E,FMLUNK, one per formal, and nothing else).  But that bench
 # builds its own reduced MCU environment, and MEASURED at authoring time it
 # does NOT free-run: simulation time freezes around 0.7 ms with xmsim at 100 %
-# CPU -- CLAUDE.md's combinational-loop signature -- and it does so with the
+# CPU -- the signature of a combinational loop -- and it does so with the
 # stimulus process idle, so it is the environment and not the checks.  Root
-# cause was NOT found inside the D2 acceptance wave and is reported to Fable.
+# cause was NOT found inside the D2 acceptance wave and is reported.
 #
 # riscv_tb, by contrast, is the environment the whole 142-test suite runs in
 # every day.  So the same conformance list is ALSO expressed here, over the

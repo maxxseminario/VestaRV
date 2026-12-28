@@ -76,14 +76,14 @@ cd "$STAGE" || { echo "FATAL: cannot enter $STAGE"; exit 2; }
 # compiled in place of the tracked one; the rest of the list is unchanged. A
 # property never seen to fail proves nothing, and with this hook `git diff hdl/`
 # stays empty by construction.
-# The pad model line is `$VESTA_TSMC65_IP/...`: xrun expands environment variables
-# in file arguments, so it is passed through as written, with the same default the
-# other runners use (verification/perf_mp/build.sh, verification/riscof/sim/stage.sh).
-VESTA_TSMC65_IP="${VESTA_TSMC65_IP:-$HOME/lib/TSMC65-IP}"; export VESTA_TSMC65_IP
+# A line that is a variable, such as `$VESTA_PAD_MODEL`, names a model file of the
+# kit. cdspaths.sh sets it.
 FILES=""
 for f in $(grep -vE '^\s*(#|$)' cell_list_behavioral.txt); do
     case "$f" in
-        /*|\$*) FILES="$FILES $f" ;;
+        /*)     FILES="$FILES $f" ;;
+        \$*)    v="${f#?}"; [ -n "${!v:-}" ] || { echo "FATAL: $v is not set; add it to cdspaths.sh, see cdspaths.example.sh"; exit 2; }
+                FILES="$FILES ${!v}" ;;
         *)      FILES="$FILES $STAGE/$f" ;;
     esac
 done

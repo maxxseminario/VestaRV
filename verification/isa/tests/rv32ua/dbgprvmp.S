@@ -186,7 +186,7 @@ dp_upark:
     # NO .align here.  mtvec needs a 4-byte-aligned base, and it has one for a
     # structural reason rather than a directive: this whole file is
     # `.option norvc`, every instruction is 4 bytes, and `.align`/`.balign` is
-    # a SILENT NO-OP inside a norvc region anyway (CLAUDE.md).  Writing one
+    # a SILENT NO-OP inside a norvc region anyway.  Writing one
     # would be a rationale that is false, which is worse than none.
 dp_mhandler:
     csrr t0, mcause

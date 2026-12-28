@@ -2,7 +2,7 @@
 # session's chip-side effects as PROVEN.  SOURCED; not a harness itself.
 #
 # BLIND-AUTHORED 2026-08-10 against d5_spec.md sections 5.2 and 5.4 (FROZEN) by
-# an agent that has not seen and will never see the D5 bridge, the .cfg files
+# an author who has not seen and will never see the D5 bridge, the .cfg files
 # or the implementation.  Committed polarity (R-K5-8): a correct chip driven by
 # a correct debugger stack = PASS.
 #
@@ -54,7 +54,7 @@
 #       0x10078 REL     0x1007C MARK  (= 0xD5000001, the image identity magic)
 #
 #   LEDGER: both layouts live ENTIRELY inside the D-series debug acceptance
-#   band 0x10050-0x1007C, which CLAUDE.md already claims for exactly this
+#   band 0x10050-0x1007C, which is already claimed for exactly this
 #   reuse-with-different-meanings under the one-image-per-sim rule.  NO NEW
 #   SHARED-WORD CLAIM IS OWED by anything in this file.  If the implementer
 #   needs a word outside it, that is a new ledger row in the same change.

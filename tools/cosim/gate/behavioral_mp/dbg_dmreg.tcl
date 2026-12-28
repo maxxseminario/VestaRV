@@ -4,8 +4,8 @@
 #   ./xrun_dbg_verify.sh verify_castaliadebug ../kba/xrv32ua-p-dbgtrpmp.rcf dbg_dmreg.tcl
 #   ./xrun_dbg_verify.sh verify_argusdebug    ../kf0/xrv32ua-p-dbgtrpmp.rcf dbg_dmreg.tcl
 #
-# BLIND-AUTHORED 2026-08-10 against d5_spec.md section 1 (FROZEN) by an agent
-# that has not seen and will never see the D5 implementation.  Committed
+# BLIND-AUTHORED 2026-08-10 against d5_spec.md section 1 (FROZEN) by an author
+# who has not seen and will never see the D5 implementation.  Committed
 # polarity (R-K5-8): CORRECT RTL = PASS.
 #
 # WHY THE RAW DMI PORT AND NOT THE TAP
