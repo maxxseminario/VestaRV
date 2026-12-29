@@ -19,15 +19,13 @@ from check_open_kits import stray_kit_paths
 
 # THE SIZE CEILING.
 #
-# 16 MiB, chosen by measurement rather than taste: the largest tracked file at
-# the time this check was written is platform/.../myshkin_layout.png at
-# 11.9 MiB (three copies of it), with implementations/asic/myshkin-2025-11/
-# docs/TRM.pdf next at 10.0 MiB.
+# 16 MiB, chosen by measurement rather than taste: the largest tracked file is
+# implementations/asic/myshkin-2025-11/docs/TRM.pdf at 10.0 MiB.
 #
-# The ceiling sits above those so HEAD passes honestly, and well below the
+# The ceiling sits above that so HEAD passes honestly, and well below the
 # size of anything the EDA flows emit, which is what it is really aimed at.
-# Lowering it is a decision about those existing files and belongs in a
-# commit that deals with them.
+# Lowering it is a decision about that existing file and belongs in a
+# commit that deals with it.
 DEFAULT_MAX_BYTES = 16 * 1024 * 1024
 
 # THE ONE BLESSED *.rcf LOCATION.
