@@ -41,6 +41,11 @@ architecture sim of SPI_tb is
     signal sck_last  : time    := 0 ns;
     signal mosi_bits : std_logic_vector(15 downto 0);
 
+    -- Bits sent, taken at the falling edges, and the shortest time between two SCK edges while it is watched
+    signal mosi_fall : std_logic_vector(15 downto 0);
+    signal short_en  : std_logic := '0';
+    signal sck_short : time      := time'high;
+
     -- Interrupts
     signal irq_tc : std_logic;
     signal irq_te : std_logic;
@@ -125,6 +130,23 @@ begin
         sck_last <= now;
         if sck_out = '1' then
             mosi_bits <= mosi_out & mosi_bits(15 downto 1);
+        end if;
+    end process;
+
+    -- Collects the bits at the falling edges and the shortest SCK phase
+    short_mon_proc : process(sck_out, short_en)
+        variable last : time := 0 ns;
+    begin
+        if short_en = '0' then
+            sck_short <= time'high;
+        elsif sck_out'event then
+            sck_short <= minimum(sck_short, now - last);
+        end if;
+        if sck_out'event then
+            last := now;
+            if sck_out = '0' then
+                mosi_fall <= mosi_out & mosi_fall(15 downto 1);
+            end if;
         end if;
     end process;
 
@@ -932,6 +954,72 @@ begin
             spie <= SPI_EXT_MASTER_IDLE;
         end procedure;
 
+        -- Checks the SCK edges and the bits of a master in one mode, from the edge count before the transfer
+        procedure check_master_clock(
+            tag    : in string;
+            mode   : in natural;
+            edges0 : in natural;
+            bits   : in std_logic_vector) is
+            variable seen : std_logic_vector(15 downto 0);
+        begin
+            seen := mosi_bits when mode = 0 or mode = 3 else mosi_fall;
+            sb.check_true(
+                tag & ": " & integer'image(sck_edges - edges0) & " SCK edges",
+                sck_edges - edges0 = 2 * bits'length);
+            sb.check_true(tag & ": shortest SCK phase " & time'image(sck_short), sck_short > PERIOD / 2);
+            sb.check_slv(tag & ": MOSI at the sampling edges", seen(15 downto 16 - bits'length), bits);
+        end procedure;
+
+        -- Group 18: SCK of the master in all four modes
+        procedure test_master_clock_modes is
+            constant SLOW : natural := 7;
+            variable cr   : std_logic_vector(31 downto 0);
+            variable cpol : std_logic;
+        begin
+            report "=== GROUP 18: master SCK with CPOL and CPHA 0 and 1 ===" severity note;
+            -- The word that the slave had waiting goes out first
+            bus_write(smclk, pbus, RegSlotSPIxCR, master_cr(0));
+            wait for 80 * PERIOD;
+            for mode in 0 to 3 loop
+                -- Two words back to back
+                cr   := master_cr(0) or std_logic_vector(to_unsigned(mode, 32));
+                cpol := cr(SPICPOL_LSB);
+                bus_write(smclk, pbus, RegSlotSPIxCR, cr);
+                wait for 4 * PERIOD;
+                sb.check_bit("GROUP18 mode " & integer'image(mode) & ": SCK idle level", sck_out, cpol);
+                edges    := sck_edges;
+                short_en <= '1';
+                bus_write(smclk, pbus, RegSlotSPIxTX, x"000000A6");
+                wait for 10 * PERIOD;
+                bus_write(smclk, pbus, RegSlotSPIxTX, x"00000035");
+                wait for 50 * PERIOD;
+                check_master_clock("GROUP18 mode " & integer'image(mode) & " two words", mode, edges, x"35A6");
+                sb.check_bit("GROUP18 mode " & integer'image(mode) & ": SCK idle at the end", sck_out, cpol);
+                short_en <= '0';
+
+                -- Disabled in the first SCK phase, with a second word waiting
+                cr := master_cr(SLOW) or std_logic_vector(to_unsigned(mode, 32));
+                bus_write(smclk, pbus, RegSlotSPIxCR, cr);
+                bus_write(smclk, pbus, RegSlotSPIxTX, x"000000FF");
+                wait on sck_out for 40 * PERIOD;
+                wait for (SLOW + 2) * PERIOD;
+                bus_write(smclk, pbus, RegSlotSPIxTX, x"000000C5");
+                wait until sck_out = not cpol for 40 * PERIOD;
+                bus_write(smclk, pbus, RegSlotSPIxCR, cr and not x"00000080");
+                wait for PERIOD;
+                sb.check_bit("GROUP18 mode " & integer'image(mode) & ": SCK idle when disabled", sck_out, cpol);
+
+                -- The waiting word goes out after the next enable
+                edges    := sck_edges;
+                short_en <= '1';
+                bus_write(smclk, pbus, RegSlotSPIxCR, cr);
+                wait for 20 * (SLOW + 1) * PERIOD;
+                check_master_clock("GROUP18 mode " & integer'image(mode) & " after a disable", mode, edges, x"C5");
+                short_en <= '0';
+            end loop;
+            bus_write(smclk, pbus, RegSlotSPIxCR, x"00000000");
+        end procedure;
+
     begin
         -- Reset
         pbus  <= PERIPH_BUS_IDLE;
@@ -966,6 +1054,7 @@ begin
         mloop   <= '0';
         wait for 10 * PERIOD;
         test_slave_clock_polarity;
+        test_master_clock_modes;
 
         -- Final verdict
         wait for 1 us;

@@ -270,7 +270,7 @@ begin
     SPIxFOS   <= regs_q(RegSlotSPIxFOS)(SPIFOS_MSB downto SPIFOS_LSB);
 
     -- Pin outputs and directions
-    sck_out  <= sck;
+    sck_out  <= sck xor spi_cpol;
     sck_dir  <= '1' when spi_mode = '0' else '0';
     sck_ren  <= sck_ren_in;
     mosi_out <= m_tx_sreg(0);
@@ -354,21 +354,19 @@ begin
     start_go <= start_tx and start_q(0);
 
     -- Shifts frames out on MOSI and in from MISO
+    -- sck is low between frames whatever the polarity, so no idle condition has to load it while a frame starts.
     master_shift_proc: process(
         resetn,
         clk_baud,
         spi_en,
         spi_mode,
-        tx_in_progress,
-        start_go,
-        StartTXFlash,
-        clr_spi_teif,
-        spi_cpol)
+        clr_spi_teif)
         variable load : boolean;
     begin
         if resetn = '0' or spi_en = '0' or spi_mode = '1' then
             tx_in_progress <= '0';
             clr_start_tx   <= '0';
+            sck            <= '0';
             m_tx_sreg      <= (others => '0');
             m_rx_sreg      <= (others => '0');
         elsif rising_edge(clk_baud) then
@@ -405,6 +403,7 @@ begin
                     m_rx_tgl <= not m_rx_tgl;
                     if not load then
                         tx_in_progress <= '0';
+                        sck            <= '0';
                     end if;
                 else
                     m_counter <= std_logic_vector(unsigned(m_counter) - 1);
@@ -429,9 +428,6 @@ begin
         end if;
         if resetn = '0' then
             m_rx_tgl <= '0';
-        end if;
-        if tx_in_progress = '0' and start_go = '0' and StartTXFlash = '0' then
-            sck <= spi_cpol;
         end if;
     end process;
 
