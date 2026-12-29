@@ -29,7 +29,7 @@ All labels are in `//verification/cpi`. Images build on the pinned
 
 | File | Role |
 |---|---|
-| `vesta_cpi_tb.vhd` | `opensource_sim/isa/vesta_isa_tb.vhd` plus a cycle counter (free-running `clk`, so gated stalls count) and a retired-instruction counter (`dut.inst_retired`, i.e. `minstret`) |
+| `vesta_cpi_tb.vhd` | `verification/opensource_sim/isa/vesta_isa_tb.vhd` plus a cycle counter (free-running `clk`, so gated stalls count) and a retired-instruction counter (`dut.inst_retired`, i.e. `minstret`) |
 | `gen_micro.py` | per-class kernel pairs: 64 copies vs none; the difference is the marginal cost |
 | `bmark_stubs.c`, `crt_bmark.S`, `link_bmark.ld` | bare-hart runtime; `setStats()` stores to `0x00004000` (1 opens, 2 closes the window), so only the benchmark kernel is timed |
 | `expected.json` | recorded counters, asserted exactly |

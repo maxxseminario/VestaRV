@@ -2,7 +2,7 @@
 #
 # Nothing here is a bazel build or test yet: synth.sh drives yosys and sim/Makefile drives
 # cocotb, and neither tool is a module in this workspace. What is published are the two source
-# lists, so //opensource_sim/isa:source_list_sync_test can hold them to the order they share.
+# lists, so //verification/opensource_sim/isa:source_list_sync_test can hold them to the order they share.
 
 package(default_visibility = ["//visibility:public"])
 

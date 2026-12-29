@@ -55,7 +55,7 @@ REQUIRED_ENTRIES = (
     "verification/isa/build_oneoff",
     "verification/isa/negctrl",
     "verification/isa/rcf",
-    "opensource_sim/.venv",
+    "verification/opensource_sim/.venv",
 )
 
 # WHAT MAY BE TRACKED UNDER AN IGNORED TREE.

@@ -8,7 +8,7 @@
 #
 # Run from the REPO ROOT, after the file list is built:
 #
-#   tools/bin/bazel build //opensource_sim/fpga_default:fpga_default_vivado_files
+#   tools/bin/bazel build //verification/opensource_sim/fpga_default:fpga_default_vivado_files
 #   vivado -mode batch -nojournal -nolog \
 #       -source implementations/fpga/synth/vivado_ooc_synth.tcl
 #
@@ -19,7 +19,7 @@
 # Knobs, all overridable with -tclargs name=value:
 #   part     the device. Default is the Artix-7 the clock budget is written
 #            against: 32 BUFGCTRL, 6 clock regions.
-#   files    the manifest produced by //opensource_sim/fpga_default:fpga_default_vivado_files.
+#   files    the manifest produced by //verification/opensource_sim/fpga_default:fpga_default_vivado_files.
 #   xdc      the constraints. fpga_default_ooc.xdc is the template in this directory.
 #   outdir   where the reports and the post-synthesis checkpoint land.
 #   romimage the boot ROM image. MCU has NO generics, and Vivado's -generic
@@ -28,7 +28,7 @@
 #            working directory, which is that generic's default.
 
 set part     "xc7a100tcsg324-1"
-set files    "bazel-bin/opensource_sim/fpga_default/fpga_default_vivado_files.f"
+set files    "bazel-bin/verification/opensource_sim/fpga_default/fpga_default_vivado_files.f"
 set xdc      "implementations/fpga/synth/fpga_default_ooc.xdc"
 set outdir   "build/fpga_default_ooc"
 set romimage "software/bootrom_mp/bin/rom.rcf"
@@ -46,7 +46,7 @@ foreach arg $argv {
 
 if {![file exists $files]} {
 	puts "vivado_ooc_synth.tcl: no file list at $files."
-	puts "  tools/bin/bazel build //opensource_sim/fpga_default:fpga_default_vivado_files"
+	puts "  tools/bin/bazel build //verification/opensource_sim/fpga_default:fpga_default_vivado_files"
 	exit 1
 }
 
@@ -77,7 +77,7 @@ puts "vivado_ooc_synth.tcl: [llength $srcs] VHDL files, part $part, top MCU"
 
 # The tree is --std=08 throughout. Vivado's VHDL-2008 support is a subset; a
 # failure here is a Vivado gap and not an RTL defect, and the GHDL gate
-# //opensource_sim/fpga_default:fpga_default_elaborate is what says so.
+# //verification/opensource_sim/fpga_default:fpga_default_elaborate is what says so.
 read_vhdl -vhdl2008 -library work $srcs
 
 if {[file exists $xdc]} {

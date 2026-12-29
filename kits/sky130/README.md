@@ -69,7 +69,7 @@ Verify signoff from `runs/<tag>/final/metrics.json`, not the logs: `magic__drc_e
 files of the standard cells and of the OpenRAM macro:
 
 ```sh
-tools/bin/bazel build //opensource_sim/sky130_mcu:files //software/bootrom_mp:rom_rcf
+tools/bin/bazel build //verification/opensource_sim/sky130_mcu:files //software/bootrom_mp:rom_rcf
 kits/sky130/synth_chip.sh <sky130_fd_sc_hd .lib> <OpenRAM macro .lib> <output directory>
 ```
 
@@ -82,7 +82,7 @@ Bazel does not run this flow, only the ISA tests of the same RTL. From the repo 
 
 ```sh
 sh tools/get_bazel.sh
-tools/bin/bazel test //opensource_sim:isa_regression
+tools/bin/bazel test //verification/opensource_sim:isa_regression
 ```
 
 In CI (`.github/workflows/physical.yml`) the jobs `verilog-bridge` and `sim-smoke` run on every pull request and push.

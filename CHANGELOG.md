@@ -37,9 +37,10 @@ anchored to.
 - Merge-queue support (`docs/ci.md`, `merge_group` triggers on the fast CI jobs).
 
 ### Changed
+- `opensource_sim/` moved to `verification/opensource_sim/`.
 - The README is shorter. Building, CI, the ISA and the peripherals have their own pages in `docs/`, and `docs/ci.md` replaces `.github/MERGE_QUEUE.md`.
 - CI runs on GitHub-hosted runners only, enforced by a `ci.yml` gate that rejects self-hosted targets.
-- The CI simulation tier is now the open-source GHDL ISA regression, run as bazel tests (`//opensource_sim`) with a hermetic `@ghdl` toolchain.
+- The CI simulation tier is now the open-source GHDL ISA regression, run as bazel tests (`//verification/opensource_sim`) with a hermetic `@ghdl` toolchain.
 
 ### Fixed
 - sky130: hardening passes signoff again. The bridge netlist no longer carries VHDL asserts, the debug pins are placed, the clock gate is large enough for its load, and core utilization is 22 percent.

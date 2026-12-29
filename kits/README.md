@@ -48,7 +48,7 @@ The check cannot see a copied file whose licence text was removed. Review new fi
 2. Copy `sky130/synth.sh` and put the clock gate cell of the new library in it.
 3. Copy `sky130/.gitignore`.
 4. Name the kit in `.gitignore` and in `PUBLIC` in `tools/ci/check_open_kits.py`.
-5. Add the new `synth.sh` to `//opensource_sim/isa:source_list_sync_test`, which keeps
+5. Add the new `synth.sh` to `//verification/opensource_sim/isa:source_list_sync_test`, which keeps
    the source lists equal.
 6. Run the flow, write the result in the README and run the check.
 

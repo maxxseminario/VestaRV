@@ -46,10 +46,10 @@ set TAG      [knob JG_TAG "core_d5_${CFG}_${ENV}_abs${ABSTRACT}"]
 if {$ENV ni {free tile}} { error "JG_ENV must be free or tile, got $ENV" }
 if {$CFG ni {ship wide}} { error "JG_CORE_CFG must be ship or wide, got $CFG" }
 
-# File list = VESTA_PMP_RTL (opensource_sim/pmp/defs.bzl): VESTA_ISA_RTL with
+# File list = VESTA_PMP_RTL (verification/opensource_sim/pmp/defs.bzl): VESTA_ISA_RTL with
 # pmp_unit.vhd inserted before controller.vhd. Read from the .bzl so it cannot drift.
 proc vesta_pmp_rtl {} {
-    set fh [open "$::FV_ROOT/opensource_sim/isa/defs.bzl" r]; set t [read $fh]; close $fh
+    set fh [open "$::FV_ROOT/verification/opensource_sim/isa/defs.bzl" r]; set t [read $fh]; close $fh
     if {![regexp {VESTA_ISA_RTL = \[(.*?)\]} $t -> body]} { error "VESTA_ISA_RTL not found" }
     set out {}
     foreach f [regexp -all -inline {"[^"]+"} $body] {

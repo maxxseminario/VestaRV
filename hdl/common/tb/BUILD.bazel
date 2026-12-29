@@ -167,9 +167,9 @@ sh_test(
 
 # Unit benches ported from the untracked xcelium/mp_test runners to GHDL. A bench is ported
 # only when its entire source closure is tracked VHDL. The benches that reach hart_tile or
-# the whole MCU (tcm_port, dbg_iface, board_harvest) are in //opensource_sim/mcu, beside the
+# the whole MCU (tcm_port, dbg_iface, board_harvest) are in //verification/opensource_sim/mcu, beside the
 # tracked stand-in for the vendor RAM and ROM macros (mem_macros_sim.vhd) and the chip source
-# lists. dbg_dmi and dbg_tap need the raw DMI ports and are in //opensource_sim/castalia_bench.
+# lists. dbg_dmi and dbg_tap need the raw DMI ports and are in //verification/opensource_sim/castalia_bench.
 # The xcelium runners compile with -V200X and grep the log for the scoreboard banner. GHDL
 # analyzes both benches clean under --std=08 -fsynopsys, so the targets use the tree-wide
 # 2008 settings and pass_pattern reproduces the banner grep rather than trusting the exit
@@ -702,7 +702,7 @@ ghdl_test(
     name = "vesta_nested_irq_tb",
     size = "medium",
     srcs = [
-        "//opensource_sim/isa:vesta_isa_srcs",
+        "//verification/opensource_sim/isa:vesta_isa_srcs",
         "periph_tb_pkg.vhd",
         "prog_tb_pkg.vhd",
         "vesta_nested_irq_tb.vhd",
@@ -849,7 +849,7 @@ vhdl_source_set(
     pool = ["//hdl:vhdl_sources"],
 )
 
-# EVFAB is analysed and elaborated by //opensource_sim/mcu:mcu_elaborate but is
+# EVFAB is analysed and elaborated by //verification/opensource_sim/mcu:mcu_elaborate but is
 # instantiated in no tracked configuration, so its register file had no oracle
 # until this bench. Scope: the register file plus one path through
 # the crossbar.
@@ -1614,8 +1614,8 @@ ghdl_test(
         size = "medium",
         srcs = [
             "//hdl/common/synth:npu_rtl",
-            "//opensource_sim/mcu:rom_image_empty",
-            "//opensource_sim/mcu:mem_macros_sim.vhd",
+            "//verification/opensource_sim/mcu:rom_image_empty",
+            "//verification/opensource_sim/mcu:mem_macros_sim.vhd",
             "periph_tb_pkg.vhd",
             "npu_bfm_pkg.vhd",
             "NPU_%s_tb.vhd" % mode,
@@ -1641,8 +1641,8 @@ ghdl_test(
     size = "small",
     srcs = [
         "//hdl/common/synth:npu_rtl",
-        "//opensource_sim/mcu:rom_image_empty",
-        "//opensource_sim/mcu:mem_macros_sim.vhd",
+        "//verification/opensource_sim/mcu:rom_image_empty",
+        "//verification/opensource_sim/mcu:mem_macros_sim.vhd",
         "periph_tb_pkg.vhd",
         "npu_bfm_pkg.vhd",
         "NPU_tb.vhd",

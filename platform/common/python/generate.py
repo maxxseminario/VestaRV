@@ -1233,10 +1233,10 @@ _VERIFIED_HART_COUNTS = [
 ]
 
 # 1 qualifies on elaboration, not on a generation run.
-# //opensource_sim/asic_default:asic_default_elaborate binds the hierarchy the
+# //verification/opensource_sim/asic_default:asic_default_elaborate binds the hierarchy the
 # asic_default configuration emits and runs it to time zero, so MCU.vhd's RomAddrBits
 # assert and hart_tile.vhd's RamSize assert both execute;
-# //opensource_sim/asic_default:asic_default_boot then boots that chip out of the real
+# //verification/opensource_sim/asic_default:asic_default_boot then boots that chip out of the real
 # mask-ROM image and grades the banner the ROM monitor prints on UART0. Both are standing
 # bazel tests over the generated RTL. Getting there needed four source fixes: the MCU.vhd
 # and riscv_tb.vhd emitters had no N = 1 arm for their 1..N-1 hart loops, pwr_ctrl.vhd

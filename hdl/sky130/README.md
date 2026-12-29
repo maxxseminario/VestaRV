@@ -2,7 +2,7 @@
 
 The clock gate, clock mux and RAMs of the chip on open sky130 cells, under the same entity
 names and ports, for the `sky130_mcu` configuration. Use exactly one file per entity: the
-source list is `//opensource_sim/sky130_mcu:files`.
+source list is `//verification/opensource_sim/sky130_mcu:files`.
 
 | Entity | File | sky130 content |
 |---|---|---|
@@ -20,5 +20,5 @@ source list is `//opensource_sim/sky130_mcu:files`.
 - A RAM has no initial contents, and the EMA, RETN and PGEN pins do nothing.
 - The chip has no internal oscillator, so MCLK comes from the HFXT pin.
 
-Check: `tools/bin/bazel test //opensource_sim/sky130_mcu:all`.
+Check: `tools/bin/bazel test //verification/opensource_sim/sky130_mcu:all`.
 Gate count: [`kits/sky130/synth_chip.sh`](../../kits/sky130/README.md#chip).

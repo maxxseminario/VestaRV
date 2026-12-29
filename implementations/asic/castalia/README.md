@@ -49,7 +49,7 @@ From the repo root:
 sh tools/get_bazel.sh
 tools/bin/bazel build //platform/common:chip_artifacts_castalia    # RTL, headers, linker scripts, pad ring, TRM sources
 tools/bin/bazel test  //platform/...                               # generator gates
-tools/bin/bazel test  //opensource_sim:isa_regression              # ISA suites under GHDL
+tools/bin/bazel test  //verification/opensource_sim:isa_regression              # ISA suites under GHDL
 ```
 
 [`castalia.json`](../../../platform/common/config/castalia.json) sets only the name, because Castalia is the built-in

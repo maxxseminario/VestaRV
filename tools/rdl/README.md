@@ -47,7 +47,7 @@ the reset values that differ per instance (GPIO, I2C). It also passes the parame
 4. Add a reader to `rdl_vs_vhdl_test.py` and a target to `platform/common/BUILD.bazel`.
 5. Add the block to `RTL_PACKAGES` and `_DECODE` in `rdl_vhdl.py`, regenerate, and `use` the package in the entity.
 6. Add the package, directly before its entity, to every file list: the BUILD files of the benches,
-   `opensource_sim/mcu/defs.bzl`, `verify_stage.py`, the Genus `read_hdl` list and the Xcelium cell lists.
+   `verification/opensource_sim/mcu/defs.bzl`, `verify_stage.py`, the Genus `read_hdl` list and the Xcelium cell lists.
 
 The entity uses `periph_regs` for the bus protocol: [`REGFILE.md`](../../hdl/common/regs/REGFILE.md).
 

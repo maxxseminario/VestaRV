@@ -11,7 +11,7 @@ module(
 
 bazel_dep(name = "rules_python", version = "1.9.0")
 
-# sh_test for the //opensource_sim GHDL suite wrappers (bazel 9 no longer
+# sh_test for the //verification/opensource_sim GHDL suite wrappers (bazel 9 no longer
 # guarantees the native shell rules).
 bazel_dep(name = "rules_shell", version = "0.7.1")
 

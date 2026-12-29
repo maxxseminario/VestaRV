@@ -26,16 +26,16 @@ current system.
 | Boot ROM image | `build //software/bootrom_mp:rom_rcf` |
 | Firmware, and its golden tests | `build //software/...`, `test //software/...` |
 | All ISA test programs, plain and flashed | `build //verification/isa:all_images` |
-| ISA regression in GHDL | `test //opensource_sim:isa_regression` |
-| PMP and whole-chip benches | `test //opensource_sim/pmp:pmp //opensource_sim/mcu:mcu_elaborate` |
+| ISA regression in GHDL | `test //verification/opensource_sim:isa_regression` |
+| PMP and whole-chip benches | `test //verification/opensource_sim/pmp:pmp //verification/opensource_sim/mcu:mcu_elaborate` |
 | Core and peripheral benches | `test //hdl/common/tb:all` |
 | Every block synthesizes | `test //hdl/common/synth:synth //toolchains/ghdl:synth_coverage_test` |
 | Cycles per instruction against recorded counts | `test //verification/cpi:cpi_default` |
 | Python tools and documentation | `test //tools/... //docs/...` |
-| `asic_default` elaborates and boots | `test //opensource_sim/asic_default:all` |
-| `fpga_default` elaborates on the FPGA cells | `test //opensource_sim/fpga_default:fpga_default_elaborate` |
-| Ordered VHDL file list for Vivado | `build //opensource_sim/fpga_default:fpga_default_vivado_files` |
-| Castalia and its FPGA top on the same cells | `test //opensource_sim/fpga_castalia:all` |
+| `asic_default` elaborates and boots | `test //verification/opensource_sim/asic_default:all` |
+| `fpga_default` elaborates on the FPGA cells | `test //verification/opensource_sim/fpga_default:fpga_default_elaborate` |
+| Ordered VHDL file list for Vivado | `build //verification/opensource_sim/fpga_default:fpga_default_vivado_files` |
+| Castalia and its FPGA top on the same cells | `test //verification/opensource_sim/fpga_castalia:all` |
 | TRM as PDF, with the TeX of the host | `build //platform/common/latex/bazel:trm_pdf_local` |
 
 FPGA recipes are in `implementations/fpga/`: `synth/` (Vivado without a board, constraints),
@@ -71,8 +71,8 @@ With the default `--out`, `//:generate` writes:
 - **Licensed flows.** Xcelium, Genus, Innovus, Pegasus, `make verify` and the PSL runs. Copy
   `cdspaths.example.sh` to `cdspaths.sh`, edit it and source it first. These flows are not in
   `//...`; a target that wraps one must have the tags `manual`, `local` and `no-sandbox`.
-- **cocotb smoke test.** `./opensource_sim/run_sim.sh --smoke-only`; see
-  [opensource_sim](../opensource_sim/README.md).
+- **cocotb smoke test.** `./verification/opensource_sim/run_sim.sh --smoke-only`; see
+  [opensource_sim](../verification/opensource_sim/README.md).
 - **sky130 layout.** See [kits/sky130](../kits/sky130/README.md).
 - **TRM as PDF.** It uses the TeX of the host because `bazel_latex` supports only LuaLaTeX and
   lacks packages that the TRM needs.

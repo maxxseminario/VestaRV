@@ -183,7 +183,7 @@ I2C_FABRIC_DECLS = [
 # config and the RTL spellings cannot drift apart.
 # The I/O PAD TERMINAL POLARITIES. They are properties of the pad cell, not of
 # any register: the signoff model (the foundry pad library's Verilog model,
-# transcribed in opensource_sim/rv4th/pads_sim.vhd) drives the pad with `PAD <= I when
+# transcribed in verification/opensource_sim/rv4th/pads_sim.vhd) drives the pad with `PAD <= I when
 # OEN = '0'` and pulls the receiver with `C <= '1' when (REN = '0' and PAD = 'Z')` -- so I is
 # positive logic and OEN and REN are ACTIVE LOW.
 #

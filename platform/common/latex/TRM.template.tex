@@ -1131,11 +1131,11 @@ The simulation tier needs no license: the simulator is built from source by the 
 \caption{Simulation targets, all license-free.} \label{t:sw-sim} \\
 \hline \textbf{Target} & \textbf{What it proves} \\ \hline \endfirsthead
 \hline \textbf{Target} & \textbf{What it proves} \\ \hline \endhead
-\texttt{//opensource\_sim:isa\_regression} & The whole nine-suite instruction-set regression on the core. Run it after any change to the core or to the extensions a program compiles for. \\
-\rowcolor{tablehighlightcolor} \texttt{//opensource\_sim/isa:} \texttt{rv32ui-p-add} & One image on the bare-core bench, which is the per-image debug loop. That bench is one hart, one flat RAM at \texttt{\RamStartAddress} and no peripherals, so an image of your own runs there only if it touches no peripheral window; the rule to copy is the \texttt{ghdl\_test} in \texttt{opensource\_sim/isa/BUILD.bazel}, with \texttt{image} naming your \texttt{:NAME\_rcf}. \\
-\texttt{//opensource\_sim/asic\_default:} \texttt{asic\_default\_elaborate} & The generated MCU binds and its memory-size assertions hold. \\
-\rowcolor{tablehighlightcolor} \texttt{//opensource\_sim/asic\_default:} \texttt{asic\_default\_boot} & Reset is released on the real mask-ROM image and the banner the ROM monitor prints on \peripheral{UART0} is graded. It proves the part fetched through the arbiter, ran C out of its TCM and drove a pad. \\
-\texttt{//opensource\_sim/rv4th:} \texttt{rv4th\_forth} & The ROM monitor answers its own bench over \peripheral{UART0}, word by word. \\
+\texttt{//verification/\allowbreak opensource\_sim:isa\_regression} & The whole nine-suite instruction-set regression on the core. Run it after any change to the core or to the extensions a program compiles for. \\
+\rowcolor{tablehighlightcolor} \texttt{//verification/\allowbreak opensource\_sim/isa:} \texttt{rv32ui-p-add} & One image on the bare-core bench, which is the per-image debug loop. That bench is one hart, one flat RAM at \texttt{\RamStartAddress} and no peripherals, so an image of your own runs there only if it touches no peripheral window; the rule to copy is the \texttt{ghdl\_test} in \texttt{verification/\allowbreak opensource\_sim/isa/BUILD.bazel}, with \texttt{image} naming your \texttt{:NAME\_rcf}. \\
+\texttt{//verification/\allowbreak opensource\_sim/asic\_default:} \texttt{asic\_default\_elaborate} & The generated MCU binds and its memory-size assertions hold. \\
+\rowcolor{tablehighlightcolor} \texttt{//verification/\allowbreak opensource\_sim/asic\_default:} \texttt{asic\_default\_boot} & Reset is released on the real mask-ROM image and the banner the ROM monitor prints on \peripheral{UART0} is graded. It proves the part fetched through the arbiter, ran C out of its TCM and drove a pad. \\
+\texttt{//verification/\allowbreak opensource\_sim/rv4th:} \texttt{rv4th\_forth} & The ROM monitor answers its own bench over \peripheral{UART0}, word by word. \\
 \hline
 \end{tabularx}
 

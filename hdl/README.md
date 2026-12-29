@@ -18,7 +18,7 @@ From the repo root, after `sh tools/get_bazel.sh`:
 | `//hdl/common/tb:all` | GHDL unit benches |
 | `//hdl/common/synth:synth` | Every block can be synthesized |
 | `//hdl/common/cdc:cdc_manifest_test` | The synchronizers and the waiver list are unchanged |
-| `//opensource_sim:isa_regression` | ISA suites on the core |
+| `//verification/opensource_sim:isa_regression` | ISA suites on the core |
 | `//tools/python:check_core_readme_test` | The core README names every state and file |
 | `//tools/python:check_entity_defaults_test` | Defaults of entity generics agree with the generator |
 | `//tools:check_tracer_independence_test` | `vesta_tracer.vhd` derives a retired instruction from its own logic |

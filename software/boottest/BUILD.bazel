@@ -1,5 +1,5 @@
 # VestaRV: a program linked with the generated files of each chip, entered by the real boot ROM
-# :entry_*_test compare its start with the jump in the ROM. //opensource_sim/mcu:mcu_flash_boot runs it.
+# :entry_*_test compare its start with the jump in the ROM. //verification/opensource_sim/mcu:mcu_flash_boot runs it.
 
 load("@rules_python//python:defs.bzl", "py_test")
 load("//toolchains/riscv:defs.bzl", "rv32_firmware")

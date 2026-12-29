@@ -13,5 +13,5 @@ not edit; RTL work goes to [`hdl/common/`](../common/README.md). Chip docs:
 | `periph/` | GPIO, SPI, UART, I2C, TIMER, SYSTEM, NPU |
 | `commune/`, `macros/`, `sim/`, `tb/` | Shared cells, macros, behavioural models, testbenches |
 
-No Bazel target tests this tree: the unit benches and `//opensource_sim:isa_regression`
+No Bazel target tests this tree: the unit benches and `//verification/opensource_sim:isa_regression`
 exercise `hdl/common/`. `//hdl:vhdl_sources` declares its files as build inputs.

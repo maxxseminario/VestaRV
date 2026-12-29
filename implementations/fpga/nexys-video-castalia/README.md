@@ -3,7 +3,7 @@
 Castalia with its five harts on a Digilent Nexys Video (`xc7a200tsbg484-1`). The chip is
 [`config/fpga_castalia.json`](../../../platform/common/config/fpga_castalia.json), the default Castalia plus the `a0`
 ports for the pass LEDs, on the `hdl/fpga/` cells
-([file list](../../../opensource_sim/fpga_castalia/BUILD.bazel)). This folder adds the clocks, the reset and the
+([file list](../../../verification/opensource_sim/fpga_castalia/BUILD.bazel)). This folder adds the clocks, the reset and the
 pins. No bitstream is tracked. Run everything from the repo root.
 
 | File | Contents |
@@ -49,7 +49,7 @@ pins. No bitstream is tracked. Run everything from the repo root.
 sh tools/get_bazel.sh
 tools/bin/bazel build //implementations/fpga/nexys-video-castalia:vivado_files \
     //software/bootrom_mp:rom_rcf //implementations/fpga/bringup:flash_payload_bin
-tools/bin/bazel test //opensource_sim/fpga_castalia:all \
+tools/bin/bazel test //verification/opensource_sim/fpga_castalia:all \
     //implementations/fpga/nexys-video-castalia:all                      # optional, about 4 min
 vivado -mode batch -nojournal -nolog \
     -source implementations/fpga/nexys-video-castalia/build.tcl

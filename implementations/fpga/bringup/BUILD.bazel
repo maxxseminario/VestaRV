@@ -15,7 +15,7 @@
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 load("//platform/common/bazel:chipgen.bzl", "chip_artifact")
 load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_set")
-load("//opensource_sim/fpga_default:defs.bzl", "FPGA_DEFAULT_HEAD", "FPGA_DEFAULT_MACROS", "FPGA_DEFAULT_MID")
+load("//verification/opensource_sim/fpga_default:defs.bzl", "FPGA_DEFAULT_HEAD", "FPGA_DEFAULT_MACROS", "FPGA_DEFAULT_MID")
 load("//toolchains/riscv:defs.bzl", "flash_padded_name")
 
 package(default_visibility = ["//visibility:public"])
@@ -86,11 +86,11 @@ vhdl_source_set(
 _BENCH_SRCS = [
     ":macro_srcs",
     ":head_srcs",
-    "//opensource_sim/fpga_default:fpga_default_memorymap_vhd",
+    "//verification/opensource_sim/fpga_default:fpga_default_memorymap_vhd",
     ":mid_srcs",
-    "//opensource_sim/fpga_default:fpga_default_top_rtl",
+    "//verification/opensource_sim/fpga_default:fpga_default_top_rtl",
     ":tb_srcs",
-    "//opensource_sim/rv4th:pads_sim.vhd",
+    "//verification/opensource_sim/rv4th:pads_sim.vhd",
     "fpga_flash_boot_tb.vhd",
 ]
 
@@ -165,14 +165,14 @@ py_binary(
 genrule(
     name = "fpga_top",
     srcs = [
-        "//opensource_sim/fpga_default:fpga_default_mcu_vhd",
+        "//verification/opensource_sim/fpga_default:fpga_default_mcu_vhd",
         ":fpga_default_padring_json",
     ],
     outs = [
         "fpga_top.vhd",
         "fpga_pins.xdc",
     ],
-    cmd = "$(location :gen_fpga_top) $(location //opensource_sim/fpga_default:fpga_default_mcu_vhd) " +
+    cmd = "$(location :gen_fpga_top) $(location //verification/opensource_sim/fpga_default:fpga_default_mcu_vhd) " +
           "$(location :fpga_default_padring_json) $(location fpga_top.vhd) $(location fpga_pins.xdc)",
     tools = [":gen_fpga_top"],
 )

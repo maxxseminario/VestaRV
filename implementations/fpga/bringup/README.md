@@ -44,7 +44,7 @@ Port `pK_B` is pad-ring pin `PK.B`, which the firmware headers call `P(K+1).B`.
 `gen_fpga_top.py` works for any chip whose configuration sets `testPorts.a0`. It adds the JTAG ports if the pad ring
 bonds them, and `pass_harts(k)`, one bit per tile hart. `--tie PK.B=0|1` gives a pin a fixed input level instead of a
 port. A Castalia board without the field-power circuit needs `--tie P5.7=1 --tie P5.6=0`, or the boot gate holds every
-hart in reset. `//opensource_sim/fpga_castalia:fpga_top` is generated that way.
+hart in reset. `//verification/opensource_sim/fpga_castalia:fpga_top` is generated that way.
 
 ## Synthesis and boot
 

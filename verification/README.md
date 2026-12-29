@@ -4,13 +4,14 @@ Test images, models, coverage and property checks for VestaRV. Run from the repo
 
 ```sh
 sh tools/get_bazel.sh
-tools/bin/bazel test //verification/...
-tools/bin/bazel test //opensource_sim:isa_regression     # all ISA suites on the RTL, under GHDL
+tools/bin/bazel test -- //verification/... -//verification/opensource_sim/...
+tools/bin/bazel test //verification/opensource_sim:isa_regression     # all ISA suites on the RTL, under GHDL
 ```
 
 | Directory | Contents |
 |---|---|
 | [`isa/`](isa/README.md) | Instruction, peripheral and boot tests |
+| [`opensource_sim/`](opensource_sim/README.md) | GHDL simulation of the core and the chips |
 | [`npu/`](npu/README.md) | Bit-exact Python model of the NPU datapath |
 | [`cpi/`](cpi/README.md) | Cycles per instruction, the source of the CPI tables in the TRM |
 | [`perf_mp/`](perf_mp/README.md) | Performance measurements on Castalia with all harts running |

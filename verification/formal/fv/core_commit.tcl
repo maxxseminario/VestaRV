@@ -21,11 +21,11 @@ set here [file dirname [file normalize [info script]]]
 set root [file normalize "$here/../../.."]
 
 clear -all
-# The list is VESTA_ISA_RTL in opensource_sim/isa/defs.bzl, kept in that order.
+# The list is VESTA_ISA_RTL in verification/opensource_sim/isa/defs.bzl, kept in that order.
 set rtl {}
 foreach line [split [exec python3 -c "
 import re
-t = open('$root/opensource_sim/isa/defs.bzl').read()
+t = open('$root/verification/opensource_sim/isa/defs.bzl').read()
 print('\\n'.join(re.findall(r'\"([^\"]+)\"', re.search(r'VESTA_ISA_RTL = \\\[(.*?)\\\]', t, re.S).group(1))))
 "] "\n"] {
     lappend rtl $root/$line

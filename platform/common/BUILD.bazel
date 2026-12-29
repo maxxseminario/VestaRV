@@ -145,7 +145,7 @@ chip_artifacts(
 # tracked RTL is Castalia's -- so the bar here is that the configuration
 # generates and its machine-readable outputs parse
 # (:asic_default_generation_test). What it emits is ALSO elaborated and BOOTED,
-# by //opensource_sim/asic_default, which consumes the two labels below.
+# by //verification/opensource_sim/asic_default, which consumes the two labels below.
 chip_artifacts(
     name = "chip_artifacts_asic_default",
     srcs = ["//platform/common/python:generator_srcs"],
@@ -170,7 +170,7 @@ chip_artifacts(
 )
 
 # sky130_mcu (1 hart), the first whole chip for the open sky130 process.
-# //opensource_sim/sky130_mcu boots it on the cells of hdl/sky130.
+# //verification/opensource_sim/sky130_mcu boots it on the cells of hdl/sky130.
 chip_artifacts(
     name = "chip_artifacts_sky130_mcu",
     srcs = ["//platform/common/python:generator_srcs"],
@@ -589,7 +589,7 @@ py_test(
     main = "compare_trees.py",
 )
 
-# The single-hart RTL, as the two labels //opensource_sim/asic_default splices
+# The single-hart RTL, as the two labels //verification/opensource_sim/asic_default splices
 # into the MCU analysis order in place of the tracked five-hart pair.
 chip_top_rtl(
     name = "asic_default_top_rtl",
@@ -789,7 +789,7 @@ chip_artifacts(
     out_of_tree_srcs = OUT_OF_TREE_SRCS,
 )
 
-# Castalia plus the a0 ports, for the pass LEDs of an FPGA board (//opensource_sim/fpga_castalia).
+# Castalia plus the a0 ports, for the pass LEDs of an FPGA board (//verification/opensource_sim/fpga_castalia).
 chip_artifacts(
     name = "chip_artifacts_fpga_castalia",
     srcs = ["//platform/common/python:generator_srcs"],
@@ -878,7 +878,7 @@ py_test(
 ]
 
 # ---------------------------------------------------------------------------
-# The CastaliaB artifacts the gates below and //opensource_sim/castalia_b consume.
+# The CastaliaB artifacts the gates below and //verification/opensource_sim/castalia_b consume.
 # ---------------------------------------------------------------------------
 chip_artifact(
     name = "castalia_b_memorymap_h",
@@ -892,7 +892,7 @@ chip_artifact(
     target = ":chip_artifacts_castalia_b",
 )
 
-# The generated RTL pair, as the two labels //opensource_sim/castalia_b splices
+# The generated RTL pair, as the two labels //verification/opensource_sim/castalia_b splices
 # into the MCU analysis order in place of the tracked default-knob pair.
 chip_top_rtl(
     name = "castalia_b_top_rtl",
@@ -936,7 +936,7 @@ chip_artifact(
     target = ":chip_artifacts_castalia_bench",
 )
 
-# The RTL pair of //opensource_sim/castalia_bench
+# The RTL pair of //verification/opensource_sim/castalia_bench
 chip_top_rtl(
     name = "castalia_bench_top_rtl",
     target = ":chip_artifacts_castalia_bench",

@@ -58,7 +58,7 @@ A new configuration first needs two Bazel rules:
 
 - a `chip_artifacts` target in `platform/common/BUILD.bazel` that names `config/mychip.json` (copy
   `chip_artifacts_asic_default`, and `asic_default_generation_test` with it);
-- a package in `opensource_sim/` (copy `opensource_sim/asic_default`; its `defs.bzl` puts the
+- a package in `verification/opensource_sim/` (copy `verification/opensource_sim/asic_default`; its `defs.bzl` puts the
   generated files into the shared analysis order).
 
 `asic_default` has them already:
@@ -66,8 +66,8 @@ A new configuration first needs two Bazel rules:
 ```bash
 tools/bin/bazel build //platform/common:chip_artifacts_asic_default
 tools/bin/bazel test //platform/common:asic_default_generation_test
-tools/bin/bazel test //opensource_sim/asic_default:asic_default_elaborate
-tools/bin/bazel test //opensource_sim/asic_default:asic_default_boot
+tools/bin/bazel test //verification/opensource_sim/asic_default:asic_default_elaborate
+tools/bin/bazel test //verification/opensource_sim/asic_default:asic_default_boot
 ```
 
 | Target | Proves |
@@ -254,8 +254,8 @@ not cover a register, it does not prove that register.
   observation.
 - The other lists that read the RTL tree, each of which wants the package
   immediately before its entity: `REGS_PACKAGES` in
-  `platform/common/python/verify_stage.py`, `opensource_sim/mcu/defs.bzl`,
-  `opensource_sim/fpga_default/defs.bzl`, and the `read_hdl` pair in the Genus
+  `platform/common/python/verify_stage.py`, `verification/opensource_sim/mcu/defs.bzl`,
+  `verification/opensource_sim/fpga_default/defs.bzl`, and the `read_hdl` pair in the Genus
   scripts. `genus/` is gitignored, so no gate can see that last one: the rule is
   one `read_hdl` line for the package and one for the entity, in that order.
 

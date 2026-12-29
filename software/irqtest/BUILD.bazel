@@ -1,5 +1,5 @@
 # VestaRV: interrupts through RVISR of the generated Castalia header, in C and C++
-# //opensource_sim/mcu:mcu_irq_c runs :rom on all five harts. :elf_test reads the linked programs.
+# //verification/opensource_sim/mcu:mcu_irq_c runs :rom on all five harts. :elf_test reads the linked programs.
 
 load("@rules_python//python:defs.bzl", "py_test")
 load("//toolchains/riscv:defs.bzl", "FIRMWARE_TOOLS", "PRELUDE", "rv32_firmware")

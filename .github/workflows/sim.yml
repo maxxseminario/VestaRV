@@ -54,7 +54,7 @@ jobs:
           key: bazel-sim-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}
           restore-keys: bazel-sim-
 
-      # Targets are named, never //opensource_sim/... by wildcard: a new GHDL
+      # Targets are named, never //verification/opensource_sim/... by wildcard: a new GHDL
       # target joins this gate only by being listed here.
       #   isa_regression          9 ISA suites, bare core, M and B on
       #   hdl/common/tb:all       standalone unit benches
@@ -88,34 +88,34 @@ jobs:
             --test_output=errors \
             --test_summary=detailed \
             -- \
-            //opensource_sim:isa_regression \
+            //verification/opensource_sim:isa_regression \
             //hdl/common/tb:all \
             //hdl/common/synth:synth \
             //toolchains/ghdl:synth_coverage_test \
             //verification/cpi:cpi_default \
-            //opensource_sim/pmp:pmp \
-            //opensource_sim/isa_config:all \
-            //opensource_sim/mcu:mcu_elaborate \
-            //opensource_sim/mcu:mcu_irq_c \
-            //opensource_sim/mcu:mcu_flash_boot \
-            //opensource_sim/mcu:tile_pmp \
-            //opensource_sim/mcu:tile_pmp_no_ahead \
-            //opensource_sim/mcu:tile_divert_shared \
-            //opensource_sim/mcu:tile_divert_shared_no_ahead \
-            //opensource_sim/mcu:tile_divert_tcm \
-            //opensource_sim/mcu:tile_divert_umode \
-            //opensource_sim/mcu:dbg_iface_tb \
-            //opensource_sim/mcu:board_harvest_tb \
-            //opensource_sim/castalia_bench:all \
-            //opensource_sim/castalia_b:castalia_b_elaborate \
-            //opensource_sim/fpga_default:fpga_default_elaborate \
-            //opensource_sim/sky130_mcu:all \
-            //opensource_sim/fpga_castalia:all \
+            //verification/opensource_sim/pmp:pmp \
+            //verification/opensource_sim/isa_config:all \
+            //verification/opensource_sim/mcu:mcu_elaborate \
+            //verification/opensource_sim/mcu:mcu_irq_c \
+            //verification/opensource_sim/mcu:mcu_flash_boot \
+            //verification/opensource_sim/mcu:tile_pmp \
+            //verification/opensource_sim/mcu:tile_pmp_no_ahead \
+            //verification/opensource_sim/mcu:tile_divert_shared \
+            //verification/opensource_sim/mcu:tile_divert_shared_no_ahead \
+            //verification/opensource_sim/mcu:tile_divert_tcm \
+            //verification/opensource_sim/mcu:tile_divert_umode \
+            //verification/opensource_sim/mcu:dbg_iface_tb \
+            //verification/opensource_sim/mcu:board_harvest_tb \
+            //verification/opensource_sim/castalia_bench:all \
+            //verification/opensource_sim/castalia_b:castalia_b_elaborate \
+            //verification/opensource_sim/fpga_default:fpga_default_elaborate \
+            //verification/opensource_sim/sky130_mcu:all \
+            //verification/opensource_sim/fpga_castalia:all \
             //implementations/fpga/bringup:all \
             //implementations/fpga/nexys-video-1hart:all \
             //implementations/fpga/nexys-video-castalia:all \
-            //opensource_sim/tile_isa:tile_rv32ui \
-            //opensource_sim/rv4th:rv4th_forth \
+            //verification/opensource_sim/tile_isa:tile_rv32ui \
+            //verification/opensource_sim/rv4th:rv4th_forth \
             2>&1 | tee bazel_ci.log
 
       - name: Surface failure diagnostics as annotations

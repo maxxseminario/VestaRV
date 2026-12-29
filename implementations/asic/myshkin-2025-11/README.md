@@ -32,7 +32,7 @@ firmware image compiles against:
 | `//software/bootrom_mp:rom_rcf` | Mask-ROM image; `:rom_rcf_reproducibility_test` checks it against the golden |
 | `//software/blinky:blinky_rcf` | Example app (also `gpiotoggle`, `looptest`, `slowblink`, `traptest`); `:blinky_flashed_rcf_test` locks it to a golden |
 
-`//opensource_sim:isa_regression` simulates the shared `hdl/common/` RTL, not this
+`//verification/opensource_sim:isa_regression` simulates the shared `hdl/common/` RTL, not this
 snapshot. Cadence flows run outside Bazel after `source cdspaths.sh`.
 
 ## Board operations

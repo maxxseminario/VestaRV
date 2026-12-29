@@ -140,7 +140,7 @@ py_test(
 # "inside SOME declared region", never "inside the TCM").
 #
 # WHY BOTH TESTS LIVE HERE AND NOT NEXT TO THEIR IMAGES.
-# ci.yml's bazel-gates job runs `//...` minus //opensource_sim/..., minus
+# ci.yml's bazel-gates job runs `//...` minus //verification/opensource_sim/..., minus
 # //hdl/common/tb/..., minus //toolchains/..., and minus //verification/cpi/...
 # (that last one because its tests drag in the from-source GHDL build). A check
 # on the CPI images placed in //verification/cpi would therefore run in NEITHER

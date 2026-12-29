@@ -55,7 +55,7 @@ py_test(
         "//hdl:common/regs/README.md",
         "//hdl:common/regs/REGFILE.md",
         "//kits/sky130:README.md",
-        "//opensource_sim:README.md",
+        "//verification/opensource_sim:README.md",
         "//platform/common:README.md",
         "//tools/ci:README.md",
         "//tools/rdl:README.md",

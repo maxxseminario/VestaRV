@@ -6,7 +6,7 @@
 # --assert-level=error; every witness is `assert never` and a silent one means a vacuous pass.
 
 load("@rules_python//python:defs.bzl", "py_binary")
-load("//opensource_sim/pmp:defs.bzl", "VESTA_PMP_RTL")
+load("//verification/opensource_sim/pmp:defs.bzl", "VESTA_PMP_RTL")
 load("//toolchains/ghdl:defs.bzl", "ghdl_test", "vhdl_source_set")
 
 package(default_visibility = ["//visibility:public"])
@@ -59,7 +59,7 @@ vhdl_source_set(
     pool = ["//hdl:vhdl_sources"],
 )
 
-# The //opensource_sim/pmp core list with vesta.vhd removed: the generated copy
+# The //verification/opensource_sim/pmp core list with vesta.vhd removed: the generated copy
 # carrying the inlined directives takes its place, at the end, which is where
 # vesta.vhd sits in VESTA_PMP_RTL (it instantiates everything before it and is
 # instantiated only by the testbench that follows).
@@ -292,11 +292,11 @@ ghdl_test(
 # The core-level D5 suppression set -- vesta(struct).
 #
 # run_core_pmp_props.sh needs a staged `make verify` configuration under
-# Cadence. It does not have to: //opensource_sim/pmp is an ENABLE_PMP=true
+# Cadence. It does not have to: //verification/opensource_sim/pmp is an ENABLE_PMP=true
 # GHDL elaboration of the same core with the same rv32ua-p-pmpfq image, so the
 # set runs here with the core's own testbench and the tracked image.
 #
-# BOTH ENABLE_IF_AHEAD polarities, for the reason //opensource_sim/pmp states
+# BOTH ENABLE_IF_AHEAD polarities, for the reason //verification/opensource_sim/pmp states
 # at length: fetch-ahead is the one thing that can break the invariant that
 # pmp_f_deny_r describes the fetch the immediately preceding cycle issued, so
 # a PMP property run only with fetch-ahead off cannot see a fetch-ahead
@@ -308,7 +308,7 @@ ghdl_test(
         srcs = [
             ":vesta_pmp_rtl_no_top",
             ":gen_core_pmp_props_vesta",
-            "//opensource_sim/pmp:vesta_pmp_tb.vhd",
+            "//verification/opensource_sim/pmp:vesta_pmp_tb.vhd",
         ],
         entity = "vesta_pmp_tb",
         flags = _PSL_FLAGS,
@@ -332,7 +332,7 @@ ghdl_test(
         srcs = [
             ":vesta_pmp_rtl_no_top",
             ":gen_core_pmp_witness_vesta",
-            "//opensource_sim/pmp:vesta_pmp_tb.vhd",
+            "//verification/opensource_sim/pmp:vesta_pmp_tb.vhd",
         ],
         entity = "vesta_pmp_tb",
         flags = _PSL_FLAGS,

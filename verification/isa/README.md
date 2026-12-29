@@ -20,7 +20,7 @@ tools/bin/bazel build //verification/isa:all_images
 | `:image_contract_test` | Test: image size, flash header, execute word and name length |
 | `:scalar_macros`, `:npu_data` | Files for [`../npu/`](../npu/README.md) |
 
-The simulation targets are in [`opensource_sim/`](../../opensource_sim/README.md).
+The simulation targets are in [`verification/opensource_sim/`](../opensource_sim/README.md).
 
 ## Make
 

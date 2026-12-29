@@ -6,7 +6,7 @@
 # The 40 micro-kernels and three short benchmarks are default, the long ones manual (:cpi_full).
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
-load("//opensource_sim/isa:defs.bzl", "VESTA_ISA_RTL")
+load("//verification/opensource_sim/isa:defs.bzl", "VESTA_ISA_RTL")
 load("//toolchains/ghdl:defs.bzl", "ghdl_library", "vhdl_source_set")
 load(
     ":defs.bzl",
@@ -38,7 +38,7 @@ vhdl_source_set(
 )
 
 # Build-time check that the RTL plus this testbench still analyze clean, in
-# the same spirit as //opensource_sim/isa:vesta_isa_lib. Not consumed by the
+# the same spirit as //verification/opensource_sim/isa:vesta_isa_lib. Not consumed by the
 # tests: a GHDL work library is not relocatable across exec roots.
 ghdl_library(
     name = "vesta_cpi_lib",

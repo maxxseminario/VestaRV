@@ -31,9 +31,9 @@ matches; otherwise start it by hand on the branch. A new push to a pull request 
 
 ```bash
 tools/bin/bazel mod deps --lockfile_mode=error
-tools/bin/bazel build --nobuild -- //... -//opensource_sim/... -//hdl/common/tb/... -//toolchains/...
+tools/bin/bazel build --nobuild -- //... -//verification/opensource_sim/... -//hdl/common/tb/... -//toolchains/...
 tools/bin/bazel test --build_tests_only --test_tag_filters=-known_red \
-  -- //... -//opensource_sim/... -//hdl/common/tb/... -//toolchains/... \
+  -- //... -//verification/opensource_sim/... -//hdl/common/tb/... -//toolchains/... \
      -//hdl/common/synth/... -//verification/cpi/... -//implementations/fpga/...
 ```
 
@@ -45,7 +45,7 @@ finds a broken `BUILD` file in seconds.
 
 - A test that runs no GHDL needs nothing: `ci.yml` finds it through `//...`.
 - A GHDL test in one of the packages excluded above runs in no workflow until `sim.yml` names it
-  or names `:all` of its package. `sim.yml` does not use `//opensource_sim/...`.
+  or names `:all` of its package. `sim.yml` does not use `//verification/opensource_sim/...`.
 - Do not rename a job alone. The merge queue matches the names of required checks exactly, so
   change the ruleset at the same time.
 

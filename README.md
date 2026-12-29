@@ -96,7 +96,7 @@ Castalia has two classes of hart:
 | [`implementations/`](implementations/README.md) | Chips and FPGA boards |
 | [`software/`](software/README.md) | Boot ROM, firmware, headers |
 | [`verification/`](verification/README.md) | ISA tests, models, performance, coverage |
-| [`opensource_sim/`](opensource_sim/README.md) | GHDL simulation |
+| [`verification/opensource_sim/`](verification/opensource_sim/README.md) | GHDL simulation |
 | [`kits/`](kits/README.md) | Process kits: [sky130](kits/sky130/README.md), with a [guide from zero to a layout](kits/sky130/GUIDE.md) |
 | `tools/` | [Build](tools/build/README.md), [CI](tools/ci/README.md), [lockstep](tools/cosim/README.md), [SystemRDL](tools/rdl/README.md) and [bench](tools/debug/README.md) tools; random test programs in `randgen/` |
 | `toolchains/` | Bazel rules for GHDL and the RISC-V compiler |

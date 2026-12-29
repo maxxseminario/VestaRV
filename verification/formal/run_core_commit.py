@@ -29,7 +29,7 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FORMAL = os.path.join(ROOT, "verification", "formal")
 VESTA = "hdl/common/vesta/vesta.vhd"
-TB = "opensource_sim/isa/vesta_isa_tb.vhd"
+TB = "verification/opensource_sim/isa/vesta_isa_tb.vhd"
 FLAGS = ["--std=08", "-fsynopsys", "-fpsl"]
 TABLES = [("rd", "rd_commit_allowed", "rd commit"),
           ("sp", "sp_commit_allowed", "sp commit"),
@@ -37,7 +37,7 @@ TABLES = [("rd", "rd_commit_allowed", "rd commit"),
 
 
 def rtl_list():
-    txt = open(os.path.join(ROOT, "opensource_sim/isa/defs.bzl")).read()
+    txt = open(os.path.join(ROOT, "verification/opensource_sim/isa/defs.bzl")).read()
     body = re.search(r"VESTA_ISA_RTL = \[(.*?)\]", txt, re.S).group(1)
     return re.findall(r'"([^"]+)"', body)
 

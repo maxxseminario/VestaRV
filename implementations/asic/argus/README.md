@@ -24,7 +24,7 @@ sh tools/get_bazel.sh
 tools/bin/bazel run   //:generate -- --config platform/common/config/argus.json --out <dir>
 tools/bin/bazel build //platform/common:chip_artifacts_argus      # hermetic: RTL, headers, pad ring, TRM sources
 tools/bin/bazel test  //platform/common:argus_generation_test     # outputs present and parse
-tools/bin/bazel test  //opensource_sim:isa_regression             # shared RTL, GHDL
+tools/bin/bazel test  //verification/opensource_sim:isa_regression             # shared RTL, GHDL
 ```
 
 Argus has no RTL identity gate: `//platform/...` grades the tracked RTL against the

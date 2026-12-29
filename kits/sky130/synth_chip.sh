@@ -3,7 +3,7 @@
 # Usage: synth_chip.sh STANDARD_CELL_LIB SRAM_LIB OUTPUT_DIR, with the Liberty files of sky130_fd_sc_hd and
 # sky130_sram_2kbyte_1rw1r_32x512_8. Needs GHDL and Yosys; the DFFRAM macro stays an empty box, without an area.
 # First build the file list and the ROM image:
-#   tools/bin/bazel build //opensource_sim/sky130_mcu:files //software/bootrom_mp:rom_rcf
+#   tools/bin/bazel build //verification/opensource_sim/sky130_mcu:files //software/bootrom_mp:rom_rcf
 set -euo pipefail
 
 [ $# -eq 3 ] || { sed -n '3,4p' "$0" >&2; exit 2; }
@@ -13,7 +13,7 @@ out="$(realpath "$3")"
 repo="$(realpath "$(dirname "$0")/../..")"
 
 read -r -a ghdl_flags <<< "--std=08 -fsynopsys -frelaxed ${GHDL_FLAGS:-}"
-mapfile -t files < <(sed "s|^|$repo/|" "$repo/bazel-bin/opensource_sim/sky130_mcu/files.f")
+mapfile -t files < <(sed "s|^|$repo/|" "$repo/bazel-bin/verification/opensource_sim/sky130_mcu/files.f")
 
 # The ROM entity reads rom.rcf in the current directory
 cd "$out"

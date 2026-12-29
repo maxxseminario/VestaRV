@@ -3,7 +3,7 @@
 Out-of-context Vivado synthesis of `MCU` in the `fpga_default` configuration. No board or pins needed.
 
 ```sh
-tools/bin/bazel build //opensource_sim/fpga_default:fpga_default_vivado_files //software/bootrom_mp:rom_rcf
+tools/bin/bazel build //verification/opensource_sim/fpga_default:fpga_default_vivado_files //software/bootrom_mp:rom_rcf
 vivado -mode batch -nojournal -nolog -source implementations/fpga/synth/vivado_ooc_synth.tcl \
     -tclargs part=xc7a100tcsg324-1 romimage=bazel-bin/software/bootrom_mp/rom.rcf
 ```

@@ -5,7 +5,7 @@
 # are not repeated: these targets reuse //hdl/common/tb's vhdl_source_sets, and only NPU and
 # the vesta hart, which have no bench, are defined below.
 
-load("//opensource_sim/mcu:defs.bzl", "VESTA_MCU_RTL")
+load("//verification/opensource_sim/mcu:defs.bzl", "VESTA_MCU_RTL")
 load("//toolchains/ghdl:defs.bzl", "ghdl_synth_test", "vhdl_source_set")
 
 package(default_visibility = ["//visibility:public"])
@@ -177,7 +177,7 @@ ghdl_synth_test(
 
 # The hart
 
-# The curated analysis order of opensource_sim/isa/run_isa.sh, minus the
+# The curated analysis order of verification/opensource_sim/isa/run_isa.sh, minus the
 # testbench and plus pmp_unit, which datapath instantiates as a component: at
 # ENABLE_PMP false the generate that binds it is dead, but leaving the file out
 # makes the binding UNBOUND rather than absent, and an unbound component in a
@@ -456,7 +456,7 @@ vhdl_source_set(
 )
 
 # The first standing synthesis check NPU has ever had in this tier: it is
-# analyzed and elaborated by //opensource_sim/mcu:mcu_elaborate and nothing
+# analyzed and elaborated by //verification/opensource_sim/mcu:mcu_elaborate and nothing
 # else.
 ghdl_synth_test(
     name = "NPU",
@@ -729,11 +729,11 @@ MCU_BLACKBOXED = [
     "hdl/common/sim/GlitchFilter_behav.vhd",
 ]
 
-# The analysis order comes from //opensource_sim/mcu, not from a copy here.
+# The analysis order comes from //verification/opensource_sim/mcu, not from a copy here.
 # That list is DERIVED from VESTA_ISA_RTL and guarded by
-# //opensource_sim/isa:source_list_sync_test, so the gate that elaborates the
+# //verification/opensource_sim/isa:source_list_sync_test, so the gate that elaborates the
 # MCU and the gate that synthesizes it cannot drift apart.  The memory macro
-# models are not in it -- //opensource_sim/mcu prepends its own behavioural
+# models are not in it -- //verification/opensource_sim/mcu prepends its own behavioural
 # stand-in, and this package prepends black boxes instead.
 vhdl_source_set(
     name = "mcu_rtl",
@@ -748,7 +748,7 @@ vhdl_source_set(
 # the census moves when a knob moves.  That is the point -- MCU.vhd is
 # GENERATED, it changes on every knob move, and until now the only thing
 # catching a generated MCU that does not SYNTHESIZE was Genus.
-# //opensource_sim/mcu:mcu_elaborate proves it elaborates and that its size
+# //verification/opensource_sim/mcu:mcu_elaborate proves it elaborates and that its size
 # asserts hold; this proves it is still hardware.
 ghdl_synth_test(
     name = "MCU",

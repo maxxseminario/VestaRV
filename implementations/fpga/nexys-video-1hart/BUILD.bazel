@@ -6,7 +6,7 @@
 #   :boot          GHDL: the board boots rv32ui-p-simple out of a SPI flash model on Pmod JB
 #                  through the real boot ROM, and LD1 comes on
 #
-# The chip is exactly //opensource_sim/fpga_default's: the same generated MCU.vhd and
+# The chip is exactly //verification/opensource_sim/fpga_default's: the same generated MCU.vhd and
 # MemoryMap.vhd and the same hdl/fpga/ cells. This package adds the board around it and
 # nothing to it. build.tcl and program.tcl run in Vivado and are not Bazel targets.
 #
@@ -26,11 +26,11 @@ _BOARD_TOP = "nexys_video_1hart.vhd"
 # The GHDL list: ClockPrimitives_generic.vhd inside the chip, and the clock source's
 # free-running model in place of the MMCM, which has no model here.
 _SIM_SRCS = [
-    "//opensource_sim/fpga_default:fpga_default_macro_srcs",
-    "//opensource_sim/fpga_default:fpga_default_head_srcs",
-    "//opensource_sim/fpga_default:fpga_default_memorymap_vhd",
-    "//opensource_sim/fpga_default:fpga_default_mid_srcs",
-    "//opensource_sim/fpga_default:fpga_default_top_rtl",
+    "//verification/opensource_sim/fpga_default:fpga_default_macro_srcs",
+    "//verification/opensource_sim/fpga_default:fpga_default_head_srcs",
+    "//verification/opensource_sim/fpga_default:fpga_default_memorymap_vhd",
+    "//verification/opensource_sim/fpga_default:fpga_default_mid_srcs",
+    "//verification/opensource_sim/fpga_default:fpga_default_top_rtl",
     _CHIP_TOP,
     "//implementations/fpga/synth:mmcm_1mhz_sim.vhd",
     _BOARD_TOP,
@@ -82,16 +82,16 @@ ghdl_test(
 )
 
 # The ordered file list build.tcl reads, so the vendor flow cannot invent its own order and
-# bind the simulation cells. It is //opensource_sim/fpga_default:fpga_default_vivado_files
+# bind the simulation cells. It is //verification/opensource_sim/fpga_default:fpga_default_vivado_files
 # with the board on top: ClockPrimitives_xilinx.vhd inside the chip, and the MMCM clock source.
 vhdl_source_manifest(
     name = "vivado_files",
     srcs = [
-        "//opensource_sim/fpga_default:fpga_default_macro_srcs",
-        "//opensource_sim/fpga_default:fpga_default_head_srcs",
-        "//opensource_sim/fpga_default:fpga_default_memorymap_vhd",
-        "//opensource_sim/fpga_default:fpga_default_mid_vivado_srcs",
-        "//opensource_sim/fpga_default:fpga_default_top_rtl",
+        "//verification/opensource_sim/fpga_default:fpga_default_macro_srcs",
+        "//verification/opensource_sim/fpga_default:fpga_default_head_srcs",
+        "//verification/opensource_sim/fpga_default:fpga_default_memorymap_vhd",
+        "//verification/opensource_sim/fpga_default:fpga_default_mid_vivado_srcs",
+        "//verification/opensource_sim/fpga_default:fpga_default_top_rtl",
         _CHIP_TOP,
         "//implementations/fpga/synth:mmcm_1mhz.vhd",
         _BOARD_TOP,
