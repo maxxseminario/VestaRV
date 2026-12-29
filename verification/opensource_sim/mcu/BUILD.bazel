@@ -318,6 +318,36 @@ vhdl_source_set(
     tags = ["ghdl"],
 ) for name, generics in _TILE_DIVERT.items()]
 
+# Release of the tile reset by the pad, the watchdog, the power sequencer and the boot gate.
+# NEGATIVE CONTROL: a tile whose flops use resetn directly fails 21 of the checks, all on the edges before the release.
+vhdl_source_set(
+    name = "tile_reset_tb_srcs",
+    paths = [
+        "hdl/common/tb/periph_tb_pkg.vhd",
+        "hdl/common/tb/tile_reset_tb.vhd",
+    ],
+    pool = ["//hdl:vhdl_sources"],
+)
+
+ghdl_test(
+    name = "tile_reset_tb",
+    size = "small",
+    srcs = [
+        ":rom_image_empty",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        ":tile_reset_tb_srcs",
+    ],
+    entity = "tile_reset_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    pass_pattern = "TILE_RESET_TB: ALL CHECKS PASSED",
+    sim_timeout_s = 90,
+    tags = ["ghdl"],
+)
+
 ghdl_test(
     name = "mcu_elaborate",
     size = "small",

@@ -105,6 +105,7 @@ jobs:
             //verification/opensource_sim/mcu:tile_divert_tcm \
             //verification/opensource_sim/mcu:tile_divert_umode \
             //verification/opensource_sim/mcu:dbg_iface_tb \
+            //verification/opensource_sim/mcu:tile_reset_tb \
             //verification/opensource_sim/mcu:board_harvest_tb \
             //verification/opensource_sim/castalia_bench:all \
             //verification/opensource_sim/castalia_b:castalia_b_elaborate \

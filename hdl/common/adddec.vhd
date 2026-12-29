@@ -129,18 +129,17 @@ begin
     end process;
 
     -- === Read data mux ===
+    -- No reset here: hart_tile gives the core a nop until its first fetch.
     -- Word returned to the core, with flash
     gen_flash_mux: if ENABLE_FLASH_EXTENDED_MEM generate
-        out_buff <= nop                   when resetn = '0' else
-                    flash_dout_reg        when mem_sel_flash_int = '0' else
+        out_buff <= flash_dout_reg        when mem_sel_flash_int = '0' else
                     mem_dout(MemSlotRAM0) when mem_sel_int = "101" else
                     (others => '1');
     end generate;
 
     -- Word returned to the core, without flash
     gen_no_flash_mux: if not ENABLE_FLASH_EXTENDED_MEM generate
-        out_buff <= nop                   when resetn = '0' else
-                    mem_dout(MemSlotRAM0) when mem_sel_int = "101" else
+        out_buff <= mem_dout(MemSlotRAM0) when mem_sel_int = "101" else
                     (others => '1');
     end generate;
 

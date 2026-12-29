@@ -837,6 +837,22 @@ ghdl_test(
     tags = ["ghdl"],
 )
 
+# Release of the system reset: pad, watchdog and register resets with every MCLK divider.
+ghdl_test(
+    name = "SYSTEM_reset_tb",
+    size = "small",
+    srcs = [
+        ":system_rtl",
+        "periph_tb_pkg.vhd",
+        "SYSTEM_reset_tb.vhd",
+    ],
+    entity = "SYSTEM_reset_tb",
+    flags = ["-fsynopsys"],
+    pass_pattern = "SYSTEM_RESET_TB: ALL CHECKS PASSED",
+    sim_timeout_s = 180,
+    tags = ["ghdl"],
+)
+
 vhdl_source_set(
     name = "evfab_rtl",
     paths = [

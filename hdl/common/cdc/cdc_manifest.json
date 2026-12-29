@@ -108,7 +108,7 @@
         "clk": {
           "main": true,
           "port": true,
-          "processes": 8,
+          "processes": 9,
           "sync": false
         },
         "clk_cpu": {
@@ -1195,7 +1195,13 @@
         "mclk": {
           "main": true,
           "port": false,
-          "processes": 4,
+          "processes": 3,
+          "sync": false
+        },
+        "mclk_out": {
+          "main": false,
+          "port": true,
+          "processes": 1,
           "sync": false
         },
         "mclk_undiv": {
@@ -1220,7 +1226,7 @@
             "en_clk_hfxt"
           ],
           "depth": "2",
-          "line": 358,
+          "line": 359,
           "name": "u_sync_en_clk_hfxt",
           "q": [
             "en_clk_hfxt_s"
@@ -1235,7 +1241,7 @@
             "en_clk_lfxt"
           ],
           "depth": "2",
-          "line": 372,
+          "line": 373,
           "name": "u_sync_en_clk_lfxt",
           "q": [
             "en_clk_lfxt_s"
@@ -1250,7 +1256,7 @@
             "en_smclk"
           ],
           "depth": "2",
-          "line": 386,
+          "line": 387,
           "name": "u_sync_en_smclk",
           "q": [
             "en_smclk_s"

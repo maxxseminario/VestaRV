@@ -178,6 +178,10 @@ architecture behav of hart_tile is
     constant TILE_IRQ_PRI : std_logic_vector(NUM_IRQS-1 downto 0) := (others => '0');
 
     -- === Signal declarations ===
+    -- Reset of everything in the tile, released by a flop of the tile
+    signal rst_meta : std_logic;
+    signal rst_n    : std_logic;
+
     -- Core interrupt lines
     signal tile_irq_vec : std_logic_vector(NUM_IRQS-1 downto 0);
 
@@ -276,11 +280,24 @@ architecture behav of hart_tile is
     signal tcm_q_ack    : std_logic := '0';
     signal tcm_q_hold   : std_logic;
 begin
-    -- === Registered tile boundary ===
-    -- Shared-window requests going out
-    bnd_out: process (clk, resetn)
+    -- === Reset release ===
+    -- Asserts at once. The release takes two clock edges, so the arrival time of resetn does not matter.
+    rst_sync_proc: process (clk, resetn)
     begin
         if resetn = '0' then
+            rst_meta <= '0';
+            rst_n    <= '0';
+        elsif rising_edge(clk) then
+            rst_meta <= '1';
+            rst_n    <= rst_meta;
+        end if;
+    end process;
+
+    -- === Registered tile boundary ===
+    -- Shared-window requests going out
+    bnd_out: process (clk, rst_n)
+    begin
+        if rst_n = '0' then
             bnd_req_r   <= '0';
             bnd_we_r    <= (others => '0');
             bnd_addr_r  <= (others => '0');
@@ -307,9 +324,9 @@ begin
     dbg_halted <= bnd_halted_r;
 
     -- Shared-window replies and interrupts coming in
-    bnd_in: process (clk, resetn)
+    bnd_in: process (clk, rst_n)
     begin
-        if resetn = '0' then
+        if rst_n = '0' then
             bnd_gnt_r     <= '0';
             bnd_done_r    <= '0';
             bnd_rdata_r   <= (others => '0');
@@ -332,9 +349,9 @@ begin
 
     -- Debug signals
     gen_dbg_bnd: if ENABLE_DEBUG generate
-        bnd_dbg: process (clk, resetn)
+        bnd_dbg: process (clk, rst_n)
         begin
-            if resetn = '0' then
+            if rst_n = '0' then
                 bnd_haltreq_r <= '0';
                 bnd_rsthalt_r <= '0';
                 bnd_halted_r  <= '0';
@@ -354,9 +371,9 @@ begin
     end generate;
 
     -- External TCM requests coming in
-    bnd_tcm_ext: process (clk, resetn)
+    bnd_tcm_ext: process (clk, rst_n)
     begin
-        if resetn = '0' then
+        if rst_n = '0' then
             tx_req_r  <= '0';
             tx_addr_r <= (others => '0');
         elsif rising_edge(clk) then
@@ -375,9 +392,9 @@ begin
     );
 
     -- Holds the core in reset until its first shared-window fetch
-    core_rst_stretch: process (clk, resetn)
+    core_rst_stretch: process (clk, rst_n)
     begin
-        if resetn = '0' then
+        if rst_n = '0' then
             boot_fetched <= '0';
         elsif rising_edge(clk) then
             if sh_dphase = '1' then
@@ -458,7 +475,7 @@ begin
         )
         port map (
             clk           => clk_cpu,
-            resetn        => resetn,
+            resetn        => rst_n,
             wen           => wen_re,
             data_addr     => data_addr,
             write_word    => write_word,
@@ -485,9 +502,9 @@ begin
                    else '0';
 
     -- Captures each completed access
-    sh_handshake: process (clk, resetn)
+    sh_handshake: process (clk, rst_n)
     begin
-        if resetn = '0' then
+        if rst_n = '0' then
             sh_acked      <= '0';
             sh_acked_we   <= (others => '0');
             sh_acked_addr <= (others => '0');
@@ -515,16 +532,16 @@ begin
                       and sh_acked_addr = data_addr(SH_AW+1 downto 2) else '0';
 
     -- Requests to the shared bus
-    sh_req_int  <= sh_sel and not sh_ack_ok and resetn;
+    sh_req_int  <= sh_sel and not sh_ack_ok and rst_n;
     sh_lrsc_int <= lr_sc_bus when sh_sel = '1' else "00";
 
     -- Stalls the core during a shared access or an external TCM read
     mem_ready_sh <= (not sh_sel or sh_ack_ok) and not tx_busy;
 
     -- sh_rdata_cpu serves execution from the shared window: the next completion would overwrite sh_rdata_reg mid-cycle.
-    sh_dphase_reg: process (clk_cpu, resetn)
+    sh_dphase_reg: process (clk_cpu, rst_n)
     begin
-        if resetn = '0' then
+        if rst_n = '0' then
             sh_dphase    <= '0';
             sh_rdata_cpu <= (others => '0');
         elsif rising_edge(clk_cpu) then
@@ -543,9 +560,9 @@ begin
 
     -- === External TCM port ===
     -- Reads one TCM word per request
-    tx_port_fsm: process (clk, resetn)
+    tx_port_fsm: process (clk, rst_n)
     begin
-        if resetn = '0' then
+        if rst_n = '0' then
             tx_state   <= TX_IDLE;
             tx_sel     <= '0';
             tx_served  <= '0';
@@ -601,9 +618,9 @@ begin
     ram_d    <= (others => '0') when tx_sel = '1' else write_data;
 
     -- An external read destroys the RAM Q the stalled core still needs, so a copy is held until the core resumes.
-    tcm_q_shadow_reg: process (clk, resetn)
+    tcm_q_shadow_reg: process (clk, rst_n)
     begin
-        if resetn = '0' then
+        if rst_n = '0' then
             tcm_q_arm    <= '0';
             tcm_q_shadow <= (others => '0');
         elsif rising_edge(clk) then
@@ -617,9 +634,9 @@ begin
     end process;
 
     -- Marks the copy as used when the core runs again
-    tcm_q_ack_reg: process (clk_cpu, resetn)
+    tcm_q_ack_reg: process (clk_cpu, rst_n)
     begin
-        if resetn = '0' then
+        if rst_n = '0' then
             tcm_q_ack <= '0';
         elsif rising_edge(clk_cpu) then
             tcm_q_ack <= tcm_q_arm;
