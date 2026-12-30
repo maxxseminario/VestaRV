@@ -52,6 +52,7 @@ _RV32UI_TESTS = [
     "shmutex",
     "shexec",
     "shexecc",
+    "SPIFMrvc",
     "shfault",
     "shpwr",
     "shafe",

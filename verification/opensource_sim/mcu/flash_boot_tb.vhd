@@ -1,4 +1,4 @@
--- Boots the program of software/boottest from SPI flash, through the real boot ROM
+-- Boots a program from SPI flash, through the real boot ROM: software/boottest, or the ISA test SPIFMrvc
 -- The program puts its verdict on port 4; a trap or no verdict in time is a failure
 
 library ieee;
@@ -91,9 +91,9 @@ begin
     verdict_proc: process
     begin
         wait until resetn = '1';
-        wait until verdict = x"5A" or verdict(7) = '1' or pads(pnum_gpio0_trap) = '1' for 15 ms;
+        wait until verdict = x"5A" or verdict(7) = '1' or pads(pnum_gpio0_trap) = '1' for 25 ms;
         assert verdict = x"5A"
-            report "flash_boot_tb: verdict " & to_hstring(verdict) & " (5A passes, 80 is a wrong start)"
+            report "flash_boot_tb: verdict " & to_hstring(verdict) & " (5A passes, 80 fails)"
             severity failure;
         report "ALL CHECKS PASSED";
         std.env.finish;

@@ -498,3 +498,28 @@ ghdl_test(
     sim_timeout_s = 850,
     tags = ["ghdl"],
 )
+
+# Compressed code and narrow reads in the flash window
+ghdl_test(
+    name = "mcu_flash_rvc",
+    size = "large",
+    srcs = [
+        ":rom_image_boot",
+        "mem_macros_sim.vhd",
+        ":vesta_mcu_srcs",
+        ":flash_srcs",
+        "flash_boot_tb.vhd",
+    ],
+    cwd_files = {"//verification/isa:rv32ui-p-SPIFMrvc_flashed": "../rcf"},
+    data = ["//software/bootrom_mp:rom_rcf"],
+    entity = "flash_boot_tb",
+    flags = [
+        "-fsynopsys",
+        "-frelaxed",
+    ],
+    generics = {"FLASH_IMAGE": "../rcf/xrv32ui-p-SPIFMrvc.rcf"},
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 850,
+    tags = ["ghdl"],
+)
+

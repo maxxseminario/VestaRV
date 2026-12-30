@@ -76,6 +76,7 @@ ghdl_library(
 # ---------------------------------------------------------------------------
 _SKIP = {
     # Family 1, verbatim from run_isa.sh.
+    "SPIFMrvc": "code in the SPI0 flash window, MCU SPI0 and flash absent on the bare core, see //verification/opensource_sim/mcu:mcu_flash_rvc",
     "shperiph": "shared SPI1(0x4300)+UART1(0x4500) via the HW mutex bank(0x6000), MCU peripherals, not bare core",
     "shuart": "shared UART1 peripheral (0x4500), MCU peripheral absent on the bare core",
     "shi2c": "shared I2C peripheral MMIO, MCU peripheral absent on the bare core",
@@ -135,6 +136,7 @@ _SKIP = {
 # full list here, minus _SKIP, means a new test appears as a new target rather
 # than being quietly absent.
 _RV32UI_TESTS = [
+    "SPIFMrvc",
     "add",
     "addi",
     "afsel",

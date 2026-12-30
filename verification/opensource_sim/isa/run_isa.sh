@@ -157,6 +157,7 @@ declare -A SKIP=(
     [rv32ui/irqctx]="IRQ context save/restore driven by the 0x7xxx routing window — MCU IRQ controller absent"
     [rv32ui/shmutex]="HW mutex bank (0x6000) 1-insn acquire — MCU mutex block absent on bare core"
     [rv32ui/shboot]="launches harts 1..N via the mp_boot ROM — needs the boot ROM and >1 hart"
+    [rv32ui/SPIFMrvc]="code in the SPI0 flash window — MCU SPI0 and flash absent on bare core"
     [rv32ui/shexec]="multi-hart execution/GO-gate coordination — needs >1 hart"
     [rv32ui/shwfi]="WFI parked on inter-hart wakeup — needs another hart/IRQ to wake it"
     [rv32ui/shfault]="fault-injection/trap handshake over MMIO — MCU fault facilities absent"

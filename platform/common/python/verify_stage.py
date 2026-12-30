@@ -114,6 +114,8 @@ CATALOG = [
     # K2: the compressed twin of shexec (C3 -- a 32-bit instruction whose two
     # halves live in different shared words). Needs C on; nothing else.
     T('rv32ui-p-shexecc', 'tiles compressed'),
+    # Compressed code in the SPI0 flash window
+    T('rv32ui-p-SPIFMrvc', 'compressed'),
     T('rv32ui-p-shpwr', 'tiles', True),
     # K2: the CQ AFE/EIS digital-stub test. The four AFE stubs at 0x4C00 and the
     # EIS engine at 0x7C00 exist only when peripherals.cqAfeStubs is true (the
