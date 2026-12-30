@@ -227,6 +227,7 @@ architecture behavioral of SPI is
     signal FlashState             : FlashState_t;
     signal ClkFlash               : std_logic;
     signal FlashActive            : std_logic;
+    signal FlashCs                : std_logic;
     signal FlashDelay             : std_logic_vector(1 downto 0);
     signal NextMAB                : std_logic_vector(23 downto 2);
     signal StartTXFlash           : std_logic;
@@ -633,6 +634,7 @@ begin
                 FlashDelay   <= (others => '0');
                 StartTXFlash <= '0';
                 FlashAck     <= "0";
+                FlashCs      <= '1';
                 NextMAB      <= (others => '0');
             elsif rising_edge(ClkFlash) then
                 if clr_start_tx = '1' then
@@ -645,6 +647,7 @@ begin
                         FlashDelay <= std_logic_vector(unsigned(FlashDelay) + 1);
                         if FlashDelay = "11" then
                             FlashState <= FlashStateSendCmd;
+                            FlashCs    <= '0';
                         end if;
 
                     -- Send the read command
@@ -683,6 +686,7 @@ begin
                                 FlashState   <= FlashStateRead;
                             else
                                 FlashState <= FlashStateCSHigh;
+                                FlashCs    <= '1';
                             end if;
                         end if;
                 end case;
@@ -700,7 +704,7 @@ begin
         -- CPU stall, read data and chip select
         disable_clk_cpu <= FlashActive;
         rdata_flash     <= m_SPIxRX;
-        cs_flash_out    <= '1' when FlashState = FlashStateCSHigh else '0';
+        cs_flash_out    <= FlashCs;
         cs_flash_dir    <= '1';
         cs_flash_ren    <= '0';
     end generate;
