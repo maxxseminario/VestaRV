@@ -690,8 +690,9 @@ begin
         end process;
 
         -- Word sent in each phase and its length
+        -- mab also carries the half-word address of compressed code; the flash would start in the middle of the word.
         TXDataFlash <= X"0B000000" when FlashState = FlashStateWaitCmd else
-                       std_logic_vector(unsigned(mab(23 downto 0)) + unsigned(SPIxFOS)) & X"00"
+                       std_logic_vector((unsigned(mab(23 downto 2)) & "00") + unsigned(SPIxFOS)) & X"00"
                            when FlashState = FlashStateAddr else
                        (others => '0');
         FlashDL     <= '0' when FlashState = FlashStateWaitCmd else '1';

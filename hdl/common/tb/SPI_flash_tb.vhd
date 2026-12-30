@@ -369,7 +369,24 @@ begin
             check_word("XIP read word 9 (out of order)", 9);
         end procedure;
 
-        -- Group 7: reads back to back at several clock ratios
+        -- Group 7: the core also puts half-word and byte addresses on the bus; each returns its whole word
+        procedure test_word_aligned is
+            variable rdw     : std_logic_vector(31 downto 0);
+            variable started : boolean;
+        begin
+            report "=== GROUP 7: addresses inside a word ===" severity note;
+            for offset in 1 to 3 loop
+                xip_read(XIP_BASE + to_unsigned(4 * 3 + offset, 32), rdw, started);
+                sb.check_slv("G7 word 3 read at byte " & integer'image(offset), rdw, IMG(3));
+                check_word("G7 next word after byte " & integer'image(offset), 4);
+                xip_read(XIP_BASE + to_unsigned(4 * 5 + offset, 32), rdw, started);
+                sb.check_slv("G7 word 5 in sequence at byte " & integer'image(offset), rdw, IMG(5));
+                xip_read(XIP_BASE + to_unsigned(4 * 5 + offset, 32), rdw, started);
+                sb.check_slv("G7 word 5 once more at byte " & integer'image(offset), rdw, IMG(5));
+            end loop;
+        end procedure;
+
+        -- Group 8: reads back to back at several clock ratios
         procedure test_ratios is
             type words_t is array (natural range <>) of natural;
             constant WORDS : words_t := (0, 1, 2, 3, 7, 8, 2, 9, 5, 6, 6, 0);
@@ -378,7 +395,7 @@ begin
             variable bad     : natural;
             variable lost    : natural;
         begin
-            report "=== GROUP 7: clock ratios ===" severity note;
+            report "=== GROUP 8: clock ratios ===" severity note;
             for r in RATIOS'range loop
                 sm_per <= RATIOS(r).sm;
                 mc_per <= RATIOS(r).mc;
@@ -397,8 +414,8 @@ begin
                     end loop;
                 end loop;
                 en_mem_flash <= '1';
-                sb.check_true("G7 ratio " & integer'image(r) & " wrong words: " & integer'image(bad), bad = 0);
-                sb.check_true("G7 ratio " & integer'image(r) & " reads without end: " & integer'image(lost), lost = 0);
+                sb.check_true("G8 ratio " & integer'image(r) & " wrong words: " & integer'image(bad), bad = 0);
+                sb.check_true("G8 ratio " & integer'image(r) & " reads without end: " & integer'image(lost), lost = 0);
             end loop;
         end procedure;
 
@@ -414,6 +431,7 @@ begin
         test_image;
         test_reread;
         test_out_of_order;
+        test_word_aligned;
         test_ratios;
 
         wait for 1 us;
