@@ -165,7 +165,7 @@ if {$PRESENT && $woke} {
     # to observe a hart that never retired anything.
     set pc -1
     catch {
-        set b [string map {\" ""} [value ":dut:hart${VICTIM}:core:pc"]]
+        set b [string map {\" ""} [value "[d2_tile $VICTIM]:core:pc"]]
         if {[regexp {^[01]{32}$} $b]} { set pc [expr {"0b$b"}] }
     }
     # D7 is an ORDERING, not a simultaneity -- R-D2-5(1)'s ruling on I6's R2,
@@ -187,11 +187,11 @@ if {$PRESENT && $woke} {
     # tile's IVT slot 83 -- the bootrom's msip/loader hook -- armed yet?
     set dpc "?"
     catch {
-        set b [string map {\" ""} [value ":dut:hart${VICTIM}:core:csr_unit_inst:dpc_r"]]
+        set b [string map {\" ""} [value "[d2_tile $VICTIM]:core:csr_unit_inst:dpc_r"]]
         if {[regexp {^[01]+$} $b]} { set dpc [format 0x%08X [expr {2*("0b$b")}]] }
     }
     set ivt83 "?"
-    catch { set ivt83 [string map {\" ""} [value ":dut:hart${VICTIM}:ram0:RAM:mem([expr {(0x814C-0x8000)/4}])"]] }
+    catch { set ivt83 [string map {\" ""} [value [d2_tcm_cell $VICTIM 0x814C]]] }
     puts "DMILOG   pre-resume dpc=$dpc  tcm\[0x814C\](IVT slot 83)=$ivt83"
     flush stdout
 

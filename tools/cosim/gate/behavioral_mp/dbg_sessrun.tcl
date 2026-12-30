@@ -19,6 +19,8 @@
 #   SNAP ATTACH        after attach + hart enumeration, before anything is halted
 #   SNAP HALT_PRE      immediately before halting the victim
 #   SNAP HALT_POST     immediately after the victim reports halted
+#   SNAP HALT_CONF     once the debugger's own target table shows it halted
+#   SNAP HALT_FRZ      later, still halted, with JTAG traffic in between
 #   SNAP COOKIE_POST   after the three cookie writes (a5, mscratch, MEMW)
 #   SNAP BP_RESUMED    after `continue` toward the software breakpoint
 #   SNAP BP_HIT        after the breakpoint reports hit
@@ -159,7 +161,7 @@ rbb_session
 sess_grade_attach A0 ATTACH
 sess_grade_hartcensus ATTACH [concat $::D5_OTHERS $::D5_VICTIM]
 
-sess_grade_halt_one A0 HALT_PRE HALT_POST $::D5_VICTIM $::D5_OTHERS
+sess_grade_halt_one A0 HALT_PRE HALT_POST HALT_CONF HALT_FRZ $::D5_VICTIM $::D5_OTHERS
 
 sess_grade_gpr_write HALT_POST COOKIE_POST $::D5_VICTIM
 sess_grade_csr_write HALT_POST COOKIE_POST $::D5_VICTIM
@@ -193,33 +195,6 @@ if {[info exists SNAP(HALT_POST,live,$::D5_RHVICTIM)] && [info exists SNAP(RH_PO
 }
 if {[info exists SNAP(RESUME_POST,state,$::D5_RHVICTIM)] && [info exists SNAP(MSIP_RESCUED,state,$::D5_RHVICTIM)]} {
     puts "DMILOG INHERITED-WIRING CHECK (not a grader) -- SG-K3 read its outcome state from RESUME_POST ('$SNAP(RESUME_POST,state,$::D5_RHVICTIM)'), an instant BEFORE the wedge was walked into; the fixed wiring reads MSIP_RESCUED ('$SNAP(MSIP_RESCUED,state,$::D5_RHVICTIM)')"
-}
-
-# ---------------------------------------------------------------------------
-# THE HALT-WINDOW DIAGNOSTIC.  Not a grader, and deliberately not counted.
-#
-# SG-Cb asks for TWO things at once from the SAME pair of labels: the victim
-# must read RUNNING at `before` (SG-Ca's clause) and its liveness counter must
-# be UNCHANGED from `before` to `after` (SG-Cb's clause).  Between those two
-# instants the debugger has to CARRY OUT the halt, and on this transport that
-# is thousands of TCK -- during every one of which the still-running victim
-# retires instructions and its counter climbs.  The two clauses are therefore
-# jointly unsatisfiable by any session script on a CORRECT chip, which is why
-# this is printed rather than worked around.
-#
-# What the chip actually owes is printed beside it: across a window that BEGINS
-# at a CONFIRMED halt (HALT_CONF, taken after OpenOCD's own `targets` table
-# reports halted) and contains real JTAG traffic, the victim's counter must not
-# move at all.  That is the measurable form of "the halt retired nothing", and
-# it is an ordering between two counter reads with no duration in it.
-# ---------------------------------------------------------------------------
-if {[info exists SNAP(HALT_PRE,live,$::D5_VICTIM)] && [info exists SNAP(HALT_POST,live,$::D5_VICTIM)]} {
-    set gb $SNAP(HALT_PRE,live,$::D5_VICTIM) ; set ga $SNAP(HALT_POST,live,$::D5_VICTIM)
-    puts "DMILOG HALT-WINDOW DIAGNOSTIC (not a grader) -- SG-Cb's window HALT_PRE -> HALT_POST spans the halt REQUEST: victim live $gb -> $ga (delta [expr {$ga - $gb}]), and SG-Ca requires HALT_PRE to read RUNNING ([expr {$SNAP(HALT_PRE,halted,$::D5_VICTIM)}] = halted flag), so the retires in that window are the debugger's transport cost, not a chip property"
-}
-if {[info exists SNAP(HALT_CONF,live,$::D5_VICTIM)] && [info exists SNAP(HALT_FRZ,live,$::D5_VICTIM)]} {
-    set cb $SNAP(HALT_CONF,live,$::D5_VICTIM) ; set ca $SNAP(HALT_FRZ,live,$::D5_VICTIM)
-    puts "DMILOG HALT-WINDOW DIAGNOSTIC (not a grader) -- across a CONFIRMED-HALTED window with live JTAG traffic in it, hart $::D5_VICTIM's counter went $cb -> $ca (frozen=[expr {$cb == $ca}]), halted flag [expr {$SNAP(HALT_CONF,halted,$::D5_VICTIM)}] -> [expr {$SNAP(HALT_FRZ,halted,$::D5_VICTIM)}].  This is the clause SG-Cb is reaching for, measured on a window the debugger can actually deliver"
 }
 
 # ---------------------------------------------------------------------------

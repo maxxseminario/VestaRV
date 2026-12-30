@@ -33,6 +33,7 @@
 #   STEPLOG NO_HALTED         no sample caught it high AND the test FAILED.
 #   STEPLOG SPIN_TIMEOUT      hart 1 never settled into a loop (image, not RTL)
 source ../../disable_x_warnings.tcl
+if {[file exists dbg_bfm.tcl]} { source dbg_bfm.tcl } else { source ../behavioral_mp/dbg_bfm.tcl }
 
 set REQ ":dut:hart1:dbg_haltreq"
 set HLT ":dut:hart1:dbg_halted"
@@ -106,7 +107,7 @@ for {set i 0} {$i < 2400} {incr i} {
 }
 set out "STEPLOG VERDICT=$verdict"
 foreach {tag idx} {a0 10 a1 11 a2 12 a3 13} {
-    if {[catch {value :dut:hart0:core:datapath_inst:rf:registers($idx)} v]} {
+    if {[catch {value "[d2_tile 0]:core:datapath_inst:rf:registers($idx)"} v]} {
         set v ERR
     } else { set v [hex32 $v] }
     append out " $tag=$v"

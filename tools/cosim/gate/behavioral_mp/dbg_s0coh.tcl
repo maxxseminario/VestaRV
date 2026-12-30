@@ -134,11 +134,10 @@ set ::MAGIC_S1   0xDEB1DEB1
 
 proc coh_tcm {h addr} {
     if {$addr < 0x8000 || $addr > 0xBFFC} { return "" }
-    if {[catch {value ":dut:hart${h}:ram0:RAM:mem([expr {($addr - 0x8000) >> 2}])"} v]} { return "" }
-    return [d2_int $v]
+    return [d2_int [value [d2_tcm_cell $h $addr]]]
 }
 proc coh_gpr {h i} {
-    if {[catch {value ":dut:hart${h}:core:datapath_inst:rf:registers($i)"} v]} { return "" }
+    if {[catch {value "[d2_tile $h]:core:datapath_inst:rf:registers($i)"} v]} { return "" }
     return [d2_int $v]
 }
 # One postexec-only command: run whatever is in progbuf, transfer nothing.
