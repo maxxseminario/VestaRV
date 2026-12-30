@@ -9,6 +9,7 @@ use work.constants.all;
 use work.MemoryMap.all;
 use work.periph_tb_pkg.all;
 use work.i2c_bfm_pkg.all;
+use work.skew_pkg.all;
 
 entity I2C_tb is
 end entity I2C_tb;
@@ -156,13 +157,8 @@ begin
     SCL_IN <= '0' when (SCL_DIR = '1' or i2cm.scl_low = '1' or i2cb.scl_low = '1') else '1';
 
     -- === Device under test ===
-    -- The clock generics give the clock ratio of this bench, not the rates of the chip
+    -- No generic map, because a netlist with skewed flops can stand in for the RTL
     dut : entity work.I2C
-        generic map (
-            default_SAD => "0000000",
-            PCLK_HZ     => 10000000,
-            SCL_MAX_HZ  => 164000
-        )
         port map (
             smclk       => smclk,
             resetn      => resetn,
@@ -825,6 +821,76 @@ begin
             bus_write(smclk, pbus, RegSlotI2CxCR, CR_OFF);
         end procedure;
 
+        -- Group 16: one write that swaps the enables keeps the bus state, and turning both off clears it
+        procedure test_enable_swap is
+            variable to_slave  : natural := 0;
+            variable to_master : natural := 0;
+            variable no_ack    : natural := 0;
+            variable not_off   : natural := 0;
+            variable stopped   : natural := 0;
+        begin
+            report "=== GROUP 16: swap of the enables while another master holds the bus ===" severity note;
+            for n in 0 to 39 loop
+                -- New delays in the netlist; bus clock faster and slower than smclk
+                skew_draw <= skew_draw + 1;
+                mem_per   <= PERIOD / 4 * 2 ** (n mod 5) + 300 ps;
+                wait for 10 * PERIOD;
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_MASTER);
+                wait for 4 * PERIOD;
+
+                -- Master to slave between the START and the next fall of SCL: the slave must still see its address
+                i2cm.sda_low <= '1';
+                wait for T;
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_SLAVE);
+                wait for T;
+                bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSR, rdw);
+                if rdw(15) = '0' then
+                    to_slave := to_slave + 1;
+                end if;
+                i2cm.scl_low <= '1';
+                wait for T;
+                i2c_write_byte(i2cm, SDA_IN, SLAVE_ADDR & '0', ackbit, T);
+                if ackbit /= '0' then
+                    no_ack := no_ack + 1;
+                end if;
+
+                -- Slave to master
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_MASTER);
+                wait for T;
+                bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSR, rdw);
+                if rdw(15) = '0' then
+                    to_master := to_master + 1;
+                end if;
+
+                -- Both off for one write, then with smclk stopped; a status read may be one read late
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_OFF);
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_SLAVE);
+                bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSR, rdw);
+                bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSR, rdw);
+                if rdw(15) = '1' then
+                    not_off := not_off + 1;
+                end if;
+                i2c_restart(i2cm, SCL_IN, T);
+                smclk_on <= false;
+                wait for 2 * PERIOD;
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_OFF);
+                wait for 6 * PERIOD;
+                bus_read(ClkMem, pbus, rdata_out, RegSlotI2CxSR, rdw);
+                if rdw(15) = '1' then
+                    stopped := stopped + 1;
+                end if;
+                smclk_on <= true;
+                i2c_stop(i2cm, T);
+            end loop;
+            mem_per <= 0 ns;
+            wait for 10 * PERIOD;
+            sb.check_true("G16 I2CBS lost, master to slave: " & integer'image(to_slave) & " of 40", to_slave = 0);
+            sb.check_true("G16 I2CBS lost, slave to master: " & integer'image(to_master) & " of 40", to_master = 0);
+            sb.check_true("G16 address missed after a swap: " & integer'image(no_ack) & " of 40", no_ack = 0);
+            sb.check_true("G16 I2CBS kept over a disable: " & integer'image(not_off) & " of 40", not_off = 0);
+            sb.check_true("G16 I2CBS kept over a disable with SMCLK stopped: " & integer'image(stopped) & " of 40", stopped = 0);
+        end procedure;
+
     begin
         -- Reset
         pbus <= PERIPH_BUS_IDLE;
@@ -849,6 +915,7 @@ begin
         test_clear_storm;
         test_clock_stop;
         test_flag_hold;
+        test_enable_swap;
 
         -- Verdict
         wait for 1 us;

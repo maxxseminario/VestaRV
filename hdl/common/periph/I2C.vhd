@@ -225,6 +225,7 @@ architecture behavioral of I2C is
     signal scl_fall   : std_logic;
     signal start_det  : std_logic;
     signal stop_det   : std_logic;
+    signal bus_off    : std_logic;
 
 begin
 
@@ -337,15 +338,25 @@ begin
     start_det <= not sda_f and sda_fd and scl_f and scl_fd;
     stop_det  <= sda_f and not sda_fd and scl_f and scl_fd;
 
+    -- Holds the bus state clear while both enables are off
+    -- The clears are asynchronous, so only a flop may drive them: one write can swap the enables.
+    bus_off_proc: process(ClkMem, resetn)
+    begin
+        if resetn = '0' then
+            bus_off <= '1';
+        elsif rising_edge(ClkMem) then
+            bus_off <= I2CMEN nor I2CSEN;
+        end if;
+    end process;
+
     -- Marks a START until SCL next falls
     start_mark_proc: process(
         resetn,
-        I2CMEN,
-        I2CSEN,
+        bus_off,
         ClearStartSlaveRX,
         smclk)
     begin
-        if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') or ClearStartSlaveRX = '1' then
+        if resetn = '0' or bus_off = '1' or ClearStartSlaveRX = '1' then
             StartSlaveRX <= '0';
         elsif rising_edge(smclk) then
             if start_det = '1' then
@@ -357,11 +368,10 @@ begin
     -- Ends the START mark
     start_clear_proc: process(
         resetn,
-        I2CMEN,
-        I2CSEN,
+        bus_off,
         smclk)
     begin
-        if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') then
+        if resetn = '0' or bus_off = '1' then
             ClearStartSlaveRX <= '0';
         elsif rising_edge(smclk) then
             if scl_fall = '1' then
@@ -373,12 +383,11 @@ begin
     -- Bus busy from START to STOP
     bus_busy_proc: process(
         resetn,
-        I2CMEN,
-        I2CSEN,
+        bus_off,
         StartSlaveRX,
         smclk)
     begin
-        if resetn = '0' or (I2CMEN = '0' and I2CSEN = '0') then
+        if resetn = '0' or bus_off = '1' then
             I2CBS <= '0';
         elsif StartSlaveRX = '1' then
             I2CBS <= '1';

@@ -434,7 +434,7 @@
         "clkmem": {
           "main": false,
           "port": true,
-          "processes": 3,
+          "processes": 4,
           "sync": true
         },
         "smclk": {
@@ -453,7 +453,7 @@
             "level_d"
           ],
           "depth": "2",
-          "line": 784,
+          "line": 793,
           "name": "u_sync_level",
           "q": [
             "level_q"
@@ -468,7 +468,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 290,
+          "line": 291,
           "name": "u_sync_pins",
           "q": [
             "pin_sync_q"
@@ -483,7 +483,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 798,
+          "line": 807,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
@@ -1102,7 +1102,7 @@
             "cfa_sync_d"
           ],
           "depth": "2",
-          "line": 553,
+          "line": 550,
           "name": "u_sync_ClearFlashActive_smclk",
           "q": [
             "cfa_sync_q"
@@ -1117,7 +1117,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 707,
+          "line": 704,
           "name": "u_sync_SPIxSR",
           "q": [
             "sr_sync_q"
@@ -1132,7 +1132,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 763,
+          "line": 760,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
@@ -1147,7 +1147,7 @@
             "slv_sync_d"
           ],
           "depth": "2",
-          "line": 442,
+          "line": 439,
           "name": "u_sync_slave_pins",
           "q": [
             "slv_sync_q"
@@ -1162,7 +1162,7 @@
             "start_tx"
           ],
           "depth": "2",
-          "line": 342,
+          "line": 343,
           "name": "u_sync_start_tx",
           "q": [
             "start_q"

@@ -32,9 +32,9 @@
 # Z2a (2026-09-15) oversampled the I2C slave, the SPI slave and the I3C target-START sensor, so
 # SDA_IN, SCL_IN and sck_slave stopped being clocks. i3c0/ibi_req_reg is DELETED: the register is
 # gone (the sensor is ibi_req_s2_reg on clk, with no crossing in its cone), and a waiver glob that
-# matches nothing is the hazard this file's header is about. The i2c ClearStartSlaveRX and spi
-# s_gap justifications are rewritten because the domains they named no longer exist; the mechanism
-# each waives, a quasi-static control word in the D cone, is unchanged. The remaining i2c slave
+# matches nothing is the hazard this file's header is about. The spi s_gap justification is
+# rewritten because the domain it named no longer exists; the mechanism it waives, a quasi-static
+# control word in the D cone, is unchanged. The remaining i2c slave
 # entries (SlaveData, SlaveState, SlaveJustAddressed, I2CSA, I2CSTXE, ClearI2CSC)
 # and spi s_counter / s_spi_tcif (since deleted with its register, as I2CSXC and I2CSOVF are) keep their wording: every one of them waives the address compare
 # or the spi_dl compare, which crosses into the slave whatever clocks the slave. THESE ENTRIES ARE
@@ -100,7 +100,6 @@ proc cdc_waiver_list {} {
 		{i2c?/SlaveData_reg\\[*\\] "slave transmit reload from I2CxSTX at the ACK state (SlaveStateAck in I2C.vhd); the refill window is announced by I2CSTXE, set on the same SCL edge as the load, a full byte time before the next load"}
 		{i2c?/SlaveState_reg\\[*\\] "next state comes from the address compare against the quasi-static I2CxAR, I2CxAMR and I2CGCE control words (SlaveStateAddr in I2C.vhd)"}
 		{i2c?/SlaveJustAddressed_reg "set by that same quasi-static address compare on the address-match arm (SlaveStateAddr in I2C.vhd)"}
-		{i2c?/ClearStartSlaveRX_reg "smclk flop since the slave was oversampled: it samples StartSlaveRX, another smclk flop, at the DECODED falling SCL, so the only crossing left in its cone is the quasi-static I2CMEN / I2CSEN enable pair on its asynchronous clear (I2C.vhd, the only process that assigns it)"}
 		{i2c?/ClearI2CSC_reg "clock-stretch retire, qualified by the quasi-static I2CSCS control bit and by the same address compare (SlaveStateAddr and cmd_proc in I2C.vhd)"}
 		{i2c?/RC_CG_HIER_INST*/RC_CGIC_INST "the clock gates Genus inserts for the slave flag bank; their enable is the same quasi-static address compare that qualifies the D pins, and Genus renumbers the instance every run"}
 

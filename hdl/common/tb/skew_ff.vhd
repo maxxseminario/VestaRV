@@ -72,9 +72,10 @@ architecture sim of skew_ff is
     -- Inputs after their delays
     signal d_s  : std_logic_vector(N - 1 downto 0);
     signal ar_s : std_logic_vector(N - 1 downto 0);
+    signal av_s : std_logic_vector(N - 1 downto 0);
 begin
     -- The flops
-    ff_proc: process(clk, ar, d, d_s, ar_s, av, skew_draw)
+    ff_proc: process(clk, ar, av, d, d_s, ar_s, av_s, skew_draw)
         type time_arr is array (N - 1 downto 0) of time;
         constant NONE   : std_logic_vector(N - 1 downto 0) := (others => '0');
         variable dly_d  : time_arr;
@@ -142,6 +143,11 @@ begin
                 ar_s(i) <= transport ar after dly_r(i);
             end loop;
         end if;
+        if av'event or now = 0 fs then
+            for i in 0 to N - 1 loop
+                av_s(i) <= transport av(i) after dly_r(i);
+            end loop;
+        end if;
 
         -- A short pulse clocks only some bits
         if falling_edge(clk) and now - t_edge < MIN_PULSE then
@@ -201,8 +207,8 @@ begin
         if load /= NONE then
             for i in 0 to N - 1 loop
                 if load(i) = '1' then
-                    nxt(i) := av(i);
-                    old(i) := av(i);
+                    nxt(i) := av_s(i);
+                    old(i) := av_s(i);
                 end if;
             end loop;
         end if;

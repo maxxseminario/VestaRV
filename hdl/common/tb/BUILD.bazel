@@ -982,6 +982,7 @@ ghdl_test(
         ":i2c_rtl",
         "periph_tb_pkg.vhd",
         "i2c_bfm_pkg.vhd",
+        "skew_ff.vhd",
         "I2C_tb.vhd",
     ],
     entity = "I2C_tb",
@@ -1095,6 +1096,42 @@ py_binary(
         "up",
     ]
 ]
+
+# The whole bench on a netlist whose flops all have random delays, so that one write moves two enables apart.
+genrule(
+    name = "I2C_skew_random",
+    testonly = True,
+    srcs = [
+        ":i2c_rtl",
+        ":I2C_skew_srcs",
+    ],
+    outs = ["I2C_skew_random.vhd"],
+    cmd = "$(execpath :skew_netlist) --ghdl $(execpath @ghdl//:ghdl_mcode) " +
+          "--libs $(execpaths @ghdl//:vhdl_libs_v08) --entity I2C --order random --out $@ " +
+          "--srcs $(execpath :I2C_skew_srcs)",
+    tools = [
+        ":skew_netlist",
+        "@ghdl//:ghdl_mcode",
+        "@ghdl//:vhdl_libs_v08",
+    ],
+)
+
+ghdl_test(
+    name = "I2C_skew_random_tb",
+    size = "medium",
+    srcs = [
+        ":i2c_rtl",
+        "periph_tb_pkg.vhd",
+        "i2c_bfm_pkg.vhd",
+        "skew_ff.vhd",
+        ":I2C_skew_random",
+        "I2C_tb.vhd",
+    ],
+    entity = "I2C_tb",
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 280,
+    tags = ["ghdl"],
+)
 
 # Register writes that meet an edge of the timer clock, on a netlist whose flops all have random delays.
 vhdl_source_manifest(
