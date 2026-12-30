@@ -179,6 +179,12 @@ architecture behavioral of I2C is
     signal I2CBS     : std_logic;
 
     -- Handshake between the commands and the state machines
+    signal cmd_sync_d        : std_logic_vector(3 downto 0);
+    signal cmd_sync_q        : std_logic_vector(3 downto 0);
+    signal I2CMST_s          : std_logic;
+    signal I2CMSP_s          : std_logic;
+    signal I2CMRB_s          : std_logic;
+    signal MasterWrite_s     : std_logic;
     signal ClearI2CMST       : std_logic;
     signal ClearI2CMSP       : std_logic;
     signal ClearI2CMRB       : std_logic;
@@ -413,6 +419,25 @@ begin
             ClkOut => ClkMaster
         );
 
+    -- Commands into the master clock domain
+    -- I2CMST also starts that clock, and its first pulse may be too short for some flops.
+    cmd_sync_d <= I2CMST & I2CMSP & I2CMRB & MasterWrite;
+    u_sync_cmd : entity work.sync
+        generic map (
+            WIDTH => 4,
+            DEPTH => 2
+        )
+        port map (
+            clk    => ClkMaster,
+            areset => I2CMEN,
+            d      => cmd_sync_d,
+            q      => cmd_sync_q
+        );
+    I2CMST_s      <= cmd_sync_q(3);
+    I2CMSP_s      <= cmd_sync_q(2);
+    I2CMRB_s      <= cmd_sync_q(1);
+    MasterWrite_s <= cmd_sync_q(0);
+
     -- Master state machine, one step per divided clock
     master_fsm_proc: process(
         resetn,
@@ -451,17 +476,19 @@ begin
             case MasterState is
                 -- START or repeated START
                 when MasterStateStart1 =>
-                    ClearI2CMST <= '1';
-                    MasterBit   <= "111";
-                    MasterSCL   <= '1';
-                    if (I2CMCB = '1' or I2CBS = '0') and MasterSCL = '1' and scl_s = '1' and SclHeld = '0' then
-                        I2CMCB      <= '1';
-                        MasterSDA   <= '0';
-                        MasterState <= MasterStateStart2;
+                    if I2CMST_s = '1' or ClearI2CMST = '1' or I2CMCB = '1' then
+                        ClearI2CMST <= '1';
+                        MasterBit   <= "111";
+                        MasterSCL   <= '1';
+                        if (I2CMCB = '1' or I2CBS = '0') and MasterSCL = '1' and scl_s = '1' and SclHeld = '0' then
+                            I2CMCB      <= '1';
+                            MasterSDA   <= '0';
+                            MasterState <= MasterStateStart2;
+                        end if;
                     end if;
                 when MasterStateStart2 =>
                     MasterSCL <= '0';
-                    if MasterWrite = '1' then
+                    if MasterWrite_s = '1' then
                         ClearMasterWrite <= '1';
                         MasterData       <= I2CxMTX;
                         MasterState      <= MasterStateDataTransmitter1;
@@ -516,15 +543,15 @@ begin
                     if MasterSCL = '1' then
                         raise(I2CMXC_LSB);
                     end if;
-                    if I2CMSP = '1' then
+                    if I2CMSP_s = '1' then
                         MasterState <= MasterStateStop1;
-                    elsif I2CMST = '1' then
+                    elsif I2CMST_s = '1' then
                         MasterState <= MasterStateStart1;
-                    elsif MasterWrite = '1' then
+                    elsif MasterWrite_s = '1' then
                         ClearMasterWrite <= '1';
                         MasterData       <= I2CxMTX;
                         MasterState      <= MasterStateDataTransmitter1;
-                    elsif I2CMRB = '1' then
+                    elsif I2CMRB_s = '1' then
                         MasterState <= MasterStateDataReceiver1;
                     end if;
 
@@ -549,7 +576,7 @@ begin
                             raise(I2CMXC_LSB);
                             I2CxMRX <= MasterData;
                         end if;
-                        if I2CMRB = '1' or I2CMST = '1' or I2CMSP = '1' then
+                        if I2CMRB_s = '1' or I2CMST_s = '1' or I2CMSP_s = '1' then
                             MasterState <= MasterStateAckReceiver1;
                         else
                             MasterBit <= "000";
@@ -560,7 +587,7 @@ begin
 
                 -- Acknowledge the byte, except before a STOP or repeated START
                 when MasterStateAckReceiver1 =>
-                    MasterSDA   <= I2CMSP or I2CMST;
+                    MasterSDA   <= I2CMSP_s or I2CMST_s;
                     MasterState <= MasterStateAckReceiver2;
                 when MasterStateAckReceiver2 =>
                     MasterSCL   <= '1';
@@ -571,9 +598,9 @@ begin
                     end if;
                 when MasterStateAckReceiver4 =>
                     MasterSCL <= '0';
-                    if I2CMSP = '1' then
+                    if I2CMSP_s = '1' then
                         MasterState <= MasterStateStop1;
-                    elsif I2CMST = '1' then
+                    elsif I2CMST_s = '1' then
                         if MasterSCL = '0' then
                             MasterState <= MasterStateStart1;
                             MasterSCL   <= '1';

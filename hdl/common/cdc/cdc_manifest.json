@@ -429,7 +429,7 @@
           "main": false,
           "port": false,
           "processes": 1,
-          "sync": false
+          "sync": true
         },
         "clkmem": {
           "main": false,
@@ -447,13 +447,28 @@
       "main_clock": "smclk",
       "syncs": [
         {
+          "areset": "I2CMEN",
+          "clk": "ClkMaster",
+          "d": [
+            "cmd_sync_d"
+          ],
+          "depth": "2",
+          "line": 425,
+          "name": "u_sync_cmd",
+          "q": [
+            "cmd_sync_q"
+          ],
+          "rst_val": "",
+          "width": "4"
+        },
+        {
           "areset": "resetn",
           "clk": "ClkMem",
           "d": [
             "level_d"
           ],
           "depth": "2",
-          "line": 793,
+          "line": 820,
           "name": "u_sync_level",
           "q": [
             "level_q"
@@ -468,7 +483,7 @@
             "pin_sync_d"
           ],
           "depth": "2",
-          "line": 291,
+          "line": 297,
           "name": "u_sync_pins",
           "q": [
             "pin_sync_q"
@@ -483,7 +498,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 807,
+          "line": 834,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"

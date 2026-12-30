@@ -730,6 +730,8 @@ begin
                 mem_per <= PERIOD / 4 * 2 ** k + 300 ps;
                 wait for 10 * PERIOD;
                 for n in 0 to 11 loop
+                    -- New delays in the netlist
+                    skew_draw <= skew_draw + 1;
                     storm_slave_read(k);
                     storm_master_write(k);
                     storm_lost_arbitration(k);
@@ -891,6 +893,32 @@ begin
             sb.check_true("G16 I2CBS kept over a disable with SMCLK stopped: " & integer'image(stopped) & " of 40", stopped = 0);
         end procedure;
 
+        -- Group 17: a START waits for the synchronizer, because the first pulse of the master clock may be too short
+        procedure test_start_delay is
+            variable t0    : time;
+            variable early : natural := 0;
+        begin
+            report "=== GROUP 17: the first pulses of the master clock start nothing ===" severity note;
+            mem_per <= PERIOD / 4 + 300 ps;
+            wait for 10 * PERIOD;
+            for n in 0 to 39 loop
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_MASTER);
+                bus_write(ClkMem, pbus, RegSlotI2CxFCR, FCR_START);
+                t0 := now;
+                if SDA_IN = '1' then
+                    wait until SDA_IN = '0' for 20 * PERIOD;
+                end if;
+                if SDA_IN = '1' or now - t0 < PERIOD * 3 / 2 then
+                    early := early + 1;
+                end if;
+                bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_OFF);
+                wait for 10 * PERIOD;
+            end loop;
+            mem_per <= 0 ns;
+            wait for 10 * PERIOD;
+            sb.check_true("G17 STARTs on the first clock: " & integer'image(early) & " of 40", early = 0);
+        end procedure;
+
     begin
         -- Reset
         pbus <= PERIPH_BUS_IDLE;
@@ -916,6 +944,7 @@ begin
         test_clock_stop;
         test_flag_hold;
         test_enable_swap;
+        test_start_delay;
 
         -- Verdict
         wait for 1 us;
