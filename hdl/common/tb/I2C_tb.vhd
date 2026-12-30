@@ -214,6 +214,7 @@ begin
         constant FCR_START    : std_logic_vector(31 downto 0) := x"00000004";
         constant FCR_STOP     : std_logic_vector(31 downto 0) := x"00000002";
         constant FCR_CONTINUE : std_logic_vector(31 downto 0) := x"00000008";
+        constant FCR_READ     : std_logic_vector(31 downto 0) := x"00000001";
         constant ALL_FLAGS    : std_logic_vector(31 downto 0) := x"00001FFF";
 
         -- Clears all flags at random times, for a length or until the slave read ends
@@ -919,6 +920,62 @@ begin
             sb.check_true("G17 STARTs on the first clock: " & integer'image(early) & " of 40", early = 0);
         end procedure;
 
+        -- Group 18: every command waits for the synchronizer
+        procedure test_command_delay is
+            constant CR_MASTER_DIV8 : std_logic_vector(31 downto 0) := x"00206000";
+            constant STEP           : time := 8 * PERIOD;
+            variable early          : natural := 0;
+
+            -- Writes a command and measures the time to the next edge on the bus
+            procedure command(
+                slot  : in natural;
+                data  : in std_logic_vector(31 downto 0);
+                least : in time;
+                n     : in natural) is
+                variable t0 : time;
+            begin
+                bus_write(ClkMem, pbus, slot, data);
+                t0 := now;
+                wait on SDA_IN, SCL_IN for 20 * STEP;
+                if now - t0 < least or now - t0 >= 20 * STEP then
+                    early := early + 1;
+                end if;
+                wait for 45 * STEP + n * PERIOD;
+            end procedure;
+        begin
+            report "=== GROUP 18: commands do not act on the first clocks ===" severity note;
+            mem_per <= PERIOD / 4 + 300 ps;
+            wait for 10 * PERIOD;
+            bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_MASTER_DIV8);
+            for n in 0 to 7 loop
+                skew_draw <= skew_draw + 1;
+                command(RegSlotI2CxFCR, FCR_START, STEP * 3 / 2, n);
+                command(RegSlotI2CxMTX, x"000000C3", STEP * 11 / 4, n);
+                command(RegSlotI2CxFCR, FCR_READ, STEP * 11 / 4, n);
+                command(RegSlotI2CxFCR, FCR_STOP, STEP * 11 / 4, n);
+            end loop;
+            bus_write(ClkMem, pbus, RegSlotI2CxCR, CR_OFF);
+            mem_per <= 0 ns;
+            wait for 10 * PERIOD;
+            sb.check_true("G18 commands early or lost: " & integer'image(early) & " of 32", early = 0);
+        end procedure;
+
+        -- Group 19: a START written while another master holds the bus comes after its STOP
+        procedure test_busy_start is
+        begin
+            report "=== GROUP 19: START on a busy bus ===" severity note;
+            bus_write(smclk, pbus, RegSlotI2CxCR, CR_MASTER);
+            i2c_start(i2cm, T);
+            bus_write(smclk, pbus, RegSlotI2CxFCR, FCR_START);
+            wait for 20 * PERIOD;
+            bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
+            sb.check_bit("G19 no START on a busy bus", rdw(14), '0');
+            i2c_stop(i2cm, T);
+            bus_read(smclk, pbus, rdata_out, RegSlotI2CxSR, rdw);
+            sb.check_bit("G19 START after the STOP", rdw(14), '1');
+            bus_write(smclk, pbus, RegSlotI2CxCR, CR_OFF);
+        end procedure;
+
     begin
         -- Reset
         pbus <= PERIPH_BUS_IDLE;
@@ -945,6 +1002,8 @@ begin
         test_flag_hold;
         test_enable_swap;
         test_start_delay;
+        test_command_delay;
+        test_busy_start;
 
         -- Verdict
         wait for 1 us;
