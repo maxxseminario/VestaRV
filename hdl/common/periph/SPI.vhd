@@ -222,25 +222,23 @@ architecture behavioral of SPI is
         FlashStateWaitCmd,
         FlashStateAddr,
         FlashStateRead,
-        FlashStateIdle1,
-        FlashStateIdle2
+        FlashStateIdle
     );
     signal FlashState             : FlashState_t;
     signal ClkFlash               : std_logic;
-    signal EnClkFlash             : std_logic;
     signal FlashActive            : std_logic;
     signal FlashDelay             : std_logic_vector(1 downto 0);
     signal NextMAB                : std_logic_vector(23 downto 2);
     signal StartTXFlash           : std_logic;
     signal FlashDL                : std_logic;
     signal TXDataFlash            : std_logic_vector(31 downto 0);
-    signal cfa_sync_d             : std_logic_vector(0 downto 0);
-    signal cfa_sync_q             : std_logic_vector(0 downto 0);
-    signal ClearFlashActive_smclk : std_logic;
-    signal ClearFlashActive_s3    : std_logic;
-    signal ClearFlashActive_pulse : std_logic;
+    signal FlashResetn            : std_logic;
+    signal FlashReq               : std_logic_vector(0 downto 0);
+    signal FlashReq_s2            : std_logic_vector(0 downto 0);
+    signal FlashAck               : std_logic_vector(0 downto 0);
+    signal FlashAck_s2            : std_logic_vector(0 downto 0);
+    signal FlashAck_s3            : std_logic;
     signal ClearFlashActive       : std_logic;
-    signal ClearFlashActive_s2    : std_logic;
 
 begin
 
@@ -545,35 +543,58 @@ begin
 
     -- === Flash execute-in-place ===
     gen_flash: if ENABLE_EXTENDED_MEM generate
-        -- Read-done level into the CPU clock domain
-        cfa_sync_d(0) <= ClearFlashActive_smclk;
-        u_sync_ClearFlashActive_smclk : entity work.sync
+        FlashResetn <= resetn and spi_en and spi_fen;
+
+        -- A read starts when FlashReq toggles and is done when FlashAck follows it
+        flash_req_proc: process(clk_mem_flash, FlashResetn)
+        begin
+            if FlashResetn = '0' then
+                FlashReq <= "0";
+            elsif rising_edge(clk_mem_flash) then
+                if en_mem_flash = '0' and FlashActive = '0' and ClearFlashActive = '0' then
+                    FlashReq <= not FlashReq;
+                end if;
+            end if;
+        end process;
+
+        -- Start toggle into the flash clock domain
+        u_sync_FlashReq : entity work.sync
+            generic map (
+                WIDTH => 1,
+                DEPTH => 2
+            )
+            port map (
+                clk    => ClkFlash,
+                areset => FlashResetn,
+                d      => FlashReq,
+                q      => FlashReq_s2
+            );
+
+        -- Done toggle into the CPU clock domain
+        u_sync_FlashAck : entity work.sync
             generic map (
                 WIDTH => 1,
                 DEPTH => 2
             )
             port map (
                 clk    => mclk,
-                areset => resetn,
-                d      => cfa_sync_d,
-                q      => cfa_sync_q
+                areset => FlashResetn,
+                d      => FlashAck,
+                q      => FlashAck_s2
             );
-        ClearFlashActive_s2 <= cfa_sync_q(0);
 
-        -- Turns the read-done level into a pulse
-        flash_done_proc: process(mclk, resetn)
+        -- Turns the done toggle into a pulse
+        -- The pulse covers a coincident clk_mem_flash edge, so the read just done does not start again.
+        flash_done_proc: process(mclk, FlashResetn)
         begin
-            if resetn = '0' then
-                ClearFlashActive_s3    <= '0';
-                ClearFlashActive_pulse <= '0';
+            if FlashResetn = '0' then
+                FlashAck_s3      <= '0';
+                ClearFlashActive <= '0';
             elsif rising_edge(mclk) then
-                ClearFlashActive_s3    <= ClearFlashActive_s2;
-                ClearFlashActive_pulse <= ClearFlashActive_s2 and not ClearFlashActive_s3;
+                FlashAck_s3      <= FlashAck_s2(0);
+                ClearFlashActive <= FlashAck_s2(0) xor FlashAck_s3;
             end if;
         end process;
-
-        -- Kept as a separate stage: the clear must land after a coincident clk_mem_flash edge.
-        ClearFlashActive <= ClearFlashActive_pulse;
 
         -- Marks a flash read in progress
         flash_active_proc: process(
@@ -592,13 +613,11 @@ begin
             end if;
         end process;
 
-        EnClkFlash <= FlashActive or ClearFlashActive_smclk;
-
-        -- Clock for the flash state machine
+        -- Clock for the flash state machine, which rests while the clock starts and stops
         CGFlash: entity work.ClkGate
             port map (
                 ClkIn  => clk,
-                En     => EnClkFlash,
+                En     => FlashActive,
                 ClkOut => ClkFlash
             );
 
@@ -610,13 +629,12 @@ begin
             ClkFlash)
         begin
             if resetn = '0' or spi_en = '0' or spi_fen = '0' then
-                FlashState             <= FlashStateCSHigh;
-                FlashDelay             <= (others => '0');
-                StartTXFlash           <= '0';
-                ClearFlashActive_smclk <= '0';
-                NextMAB                <= (others => '0');
+                FlashState   <= FlashStateCSHigh;
+                FlashDelay   <= (others => '0');
+                StartTXFlash <= '0';
+                FlashAck     <= "0";
+                NextMAB      <= (others => '0');
             elsif rising_edge(ClkFlash) then
-                ClearFlashActive_smclk <= '0';
                 if clr_start_tx = '1' then
                     StartTXFlash <= '0';
                 end if;
@@ -652,20 +670,20 @@ begin
                     -- Finish the word and expect the next address
                     when FlashStateRead =>
                         if tx_in_progress = '0' and StartTXFlash = '0' then
-                            FlashState             <= FlashStateIdle1;
-                            ClearFlashActive_smclk <= '1';
-                            NextMAB                <= std_logic_vector(unsigned(NextMAB) + 1);
+                            FlashState <= FlashStateIdle;
+                            FlashAck   <= FlashReq_s2;
+                            NextMAB    <= std_logic_vector(unsigned(NextMAB) + 1);
                         end if;
 
-                    -- Continue a sequential read or start a new command
-                    when FlashStateIdle1 =>
-                        FlashState <= FlashStateIdle2;
-                    when FlashStateIdle2 =>
-                        if mab(23 downto 2) = NextMAB then
-                            StartTXFlash <= '1';
-                            FlashState   <= FlashStateRead;
-                        else
-                            FlashState <= FlashStateCSHigh;
+                    -- Wait for the next read, then continue a sequential one or start a new command
+                    when FlashStateIdle =>
+                        if FlashReq_s2 /= FlashAck then
+                            if mab(23 downto 2) = NextMAB then
+                                StartTXFlash <= '1';
+                                FlashState   <= FlashStateRead;
+                            else
+                                FlashState <= FlashStateCSHigh;
+                            end if;
                         end if;
                 end case;
             end if;

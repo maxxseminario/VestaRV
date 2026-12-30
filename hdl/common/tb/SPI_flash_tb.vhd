@@ -14,11 +14,28 @@ end entity SPI_flash_tb;
 architecture sim of SPI_flash_tb is
 
     -- === Constants ===
-    -- Clock periods: serial clock and system clock
-    constant SM_PERIOD : time := 100 ns;
-    constant MC_PERIOD : time :=  40 ns;
+    -- Clock periods: serial clock and system clock, drifting past each other except for the last pair
+    type ratio_t is record
+        sm : time;
+        mc : time;
+    end record;
+    type ratios_t is array (natural range <>) of ratio_t;
+    constant RATIOS : ratios_t := (
+        (100.0 ns,  40.0 ns),
+        ( 40.0 ns,  41.3 ns),
+        ( 41.3 ns,  40.0 ns),
+        ( 40.3 ns,  80.0 ns),
+        ( 40.3 ns, 160.0 ns),
+        ( 40.3 ns, 640.0 ns),
+        (640.0 ns,  41.3 ns),
+        ( 40.0 ns,  80.0 ns)
+    );
 
     -- === Signal declarations ===
+    -- Clock periods in use, set at the start
+    signal sm_per  : time := 0 ns;
+    signal mc_per  : time := 0 ns;
+
     -- Clocks and reset
     signal smclk   : std_logic := '0';
     signal mclk    : std_logic := '0';
@@ -55,6 +72,7 @@ architecture sim of SPI_flash_tb is
     signal en_mem_flash     : std_logic := '1';
     signal en_clk_mem_flash : std_logic;
     signal clk_mem_flash    : std_logic;
+    signal addr             : std_logic_vector(31 downto 0) := (others => '0');
     signal mab              : std_logic_vector(31 downto 0) := (others => '0');
     signal rdata_flash      : std_logic_vector(31 downto 0);
     signal disable_clk_cpu  : std_logic;
@@ -99,8 +117,8 @@ begin
 
     -- === Clocks and flash wiring ===
     -- Clocks and time limit
-    clock_gen(smclk, SM_PERIOD);
-    clock_gen(mclk, MC_PERIOD);
+    clock_gen_adjustable(smclk, sm_per);
+    clock_gen_adjustable(mclk, mc_per);
     time_limit("SPI FLASH XIP TB", 300 ms);
 
     -- The bus clock must run freely: status and data cross into it
@@ -115,11 +133,12 @@ begin
     -- Either active-low driver selects the flash
     flash_csb <= cs_flash_out and tb_flash_csn;
 
-    -- Flash clock, gated by the request as in the address decoder
+    -- Flash clock and address, as in the address decoder
+    mab <= addr when falling_edge(mclk);
     en_clk_mem_flash <= not en_mem_flash;
     cg_flash : entity work.ClkGate
         port map (
-            ClkIn  => not smclk,
+            ClkIn  => not mclk,
             En     => en_clk_mem_flash,
             ClkOut => clk_mem_flash
         );
@@ -213,10 +232,12 @@ begin
         end procedure;
 
         -- One read; started tells whether the core stall was seen
+        -- The core takes the word one clock after the stall and may ask for the next one at once
         procedure xip_read(
-            addr    : in  unsigned(31 downto 0);
+            byte    : in  unsigned(31 downto 0);
             result  : out std_logic_vector(31 downto 0);
-            started : out boolean) is
+            started : out boolean;
+            idle    : in  natural := 20) is
 
             -- Waits for a level of the stall, with a limit
             procedure wait_stall(
@@ -224,7 +245,7 @@ begin
                 seen  : out boolean) is
             begin
                 seen := false;
-                for i in 0 to 200000 loop
+                for i in 0 to 20000 loop
                     wait until rising_edge(mclk);
                     if disable_clk_cpu = level then
                         seen := true;
@@ -235,15 +256,20 @@ begin
 
             variable ended : boolean;
         begin
-            mab          <= std_logic_vector(addr);
+            addr         <= std_logic_vector(byte);
             en_mem_flash <= '0';
             wait_stall('1', started);
             wait_stall('0', ended);
+            started      := started and ended;
             result       := rdata_flash;
-            en_mem_flash <= '1';
+            wait for 0 ns;
 
             -- Let the peripheral return to idle
-            wait for 20 * SM_PERIOD;
+            if idle > 0 then
+                en_mem_flash <= '1';
+                wait for idle * sm_per;
+                wait until rising_edge(mclk);
+            end if;
         end procedure;
 
         -- Reads one word of the image and compares it
@@ -260,11 +286,11 @@ begin
         -- Drops and raises the reset; the flash loads its image on the fall
         procedure reset_all is
         begin
-            wait for 4 * SM_PERIOD;
+            wait for 4 * sm_per;
             resetn <= '0';
-            wait for 4 * SM_PERIOD;
+            wait for 4 * sm_per;
             resetn <= '1';
-            wait for 4 * SM_PERIOD;
+            wait for 4 * sm_per;
         end procedure;
 
         -- Group 1: the flash is asleep after reset
@@ -284,10 +310,10 @@ begin
 
             -- Send the opcode in a chip-select frame; the wake starts at its end
             tb_flash_csn <= '0';
-            wait for 2 * SM_PERIOD;
+            wait for 2 * sm_per;
             bus_write(smclk, pbus, RegSlotSPIxTX, x"000000AB");
             wait_master_done;
-            wait for 2 * SM_PERIOD;
+            wait for 2 * sm_per;
             tb_flash_csn <= '1';
 
             -- Turn the master off
@@ -343,7 +369,43 @@ begin
             check_word("XIP read word 9 (out of order)", 9);
         end procedure;
 
+        -- Group 7: reads back to back at several clock ratios
+        procedure test_ratios is
+            type words_t is array (natural range <>) of natural;
+            constant WORDS : words_t := (0, 1, 2, 3, 7, 8, 2, 9, 5, 6, 6, 0);
+            variable rdw     : std_logic_vector(31 downto 0);
+            variable started : boolean;
+            variable bad     : natural;
+            variable lost    : natural;
+        begin
+            report "=== GROUP 7: clock ratios ===" severity note;
+            for r in RATIOS'range loop
+                sm_per <= RATIOS(r).sm;
+                mc_per <= RATIOS(r).mc;
+                wait for 100 * sm_per;
+                wait until rising_edge(mclk);
+                bad  := 0;
+                lost := 0;
+                for round in 1 to 10 loop
+                    for w in WORDS'range loop
+                        xip_read(XIP_BASE + to_unsigned(4 * WORDS(w), 32), rdw, started, 0);
+                        if not started then
+                            lost := lost + 1;
+                        elsif rdw /= IMG(WORDS(w)) then
+                            bad := bad + 1;
+                        end if;
+                    end loop;
+                end loop;
+                en_mem_flash <= '1';
+                sb.check_true("G7 ratio " & integer'image(r) & " wrong words: " & integer'image(bad), bad = 0);
+                sb.check_true("G7 ratio " & integer'image(r) & " reads without end: " & integer'image(lost), lost = 0);
+            end loop;
+        end procedure;
+
     begin
+        sm_per <= RATIOS(0).sm;
+        mc_per <= RATIOS(0).mc;
+        wait until rising_edge(mclk);
         reset_all;
 
         test_asleep;
@@ -352,6 +414,7 @@ begin
         test_image;
         test_reread;
         test_out_of_order;
+        test_ratios;
 
         wait for 1 us;
         sb.finish("SPI FLASH XIP TB");

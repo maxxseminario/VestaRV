@@ -1092,14 +1092,14 @@
         "clk_mem_flash": {
           "main": false,
           "port": true,
-          "processes": 1,
+          "processes": 2,
           "sync": false
         },
         "clkflash": {
           "main": false,
           "port": false,
           "processes": 1,
-          "sync": false
+          "sync": true
         },
         "mclk": {
           "main": false,
@@ -1111,16 +1111,31 @@
       "main_clock": "clk",
       "syncs": [
         {
-          "areset": "resetn",
+          "areset": "FlashResetn",
           "clk": "mclk",
           "d": [
-            "cfa_sync_d"
+            "FlashAck"
           ],
           "depth": "2",
-          "line": 550,
-          "name": "u_sync_ClearFlashActive_smclk",
+          "line": 574,
+          "name": "u_sync_FlashAck",
           "q": [
-            "cfa_sync_q"
+            "FlashAck_s2"
+          ],
+          "rst_val": "",
+          "width": "1"
+        },
+        {
+          "areset": "FlashResetn",
+          "clk": "ClkFlash",
+          "d": [
+            "FlashReq"
+          ],
+          "depth": "2",
+          "line": 561,
+          "name": "u_sync_FlashReq",
+          "q": [
+            "FlashReq_s2"
           ],
           "rst_val": "",
           "width": "1"
@@ -1132,7 +1147,7 @@
             "sr_sync_d"
           ],
           "depth": "2",
-          "line": 704,
+          "line": 722,
           "name": "u_sync_SPIxSR",
           "q": [
             "sr_sync_q"
@@ -1147,7 +1162,7 @@
             "rx_tgl_d"
           ],
           "depth": "2",
-          "line": 760,
+          "line": 778,
           "name": "u_sync_rx_tgl",
           "q": [
             "rx_tgl_q"
@@ -1162,7 +1177,7 @@
             "slv_sync_d"
           ],
           "depth": "2",
-          "line": 439,
+          "line": 437,
           "name": "u_sync_slave_pins",
           "q": [
             "slv_sync_q"
@@ -1177,7 +1192,7 @@
             "start_tx"
           ],
           "depth": "2",
-          "line": 343,
+          "line": 341,
           "name": "u_sync_start_tx",
           "q": [
             "start_q"
