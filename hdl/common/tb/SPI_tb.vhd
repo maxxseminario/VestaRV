@@ -897,6 +897,33 @@ begin
             cs_in <= '1';
         end procedure;
 
+        -- Group 19: BUSY has no gap at a launch, with the bus clock moved over the falling smclk edge in small steps
+        procedure test_busy_at_launch is
+            constant SLIDE : time := 100 ps;
+        begin
+            report "=== GROUP 19: BUSY while a frame starts ===" severity note;
+            checks0 := sb.checks;
+            step    := PERIOD / 3;
+            for i in BR_C'range loop
+                set_frame(BR_C(i));
+                for d in 0 to 40 loop
+                    -- Both changes of the clock are made while smclk is low
+                    wait until smclk = '0';
+                    mem_per <= 0 ns;
+                    wait for 2 * PERIOD + d * SLIDE;
+                    mem_per <= PERIOD;
+                    bus_write(clk_mem, pbus, RegSlotSPIxCR, master_cr(BR_C(i)));
+                    wait for 10 * PERIOD;
+                    edges := sck_edges;
+                    bus_write(clk_mem, pbus, RegSlotSPIxTX, x"000000A5");
+                    hold_sr_until_idle(ok);
+                    swept(ok and sck_edges = edges + 16, 0, i, d, "BUSY covers the start of the frame");
+                    wait for 2 * frame;
+                end loop;
+            end loop;
+            check_sweep_ran("GROUP19");
+        end procedure;
+
         -- Checks one word that the slave exchanged in group 17
         procedure check_polarity_word(
             p    : in natural;
@@ -1048,6 +1075,7 @@ begin
         test_divider_change;
         test_write_after_empty;
         test_read_at_frame_end;
+        test_busy_at_launch;
 
         -- Back to one clock
         mem_per <= 0 ns;

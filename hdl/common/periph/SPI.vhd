@@ -281,7 +281,8 @@ begin
     miso_ren <= miso_ren_in;
 
     -- Status and interrupts
-    spi_busy  <= (tx_in_progress or start_tx or StartTXFlash) when spi_mode = '0' else not cs_in;
+    -- start_q covers the launch, where tx_in_progress rises and start_tx is cleared at the same edge.
+    spi_busy  <= (tx_in_progress or start_tx or start_q(0) or StartTXFlash) when spi_mode = '0' else not cs_in;
     spi_txeif <= m_spi_teif or s_spi_teif;
     irq_tc    <= '1' when spi_tcie = '1' and spi_tcif = '1' else '0';
     irq_te    <= '1' when spi_teie = '1' and spi_txeif = '1' else '0';
