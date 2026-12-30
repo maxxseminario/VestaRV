@@ -72,7 +72,10 @@ int8_t i2cx_slave_init(I2Cx_t* I2Cx, uint8_t this_slave_address)
 	I2CxCR_PTR(I2Cx) &= ~(I2CSAIE | I2CSTXEIE | I2CSOVFIE | I2CSNRIE | I2CSXCIE);
 
 	// Set up the I2C peripheral to enable slave mode, enable clock stretching, disable the general call address (0x00), and prevent the slave from NACKing the first received byte
-	I2CxCR_PTR(I2Cx) = (I2CxCR_PTR(I2Cx) & ~(I2CMEN | I2CSEN | I2CSCS | I2CSN | I2CGCE)) | (I2CSEN | I2CSCS);
+	I2CxCR_PTR(I2Cx) = (I2CxCR_PTR(I2Cx) & ~(I2CSCS | I2CSN | I2CGCE)) | (I2CSEN | I2CSCS);
+
+	// Turn master mode off only now: one write that swaps the two enables can clear the bus-busy flag
+	I2CxCR_PTR(I2Cx) &= ~I2CMEN;
 
 	return I2C_SLAVE_GOOD;
 }
