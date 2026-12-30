@@ -46,7 +46,7 @@ int8_t i2cx_slave_init(I2Cx_t* I2Cx, uint8_t this_slave_address)
 	if (I2CxCR_PTR(I2Cx) & I2CMEN)
 	{
 		// Master mode is enabled. Check to see if the bus is being controlled by some other master (the bus is busy, but this master does not have control of it)
-		if ((I2CxSR_PTR(I2Cx) & (I2CBS | I2CMCB)) == (I2CMCB))
+		if ((I2CxSR_PTR(I2Cx) & (I2CBS | I2CMCB)) == I2CBS)
 		{
 			return I2C_SLAVE_BUS_BUSY;
 		}

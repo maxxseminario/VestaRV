@@ -323,7 +323,7 @@ int8_t i2cx_master_send_start(I2Cx_t* I2Cx)
 	if (I2CxCR_PTR(I2Cx) & I2CMEN)
 	{
 		// Master mode is enabled. Check to see if the bus is being controlled by some other master (the bus is busy, but this master does not have control of it)
-		if ((I2CxSR_PTR(I2Cx) & (I2CBS | I2CMCB)) == (I2CMCB))
+		if ((I2CxSR_PTR(I2Cx) & (I2CBS | I2CMCB)) == I2CBS)
 		{
 			return I2C_BUS_BUSY;
 		}
@@ -346,7 +346,10 @@ int8_t i2cx_master_send_start(I2Cx_t* I2Cx)
 	I2CxCR_PTR(I2Cx) &= ~(I2CMSTSIE | I2CMSPSIE | I2CMARBIE | I2CMTXEIE | I2CMNRIE | I2CMXCIE | I2CSTRIE | I2CSPRIE);
 
 	// Set up the I2C peripheral to enable master mode, disable slave mode, and set the I2C clock divider to divide by 16 (this should result in a 400 kHz SCL when f_MCU = 24 MHz)
-	I2CxCR_PTR(I2Cx) = (I2CxCR_PTR(I2Cx) & ~(I2CMEN | I2CSEN | I2CMDIV_MASK)) | (I2CMEN | I2CMDIV_16);
+	I2CxCR_PTR(I2Cx) = (I2CxCR_PTR(I2Cx) & ~I2CMDIV_MASK) | (I2CMEN | I2CMDIV_16);
+
+	// Turn slave mode off only now: one write that swaps the two enables can clear the bus-busy flag
+	I2CxCR_PTR(I2Cx) &= ~I2CSEN;
 
 	// Send a start condition
 	I2CxFCR_PTR(I2Cx) = I2CMST;
