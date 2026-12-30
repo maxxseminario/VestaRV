@@ -6,6 +6,7 @@
 
 
 #define I2C_TIMEOUT		(10000)
+#define I2C_SR_FLAGS	(0x1FFF)	// Flags of I2CxSR, each cleared by a 1
 
 
 
@@ -66,7 +67,7 @@ int8_t i2cx_slave_init(I2Cx_t* I2Cx, uint8_t this_slave_address)
 	I2CxAR_PTR(I2Cx) = this_slave_address;
 
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	// Disable all I2C slave mode interrupts
 	I2CxCR_PTR(I2Cx) &= ~(I2CSAIE | I2CSTXEIE | I2CSOVFIE | I2CSNRIE | I2CSXCIE);
@@ -89,7 +90,7 @@ uint8_t i2cx_has_slave_been_addressed(I2Cx_t* I2Cx)
 uint8_t i2cx_slave_get_mode(I2Cx_t* I2Cx)
 {
 	// Clear the status register (this does not clear I2CSTM)
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	// Return 1 if in slave transmitter mode, return 0 if in slave receiver mode
 	if (I2CxSR_PTR(I2Cx) & I2CSTM)
@@ -127,7 +128,7 @@ int8_t i2cx_slave_available(I2Cx_t* I2Cx)
 	uint8_t has_new_byte = (I2CxSR_PTR(I2Cx) & I2CSXC) != 0;
 
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	if (start_or_stop_received)
 		return I2C_SLAVE_CONNECTION_ENDED;
@@ -149,7 +150,7 @@ int8_t i2cx_slave_rx_byte(I2Cx_t* I2Cx, uint8_t* rx_data_out, uint8_t send_nack)
 		return ret;
 
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	// Read the new byte
 	*rx_data_out = I2CxSRX_PTR(I2Cx);

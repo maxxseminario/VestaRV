@@ -6,6 +6,7 @@
 
 
 #define I2C_TIMEOUT		(10000)
+#define I2C_SR_FLAGS	(0x1FFF)	// Flags of I2CxSR, each cleared by a 1
 
 
 
@@ -67,7 +68,7 @@ int8_t i2cx_master_rx_start(I2Cx_t* I2Cx, uint8_t slave_address)
 int8_t i2cx_master_tx_byte(I2Cx_t* I2Cx, uint8_t tx_data)
 {
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	// Send the data
 	I2CxMTX_PTR(I2Cx) = tx_data;
@@ -109,7 +110,7 @@ int8_t i2cx_master_tx_bytes(I2Cx_t* I2Cx, uint8_t* tx_data_array, uint32_t lengt
 	for (i = 0; i < length; i++)
 	{
 		// Clear the status register
-		I2CxSR_PTR(I2Cx) = 0;
+		I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 		// Send the data
 		I2CxMTX_PTR(I2Cx) = tx_data_array[i];
@@ -173,7 +174,7 @@ int8_t i2cx_master_tx_bytes(I2Cx_t* I2Cx, uint8_t* tx_data_array, uint32_t lengt
 int8_t i2cx_master_rx_byte(I2Cx_t* I2Cx, uint8_t* rx_data_out)
 {
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 	
 	// Receive a byte of data from the slave by sending it clock pulses
 	I2CxFCR_PTR(I2Cx) = I2CMRB;
@@ -194,7 +195,7 @@ int8_t i2cx_master_rx_byte(I2Cx_t* I2Cx, uint8_t* rx_data_out)
 	}
 	
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 	
 	// No need to send an ACK or NACK here, the peripheral will handlie it itself
 	
@@ -207,7 +208,7 @@ int8_t i2cx_master_rx_byte(I2Cx_t* I2Cx, uint8_t* rx_data_out)
 uint8_t i2cx_master_rx_byte_no_timeout(I2Cx_t* I2Cx)
 {
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 	
 	// Receive a byte of data from the slave by sending it clock pulses
 	I2CxFCR_PTR(I2Cx) = I2CMRB;
@@ -216,7 +217,7 @@ uint8_t i2cx_master_rx_byte_no_timeout(I2Cx_t* I2Cx)
 	while (!(I2CxSR_PTR(I2Cx) & (I2CMXC | I2CMARB))) {}
 	
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 	
 	// No need to send an ACK or NACK here, the peripheral will handlie it itself
 	
@@ -242,7 +243,7 @@ int8_t i2cx_master_rx_bytes(I2Cx_t* I2Cx, uint8_t* rx_data_array_out, uint32_t l
 int8_t i2cx_master_stop(I2Cx_t* I2Cx)
 {
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	// Send the stop condition
 	I2CxFCR_PTR(I2Cx) = I2CMSP;
@@ -266,7 +267,7 @@ int8_t i2cx_master_stop(I2Cx_t* I2Cx)
 	}
 
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	return I2C_GOOD;
 }
@@ -340,7 +341,7 @@ int8_t i2cx_master_send_start(I2Cx_t* I2Cx)
 	}
 
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	// Disable all I2C master mode interrupts
 	I2CxCR_PTR(I2Cx) &= ~(I2CMSTSIE | I2CMSPSIE | I2CMARBIE | I2CMTXEIE | I2CMNRIE | I2CMXCIE | I2CSTRIE | I2CSPRIE);
@@ -373,7 +374,7 @@ int8_t i2cx_master_send_start(I2Cx_t* I2Cx)
 	}
 
 	// Clear the status register
-	I2CxSR_PTR(I2Cx) = 0;
+	I2CxSR_PTR(I2Cx) = I2C_SR_FLAGS;
 
 	return I2C_GOOD;
 }
