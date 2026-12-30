@@ -11,9 +11,10 @@
 # The run is chunked and flushed for live progress. xmsim `value` returns
 # bit-strings carrying literal quote characters, so the compares quote too.
 source ../../disable_x_warnings.tcl
+if {[file exists dbg_bfm.tcl]} { source dbg_bfm.tcl } else { source ../behavioral_mp/dbg_bfm.tcl }
 set dead_q "\"11011110101011011011111011101111\""
 set cafe_q "\"11001010111111101011101010111110\""
-set trap_path {:dut:hart0:core:trap_flag}
+set trap_path "[d2_tile 0]:core:trap_flag"
 set a0_path   {:a0}
 set verdict TIMEOUT
 # 800 x 25 us = 20 ms. The SPI boot copy alone takes about 9.6 ms of sim time and
@@ -27,6 +28,6 @@ for {set i 0} {$i < 800} {incr i} {
 }
 # pc is frozen in TRAP_STATE at the trapping instruction. Cross-check it against
 # the poison's address in the test's .dump.
-puts "EXTOFF_VERDICT=$verdict (chunk $i) pc=[value :dut:hart0:core:pc]"
+puts "EXTOFF_VERDICT=$verdict (chunk $i) pc=[value "[d2_tile 0]:core:pc"]"
 flush stdout
 exit

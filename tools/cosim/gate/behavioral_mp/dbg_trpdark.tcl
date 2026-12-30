@@ -170,7 +170,7 @@ if {$PRESENT && $woke} {
 
     set pc -1
     catch {
-        set b [string map {\" ""} [value ":dut:hart${VICTIM}:core:pc"]]
+        set b [string map {\" ""} [value "[d2_tile $VICTIM]:core:pc"]]
         if {[regexp {^[01]{32}$} $b]} { set pc [expr {"0b$b"}] }
     }
     set inpage [expr {$pc >= $::DBG_ENTRY_ADDR && $pc < $::DBG_ENTRY_ADDR + 0x100}]

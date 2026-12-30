@@ -11,6 +11,7 @@
 # healthy MP test verdicts at ~25 ms sim, and the SPI boot copy alone is
 # ~9.6 ms of that.
 source ../../disable_x_warnings.tcl
+if {[file exists dbg_bfm.tcl]} { source dbg_bfm.tcl } else { source ../behavioral_mp/dbg_bfm.tcl }
 
 set dead_q "\"11011110101011011011111011101111\""
 set cafe_q "\"11001010111111101011101010111110\""
@@ -31,7 +32,7 @@ for {set i 0} {$i < 2400} {incr i} {
 
 set out "DBGVERDICT verdict=$verdict t=[expr {($i+1)*25}]us"
 foreach {tag idx} {a0 10 a1 11 a2 12 a3 13} {
-    if {[catch {value :dut:hart0:core:datapath_inst:rf:registers($idx)} v]} {
+    if {[catch {value "[d2_tile 0]:core:datapath_inst:rf:registers($idx)"} v]} {
         set v "ERR"
     } else {
         set v [hex32 $v]

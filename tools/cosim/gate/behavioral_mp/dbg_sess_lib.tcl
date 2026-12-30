@@ -110,17 +110,18 @@ set ::D5_CEBREAK    0x9002         ;# c.ebreak, if the site is compressed
 # ---------------------------------------------------------------------------
 # probe layer.  Every hierarchical name in the D5 instrument set is declared
 # HERE and nowhere else, so `sess_probe_report` is a complete inventory and a
-# renamed signal produces one NOT-GRADED cluster instead of silent zeros.
+# renamed signal stops the run there.
 # ---------------------------------------------------------------------------
 proc sess_p_halted  {h} { return ":dut:hart${h}:dbg_halted" }
-proc sess_p_state   {h} { return ":dut:hart${h}:core:current_state" }
-proc sess_p_pc      {h} { return ":dut:hart${h}:core:pc" }
-proc sess_p_dpc     {h} { return ":dut:hart${h}:core:csr_unit_inst:dpc_r" }
-proc sess_p_mscr    {h} { return ":dut:hart${h}:core:csr_unit_inst:mscratch" }
-proc sess_p_gpr     {h i} { return ":dut:hart${h}:core:datapath_inst:rf:registers($i)" }
-proc sess_p_tcm     {h w} { return ":dut:hart${h}:ram0:RAM:mem($w)" }
-proc sess_p_msip    {}  { return ":dut:clint0:msip_reg" }
+proc sess_p_state   {h} { return "[d2_tile $h]:core:current_state" }
+proc sess_p_pc      {h} { return "[d2_tile $h]:core:pc" }
+proc sess_p_dpc     {h} { return "[d2_tile $h]:core:csr_unit_inst:dpc_value" }
+proc sess_p_mscr    {h} { return "[d2_tile $h]:core:csr_unit_inst:mscratch" }
+proc sess_p_gpr     {h i} { return "[d2_tile $h]:core:datapath_inst:rf:registers($i)" }
+proc sess_p_tcm     {h addr} { return [d2_tcm_cell $h $addr] }
+proc sess_p_msip    {}  { return ":dut:clint0:msip" }
 proc sess_p_unavail {}  { return ":dut:dbg_unavail" }
+proc sess_p_sticky  {}  { return ":dut:dtm0:sticky" }
 
 # `value`, and nothing but `value`.  Returns "" when the name does not resolve.
 proc sess_peek {path} {
@@ -139,11 +140,10 @@ proc sess_peek_bit {path} {
     if {$v eq ""} { return "" }
     return [expr {[string match {*1*} $v] ? 1 : 0}]
 }
-# A TCM word.  hart_tile's RAM0 covers 0x8000-0xBFFF; the macro word index is
-# (addr-0x8000)/4.  Refuses out of range rather than aliasing.
+# A TCM word.  hart_tile's RAM0 covers 0x8000-0xBFFF.  Refuses out of range.
 proc sess_tcm_word {h addr} {
     if {$addr < 0x8000 || $addr > 0xBFFC} { return "" }
-    return [sess_peek_int [sess_p_tcm $h [expr {($addr - 0x8000) >> 2}]]]
+    return [sess_peek_int [sess_p_tcm $h $addr]]
 }
 
 # ---------------------------------------------------------------------------
@@ -166,7 +166,8 @@ proc sess_seed_addr {} { return [expr {$::D5_PROFILE eq "d5sess" ? 0x10068 : ""}
 proc sess_flags_addr {h} { return [expr {0x10700 + 4*$h}] }
 
 # ---------------------------------------------------------------------------
-# sess_probe_report -- run ONCE, before grading.  Prints which probes resolve.
+# sess_probe_report -- run ONCE, before grading.  Prints which probes resolve
+# and stops the run if one does not.
 # An expected-zero needs independent proof the instrument was live (rule 5);
 # this is that proof for the whole file, and it is printed whether or not
 # anything later fails.
@@ -175,16 +176,21 @@ proc sess_probe_report {} {
     set n $::D5_NHARTS
     puts "DMILOG ---- D5 SESSION PROBE INVENTORY (profile=$::D5_PROFILE NHARTS=$n) ----"
     set dead 0
-    foreach {label path} [list \
-        "hart0.halted"  [sess_p_halted 0] \
-        "hart0.state"   [sess_p_state 0] \
-        "hart0.pc"      [sess_p_pc 0] \
-        "hart0.dpc"     [sess_p_dpc 0] \
-        "hart0.mscratch" [sess_p_mscr 0] \
-        "hart0.x15"     [sess_p_gpr 0 15] \
-        "hart1.halted"  [sess_p_halted 1] \
+    set probes [list \
         "clint.msip"    [sess_p_msip] \
-        "dbg_unavail"   [sess_p_unavail]] {
+        "dbg_unavail"   [sess_p_unavail] \
+        "dtm.sticky"    [sess_p_sticky]]
+    for {set h 0} {$h < $n} {incr h} {
+        lappend probes \
+            "hart$h.halted"   [sess_p_halted $h] \
+            "hart$h.state"    [sess_p_state $h] \
+            "hart$h.pc"       [sess_p_pc $h] \
+            "hart$h.dpc"      [sess_p_dpc $h] \
+            "hart$h.mscratch" [sess_p_mscr $h] \
+            "hart$h.x15"      [sess_p_gpr $h 15] \
+            "hart$h.tcm"      [sess_p_tcm $h 0x8000]
+    }
+    foreach {label path} $probes {
         set v [sess_peek $path]
         if {$v eq ""} { incr dead ; puts "DMILOG   ABSENT  $label  ($path)" } \
                       else        { puts "DMILOG   present $label  = $v" }
@@ -205,7 +211,7 @@ proc sess_probe_report {} {
     }
     puts "DMILOG   dead probes: $dead"
     flush stdout
-    return $dead
+    if {$dead > 0} { d2_fatal "$dead probe path(s) are not in this design, listed ABSENT above" }
 }
 
 # ---------------------------------------------------------------------------
@@ -326,7 +332,7 @@ proc sess_grade_hartcensus {after harts} {
 #
 #       Two clauses, graded together but reported apart:
 #         (a) victim: halted(before)=0 -> halted(after)=1 AND its LIVE counter
-#             is UNCHANGED between the two snapshots.  Not "small", unchanged.
+#             is UNCHANGED while it is halted.  Not "small", unchanged.
 #         (b) each other launched hart: LIVE strictly GREATER.
 #
 #       CLAUSE (b) IS ALSO THIS FILE'S KNOWN-NONZERO CONTROL (method rule 4),
@@ -343,22 +349,30 @@ proc sess_grade_hartcensus {after harts} {
 #       was GREEN on a run where the victim had never been launched at all --
 #       a counter frozen at 0 satisfies "unchanged" perfectly.  A zero-retire
 #       clause needs proof the subject was retiring something first, so SG-Cb
-#       is now an ORDERING OVER THREE SNAPSHOTS: advanced(pre->before), then
-#       unchanged(before->after).  Same shape as the D4 T5 baseline lesson,
+#       is now an ORDERING OVER SNAPSHOTS: advanced(pre->before), then
+#       unchanged(conf->frz).  Same shape as the D4 T5 baseline lesson,
 #       one step further out.
-proc sess_grade_halt_one {pre before after victim others} {
+#
+#       The zero-retire window is conf->frz, two snapshots taken while the victim
+#       is halted: before->after also spans the halt request, and the victim still
+#       runs until the halt lands.
+proc sess_grade_halt_one {pre before after conf frz victim others} {
     global SNAP
     set vb $SNAP($before,halted,$victim) ; set va $SNAP($after,halted,$victim)
     set lp $SNAP($pre,live,$victim)
-    set lb $SNAP($before,live,$victim)   ; set la $SNAP($after,live,$victim)
+    set lb $SNAP($before,live,$victim)
     if {$vb eq "" || $va eq ""} { return [sess_ng "SG-C" "hart $victim halted probe absent"] }
     sess_grade "SG-Ca" [expr {$vb == 0 && $va == 1}] \
       "HALT ONE (victim) -- hart $victim was RUNNING and is now HALTED (halted $vb -> $va)"
-    if {$lb eq "" || $la eq "" || $lp eq ""} {
+    if {![info exists SNAP($conf,live,$victim)] || ![info exists SNAP($frz,live,$victim)]} {
+        sess_ng "SG-Cb" "the driver took no $conf or no $frz snapshot"
+    } elseif {$lb eq "" || $lp eq ""} {
         sess_ng "SG-Cb" "hart $victim has no LIVE counter in profile $::D5_PROFILE -- the zero-retire half of the halt cannot be graded from the chip side"
     } else {
-        sess_grade "SG-Cb" [expr {$lb > $lp && $la == $lb}] \
-          "HALT ONE (victim retired nothing) -- hart $victim's own liveness counter was ADVANCING before the halt ($lp -> $lb) and is UNCHANGED across the halt window ($lb -> $la).  The first half is load-bearing: without it a hart that was never launched passes this clause with a counter frozen at zero"
+        set lc $SNAP($conf,live,$victim) ; set lf $SNAP($frz,live,$victim)
+        set hc $SNAP($conf,halted,$victim) ; set hf $SNAP($frz,halted,$victim)
+        sess_grade "SG-Cb" [expr {$lb > $lp && $hc == 1 && $hf == 1 && $lf == $lc}] \
+          "HALT ONE (victim retired nothing) -- hart $victim's own liveness counter was ADVANCING before the halt ($lp -> $lb) and is UNCHANGED while it is halted ($lc -> $lf, halted $hc -> $hf).  The first half is load-bearing: without it a hart that was never launched passes this clause with a counter frozen at zero"
     }
     set frozen {} ; set moved {} ; set ungraded {}
     foreach h $others {
@@ -569,8 +583,8 @@ proc sess_grade_msip_rescue {pending cleared after victim wedged} {
 #       own sticky field.  A session that ended with sticky nonzero is a
 #       deafened transport whether or not anything else looks fine.
 proc sess_grade_sticky {label} {
-    set s [sess_peek ":dut:dtm0:sticky"]
-    if {$s eq ""} { return [sess_ng "SG-L" "dtm0 sticky probe absent (name may differ; declare it in sess_probe_report before relying on this)"] }
+    set s [sess_peek [sess_p_sticky]]
+    if {$s eq ""} { return [sess_ng "SG-L" "dtm0 sticky probe absent"] }
     set v [string map {\" ""} $s]
     sess_grade "SG-L" [expr {$v eq "00"}] \
       "STICKY CLEAR at $label -- the DTM's dmistat reads '$v' (want 00).  Nonzero means every subsequent non-NOP Update-DR of dmi is being silently DROPPED (jtag_dtm.vhd DEVIATION 4) until OpenOCD issues dtmcs.dmireset -- which it does automatically, so a session that ENDS nonzero has a live problem"

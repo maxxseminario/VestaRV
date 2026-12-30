@@ -115,10 +115,10 @@ sess_grade_hartcensus A1 [list 1 2]
 
 # victim 2 / others {1}: exercises SG-Ca (fails: nothing halted) and SG-Cc
 # (PASSES: hart 1's counter really is advancing -- the known-nonzero control)
-sess_grade_halt_one A0 A1 A2 2 [list 1]
+sess_grade_halt_one A0 A1 A2 A1 A2 2 [list 1]
 # victim 1 / others {2}: exercises SG-Cb (fails: a RUNNING hart's counter moves
 # across the window, which is what the three-snapshot form was built to catch)
-sess_grade_halt_one A0 A1 A2 1 [list 2]
+sess_grade_halt_one A0 A1 A2 A1 A2 1 [list 2]
 
 sess_grade_gpr_write A0 A1 1
 sess_grade_csr_write A0 A1 1

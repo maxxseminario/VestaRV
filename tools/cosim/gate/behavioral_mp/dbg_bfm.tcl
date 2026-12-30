@@ -107,6 +107,32 @@ proc d2_int {bits} {
 proc d2_fld {val hi lo} { return [expr {($val >> $lo) & ((1 << ($hi-$lo+1)) - 1)}] }
 proc d2_val {p} { if {[catch {value $p} v]} { return "ERR" } ; return $v }
 
+# A probe path that is not in the design is a bench error: count it and stop.
+proc d2_fatal {msg} {
+    incr ::D2_CHECKS ; incr ::D2_FAILS
+    puts "DMILOG FATAL $msg"
+    flush stdout
+    exit
+}
+# The hart_tile of hart h: in a per-tile wrapper, in hart 0's orch_tile, or the hart itself.
+proc d2_tile {h} {
+    foreach t [list ":dut:hart${h}:tile_pt:tile" ":dut:hart${h}:tile" ":dut:hart${h}"] {
+        if {![catch {value "$t:core:current_state"}]} { return $t }
+    }
+    d2_fatal "no hart_tile found under :dut:hart${h}"
+    error "d2_tile $h"
+}
+# The cell of TCM byte address addr: an 8 KiB TCM repeats in the 16 KiB band at 0x8000.
+proc d2_tcm_cell {h addr} {
+    set w [expr {($addr - 0x8000) >> 2}]
+    foreach i [list $w [expr {$w & 0x7FF}]] {
+        set c "[d2_tile $h]:ram0:RAM:mem($i)"
+        if {![catch {value $c}]} { return $c }
+    }
+    d2_fatal "no TCM word at [format 0x%05X $addr] under :dut:hart${h}"
+    error "d2_tcm_cell $h $addr"
+}
+
 # ---------------------------------------------------------------------------
 # check bookkeeping.  A harness reports CHECK ok / CHECK FAILED lines and the
 # runner greps, exactly as dbg_iface_tb does: a bench that stops at the first
@@ -483,7 +509,7 @@ proc d2_run_to_verdict {{chunks 2400} {chunk "25 us"}} {
 proc d2_report_verdict {tag verdict} {
     set out "DMILOG $tag VERDICT=$verdict"
     foreach {n idx} {a0 10 a1 11 a2 12 a3 13} {
-        if {[catch {value :dut:hart0:core:datapath_inst:rf:registers($idx)} v]} {
+        if {[catch {value "[d2_tile 0]:core:datapath_inst:rf:registers($idx)"} v]} {
             set v ERR
         } else { set v [d2_hex $v] }
         append out " $n=$v"
@@ -492,6 +518,5 @@ proc d2_report_verdict {tag verdict} {
     flush stdout
 }
 proc d2_state {h} {
-    if {[catch {value ":dut:hart${h}:core:current_state"} v]} { return "ERR" }
-    return [string map {\" ""} $v]
+    return [string map {\" ""} [value "[d2_tile $h]:core:current_state"]]
 }

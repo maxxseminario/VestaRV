@@ -170,8 +170,7 @@ set ::PB_COOKIE 0xD5B7EA11
 
 proc pb_tcm_word {h addr} {
     if {$addr < 0x8000 || $addr > 0xBFFC} { return "" }
-    if {[catch {value ":dut:hart${h}:ram0:RAM:mem([expr {($addr - 0x8000) >> 2}])"} v]} { return "" }
-    return [d2_int $v]
+    return [d2_int [value [d2_tcm_cell $h $addr]]]
 }
 
 # ---------------------------------------------------------------------------

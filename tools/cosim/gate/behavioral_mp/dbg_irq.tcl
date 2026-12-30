@@ -52,7 +52,7 @@ proc bit1 {p} {
     return 0
 }
 proc pcv {h} {
-    if {[catch {value ":dut:hart${h}:core:pc"} v]} { return -1 }
+    if {[catch {value "[d2_tile $h]:core:pc"} v]} { return -1 }
     set b [string map {\" ""} $v]
     if {![regexp {^[01]{32}$} $b]} { return -1 }
     return [expr {"0b$b"}]
