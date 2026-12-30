@@ -3474,7 +3474,7 @@ class LatexUserGuide():
 		s += '% Input at natural size at the text width.\n'
 		s += '\\begin{tikzpicture}[x=1cm, y=1cm]\n'
 		# the chip boundary, with the external clock pads on its left edge
-		s += ('\\draw[vbound] (' + P(xBnd0) + ', -1.65) rectangle (' + P(xBnd1) + ', '
+		s += ('\\draw[vbound] (' + P(xBnd0) + ', -2.15) rectangle (' + P(xBnd1) + ', '
 			+ P(rowTop + boxH / 2 + 0.95) + ');\n')
 		s += ('\\node[vredlab, anchor=north east, inner sep=3pt] at (' + P(xBnd1) + ', '
 			+ P(rowTop + boxH / 2 + 0.95) + ') {\\AsicNameForUserGuide};\n')
@@ -3554,7 +3554,7 @@ class LatexUserGuide():
 			mclkSubs.append(', '.join(mclkNames))
 		xC0, xC1 = 12.2, xBar1
 		yMc = yM - barH / 2 - 0.35
-		s += self._vBox(xMbar0 + 0.3, yMc - 1.75, xC1, yMc, hartsTitle, mclkSubs)
+		s += self._vBox(xMbar0 + 0.3, yMc - 2.30, xC1, yMc, hartsTitle, mclkSubs)
 		xTap = (xC0 + xC1) / 2.0
 		s += '\\draw[vwire] (' + P(xTap) + ', ' + P(yM - barH / 2) + ') -- (' + P(xTap) + ', ' + P(yMc) + ');\n'
 		ySc = yS - barH / 2 - 0.35
@@ -6789,9 +6789,9 @@ class LatexUserGuide():
 		return 'R/W'
 
 	def _StripTex(self, text):
-		t = re.sub(r'\\(?:textit|textbf|color)\{[^{}]*\}', '', text)
+		t = re.sub(r'\\color\{[^{}]*\}', '', text)
 		t = re.sub(r'\\[A-Za-z]+', '', t)
-		return t.replace('{', '').replace('}', '').strip()
+		return t.replace('{', '').replace('}', '').replace('$', '').strip()
 
 	def GenerateAddressSpaceTable(self):
 		'''include/AddressSpaceTable.tex: the address-space column as a table with an attribute column.'''

@@ -971,7 +971,7 @@ A standard image, as produced by the build scripts, consists of a fill or load s
 
 \section{Programming the flash from the ROM monitor} \label{ss:flashprog}
 
-The ROM monitor (Chapter~\ref{s:forth}) writes, erases and reads the flash in 256-byte pages, and \texttt{tools/flash\_programmer/forthprog.py} in the repository (Appendix~\ref{s:software}) drives it to program a whole image from an Intel hex file. The image occupies flash pages from offset \texttt{0x000000} upward, as many as its length requires.
+The ROM monitor (Chapter~\ref{s:forth}) writes, erases and reads the flash in 256-byte pages, and \texttt{tools/\allowbreak flash\_programmer/\allowbreak forthprog.py} in the repository (Appendix~\ref{s:software}) drives it to program a whole image from an Intel hex file. The image occupies flash pages from offset \texttt{0x000000} upward, as many as its length requires.
 
 \begin{description}[style=nextline, leftmargin=0pt, itemsep=2pt]
 	\item[\texttt{bin addr fw}] Writes one page at flash address \forthinline{addr}, which must be a multiple of 256. If \forthinline{bin} is nonzero the monitor expects 256 bytes of binary data; if zero, a 512-character ASCII hex string. After the line feed the monitor prints \forthinline{\$} when it is ready for the data. When the data has arrived it prints the CRC of the page as four hex characters (CRC16/CDMA2000: polynomial \texttt{0xC857}, initial value \texttt{0xFFFF}, no final XOR, no reflection). The host answers with a single \forthinline{Y} to commit the write; any other character aborts it and leaves the flash unchanged.
@@ -1036,7 +1036,7 @@ VHDL simulator & GHDL 6.0.0, built from source with the mcode backend. \\
 
 \section{Building a firmware image} \label{ss:swimages}
 
-Every application under \texttt{software/} is built by one macro, \texttt{myshkin\_app} in \texttt{toolchains/riscv/defs.bzl}: the sources are compiled \bashinline{-march=rv32ima -mabi=ilp32 -O2}, linked against \texttt{tools/build/linker-scripts/MCU.ld} and the generated memory-map fragments, and imaged. One application builds the whole artifact set of Table~\ref{t:sw-artifacts}.
+Every application under \texttt{software/} is built by one macro, \texttt{myshkin\_app} in \texttt{toolchains/riscv/defs.bzl}: the sources are compiled \bashinline{-march=rv32ima -mabi=ilp32 -O2}, linked against \texttt{tools/\allowbreak build/\allowbreak linker-scripts/\allowbreak MCU.ld} and the generated memory-map fragments, and imaged. One application builds the whole artifact set of Table~\ref{t:sw-artifacts}.
 
 \begin{lstlisting}[language=bash]
 tools/bin/bazel build //software/blinky:blinky_flashed_rcf
@@ -1118,7 +1118,7 @@ myshkin_app(
 \begin{lstlisting}[language=bash]
 tools/bin/bazel build //software/myapp:myapp_flashed_rcf
 \end{lstlisting}
-	\item Lock it against drift by adding a \texttt{firmware\_image\_test} beside the application, as \texttt{software/blinky/BUILD.bazel} does, and committing the golden it grades.
+	\item Lock it against drift by adding a \texttt{firmware\_image\_test} beside the application, as \texttt{software/\allowbreak blinky/\allowbreak BUILD.bazel} does, and committing the golden it grades.
 \end{enumerate}
 
 \noindent \texttt{myshkin\_app} compiles for \texttt{rv32ima}, which harts 1 to \MaxHartIndex{} do not implement: this build's tiles are \texttt{rv32iac} (Section~\ref{ss:isa}), and the multiply instructions trap there. An image that runs on a tile is built with \texttt{rv32\_firmware} directly and \bashinline{march = "rv32iac"}, which is the same macro one level down with every flag exposed.
