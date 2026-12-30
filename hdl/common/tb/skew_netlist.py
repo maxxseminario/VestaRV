@@ -33,6 +33,7 @@ def synthesize(args):
     with tempfile.TemporaryDirectory() as work:
         flags = ["--std=08", "-fsynopsys", "-frelaxed", "-P" + root, "--workdir=" + work]
         subprocess.check_call([args.ghdl, "-a"] + flags + args.srcs.read().split())
+        flags += ["-g" + g for g in args.generics]
         out = subprocess.check_output([args.ghdl, "--synth"] + flags + ["--latches", "--out=vhdl", args.entity],
                                       stderr=subprocess.DEVNULL)
     return out.decode().split("\n")
@@ -97,6 +98,7 @@ def main():
     parser.add_argument("--ghdl", required=True)
     parser.add_argument("--libs", nargs="+", required=True)
     parser.add_argument("--entity", required=True)
+    parser.add_argument("--generics", nargs="*", default=[], help="generics of the entity, as NAME=value")
     parser.add_argument("--order", choices=["up", "down", "random"], required=True)
     parser.add_argument("--late-clocks", nargs="*", default=[], help="clocks whose flops divide a clock (random)")
     parser.add_argument("--out", required=True)

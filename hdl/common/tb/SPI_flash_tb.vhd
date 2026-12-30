@@ -7,6 +7,7 @@ use ieee.numeric_std.all;
 use work.constants.all;
 use work.MemoryMap.all;
 use work.periph_tb_pkg.all;
+use work.skew_pkg.all;
 
 entity SPI_flash_tb is
 end entity SPI_flash_tb;
@@ -208,10 +209,23 @@ begin
     begin
         wait until falling_edge(cs_flash_out);
         for i in 1 to 8 loop
-            wait until rising_edge(sck_out);
+            wait until rising_edge(sck_out) or rising_edge(cs_flash_out);
+            exit when cs_flash_out = '1';
             opcode := opcode(6 downto 0) & mosi_out;
         end loop;
-        sb.check_slv("flash read opcode is 0Bh", opcode, x"0B");
+        if cs_flash_out = '0' then
+            sb.check_slv("flash read opcode is 0Bh", opcode, x"0B");
+        end if;
+    end process;
+
+    -- The chip select has no short high pulse
+    cs_high_proc : process
+        variable t_rise : time;
+    begin
+        wait until rising_edge(cs_flash_out);
+        t_rise := now;
+        wait until falling_edge(cs_flash_out);
+        sb.check(now - t_rise >= sm_per, "CS_FLASH high for only " & time'image(now - t_rise));
     end process;
 
     -- === Test sequence ===
@@ -404,6 +418,8 @@ begin
                 bad  := 0;
                 lost := 0;
                 for round in 1 to 10 loop
+                    -- New delays in the netlist
+                    skew_draw <= skew_draw + 1;
                     for w in WORDS'range loop
                         xip_read(XIP_BASE + to_unsigned(4 * WORDS(w), 32), rdw, started, 0);
                         if not started then
@@ -416,6 +432,60 @@ begin
                 en_mem_flash <= '1';
                 sb.check_true("G8 ratio " & integer'image(r) & " wrong words: " & integer'image(bad), bad = 0);
                 sb.check_true("G8 ratio " & integer'image(r) & " reads without end: " & integer'image(lost), lost = 0);
+            end loop;
+        end procedure;
+
+        -- Group 9: the edges of the two clocks in small steps past each other
+        procedure test_edges is
+            variable rdw     : std_logic_vector(31 downto 0);
+            variable started : boolean;
+            variable bad     : natural := 0;
+        begin
+            report "=== GROUP 9: clock edges close together ===" severity note;
+            for n in 0 to 65 loop
+                skew_draw <= skew_draw + 1;
+                sm_per    <= 0 ns;
+                mc_per    <= 0 ns;
+                wait for 1 us;
+                sm_per <= 40 ns after 1600 ps;
+                mc_per <= 80 ns after (n mod 33) * 100 ps;
+                wait until rising_edge(mclk);
+                for w in n to n + 3 loop
+                    xip_read(XIP_BASE + to_unsigned(4 * (w mod 10), 32), rdw, started);
+                    if not started or rdw /= IMG(w mod 10) then
+                        bad := bad + 1;
+                    end if;
+                end loop;
+                exit when bad > 0;
+            end loop;
+            sb.check_true("G9 reads wrong or without end: " & integer'image(bad), bad = 0);
+        end procedure;
+
+        -- Group 10: the flash path or the master goes off in a read; reads must work again after BUSY = 0
+        procedure test_disable is
+            type words_t is array (0 to 1) of std_logic_vector(31 downto 0);
+            constant CR_OFF : words_t := (x"000100C8", x"00090048");
+        begin
+            report "=== GROUP 10: disable in a read ===" severity note;
+            sm_per <= RATIOS(2).sm;
+            mc_per <= RATIOS(2).mc;
+            for n in 0 to 31 loop
+                skew_draw <= skew_draw + 1;
+                wait for 100 * sm_per;
+                wait until rising_edge(mclk);
+                addr         <= std_logic_vector(XIP_BASE);
+                en_mem_flash <= '0';
+                wait until rising_edge(mclk) and disable_clk_cpu = '1' for 100 * mc_per;
+                en_mem_flash <= '1';
+                wait for 5 * n * sm_per;
+                bus_write(smclk, pbus, RegSlotSPIxCR, CR_OFF(n mod 2));
+                wait_master_done;
+                bus_write(smclk, pbus, RegSlotSPIxCR, x"000900C8");
+                wait until rising_edge(mclk);
+
+                -- Two reads, so that the request toggle has both values in turn
+                check_word("G10 first read after disable " & integer'image(n), 2);
+                check_word("G10 second read after disable " & integer'image(n), 3);
             end loop;
         end procedure;
 
@@ -433,6 +503,8 @@ begin
         test_out_of_order;
         test_word_aligned;
         test_ratios;
+        test_edges;
+        test_disable;
 
         wait for 1 us;
         sb.finish("SPI FLASH XIP TB");

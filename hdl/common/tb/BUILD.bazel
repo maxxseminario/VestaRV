@@ -1734,11 +1734,55 @@ ghdl_test(
         ":spi_rtl",
         "periph_tb_pkg.vhd",
         "serial_flash.vhd",
+        "skew_ff.vhd",
         "SPI_flash_tb.vhd",
     ],
     cwd_files = {":spiflash_xiptest_a": "../rcf"},
     entity = "SPI_flash_tb",
     pass_pattern = "ALL CHECKS PASSED",
     sim_timeout_s = 90,
+    tags = ["ghdl"],
+)
+
+# The same bench on a netlist whose flops all have random delays, for the two clocks of the flash port.
+vhdl_source_manifest(
+    name = "SPI_skew_srcs",
+    testonly = True,
+    srcs = [":spi_rtl"],
+)
+
+genrule(
+    name = "SPI_skew_random",
+    testonly = True,
+    srcs = [
+        ":spi_rtl",
+        ":SPI_skew_srcs",
+    ],
+    outs = ["SPI_skew_random.vhd"],
+    cmd = "$(execpath :skew_netlist) --ghdl $(execpath @ghdl//:ghdl_mcode) " +
+          "--libs $(execpaths @ghdl//:vhdl_libs_v08) --entity SPI --generics ENABLE_EXTENDED_MEM=true " +
+          "--order random --out $@ --srcs $(execpath :SPI_skew_srcs)",
+    tools = [
+        ":skew_netlist",
+        "@ghdl//:ghdl_mcode",
+        "@ghdl//:vhdl_libs_v08",
+    ],
+)
+
+ghdl_test(
+    name = "SPI_flash_skew_random_tb",
+    size = "medium",
+    srcs = [
+        ":spi_rtl",
+        "periph_tb_pkg.vhd",
+        "serial_flash.vhd",
+        "skew_ff.vhd",
+        ":SPI_skew_random",
+        "SPI_flash_tb.vhd",
+    ],
+    cwd_files = {":spiflash_xiptest_a": "../rcf"},
+    entity = "SPI_flash_tb",
+    pass_pattern = "ALL CHECKS PASSED",
+    sim_timeout_s = 280,
     tags = ["ghdl"],
 )
