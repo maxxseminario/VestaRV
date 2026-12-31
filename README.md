@@ -100,7 +100,7 @@ Castalia has two classes of hart:
 | [`kits/`](kits/README.md) | Process kits: [sky130](kits/sky130/README.md), with a [guide from zero to a layout](kits/sky130/GUIDE.md) |
 | `tools/` | [Build](tools/build/README.md), [CI](tools/ci/README.md), [lockstep](tools/cosim/README.md), [SystemRDL](tools/rdl/README.md) and [bench](tools/debug/README.md) tools; random test programs in `randgen/` |
 | `toolchains/` | Bazel rules for GHDL and the RISC-V compiler |
-| [`docs/`](docs/building.md) | [Building](docs/building.md), [CI](docs/ci.md), [ISA](docs/isa.md), [peripherals](docs/peripherals.md), [new chip](docs/new_chip.md) |
+| [`docs/`](docs/building.md) | [Building](docs/building.md), [CI](docs/ci.md), [ISA](docs/isa.md), [peripherals](docs/peripherals.md), [firmware rules](docs/firmware_rules.md), [new chip](docs/new_chip.md) |
 | `assets/` | Logos and figures |
 
 ## Manuals

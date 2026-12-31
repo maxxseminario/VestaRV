@@ -9,6 +9,7 @@ filegroup(
     srcs = [
         "building.md",
         "ci.md",
+        "firmware_rules.md",
         "isa.md",
         "new_chip.md",
         "peripherals.md",
