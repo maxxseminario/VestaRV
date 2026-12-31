@@ -253,7 +253,7 @@ Before enabling the flash extended memory feature, the SPI flash must be properl
 	\item Enable flash extended memory by setting \bitfield{SPIFEN} = 1 in \register{SPI0CR}
 \end{enumerate}
 
-Once initialized, the flash extended memory feature operates transparently. CPU read operations in the designated address range automatically trigger SPI flash transactions without software intervention. Interrupts must be disabled while the CPU executes code from flash (see Section \ref{s:errata}).
+Once initialized, the flash extended memory feature operates transparently. CPU read operations in the designated address range automatically trigger SPI flash transactions without software intervention. Interrupts must be disabled while the CPU executes code from flash, only aligned word reads and uncompressed code work, and MCLK must not be slower than SMCLK (see Section \ref{s:errata}).
 
 
 

@@ -786,409 +786,195 @@ It is highly suggested to use the provided Python program \bashinline{forthprog.
 
 % Errata
 \section{Errata} \label{s:errata}
-Listed are the known issues with the {\AsicNameForUserGuide} MCU. The last ten in this list are digital defects found after tape-out. All but the last were reproduced by simulating the tape-out netlist with sign-off timing, and the last was found in the tape-out RTL. None has been tested on silicon. All are corrected in the RTL for subsequent chips.
+These are the known issues of the {\AsicNameForUserGuide} MCU. All but the first three were found after tape-out, by simulating or reading the tape-out
+design, and have not been tested on silicon.
 
 \begin{itemize}
 	\item \textbf{\peripheral{SARADC} converts at one quarter of the intended rate.}
-	The ADC macro completes one conversion every four trigger periods instead of one.
-	With \bitfield{SAMPLESTEP}~=~7 the trigger period is 23 peripheral-clock cycles,
-	1.15~\si{\micro\second} at 20~\si{\mega\hertz}, so a conversion takes
-	4.60~\si{\micro\second} --- 217~kSa/s in place of the intended 870~kSa/s.
-
-	The trigger waveform is produced by registering the gated expression
-	\texttt{clear or sample or (conversion and clk)} on the rising edge of \texttt{clk}.
-	At a rising edge \texttt{clk} is already~1, so the gating term is a constant and the
-	flip-flop captures a level rather than passing a gated clock. The conversion phase
-	emerges as a single flat 500~\si{\nano\second} high instead of ten
-	25~\si{\nano\second} pulses, leaving three falling edges per trigger period instead
-	of twelve. The converter's successive-approximation register is clocked on the
-	negative edge, so it accumulates its ten bit decisions over four trigger periods.
-	Simulation places the ready strobe at 8.56, 13.16 and 17.76~\si{\micro\second},
-	exactly 4~$\times$~1.15~\si{\micro\second} apart.
-
-	Conversion results are correct: the converter returns the same code it would with the
-	intended waveform and only takes four times as long, so codes read correctly on the
-	bench. Firmware must allow 4.60~\si{\micro\second} per conversion.
-	\bitfield{DATAVALID} and its interrupt remain the correct completion signal, because
-	the result is latched on the rising edge of the macro's ready output, inside the
-	approximately 100~\si{\nano\second} window during which the data bus holds the result
-	before returning to its idle all-ones state; code that instead assumes completion after
-	a fixed delay of one trigger period reads the idle value, not a result.
-
-	There is no workaround on this silicon --- the trigger waveform is fixed in the gate
-	netlist. Continuous-measurement mode (\bitfield{CONTMEAS}) still streams conversions
-	back to back, so the only loss is sample rate. Corrected in the RTL for subsequent
-	chips.
+	A conversion takes four trigger periods: 4.60~\si{\micro\second} (217~kSa/s) with \bitfield{SAMPLESTEP}~=~7 at 20~\si{\mega\hertz}.
+	The codes are correct. No workaround; wait for \bitfield{DATAVALID} or its interrupt, not for a fixed delay.
 
 	\item \textbf{The bootloader cannot boot from SPI flash.}
-	Chip select is never deasserted between the flash wake-up command and the read
-	command that follows it. The flash sees one uninterrupted transaction, never decodes
-	the read opcode, and returns no program data, so a program stored in the SPI flash
-	cannot be booted.
-
-	The bootloader drives the flash on \peripheral{SPI0} and controls chip select by hand
-	on \pin{P0.0}, held in primary/GPIO mode, through the \peripheral{GPIO0} output set
-	and clear registers. It clears the CS bit through \register{P0OUTC}, sends the flash
-	wake-up command \texttt{0xAB}, waits for the transfer to complete, then writes
-	\register{P0OUTS} to release CS. The value written is wrong. The CS mask
-	\texttt{0x01} is held in \asminline{a4}, but the store uses \asminline{a2}, which was
-	reloaded with the RAM base address during setup: the ROM image writes
-	\texttt{0x00008000} (\asminline{lui a2,0x8} at \texttt{0x34}, \asminline{sw a2,8(a1)}
-	at \texttt{0x78}), which sets no bit of \register{P0OUTS} and leaves CS asserted. The
-	high-frequency read command \texttt{0x0B}, the 24-bit start address and the dummy byte
-	are then clocked into the transaction that began with \texttt{0xAB}.
-
-	The bootloader resides in mask ROM, so there is no workaround on this silicon. Boot in
-	Forth mode instead: hold \pin{BOOT} LOW, load the program into RAM over
-	\peripheral{UART0} with the ROM Forth interpreter (Section \ref{s:forth}), and jump to
-	its entry point. The flash upload procedure of Section \ref{s:programming} is
-	unaffected, as it runs from Forth mode; only booting from the flash fails.
+	Chip select stays low between the wake-up and read commands, so the flash returns no program. No workaround.
+	Hold \pin{BOOT} LOW, load the program over \peripheral{UART0} with Forth (Section \ref{s:forth}) and jump to it. The flash upload
+	of Section \ref{s:programming} still works.
 
 	\item \textbf{The potentiostat control loop oscillates at the counter electrode.}
-	The counter electrode voltage of the \peripheral{AFE} oscillates. Compensation between
-	the control amplifier $A_1$ and the current-sensing branch is insufficient, and the
-	loop is not unconditionally stable.
-
-	The sensing mirror sits inside the control loop. $A_1$ delivers the cell current to CE
-	through the regulated cascode current mirror $Q_1$--$Q_6$
-	(Figure~\ref{fig:afe-potschem}), which duplicates that current for the transimpedance
-	amplifier $A_2$, so the mirror pole lies in the feedback path that holds
-	$V_\mathrm{RE} = v_\mathrm{pattern}$ and is not compensated. The mirror is not a
-	passive branch: driving the cell impedance it contributes voltage gain, so the loop
-	closes around two gain stages while only $A_1$ is compensated. The phase margin above
-	60\degree{} quoted in Section \ref{peripheralAFE} is the control amplifier alone; it
-	does not describe the loop that closes on silicon.
-
-	Measurements taken while the loop oscillates are not valid: RE is not held at the
-	programmed potential and the mirrored current does not track the cell current, so both
-	the applied potential and the digitised current are wrong. Chronoamperometry and
-	cyclic voltammetry data acquired in this condition must be discarded. No register
-	trims the control-amplifier compensation --- \bitfield{BIAS\_TC\_POT} and
-	\bitfield{BIAS\_LC\_POT} act on $A_2$ --- so there is no workaround on this silicon.
+	The loop through the current mirror $Q_1$--$Q_6$ (Figure~\ref{fig:afe-potschem}) is not compensated; the phase margin in
+	Section \ref{peripheralAFE} is that of $A_1$ alone. No workaround. Discard data taken while the loop oscillates.
 
 	\item \textbf{\asminline{div}, \asminline{divu}, \asminline{rem} and \asminline{remu} fail when \asminline{rd} equals a source register.}
-	With \asminline{rd} equal to \asminline{rs1} the result is 0. With \asminline{rd} equal to
-	\asminline{rs2} the result is that of a division by zero. GCC emits these forms routinely.
-	To avoid it, compile and link with \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs},
-	which uses software routines. \bashinline{-march=rv32im -mno-div} is not enough: the libraries
-	of that build contain these instructions. Keep \asminline{rd} distinct in hand-written assembly.
+	GCC emits these forms. Compile and link with \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs}; \bashinline{-mno-div} does not
+	fix the libraries. In assembly, keep \asminline{rd} distinct.
 
 	\item \textbf{Compressed stack adjustments and calls are wrong.}
-	\asminline{c.addi16sp} with a negative immediate adds 15 too much, so \asminline{sp} is
-	wrong after a normal function prologue. \asminline{c.jal} and \asminline{c.jalr} save
-	\asminline{pc+4} instead of \asminline{pc+2}, so the return lands 2 bytes too far. To avoid
-	it, do not build with the C extension: use \bashinline{-march=rv32i\_zmmul\_zba\_zbb\_zbc\_zbs}.
-	The code in the mask ROM contains no compressed instructions.
+	\asminline{c.addi16sp} with a negative immediate adds 15 too much, and \asminline{c.jal} and \asminline{c.jalr} return 2 bytes too far.
+	Build without the C extension.
 
 	\item \textbf{\asminline{xori} with immediate \texttt{0x80} executes as \asminline{zext.h}.}
-	The decoder misreads this one encoding, so \asminline{rd} silently receives the low 16
-	bits of \asminline{rs1} instead of \asminline{rs1} with bit 7 inverted. GCC emits this
-	instruction for \texttt{x \^{} 0x80} and for byte sign extension, so compiled code can be
-	affected. The mask ROM is not. To avoid it, hold the constant in a register and use
-	\asminline{xor}, and search finished images for instruction words where
+	GCC can emit it, for example for \texttt{x \^{} 0x80}. Use \asminline{xor} with a register, and search images for
 	\texttt{(word \& 0xFFF0707F) == 0x08004013}.
 
 	\item \textbf{Misaligned loads and stores use the aligned location.}
-	The core has no misaligned-access trap. \asminline{lw} and \asminline{sw} ignore address
-	bits 1:0, and \asminline{lh}, \asminline{lhu} and \asminline{sh} ignore bit 0, so the
-	wrong data is read or written with no error. Correctly typed C is not affected; the usual
-	cause is a byte pointer cast to a wider type. Avoid it with good software practice: keep
-	accesses naturally aligned, and read unaligned fields with byte loads or \texttt{memcpy}.
+	There is no trap. Keep accesses naturally aligned, and read unaligned fields with byte loads or \texttt{memcpy}.
 
 	\item \textbf{\asminline{c.lui} with destination \asminline{x0} stops the core.}
-	This encoding is a HINT that must execute as a no-op, but the decoder treats it as
-	illegal and the core halts until reset. Compilers do not emit it, and neither the mask
-	ROM nor the toolchain libraries contain it. Do not hand-assemble it.
+	Only a reset recovers. Compilers do not emit it; do not hand-assemble it.
 
 	\item \textbf{A CSR read-modify-write executed from flash extended memory returns the value it wrote.}
-	The flash fetch of the next instruction freezes the CPU clock during the CSR instruction,
-	so \asminline{rd} receives the new value rather than the old one. Only the
-	\register{mcycle} and \register{minstret} counters are writable, so the impact is small.
-	To avoid it, read with \asminline{csrr} and write with a separate \asminline{csrw}.
+	Read with \asminline{csrr} and write with a separate \asminline{csrw}.
 
 	\item \textbf{\asminline{jalr} does not clear bit 0 of its target.}
-	A jump to an odd address leaves the program counter odd until the next jump to an even
-	address. Execution continues correctly, but \asminline{auipc} returns a value one too
-	high in that window. Compiled code does not jump to odd addresses. Software that tags
-	code pointers must clear bit 0 before the jump.
+	After a jump to an odd address, \asminline{auipc} is one too high. Clear bit 0 of tagged code pointers before the jump.
 
 	\item \textbf{The watchdog never fires.}
-	The counter runs, but a defective edge detector means the interrupt flag, the interrupt
-	and the watchdog reset never occur. Use a timer interrupt where a timeout is needed.
+	Neither its flag, its interrupt nor its reset occurs. Use a timer interrupt.
 
 	\item \textbf{The UART overflow flag is unreliable.}
-	The receiver checks \bitfield{TCIF} instead of its own receive flag, so \bitfield{OVF}
-	stays clear on a real overrun unless \bitfield{TCIF} is set, and sets falsely on a good
-	byte received while \bitfield{TCIF} is set. Do not rely on \bitfield{OVF}; read each
-	received byte before the next frame ends.
+	\bitfield{OVF} can miss an overrun or set falsely. Ignore it, and read each byte before the next frame ends.
 
 	\item \textbf{\bitfield{NPUTHINK} always reads 0.}
-	The bit is missing from the \register{NPUCR} readback. This is harmless, because the CPU is
-	stopped while the \peripheral{NPU} runs, so polling still returns only after it finishes.
-
+	Harmless: the CPU is stopped while the \peripheral{NPU} runs.
 \end{itemize}
 
-% ERRATA2 2026-12-22
 \subsection*{Peripheral, clock and interrupt defects}
-The seventeen defects below were found after tape-out. All were reproduced by simulating the tape-out RTL
-and the tape-out netlist with sign-off timing, with the mask ROM, except the short clock pulses and the
-stop of MCLK on a return to /1, which were reproduced in the RTL only, and the corrupt UART byte, which was
-reproduced on the netlist of \peripheral{UART0} alone at its slow corner. The netlist run that moves input
-edges across the clock edge had the timing checks switched off; it covers the SPI slave, input capture,
-I2C, clock, timer source and reserved encoding defects. None has been tested on silicon.
-
 \begin{itemize}
 	\item \textbf{A word written to \register{SPIxTX} just after \bitfield{SPITEIF} sets is lost.}
-	The flag sets half an SCK period before the transmitter is ready for the next word. A word
-	written in that time is never sent, and no flag shows it. After \bitfield{SPITEIF} sets, wait half an SCK period before writing, or wait for
-	\bitfield{SPIBUSY} to be 0. The listings in this manual do the latter. The flash loader in the
-	boot ROM writes as soon as \bitfield{SPITEIF} sets, but it cannot work in any case (see above).
+	Wait half an SCK period after \bitfield{SPITEIF}, or wait for \bitfield{SPIBUSY}~=~0.
 
 	\item \textbf{A byte written to \register{UARTxTX} just after \bitfield{TEIF} sets is lost.}
-	The flag sets one bit time before the transmitter is ready for the next byte. A byte written in
-	that time is never sent. After \bitfield{TEIF} sets, wait one bit time before writing, or wait
-	for \bitfield{TXBF} to be 0. The listings in this manual and the mask ROM do the latter.
+	Wait one bit time after \bitfield{TEIF}, or wait for \bitfield{TXBF}~=~0.
 
 	\item \textbf{Clearing a UART flag also clears the next one.}
-	A clear, by reading \register{UARTxRX} or by writing to \register{UARTxSR}, stays active until
-	the next access to a register of the same UART. If the next frame ends before that access, its
-	\bitfield{RCIF} or \bitfield{TCIF} does not set and there is no interrupt. A receive ISR that
-	only reads \register{UARTxRX} therefore stops after one byte. The byte itself is still in
-	\register{UARTxRX}. Read \register{UARTxSR} once after every read of \register{UARTxRX} and
-	after every flag clear. Code that polls \register{UARTxSR}, as the listings in this manual and
-	the mask ROM do, is not affected.
+	The clear lasts until the next access to the same UART, so the next \bitfield{RCIF} or \bitfield{TCIF} can be lost.
+	Read \register{UARTxSR} once after every read of \register{UARTxRX} and every flag clear.
 
 	\item \textbf{The UART sometimes receives a wrong byte or misses one.}
-	The receiver uses \pin{RXx} without synchronizing it to SMCLK. If the start edge arrives within about
-	0.3~\si{\nano\second} of the falling SMCLK edge, the start bit is missed: the receiver starts at a later
-	falling edge and stores a wrong byte, or stores none. With a sender slightly slower than the receiver, a data
-	edge at the first sample of a bit can also invert that bit. In simulation with SMCLK at 20~\si{\mega\hertz},
-	0.6\% of the bytes had a missed start bit, up to 2.2\% were wrong with a sender 0.6\% slower, and
-	\bitfield{FEF} stayed 0. The rate is proportional to the SMCLK frequency. \peripheral{UART1} has the same
-	logic and similar delays. Protect every message with a checksum and repeat it on an error, and use the slowest
-	SMCLK that gives the baud rate. Parity finds only some of these errors.
+	\pin{RXx} is not synchronized to SMCLK. In simulation at 20~\si{\mega\hertz}, up to 2.2\% of the bytes were wrong, with no flag.
+	Use checksums with retry, and the slowest SMCLK that gives the baud rate.
 
 	\item \textbf{\bitfield{SPITCIF} is lost when a frame ends while \register{SPIxRX} is read.}
-	If a frame ends within about one MCLK cycle of a read of \register{SPIxRX}, the flag of that
-	frame does not set and there is no interrupt. The received word is still in \register{SPIxRX}.
-	In master mode, start a frame only after reading the word of the frame before it. In slave
-	mode, read \register{SPIxRX} between two frames.
+	The word is still in \register{SPIxRX}. As master, read each word before starting the next frame; as slave, read between frames.
 
 	\item \textbf{A SPI slave loses the received word when the next frame starts or \pin{CSx} rises.}
-	The first SCK cycle of the next frame can shift the word in \register{SPIxRX} by one bit, for
-	example from \texttt{0xA5} to \texttt{0x52}, and \register{SPIxRX} reads 0 after \pin{CSx} rises. No
-	flag shows it. The master must pause after each frame, with \pin{CSx} low, until the slave has read
-	\register{SPIxRX}.
+	No flag shows it. The master must pause after each frame, with \pin{CSx} low, until the slave has read \register{SPIxRX}.
 
 	\item \textbf{An input capture during the clear of its flag is lost.}
-	If a capture edge arrives within the half MCLK cycle in which \bitfield{TCAPyIF} is cleared,
-	\register{TIMxCAPy} keeps its old value and \bitfield{TCAPyIF} stays 0. Where no edge may be
-	missed, connect the signal to both capture inputs of the timer and clear the two flags with
-	separate writes. An edge is then lost on one channel at most.
+	Where no edge may be missed, connect the signal to both capture inputs and clear the two flags with separate writes.
 
 	\item \textbf{\bitfield{I2CSXC} is lost when a byte ends during its clear.}
-	If the slave finishes receiving a byte within the half MCLK cycle in which \bitfield{I2CSXC} is
-	cleared, neither \bitfield{I2CSXC} nor \bitfield{I2CSOVF} sets. The byte is still in
-	\register{I2CxSRX}. Clear \bitfield{I2CSXC} well before the next byte ends.
+	The byte is still in \register{I2CxSRX}. Clear \bitfield{I2CSXC} well before the next byte ends.
 
 	\item \textbf{Loads from the I2C registers return \register{I2CxCR}.}
-	\asminline{lw}, \asminline{lh} and \asminline{lb} from any \peripheral{I2Cx} register return the
-	contents of \register{I2CxCR}, so C code can read neither the flags nor the received data.
-	Writes and interrupts are not affected. Read these registers with
-	\asminline{lr.w rd, (rs1)}, which returns the correct value. The assembler accepts it with
-	\bashinline{-march=rv32ia\_zmmul\_zba\_zbb\_zbc\_zbs}. Do not use \asminline{sc.w} (see below).
+	Read them with \asminline{lr.w rd, (rs1)}, assembled with \mbox{\bashinline{-march=rv32ia\_zmmul\_zba\_zbb\_zbc\_zbs}}. Writes and
+	interrupts work. Do not use \asminline{sc.w} (see below).
 
 	\item \textbf{Setting \bitfield{SMCLKDIV} back to 0 stops SMCLK.}
-	Once \bitfield{SMCLKDIV} has been nonzero, writing 0 (/1) stops SMCLK until a nonzero divider
-	is written or the MCU is reset. If MCLK is sourced from SMCLK, the CPU stops too, and only a
-	reset recovers. After the first change, keep the divider at /2 or more.
+	If MCLK is sourced from SMCLK, the CPU stops until a reset. After the first change, keep the divider at /2 or more.
 
 	\item \textbf{\bitfield{SMCLKOFF} can stop the CPU.}
-	If MCLK is sourced from SMCLK and \bitfield{SMCLKDIV} is not 0, setting \bitfield{SMCLKOFF}
-	stops MCLK, and only a reset recovers. Select another source for MCLK first.
+	This happens when MCLK is sourced from SMCLK and \bitfield{SMCLKDIV} is not 0; only a reset recovers. Select another MCLK source first.
 
 	\item \textbf{A clock selection that is changed back too soon gives short clock pulses.}
-	If \bitfield{MCLKSEL}, \bitfield{SMCLKSEL} or \bitfield{TSSEL} is changed again before the
-	previous change has finished, the output clock can have pulses shorter than those of either
-	source. The CPU or the peripherals may then fail. After every change, wait at least four periods
-	of the slower of the two clocks before the next one.
+	After changing \bitfield{MCLKSEL}, \bitfield{SMCLKSEL} or \bitfield{TSSEL}, wait four periods of the slower clock before the next change.
 
 	\item \textbf{Turning off a clock source stops a timer that uses it.}
-	\bitfield{LFXTOFF}, \bitfield{HFXTOFF} and \bitfield{SMCLKOFF} do not check the timers. A timer
-	that runs from the source stops, and changing \bitfield{TSSEL} does not restart it, because the
-	multiplexer needs the old clock to leave it. Change \bitfield{TSSEL} first, wait four
-	periods of the slower clock, and then turn the source off. Turning the source back on
-	restarts the timer.
+	Only turning the source back on restarts it. Change \bitfield{TSSEL} first, wait four periods of the slower clock, then turn it off.
 
 	\item \textbf{Some reserved instruction encodings execute.}
-	\asminline{sll} and \asminline{sltu} with \texttt{funct7}~=~\texttt{0x20}, and \asminline{slli}
-	with bit 5 of the shift amount set, run as the normal instruction and do not halt the core. Compilers
-	and assemblers do not emit them. Do not rely on an illegal instruction halt to catch bad code.
+	\asminline{sll} and \asminline{sltu} with \texttt{funct7}~=~\texttt{0x20}, and \asminline{slli} with shift bit 5 set, run as the normal
+	instruction. Do not rely on an illegal instruction halt.
 
 	\item \textbf{Nested interrupts do not work.}
-	With \bitfield{IRQRECEN} set, an ISR that has been preempted is marked as running forever:
-	its interrupt is never taken again, and if \bitfield{IRQRECEN} is then cleared, no interrupt
-	is taken until a reset. A second interrupt that arrives while the first ISR returns can also leave
-	\asminline{sp} wrong by 4, or restart the CPU at address \texttt{0x0000}. Write
-	\bitfield{IRQRECEN} as 0 and keep every ISR short. Interrupts that arrive during an ISR are
-	then taken after it returns.
+	They can block all interrupts or restart the CPU. Write \bitfield{IRQRECEN} as 0 and keep every ISR short.
 
 	\item \textbf{An interrupt during execution from flash extended memory stops the CPU.}
-	An interrupt taken while the CPU waits for an instruction from flash makes it execute a wrong
-	word. An instruction of the program is skipped, and the CPU then stops until a reset. This
-	also happens when the ISR and the vector table are in RAM. Clear \bitfield{IRQGEN} before
-	jumping to code in flash and set it after returning to RAM.
+	Only a reset recovers. Clear \bitfield{IRQGEN} before jumping to code in flash, and set it after returning to RAM.
 
 	\item \textbf{\register{IRQCR} is unknown after power-up.}
-	A reset does not change \bitfield{IRQGEN} and \bitfield{IRQRECEN}. The boot ROM tries to clear them, but
-	the CPU skips the second instruction after a reset, so the write goes to address \texttt{0x502C}
-	and has no effect. An interrupt can therefore be taken as soon as its enable bit is set.
-	Write \register{IRQCR} at the start of every program, before \register{IRQENL}, \register{IRQENM} and \register{IRQENU}.
+	Write it at the start of every program, before \register{IRQENL}, \register{IRQENM} and \register{IRQENU}.
 \end{itemize}
 
-% B16 2026-11-28 + IRQFIX 2026-11-29: approved by the owner 2026-11-29.
 \subsection*{Core defects found by co-simulation of the successor core}
-The first seven core defects below were found by lockstep co-simulation of the
-successor multi-core design against a reference model, and each was then confirmed to be present
-in the {\AsicNameForUserGuide} tape-out RTL by reading it; none has been simulated on the tape-out
-netlist. The eighth was found by constrained-random simulation of the successor design and
-reproduced in a zero-delay simulation of the {\AsicNameForUserGuide} tape-out netlist. None has been
-tested on silicon. All are corrected in the
-RTL for subsequent chips.
-
 \begin{itemize}
 	\item \textbf{After an illegal instruction the halted core can keep writing memory.}
-	The core halts on an illegal instruction (for example \asminline{c.lui x0}, above), but it
-	keeps decoding the word at the next sequential address. If that word encodes a store, the
-	core writes the store's \asminline{rs2} value to that next address, ignoring the store's own
-	address, and repeats the write on every clock for as long as the word still decodes as a
-	store. Code in ROM is not damaged. Code running
-	from RAM can lose the word that follows the faulting instruction. The halt itself is
-	unchanged: no handler runs and, because the watchdog never fires, only an external reset
-	recovers. Treat every reachable illegal instruction as a bug, and in hand-written code that
-	may trap, follow the instruction with a \asminline{nop}.
+	If the next word decodes as a store, it is overwritten in RAM. Only a reset recovers. In hand-written code that may trap, follow the
+	instruction with a \asminline{nop}.
 
 	\item \textbf{\asminline{sc.w} does not work.}
-	In its first cycle \asminline{sc.w} stores \asminline{rs2} to address
-	\asminline{rs1}\,+\,\asminline{rs2}, whether or not a reservation is held. It then never
-	stores to \asminline{rs1}, and it writes 0 (success) to \asminline{rd} whenever any
-	reservation is held, whatever its address. A failing \asminline{sc.w} also issues an extra
-	read of address \texttt{0x1}, which lands in ROM and is harmless. Do not use LR/SC: the
-	recommended \bashinline{-march} omits the A extension. On this single-core MCU, disable
-	interrupts (\bitfield{IRQGEN}) around a read-modify-write that an ISR also touches.
+	It stores to \asminline{rs1}\,+\,\asminline{rs2} and can report a false success. Do not use it; clear \bitfield{IRQGEN} around a
+	read-modify-write that an ISR also touches.
 
 	\item \textbf{\asminline{csrrw rd, csr, rd} can leave the CSR unchanged.}
-	When a CSR instruction uses the same register as source and destination and the next
-	instruction is a 32-bit instruction at an address that is not a multiple of 4, the extra
-	fetch cycle for that instruction repeats the CSR write with the value just read
-	out, so the CSR returns to its old value while \asminline{rd} correctly receives it. This
-	needs compressed code, so the recommended build without the C extension avoids it. Otherwise
-	keep \asminline{rd} distinct from \asminline{rs1}, or read with \asminline{csrr} and write
-	with a separate \asminline{csrw}. Only \register{mcycle} and \register{minstret} are
-	writable.
+	This needs compressed code. Build without the C extension, or keep \asminline{rd} distinct from \asminline{rs1}.
 
 	\item \textbf{Interrupt entry performs a CSR write that belongs to the interrupted code.}
-	If the instruction at the return address of an interrupt writes a CSR, the write is also
-	performed when the interrupt is entered, before the instruction runs; the instruction then
-	writes again after \asminline{retirq}. An ISR that reads \register{mcycle} or
-	\register{minstret}, or changes the source register, sees or causes a value the program did
-	not intend. Clear \bitfield{IRQGEN} around counter writes in interrupt-enabled code.
+	The write happens at entry and again after \asminline{retirq}. Clear \bitfield{IRQGEN} around writes to \register{mcycle} and \register{minstret}.
 
 	\item \textbf{Interrupt entry can act on a \asminline{sleep} or \asminline{wake} that has not executed.}
-	By the same mechanism, a \asminline{sleep} or \asminline{wake} instruction at the return
-	address of an interrupt changes the sleep state when the interrupt is entered. A
-	\asminline{wake} placed directly after \asminline{sleep} wakes the CPU after any interrupt,
-	so it no longer returns to sleep; a \asminline{sleep} that is next to execute can make the CPU
-	return to sleep after \asminline{retirq} instead of resuming. Do not place \asminline{wake}
-	directly after \asminline{sleep}. Where a missed wake-up matters, keep a periodic timer
-	interrupt whose ISR executes \asminline{wake}, which bounds the delay to one timer period.
+	The CPU can wake or go back to sleep wrongly. Do not place \asminline{wake} directly after \asminline{sleep}; where a missed wake-up
+	matters, run a periodic timer interrupt whose ISR executes \asminline{wake}.
 
 	\item \textbf{\register{minstret} over-counts.}
-	The counter advances once per clock cycle for the whole of a clock stall that ends in an
-	instruction fetch, such as a fetch from flash extended memory, and twice for a 32-bit
-	instruction at an address that is not a multiple of 4. The error grows with stall time, so
-	no correction factor exists. Results computed by the program are not affected. Use \register{mcycle}, which is correct, and do not derive instructions per cycle
-	from \register{minstret}.
+	It also counts clock stalls, and some instructions twice. Use \register{mcycle}, which is correct.
 
 	\item \textbf{\asminline{retirq} issues an extra data read.}
-	Each \asminline{retirq} also reads the address \asminline{rs1}\,+\,\asminline{rs2} from its
-	register fields. The standard encoding, \texttt{0x0000000B}, has both fields 0, so the read
-	lands in ROM at address 0 and has no effect. Use only the standard encoding; a hand-assembled
-	variant with non-zero register fields can read a peripheral and trigger its read side effects.
+	The standard encoding, \texttt{0x0000000B}, reads ROM and is harmless. Use no other encoding.
 
 	\item \textbf{An interrupt that is withdrawn on the cycle it is recognised restarts the CPU through the boot ROM.}
-	The interrupt controller decides to take an interrupt one clock after it sees the request, but it
-	reads which source to service from the live request lines at that moment. If, on that one clock,
-	the request has disappeared, it commits to interrupt entry with no source selected. The CPU saves the
-	return address and jumps to address \texttt{0x0000}, the ROM reset vector, so the boot ROM runs
-	again without a reset. Peripherals keep their state. The interrupt controller then waits for an
-	\asminline{retirq} that never comes, so no further interrupt is taken until a hardware reset.
-	The window is one clock. It opens when software masks a source that has just become pending: clearing
-	\bitfield{IRQGEN} or an \register{SYS\_IRQ\_EN} bit, or clearing the peripheral's own flag, on the
-	clock after the flag rose. A source whose level lasts a single clock triggers it every time.
-	There is no full workaround. Keep
-	interrupt sources level until their ISR clears them, prefer clearing a peripheral's own enable while
-	\bitfield{IRQGEN} is still set, and have the boot path detect an unexpected re-entry (a RAM signature
-	not cleared by the ROM) and request an external reset (the watchdog cannot, see above).
+	No interrupt is then taken until a hardware reset. There is no full workaround. Keep requests level until the ISR clears them, disable
+	a source in its peripheral while \bitfield{IRQGEN} is still set, and on a re-entry, detected with a signature in RAM, request an external reset.
 \end{itemize}
 
 \subsection*{I2C master and compressed shift defects}
-The six defects below were found after tape-out. All but the last I2C defect were reproduced by simulating the
-tape-out RTL and the tape-out netlist with sign-off timing, with the mask ROM, and every workaround given for
-them was checked in the same runs. The last I2C defect was found in the RTL and in the sign-off delays. None
-has been tested on silicon. All are corrected in the RTL for subsequent chips. In master mode one SCL period
-is four master clocks, and one master clock is $2^\mathrm{I2CMDIV}$ SMCLK periods. Read the I2C flags with
-\asminline{lr.w} (see above).
+Read the I2C flags with \asminline{lr.w} (see above).
 
 \begin{itemize}
 	\item \textbf{The I2C master ignores a slave that holds SCL low during the master's acknowledge.}
-	When the master answers a byte that it has read, it does not wait for SCL to rise. If the slave holds
-	SCL low at that time, the acknowledge clock is missing on the bus, and the next byte is received wrong:
-	in simulation \texttt{0x3C} was read as \texttt{0x9E}. No flag shows it. SCL held low in the
-	address and data bits, or in the acknowledge of the slave, is handled correctly, except for the rare case in
-	the last I2C defect below. With a slave that stretches the clock after a byte, wait after
-	\bitfield{I2CMXC} for the longest time that the slave can hold SCL, and only then set \bitfield{I2CMRB}, \bitfield{I2CMSP} or \bitfield{I2CMST}.
+	The next byte is received wrong, with no flag. After \bitfield{I2CMXC}, wait for the longest time that the slave can hold SCL before setting
+	\bitfield{I2CMRB}, \bitfield{I2CMSP} or \bitfield{I2CMST}.
 
 	\item \textbf{\bitfield{I2CMNR} also sets when the master ends a read.}
-	The master ends a read with a NACK of its own, before the STOP or repeated START, and this sets
-	\bitfield{I2CMNR} as if the slave had refused a byte. With \bitfield{I2CMNRIE} set there is also an
-	interrupt. Check \bitfield{I2CMNR} only after an address or a written byte. After a read, ignore it and
-	clear it once \bitfield{I2CMSPS} or \bitfield{I2CMSTS} has set.
+	Check it only after an address or a written byte. After a read, clear it once \bitfield{I2CMSPS} or \bitfield{I2CMSTS} has set.
 
 	\item \textbf{A STOP or repeated START is lost while a slave holds SCL low.}
-	The master does not wait for SCL to rise before it sends either condition. If the slave still holds SCL
-	low after an acknowledge, nothing appears on the bus, but \bitfield{I2CMSPS} or \bitfield{I2CMSTS}
-	sets. After a lost STOP, \bitfield{I2CBS} stays 1 and the next START waits forever. After
-	\bitfield{I2CMXC} of an address or a written byte, wait for the longest time that the slave can hold
-	SCL before setting \bitfield{I2CMSP} or \bitfield{I2CMST}. After a read there is no place for this
-	wait, so check the result: clear \bitfield{I2CSPR} and \bitfield{I2CSTR} before the command. They show what was seen on the
-	bus, so \bitfield{I2CSPR} must set with \bitfield{I2CMSPS}, and \bitfield{I2CSTR} with
-	\bitfield{I2CMSTS}. If it does not, wait until the slave has released SCL, clear \bitfield{I2CMEN}, set it
-	again and send a new START.
+	After an address or a written byte, wait as above. After a read, clear \bitfield{I2CSPR} and \bitfield{I2CSTR} before the command:
+	\bitfield{I2CSPR} must set with \bitfield{I2CMSPS}, and \bitfield{I2CSTR} with \bitfield{I2CMSTS}. If not, wait until SCL is released,
+	clear and set \bitfield{I2CMEN}, and send a new START.
 
 	\item \textbf{After losing arbitration the I2C master pulls SDA low for two more master clocks.}
-	The master releases SDA when it sets \bitfield{I2CMARB}, but one master clock later it pulls SDA low
-	again for two master clocks. This can turn a 1 of the winning master into a 0. In simulation it
-	happened when the other master was twice as fast. If there are other masters on the bus, set \bitfield{I2CMDIV} so that the SCL
-	period of this master is at most half that of every other master.
+	This can corrupt the winner's data. With other masters on the bus, set \bitfield{I2CMDIV} so that this SCL period is at most half of theirs.
 
 	\item \textbf{The I2C master can lose or repeat a bit when SCL rises at its clock edge.}
-	The master uses \pin{SCL} and \pin{SDA} without synchronizing them. If SCL rises within about
-	0.2~\si{\nano\second} of an edge of the master clock, parts of the master can see different values. A received
-	bit is then lost or repeated, or \bitfield{I2CMNR} is wrong, and no flag shows it. This needs a slave that holds
-	SCL low, a second master, or an SCL rise time close to a whole number of master clocks. The chance is about
-	0.2~\si{\nano\second} divided by the master clock period for each such release of SCL: at most 1 in 4000
-	with SMCLK at 20~\si{\mega\hertz} and \bitfield{I2CMDIV}~=~4. Use a larger \bitfield{I2CMDIV}, and
-	check the data with a checksum or a second read.
+	It needs a slave that holds SCL, a second master, or a slow SCL edge; the chance is at most 1 in 4000 per release of SCL at
+	20~\si{\mega\hertz} and \bitfield{I2CMDIV}~=~4. Use a larger \bitfield{I2CMDIV}, and a checksum or a second read.
 
 	\item \textbf{Compressed shifts with instruction bit 12 set execute.}
-	\asminline{c.slli}, \asminline{c.srli} and \asminline{c.srai} with this bit set are reserved for custom
-	extensions on RV32. The core ignores the bit and shifts by the low five bits of the shift amount, where
-	it should halt on an illegal instruction. Compilers and assemblers do not emit these encodings, and the
-	recommended build without the C extension contains no compressed instructions. Do not rely on an illegal
-	instruction halt to catch bad code.
+	They are reserved encodings that compilers do not emit. Do not rely on an illegal instruction halt.
 \end{itemize}
 
+\subsection*{SPI flash, SPI disable and I2C setting defects}
+\begin{itemize}
+	\item \textbf{Compressed code and byte or halfword loads from flash extended memory return wrong data.}
+	Build flash code without the C extension, and read flash data only with \asminline{lw} at multiples of 4.
+
+	\item \textbf{Flash extended memory reads fail when MCLK is slower than SMCLK.}
+	The CPU hangs or gets a wrong word. Use the same source for both clocks, with \bitfield{MCLKDIV} not larger than
+	\bitfield{SMCLKDIV}.
+
+	\item \textbf{A waiting SPI word survives clearing \bitfield{SPIEN}.}
+	It is sent when \bitfield{SPIEN} is set again. Clear \bitfield{SPIEN} only while \bitfield{SPIBUSY}~=~0.
+
+	\item \textbf{Changing an I2C port from master to slave during a transfer of other devices disturbs the bus.}
+	The slave can acknowledge in mid-transfer. Change the role only while \bitfield{I2CBS}~=~0.
+
+	\item \textbf{Changing \bitfield{I2CMDIV} during a master transfer makes short clock pulses.}
+	Write it only while \bitfield{I2CMCB} and \bitfield{I2CMST} are 0.
+\end{itemize}
+
+\subsection*{Later chips}
+The RTL for subsequent chips corrects the defects of the first, third and fourth lists, other than the bootloader and the potentiostat loop, and
+the first three of the last list. An interrupt during execution from flash, and the last two I2C defects, still need the rules given here.
 
 \end{document}
 
